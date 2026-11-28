@@ -11,6 +11,11 @@ machine-specific path is baked into the generator.
 
 Changed in 2.1.7: the footer names ``documentation/user_guides/suite_overview/``.
 
+Changed in 3.0.0: the CLI records the command line it ran in its per-program
+log and keeps INFO and above there whatever ``--log-level`` says, so the
+per-program and command-line sections describe that instead of the flag
+governing the file.
+
 """
 
 from pathlib import Path
@@ -158,8 +163,10 @@ bullet(
     "Per-program log - full detail: ",
     "every record the running program and its shared infrastructure emit at "
     "or above the program's level. A GUI launch uses DEBUG, so every detail "
-    "is preserved; a CLI run uses its --log-level, so the file matches the "
-    "console verbosity you asked for.",
+    "is preserved. A CLI run keeps INFO and above here whatever --log-level "
+    "says - the flag chooses the console's verbosity, and the file always "
+    "records the command itself - while --log-level DEBUG adds the per-file "
+    "detail to it as well.",
 )
 bullet(
     doc,
@@ -226,10 +233,11 @@ bullet(doc, "ERROR: ", "an operation failed; the program usually continues.")
 bullet(doc, "CRITICAL: ", "an uncaught exception ended the operation.")
 doc.add_paragraph(
     "A GUI launch pins every first-party package logger to DEBUG, so every "
-    "first-party record reaches the per-program file. The CLI passes its "
-    "own --log-level instead, so its verbosity choice governs the console "
-    "and the per-program file together. In both cases the suite log shows "
-    "only the lifecycle line and WARNING-and-above records."
+    "first-party record reaches the per-program file. The CLI keeps INFO and "
+    "above in its per-program file whatever --log-level says: the flag "
+    "chooses the console's verbosity, and the file never drops below INFO, "
+    "so a default run still records the command it ran. In both cases the "
+    "suite log shows only the lifecycle line and WARNING-and-above records."
 )
 
 doc.add_heading("Command Line", level=1)
@@ -242,6 +250,16 @@ doc.add_paragraph(
     "python -m audio_suite_shared.cli_app --log-level INFO stats <folder>\n"
     "python -m audio_suite_shared.cli_app --log-level DEBUG convert "
     "<folder> --dry"
+)
+doc.add_paragraph(
+    "Every CLI run records the command line it was given - 'Command: "
+    "audiosuite <arguments>' - in logs/audiosuite_cli.log. A command Click "
+    "refuses is recorded there too, as 'Command failed: audiosuite "
+    "<arguments> -- <reason>', including a command name it cannot resolve, "
+    "which is refused before any subcommand runs. That line is a WARNING, "
+    "so the suite log carries it as well, where a failed run belongs, and it "
+    "is kept for the files: the terminal already shows the refusal in its "
+    "usage form, so the record is not echoed back as a second copy."
 )
 doc.add_paragraph(
     "The CLI also writes to the terminal via logging.basicConfig, in the "
@@ -357,9 +375,11 @@ bullet(
 )
 bullet(
     doc,
-    "Per-program log missing for a CLI run: ",
-    "raise --log-level; a WARNING run drops DEBUG/INFO detail from the "
-    "per-program file as well as the console.",
+    "Per-program log nearly empty for a CLI run: ",
+    "search it for the 'Command: audiosuite ...' line - every invocation "
+    "records one. The file always keeps INFO and above, so raising "
+    "--log-level to DEBUG only adds the per-file detail; a WARNING run no "
+    "longer leaves the file empty.",
 )
 bullet(
     doc,

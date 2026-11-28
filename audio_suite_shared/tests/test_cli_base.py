@@ -23,6 +23,13 @@ cannot abort the command before it reads a file.
 
 Changed in 2.9.1: `_run_tool` marks a reported abort that never completed
 as one failed item, while a completed run keeps its own error count.
+Changed in 3.0.0: a usage error is now presented through `_echo`, and the
+no-Click-writer census scans `cli_base.py` and rejects a Click presenter too.
+Help pages are routed through `_echo` as well, and a probe shows the patched
+Click writer really is the one its own help callback calls.
+Changed in 3.0.0: the per-program log records the command line, the file floor
+stays at INFO whatever `--log-level` says, and a command Click refuses is
+recorded too (D159) but kept off the console, which already presents it.
 """
 
 from __future__ import annotations
@@ -31,11 +38,14 @@ import ast
 import io
 import json
 import logging
+import os
+from collections.abc import Iterator
 from pathlib import Path
 from queue import Queue
 from typing import Any, Callable
 from unittest.mock import MagicMock
 
+import click
 import pytest
 
 from audio_suite_shared.cli_base import (
@@ -290,6 +300,176 @@ class TestCliSuiteLogging:
         assert configure.call_args.args == ("audiosuite_cli",)
         assert configure.call_args.kwargs["min_level"] == logging.INFO
 
+    @pytest.mark.parametrize(
+        ("flag", "expected"),
+        [
+            ("DEBUG", logging.DEBUG),
+            ("INFO", logging.INFO),
+            ("WARNING", logging.INFO),
+            ("ERROR", logging.INFO),
+        ],
+    )
+    def test_the_file_floor_never_rises_above_info(
+        self, monkeypatch: pytest.MonkeyPatch, flag: str, expected: int
+    ) -> None:
+        """A quiet console must not leave the diagnostic log silent (D159).
+
+        ``--log-level`` used to reach the per-program handler unchanged, and
+        the CLI emits no WARNING record, so the default WARNING run created
+        ``logs/audiosuite_cli.log`` and wrote nothing to it.
+        """
+        from click.testing import CliRunner
+
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+
+        configure = MagicMock()
+        monkeypatch.setattr(cli_base, "configure_logging", configure)
+
+        result = CliRunner().invoke(
+            cli_base.cli, ["--log-level", flag, "stats", "--help"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert configure.call_args.kwargs["min_level"] == expected
+
+
+class TestCliInvocationLog:
+    """The diagnostic log records the command line the CLI ran (D159).
+
+    Reported 2026-11-28: ``logs/audiosuite_cli.log`` was created and stayed
+    empty.  The per-program handler inherited ``--log-level``'s WARNING
+    default while the CLI emits no WARNING record, and nothing logged the
+    invocation at all - so a run left no trace of what it had been asked,
+    which is exactly what triage needs when a command is refused.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _own_log_dir(self, tmp_path: Path) -> Iterator[None]:
+        """Write these logs to *tmp_path*, then point logging back.
+
+        The handlers stay open on the directory, so a later test that logged
+        without reconfiguring would write into pytest's tidy-up; re-pointing
+        at the session's directory in teardown keeps that from happening.
+        """
+        previous = os.environ.get("AUDIOSUITE_LOG_DIR")
+        os.environ["AUDIOSUITE_LOG_DIR"] = str(tmp_path)
+        try:
+            yield
+        finally:
+            if previous is None:
+                os.environ.pop("AUDIOSUITE_LOG_DIR", None)
+            else:
+                os.environ["AUDIOSUITE_LOG_DIR"] = previous
+            from audio_suite_shared.logging_setup import configure_logging
+
+            configure_logging("audiosuite_cli")
+
+    @staticmethod
+    def _log(tmp_path: Path, name: str) -> str:
+        return (tmp_path / name).read_text(encoding="utf-8")
+
+    def test_a_successful_command_is_recorded(self, tmp_path: Path) -> None:
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+
+        status = cli_base.cli.main(["licences"], standalone_mode=True)
+
+        assert not status
+        assert "Command: audiosuite licences" in self._log(
+            tmp_path, "audiosuite_cli.log"
+        )
+        suite = self._log(tmp_path, "audio_suite.log")
+        assert "=== audiosuite_cli started ===" in suite
+        assert "Command: audiosuite licences" not in suite, (
+            "the invocation is per-run detail; the administrator log keeps the "
+            "lifecycle line and WARNING-and-above only"
+        )
+
+    def test_a_usage_error_is_recorded_with_its_reason(self, tmp_path: Path) -> None:
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+        track = tmp_path / "1-01 Shine On You Crazy Diamond, Parts I-V.mp3"
+        track.write_bytes(b"")
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli_base.cli.main(["bpm", str(track)], standalone_mode=True)
+
+        assert excinfo.value.code == 2
+        program = self._log(tmp_path, "audiosuite_cli.log")
+        assert "Command: audiosuite bpm" in program
+        assert "Command failed: audiosuite bpm" in program
+        assert "is a file" in program
+        assert "Command failed" in self._log(tmp_path, "audio_suite.log"), (
+            "a refused invocation is WARNING, so the administrator log has it too"
+        )
+
+    def test_an_unknown_command_is_recorded_at_all(self, tmp_path: Path) -> None:
+        """Click resolves the command before the callback, so nothing logged."""
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli_base.cli.main(["nosuchcmd"], standalone_mode=True)
+
+        assert excinfo.value.code == 2
+        program = self._log(tmp_path, "audiosuite_cli.log")
+        assert "Command failed: audiosuite nosuchcmd" in program
+
+    def test_a_bare_invocation_is_not_logged_as_a_failure(self, tmp_path: Path) -> None:
+        """The help page is not a failure reason, and must not be logged as one."""
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli_base.cli.main([], standalone_mode=True)
+
+        assert excinfo.value.code == 2
+        program = self._log(tmp_path, "audiosuite_cli.log")
+        assert "Command: audiosuite" in program
+        assert "Command failed" not in program
+
+    def test_the_failure_record_stays_off_the_console(self, tmp_path: Path) -> None:
+        """Both files keep the reason; the console already presented it (D159).
+
+        The refusal reaches the terminal in Click's usage form, so the logged
+        WARNING was a second, differently worded copy of the same sentence.
+        The record is marked ``presented_on_console`` and the console handler
+        drops it; the files never consult that filter.
+        """
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+        track = tmp_path / "track.mp3"
+        track.write_bytes(b"")
+
+        root = logging.getLogger()
+        previous = [(handler, handler.level) for handler in root.handlers]
+        console_text = io.StringIO()
+        console = logging.StreamHandler(console_text)
+        root.addHandler(console)
+        try:
+            with pytest.raises(SystemExit) as excinfo:
+                cli_base.cli.main(["bpm", str(track)], standalone_mode=True)
+        finally:
+            root.removeHandler(console)
+            for handler, level in previous:
+                handler.setLevel(level)
+
+        assert excinfo.value.code == 2
+        assert "Command failed" not in console_text.getvalue(), (
+            "the refusal is already on the console in Click's usage form"
+        )
+        assert "Command failed: audiosuite bpm" in self._log(
+            tmp_path, "audiosuite_cli.log"
+        )
+        assert "Command failed" in self._log(tmp_path, "audio_suite.log")
+
 
 class TestStaleInstallWarning:
     """A version gap between the install and the checkout reaches the user."""
@@ -387,10 +567,24 @@ class TestEchoHelper:
         Click 8.5's Windows console writer raises ``OSError: Windows error: 6``
         for every write in a PowerShell console, which lost summaries and JSON
         documents after their audio work had finished.
+
+        The census also scans ``cli_base.py`` itself and counts a Click
+        presenter as an offender.  Its absence was the hole D157 left: the
+        group handler's ``exc.show()`` was the last ``click.echo`` path in the
+        CLI, and the scan never read the module it lives in (2026-11-27).
+
+        ``.show(`` is matched with any arguments because Click's presenters
+        take ``file=``: ``exc.show(file=sys.stderr)`` is the same console
+        write, and the narrower ``.show()`` pattern let it through.  The match
+        is deliberately broad for a CLI module - a presenter call is the only
+        ``show`` these modules have - and the failure names the line, so a
+        legitimate one is a conversation, not a silent hole.
         """
         root = Path(__file__).resolve().parents[2]
-        modules = sorted(root.glob("*/cli.py")) + sorted(
-            (root / "audio_suite_shared").glob("*_cli.py")
+        modules = (
+            sorted(root.glob("*/cli.py"))
+            + sorted((root / "audio_suite_shared").glob("*_cli.py"))
+            + [root / "audio_suite_shared" / "cli_base.py"]
         )
         offenders = [
             f"{path.relative_to(root)}:{number}"
@@ -398,14 +592,213 @@ class TestEchoHelper:
             for number, line in enumerate(
                 path.read_text(encoding="utf-8").splitlines(), 1
             )
-            if "click.echo(" in line or "click.secho(" in line
+            if "click.echo(" in line or "click.secho(" in line or ".show(" in line
         ]
 
         assert len(modules) >= 30, f"only {len(modules)} CLI modules found"
+        assert all(path.is_file() for path in modules), (
+            "the census must scan real modules: "
+            f"{[str(p) for p in modules if not p.is_file()]}"
+        )
         assert not offenders, (
             "CLI modules must use cli_base._echo, because Click's Windows console "
             "writer fails in a PowerShell console:\n  " + "\n  ".join(offenders)
         )
+
+
+class TestUsageFailurePresentation:
+    """A failed invocation is presented through ``_echo``, not Click's writer.
+
+    ``GroupedHelpGroup.main`` called the exception's own Click presenter for
+    every ``ClickException`` - the last ``click.echo`` path in the CLI.  In a
+    PowerShell console Click's Windows console writer raises
+    ``OSError("Windows error 6")``, and raised inside that handler no other
+    handler could catch it: the usage message and its exit status 2 were lost
+    and the traceback reached ``sys.excepthook`` as CRITICAL (2026-11-27
+    22:23:56, ``Directory '...1-01 ....mp3' is a file.``).
+    """
+
+    @staticmethod
+    def _break_click_presenter(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Fail Click's presenters the way this console made them fail.
+
+        ``UsageError`` overrides ``ClickException.show``, so both are patched:
+        a usage error takes the subclass's method and a plain
+        ``ClickException`` the base one.
+        """
+
+        def _raise(*_args: Any, **_kwargs: Any) -> None:
+            raise OSError("Windows error 6")
+
+        monkeypatch.setattr(click.ClickException, "show", _raise)
+        monkeypatch.setattr(click.UsageError, "show", _raise)
+
+    def test_a_usage_error_survives_a_broken_console_writer(
+        self, monkeypatch, tmp_path: Path, capsys
+    ) -> None:
+        """A track passed where a folder is required still explains itself."""
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+        track = tmp_path / "1-01 Shine On You Crazy Diamond, Parts I-V.mp3"
+        track.write_bytes(b"")
+        self._break_click_presenter(monkeypatch)
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli_base.cli.main(["bpm", str(track)], standalone_mode=True)
+
+        stderr = capsys.readouterr().err
+        assert excinfo.value.code == 2
+        assert "Usage:" in stderr
+        assert "Error: Invalid value for 'DIRECTORY'" in stderr
+        assert "is a file" in stderr
+
+    def test_a_run_failure_keeps_its_message_and_exit_code(
+        self, monkeypatch, tmp_path: Path, capsys
+    ) -> None:
+        """A non-usage ``ClickException`` keeps Click's exit code and wording."""
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+
+        def _boom(**_kwargs: Any) -> None:
+            raise click.ClickException("the playlist is unreadable")
+
+        monkeypatch.setattr(cli_base.cli.commands["bpm"], "callback", _boom)
+        self._break_click_presenter(monkeypatch)
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli_base.cli.main(["bpm", str(tmp_path)], standalone_mode=True)
+
+        stderr = capsys.readouterr().err
+        assert excinfo.value.code == 1
+        assert "Error: the playlist is unreadable" in stderr
+
+    def test_a_bare_invocation_shows_the_help_page(self, monkeypatch, capsys) -> None:
+        """Click shows the help page there, not ``Error: <help page>``.
+
+        ``NoArgsIsHelpError`` is a ``UsageError`` with its own presenter, so a
+        presenter that only knew ``UsageError`` would wrap the whole help page
+        in an ``Error:`` line under a second usage line.
+        """
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+        self._break_click_presenter(monkeypatch)
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli_base.cli.main([], standalone_mode=True)
+
+        stderr = capsys.readouterr().err
+        assert excinfo.value.code == 2
+        assert "AudioSuite-Pro" in stderr
+        assert "Error:" not in stderr
+
+
+class TestHelpPresentation:
+    """A help page is written through ``_echo``, not Click's console writer.
+
+    ``--help`` is Click's own eager option and its callback ends in
+    ``click.echo`` (``click/decorators.py``), so a PowerShell console's
+    ``OSError("Windows error 6")`` took the page with it and no handler in
+    ``GroupedHelpGroup.main`` could see it: help is a normal exit, not a
+    failure any ``except`` clause catches (D158 follow-up).
+    """
+
+    @staticmethod
+    def _break_click_help_writer(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Make the writer Click's own help callback calls raise.
+
+        The patch is aimed at the module that callback closes over.  The
+        probe below proves it reaches Click's own help page, so a Click
+        release that moves the callback fails there instead of leaving these
+        tests vacuous.
+        """
+        from click import decorators as click_decorators
+
+        def _raise(*_args: Any, **_kwargs: Any) -> None:
+            raise OSError("Windows error 6")
+
+        monkeypatch.setattr(click_decorators, "echo", _raise)
+
+    def test_the_patch_reaches_clicks_own_help_page(self, monkeypatch) -> None:
+        """Click's own presenter fails under the patch, so the lock bites."""
+        self._break_click_help_writer(monkeypatch)
+
+        with pytest.raises(OSError, match="Windows error 6"):
+            click.Command("probe").main(["--help"], standalone_mode=False)
+
+    @pytest.mark.parametrize(
+        ("argv", "marker"),
+        [
+            (["--help"], "AudioSuite-Pro"),
+            (["bpm", "--help"], "--bpm-min"),
+            (["cue", "split", "--help"], "--output-dir"),
+        ],
+    )
+    def test_a_help_page_survives_a_broken_console_writer(
+        self, monkeypatch, capsys, argv: list[str], marker: str
+    ) -> None:
+        """The group, a command and a nested command all print their page.
+
+        Click returns the help exit code from ``main`` instead of raising
+        ``SystemExit`` there, so the status is asserted on the return value.
+        """
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+        self._break_click_help_writer(monkeypatch)
+
+        status = cli_base.cli.main(argv, standalone_mode=True)
+
+        stdout = capsys.readouterr().out
+        assert status == 0
+        assert "Usage:" in stdout
+        assert marker in stdout
+
+
+class TestFailureDocumentOrder:
+    """``--json`` publishes the document before the human explanation.
+
+    A consumer that merges the streams (``audiosuite bpm ... --json 2>&1``)
+    must find the payload it parses first and the explanation after it.  The
+    D159 invocation record is written between the two, so the order is pinned
+    where it can regress rather than left to the reading of ``main``.
+    """
+
+    def test_the_document_is_written_first_and_on_stdout(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from audio_suite_shared import cli_app, cli_base
+
+        assert cli_app.cli is cli_base.cli
+        writes: list[tuple[bool, str]] = []
+        original = cli_base._echo
+
+        def _record(message: str = "", **kwargs: Any) -> None:
+            writes.append((bool(kwargs.get("err")), message))
+            original(message, **kwargs)
+
+        monkeypatch.setattr(cli_base, "_echo", _record)
+        track = tmp_path / "1-01 Shine On You Crazy Diamond, Parts I-V.mp3"
+        track.write_bytes(b"")
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli_base.cli.main(["bpm", str(track), "--json"], standalone_mode=True)
+
+        assert excinfo.value.code == 2
+        document = next(
+            index
+            for index, (err, message) in enumerate(writes)
+            if not err and message.startswith("{")
+        )
+        explanation = next(
+            index
+            for index, (_, message) in enumerate(writes)
+            if message.startswith("Error:")
+        )
+        assert document < explanation
+        assert json.loads(writes[document][1])["errors"] == 1
 
 
 class TestFinishRun:

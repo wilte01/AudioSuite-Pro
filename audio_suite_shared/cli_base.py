@@ -54,6 +54,32 @@ console writer raises ``OSError: Windows error: 6`` for every write in a
 PowerShell console.  A failed advisory write is recorded and the run
 continues; a ``--json`` payload passes ``required=True``, so an
 undeliverable document exits 1 instead of looking like a clean run.
+
+Changed in 3.0.0: a usage error is presented through ``_echo`` too.  The
+group handler still called Click's ``ClickException`` presenter - the
+last ``click.echo`` path in the CLI - so when Click's Windows console
+writer raised inside the handler no other handler could catch it: the
+usage message was lost, the exit status became 1 instead of 2, and
+``sys.excepthook`` logged a CRITICAL traceback (2026-11-27,
+``Directory '...mp3' is a file.``).  Help pages follow the same rule: Click's
+own ``--help`` callback ends in ``click.echo`` too, and a help page is a
+normal exit rather than a failure, so no handler can see that ``OSError``
+either - the group and every command it holds now present ``--help`` through
+``_echo``.
+
+Changed in 3.0.0: the per-program log records the command line.  The group
+callback logged nothing and ``--log-level``'s WARNING default set the
+per-program handler to WARNING, so ``logs/audiosuite_cli.log`` was created
+empty and a refused command left no trace of itself (2026-11-28).  The
+invocation is now recorded at INFO, the file's floor stays at INFO whatever
+the console level, and a command Click refuses before the group callback -
+including one it cannot resolve - is recorded at WARNING in both logs (D159).
+
+Changed in 3.0.0: that failure record stays off the console.  It was logged
+and also echoed by the console handler, so a default ``--log-level WARNING``
+run printed the same refusal twice; the record is marked
+``PRESENTED_ON_CONSOLE`` and the console handler drops it, while both log
+files keep it (D159).
 """
 
 from __future__ import annotations
@@ -61,6 +87,7 @@ from __future__ import annotations
 import errno
 import json
 import logging
+import shlex
 import sys
 import time
 from collections.abc import Sequence
@@ -72,6 +99,10 @@ import click
 
 from audio_suite_shared.cli_schema import TOOL_IDS, error_payload
 from audio_suite_shared.constants import default_max_workers
+from audio_suite_shared.logging_setup import (
+    PRESENTED_ON_CONSOLE,
+    quiet_presented_records,
+)
 from audio_suite_shared.logging_setup import configure_logging as configure_logging
 from audio_suite_shared.project_version import declared_version
 
@@ -565,13 +596,108 @@ def _failure_document(
     )
 
 
-class GroupedHelpGroup(click.Group):
+def _show_click_failure(exc: click.ClickException) -> None:
+    """Present *exc* through ``_echo``, never Click's console writer.
+
+    Click writes a failure with ``click.echo``, whose Windows console writer
+    raises ``OSError: Windows error: 6`` in a PowerShell console.  Raised from
+    inside the ``except click.ClickException`` branch below, that error
+    escaped every handler: a plain usage error lost its message and its exit
+    status 2 and reached ``sys.excepthook`` as CRITICAL (2026-11-27,
+    ``Directory '...' is a file.``).  The wording is ``UsageError.show``'s -
+    the usage line and its help hint, then ``Error: <message>`` - written
+    where every other line goes.
+    """
+
+    if isinstance(exc, click.exceptions.NoArgsIsHelpError):
+        # This subclass overrides Click's presenter to print the help page
+        # alone; the generic branch would wrap it in "Error:" under a second
+        # usage line.  Not an extra case - the subclass's own override.
+        _echo(exc.format_message(), err=True)
+        return
+    ctx = exc.ctx if isinstance(exc, click.UsageError) else None
+    if ctx is not None:
+        hint = ""
+        if ctx.command.get_help_option(ctx) is not None:
+            hint = f"Try '{ctx.command_path} {ctx.help_option_names[0]}' for help.\n"
+        _echo(f"{ctx.get_usage()}\n{hint}", err=True)
+    _echo(f"Error: {exc.format_message()}", err=True)
+
+
+def _show_help_through_echo(
+    ctx: click.Context, _param: click.Parameter, value: bool
+) -> None:
+    """Show the help page for *ctx* through ``_echo``, then exit.
+
+    Click's own ``--help`` callback ends in ``click.echo``, which reaches the
+    same Windows console writer a usage error did (D158).  A help page is a
+    normal exit, not an exception, so the group's handlers never see that
+    ``OSError``: the page and its exit status went with it.
+    """
+
+    if not value or ctx.resilient_parsing:
+        return
+    _echo(ctx.get_help(), required=True)
+    ctx.exit()
+
+
+def _route_help_option(option: click.Option | None) -> click.Option | None:
+    """Swap Click's own presenter on *option*, when the command has one."""
+
+    if option is not None:
+        option.callback = _show_help_through_echo
+    return option
+
+
+class _EchoHelpCommand(click.Command):
+    """A command whose ``--help`` page is written through ``_echo`` (D158).
+
+    Click builds ``--help`` as an eager option (``click/decorators.py``) whose
+    callback calls ``click.echo``; the option keeps Click's flags, wording and
+    exit status, and only its presenter is replaced.
+    """
+
+    def get_help_option(self, ctx: click.Context) -> click.Option | None:
+        """Return Click's help option with its presenter replaced."""
+        return _route_help_option(super().get_help_option(ctx))
+
+
+class _EchoHelpGroup(click.Group):
+    """A group whose own *and* whose commands' help goes through ``_echo``.
+
+    A group is itself a command, so its own ``--help`` needs the same override
+    as its children; ``command_class``/``group_class`` give every child the
+    routed option too.
+    """
+
+    command_class = _EchoHelpCommand
+
+    def get_help_option(self, ctx: click.Context) -> click.Option | None:
+        """Return Click's help option with its presenter replaced."""
+        return _route_help_option(super().get_help_option(ctx))
+
+
+class GroupedHelpGroup(_EchoHelpGroup):
     """A ``click.Group`` whose help lists commands under functional headings.
 
     ``list_commands()`` is deliberately left as Click's flat, sorted default:
     the flat list stays available to any caller (and any existing test) that
     depends on ordering, and only the *rendering* is grouped (plan G2).
     """
+
+    # A nested group (``cue``, ``artwork``, ``plugins``) keeps Click's plain
+    # flat command list; what it inherits is the routed ``--help`` option, as
+    # does every command created from it.
+    group_class = _EchoHelpGroup
+
+    #: The argv ``main`` is running, so the group callback can record the
+    #: command line once the file logging it writes to has been configured.
+    _cli_invocation: Sequence[str] | None = None
+
+    #: Whether this invocation's group callback configured the file handlers.
+    #: An existing handler is no proof: an embedder or an earlier invocation in
+    #: the same process can have left one pointing at another directory.
+    _cli_logging_ready: bool = False
 
     def format_commands(
         self, ctx: click.Context, formatter: click.HelpFormatter
@@ -610,6 +736,11 @@ class GroupedHelpGroup(click.Group):
         if not standalone_mode:
             return super().main(args, prog_name, complete_var, standalone_mode, **extra)
         argv = list(sys.argv[1:] if args is None else args)
+        # The invocation is recorded once logging is configured, which happens
+        # in the group callback below; it reads the argv this call was given,
+        # not sys.argv, because an embedder can pass its own.
+        self._cli_invocation = argv
+        self._cli_logging_ready = False
         try:
             try:
                 return super().main(
@@ -622,7 +753,12 @@ class GroupedHelpGroup(click.Group):
                 document = _failure_document(argv, exc)
                 if document is not None:
                     _echo(json.dumps(document, indent=2), required=True)
-                exc.show()
+                _show_click_failure(exc)
+                # After the human line, so a console at WARNING reads the
+                # explanation first and the record second (D159).
+                _log_unparsed_invocation(
+                    argv, exc, logging_ready=self._cli_logging_ready
+                )
                 sys.exit(2 if isinstance(exc, click.UsageError) else exc.exit_code)
             except OSError as exc:
                 if exc.errno != errno.EPIPE:
@@ -646,6 +782,10 @@ def _configure_console_logging(level: int) -> None:
     stack traces logged at DEBUG — while the file logs obeyed the requested
     level.
 
+    A record the CLI has already presented - a refused command's logged
+    ``Command failed:`` line - is dropped here, so the console shows the
+    failure once; both log files still keep it.
+
     Args:
         level: Minimum level the console should show.
     """
@@ -655,6 +795,54 @@ def _configure_console_logging(level: int) -> None:
     )
     for handler in logging.getLogger().handlers:
         handler.setLevel(level)
+    quiet_presented_records()
+
+
+def _invocation_text(argv: Sequence[str]) -> str:
+    """Return this invocation as it is written to the log."""
+    if not argv:
+        return "audiosuite"
+    return f"audiosuite {shlex.join(argv)}"
+
+
+def _log_invocation(argv: Sequence[str] | None) -> None:
+    """Record the command line in this run's per-program log (D159).
+
+    The suite log carries the lifecycle line; the per-program file is where a
+    triage session learns what was actually asked.  On 2026-11-28 it held
+    nothing at all: nothing logged the invocation, and ``--log-level``'s
+    WARNING default silenced the rest.
+    """
+    if argv is None:
+        return
+    logger.info("Command: %s", _invocation_text(argv))
+
+
+def _log_unparsed_invocation(
+    argv: Sequence[str], exc: click.ClickException, *, logging_ready: bool
+) -> None:
+    """Record an invocation that never reached the group callback (D159).
+
+    Click resolves the command before the callback runs, so a mistyped command
+    used to leave no file record of itself: the CLI never configured logging
+    and the reason only reached the terminal.  *logging_ready* is the group
+    callback's own report that it configured the handlers.  The record is
+    marked so the console does not echo it - the refusal is already there in
+    Click's usage form - while both log files keep it.
+    """
+    if not logging_ready:
+        configure_logging("audiosuite_cli", min_level=logging.INFO)
+    if isinstance(exc, click.exceptions.NoArgsIsHelpError):
+        # A bare invocation is Click showing the help page, not a failure;
+        # its ``format_message`` is the whole page and must not be logged.
+        _log_invocation(argv)
+        return
+    logger.warning(
+        "Command failed: %s -- %s",
+        _invocation_text(argv),
+        exc.format_message(),
+        extra={PRESENTED_ON_CONSOLE: True},
+    )
 
 
 @click.group(
@@ -705,10 +893,15 @@ def cli(ctx: click.Context, log_level: str, show_json_schema: bool) -> None:
         ctx.exit(0)
     level = getattr(logging, log_level.upper(), logging.WARNING)
     _configure_console_logging(level)
-    # Also route first-party tool-package records to the suite log file;
-    # min_level mirrors the console level so --log-level still governs what
-    # is emitted (plan iteration-9 G4.3).
-    configure_logging("audiosuite_cli", min_level=level)
+    # Also route first-party tool-package records to the suite log file.
+    # --log-level governs the console; the per-program diagnostic log never
+    # drops below INFO, so a default WARNING run still records the command it
+    # was asked to run and why one was refused (D159, refining G4.3).
+    configure_logging("audiosuite_cli", min_level=min(level, logging.INFO))
+    command = ctx.command
+    if isinstance(command, GroupedHelpGroup):
+        command._cli_logging_ready = True
+        _log_invocation(command._cli_invocation)
     # A global `pip install -e .` from an earlier release keeps the command
     # list it was built with; a bare `audiosuite` then dies on a tool import.
     # Warn when the installed version disagrees with this checkout, or when it

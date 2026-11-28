@@ -55,6 +55,12 @@ per-tool run-outcome notes) resolve the same directory, including the
 Changed in 2.1.7: the non-package documentation tree is ``documentation``; its
 ``__init__.py`` test already excludes it.
 
+Changed in 3.0.0: a record the CLI has already printed can stay off the console
+(:data:`PRESENTED_ON_CONSOLE`, dropped by :func:`quiet_presented_records`).  A
+refused command is presented in Click's usage form and logged so both files keep
+the reason; the console handler used to echo that second copy, so one failure
+printed twice (D159).
+
 """
 
 from __future__ import annotations
@@ -105,6 +111,41 @@ class _SuiteAdminFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         return record.levelno >= logging.WARNING or record.name == _SUITE_LOGGER_NAME
+
+
+#: ``extra`` key marking a record whose line the console has already shown.
+#: The record still reaches both log files; the console handler drops it.
+PRESENTED_ON_CONSOLE = "presented_on_console"
+
+
+class _PresentedRecordFilter(logging.Filter):
+    """Keep a record the CLI has already printed off the console.
+
+    A refused command is presented by ``cli_base._show_click_failure`` -
+    Click's usage line, its help hint and ``Error: <reason>`` - and logged at
+    WARNING so both log files carry the reason.  Echoing that record too
+    printed the same failure twice on a default ``--log-level WARNING`` run,
+    so a record marked with :data:`PRESENTED_ON_CONSOLE` is dropped here.
+    Only console handlers carry this filter; the file handlers do not.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not getattr(record, PRESENTED_ON_CONSOLE, False)
+
+
+_PRESENTED_RECORD_FILTER = _PresentedRecordFilter()
+
+
+def quiet_presented_records() -> None:
+    """Drop presented records (see :data:`PRESENTED_ON_CONSOLE`) on the console.
+
+    Called by the CLI once its console handler exists.  Safe to repeat: a
+    handler takes the filter once.  The two file handlers are untouched, so
+    every record they carry is kept.
+    """
+    for handler in logging.getLogger().handlers:
+        if _PRESENTED_RECORD_FILTER not in handler.filters:
+            handler.addFilter(_PRESENTED_RECORD_FILTER)
 
 
 def _log_uncaught(

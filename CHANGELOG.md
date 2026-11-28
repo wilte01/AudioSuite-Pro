@@ -32,11 +32,33 @@ used once, and every bullet belongs to exactly one of them.
   the stale-install warning are now written straight to the terminal's own
   streams, which the same window accepts without complaint.
 
+- **The command line now records what it ran.** Every run writes its
+  command - `Command: audiosuite bpm "D:\Music\Album" --dry` - to
+  `logs/audiosuite_cli.log`, and a command it refuses is written there with
+  the reason it gave, including a command name it does not recognise. The
+  file no longer sits empty: `--log-level` still chooses what you see in the
+  window, while the log always keeps at least normal running detail. A refused
+  command is shown once in the window, in its usual usage form; the logged copy
+  is kept for the files rather than echoed back underneath it.
+
+- **Help pages print in a PowerShell window too.** `audiosuite --help`,
+  `audiosuite <command> --help` and the `artwork`, `cue` and `plugins` help
+  pages are written straight to the terminal instead of through Click's
+  console writer, so asking the command line for help no longer ends in
+  `Windows error: 6`.
+
 - **A `--json` run that cannot deliver its document now fails visibly.** If
   the document cannot be written — a closed or detached stdout, or a handle
   the console has taken away — the command says why on stderr and exits 1,
   instead of finishing at 0 with an empty stdout. A script that parses the
   payload can trust exit 0 to mean a document was delivered.
+
+- **A mistyped command line now explains itself instead of crashing.** If a
+  command was given the wrong input — a track where it needs its album folder,
+  for example — the run printed nothing and ended with a crash report. It now
+  shows the usage line and the reason (`Error: Invalid value for 'DIRECTORY':
+  Directory '…' is a file.`) and exits with status 2, so a script can tell a
+  mistyped invocation from a failed one.
 
 - **Every tool's per-file line is plain ASCII.** The arrow separating a file
   name from its outcome printed as a literal `\u2192` on a Windows console,
