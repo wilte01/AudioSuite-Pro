@@ -47,6 +47,11 @@ used once, and every bullet belongs to exactly one of them.
   console writer, so asking the command line for help no longer ends in
   `Windows error: 6`.
 
+- **`audiosuite --version` prints in a PowerShell window too.** The version
+  line is written straight to the terminal instead of through Click's console
+  writer, so asking which version is installed no longer ends in
+  `Windows error: 6`.
+
 - **A `--json` run that cannot deliver its document now fails visibly.** If
   the document cannot be written — a closed or detached stdout, or a handle
   the console has taken away — the command says why on stderr and exits 1,

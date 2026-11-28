@@ -30,6 +30,9 @@ Click writer really is the one its own help callback calls.
 Changed in 3.0.0: the per-program log records the command line, the file floor
 stays at INFO whatever `--log-level` says, and a command Click refuses is
 recorded too (D159) but kept off the console, which already presents it.
+Changed in 3.0.0: `--version` is the last Click console write routed through
+`_echo`, with a probe showing the patched Click writer is the one its own
+version callback calls (D160).
 """
 
 from __future__ import annotations
@@ -755,6 +758,58 @@ class TestHelpPresentation:
         assert status == 0
         assert "Usage:" in stdout
         assert marker in stdout
+
+
+class TestVersionPresentation:
+    """``--version`` is written through ``_echo``, not Click's console writer.
+
+    ``click.version_option`` builds an eager option whose callback ends in
+    ``click.echo`` (``click/decorators.py``), so like a help page it exits
+    normally and no handler in ``GroupedHelpGroup.main`` could see a PowerShell
+    console's ``OSError("Windows error 6")``: the version line went with it
+    (D160).
+    """
+
+    @staticmethod
+    def _break_click_version_writer(monkeypatch: pytest.MonkeyPatch) -> None:
+        """Make the writer Click's own version callback calls raise."""
+        from click import decorators as click_decorators
+
+        def _raise(*_args: Any, **_kwargs: Any) -> None:
+            raise OSError("Windows error 6")
+
+        monkeypatch.setattr(click_decorators, "echo", _raise)
+
+    def test_the_patch_reaches_clicks_own_version_option(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Click's own option fails under the patch, so the lock bites."""
+
+        @click.command()
+        @click.version_option("1.2.3", prog_name="probe")
+        def probe() -> None:
+            raise AssertionError("--version must exit before the body runs")
+
+        self._break_click_version_writer(monkeypatch)
+
+        with pytest.raises(OSError, match="Windows error 6"):
+            probe.main(["--version"], standalone_mode=False)
+
+    def test_the_version_line_survives_a_broken_console_writer(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The real CLI still reports the declared version, and exits 0."""
+        from audio_suite_shared import cli_app, cli_base
+        from audio_suite_shared.project_version import declared_version
+
+        assert cli_app.cli is cli_base.cli
+        self._break_click_version_writer(monkeypatch)
+
+        status = cli_base.cli.main(["--version"], standalone_mode=True)
+
+        stdout = capsys.readouterr().out
+        assert status == 0
+        assert stdout.strip() == f"audiosuite, version {declared_version()}"
 
 
 class TestFailureDocumentOrder:

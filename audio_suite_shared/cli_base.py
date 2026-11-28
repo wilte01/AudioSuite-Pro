@@ -80,6 +80,14 @@ and also echoed by the console handler, so a default ``--log-level WARNING``
 run printed the same refusal twice; the record is marked
 ``PRESENTED_ON_CONSOLE`` and the console handler drops it, while both log
 files keep it (D159).
+
+Changed in 3.0.0: ``--version`` is written through ``_echo`` too.  It was the
+last Click console write left in the CLI: ``click.version_option``'s callback
+ends in ``click.echo``, and, like a help page, it exits normally, so no handler
+in ``GroupedHelpGroup.main`` could catch the Windows console writer's
+``OSError: Windows error: 6`` - the version line went with it (D160).  The
+option keeps Click's flag, help text, wording (``audiosuite, version <v>``)
+and exit status; only its presenter is replaced.
 """
 
 from __future__ import annotations
@@ -649,6 +657,30 @@ def _route_help_option(option: click.Option | None) -> click.Option | None:
     return option
 
 
+def _show_version_through_echo(
+    ctx: click.Context, _param: click.Parameter, value: bool
+) -> None:
+    """Print the version through ``_echo``, then exit.
+
+    ``click.version_option`` builds ``--version`` as an eager option whose
+    callback ends in ``click.echo`` - the last Click console write left in the
+    CLI.  Like a help page it exits normally (``ctx.exit()``), so the group's
+    handlers never see the Windows console writer's ``OSError`` and the
+    version line went with it (D160).  Click's wording is kept:
+    ``<prog>, version <version>``.
+
+    Args:
+        ctx: The active context, which the option's callback receives.
+        _param: The option itself; unused, as in Click's own callback.
+        value: Whether ``--version`` was given.
+    """
+
+    if not value or ctx.resilient_parsing:
+        return
+    _echo(f"audiosuite, version {declared_version()}", required=True)
+    ctx.exit()
+
+
 class _EchoHelpCommand(click.Command):
     """A command whose ``--help`` page is written through ``_echo`` (D158).
 
@@ -869,9 +901,19 @@ def _log_unparsed_invocation(
     ),
 )
 # Plan G2: the version is read from [project] version in pyproject.toml, so
-# it lives in exactly one place.  Resolved once here (not per --help render)
-# because a release bump must never require a second edit.
-@click.version_option(version=declared_version(), prog_name="audiosuite")
+# it lives in exactly one place.  Resolved when the option runs (not per
+# --help render) because a release bump must never require a second edit.
+# Click's flag, help text, wording and exit status are kept; only the
+# presenter is replaced, so --version cannot reach Click's console writer
+# (D160).
+@click.option(
+    "--version",
+    is_flag=True,
+    expose_value=False,
+    is_eager=True,
+    callback=_show_version_through_echo,
+    help="Show the version and exit.",
+)
 @click.pass_context
 def cli(ctx: click.Context, log_level: str, show_json_schema: bool) -> None:
     """AudioSuite-Pro — headless audio processing toolkit."""
