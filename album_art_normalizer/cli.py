@@ -8,6 +8,11 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+
+Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
+from ``cli_base``.  A launcher that starts the command once per selected track
+leaves one run tagging the album and refuses the rest before they read a file,
+and a different tool over the same folder is refused too.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ from audio_suite_shared.cli_base import (
     _run_tool,
     cli,
     finish_run,
+    folder_run_lock,
 )
 
 
@@ -35,6 +41,7 @@ from audio_suite_shared.cli_base import (
 @click.option(
     "--size", default=800, type=int, help="Embedded image size in pixels (default 800)."
 )
+@folder_run_lock
 def artnormalize(directory: str, dry_run: bool, json: bool, size: int) -> None:
     """Normalise embedded album artwork in MP3, FLAC, OGG, Opus, M4A, MP4, WAV,
     AIFF and AIF files."""

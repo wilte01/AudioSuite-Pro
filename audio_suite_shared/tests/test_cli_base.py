@@ -36,6 +36,9 @@ version callback calls (D160).
 Changed in 3.0.0: locks `folder_run_lock`, the shared one-run-per-folder
 guard: a launcher that starts a command once per selected file leaves one run
 working and refuses the rest before they touch a file.
+Changed in 3.0.0: locks the adoption too.  Every in-place tag-writing command
+is refused while another run holds the folder, and a CLI module that starts a
+``tag_edit`` batch cannot reach the group without adopting the guard.
 """
 
 from __future__ import annotations
@@ -1115,3 +1118,83 @@ class TestFolderRunLock:
         assert first.exit_code == 0, first.output
         assert second.exit_code == 0, second.output
         assert calls == [str(tmp_path), str(tmp_path)]
+
+
+#: The commands that rewrite an album's tags in place.  ``refine``, the
+#: converters and the splitters write *new* files into their own output folder,
+#: so they leave a source album alone and are deliberately absent.
+_TAG_WRITING_COMMANDS: tuple[str, ...] = (
+    "album-art",
+    "album-genre",
+    "artnormalize",
+    "bpm",
+    "fingerprint",
+    "genre-sync",
+    "key",
+    "lyrics",
+    "mood-analysis-batch",
+    "mood-analyzer",
+    "replaygain",
+    "scrub",
+    "tag-update",
+    "tempo",
+)
+
+
+class TestEveryTagWriterAdoptsTheFolderLock:
+    """A tag writer without the guard is the cross-tool collision itself.
+
+    The guard is only as good as its adoption: one writing command that skipped
+    it could still save the whole tag block over a run holding the folder - the
+    very corruption the lock exists to prevent.  These tests drive the real
+    group, so a command that loses its decorator fails here rather than in a
+    user's album, and they scan the CLI modules so a new ``tag_edit`` command
+    cannot arrive unguarded.
+    """
+
+    @pytest.mark.parametrize("command_name", _TAG_WRITING_COMMANDS)
+    def test_a_held_folder_refuses_the_command(
+        self, command_name: str, tmp_path: Path
+    ) -> None:
+        from audio_suite_shared.cli_app import cli as suite_cli
+
+        with single_instance(tmp_path, command="probe") as held:
+            assert held is True
+            result = CliRunner().invoke(suite_cli, [command_name, str(tmp_path)])
+
+        assert result.exit_code == 1, (command_name, result.output)
+        assert (
+            "Another audiosuite run is already processing this folder" in result.stderr
+        ), (command_name, result.stderr)
+        assert "probe, PID " in result.stderr, (
+            f"{command_name} refused without naming the run holding the folder"
+        )
+
+    def test_every_tag_edit_batch_module_adopts_the_guard(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        # ``refine`` writes into its own --output folder, so its tag_edit batch
+        # never rewrites a source album.
+        exempt = {"audio_refinery"}
+        guarded: list[str] = []
+        unguarded: list[str] = []
+        for cli_file in sorted(repo_root.glob("*/cli.py")):
+            source = cli_file.read_text(encoding="utf-8")
+            package = cli_file.parent.name
+            if '"tag_edit"' not in source or package in exempt:
+                continue
+            if "folder_run_lock" in source:
+                guarded.append(package)
+            else:
+                unguarded.append(package)
+
+        assert guarded, "no guarded tag_edit CLI found - the scan would pass vacuously"
+        assert not unguarded, (
+            f"CLI modules that write tags in place without folder_run_lock: {unguarded}"
+        )
+        # Key Detector and Mood Analyzer get their command from the shared
+        # builder, so the guard has to be there for either to be covered.
+        shared = (repo_root / "audio_suite_shared" / "analysis_cli.py").read_text(
+            encoding="utf-8"
+        )
+        assert '"tag_edit"' in shared
+        assert "folder_run_lock" in shared

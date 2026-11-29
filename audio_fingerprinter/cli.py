@@ -19,6 +19,12 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+
+Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
+from ``cli_base``.  A launcher that starts the command once per selected track
+leaves one run working the album and refuses the rest before they read a file.
+The lock is taken even without ``--write-tags``: the flag is per run, and the
+run it guards still queries the same service and can write the same tags.
 """
 
 from __future__ import annotations
@@ -37,6 +43,7 @@ from audio_suite_shared.cli_base import (
     _run_tool,
     cli,
     finish_run,
+    folder_run_lock,
 )
 
 from .core.models import FingerprintParams, isrc_submission_note
@@ -153,6 +160,7 @@ from .core.models import FingerprintParams, isrc_submission_note
         "(digest sends both a username and the token)."
     ),
 )
+@folder_run_lock
 def fingerprint(
     directory: str,
     dry_run: bool,

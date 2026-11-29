@@ -15,6 +15,11 @@ document carries the reason in ``error`` instead of a clean "0 errors"
 summary.  ``--coverage`` also enforces the 0-100 range its help text and
 the CLI reference already documented, instead of accepting 999 and
 failing every gate.
+
+Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
+from ``cli_base``.  A launcher that starts the command once per selected track
+leaves one run tagging the album and refuses the rest before they read a file,
+and a different tool over the same folder is refused too.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from audio_suite_shared.cli_base import (
     _run_tool,
     cli,
     finish_run,
+    folder_run_lock,
 )
 
 
@@ -148,6 +154,7 @@ def run_cli_analysis(
     type=click.IntRange(0, 100),
     help="Minimum coverage percentage (0-100) before writing.",
 )
+@folder_run_lock
 def album_genre(directory: str, dry_run: bool, json: bool, coverage: int) -> None:
     """Consolidate album-level genre tags from custom field hierarchy."""
     failures: list[str] = []

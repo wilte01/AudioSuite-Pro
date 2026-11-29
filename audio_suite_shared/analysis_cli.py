@@ -16,6 +16,11 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+
+Changed in 3.0.0: the command both analysis tools expose takes the shared
+one-run-per-folder lock (``folder_run_lock``), so Key Detector and Mood
+Analyzer contend for the album with every other writing command instead of
+rewriting its tag block in turns.
 """
 
 from __future__ import annotations
@@ -40,6 +45,7 @@ from .cli_base import (
     _run_tool,
     cli,
     finish_run,
+    folder_run_lock,
 )
 from .cli_dataclasses import BaseCLIArgs
 from .cli_helpers import (
@@ -216,6 +222,7 @@ def analysis_command(
         type=int,
         help=f"Analysis duration in seconds (default {DEFAULT_ANALYSIS_SECONDS}).",
     )
+    @folder_run_lock
     def command(
         directory: str,
         dry_run: bool,

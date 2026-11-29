@@ -37,6 +37,19 @@ used once, and every bullet belongs to exactly one of them.
   are written by one run instead of ten, and its lyric lookups are no longer
   refused by the service for arriving in a burst.
 
+- **Every tool that rewrites tags now waits its turn over a folder.** The
+  same one-run-per-folder guard is shared by Lyrics Manager, BPM Analyzer, Key
+  Detector, Tempo Analyzer, Mood Analyzer, Mood Analysis Batch Tagger, Album
+  Genre Tagger, Genre Sync, Tag Field Updater, Metadata Scrubber, both
+  album-art commands, ReplayGain Analyzer and Audio Fingerprinter, so
+  a second tool started over the album you are already working on reports
+  `Another audiosuite run is already processing this folder: bpm, PID 12345,
+  started 2026-11-29T09:04:05; this run did nothing.` and exits 1 instead of
+  saving a tag block over the one the other run has already read. The
+  commands that write new files - Audio Refinery, the format converter, the
+  splitter, the joiner and the renamer - are unaffected, because they leave
+  the source album alone.
+
 ### Fixed
 
 - **The command line no longer stops when it cannot write to the terminal.**

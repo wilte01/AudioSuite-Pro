@@ -8,6 +8,9 @@ Changed in 2.6.0: ``--duration`` defaults to ``DEFAULT_ANALYSIS_SECONDS``, the
 window the GUI and the Master Driver use (D140).
 
 Changed in 2.9.0: the command is built by analysis_cli.analysis_command (B3).
+
+Changed in 3.0.0: the shared builder applies ``folder_run_lock``, so a second
+run over one folder is refused before it reads a file.
 """
 
 from __future__ import annotations
