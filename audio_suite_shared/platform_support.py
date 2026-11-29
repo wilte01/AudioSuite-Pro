@@ -116,6 +116,9 @@ bijection with the tree.
 Changed in 2.4.3: the three 'open the suite log file' rows now name
 ``audio_suite_shared/ui_tabs.py``, where the WP-9 split moved that
 dispatch; the declaration stays a bijection with the code.
+Changed in 3.0.0: declares the per-folder run lock
+(``audio_suite_shared/run_lock.py``), the config file's lock pattern reused
+for a batch folder.
 Changed in 3.0.0: declares the plugin host's two platform sites (F-M1 order #1).
 ``scan.standard_folders`` reads the running platform only as the default for a
 value its callers and tests pass explicitly, so it is portable-core;
@@ -374,6 +377,21 @@ PLATFORM_BRANCHES: tuple[PlatformBranch, ...] = (
             "implemented; the capability is available on all platforms."
         ),
         evidence="audio_suite_shared/tests/test_i1_robustness.py",
+        occurrences=2,
+    ),
+    PlatformBranch(
+        module="audio_suite_shared/run_lock.py",
+        source='if os.name == "nt":',
+        tier=WINDOWS_ONLY,
+        subsystem="Per-folder run lock (one batch run per folder)",
+        behaviour=(
+            "Windows uses msvcrt.locking for the exclusive, non-blocking "
+            "folder lock; every other platform uses fcntl.flock. Both arms "
+            "are implemented; the fcntl arm cannot be imported on this host, "
+            "so no test runs it here - the same limitation as the config "
+            "file's lock."
+        ),
+        evidence="audio_suite_shared/tests/test_run_lock.py",
         occurrences=2,
     ),
     PlatformBranch(

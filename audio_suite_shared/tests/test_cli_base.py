@@ -33,6 +33,9 @@ recorded too (D159) but kept off the console, which already presents it.
 Changed in 3.0.0: `--version` is the last Click console write routed through
 `_echo`, with a probe showing the patched Click writer is the one its own
 version callback calls (D160).
+Changed in 3.0.0: locks `folder_run_lock`, the shared one-run-per-folder
+guard: a launcher that starts a command once per selected file leaves one run
+working and refuses the rest before they touch a file.
 """
 
 from __future__ import annotations
@@ -50,6 +53,7 @@ from unittest.mock import MagicMock
 
 import click
 import pytest
+from click.testing import CliRunner
 
 from audio_suite_shared.cli_base import (
     _configure_console_logging,
@@ -60,8 +64,10 @@ from audio_suite_shared.cli_base import (
     _run_tool,
     finish_batch,
     finish_run,
+    folder_run_lock,
 )
 from audio_suite_shared.constants import default_max_workers
+from audio_suite_shared.run_lock import single_instance
 
 
 class TestNullStringVar:
@@ -1039,3 +1045,73 @@ class TestRunExitStatus:
             "CLI modules that use _run_tool without finish_run: "
             f"{sorted(runs - finishes)}"
         )
+
+
+def _guarded_command(name: str, calls: list[str]) -> click.Command:
+    """Build a standalone command guarded by ``folder_run_lock``."""
+
+    @click.command(name)
+    @click.argument("directory", type=click.Path(exists=True, file_okay=False))
+    @folder_run_lock
+    def command(directory: str) -> None:
+        calls.append(directory)
+
+    return command
+
+
+class TestFolderRunLock:
+    """One run per folder - of any writing command, not just the same one.
+
+    The guard lives in the shared CLI layer rather than in one command, so
+    these locks drive two synthetic commands and assert the rule the real ones
+    inherit: a second run over one folder is refused before it does anything
+    and the refusal names the holder, a *different* command is refused too
+    (two tools rewriting one tag block collide just as two copies do), and a
+    run that exits leaves the folder free for the next one.
+    """
+
+    def test_a_free_folder_runs_the_command(self, tmp_path: Path) -> None:
+        calls: list[str] = []
+        result = CliRunner().invoke(_guarded_command("probe", calls), [str(tmp_path)])
+        assert result.exit_code == 0, result.output
+        assert calls == [str(tmp_path)]
+
+    def test_the_same_commands_second_run_does_nothing(self, tmp_path: Path) -> None:
+        calls: list[str] = []
+        command = _guarded_command("probe", calls)
+        with single_instance(tmp_path, command="probe") as held:
+            assert held is True
+            result = CliRunner().invoke(command, [str(tmp_path)])
+        assert result.exit_code == 1, result.output
+        assert "Another audiosuite run is already processing this folder" in (
+            result.stderr
+        )
+        assert "probe, PID " in result.stderr, (
+            "the refusal must name the run holding the folder"
+        )
+        assert calls == [], "the refused run still processed the folder"
+
+    def test_a_different_command_is_refused_too(self, tmp_path: Path) -> None:
+        """Command-scoped keying let ``lyrics`` and ``bpm`` rewrite one tag."""
+        calls: list[str] = []
+        with single_instance(tmp_path, command="probe") as held:
+            assert held is True
+            result = CliRunner().invoke(
+                _guarded_command("other_probe", calls), [str(tmp_path)]
+            )
+        assert result.exit_code == 1, result.output
+        assert "already processing this folder" in result.stderr
+        assert "probe, PID " in result.stderr
+        assert calls == [], "the second tool rewrote the folder anyway"
+
+    def test_the_command_runs_again_once_the_first_one_ends(
+        self, tmp_path: Path
+    ) -> None:
+        calls: list[str] = []
+        command = _guarded_command("probe", calls)
+        runner = CliRunner()
+        first = runner.invoke(command, [str(tmp_path)])
+        second = runner.invoke(command, [str(tmp_path)])
+        assert first.exit_code == 0, first.output
+        assert second.exit_code == 0, second.output
+        assert calls == [str(tmp_path), str(tmp_path)]

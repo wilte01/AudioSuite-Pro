@@ -71,10 +71,10 @@ The matrix below is **generated from the declared classification** in
 #### Branch enumeration
 
 * **Portable core** (16 declared branches) — The non-Windows branch is implemented and a test runs it under a simulated non-Windows platform value.
-* **Windows-only** (6 declared branches) — A genuinely Windows-only capability. The non-Windows side is a documented stop, placeholder or no-op.
+* **Windows-only** (7 declared branches) — A genuinely Windows-only capability. The non-Windows side is a documented stop, placeholder or no-op.
 * **Unverified** (12 declared branches) — A non-Windows branch exists but no test runs it, so nothing proves it behaves correctly. Untested, not unsupported.
 
-Every one of the 34 distinct branches below was found by an AST scan of the first-party tree that skips comments and string literals; `audio_suite_shared/tests/test_platform_support.py` fails if a branch is added, removed or duplicated without re-classifying it here.
+Every one of the 35 distinct branches below was found by an AST scan of the first-party tree that skips comments and string literals; `audio_suite_shared/tests/test_platform_support.py` fails if a branch is added, removed or duplicated without re-classifying it here.
 
 | Tier | Module | Subsystem | Non-Windows behaviour | Evidence |
 |---|---|---|---|---|
@@ -94,6 +94,7 @@ Every one of the 34 distinct branches below was found by an AST scan of the firs
 | Portable core | `audio_suite_shared/ui_tabs.py` | Open the suite log file | The win32 arm of the three-way dispatch above. | audio_suite_shared/tests/test_ui_common.py |
 | Portable core | `audio_suite_shared/venv_bootstrap.py` | Launcher re-execution into the project's .venv | win32 finds the venv's Scripts/python.exe (or pythonw.exe when the launch is windowed); every other platform finds bin/python with a bin/python3 fallback. Both arms are implemented and tested with an explicit platform value, so neither depends on the host. | audio_suite_shared/tests/test_venv_bootstrap.py |
 | Portable core | `cd_ripper/core/drive_control.py` (tool `cd_ripper`) | Rip results: eject the tray / reveal a ripped file | win32 opens the tray through MCI (no process at all) and selects the file with `explorer.exe /select,`; every other platform runs `eject` and `xdg-open` through the secure wrapper. Both arms are implemented and both are driven by a simulated sys.platform in the module's own suite. | cd_ripper/tests/test_drive_control.py |
+| Windows-only | `audio_suite_shared/run_lock.py` | Per-folder run lock (one batch run per folder) | Windows uses msvcrt.locking for the exclusive, non-blocking folder lock; every other platform uses fcntl.flock. Both arms are implemented; the fcntl arm cannot be imported on this host, so no test runs it here - the same limitation as the config file's lock. | audio_suite_shared/tests/test_run_lock.py |
 | Windows-only | `audio_suite_shared/security/key_manager.py` | Key-file permission hardening | Windows restricts the key file with `icacls`; every other platform uses chmod 0600. The capability is available on both — only the mechanism is Windows-specific, so this downgrades no tool's tier. | audio_suite_shared/tests/test_key_manager.py::TestUnixPermissionsAppliedWhenSaving |
 | Windows-only | `audio_suite_shared/suite_config.py` | Config file cross-process lock | Windows uses msvcrt.locking for exclusive file locks; every other platform uses fcntl.flock. Both arms are implemented; the capability is available on all platforms. | audio_suite_shared/tests/test_i1_robustness.py |
 | Windows-only | `cd_ripper/core/disc.py` (tool `cd_ripper`) | CD drive enumeration | platform_supported() is the single gate: it reports False off-Windows and the drive list is empty, so the UI never offers a device extraction cannot act on. | cd_ripper/tests/test_ripper_platform_fail_fast.py |

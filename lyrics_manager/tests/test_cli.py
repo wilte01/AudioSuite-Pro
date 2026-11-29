@@ -9,6 +9,10 @@ console writer, which raised ``OSError: Windows error: 6`` and lost both.
 
 Changed in 2.9.1: an empty folder is the reported abort, so the dry-run
 cases assert status 1 and its reason.
+
+Changed in 3.0.0: the shared one-run-per-folder guard is exercised through the
+real command - a second launch over a held folder exits 1 without touching the
+tags, and its ``--json`` run still delivers the fatal document.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from pydub import AudioSegment
 
 import lyrics_manager.cli  # noqa: F401  (registers the lyrics command)
 from audio_suite_shared.cli_base import cli
+from audio_suite_shared.run_lock import single_instance
 from audio_suite_shared.tag_helper_reader import read_lyrics_tags
 from lyrics_manager.core.providers import LyricProvider, LyricResult, register_provider
 from lyrics_manager.core.providers.registry import _registry
@@ -251,6 +256,113 @@ class TestJsonOutput:
     def test_json_matches_text_directory_missing_errors(self, runner: CliRunner):
         result = runner.invoke(cli, ["lyrics", "--json", "does/not/exist"])
         assert result.exit_code == 2
+
+
+class TestSingleInstanceGuard:
+    """A launcher starts one process per track; only one may run per folder.
+
+    MusicBee's external application is launched once for each selected file and
+    hands each instance the same album folder, so ten runs over one album
+    tagged the same files and queried LRCLIB concurrently on 2026-11-29.  The
+    command now takes the shared per-folder run lock first: the first run does
+    the work, the rest report why they did nothing and leave the tags alone.
+    """
+
+    def test_a_second_run_over_the_same_folder_writes_nothing(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        audio = _make_audio(tmp_path)
+        with single_instance(tmp_path, command="lyrics") as held:
+            assert held is True
+            result = runner.invoke(
+                cli,
+                ["lyrics", "--live", "--provider", "fake_cli_provider", str(tmp_path)],
+            )
+        assert result.exit_code == 1, result.output
+        assert "already processing this folder" in result.stderr
+        assert "Summary:" not in result.stdout
+        assert read_lyrics_tags(str(audio)).synced is None
+
+    def test_the_guard_follows_the_resolved_folder(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        r"""MusicBee's parameter ends in ``\.``; that is the same folder."""
+        _make_audio(tmp_path)
+        with single_instance(tmp_path, command="lyrics"):
+            result = runner.invoke(
+                cli,
+                [
+                    "lyrics",
+                    "--dry",
+                    "--provider",
+                    "fake_cli_provider",
+                    str(tmp_path) + "\\.",
+                ],
+            )
+        assert result.exit_code == 1, result.output
+        assert "already processing this folder" in result.stderr
+
+    def test_a_different_folder_still_runs(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        held_folder = tmp_path / "held"
+        other_folder = tmp_path / "other"
+        held_folder.mkdir()
+        other_folder.mkdir()
+        audio = _make_audio(other_folder)
+        with single_instance(held_folder, command="lyrics"):
+            result = runner.invoke(
+                cli,
+                [
+                    "lyrics",
+                    "--live",
+                    "--provider",
+                    "fake_cli_provider",
+                    str(other_folder),
+                ],
+            )
+        assert result.exit_code == 0, result.output
+        assert "Summary:" in result.stdout
+        assert read_lyrics_tags(str(audio)).synced is not None
+
+    def test_a_refused_json_run_still_delivers_a_document(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        """A consumer must not read a refused run as a clean zero-file run."""
+        import json as _json
+
+        _make_audio(tmp_path)
+        with single_instance(tmp_path, command="lyrics"):
+            result = runner.invoke(
+                cli,
+                [
+                    "lyrics",
+                    "--json",
+                    "--dry",
+                    "--provider",
+                    "fake_cli_provider",
+                    str(tmp_path),
+                ],
+            )
+        assert result.exit_code == 1, result.output
+        payload = _json.loads(result.stdout)
+        assert "already processing this folder" in payload["error"]
+        assert payload["errors"] == 1
+
+    def test_the_next_run_after_one_finishes_is_not_blocked(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        _make_audio(tmp_path)
+        first = runner.invoke(
+            cli, ["lyrics", "--live", "--provider", "fake_cli_provider", str(tmp_path)]
+        )
+        second = runner.invoke(
+            cli, ["lyrics", "--dry", "--provider", "fake_cli_provider", str(tmp_path)]
+        )
+        assert first.exit_code == 0, first.output
+        assert second.exit_code == 0, second.output
+        assert "Summary:" in second.stdout
+        assert "already processing this folder" not in second.stderr
 
 
 class TestUndoBatchIsolation:

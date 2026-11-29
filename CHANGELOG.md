@@ -22,6 +22,21 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+### Changed
+
+- **Lyrics Manager runs over a folder once, however many times it is
+  launched.** A player that starts `audiosuite lyrics` for each selected track
+  - MusicBee's external application does - used to start one process per
+  track, all scanning and tagging the same album at the same moment. The first
+  run now does the work; the others report `Another audiosuite run is already
+  processing this folder: lyrics, PID 12345, started 2026-11-29T09:04:05; this
+  run did nothing.` and exit 1 without writing a file. The guard belongs to
+  the folder rather than to one command, so a different tool started over the
+  same folder - BPM Analyzer while Lyrics Manager is working, say - is refused
+  the same way instead of rewriting the tags underneath it. The album's tags
+  are written by one run instead of ten, and its lyric lookups are no longer
+  refused by the service for arriving in a burst.
+
 ### Fixed
 
 - **The command line no longer stops when it cannot write to the terminal.**

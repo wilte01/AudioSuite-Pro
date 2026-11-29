@@ -7,6 +7,11 @@ run whose only failures were per-file keeps its exit status (PLAN D92).
 Changed in 2.9.0: the summary and the JSON document go through
 ``cli_base._echo``, so a console that rejects Click's writer still shows the
 run's outcome, and a ``--json`` document that cannot be written exits 1.
+
+Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
+from ``cli_base``. A launcher that starts the command once per selected track
+- MusicBee's external application does - leaves one run doing the work and
+the others refused before they read a file (exit 1, no writes).
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from audio_suite_shared.cli_base import (
     _run_tool,
     cli,
     finish_run,
+    folder_run_lock,
 )
 
 from .core.providers import get_provider_names
@@ -66,6 +72,7 @@ from .core.providers import get_provider_names
     show_default=True,
     help="Store unsynced lyrics when no synced lyrics are available.",
 )
+@folder_run_lock
 def lyrics(
     directory: str,
     dry_run: bool,

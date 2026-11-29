@@ -88,11 +88,25 @@ in ``GroupedHelpGroup.main`` could catch the Windows console writer's
 ``OSError: Windows error: 6`` - the version line went with it (D160).  The
 option keeps Click's flag, help text, wording (``audiosuite, version <v>``)
 and exit status; only its presenter is replaced.
+
+Changed in 3.0.0: ``folder_run_lock`` is the shared one-run-per-folder guard.
+A launcher can start a batch command once per selected file - MusicBee's
+external application hands every instance the same album folder - and ten
+copies then read and write the same tags and query the same service at once
+(2026-11-29).  The decorator takes the run lock from
+``audio_suite_shared.run_lock`` before the command touches a file, so the
+extra launches report why they did nothing instead of duplicating the work.
+The lock belongs to the folder, not to one command's name: two different
+tools rewriting one album's tags collide exactly as two copies of one tool do,
+so every writing command contends for the same lock and the refusal names the
+holder.  It lives here, not in one command, so any command with the shared
+folder argument adopts it with one line.
 """
 
 from __future__ import annotations
 
 import errno
+import functools
 import json
 import logging
 import shlex
@@ -101,7 +115,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from queue import Queue
-from typing import Any, Callable
+from typing import Any, Callable, TypeVar, cast
 
 import click
 
@@ -113,6 +127,7 @@ from audio_suite_shared.logging_setup import (
 )
 from audio_suite_shared.logging_setup import configure_logging as configure_logging
 from audio_suite_shared.project_version import declared_version
+from audio_suite_shared.run_lock import describe_holder, single_instance
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
 
@@ -448,6 +463,88 @@ _opt_workers = click.option(
     help=f"Number of parallel workers (default: {default_max_workers()}).",
 )
 _opt_dir = click.argument("directory", type=click.Path(exists=True, file_okay=False))
+
+
+# ── One run per folder ─────────────────────────────────────────────────────
+
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+def folder_run_lock(func: _F) -> _F:
+    """Let only one run of this command process a folder at a time.
+
+    Apply it directly above ``def`` in a command that takes the shared
+    ``DIRECTORY`` argument - after ``@cli.command()`` and the options::
+
+        @cli.command()
+        @_opt_dir
+        @folder_run_lock
+        def bpm(directory: str, ...) -> None:
+            ...
+
+    A launcher that starts a command once per selected file - MusicBee's
+    external application does, and ten selected tracks therefore start ten
+    processes over one album - hands every instance the same folder.  The
+    first run takes the lock from :mod:`audio_suite_shared.run_lock` under the
+    command's own name and does the work; the others raise a
+    ``ClickException`` before touching a file, which the run-exit contract
+    already turns into exit 1, a reason on stderr, and a schema-valid fatal
+    document under ``--json``.
+
+    The lock is the folder's, not this command's: a ``lyrics`` run and a
+    ``bpm`` run over one album save the whole tag block each, so the later
+    write silently drops the other's frames.  Every writing command therefore
+    contends for the same lock, and the refusal names the holder so the user
+    can see what is working the folder.  A command whose whole job is reading
+    (a library scan) must not adopt this decorator - the guard protects files
+    that are being rewritten.  A writing command's ``--dry`` run still takes
+    it: the flag is threaded by hand through every layer, so treating it as
+    proof that no write can happen is the assumption a broken dry run
+    violates.
+
+    Args:
+        func: The command callback Click registered.
+
+    Returns:
+        The wrapped callback.  A callback called without a ``directory`` - a
+        direct call in a test, say - runs unguarded rather than failing.
+    """
+
+    @functools.wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> None:
+        directory = kwargs.get("directory")
+        if directory is None and args:
+            directory = args[0]
+        if directory is None:
+            func(*args, **kwargs)
+            return
+        ctx = click.get_current_context(silent=True)
+        # A command's own name is the scope, so two different commands over one
+        # folder never refuse each other.  Click's name is optional; the
+        # callback's falls back for a direct call outside a Click context.
+        command = (ctx.command.name if ctx is not None else None) or func.__name__
+        with single_instance(directory, command=command) as is_only_run:
+            if not is_only_run:
+                # Another process holds this folder - this command or another
+                # writing one, since a tag save rewrites the whole block.  It
+                # reads and writes the same files, so this run would only
+                # duplicate its work, its requests and its tag writes: report
+                # that, naming the holder when it can be read, and leave it.
+                holder = describe_holder(directory)
+                detail = f": {holder}" if holder else ""
+                logger.warning(
+                    "Another audiosuite run is already processing %s%s; this "
+                    "run did nothing",
+                    directory,
+                    detail,
+                )
+                raise click.ClickException(
+                    "Another audiosuite run is already processing this folder"
+                    f"{detail}; this run did nothing."
+                )
+            func(*args, **kwargs)
+
+    return cast(_F, wrapper)
 
 
 # ── Grouped help rendering (plan G2) ────────────────────────────────────
