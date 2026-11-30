@@ -68,6 +68,7 @@ from master_driver.batch_orchestrator import (
     _collect_deps,
     _resolve_dependencies,
 )
+from tests.launcher_run import prepare_driver_launch
 
 
 def _make_manifest(
@@ -1731,35 +1732,13 @@ class TestARefusedStepIsNotCompleted:
         window closing with that status, the orchestrator reading it and the
         album staying untouched are one chain.
         """
-        repo_root = Path(__file__).resolve().parents[2]
-        album = tmp_path / "album"
-        album.mkdir()
-        # One audio file gets the window to its claim (the file is never
-        # decoded); a scratch suite root keeps the geometry it saves on close
-        # out of the checkout's live config.
-        (album / "track.mp3").write_bytes(b"")
-        (tmp_path / "suite-root").mkdir()
+        launch = prepare_driver_launch(tmp_path, Path(__file__).resolve().parents[2])
         step = self._step(
-            "tempo",
-            "Tempo Analyzer",
-            repo_root / "Tempo_Analyzer.pyw",
-            album,
-            args=[
-                str(album),
-                "0",
-                "--dry",
-                "--start",
-                "--no-end",
-                "--no-clear-logs",
-                "--no-parallel-run",
-            ],
+            "tempo", "Tempo Analyzer", launch.launcher, launch.album, args=launch.argv
         )
-        step.env = {
-            "AUDIOSUITE_ROOT": str(tmp_path / "suite-root"),
-            "AUDIOSUITE_WHATS_NEW": "0",
-        }
+        step.env = dict(launch.env)
 
-        with single_instance(album, command="probe"):
+        with single_instance(launch.album, command="probe"):
             report = BatchOrchestrator([step]).run(parallel=False)
 
         refused = report.steps[0]
@@ -1768,4 +1747,4 @@ class TestARefusedStepIsNotCompleted:
         )
         assert (report.completed, report.refused, report.failed) == (0, 1, 0)
         assert refused.note == REFUSED_NOTE
-        assert sorted(entry.name for entry in album.iterdir()) == ["track.mp3"]
+        assert sorted(entry.name for entry in launch.album.iterdir()) == ["track.mp3"]

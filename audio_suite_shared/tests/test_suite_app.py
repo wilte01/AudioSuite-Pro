@@ -64,6 +64,7 @@ from audio_suite_shared.run_lock import (
     single_instance,
 )
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
+from tests.launcher_run import prepare_driver_launch
 
 
 class _Window(SuiteApp):
@@ -807,34 +808,12 @@ class TestARealDriverLaunchClosesOnRefusal:
         self, tmp_path: Path
     ) -> None:
         """Tempo Analyzer, launched the way the driver launches it, exits 75."""
-        repo_root = Path(__file__).resolve().parents[2]
-        album = tmp_path / "album"
-        album.mkdir()
-        # One audio file gets the window to its claim (the file is never
-        # decoded); a scratch suite root keeps the geometry it saves on close
-        # out of the checkout's live config.
-        (album / "track.mp3").write_bytes(b"")
-        (tmp_path / "suite-root").mkdir()
-        env = {
-            **os.environ,
-            "AUDIOSUITE_LOG_DIR": str(tmp_path / "logs"),
-            "AUDIOSUITE_ROOT": str(tmp_path / "suite-root"),
-            "AUDIOSUITE_WHATS_NEW": "0",
-        }
+        launch = prepare_driver_launch(tmp_path, Path(__file__).resolve().parents[2])
+        env = {**os.environ, "AUDIOSUITE_LOG_DIR": str(launch.log_dir), **launch.env}
 
-        with single_instance(album, command="probe"):
+        with single_instance(launch.album, command="probe"):
             completed = subprocess.run(
-                [
-                    sys.executable,
-                    str(repo_root / "Tempo_Analyzer.pyw"),
-                    str(album),
-                    "0",
-                    "--dry",
-                    "--start",
-                    "--no-end",
-                    "--no-clear-logs",
-                    "--no-parallel-run",
-                ],
+                [sys.executable, str(launch.launcher), *launch.argv],
                 env=env,
                 capture_output=True,
                 text=True,
@@ -850,13 +829,13 @@ class TestARealDriverLaunchClosesOnRefusal:
         # The status alone could be a crash; the window's own record says the
         # refusal path ran.  A refused run also did nothing to the album.
         recorded = "".join(
-            log.read_text(encoding="utf-8") for log in (tmp_path / "logs").glob("*.log")
+            log.read_text(encoding="utf-8") for log in launch.log_dir.glob("*.log")
         )
         assert "Another audiosuite run is already processing" in recorded, (
             "the window exited with the refusal status without recording it: "
             f"{recorded}"
         )
-        assert sorted(entry.name for entry in album.iterdir()) == ["track.mp3"]
+        assert sorted(entry.name for entry in launch.album.iterdir()) == ["track.mp3"]
 
 
 #: Every GUI window whose run rewrites a source album's tags in place, with the
