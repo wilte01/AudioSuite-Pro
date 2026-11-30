@@ -81,12 +81,13 @@ Usage::
 
 The ``--dry/--live`` pair is the shared run-mode option: ``--dry`` analyses and
 reports without writing, ``--live`` writes.  ``--json/--text`` selects the
-output format.  ``--end/--noend`` is the shared console-window pair and, like
+output format.  ``--end/--no-end`` is the shared console-window pair and, like
 ``--dry`` and ``--json``, it follows the subcommand: ``--end`` (the default)
-closes the window when the run finishes, and ``--noend`` keeps it open until
+closes the window when the run finishes, and ``--no-end`` keeps it open until
 you press Enter, so a window a player opened for ``audiosuite`` stays readable
-(``audiosuite bpm "D:/Music" --noend``).  ``spectrogram`` owns ``--end`` as its
-render window in seconds, so that command takes ``--noend`` alone.
+(``audiosuite bpm "D:/Music" --no-end``; ``--noend`` is accepted for it too).
+``spectrogram`` owns ``--end`` as its render window in seconds, so that command
+takes ``--no-end`` alone.
 ``--log-level`` is a group-level option, so it precedes the
 subcommand (``audiosuite --log-level DEBUG bpm /path/to/dir``).
 
@@ -157,7 +158,7 @@ packages are imported.  A player that starts one process per selected track
 had Windows open a command window for every one of them; the extra launches
 now hide theirs at once, so a ten-track selection shows one window - the run
 that does the work - instead of ten (``audio_suite_shared.console_window``).
-Changed in 3.0.0: every command accepts ``--end/--noend``, and a plugin
+Changed in 3.0.0: every command accepts ``--end/--no-end``, and a plugin
 command is built on the shared command class so it carries the pair too.
 """
 
@@ -300,7 +301,7 @@ def _plugin_command(
     help_text = manifest.description or manifest.name
 
     # Changed in 3.0.0: the shared command class gives a plugin command the
-    # same ``--end/--noend`` console option and ``_echo``-routed help every
+    # same ``--end/--no-end`` console option and ``_echo``-routed help every
     # first-party command has, because a launcher can start a plugin too.
     @click.command(name=command_name, help=help_text, cls=cli.command_class)
     @click.argument("directory", type=click.Path(exists=True, file_okay=False))

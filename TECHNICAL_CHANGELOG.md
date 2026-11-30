@@ -17,13 +17,16 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
-- **Every CLI command accepts `--end/--noend` for its console window.** The
+- **Every CLI command accepts `--end/--no-end` for its console window.** The
   option is injected by `_HoldAwareCommand`, the command class
   `_EchoHelpGroup.command_class` names, so all 32 first-party commands and
   every plugin entry command carry it without a decorator per command and no
-  command signature changed (`expose_value=False`). `spectrogram` takes
-  `--noend` alone because it already declares `--end` as a float, which Click
-  reports as a duplicate-parameter warning. The hold runs in
+  command signature changed (`expose_value=False`). The spelling is the one
+  every tool's handshake already uses (`--start/--no-start`,
+  `--end/--no-end`); `--noend` stays accepted through a separate hidden alias
+  option, because a third spelling on the pair itself repeats `--end`, which
+  Click reports as a duplicate-parameter warning. `spectrogram` takes
+  `--no-end` alone because it already declares `--end` as a float. The hold runs in
   `GroupedHelpGroup.main`'s `finally`, so every exit status survives it and the
   folder lock is released first; it waits only when `sys.stdin` is a terminal
   and `console_window.window_is_hidden()` is false, so scripts and a burst's

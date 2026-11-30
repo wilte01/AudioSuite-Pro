@@ -1264,7 +1264,7 @@ audiosuite <command> [OPTIONS] DIRECTORY
 - `--json` / `--text` — one JSON document on stdout, or the human-readable report (default: text)
 - `--parallel` / `--no-parallel` — process-level parallelism for CPU-bound stages (default: off)
 - `--workers N` — worker count for the parallel path; each command's `--help` prints its own resolved default
-- `--end` / `--noend` — close the command window when the run finishes, or keep it open until you press Enter, for a window a player opened for `audiosuite` (given after the command: `audiosuite bpm "D:\Music" --noend`). `spectrogram`'s `--end` is that command's render window in seconds, so it takes `--noend` alone.
+- `--end` / `--no-end` — close the command window when the run finishes, or keep it open until you press Enter, for a window a player opened for `audiosuite` (given after the command: `audiosuite bpm "D:\Music" --no-end`; `--noend` is accepted too). `spectrogram`'s `--end` is that command's render window in seconds, so it takes `--no-end` alone.
 - `--log-level` — `DEBUG`, `INFO`, `WARNING` or `ERROR`, given **before** the command (default: `WARNING`)
 - `--json-schema` — print the locked output schema with a recorded success and failure document per command, then exit (before the command)
 - `--version` — print the installed suite version and exit (before the command)

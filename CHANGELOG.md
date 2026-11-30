@@ -27,14 +27,15 @@ used once, and every bullet belongs to exactly one of them.
 - **A launcher's command window can stay open after the run.** A player that
   starts `audiosuite` closes the command window it created as soon as the
   command finishes, so the summary of a short run was gone before it could be
-  read. Add `--noend` after the command - `audiosuite bpm "D:\Music" --noend`
+  read. Add `--no-end` after the command - `audiosuite bpm "D:\Music" --no-end`
   - and the window waits for you to press Enter; `--end`, the default, closes
-  it as before. A script, a pipe and a burst's extra launches never wait: the
-  option does nothing without a terminal to read, and nothing on a window the
-  suite hid for a launch another run has already claimed. `--noend --json`
+  it as before (`--noend` is accepted for it too). A script, a pipe and a
+  burst's extra launches never wait: the option does nothing without a terminal
+  to read, and nothing on a window the suite hid for a launch another run has
+  already claimed. `--no-end --json`
   still prints one JSON document, with the prompt on stderr. `spectrogram`'s
   `--end` is still the end of the rendered window in seconds, so that command
-  takes `--noend` alone.
+  takes `--no-end` alone.
 
 ### Changed
 

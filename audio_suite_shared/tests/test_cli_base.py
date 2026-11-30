@@ -39,12 +39,13 @@ working and refuses the rest before they touch a file.
 Changed in 3.0.0: locks the adoption too.  Every in-place tag-writing command
 is refused while another run holds the folder, and a CLI module that starts a
 ``tag_edit`` batch cannot reach the group without adopting the guard.
-Changed in 3.0.0: locks ``--end/--noend``.  A visible terminal gets one prompt
-on stderr and one line read; an absent flag, a redirected stdin, a hidden
-window and a closed console all return at once, and a usage error under
-``--noend`` keeps exit 2.  Every command the group registers carries the
-option, ``spectrogram`` keeps ``--end`` as its float render window, and the
-real entry point with stdin closed writes one JSON document and exits 0.
+Changed in 3.0.0: locks ``--end/--no-end``.  A visible terminal gets one
+prompt on stderr and one line read; an absent flag, a redirected stdin, a
+hidden window and a closed console all return at once, and a usage error under
+``--no-end`` keeps exit 2.  Every command the group registers carries the pair
+and its ``--noend`` alias, ``spectrogram`` keeps ``--end`` as its float render
+window, and the real entry point with stdin closed writes one JSON document
+and exits 0 for either spelling.
 """
 
 from __future__ import annotations
@@ -1210,7 +1211,7 @@ class TestEveryTagWriterAdoptsTheFolderLock:
         assert "folder_run_lock" in shared
 
 
-# ── --end/--noend: a launcher's window can stay open ─────────────────────
+# ── --end/--no-end: a launcher's window can stay open ────────────────────
 
 
 class _FakeTerminal:
@@ -1232,7 +1233,7 @@ class _FakeTerminal:
 
 
 class TestHoldConsoleOpen:
-    """``--noend`` waits for the user; every other invocation returns at once.
+    """``--no-end`` waits for the user; every other invocation returns at once.
 
     The hold lives in the group's ``finally``, so it must never become a way
     to hang a script: only a terminal whose window is visible is waited for,
@@ -1322,9 +1323,32 @@ class TestHoldConsoleOpen:
             def readline(self) -> str:
                 raise EOFError
 
-        monkeypatch.setattr(sys, "stdin", _Closed())
+                monkeypatch.setattr(sys, "stdin", _Closed())
 
         _hold_console_open(["bpm", "D:/Music", "--noend"])
+
+    def test_the_tools_spelling_holds(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """``--no-end`` is the spelling every tool's handshake already uses."""
+        terminal = _FakeTerminal()
+        monkeypatch.setattr(sys, "stdin", terminal)
+
+        _hold_console_open(["bpm", "D:/Music", "--no-end"])
+
+        assert terminal.reads == 1
+
+    def test_the_spellings_decide_together(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        terminal = _FakeTerminal()
+        monkeypatch.setattr(sys, "stdin", terminal)
+
+        _hold_console_open(["bpm", "D:/Music", "--no-end", "--noend", "--end"])
+
+        assert terminal.reads == 0, "the last spelling must win"
+
+        _hold_console_open(["bpm", "D:/Music", "--end", "--noend"])
+
+        assert terminal.reads == 1
 
     def test_a_usage_error_keeps_its_status_and_still_holds(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1368,14 +1392,14 @@ def _registered_commands() -> list[tuple[str, click.Command]]:
 
 
 class TestEveryCommandCarriesTheConsoleOption:
-    """A command without ``--noend`` is one whose window a launcher closes."""
+    """A command without ``--no-end`` is one whose window a launcher closes."""
 
-    def test_every_command_accepts_noend(self) -> None:
+    def test_every_command_accepts_both_spellings(self) -> None:
         commands = _registered_commands()
         missing = [
             name
             for name, command in commands
-            if "--noend" not in _option_spellings(command)
+            if not {"--no-end", "--noend"} <= _option_spellings(command)
         ]
         assert len(commands) >= 33, (
             "the scan found too few commands to prove anything: "
@@ -1389,7 +1413,7 @@ class TestEveryCommandCarriesTheConsoleOption:
             name
             for name, command in commands.items()
             if any(
-                "--end" in param.opts and "--noend" in param.secondary_opts
+                "--end" in param.opts and "--no-end" in param.secondary_opts
                 for param in command.params
                 if isinstance(param, click.Option)
             )
@@ -1399,6 +1423,23 @@ class TestEveryCommandCarriesTheConsoleOption:
             "spectrogram's --end is a float, not the console pair"
         )
         assert len(paired) >= 32, f"only {len(paired)} commands take the pair"
+
+    def test_the_alias_stays_out_of_help(self) -> None:
+        """Prose documents ``--noend``; a help page keeps one short line."""
+        from audio_suite_shared.cli_app import cli as suite_cli
+
+        alias = next(
+            param
+            for param in suite_cli.commands["bpm"].params
+            if isinstance(param, click.Option) and "--noend" in param.opts
+        )
+        assert alias.hidden is True
+
+    def test_spectrogram_holds_on_the_tools_spelling(self) -> None:
+        from audio_suite_shared.cli_app import cli as suite_cli
+
+        spellings = _option_spellings(suite_cli.commands["spectrogram"])
+        assert {"--no-end", "--noend"} <= spellings
 
     def test_spectrogram_keeps_end_as_its_render_window(self) -> None:
         from audio_suite_shared.cli_app import cli as suite_cli
@@ -1415,17 +1456,74 @@ class TestEveryCommandCarriesTheConsoleOption:
         )
 
 
+class TestSharedSpellingsMatchTheHandshake:
+    """A shared flag the tools' handshake also carries spells it the same way.
+
+    ``--end`` was ``--noend`` on the CLI alone, so a caller repeating the
+    driver's token met "No such option"; ``--dry/--live`` and ``--workers``
+    already matched.  ``--parallel`` is deliberately *not* ``--parallel-run``:
+    the handshake's token mirrors the Run Controls panel (``parallel_var``,
+    described as a display-only driver field) while ``--parallel`` selects the
+    worker path (``parallel_mode``, what ``run_analysis`` routes on), and the
+    tools' own parsers keep the two apart in one argv.
+    """
+
+    #: The one accepted spelling difference is the ``--noend`` alias of
+    #: ``--no-end``.  A frozen set, so a new near-miss is a decision.
+    NEAR_MISSES: dict[str, set[str]] = {"--noend": {"--no-end"}}
+
+    def _every_spelling(self) -> set[str]:
+        spellings: set[str] = set()
+        for _, command in _registered_commands():
+            spellings |= _option_spellings(command)
+        return spellings
+
+    def test_the_tokens_that_share_a_meaning_are_spelled_the_same(self) -> None:
+        spellings = self._every_spelling()
+        assert {"--dry", "--live", "--end", "--no-end"} <= spellings, (
+            "a shared flag the handshake also carries lost its spelling"
+        )
+        assert "--workers" in spellings
+
+    def test_no_shared_flag_is_spelled_almost_like_its_token(self) -> None:
+        from audio_suite_shared.cli_helpers import HANDSHAKE_FLAG_PAIRS
+
+        tokens = {token for pair in HANDSHAKE_FLAG_PAIRS for token in pair}
+        by_squashed = {token.replace("-", ""): token for token in tokens}
+        near: dict[str, set[str]] = {}
+        for spelling in self._every_spelling():
+            token = by_squashed.get(spelling.replace("-", ""))
+            if token is not None and token != spelling:
+                near.setdefault(spelling, set()).add(token)
+        assert near == self.NEAR_MISSES, (
+            "a CLI-only spelling disagrees with the handshake token: "
+            f"{near} != {self.NEAR_MISSES}"
+        )
+
+    def test_parallel_stays_the_workers_switch(self) -> None:
+        """``--parallel-run`` is the driver's panel mirror, not this switch."""
+        spellings = self._every_spelling()
+        assert {"--parallel", "--no-parallel"} <= spellings
+        assert not {"--parallel-run", "--no-parallel-run"} & spellings, (
+            "--parallel-run mirrors the Run Controls panel (a display-only "
+            "driver field); the CLI's worker switch is --parallel"
+        )
+
+
 class TestNoEndEndToEnd:
     """The real entry point: no terminal, no wait, one JSON document."""
 
-    def test_noend_with_a_closed_stdin_returns_at_once(self) -> None:
+    @pytest.mark.parametrize("spelling", ["--no-end", "--noend"])
+    def test_the_flag_with_a_closed_stdin_returns_at_once(self, spelling: str) -> None:
         completed = subprocess.run(
             [
                 sys.executable,
+                "-W",
+                "error::UserWarning",
                 "-c",
                 "from audio_suite_shared.cli_app import cli\ncli()",
                 "licences",
-                "--noend",
+                spelling,
                 "--json",
             ],
             stdin=subprocess.DEVNULL,
@@ -1439,3 +1537,4 @@ class TestNoEndEndToEnd:
         document = json.loads(completed.stdout)
         assert document["command"] == "licences"
         assert "Press Enter" not in completed.stdout
+        assert "used more than once" not in completed.stderr

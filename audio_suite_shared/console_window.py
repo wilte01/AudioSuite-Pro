@@ -30,7 +30,7 @@ leaves the window visible.
 Changed in 3.0.0: new module - the burst's extra launches stop opening a
 command window each.
 Changed in 3.0.0: ``window_is_hidden`` reports the hidden state, so a held
-window (``--noend``) never waits for a user who cannot see its prompt.
+window (``--no-end``) never waits for a user who cannot see its prompt.
 """
 
 from __future__ import annotations
@@ -133,7 +133,7 @@ def window_is_hidden() -> bool:
     """Return whether this process hid its console window.
 
     A launch a burst refused keeps its window hidden while it reports why, so
-    a ``--noend`` prompt would wait where nobody can see it.  The hold reads
+    a ``--no-end`` prompt would wait where nobody can see it.  The hold reads
     this before it writes anything, because every console line goes through
     :func:`audio_suite_shared.cli_base._echo`, which shows the window again.
 

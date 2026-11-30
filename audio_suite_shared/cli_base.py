@@ -110,16 +110,17 @@ writes, and a run refused by the folder guard keeps its window hidden while
 it reports why, so the one window left is the run doing the work
 (``audio_suite_shared.console_window``).
 
-Changed in 3.0.0: every command accepts ``--end/--noend`` for its console
+Changed in 3.0.0: every command accepts ``--end/--no-end`` for its console
 window, so a launcher's window can stay open for the summary to be read.
 The flag is a command option like ``--json`` - after the subcommand, as in
-``audiosuite bpm "D:/Music" --noend`` - and the hold runs in
+``audiosuite bpm "D:/Music" --no-end`` - and the hold runs in
 ``GroupedHelpGroup.main``'s ``finally``, so every exit status survives it and
 the folder lock a command held is already released.  It waits only for a
 terminal whose window is visible, so a script, a pipe and a burst's refused
-launches (hidden by the same release) return at once.  ``spectrogram``
-already owns ``--end`` as its render window in seconds, so that one command
-takes ``--noend`` alone.
+launches (hidden by the same release) return at once.  ``--noend`` is the same
+flag under the spelling the pair would derive.  ``spectrogram`` already owns
+``--end`` as its render window in seconds, so that one command takes
+``--no-end`` alone.
 """
 
 from __future__ import annotations
@@ -645,20 +646,28 @@ _JSON_ON = "--json"
 _JSON_OFF = "--text"
 _DRY_ON = "--dry"
 _DRY_OFF = "--live"
-_HOLD_ON = "--noend"
+#: The tools' handshake spells the flag ``--no-end``; ``--noend`` is the name
+#: Click's pair derives, and both reach the same option.
+_HOLD_ON = ("--no-end", "--noend")
 _HOLD_OFF = "--end"
 
 
-def _last_flag(argv: Sequence[str], *, on: str, off: str) -> bool:
+def _last_flag(
+    argv: Sequence[str], *, on: str | Sequence[str], off: str | Sequence[str]
+) -> bool:
     """Return the effective value of an ``--on/--off`` pair.
 
-    Click applies the last occurrence, so ``--json --text`` is text.
+    Click applies the last occurrence, so ``--json --text`` is text.  Either
+    side may name several spellings of one flag, which is how ``--no-end``
+    and ``--noend`` decide together.
     """
+    on_tokens = (on,) if isinstance(on, str) else tuple(on)
+    off_tokens = (off,) if isinstance(off, str) else tuple(off)
     value = False
     for token in argv:
-        if token == on:
+        if token in on_tokens:
             value = True
-        elif token == off:
+        elif token in off_tokens:
             value = False
     return value
 
@@ -674,7 +683,11 @@ def _argv_is_dry_run(argv: Sequence[str]) -> bool:
 
 
 def _argv_keeps_window_open(argv: Sequence[str]) -> bool:
-    """Return whether this invocation asked to keep its console window open."""
+    """Return whether this invocation asked to keep its console window open.
+
+    Both spellings count: ``--no-end`` is what the tools' handshake calls the
+    flag, and ``--noend`` is the spelling Click's pair derives from it.
+    """
     return _last_flag(argv, on=_HOLD_ON, off=_HOLD_OFF)
 
 
@@ -694,10 +707,10 @@ def _hold_console_open(argv: Sequence[str]) -> None:
 
     A player that starts ``audiosuite`` closes the command window it created
     when the process exits, so a finished summary disappeared before it could
-    be read.  ``--noend`` keeps that window: one line goes to stderr - stdout
-    stays a parseable ``--json`` document - and the process waits for Enter or
-    for the user to close the window.  ``--end``, the default, exits as
-    before.
+    be read.  ``--no-end`` keeps that window (``--noend`` is accepted for it):
+    one line goes to stderr, stdout stays a parseable ``--json`` document, and
+    the process waits for Enter or for the user to close the window.
+    ``--end``, the default, exits as before.
 
     It returns at once when the flag is absent, when stdin is not a terminal
     (a script, a pipe, CI), and when this launch's window is hidden (a burst's
@@ -864,21 +877,26 @@ class _EchoHelpCommand(click.Command):
         return _route_help_option(super().get_help_option(ctx))
 
 
-def _hold_option(params: Sequence[click.Parameter]) -> click.Option:
-    """Return the console-window option a command should carry.
+def _hold_options(params: Sequence[click.Parameter]) -> list[click.Option]:
+    """Return the console-window options a command should carry.
 
-    Every command takes ``--end/--noend``, so the flag sits where the other
+    Every command takes ``--end/--no-end``, so the flag sits where the other
     shared flags do - after the subcommand, as in
-    ``audiosuite bpm "D:/Music" --noend`` - rather than before it like the
-    group's own options.  ``spectrogram`` already owns ``--end`` as its render
-    window in seconds, and Click warns when one command declares a spelling
-    twice, so that command takes ``--noend`` alone.
+    ``audiosuite bpm "D:/Music" --no-end`` - rather than before it like the
+    group's own options.  ``--noend`` is the same flag under the spelling the
+    pair derives.  ``spectrogram`` already owns ``--end`` as its render window
+    in seconds, so that command takes ``--no-end`` alone.
+
+    The alias is a second, hidden option rather than a third spelling on the
+    pair: Click warns "The parameter --end is used more than once" when one
+    option declares ``--end`` twice, and the hold reads the invocation from
+    argv, so the alias only has to be accepted - it never records a value.
 
     Args:
         params: The command's own parameters, already collected.
 
     Returns:
-        The option to append.
+        The options to append.
     """
     owns_end = any(
         "--end" in (*param.opts, *param.secondary_opts)
@@ -886,26 +904,38 @@ def _hold_option(params: Sequence[click.Parameter]) -> click.Option:
         if isinstance(param, click.Option)
     )
     if owns_end:
-        return click.Option(
-            ["--noend"],
+        carrying = click.Option(
+            ["--no-end"],
             is_flag=True,
             default=False,
             expose_value=False,
             help="Keep this console window open until you close it.",
         )
-    return click.Option(
-        ["--end/--noend"],
-        default=True,
+    else:
+        carrying = click.Option(
+            ["--end/--no-end"],
+            default=True,
+            expose_value=False,
+            help=(
+                "Close this console window when the run finishes (the default), "
+                "or keep it open until you close it."
+            ),
+        )
+    alias = click.Option(
+        ["--noend"],
+        # It means "hold" where the command has no pair, and "end" where
+        # ``--end/--no-end`` already says so.
+        flag_value=owns_end,
+        is_flag=True,
+        default=False,
         expose_value=False,
-        help=(
-            "Close this console window when the run finishes (the default), "
-            "or keep it open until you close it."
-        ),
+        hidden=True,
     )
+    return [carrying, alias]
 
 
 class _HoldAwareCommand(_EchoHelpCommand):
-    """A command that accepts ``--end/--noend`` for its console window.
+    """A command that accepts ``--end/--no-end`` for its console window.
 
     The option is added here rather than in thirty decorator stacks, so a new
     command cannot forget it, and no command's signature changes
@@ -915,7 +945,7 @@ class _HoldAwareCommand(_EchoHelpCommand):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.params = [*self.params, _hold_option(self.params)]
+        self.params = [*self.params, *_hold_options(self.params)]
 
 
 class _EchoHelpGroup(click.Group):
@@ -1027,7 +1057,7 @@ class GroupedHelpGroup(_EchoHelpGroup):
                 _echo("Aborted!", err=True)
                 sys.exit(1)
         finally:
-            # A launcher's console closes with the process, so --noend waits
+            # A launcher's console closes with the process, so --no-end waits
             # here: after the summary, after a refusal, after a usage error,
             # and after the command has released the folder it held.
             _hold_console_open(argv)

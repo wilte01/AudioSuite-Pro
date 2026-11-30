@@ -10,7 +10,7 @@ when it is shown again.
 
 Changed in 3.0.0: new file - the launcher console rule and the folder guard's
 part in it (2026-11-29).
-Changed in 3.0.0: locks ``window_is_hidden``, which the ``--noend`` hold reads
+Changed in 3.0.0: locks ``window_is_hidden``, which the ``--no-end`` hold reads
 before it waits: a window hidden for a refused launch never prompts.
 """
 
@@ -189,7 +189,7 @@ class TestShowingTheWindowAgain:
 
 
 class TestAskingWhetherTheWindowIsHidden:
-    """The ``--noend`` hold must not wait where nobody can see its prompt."""
+    """The ``--no-end`` hold must not wait where nobody can see its prompt."""
 
     def test_a_visible_window_is_not_hidden(self) -> None:
         assert console_window.window_is_hidden() is False
