@@ -26,6 +26,10 @@ Changed in 2.1.6: the menubar is built with ``tearoff=0``. ``tk.Menu`` defaults
 to a tear-off entry, which Tk 8.6 renders as a dashed row above Help (Tk 9
 defaults to no tear-off, so only the older interpreter legs showed it), and
 which shifts every entry index on those legs.
+Changed in 3.0.0: a refused step has a line of its own in the batch report - a
+``⊘`` marker, the reason its window recorded (who held the folder), and its own
+count in the overall summary - so a batch that lost a step to the folder guard
+cannot read as one where every step ran (2026-11-29).
 """
 
 import logging
@@ -609,6 +613,7 @@ class AudioSuiteDriver(UIHelperMixin):
                 "pending": "\u23f3",  # ⏳
                 "waiting": "\u23f3",  # ⏳
                 "skipped": "\u2014",  # —
+                "refused": "\u2298",  # ⊘ another run held the folder
             }
             lines: list[str] = []
             running_count = 0
@@ -633,6 +638,12 @@ class AudioSuiteDriver(UIHelperMixin):
                     )
                 elif st == "failed":
                     lines.append(f"[{i + 1}/{total}] {name:<25s} {icon} FAILED")
+                elif st == "refused":
+                    # The step did nothing at all, so unlike a failure its line
+                    # says so: another run held the folder (2026-11-29).
+                    lines.append(
+                        f"[{i + 1}/{total}] {name:<25s} {icon} refused{suffix}"
+                    )
                 elif st == "waiting":
                     deps = DEPENDENCY_GRAPH.get(tid, [])
                     dep_str = ", ".join(deps) if deps else "dependencies"
@@ -648,10 +659,13 @@ class AudioSuiteDriver(UIHelperMixin):
 
             # ── Overall summary ──────────────────────────────────────────────
             failed_count = len(progress.failed_steps)
+            refused_count = sum(1 for step in progress.steps if step[2] == "refused")
             running_str = f" · {running_count} running" if running_count > 0 else ""
             summary = f"Overall: {completed}/{total} completed{running_str}"
             if failed_count:
                 summary += f" · {failed_count} failed"
+            if refused_count:
+                summary += f" · {refused_count} refused"
             summary += f" · Elapsed: {elapsed_str} · ETA: {eta_str}"
 
             # ── Closing verdict ─────────────────────────────────────────────

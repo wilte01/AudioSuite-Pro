@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
 ReplayGainAnalyzerApp — thin orchestrator.
@@ -54,7 +55,7 @@ from audio_suite_shared.exceptions import (
     user_message_for,
 )
 from audio_suite_shared.run_report import summary_lines
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from .core import file_processor
@@ -248,6 +249,10 @@ class ReplayGainAnalyzerApp(SuiteApp):
                 messagebox.showerror("Invalid LUFS Value", f"Invalid LUFS value: {exc}")
                 return
 
+            # The run writes ReplayGain tags in place, so it claims the folder
+            # before its worker starts and releases it when the run ends.
+            if not self.claim_folder_run(folder, "replaygain"):
+                return
             self.start_btn.config(state="disabled")
             self.file_listbox.delete(0, tk.END)
             self.progress["value"] = 0
@@ -275,6 +280,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
     # ── Background thread ─────────────────────────────────────────────────────
 
     @handle_audio_errors(reraise=False, context="replaygain_app_run")
+    @releases_folder_run
     def _run(self) -> None:
         """Analyse the folder on a worker thread.
 

@@ -1228,6 +1228,28 @@ module directly:
 python -m audio_suite_shared.cli_app --help
 ```
 
+### Running from a music player (MusicBee, foobar2000)
+
+A player runs `audiosuite` as an external command, so point that command at the
+**album folder** and start it **once per album**. One run per folder is
+enforced: every writing command takes the folder's lock before it reads a file,
+so a player that starts a command for each selected track leaves the first run
+doing the work and refuses the rest - each of those exits 1 and writes nothing.
+
+Only one command window stays open. Windows creates a console window for every
+launched console program, so a ten-track selection used to open ten windows
+with one of them doing the work; a launch now hides its own window straight
+away, and the run that takes the album shows one, so the only window you see is
+the run that is working.
+
+A refused launch is hidden while it happens, so it is recorded instead. The
+message names the run holding the folder, the exit status is 1, and the line is
+written to `logs/audio_suite.log` (the suite log) and `logs/audiosuite_cli.log`
+(that command's own log); with `--json` the usual fatal document is printed. A
+run started from a window or the Master Driver records the same refusal in that
+tool's own log, and the Master Driver also marks the step refused in its batch
+report.
+
 ### Grammar
 
 ```

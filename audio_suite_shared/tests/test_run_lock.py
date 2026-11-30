@@ -15,6 +15,9 @@ Changed in 3.0.0: keyed on the folder alone.  The first version scoped the
 lock to the command, which left ``lyrics`` and ``bpm`` free to rewrite the same
 tag block at once; the cross-tool lock below is the regression that pins the
 correction.
+Changed in 3.0.0: covers ``FolderRunLock``, the object a GUI window claims with,
+including the one process rule a window needs and a command line does not - its
+own earlier claim is shared, never refused against the window itself.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from audio_suite_shared.run_lock import (
+    FolderRunLock,
     describe_holder,
     lock_path_for,
     single_instance,
@@ -142,3 +146,46 @@ class TestKeying:
         with single_instance(album) as acquired:
             assert acquired is True
             assert list(album.iterdir()) == []
+
+
+class TestAClaimIsNeverShared:
+    """One folder, one holder - in one process exactly as across two.
+
+    A window claims on the Tk thread and releases when its worker ends.  It
+    used to be allowed to share a claim its own process already held, because
+    a run whose worker never started left one behind; the window now gives
+    that claim back when its worker does not start, so sharing is gone.
+    Letting one process hold one folder twice would let it rewrite the same
+    album twice at once - the collision this lock exists to prevent.
+    """
+
+    def test_a_second_claim_in_one_process_is_refused(self, tmp_path: Path) -> None:
+        first = FolderRunLock(tmp_path, command="bpm")
+        assert first.acquire() is True
+
+        second = FolderRunLock(tmp_path, command="bpm")
+
+        assert second.acquire() is False, "one process held the album twice"
+        first.release()
+
+    def test_the_folder_is_free_once_the_claim_is_released(
+        self, tmp_path: Path
+    ) -> None:
+        first = FolderRunLock(tmp_path, command="bpm")
+        assert first.acquire() is True
+        first.release()
+
+        second = FolderRunLock(tmp_path, command="bpm")
+        assert second.acquire() is True, (
+            "a released claim still refused its own process"
+        )
+        second.release()
+
+    def test_a_command_line_run_sees_a_window_claim_held(self, tmp_path: Path) -> None:
+        window = FolderRunLock(tmp_path, command="bpm")
+        assert window.acquire() is True
+
+        with single_instance(tmp_path, command="audiosuite bpm") as other:
+            assert other is False
+
+        window.release()

@@ -25,11 +25,29 @@ presets still live under the older per-tool keys (D58).
 
 Changed in 2.9.0: covers the shell's Auto End close - the marker it writes,
 the status sentence it shows, and a checkbox-only launch (D60).
+Changed in 3.0.0: covers the window side of the one-run-per-folder guard -
+the claim a run takes before its worker starts, the refusal that names the
+holder, the release when the worker ends, and every tag-writing window's
+adoption of the pair (2026-11-29).
+Changed in 3.0.0: covers the claim a run gives back when its worker never
+starts - a failed spawn, or a ``_start_run`` that raised first - which is what
+replaced the in-process sharing rule.
+Changed in 3.0.0: covers the refusal a driver-launched window answers with - it
+closes with ``run_lock.REFUSED_EXIT_CODE``, so the refused step is reported as
+refused instead of completed and the batch is not left waiting on it.
+Changed in 3.0.0: the refusal is also driven through a real launcher.  Whether
+the window's ``SystemExit`` reaches the interpreter is decided by Tk's own
+callback wrapper, not by the window, so a stub root cannot prove it: the test
+launches ``Tempo_Analyzer.pyw`` with the Master Driver's argv against a held
+folder and reads the status the process really exits with.
 """
 
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from queue import SimpleQueue
@@ -40,7 +58,12 @@ import pytest
 
 from audio_suite_shared import suite_app, suite_config
 from audio_suite_shared.event_pump import DEFAULT_POLL_MS
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.run_lock import (
+    REFUSED_EXIT_CODE,
+    describe_holder,
+    single_instance,
+)
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 
 
 class _Window(SuiteApp):
@@ -561,3 +584,368 @@ class TestRunControls:
             .endswith("\n[Auto End enabled - closing in 2 seconds...]\n")
         )
         app.root.after.assert_called_once_with(2000, app.root.destroy)
+
+
+class _FolderWindow(_Window):
+    """A shell whose worker is guarded the way every tag writer's is."""
+
+    #: Set by the test that needs the decorated worker to fail.
+    fails: bool = False
+
+    @releases_folder_run
+    def work(self) -> None:
+        """Stand in for a tag writer's worker: returns, or raises."""
+        if self.fails:
+            raise RuntimeError("worker crashed")
+
+
+def _folder_window(folder: Path) -> _FolderWindow:
+    """Return a stub shell with a folder and the widgets a claim touches.
+
+    Args:
+        folder: The folder the window's run will process.
+
+    Returns:
+        The window, with a stub root, a start button and a status line.
+    """
+    app = object.__new__(_FolderWindow)
+    app.root = MagicMock()
+    app.folder_path = MagicMock()
+    app.folder_path.get.return_value = str(folder)
+    app.start_btn = MagicMock()
+    app.overall_status = MagicMock()
+    return app
+
+
+class TestOneRunPerFolder:
+    """A window's run holds its album, so no other writing surface may.
+
+    The claim is the same folder lock the CLI commands take: a window that
+    starts tagging an album stops a ``bpm`` command - or another window - from
+    rewriting that album's tag block at the same moment, and a window refused
+    the folder leaves its own Start button alone instead of reporting a run it
+    never made.
+    """
+
+    def test_the_cli_guard_sees_the_windows_claim(self, tmp_path: Path) -> None:
+        app = _folder_window(tmp_path)
+        assert app.claim_folder_run(str(tmp_path), "bpm") is True
+
+        with single_instance(tmp_path, command="audiosuite bpm") as second:
+            assert second is False, (
+                "a CLI run may start while the window tags the album"
+            )
+
+        app._folder_run_lock.release()
+        with single_instance(tmp_path) as freed:
+            assert freed is True
+
+    def test_a_spawn_that_fails_gives_the_folder_back(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A claim with no worker to release it must not outlive the spawn.
+
+        Left behind, it would refuse this window's own next attempt and every
+        other process - a CLI run, a Master Driver step, another window - for
+        the life of the window, with no run behind it.
+        """
+        app = _folder_window(tmp_path)
+        assert app.claim_folder_run(str(tmp_path), "bpm") is True
+
+        def _cannot_spawn(*_args: object, **_kwargs: object) -> None:
+            raise RuntimeError("can't start new thread")
+
+        monkeypatch.setattr(suite_app.threading, "Thread", _cannot_spawn)
+        with pytest.raises(RuntimeError):
+            app._start_worker(lambda: None, ())
+
+        assert app._folder_run_lock is None, "the failed spawn kept the album"
+        with single_instance(tmp_path) as other:
+            assert other is True, "every other run is refused for the process's life"
+
+    def test_a_start_run_that_raises_gives_the_folder_back(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The windows that spawn their own thread inside ``_start_run``."""
+        app = _controls_window()
+        folder = str(tmp_path)
+        app.folder_path = MagicMock(**{"get.return_value": folder})
+        app.FOLDER_RUN_COMMAND = "bpm"
+        app.run_mode = MagicMock(**{"get.return_value": "Live Update"})
+        app.analysis_duration = MagicMock(**{"get.return_value": 45})
+        app.parallel_mode = MagicMock(**{"get.return_value": True})
+        app.max_workers = MagicMock(**{"get.return_value": 6})
+        app.slot_vars = [MagicMock() for _ in range(4)]
+        app._launched_from_driver = True
+        monkeypatch.setattr(suite_config, "save_value", lambda key, value: None)
+        app._start_run = MagicMock(side_effect=RuntimeError("can't start new thread"))
+
+        with pytest.raises(RuntimeError):
+            app.start_processing()
+
+        assert app._folder_run_lock is None, "the failed run kept the album"
+        with single_instance(tmp_path) as other:
+            assert other is True, "every other run is refused for the process's life"
+
+    def test_a_live_worker_keeps_its_claim(self, tmp_path: Path) -> None:
+        """Releasing under a running worker would unguard the album it writes."""
+        app = _folder_window(tmp_path)
+        assert app.claim_folder_run(str(tmp_path), "bpm") is True
+        running = MagicMock()
+        running.is_alive.return_value = True
+        app._run_thread = running
+
+        app._release_unstarted_claim()
+
+        assert app._folder_run_lock is not None, "a running run lost its folder"
+        app.release_folder_run()
+        with single_instance(tmp_path) as freed:
+            assert freed is True
+
+    def test_a_held_folder_refuses_the_run_and_leaves_the_window_idle(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        shown = MagicMock()
+        monkeypatch.setattr(suite_app.messagebox, "showerror", shown)
+        app = _folder_window(tmp_path)
+
+        with single_instance(tmp_path, command="probe") as held:
+            assert held is True
+            assert app.claim_folder_run(str(tmp_path), "bpm") is False
+
+        assert app._folder_run_lock is None, "a refused run kept the folder"
+        title, message = shown.call_args.args
+        assert title == "Folder Already In Use"
+        assert "Another audiosuite run is already processing this folder" in message
+        assert "probe, PID " in message, (
+            "the refusal must name the run holding the folder"
+        )
+        # An interactive refusal leaves the window the user can retry.
+        app.root.destroy.assert_not_called()
+        app.start_btn.config.assert_called_once_with(state="normal")
+        app.overall_status.set.assert_called_once_with(
+            "Folder already in use - nothing was changed."
+        )
+
+    def test_a_driver_launch_answers_a_refusal_with_its_own_exit_status(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The driver blocks until the step's process ends, so an idle window
+        would stall the batch for ever: a driver-launched refusal closes
+        instead, with the status the batch reports as refused, not completed."""
+        shown = MagicMock()
+        monkeypatch.setattr(suite_app.messagebox, "showerror", shown)
+        app = _folder_window(tmp_path)
+        app._launched_from_driver = True
+
+        with single_instance(tmp_path, command="probe") as held:
+            assert held is True
+            with pytest.raises(SystemExit) as refused:
+                app.claim_folder_run(str(tmp_path), "bpm")
+
+        assert refused.value.code == REFUSED_EXIT_CODE
+        shown.assert_not_called()  # nobody is watching a driver-launched window
+        app.root.destroy.assert_called_once_with()
+
+    def test_the_command_defaults_to_the_windows_constant(self, tmp_path: Path) -> None:
+        app = _folder_window(tmp_path)
+        app.FOLDER_RUN_COMMAND = "tag-update"
+
+        assert app.claim_folder_run(str(tmp_path)) is True
+
+        assert describe_holder(tmp_path).startswith("tag-update, PID ")
+
+    def test_a_withdrawn_claim_is_not_written_to_the_album(
+        self, tmp_path: Path
+    ) -> None:
+        """The guard must not leave a file in the album it is protecting."""
+        album = tmp_path / "album"
+        album.mkdir()
+        app = _folder_window(album)
+
+        assert app.claim_folder_run(str(album), "bpm") is True
+
+        assert list(album.iterdir()) == []
+
+    def test_the_worker_releases_the_claim_when_it_returns(
+        self, tmp_path: Path
+    ) -> None:
+        app = _folder_window(tmp_path)
+        assert app.claim_folder_run(str(tmp_path), "bpm") is True
+
+        app.work()
+
+        assert app._folder_run_lock is None
+        with single_instance(tmp_path) as freed:
+            assert freed is True
+
+    def test_the_worker_releases_the_claim_when_it_raises(self, tmp_path: Path) -> None:
+        """A crashed run must not keep the album locked until the window closes."""
+        app = _folder_window(tmp_path)
+        app.fails = True
+        assert app.claim_folder_run(str(tmp_path), "bpm") is True
+
+        with pytest.raises(RuntimeError):
+            app.work()
+
+        assert app._folder_run_lock is None
+        with single_instance(tmp_path) as freed:
+            assert freed is True
+
+
+class TestARealDriverLaunchClosesOnRefusal:
+    """The refusal leaves the same status from a real Tk mainloop.
+
+    ``_refuse_folder_run`` raises ``SystemExit`` from the ``after`` callback a
+    driver launch auto-starts with, and Tk's callback wrapper is what decides
+    whether that reaches the interpreter or is printed and swallowed.  Only a
+    real launcher can prove the window the Master Driver waits on closes.
+    """
+
+    @pytest.mark.gui
+    def test_a_held_album_closes_the_launched_window_with_the_refusal_status(
+        self, tmp_path: Path
+    ) -> None:
+        """Tempo Analyzer, launched the way the driver launches it, exits 75."""
+        repo_root = Path(__file__).resolve().parents[2]
+        album = tmp_path / "album"
+        album.mkdir()
+        # One audio file gets the window to its claim (the file is never
+        # decoded); a scratch suite root keeps the geometry it saves on close
+        # out of the checkout's live config.
+        (album / "track.mp3").write_bytes(b"")
+        (tmp_path / "suite-root").mkdir()
+        env = {
+            **os.environ,
+            "AUDIOSUITE_LOG_DIR": str(tmp_path / "logs"),
+            "AUDIOSUITE_ROOT": str(tmp_path / "suite-root"),
+            "AUDIOSUITE_WHATS_NEW": "0",
+        }
+
+        with single_instance(album, command="probe"):
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(repo_root / "Tempo_Analyzer.pyw"),
+                    str(album),
+                    "0",
+                    "--dry",
+                    "--start",
+                    "--no-end",
+                    "--no-clear-logs",
+                    "--no-parallel-run",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+
+        assert completed.returncode == REFUSED_EXIT_CODE, (
+            "a driver-launched window refused the held album but did not exit "
+            f"with the refusal status (exit {completed.returncode}), so the "
+            "batch would wait on it or count it as completed.\n"
+            f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
+        )
+        # The status alone could be a crash; the window's own record says the
+        # refusal path ran.  A refused run also did nothing to the album.
+        recorded = "".join(
+            log.read_text(encoding="utf-8") for log in (tmp_path / "logs").glob("*.log")
+        )
+        assert "Another audiosuite run is already processing" in recorded, (
+            "the window exited with the refusal status without recording it: "
+            f"{recorded}"
+        )
+        assert sorted(entry.name for entry in album.iterdir()) == ["track.mp3"]
+
+
+#: Every GUI window whose run rewrites a source album's tags in place, with the
+#: command it records in the folder run lock.  The name is the CLI command's
+#: own, so a refusal reads the same whichever surface started the other run.
+#: ``audio_refinery`` writes its pipeline's output folder, ``tag_editor`` edits
+#: the files the user picked in its grid rather than a folder batch, and the
+#: Master Driver starts the tools below - none of them rewrites a source album.
+_TAG_WRITING_WINDOWS: tuple[tuple[str, str], ...] = (
+    ("album_art_normalizer/app.py", "artnormalize"),
+    ("album_art_sync/app.py", "album-art"),
+    ("album_genre_tagger/app.py", "album-genre"),
+    ("audio_fingerprinter/app.py", "fingerprint"),
+    ("bpm_analyzer/app.py", "bpm"),
+    ("genre_sync/app.py", "genre-sync"),
+    ("key_detector/app.py", "key"),
+    ("lyrics_manager/app.py", "lyrics"),
+    ("metadata_scrubber/app.py", "scrub"),
+    ("mood_analysis_batch_tagger/app.py", "mood-analysis-batch"),
+    ("mood_analyzer/app.py", "mood-analyzer"),
+    ("replaygain_analyzer/app.py", "replaygain"),
+    ("tag_field_updater/ui/app.py", "tag-update"),
+    ("tempo_analyzer/app.py", "tempo"),
+)
+
+
+class TestEveryTagWritingWindowClaimsItsFolder:
+    """A window without the claim is the collision the guard exists for.
+
+    The Master Driver launches these windows with the album on the command
+    line, so a GUI run that skipped the lock could still serialise the whole
+    tag block over a CLI run holding the folder.  These scans fail when a
+    window loses either half of the pair, when it records a command name that
+    is not the CLI's, and when a new tag-editing window arrives unlisted.
+    """
+
+    def test_every_window_claims_and_releases_the_folder(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        unguarded: list[str] = []
+        for relative_path, command in _TAG_WRITING_WINDOWS:
+            source = (repo_root / relative_path).read_text(encoding="utf-8")
+            claims = "claim_folder_run(" in source or "FOLDER_RUN_COMMAND" in source
+            if not claims or "@releases_folder_run" not in source:
+                unguarded.append(relative_path)
+                continue
+            assert f'"{command}"' in source, (
+                f"{relative_path} records a command other than {command!r}"
+            )
+
+        assert len(_TAG_WRITING_WINDOWS) == 14
+        assert not unguarded, (
+            f"GUI tag writers that do not claim their folder: {unguarded}"
+        )
+
+    def test_a_tag_editing_window_cannot_arrive_unlisted(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        listed = {relative_path for relative_path, _ in _TAG_WRITING_WINDOWS}
+        # The window starts a tag_edit batch over a folder, so it is a tag
+        # writer by construction; these three write elsewhere and are named
+        # deliberately rather than discovered by the scan.
+        exempt = {
+            "audio_refinery/app.py",
+            "master_driver/app.py",
+            "tag_editor/ui/app.py",
+        }
+        candidates = [
+            *sorted(repo_root.glob("*/app.py")),
+            *sorted(repo_root.glob("*/ui/app.py")),
+        ]
+        missing: list[str] = []
+        for app_file in candidates:
+            source = app_file.read_text(encoding="utf-8")
+            if "tag_edit" not in source:
+                continue
+            relative_path = app_file.relative_to(repo_root).as_posix()
+            if relative_path in listed or relative_path in exempt:
+                continue
+            missing.append(relative_path)
+
+        assert candidates, "no window module found - the scan would pass vacuously"
+        assert not missing, f"tag-editing windows missing from the scan: {missing}"
+
+    def test_the_shell_provides_the_claim_the_windows_use(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        shell = (repo_root / "audio_suite_shared" / "suite_app.py").read_text(
+            encoding="utf-8"
+        )
+        assert "def claim_folder_run(" in shell
+        assert "self.claim_folder_run(" in shell, (
+            "the shell's own start does not claim the folder it tags"
+        )
+        assert "def releases_folder_run(" in shell

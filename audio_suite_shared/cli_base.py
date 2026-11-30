@@ -101,6 +101,14 @@ tools rewriting one album's tags collide exactly as two copies of one tool do,
 so every writing command contends for the same lock and the refusal names the
 holder.  It lives here, not in one command, so any command with the shared
 folder argument adopts it with one line.
+
+Changed in 3.0.0: a launcher's console window is hidden at once and shown
+again by the run that starts working.  Windows opened a command window for
+every process a player launched once per selected track, so a ten-track
+selection showed ten windows; ``_echo`` now shows a hidden window before it
+writes, and a run refused by the folder guard keeps its window hidden while
+it reports why, so the one window left is the run doing the work
+(``audio_suite_shared.console_window``).
 """
 
 from __future__ import annotations
@@ -119,6 +127,7 @@ from typing import Any, Callable, TypeVar, cast
 
 import click
 
+from audio_suite_shared import console_window
 from audio_suite_shared.cli_schema import TOOL_IDS, error_payload
 from audio_suite_shared.constants import default_max_workers
 from audio_suite_shared.logging_setup import (
@@ -162,6 +171,7 @@ def _echo(
         nl: Append a newline.
         required: Fail visibly (exit 1) when the write cannot happen.
     """
+    console_window.show_own_console()
     stream = sys.stderr if err else sys.stdout
     try:
         if stream is None:
@@ -532,6 +542,7 @@ def folder_run_lock(func: _F) -> _F:
                 # that, naming the holder when it can be read, and leave it.
                 holder = describe_holder(directory)
                 detail = f": {holder}" if holder else ""
+                console_window.suppress_console_restore()
                 logger.warning(
                     "Another audiosuite run is already processing %s%s; this "
                     "run did nothing",
@@ -542,6 +553,7 @@ def folder_run_lock(func: _F) -> _F:
                     "Another audiosuite run is already processing this folder"
                     f"{detail}; this run did nothing."
                 )
+            console_window.show_own_console()
             func(*args, **kwargs)
 
     return cast(_F, wrapper)

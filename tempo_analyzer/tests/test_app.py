@@ -38,6 +38,9 @@ and the run's inputs are the snapshot ``start_processing`` takes on the main
 thread.
 Changed in 2.9.0: covers the shell's Auto End close - the marker it writes,
 the status sentence it shows, and a checkbox-only launch (D60).
+Changed in 3.0.0: the input-validation cases answer the folder claim.  A
+stubbed worker never reaches the release, so a real claim would hold the
+case's literal folder and refuse the next case in this process.
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from audio_suite_shared import suite_app
 from audio_suite_shared.run_outcome import read_outcome
 from tempo_analyzer.app import TempoAnalyzerApp
 from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
@@ -570,6 +574,18 @@ def _make_processing_app() -> TempoAnalyzerApp:
 
 class TestStartProcessingValidation:
     """start_processing() validates folder before launching thread."""
+
+    @pytest.fixture(autouse=True)
+    def _answer_the_folder_claim(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """These cases validate input; the folder lock is another suite's subject.
+
+        The worker is stubbed here, so nothing would reach the release that
+        gives a claimed folder back: the real claim would hold ``/music`` for
+        the rest of this process and refuse the next case in this class.
+        """
+        monkeypatch.setattr(
+            suite_app.SuiteApp, "claim_folder_run", MagicMock(return_value=True)
+        )
 
     def test_empty_folder_shows_error(self) -> None:
         app = _make_processing_app()

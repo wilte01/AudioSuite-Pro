@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
 LyricsManagerApp — thin orchestrator that wires UI, core logic, and utilities together.
@@ -52,7 +53,7 @@ from audio_suite_shared.exceptions import (
     user_message_for,
 )
 from audio_suite_shared.run_report import summary_lines
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 from audio_suite_shared.ui_common import cap_typed_workers
 
@@ -344,7 +345,10 @@ class LyricsManagerApp(SuiteApp):
             _suite_config.save_value("lyrics_parallel_mode", self.parallel_mode.get())
             _suite_config.save_value("lyrics_max_workers", workers)
 
-            # All validations passed — start processing.
+            # All validations passed — start processing.  The run writes lyrics
+            # tags in place, so it claims the album before its worker starts.
+            if not self.claim_folder_run(folder, "lyrics"):
+                return
             self.start_btn.config(state="disabled")
             self.progress["value"] = 0
             self.stats_label.config(text=self.processing_stats_text)
@@ -399,6 +403,7 @@ class LyricsManagerApp(SuiteApp):
     # ── Background thread ─────────────────────────────────────────────────────
 
     @handle_audio_errors(reraise=False, context="lyrics_manager_app_run")
+    @releases_folder_run
     def _run_fetch(
         self,
         dir_path: str,

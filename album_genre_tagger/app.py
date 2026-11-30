@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
 GenreConsolidatorApp — thin orchestrator.
@@ -42,7 +43,7 @@ from audio_suite_shared.exceptions import (
     map_to_audio_error,
     user_message_for,
 )
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 
 from .core import consolidator
 from .ui import setup_tab
@@ -207,6 +208,10 @@ class GenreConsolidatorApp(SuiteApp):
             )
             return
 
+        # The run writes album genres in place, so it claims the folder before
+        # its worker starts and releases it when the run ends.
+        if not self.claim_folder_run(folder, "album-genre"):
+            return
         self.start_btn.config(state="disabled")
         self.file_listbox.delete(0, tk.END)
         self.notebook.select(self.processing_frame)
@@ -225,6 +230,7 @@ class GenreConsolidatorApp(SuiteApp):
     # ── Background thread ─────────────────────────────────────────────────────
 
     @handle_audio_errors(reraise=False, context="genre_tagger_app_run")
+    @releases_folder_run
     def _run(self) -> None:
         """Process the directory on the worker thread the shell started.
 

@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
 Main application window for Mood Analysis Batch Tagger.
@@ -51,7 +52,7 @@ from typing import Any
 from audio_suite_shared import platform_utils, suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, default_max_workers
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 from audio_suite_shared.ui_common import cap_typed_workers
 from mood_analysis_batch_tagger.core import batch_analysis_engine
@@ -296,6 +297,10 @@ class MoodAnalysisBatchTaggerApp(SuiteApp):
         self.stats_label.config(text=self.processing_stats_text)
         self._reset_slot_vars()
 
+        # The batch writes mood tags in place, so it claims the folder before
+        # its worker starts and releases it when the run ends.
+        if not self.claim_folder_run(root, "mood-analysis-batch"):
+            return
         self.start_btn.config(state="disabled")
         self.notebook.select(self.processing_frame)
 
@@ -312,6 +317,7 @@ class MoodAnalysisBatchTaggerApp(SuiteApp):
         for var in self.slot_vars:
             var.set("IDLE")
 
+    @releases_folder_run
     def _run_batch(self) -> None:
         """Run the batch off the Tk thread, writing only to the run's queue."""
         events = self._ui_updates

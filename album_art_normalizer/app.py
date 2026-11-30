@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py — Album Art Normalizer: thin orchestrator that wires UI, core logic,
 and utilities together. Contains no business logic itself; it only coordinates.
@@ -49,7 +50,7 @@ from audio_suite_shared.exceptions import (
     handle_audio_errors,
 )
 from audio_suite_shared.run_report import summary_lines
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 
 from .core import file_processor
 from .core.art_processor import (
@@ -224,6 +225,10 @@ class ArtNormalizerApp(SuiteApp):
             dry_run,
         )
 
+        # The run rewrites its artwork and folder.jpg in place, so it claims the
+        # folder before its worker starts and releases it when the run ends.
+        if not self.claim_folder_run(folder, "artnormalize"):
+            return
         self.start_btn.config(state="disabled")
         self.notebook.select(self.processing_frame)
         self.overall_status.set("Normalising artwork...")
@@ -235,6 +240,7 @@ class ArtNormalizerApp(SuiteApp):
         ).start()
 
     @handle_audio_errors(reraise=False, context="art_normalizer_app_run")
+    @releases_folder_run
     def _run_normalization(
         self, directory: str, target_size: tuple[int, int], dry_run: bool
     ) -> None:

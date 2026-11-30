@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
 FingerprinterApp — thin orchestrator.
@@ -68,7 +69,7 @@ from audio_suite_shared.exceptions import (
     user_message_for,
 )
 from audio_suite_shared.run_outcome import record_outcome
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from .core import file_processor
@@ -487,6 +488,10 @@ class FingerprinterApp(SuiteApp):
             max_length = self._parse_max_length()
             self._persist_mbid_region()
 
+            # The run writes fingerprint tags in place, so it claims the folder
+            # before its worker starts and releases it when the run ends.
+            if not self.claim_folder_run(input_folder, "fingerprint"):
+                return
             self.start_btn.config(state="disabled")
             self.progress["value"] = 0
             self.file_listbox.delete(0, tk.END)
@@ -520,6 +525,7 @@ class FingerprinterApp(SuiteApp):
     # ── Background thread ─────────────────────────────────────────────────────
 
     @handle_audio_errors(reraise=False, context="fingerprinter_app_run")
+    @releases_folder_run
     def _run(self, params: FingerprintParams) -> None:
         input_dir = self.folder_path.get()
         api_key = self._resolve_run_api_key()

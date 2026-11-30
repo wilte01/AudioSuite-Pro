@@ -4,6 +4,9 @@ Changed in 1.0.1: fixed os.path patch in TestGuiRunModeIsHonoured._start() to us
 patch("os.path.exists") instead of patch.object(app_mod, "os.path", ...).
 Changed in 2.9.0: the window is a ``SuiteApp`` (C1 stage 2), so the start-path
 stub carries the shell's ``processing_frame`` instead of ``_tab_processing``.
+Changed in 3.0.0: the window's start claims its folder through the shell, so
+the stub answers that claim (a real one would hold ``C:/music`` for the rest of
+the session, since this test's thread never runs).
 
 Audit A1 (iteration 7, Stage 0) recorded two halves of one user-visible lie:
 
@@ -244,6 +247,11 @@ class TestGuiRunModeIsHonoured:
         app._run_normalization = MagicMock()
         app.start_btn = MagicMock()
         app.overall_status = MagicMock()
+        # The window's run claims its folder through the shell before spawning
+        # (``suite_app.SuiteApp.claim_folder_run``).  This stub is a bare object
+        # and its thread never runs, so the claim is answered here rather than
+        # holding ``C:/music`` for the rest of the session.
+        app.claim_folder_run = MagicMock(return_value=True)
         app.processing_frame = None
         app.notebook = MagicMock()
         return app

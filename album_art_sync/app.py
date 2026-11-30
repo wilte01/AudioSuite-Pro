@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py — AudioSuiteV6 orchestrator for Album Art Sync.
 Contains the thread-safe on_pick bridge that connects background API
@@ -62,6 +63,7 @@ from audio_suite_shared.suite_app import (
     AUTO_END_CLOSE_MS,
     SuiteApp,
     auto_end_sentence,
+    releases_folder_run,
 )
 from audio_suite_shared.suite_paths import package_path
 from audio_suite_shared.tag_helper import (
@@ -291,6 +293,11 @@ class AudioSuiteV6(SuiteApp):
     def start_thread(self) -> None:
         if getattr(self, "_running", False) or not self.folder_path.get():
             return
+        # The run embeds artwork in place, so it claims the album before the
+        # worker starts; a refusal leaves ``_running`` clear so Start works
+        # again once the other run ends.
+        if not self.claim_folder_run(self.folder_path.get(), "album-art"):
+            return
         self._running = True
         self.file_listbox.delete(0, tk.END)
         self._log_entries = []
@@ -447,6 +454,7 @@ class AudioSuiteV6(SuiteApp):
     # ── Background thread ─────────────────────────────────────────────────────
 
     @handle_audio_errors(reraise=False, context="art_sync_app_run")
+    @releases_folder_run
     def _run_logic(self) -> None:
         """Resolve artwork and embed it, on a worker thread.
 

@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py — MetadataScrubberApp orchestrator.
 Wires UI, core logic, and utilities. Contains no business logic itself.
@@ -53,7 +54,7 @@ from audio_suite_shared.exceptions import (
 )
 from audio_suite_shared.run_outcome import record_caveats, shortfall
 from audio_suite_shared.run_report import summary_lines
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from .core import scrubber, tag_scanner
@@ -229,6 +230,10 @@ class MetadataScrubberApp(SuiteApp):
             messagebox.showerror("Error", "Selected path is not a valid directory.")
             return
 
+        # The run rewrites this album's tag blocks, so it claims the folder
+        # before its worker starts and releases it when the run ends.
+        if not self.claim_folder_run(folder, "scrub"):
+            return
         self.start_btn.config(state="disabled")
         self.notebook.select(self.processing_frame)
         self.overall_status.set("Scrubbing metadata...")
@@ -252,6 +257,7 @@ class MetadataScrubberApp(SuiteApp):
         ).start()
 
     @handle_audio_errors(reraise=False, context="metadata_scrubber_app_run")
+    @releases_folder_run
     def _run_scrubbing(
         self,
         preserve_list: list[Any],

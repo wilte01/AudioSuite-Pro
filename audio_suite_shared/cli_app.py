@@ -145,6 +145,12 @@ Changed in 2.8.0: the denoiser's subcommand leaves with the standalone tool; its
 runs inside ``refine`` now.
 Changed in 2.9.0: the missing-tool warning goes through ``cli_base._echo``,
 which writes to the real stderr instead of Click's Windows console writer.
+
+Changed in 3.0.0: a launcher's console window is hidden before the tool
+packages are imported.  A player that starts one process per selected track
+had Windows open a command window for every one of them; the extra launches
+now hide theirs at once, so a ten-track selection shows one window - the run
+that does the work - instead of ten (``audio_suite_shared.console_window``).
 """
 
 from __future__ import annotations
@@ -161,6 +167,7 @@ if TYPE_CHECKING:
 # command that reports the gap, so it is imported before the factory list is
 # attempted rather than listed in it.  ``plugins`` joins it for the same reason:
 # the command that manages third-party code must not depend on any of it.
+from audio_suite_shared import console_window
 from audio_suite_shared import doctor_cli as _doctor_cli  # noqa: F401
 from audio_suite_shared import licences_cli as _licences_cli  # noqa: F401
 from audio_suite_shared import plugins_cli as _plugins_cli  # noqa: F401
@@ -303,6 +310,10 @@ def _plugin_command(
 
     return _plugin_entry
 
+
+# Hide a console Windows created for this launch alone before the tool packages
+# are imported: the startup those imports cost is the window's visible life.
+console_window.hide_launcher_console()
 
 _missing_tool_modules = _register_tool_commands()
 if _missing_tool_modules:

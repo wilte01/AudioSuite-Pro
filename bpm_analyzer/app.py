@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
 BPMAnalyzerApp — thin orchestrator that wires UI, core logic, and utilities together.
@@ -60,7 +61,7 @@ from audio_suite_shared.exceptions import (
 )
 from audio_suite_shared.run_outcome import record_caveats, shortfall
 from audio_suite_shared.run_report import summary_lines
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 from audio_suite_shared.ui_common import cap_typed_workers
 
@@ -339,7 +340,11 @@ class BPMAnalyzerApp(SuiteApp):
             _suite_config.save_value("bpm_parallel_mode", self.parallel_mode.get())
             _suite_config.save_value("bpm_max_workers", workers)
 
-            # All validations passed — start processing.
+            # All validations passed — start processing.  The run rewrites
+            # this album's tags, so it contends for the folder with every other
+            # writing surface: a CLI run, a Driver step, another window.
+            if not self.claim_folder_run(folder, DRIVER_TOOL_ID):
+                return
             self.start_btn.config(state="disabled")
             self.file_listbox.delete(0, tk.END)
             self.progress["value"] = 0
@@ -393,6 +398,7 @@ class BPMAnalyzerApp(SuiteApp):
     # ── Background thread ─────────────────────────────────────────────────────
 
     @handle_audio_errors(reraise=False, context="bpm_analyzer_app_run")
+    @releases_folder_run
     def _run_analysis(
         self,
         dir_path: str,

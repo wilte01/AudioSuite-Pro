@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """Tkinter UI for Tag Field Updater.
 
 Provides the graphical user interface for scanning and updating tag fields.
@@ -75,7 +76,7 @@ from audio_suite_shared.cli_helpers import UniversalCLIHandler
 from audio_suite_shared.exceptions import handle_audio_errors
 from audio_suite_shared.run_outcome import record_caveats, shortfall
 from audio_suite_shared.styles import bootstrap_theme
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 
 from ..core.filename_patterns import PatternError
 from ..core.processor import TagProcessor, run_scan
@@ -426,6 +427,10 @@ class TagFieldUpdaterApp(SuiteApp):
             folder, RUN_REPORT_DRY_RUN if dry_run else RUN_REPORT_LIVE
         )
 
+        # The run writes tag fields in place, so it claims the folder before
+        # its worker starts and releases it when the run ends.
+        if not self.claim_folder_run(folder, "tag-update"):
+            return
         self.start_btn.config(state="disabled")
         self.stop_btn.config(state=tk.NORMAL)
         self.notebook.select(self.processing_frame)
@@ -444,6 +449,7 @@ class TagFieldUpdaterApp(SuiteApp):
         )
 
     @handle_audio_errors(reraise=False, context="tag_field_updater_app_run")
+    @releases_folder_run
     def _run_scan(
         self,
         folder: str,

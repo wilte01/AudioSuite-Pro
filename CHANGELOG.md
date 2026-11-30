@@ -24,6 +24,16 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Changed
 
+- **A burst of launches no longer opens a command window for every track.**
+  MusicBee's external application starts `audiosuite` once for each selected
+  track, and Windows gave every one of those processes its own command window,
+  so a ten-track selection opened ten windows and only one of them was doing
+  the work. A launch whose window belongs to that launch alone now hides it
+  straight away, and the run that starts working shows its window again; a run
+  another run has already refused keeps its window hidden while it reports
+  that. A window you opened yourself from a terminal is left alone, so a music
+  player now shows a single command window for an album.
+
 - **Lyrics Manager runs over a folder once, however many times it is
   launched.** A player that starts `audiosuite lyrics` for each selected track
   - MusicBee's external application does - used to start one process per
@@ -50,7 +60,37 @@ used once, and every bullet belongs to exactly one of them.
   splitter, the joiner and the renamer - are unaffected, because they leave
   the source album alone.
 
+- **A window and the Master Driver take the same turn over an album.** A batch
+  started from a tool's own window - and a Master Driver step, which opens
+  that window with the album on its command line - now claims the folder it is
+  about to tag, so a command-line run or another window started over the same
+  album is refused with the same sentence instead of rewriting the tags
+  underneath it. The claim is taken before any file is touched and released
+  when the run ends, even if it fails: a refused window reports `Folder
+  Already In Use`, names the run holding the folder, changes nothing and
+  leaves its Start button ready. As on the command line, the tools that write
+  their results elsewhere are unaffected.
+
 ### Fixed
+
+- **A run that never started no longer keeps its album claimed.** If a window
+  took the folder and then could not start its work, the claim stayed until
+  the window closed: that album could not be processed again from the window,
+  and every other run over it - another window, a command line, a Master
+  Driver step - reported the folder in use while nothing was happening. The
+  window now gives the claim back as soon as the start fails, and one program
+  still never claims a folder twice, so the release cannot let two runs write
+  one album's tags at the same moment.
+
+- **A Master Driver step that was refused is reported as refused, not
+  completed.** The one-run-per-folder guard made a parallel batch with two tag
+  writers over one album refuse the second step. That window said so, changed
+  nothing and exited cleanly, and the batch counted it as completed: the report
+  said a tag writer had written the album when it had not. A window the driver
+  launched now closes with an exit status of its own when it refuses, instead
+  of sitting idle behind a dialog the batch would wait on for ever, and the
+  report marks that step refused and skips every step that depended on it
+  rather than running them over untagged files.
 
 - **The command line no longer stops when it cannot write to the terminal.**
   In a PowerShell window every line went through Click's Windows console

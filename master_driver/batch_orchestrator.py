@@ -53,6 +53,14 @@ through ``suite_config.save_batch_durations``, so the per-tool history
 run from its own tool's average, falling back to this batch's average of
 completed steps when a tool has no history, so a batch of mixed tools is
 no longer quoted one batch-wide number.
+
+Changed in 3.0.0: a step whose window refused the folder another run holds is
+reported as ``REFUSED`` instead of completed.  A refusal changes nothing on
+disk, so the window now ends with
+:data:`audio_suite_shared.run_lock.REFUSED_EXIT_CODE` instead of exiting 0 and
+leaving the batch to wait on an idle window; that status is the one evidence a
+refusal leaves.  A refused step satisfies no dependency, so its dependants are
+skipped exactly as a failed step's are.
 """
 
 from __future__ import annotations
@@ -69,6 +77,7 @@ from enum import Enum
 from audio_suite_shared.error_recovery import RetryConfig, retry_with_backoff
 from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
 from audio_suite_shared.launch_failure import clear_launch_failure
+from audio_suite_shared.run_lock import REFUSED_EXIT_CODE
 from audio_suite_shared.run_outcome import clear_outcome, read_outcome
 from audio_suite_shared.secure_subprocess import (
     SubprocessSecurityError,
@@ -89,6 +98,10 @@ class StepStatus(Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    #: The tool started, declined the folder another run holds and ended with
+    #: ``run_lock.REFUSED_EXIT_CODE``: it did no work, so it is neither
+    #: completed nor failed.
+    REFUSED = "refused"
     SKIPPED = "skipped"
     WAITING = "waiting"
 
@@ -114,9 +127,10 @@ class BatchStep:
     log_output: str = ""
     retry_count: int = 0
     note: str = ""
-    """One-line caveat the tool recorded for this run (empty when none).
+    """One line about this step's run (empty when it has nothing to say).
 
-    Read from :mod:`audio_suite_shared.run_outcome` after a successful step;
+    Read from :mod:`audio_suite_shared.run_outcome` after a successful step, or
+    :data:`REFUSED_NOTE` for a refused one, which did no work to caveat;
     informational only, so it is never counted as a failure.
     """
 
@@ -144,6 +158,11 @@ class BatchStep:
             args=args,
         )
 
+
+#: What a refused step's line says after its status.  The window records who
+#: holds the folder in its own log; the panel has one line per step, so this is
+#: the short sentence that makes a bare ``refused`` actionable.
+REFUSED_NOTE = "another audiosuite run is already processing this folder"
 
 #: Longest verdict line kept.  The report is a text panel sized for one line
 #: per step, so a statement that grew with the number of caveats would push the
@@ -259,6 +278,13 @@ class BatchReport:
     skipped: int
     steps: list[BatchStep]
     total_elapsed: timedelta
+    refused: int = 0
+    """Steps whose tool declined the folder another run holds.
+
+    Kept apart from ``completed`` (the tool did no work at all) and from
+    ``failed`` (nothing went wrong): the same step succeeds when it is started
+    again after the other run finishes.
+    """
 
 
 # ---------------------------------------------------------------------------
@@ -425,6 +451,11 @@ def _launch_standalone(
         process.wait()
         if on_exit is not None:
             on_exit(process.returncode)
+        if process.returncode == REFUSED_EXIT_CODE:
+            # The window declined the folder another run holds.  That is a
+            # refusal the batch reports as such, not a launch error to show.
+            logger.info("Standalone %s refused the folder", label)
+            return False
         if process.returncode != 0:
             logger.warning(
                 "Standalone %s exited with code %d",
@@ -505,11 +536,18 @@ class BatchOrchestrator:
 
         if parallel:
             report = self._run_parallel(
-                total, max_workers, progress_callback, completed_count, failed_steps
+                total,
+                max_workers,
+                progress_callback,
+                completed_count,
+                failed_steps,
             )
         else:
             report = self._run_sequential(
-                total, progress_callback, completed_count, failed_steps
+                total,
+                progress_callback,
+                completed_count,
+                failed_steps,
             )
 
         self._record_step_durations(report)
@@ -544,21 +582,34 @@ class BatchOrchestrator:
                 skipped_ids.add(step.tool_id)
                 logger.info("Step %s %s", step.tool_id, blocked)
                 self._emit_progress(
-                    step, total, completed_count, failed_steps, progress_callback
+                    step,
+                    total,
+                    completed_count,
+                    failed_steps,
+                    progress_callback,
                 )
                 continue
 
             step.status = StepStatus.RUNNING
             step.start_time = time.monotonic()
             self._emit_progress(
-                step, total, completed_count, failed_steps, progress_callback
+                step,
+                total,
+                completed_count,
+                failed_steps,
+                progress_callback,
             )
 
-            success = self._execute_with_retry(step)
+            outcome = self._execute_with_retry(step)
 
-            if success:
+            if outcome is StepStatus.COMPLETED:
                 step.status = StepStatus.COMPLETED
                 completed_count += 1
+            elif outcome is StepStatus.REFUSED:
+                step.status = StepStatus.REFUSED
+                # A refusal did no work, so it releases no dependant: the next
+                # step would analyse files this one never tagged.
+                skipped_ids.add(step.tool_id)
             else:
                 step.status = StepStatus.FAILED
                 failed_steps.append(step.tool_id)
@@ -566,7 +617,11 @@ class BatchOrchestrator:
 
             step.end_time = time.monotonic()
             self._emit_progress(
-                step, total, completed_count, failed_steps, progress_callback
+                step,
+                total,
+                completed_count,
+                failed_steps,
+                progress_callback,
             )
 
         return self._build_report(total, completed_count, failed_steps)
@@ -636,7 +691,11 @@ class BatchOrchestrator:
                 finished.add(tid)
                 logger.info("Step %s %s", tid, note)
                 self._emit_progress(
-                    step, total, completed_count, failed_steps, progress_callback
+                    step,
+                    total,
+                    completed_count,
+                    failed_steps,
+                    progress_callback,
                 )
 
         def _can_run(tid: str) -> bool:
@@ -649,7 +708,7 @@ class BatchOrchestrator:
         _skip_blocked()
 
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures: dict[str, Future[bool]] = {}
+            futures: dict[str, Future[StepStatus]] = {}
 
             # Keep submitting tasks as dependencies resolve
             while len(finished) < len(tool_ids):
@@ -670,12 +729,17 @@ class BatchOrchestrator:
                         # Find which tid completed
                         for tid, fut in list(futures.items()):
                             if fut == fid:
-                                success = fid.result()
+                                outcome = fid.result()
                                 step = step_map[tid]
-                                if success:
+                                if outcome is StepStatus.COMPLETED:
                                     step.status = StepStatus.COMPLETED
                                     succeeded.add(tid)
                                     completed_count += 1
+                                elif outcome is StepStatus.REFUSED:
+                                    step.status = StepStatus.REFUSED
+                                    # No dependant may run: the refused step
+                                    # left the album exactly as it found it.
+                                    skipped_ids.add(tid)
                                 else:
                                     step.status = StepStatus.FAILED
                                     failed_ids.add(tid)
@@ -713,15 +777,20 @@ class BatchOrchestrator:
 
     # ── Internals ────────────────────────────────────────────────────────────
 
-    def _execute_with_retry(self, step: BatchStep) -> bool:
+    def _execute_with_retry(self, step: BatchStep) -> StepStatus:
         """Execute a single step with exponential-backoff retry.
 
         Exceptions from retryable errors (OSError, PermissionError) are
         propagated so that ``retry_with_backoff`` can catch and retry them.
-        Non-retryable or final failures are caught and return False.
+        Non-retryable or final failures are caught and return ``FAILED``.
         ``FileNotFoundError`` is caught before the ``OSError`` arm (it is a
         subclass): a missing script is a deterministic configuration error,
         so it is not retried.
+
+        Returns:
+            ``COMPLETED`` when the tool ran to success, ``REFUSED`` when it
+            ended with ``run_lock.REFUSED_EXIT_CODE`` having declined the
+            folder another run holds, and ``FAILED`` for anything else.
         """
 
         # A note from an earlier batch must never be shown against this run, so
@@ -732,44 +801,54 @@ class BatchOrchestrator:
         except ValueError:
             logger.warning("Unusable tool id for a run note: %r", step.tool_id)
 
-        # Likewise a reason from an earlier launch: only this step's refusal may
-        # explain this step's failure.
+        # Likewise a reason from an earlier launch: only this step's own launch
+        # may explain this step's failure.
         clear_launch_failure(step.script_path)
 
-        def _run() -> bool:
+        def _run() -> StepStatus:
             if step.manifest.standalone:
-                return self._launch_standalone(step)
-
-            # Use plain subprocess.run (no PIPE) — identical to the legacy
-            # path in module_runner._run_modules_legacy.  GUI-based tools
-            # like ReplayGain can stall when stdout is piped.
-            try:
-                result = run_python_script(
-                    step.script_path,
-                    step.args,
-                    env=step.env,
-                )
+                ran = self._launch_standalone(step)
+            else:
+                # Use plain subprocess.run (no PIPE) — identical to the legacy
+                # path in module_runner._run_modules_legacy.  GUI-based tools
+                # like ReplayGain can stall when stdout is piped.
+                try:
+                    result = run_python_script(
+                        step.script_path,
+                        step.args,
+                        env=step.env,
+                    )
+                except SubprocessSecurityError:
+                    logger.warning("Security error for %s", step.tool_id)
+                    return StepStatus.FAILED
+                except FileNotFoundError:
+                    logger.warning("Script not found for %s", step.tool_id)
+                    return StepStatus.FAILED
+                except (PermissionError, OSError):
+                    logger.warning(
+                        "Retryable error for %s",
+                        step.tool_id,
+                    )
+                    raise
                 step.exit_code = result.returncode
-                if result.returncode == 0:
-                    return True
-                logger.warning(
-                    "Step %s exited with code %d",
-                    step.tool_id,
-                    result.returncode,
-                )
-                return False
-            except SubprocessSecurityError:
-                logger.warning("Security error for %s", step.tool_id)
-                return False
-            except FileNotFoundError:
-                logger.warning("Script not found for %s", step.tool_id)
-                return False
-            except (PermissionError, OSError):
-                logger.warning(
-                    "Retryable error for %s",
-                    step.tool_id,
-                )
-                raise
+                ran = result.returncode == 0
+                if not ran:
+                    logger.warning(
+                        "Step %s exited with code %d",
+                        step.tool_id,
+                        result.returncode,
+                    )
+
+            if not ran:
+                if step.exit_code == REFUSED_EXIT_CODE:
+                    # The window declined the folder another run holds and said
+                    # so with its own exit status: it did no work, which is not
+                    # a failure of this step (audio_suite_shared.run_lock).
+                    step.note = REFUSED_NOTE
+                    logger.info("Step %s refused the folder", step.tool_id)
+                    return StepStatus.REFUSED
+                return StepStatus.FAILED
+            return StepStatus.COMPLETED
 
         retry_cfg = RetryConfig(
             max_retries=2,
@@ -779,21 +858,24 @@ class BatchOrchestrator:
         )
 
         try:
-            result = retry_with_backoff(
+            outcome = retry_with_backoff(
                 _run,
                 retry_cfg,
                 operation_id=step.tool_id,
             )
-            success = bool(result)
         except Exception:
             logger.exception("Step %s failed after retries", step.tool_id)
-            success = False
+            outcome = StepStatus.FAILED
 
         # Only a completed step reports its caveat: a failed step already shows
         # as FAILED, and pairing it with a note about a run that did not finish
-        # would describe work this batch never did.
-        step.note = read_outcome(step.tool_id) if success else ""
-        return success
+        # would describe work this batch never did.  A refused step already
+        # carries the sentence its status gives it.
+        if outcome is StepStatus.COMPLETED:
+            step.note = read_outcome(step.tool_id)
+        elif outcome is StepStatus.FAILED:
+            step.note = ""
+        return outcome
 
     def _launch_standalone(self, step: BatchStep) -> bool:
         """Launch standalone — delegates to module-level ``_launch_standalone``.
@@ -869,6 +951,7 @@ class BatchOrchestrator:
             StepStatus.PENDING: "pending",
             StepStatus.WAITING: "waiting",
             StepStatus.SKIPPED: "skipped",
+            StepStatus.REFUSED: "refused",
         }
         steps_list: list[tuple[str, str, str]] = []
         for s in self._steps:
@@ -935,11 +1018,13 @@ class BatchOrchestrator:
         failed_steps: list[str],
     ) -> BatchReport:
         elapsed_secs = time.monotonic() - (self._start_time or time.monotonic())
+        refused = sum(1 for step in self._steps if step.status is StepStatus.REFUSED)
         return BatchReport(
             total=total,
             completed=completed_count,
             failed=len(failed_steps),
-            skipped=total - completed_count - len(failed_steps),
+            skipped=total - completed_count - len(failed_steps) - refused,
+            refused=refused,
             steps=list(self._steps),
             total_elapsed=timedelta(seconds=int(elapsed_secs)),
         )

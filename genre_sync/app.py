@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
 GenreSetterApp — thin orchestrator.
@@ -44,7 +45,7 @@ from audio_suite_shared.exceptions import (
     map_to_audio_error,
     user_message_for,
 )
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from .core import file_processor, log_builder
@@ -193,6 +194,10 @@ class GenreSetterApp(SuiteApp):
             messagebox.showerror("Error", "Selected path is not a valid directory.")
             return
 
+        # The run writes genre tags in place, so it claims the folder before
+        # its worker starts and releases it when the run ends.
+        if not self.claim_folder_run(folder, "genre-sync"):
+            return
         self.start_btn.config(state="disabled")
         self.file_listbox.delete(0, tk.END)
         self.progress["value"] = 0
@@ -210,6 +215,7 @@ class GenreSetterApp(SuiteApp):
     # ── Background thread ─────────────────────────────────────────────────────
 
     @handle_audio_errors(reraise=False, context="genre_sync_app_run")
+    @releases_folder_run
     def _run(self) -> None:
         """Run the batch on a worker thread.
 

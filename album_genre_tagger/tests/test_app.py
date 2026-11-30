@@ -16,6 +16,9 @@ shell's frames instead of the two deleted tab delegates.
 
 Changed in 2.9.0: the list header's constant keeps the ``PHASE 1`` spelling
 the run report writes (D51).
+Changed in 3.0.0: the input-validation cases answer the folder claim.  A
+stubbed worker never reaches the release, so a real claim would hold the
+case's literal folder and refuse the next case in this process.
 """
 
 import os
@@ -26,6 +29,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from audio_suite_shared import suite_app
 
 #: The Processing tab's first list line, posted before the read phase runs.
 PHASE1_HEADER = "=== PHASE 1: READING TITLEGENRE TAGS ==="
@@ -490,6 +495,18 @@ class TestDeletePreset:
 
 class TestStartProcessingValidation:
     """start_processing guards against bad input before starting the worker."""
+
+    @pytest.fixture(autouse=True)
+    def _answer_the_folder_claim(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """These cases validate input; the folder lock is another suite's subject.
+
+        The worker is stubbed here, so nothing would reach the release that
+        gives a claimed folder back: the real claim would hold ``/some/dir``
+        for the rest of this process and refuse the next case in this class.
+        """
+        monkeypatch.setattr(
+            suite_app.SuiteApp, "claim_folder_run", MagicMock(return_value=True)
+        )
 
     @patch("album_genre_tagger.app.messagebox")
     def test_empty_folder_shows_warning_and_returns(self, mock_mb):

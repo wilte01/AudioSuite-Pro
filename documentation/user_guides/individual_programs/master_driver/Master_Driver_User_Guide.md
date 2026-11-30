@@ -138,11 +138,13 @@ The cards are grouped under six captions, in workflow order: Convert & Import, T
 
 The driver builds a step for every selected registered tool. In sequential mode, steps run in the displayed order. In Parallel mode, independent steps may run together, while declared dependencies are held until their required step completes. Tempo depends on BPM when both are selected. Standalone tools are marked as skipped by the parallel batch path because they open their own interface.
 
-Each step reports pending, waiting, running, completed, failed, or skipped status. The orchestrator retries failed subprocess steps using the suite's retry policy. The final report includes totals, failed and skipped counts, individual step results, and elapsed time.
+Each step reports pending, waiting, running, completed, refused, failed, or skipped status. The orchestrator retries failed subprocess steps using the suite's retry policy. The final report includes totals, failed and skipped counts, individual step results, and elapsed time.
 
 A step that fails with a transient file-system error (a permission or input-output error) is retried twice: the driver waits two seconds, then four, before trying again. After the second retry the step is marked failed and the batch carries on with the next step, so one locked or unreadable file cannot abandon the rest of the run. A step that never completed shows as failed and carries no note, because there is no finished work to caveat. The one ordering the driver imposes is declared rather than learned: Tempo waits for BPM when both are selected.
 
 A step whose required step did not succeed is skipped rather than started, in both sequential and Parallel mode. Its line gives the reason: skipped: dependency 'bpm' failed when BPM ran and failed, or did not run when BPM was itself skipped. Starting Tempo against files BPM never tagged would write a tempo marking derived from nothing and report the step as completed, which is why the dependant is refused instead.
+
+A step is reported as refused when another run was already processing its folder. The step did nothing at all, so its line carries the reason rather than a failure, and any step that needed it is skipped in the same way.
 
 While a batch runs, the control strip shows the current step (for example, Step 2 of 6: Mood Analyzer), a progress bar, and the elapsed time with an estimate of the rest. The estimate is the average duration of the steps that have already finished multiplied by the number still to run; after a first batch, the per-tool durations the driver records in audio_suite_config.json (under tool_durations) let it show an estimate before any step has finished on later runs. The progress widgets appear when the batch starts and hide when it completes.
 

@@ -114,10 +114,31 @@ Changed in 2.9.0: ``auto_end_sentence`` states the closing time too, so the
 one window whose line gives it (2 s, or 3 s after a failure) says the
 shell's sentence, and a run that wrote no report is marked nowhere (D61).
 
+Changed in 3.0.0: the shell owns a window's one-run-per-folder claim.
+``claim_folder_run`` takes the same folder lock the CLI commands take, and
+``releases_folder_run`` gives it back when the worker ends, so a window run
+and a CLI run - or two windows - can no longer rewrite one album's tags at
+the same moment (2026-11-29).  The claim is taken on the Tk thread, before
+the run starts, so a refused run shows its dialog there rather than across
+threads.
+
+Changed in 3.0.0: a run that never got a worker gives its claim back.  A
+window that claimed the album and then failed to start its thread left the
+folder claimed for the life of the process, refusing its own next run and
+every other surface; ``release_folder_run`` is called when ``_start_run`` or
+the spawn raises, and the in-process sharing rule that papered over the leak
+is gone - one process never holds one folder twice.
+
+Changed in 3.0.0: a window the Master Driver launched closes when it refuses a
+folder another run holds, exiting ``run_lock.REFUSED_EXIT_CODE``.  The driver
+waits for its step's process, so a window left idle behind a dialog stalled the
+whole batch; that exit status is also what reports the step as refused rather
+than completed.
 """
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import threading
@@ -126,12 +147,13 @@ from collections.abc import Callable
 from pathlib import Path
 from queue import SimpleQueue
 from tkinter import messagebox, ttk
-from typing import Any, ClassVar
+from typing import Any, ClassVar, TypeVar, cast
 
 from . import styles, suite_config
 from .app_bootstrap import bootstrap_tool_app
 from .event_pump import pump_events
 from .exceptions import map_to_audio_error
+from .run_lock import REFUSED_EXIT_CODE, FolderRunLock, describe_holder
 from .run_report import summary_lines
 from .ui_audition import AuditionMixin
 from .ui_common import (
@@ -165,6 +187,43 @@ def auto_end_sentence(delay_ms: int = AUTO_END_CLOSE_MS) -> str:
 
 #: Emits one tab's widgets into the frame the shell created for it.
 TabBuilder = Callable[[tk.Frame], Any]
+
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+def releases_folder_run(func: _F) -> _F:
+    """Release the folder a window's run claimed, however the worker ends.
+
+    Apply it directly above the worker method, under ``handle_audio_errors``::
+
+        @handle_audio_errors(reraise=False, context="bpm_analyzer_app_run")
+        @releases_folder_run
+        def _run_analysis(self, ...) -> None:
+            ...
+
+    The claim itself is taken by :meth:`SuiteApp.claim_folder_run` on the Tk
+    thread, because a refused run has to show its dialog there; the release
+    happens on whichever thread ended the worker, which is why it is a
+    ``finally`` rather than a second call at the end of the run.  A worker
+    with no claim - a direct call in a test - releases nothing.  The release
+    itself is :meth:`SuiteApp.release_folder_run`, which the shell also calls
+    when the run never got a worker.
+
+    Args:
+        func: The window's worker method.
+
+    Returns:
+        The wrapped worker, which releases the claim when it returns or raises.
+    """
+
+    @functools.wraps(func)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return func(self, *args, **kwargs)
+        finally:
+            self.release_folder_run()
+
+    return cast(_F, wrapper)
 
 
 class SuiteApp(UIHelperMixin, AuditionMixin):
@@ -282,6 +341,14 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
     _ui_updates: SimpleQueue[tuple[Any, ...]]
     #: The run's thread; the poller stops when it ends.
     _run_thread: threading.Thread | None = None
+    #: The folder this window's run claimed, cleared by
+    #: ``releases_folder_run`` when its worker ends.
+    _folder_run_lock: FolderRunLock | None = None
+    #: The command this window records in the folder run lock.  A window whose
+    #: run rewrites tags in place sets it, and the shell's ``start_processing``
+    #: then claims the folder for the run; a window that writes new files
+    #: (converters, splitters, the refiner's output folder) sets nothing.
+    FOLDER_RUN_COMMAND: ClassVar[str] = ""
 
     def __init__(self, root: tk.Tk) -> None:
         """Bootstrap the window and build the shell's notebook.
@@ -592,13 +659,29 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         self._parallel = self.parallel_mode.get()
         self._workers = workers
 
+        # The run rewrites this folder in place, so it contends for the folder
+        # with every other writing surface - a CLI run, a Master Driver step,
+        # another window.  Claimed here, on the Tk thread, after validation:
+        # a refusal is a dialog and an idle window, never a half-started run.
+        if self.FOLDER_RUN_COMMAND and not self.claim_folder_run(
+            self._dir_path, self.FOLDER_RUN_COMMAND
+        ):
+            return
+
         self.start_btn.config(state="disabled")
         self.file_listbox.delete(0, tk.END)
         self.progress["value"] = 0
         self.notebook.select(self.processing_frame)
         self.overall_status.set(self.STARTING_STATUS)
 
-        self._start_run()
+        try:
+            self._start_run()
+        except Exception:
+            # No worker exists to give the folder back, so the shell does: a
+            # claim left behind refuses this window's own next attempt and
+            # every other process for the life of the window (2026-11-29).
+            self._release_unstarted_claim()
+            raise
 
     def _start_run(self) -> None:
         """Start the run ``start_processing`` snapshot, on the shell's thread.
@@ -608,6 +691,107 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
                 tool's own.
         """
         raise NotImplementedError(f"{type(self).__name__} must implement _start_run()")
+
+    # ── One run per folder ────────────────────────────────────────────────────
+
+    def claim_folder_run(self, folder: str, command: str = "") -> bool:
+        """Take the one-run-per-folder lock for the run about to start.
+
+        Call this on the Tk thread, after the run's inputs are validated and
+        immediately before its worker starts, and decorate that worker with
+        :func:`releases_folder_run`.  The claim is what stops a window's batch
+        and a CLI run - or two windows - from rewriting one album's tags at
+        the same moment: the lock is the folder's, so every writing surface
+        contends for it (``audio_suite_shared.run_lock``).
+
+        Args:
+            folder: The folder this run will rewrite.
+            command: The run's name, recorded so a refused caller can report
+                who holds the folder.  Defaults to the window's
+                ``FOLDER_RUN_COMMAND``.
+
+        Returns:
+            ``True`` when this run owns the folder and may start; ``False``
+            when another run holds it, in which case the refusal has already
+            been shown and this run must do nothing.
+        """
+        lock = FolderRunLock(folder, command=command or self.FOLDER_RUN_COMMAND)
+        if not lock.acquire():
+            self._refuse_folder_run(folder, describe_holder(folder))
+            return False
+        self._folder_run_lock = lock
+        return True
+
+    def release_folder_run(self) -> None:
+        """Give back the folder this window's run claimed.
+
+        Called by :func:`releases_folder_run` when the worker ends - on
+        whichever thread that is - and by the shell when the run never got a
+        worker: a thread that never started would otherwise leave the album
+        claimed for the life of the window, refusing this window's own next
+        attempt and every other process for as long as that process lives.
+        Idempotent, so a finished run, a failed spawn and a test that calls it
+        twice all leave the folder free once.
+        """
+        lock = self._folder_run_lock
+        if lock is None:
+            return
+        self._folder_run_lock = None
+        lock.release()
+
+    def _release_unstarted_claim(self) -> None:
+        """Release the claim when no worker is running to give it back.
+
+        The worker's :func:`releases_folder_run` owns the release once its
+        thread is alive; a ``_start_run`` that raised before spawning one, or
+        a spawn that raised, leaves nobody to do it.  A live thread keeps the
+        claim: releasing it there would unguard a run that is still writing.
+        """
+        thread = getattr(self, "_run_thread", None)
+        if thread is not None and thread.is_alive():
+            return
+        self.release_folder_run()
+
+    def _refuse_folder_run(self, folder: str, holder: str) -> None:
+        """Tell the user another run has the folder, and leave the window idle.
+
+        Called from ``start_processing`` on the Tk thread, so the dialog and
+        the button write are same-thread calls - never the off-thread widget
+        access the callback contract forbids.
+
+        A window the Master Driver launched closes instead of waiting for a
+        click: the driver blocks until the step's process has ended, so an idle
+        window - or a dialog left open - would stall the whole batch.  It exits
+        with ``run_lock.REFUSED_EXIT_CODE``, which is how the driver reports
+        that step as refused rather than completed
+        (``master_driver.batch_orchestrator``).
+
+        Args:
+            folder: The folder this window wanted.
+            holder: Who holds it, from ``run_lock.describe_holder``; empty when
+                the holder's record could not be read.
+        """
+        detail = f": {holder}" if holder else ""
+        logger.warning(
+            "Another audiosuite run is already processing %s%s; this run did nothing",
+            folder,
+            detail,
+        )
+        if self._launched_from_driver:
+            self.root.destroy()
+            raise SystemExit(REFUSED_EXIT_CODE)
+        messagebox.showerror(
+            "Folder Already In Use",
+            "Another audiosuite run is already processing this folder"
+            f"{detail}.\n\nThis run did nothing. Wait for it to finish, or stop "
+            "it, and start this run again.",
+        )
+        start_btn = getattr(self, "start_btn", None)
+        if start_btn is not None:
+            start_btn.config(state="normal")
+        status = getattr(self, "overall_status", None)
+        if status is not None:
+            status.set("Folder already in use - nothing was changed.")
 
     # ── Auto End ──────────────────────────────────────────────────────────────
 
@@ -673,8 +857,15 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             args: Its arguments, in order.
         """
         self._ui_updates = SimpleQueue()
-        self._run_thread = threading.Thread(target=target, args=args, daemon=True)
-        self._run_thread.start()
+        try:
+            thread = threading.Thread(target=target, args=args, daemon=True)
+            thread.start()
+        except RuntimeError:
+            # A runtime that cannot start a thread leaves no worker to release
+            # the claim this run took, so the window gives it back now.
+            self.release_folder_run()
+            raise
+        self._run_thread = thread
         self._poll_ui_updates()
 
     def _poll_ui_updates(self) -> None:

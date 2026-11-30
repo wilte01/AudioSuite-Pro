@@ -30,6 +30,15 @@ Changed in 2.9.0: a finished batch records its completed steps' durations in
 the shared config, and each step still to run is then priced from its own
 tool's recorded average - with this batch's completed average as the fallback
 for a tool that has no history.
+
+Changed in 3.0.0: a step whose window refused the folder another run holds is
+reported as refused, not completed.  The tests drive real subprocesses, because
+the refusal is only visible in the exit status the child returns
+(:data:`audio_suite_shared.run_lock.REFUSED_EXIT_CODE`).
+Changed in 3.0.0: the last of those runs the real ``Tempo_Analyzer.pyw``
+through the real orchestrator, so the status a window produces, the batch's
+classification of it and the album it left alone are one chain rather than
+two fakes that agree.
 """
 
 from __future__ import annotations
@@ -44,10 +53,12 @@ from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
+from audio_suite_shared.run_lock import REFUSED_EXIT_CODE, single_instance
 from audio_suite_shared.run_outcome import record_outcome
 from audio_suite_shared.tool_plugin import ToolManifest
 from master_driver.batch_orchestrator import (
     DEPENDENCY_GRAPH,
+    REFUSED_NOTE,
     VERDICT_MAX_CHARS,
     BatchOrchestrator,
     BatchProgress,
@@ -1469,12 +1480,12 @@ class TestDurationHistory:
     ) -> None:
         steps = [_make_step("bpm"), _make_step("replaygain")]
 
-        def _run_step(step: BatchStep) -> bool:
+        def _run_step(step: BatchStep) -> StepStatus:
             # 60 ms, not 10: on Windows before 3.13 time.monotonic() ticks in
             # 15.6 ms steps, so a 10 ms sleep can measure as exactly 0.0 on the
             # 3.11 floor leg (CI run 44727060393).
             time.sleep(0.06)
-            return True
+            return StepStatus.COMPLETED
 
         with patch.object(
             BatchOrchestrator, "_execute_with_retry", side_effect=_run_step
@@ -1501,7 +1512,9 @@ class TestDurationHistory:
         steps = [_make_step("bpm"), _make_step("tempo"), _make_step("replaygain")]
 
         with patch.object(
-            BatchOrchestrator, "_execute_with_retry", side_effect=[False, True]
+            BatchOrchestrator,
+            "_execute_with_retry",
+            side_effect=[StepStatus.FAILED, StepStatus.COMPLETED],
         ):
             report = BatchOrchestrator(steps).run(parallel=False)
 
@@ -1520,7 +1533,11 @@ class TestDurationHistory:
         # Batch A records one 12 s run of bpm; batch B must price its first
         # step from that history, which is only populated by run()'s writer.
         with (
-            patch.object(BatchOrchestrator, "_execute_with_retry", return_value=True),
+            patch.object(
+                BatchOrchestrator,
+                "_execute_with_retry",
+                return_value=StepStatus.COMPLETED,
+            ),
             patch.object(
                 BatchStep, "duration", new_callable=PropertyMock, return_value=12.0
             ),
@@ -1530,7 +1547,11 @@ class TestDurationHistory:
 
         seen: list[BatchProgress] = []
         steps = [_make_step("bpm"), _make_step("tempo")]
-        with patch.object(BatchOrchestrator, "_execute_with_retry", return_value=True):
+        with patch.object(
+            BatchOrchestrator,
+            "_execute_with_retry",
+            return_value=StepStatus.COMPLETED,
+        ):
             BatchOrchestrator(steps).run(parallel=False, progress_callback=seen.append)
 
         assert seen, "the batch emitted no progress"
@@ -1549,7 +1570,11 @@ class TestDurationHistory:
         isolated_durations.save_batch_durations({"bpm": 12.0, "replaygain": 30.0})
         seen: list[BatchProgress] = []
         steps = [_make_step("bpm"), _make_step("replaygain")]
-        with patch.object(BatchOrchestrator, "_execute_with_retry", return_value=True):
+        with patch.object(
+            BatchOrchestrator,
+            "_execute_with_retry",
+            return_value=StepStatus.COMPLETED,
+        ):
             BatchOrchestrator(steps).run(parallel=False, progress_callback=seen.append)
 
         first = seen[0]
@@ -1574,3 +1599,173 @@ class TestDurationHistory:
 
         # 10 s is the batch average, not bpm's 12 s history and not nothing.
         assert seen[0].estimated_remaining == timedelta(seconds=10)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# A refused step
+# ═════════════════════════════════════════════════════════════════════════════
+
+
+class TestARefusedStepIsNotCompleted:
+    """A step that declines the folder another run holds did no work.
+
+    The one-run-per-folder guard made a parallel batch with two tag writers over
+    one album refuse the second step.  The refused window says so, changes
+    nothing and exited 0, so the batch counted it as completed: the report said a
+    tag writer had written the album when it had not.  These tests run real
+    subprocesses, because the refusal exists only in the status the child
+    returns.
+    """
+
+    def _steps(self, tmp_path: Path) -> list[BatchStep]:
+        """Write a tag writer that runs and one that refuses the held album.
+
+        The refusing script returns the real status the windows return, so a
+        change to that status fails these tests instead of a batch report.
+        """
+        album = tmp_path / "album"
+        album.mkdir()
+        writer = tmp_path / "Tag_Field_Updater.pyw"
+        writer.write_text("print('tags written')\n", encoding="utf-8")
+        refusing = tmp_path / "Tempo_Analyzer.pyw"
+        refusing.write_text(
+            f"import sys\nsys.exit({REFUSED_EXIT_CODE})\n", encoding="utf-8"
+        )
+        return [
+            self._step("tag_field_updater", "Tag Field Updater", writer, album),
+            self._step("tempo", "Tempo Analyzer", refusing, album),
+        ]
+
+    @staticmethod
+    def _step(
+        tool_id: str,
+        name: str,
+        script: Path,
+        album: Path,
+        *,
+        standalone: bool = False,
+        args: list[str] | None = None,
+    ) -> BatchStep:
+        manifest = ToolManifest(
+            id=tool_id,
+            name=name,
+            category="enrich",
+            pyw_filename=str(script),
+            description="",
+            standalone=standalone,
+        )
+        return BatchStep.from_spec(
+            tool_id=tool_id,
+            manifest=manifest,
+            args=[str(album)] if args is None else args,
+        )
+
+    def test_a_refused_parallel_step_is_refused_not_completed(
+        self, tmp_path: Path
+    ) -> None:
+        """The batch the user hit: two tag writers over one album, in parallel."""
+        steps = self._steps(tmp_path)
+        seen: list[BatchProgress] = []
+
+        report = BatchOrchestrator(steps).run(
+            parallel=True, max_workers=2, progress_callback=seen.append
+        )
+
+        assert report.completed == 1, "the refused step was counted as completed"
+        assert report.refused == 1
+        assert report.failed == 0
+        assert report.skipped == 0
+        assert {step.tool_id: step.status for step in report.steps} == {
+            "tag_field_updater": StepStatus.COMPLETED,
+            "tempo": StepStatus.REFUSED,
+        }
+        refused = next(step for step in report.steps if step.tool_id == "tempo")
+        assert refused.note == REFUSED_NOTE
+
+        assert seen, "the batch emitted no progress"
+        last = seen[-1]
+        assert ("tempo", "Tempo Analyzer", "refused") in last.steps
+        assert last.notes["tempo"] == REFUSED_NOTE
+
+    def test_a_refused_sequential_step_is_refused_not_completed(
+        self, tmp_path: Path
+    ) -> None:
+        steps = self._steps(tmp_path)
+
+        report = BatchOrchestrator(steps).run(parallel=False)
+
+        assert (
+            report.completed,
+            report.refused,
+            report.failed,
+            report.skipped,
+        ) == (1, 1, 0, 0)
+
+    def test_a_refused_standalone_step_is_refused(self, tmp_path: Path) -> None:
+        """A standalone step is a window the batch waits on, so its refusal
+        arrives as the same status rather than as a launch error."""
+        album = tmp_path / "album"
+        album.mkdir()
+        script = tmp_path / "Tag_Field_Updater.pyw"
+        script.write_text(
+            f"import sys\nsys.exit({REFUSED_EXIT_CODE})\n", encoding="utf-8"
+        )
+        step = self._step(
+            "tag_field_updater", "Tag Field Updater", script, album, standalone=True
+        )
+
+        report = BatchOrchestrator([step]).run(parallel=False)
+
+        assert report.steps[0].status is StepStatus.REFUSED
+        assert (report.completed, report.refused, report.failed) == (0, 1, 0)
+
+    @pytest.mark.gui
+    def test_a_real_launcher_refused_by_a_held_album_is_not_completed(
+        self, tmp_path: Path
+    ) -> None:
+        """Tempo Analyzer itself, refused through the real orchestrator.
+
+        The scripts above return the refusal status without doing anything, so
+        they prove the classification and nothing about how the status is
+        produced.  This runs the shipped launcher against a held album, so the
+        window closing with that status, the orchestrator reading it and the
+        album staying untouched are one chain.
+        """
+        repo_root = Path(__file__).resolve().parents[2]
+        album = tmp_path / "album"
+        album.mkdir()
+        # One audio file gets the window to its claim (the file is never
+        # decoded); a scratch suite root keeps the geometry it saves on close
+        # out of the checkout's live config.
+        (album / "track.mp3").write_bytes(b"")
+        (tmp_path / "suite-root").mkdir()
+        step = self._step(
+            "tempo",
+            "Tempo Analyzer",
+            repo_root / "Tempo_Analyzer.pyw",
+            album,
+            args=[
+                str(album),
+                "0",
+                "--dry",
+                "--start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+            ],
+        )
+        step.env = {
+            "AUDIOSUITE_ROOT": str(tmp_path / "suite-root"),
+            "AUDIOSUITE_WHATS_NEW": "0",
+        }
+
+        with single_instance(album, command="probe"):
+            report = BatchOrchestrator([step]).run(parallel=False)
+
+        refused = report.steps[0]
+        assert refused.status is StepStatus.REFUSED, (
+            f"the real launcher's refusal was reported as {refused.status}"
+        )
+        assert (report.completed, report.refused, report.failed) == (0, 1, 0)
+        assert refused.note == REFUSED_NOTE
+        assert sorted(entry.name for entry in album.iterdir()) == ["track.mp3"]

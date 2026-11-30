@@ -124,6 +124,9 @@ Changed in 3.0.0: declares the plugin host's two platform sites (F-M1 order #1).
 value its callers and tests pass explicitly, so it is portable-core;
 ``scan._plugin_class`` guards the macOS-only Audio Unit class and is unverified,
 because nothing on this host can run its macOS arm.
+Changed in 3.0.0: declares the launcher console's branches
+(``audio_suite_shared/console_window.py``), the three sites that hide and show
+the one console window a player's per-track launch was given.
 """
 
 from __future__ import annotations
@@ -393,6 +396,20 @@ PLATFORM_BRANCHES: tuple[PlatformBranch, ...] = (
         ),
         evidence="audio_suite_shared/tests/test_run_lock.py",
         occurrences=2,
+    ),
+    PlatformBranch(
+        module="audio_suite_shared/console_window.py",
+        source='if sys.platform != "win32":',
+        tier=WINDOWS_ONLY,
+        subsystem="One console window for a launcher's burst of runs",
+        behaviour=(
+            "A console window belongs to Windows: the module reads the "
+            "attached processes and the parent's image through kernel32 and "
+            "user32, and hides or shows this process's window. Every other "
+            "platform takes the no-op arm and leaves output exactly as it was."
+        ),
+        evidence="audio_suite_shared/tests/test_console_window.py",
+        occurrences=3,
     ),
     PlatformBranch(
         module="audio_suite_shared/styles.py",

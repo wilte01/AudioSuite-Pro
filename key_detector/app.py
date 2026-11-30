@@ -1,3 +1,4 @@
+# Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
 KeyDetectorApp — thin orchestrator.
@@ -41,7 +42,7 @@ from audio_suite_shared.constants import (
     default_max_workers,
 )
 from audio_suite_shared.exceptions import handle_audio_errors
-from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from .core import file_processor
@@ -64,6 +65,9 @@ class KeyDetectorApp(SuiteApp):
     #: Prefix of this tool's ``audio_suite_config.json`` keys and of its report
     #: file names (``key_parallel_mode``, ``key_dry_run_log.txt``).
     SETTINGS_PREFIX: ClassVar[str] = "key"
+    #: The command recorded in the folder run lock.  The run tags files in
+    #: place, so the shell's ``start_processing`` claims the folder for it.
+    FOLDER_RUN_COMMAND: ClassVar[str] = "key"
 
     STARTING_STATUS: ClassVar[str] = "Detecting musical keys..."
     REPORT_HEADER: ClassVar[str] = "KEY DETECTION REPORT"
@@ -184,6 +188,7 @@ class KeyDetectorApp(SuiteApp):
     # ── Background thread ─────────────────────────────────────────────────────
 
     @handle_audio_errors(reraise=False, context="key_detector_app_run")
+    @releases_folder_run
     def _run(self) -> None:
         """Analyse the snapshotted folder and queue the result for the poller."""
         is_dry_run = self._is_dry_run

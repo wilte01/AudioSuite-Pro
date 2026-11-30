@@ -45,6 +45,20 @@ another program from opening the same files.
 
 Changed in 3.0.0: new module - one run per folder, whatever command asks
 (MusicBee launches a tool once per selected track).
+Changed in 3.0.0: ``FolderRunLock`` is the mechanism's own object, so the GUI
+windows can claim a folder on the Tk thread and release it when their worker
+ends - the pair a ``with`` block in :func:`single_instance` cannot span - and
+the two surfaces therefore contend for the same lock file.
+Changed in 3.0.0: a claim is never shared inside one process.  A window used
+to share the claim its own process already held, because a run whose worker
+never started left one behind; the window now gives a claim back when its
+worker does not start, so sharing only ever meant one process could hold one
+folder twice - the collision the lock exists to prevent.
+Changed in 3.0.0: ``REFUSED_EXIT_CODE`` is how a launcher that refuses the
+folder tells the Master Driver it did nothing.  A record file could have
+carried the same fact, but the driver would have had to find it, clear it and
+trust that no other batch overwrote it, and a refused window the driver
+launched left the batch waiting on an idle window that never exited at all.
 """
 
 from __future__ import annotations
@@ -69,6 +83,21 @@ LOCK_DIRECTORY_NAME = "audiosuite_run_locks"
 #: are different things, and only the first may overlap the file's start.
 _LOCKED_BYTE = 1
 _RECORD_WIDTH = 128
+
+#: Exit status a launcher returns when it found the folder held by another run
+#: and did nothing.  Exit 0 already means "ran", so a refusal needs a status
+#: of its own: a window the Master Driver launched exits with this code rather
+#: than staying open, and the driver reports that step as refused instead of
+#: completed (``master_driver.batch_orchestrator.StepStatus.REFUSED``).
+#:
+#: ``EX_TEMPFAIL`` from ``sysexits.h``: the run failed for a reason that goes
+#: away by itself, which is exactly what a held folder is.  A small number such
+#: as 1 or 3 would be read as an ordinary failure - 3 is Windows'
+#: ``ERROR_PATH_NOT_FOUND``, which a crashed tool can surface - and a batch
+#: would call that crash a refusal.  The command line keeps its own documented
+#: exit 1 for a refused command; this status belongs to the window, whose exit
+#: the driver classifies.
+REFUSED_EXIT_CODE = 75
 
 
 def lock_path_for(folder: str | Path) -> Path:
@@ -173,6 +202,106 @@ def describe_holder(folder: str | Path) -> str:
     return described
 
 
+class FolderRunLock:
+    """An exclusive claim on one folder, held for the length of one run.
+
+    This is the mechanism behind :func:`single_instance`, and the one a GUI
+    window uses where a ``with`` block cannot span its run: a window claims the
+    folder on the Tk thread, before its worker starts, and releases it when the
+    worker ends - often on a different thread - so a batch run launched from a
+    window contends for the same file as a CLI run over the same album.
+
+    ``acquire`` returns ``True`` when this caller owns the folder and ``False``
+    when another run does; a lock file that cannot be opened at all also
+    returns ``True`` (with a warning), because refusing to work over a missing
+    temp file would turn the guard into an outage.  ``release`` is idempotent
+    and safe to call from the thread that ended the run.
+
+    A claim is never shared, inside one process or across two.  A window and a
+    command line are equally a run over the folder, and letting one process
+    hold the same folder twice would let it rewrite one album twice at once -
+    the collision this class exists to prevent.  The window that used to need
+    the exception releases instead: the shell gives the claim back when the
+    thread it was taken for never starts, so the folder is free for its own
+    retry and for every other surface (``SuiteApp.release_folder_run``).
+    """
+
+    def __init__(self, folder: str | Path, *, command: str = "") -> None:
+        """Record the folder to guard and the command claiming it.
+
+        Args:
+            folder: The folder the run is about to process.
+            command: The caller's name, recorded so a refused run can report
+                who holds the folder.  It is a label, not part of the key.
+        """
+        self.folder = folder
+        self.command = command
+        self._handle: int | None = None
+        self._path: Path | None = None
+
+    @property
+    def is_held(self) -> bool:
+        """Whether this lock currently answers for the folder."""
+        return self._handle is not None
+
+    def acquire(self) -> bool:
+        """Take the folder's lock non-blocking.
+
+        Returns:
+            ``True`` when this caller owns the folder (including when the lock
+            file could not be opened, which is logged), ``False`` when another
+            run already holds it.
+        """
+        try:
+            path = lock_path_for(self.folder)
+        except OSError as exc:
+            logger.warning(
+                "Could not open the run lock for %s: %s; continuing unguarded",
+                self.folder,
+                exc,
+            )
+            return True
+        try:
+            handle = os.open(str(path), os.O_CREAT | os.O_RDWR, 0o600)
+        except OSError as exc:
+            logger.warning(
+                "Could not open the run lock for %s: %s; continuing unguarded",
+                self.folder,
+                exc,
+            )
+            return True
+        try:
+            _lock(handle)
+        except OSError:
+            os.close(handle)
+            return False
+        self._handle = handle
+        self._path = path
+        _record_holder(handle, self.command)
+        return True
+
+    def release(self) -> None:
+        """Release the folder, if this lock still holds it.
+
+        Called from a ``finally`` on whichever thread ended the run, so a
+        crashed run does not keep the folder locked.  Releasing twice, or
+        releasing a lock that never acquired it, does nothing.
+        """
+        self._close()
+
+    def _close(self) -> None:
+        """Close the lock file once no claim answers for the folder."""
+        handle, self._handle = self._handle, None
+        if handle is None:
+            return
+        self._path = None
+        try:
+            _unlock(handle)
+        except OSError:  # pragma: no cover - closing releases it anyway
+            pass
+        os.close(handle)
+
+
 @contextlib.contextmanager
 def single_instance(folder: str | Path, *, command: str = "") -> Iterator[bool]:
     """Hold the folder's run lock for the duration of the ``with`` block.
@@ -197,33 +326,14 @@ def single_instance(folder: str | Path, *, command: str = "") -> Iterator[bool]:
     a temp file is missing would turn the guard into an outage, while the
     duplicate run it fails to prevent is the situation this module exists to
     make rare rather than the only one possible.
-    """
-    try:
-        path = lock_path_for(folder)
-        handle = os.open(str(path), os.O_CREAT | os.O_RDWR, 0o600)
-    except OSError as exc:
-        logger.warning(
-            "Could not open the run lock for %s: %s; continuing unguarded",
-            folder,
-            exc,
-        )
-        yield True
-        return
 
-    acquired = False
+    The mechanics live in :class:`FolderRunLock`, which the GUI windows use
+    directly: their claim starts on the Tk thread and ends when their worker
+    does, so a ``with`` block cannot span it.
+    """
+    lock = FolderRunLock(folder, command=command)
+    acquired = lock.acquire()
     try:
-        try:
-            _lock(handle)
-        except OSError:
-            acquired = False
-        else:
-            acquired = True
-            _record_holder(handle, command)
         yield acquired
     finally:
-        if acquired:
-            try:
-                _unlock(handle)
-            except OSError:  # pragma: no cover - closing releases it anyway
-                pass
-        os.close(handle)
+        lock.release()
