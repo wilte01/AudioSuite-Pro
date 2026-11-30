@@ -8,6 +8,10 @@ things at once - an album the shipped launcher gets far enough into to refuse,
 the argv the Master Driver builds for a folder tool, and a child environment
 whose scratch suite root keeps the geometry the window saves on close out of the
 checkout's live config - so they are declared here once.
+
+Changed in 3.0.0: new file.  Holds the held-album driver launch both
+refused-step tests drive, so the window-level test and the Driver-level one
+cannot drift apart about what they call a real launch.
 """
 
 from __future__ import annotations

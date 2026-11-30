@@ -10,6 +10,8 @@ when it is shown again.
 
 Changed in 3.0.0: new file - the launcher console rule and the folder guard's
 part in it (2026-11-29).
+Changed in 3.0.0: locks ``window_is_hidden``, which the ``--noend`` hold reads
+before it waits: a window hidden for a refused launch never prompts.
 """
 
 from __future__ import annotations
@@ -184,6 +186,31 @@ class TestShowingTheWindowAgain:
 
         assert _console_visibility == [False, True]
         capsys.readouterr()
+
+
+class TestAskingWhetherTheWindowIsHidden:
+    """The ``--noend`` hold must not wait where nobody can see its prompt."""
+
+    def test_a_visible_window_is_not_hidden(self) -> None:
+        assert console_window.window_is_hidden() is False
+
+    def test_a_hidden_window_reports_itself(self) -> None:
+        console_window.hide_own_console()
+
+        assert console_window.window_is_hidden() is True
+
+    def test_showing_the_window_again_clears_it(self) -> None:
+        console_window.hide_own_console()
+        console_window.show_own_console()
+
+        assert console_window.window_is_hidden() is False
+
+    def test_a_refused_launch_stays_hidden(self) -> None:
+        console_window.hide_own_console()
+        console_window.suppress_console_restore()
+        console_window.show_own_console()
+
+        assert console_window.window_is_hidden() is True
 
 
 class TestTheFolderGuardAndTheWindow:

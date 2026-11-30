@@ -109,6 +109,17 @@ selection showed ten windows; ``_echo`` now shows a hidden window before it
 writes, and a run refused by the folder guard keeps its window hidden while
 it reports why, so the one window left is the run doing the work
 (``audio_suite_shared.console_window``).
+
+Changed in 3.0.0: every command accepts ``--end/--noend`` for its console
+window, so a launcher's window can stay open for the summary to be read.
+The flag is a command option like ``--json`` - after the subcommand, as in
+``audiosuite bpm "D:/Music" --noend`` - and the hold runs in
+``GroupedHelpGroup.main``'s ``finally``, so every exit status survives it and
+the folder lock a command held is already released.  It waits only for a
+terminal whose window is visible, so a script, a pipe and a burst's refused
+launches (hidden by the same release) return at once.  ``spectrogram``
+already owns ``--end`` as its render window in seconds, so that one command
+takes ``--noend`` alone.
 """
 
 from __future__ import annotations
@@ -634,6 +645,8 @@ _JSON_ON = "--json"
 _JSON_OFF = "--text"
 _DRY_ON = "--dry"
 _DRY_OFF = "--live"
+_HOLD_ON = "--noend"
+_HOLD_OFF = "--end"
 
 
 def _last_flag(argv: Sequence[str], *, on: str, off: str) -> bool:
@@ -658,6 +671,54 @@ def _argv_wants_json(argv: Sequence[str]) -> bool:
 def _argv_is_dry_run(argv: Sequence[str]) -> bool:
     """Return whether this invocation asked for a dry run."""
     return _last_flag(argv, on=_DRY_ON, off=_DRY_OFF)
+
+
+def _argv_keeps_window_open(argv: Sequence[str]) -> bool:
+    """Return whether this invocation asked to keep its console window open."""
+    return _last_flag(argv, on=_HOLD_ON, off=_HOLD_OFF)
+
+
+def _stdin_is_a_terminal() -> bool:
+    """Return whether stdin is a terminal the user can type in."""
+    stream = sys.stdin
+    if stream is None:
+        return False
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
+def _hold_console_open(argv: Sequence[str]) -> None:
+    """Wait for the user before a launcher's console window closes.
+
+    A player that starts ``audiosuite`` closes the command window it created
+    when the process exits, so a finished summary disappeared before it could
+    be read.  ``--noend`` keeps that window: one line goes to stderr - stdout
+    stays a parseable ``--json`` document - and the process waits for Enter or
+    for the user to close the window.  ``--end``, the default, exits as
+    before.
+
+    It returns at once when the flag is absent, when stdin is not a terminal
+    (a script, a pipe, CI), and when this launch's window is hidden (a burst's
+    refused launches), so it can never wait where nobody can see the prompt.
+
+    Args:
+        argv: The argv this invocation was given.
+    """
+    if not _argv_keeps_window_open(argv):
+        return
+    if not _stdin_is_a_terminal() or console_window.window_is_hidden():
+        return
+    _echo(
+        "Press Enter to close this window (--end closes it automatically).",
+        err=True,
+    )
+    try:
+        sys.stdin.readline()
+    except (EOFError, KeyboardInterrupt, OSError, ValueError):
+        # A closed or interrupted console has nothing left to wait for.
+        return
 
 
 def _command_path(argv: Sequence[str]) -> str | None:
@@ -803,6 +864,60 @@ class _EchoHelpCommand(click.Command):
         return _route_help_option(super().get_help_option(ctx))
 
 
+def _hold_option(params: Sequence[click.Parameter]) -> click.Option:
+    """Return the console-window option a command should carry.
+
+    Every command takes ``--end/--noend``, so the flag sits where the other
+    shared flags do - after the subcommand, as in
+    ``audiosuite bpm "D:/Music" --noend`` - rather than before it like the
+    group's own options.  ``spectrogram`` already owns ``--end`` as its render
+    window in seconds, and Click warns when one command declares a spelling
+    twice, so that command takes ``--noend`` alone.
+
+    Args:
+        params: The command's own parameters, already collected.
+
+    Returns:
+        The option to append.
+    """
+    owns_end = any(
+        "--end" in (*param.opts, *param.secondary_opts)
+        for param in params
+        if isinstance(param, click.Option)
+    )
+    if owns_end:
+        return click.Option(
+            ["--noend"],
+            is_flag=True,
+            default=False,
+            expose_value=False,
+            help="Keep this console window open until you close it.",
+        )
+    return click.Option(
+        ["--end/--noend"],
+        default=True,
+        expose_value=False,
+        help=(
+            "Close this console window when the run finishes (the default), "
+            "or keep it open until you close it."
+        ),
+    )
+
+
+class _HoldAwareCommand(_EchoHelpCommand):
+    """A command that accepts ``--end/--noend`` for its console window.
+
+    The option is added here rather than in thirty decorator stacks, so a new
+    command cannot forget it, and no command's signature changes
+    (``expose_value=False``): the invocation is read from argv by
+    :func:`_hold_console_open`.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.params = [*self.params, _hold_option(self.params)]
+
+
 class _EchoHelpGroup(click.Group):
     """A group whose own *and* whose commands' help goes through ``_echo``.
 
@@ -811,7 +926,7 @@ class _EchoHelpGroup(click.Group):
     routed option too.
     """
 
-    command_class = _EchoHelpCommand
+    command_class = _HoldAwareCommand
 
     def get_help_option(self, ctx: click.Context) -> click.Option | None:
         """Return Click's help option with its presenter replaced."""
@@ -884,32 +999,38 @@ class GroupedHelpGroup(_EchoHelpGroup):
         self._cli_logging_ready = False
         try:
             try:
-                return super().main(
-                    argv, prog_name, complete_var, standalone_mode=False, **extra
-                )
-            except (EOFError, KeyboardInterrupt) as exc:
-                _echo("", err=True)
-                raise click.Abort() from exc
-            except click.ClickException as exc:
-                document = _failure_document(argv, exc)
-                if document is not None:
-                    _echo(json.dumps(document, indent=2), required=True)
-                _show_click_failure(exc)
-                # After the human line, so a console at WARNING reads the
-                # explanation first and the record second (D159).
-                _log_unparsed_invocation(
-                    argv, exc, logging_ready=self._cli_logging_ready
-                )
-                sys.exit(2 if isinstance(exc, click.UsageError) else exc.exit_code)
-            except OSError as exc:
-                if exc.errno != errno.EPIPE:
-                    raise
+                try:
+                    return super().main(
+                        argv, prog_name, complete_var, standalone_mode=False, **extra
+                    )
+                except (EOFError, KeyboardInterrupt) as exc:
+                    _echo("", err=True)
+                    raise click.Abort() from exc
+                except click.ClickException as exc:
+                    document = _failure_document(argv, exc)
+                    if document is not None:
+                        _echo(json.dumps(document, indent=2), required=True)
+                    _show_click_failure(exc)
+                    # After the human line, so a console at WARNING reads the
+                    # explanation first and the record second (D159).
+                    _log_unparsed_invocation(
+                        argv, exc, logging_ready=self._cli_logging_ready
+                    )
+                    sys.exit(2 if isinstance(exc, click.UsageError) else exc.exit_code)
+                except OSError as exc:
+                    if exc.errno != errno.EPIPE:
+                        raise
+                    sys.exit(1)
+            except click.exceptions.Exit as exc:
+                sys.exit(exc.exit_code)
+            except click.Abort:
+                _echo("Aborted!", err=True)
                 sys.exit(1)
-        except click.exceptions.Exit as exc:
-            sys.exit(exc.exit_code)
-        except click.Abort:
-            _echo("Aborted!", err=True)
-            sys.exit(1)
+        finally:
+            # A launcher's console closes with the process, so --noend waits
+            # here: after the summary, after a refusal, after a usage error,
+            # and after the command has released the folder it held.
+            _hold_console_open(argv)
 
 
 def _configure_console_logging(level: int) -> None:

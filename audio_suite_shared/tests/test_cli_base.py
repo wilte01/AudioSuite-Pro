@@ -39,6 +39,12 @@ working and refuses the rest before they touch a file.
 Changed in 3.0.0: locks the adoption too.  Every in-place tag-writing command
 is refused while another run holds the folder, and a CLI module that starts a
 ``tag_edit`` batch cannot reach the group without adopting the guard.
+Changed in 3.0.0: locks ``--end/--noend``.  A visible terminal gets one prompt
+on stderr and one line read; an absent flag, a redirected stdin, a hidden
+window and a closed console all return at once, and a usage error under
+``--noend`` keeps exit 2.  Every command the group registers carries the
+option, ``spectrogram`` keeps ``--end`` as its float render window, and the
+real entry point with stdin closed writes one JSON document and exits 0.
 """
 
 from __future__ import annotations
@@ -48,6 +54,8 @@ import io
 import json
 import logging
 import os
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from queue import Queue
@@ -58,8 +66,10 @@ import click
 import pytest
 from click.testing import CliRunner
 
+from audio_suite_shared import console_window
 from audio_suite_shared.cli_base import (
     _configure_console_logging,
+    _hold_console_open,
     _make_slot_queue,
     _make_slot_vars,
     _NullStringVar,
@@ -1198,3 +1208,234 @@ class TestEveryTagWriterAdoptsTheFolderLock:
         )
         assert '"tag_edit"' in shared
         assert "folder_run_lock" in shared
+
+
+# ── --end/--noend: a launcher's window can stay open ─────────────────────
+
+
+class _FakeTerminal:
+    """A stdin that reports itself as a terminal and records its reads."""
+
+    def __init__(self, *, tty: bool = True, line: str = "\n") -> None:
+        self._tty = tty
+        self._line = line
+        self.reads = 0
+
+    def isatty(self) -> bool:
+        """Report the terminal this double stands for."""
+        return self._tty
+
+    def readline(self) -> str:
+        """Record the read and return the line the user would have typed."""
+        self.reads += 1
+        return self._line
+
+
+class TestHoldConsoleOpen:
+    """``--noend`` waits for the user; every other invocation returns at once.
+
+    The hold lives in the group's ``finally``, so it must never become a way
+    to hang a script: only a terminal whose window is visible is waited for,
+    and the prompt goes to stderr so a ``--json`` document stays parseable.
+    """
+
+    def test_the_absent_flag_does_not_wait(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        terminal = _FakeTerminal()
+        monkeypatch.setattr(sys, "stdin", terminal)
+
+        _hold_console_open(["bpm", "D:/Music"])
+
+        captured = capsys.readouterr()
+        assert terminal.reads == 0
+        assert captured.err == ""
+        assert captured.out == ""
+
+    def test_noend_prompts_on_stderr_and_reads_one_line(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        terminal = _FakeTerminal()
+        monkeypatch.setattr(sys, "stdin", terminal)
+
+        _hold_console_open(["bpm", "D:/Music", "--noend"])
+
+        captured = capsys.readouterr()
+        assert terminal.reads == 1
+        assert "Press Enter to close this window" in captured.err
+        assert captured.out == "", "the --json stream must stay one document"
+
+    def test_the_option_also_works_before_the_folder(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        terminal = _FakeTerminal()
+        monkeypatch.setattr(sys, "stdin", terminal)
+
+        _hold_console_open(["bpm", "--noend", "D:/Music"])
+
+        assert terminal.reads == 1
+
+    def test_the_last_flag_wins(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        terminal = _FakeTerminal()
+        monkeypatch.setattr(sys, "stdin", terminal)
+
+        _hold_console_open(["bpm", "D:/Music", "--noend", "--end"])
+
+        assert terminal.reads == 0
+        assert capsys.readouterr().err == ""
+
+    def test_a_redirected_stdin_does_not_wait(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        terminal = _FakeTerminal(tty=False)
+        monkeypatch.setattr(sys, "stdin", terminal)
+
+        _hold_console_open(["bpm", "D:/Music", "--noend"])
+
+        assert terminal.reads == 0
+        assert capsys.readouterr().err == ""
+
+    def test_a_window_the_suite_hid_does_not_wait(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # A burst's refused launches keep their window hidden, so a hold there
+        # would leave an invisible process waiting for a key nobody can press.
+        terminal = _FakeTerminal()
+        monkeypatch.setattr(sys, "stdin", terminal)
+        monkeypatch.setattr(console_window, "window_is_hidden", lambda: True)
+
+        _hold_console_open(["bpm", "D:/Music", "--noend"])
+
+        assert terminal.reads == 0
+        assert capsys.readouterr().err == ""
+
+    def test_a_closed_console_is_not_an_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class _Closed(_FakeTerminal):
+            def readline(self) -> str:
+                raise EOFError
+
+        monkeypatch.setattr(sys, "stdin", _Closed())
+
+        _hold_console_open(["bpm", "D:/Music", "--noend"])
+
+    def test_a_usage_error_keeps_its_status_and_still_holds(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The hold runs in a ``finally``: exit 2 must survive it, not hang."""
+        terminal = _FakeTerminal()
+        monkeypatch.setattr(sys, "stdin", terminal)
+        from audio_suite_shared.cli_app import cli as suite_cli
+
+        with pytest.raises(SystemExit) as caught:
+            suite_cli.main(["bpm", "--noend"], prog_name="audiosuite")
+
+        assert caught.value.code == 2
+        assert terminal.reads == 1, "the window would have closed on the error"
+
+
+def _option_spellings(command: click.Command) -> set[str]:
+    """Return every long-flag spelling *command* accepts."""
+    return {
+        flag
+        for param in command.params
+        if isinstance(param, click.Option)
+        for flag in (*param.opts, *param.secondary_opts)
+    }
+
+
+def _registered_commands() -> list[tuple[str, click.Command]]:
+    """Return ``(path, command)`` for every command the group registers."""
+    from audio_suite_shared.cli_app import cli as suite_cli
+
+    found: list[tuple[str, click.Command]] = []
+    for name, command in suite_cli.commands.items():
+        nested = getattr(command, "commands", None)
+        if isinstance(command, click.Group) and nested:
+            found.extend(
+                (f"{name} {sub}", sub_command) for sub, sub_command in nested.items()
+            )
+        else:
+            found.append((name, command))
+    return found
+
+
+class TestEveryCommandCarriesTheConsoleOption:
+    """A command without ``--noend`` is one whose window a launcher closes."""
+
+    def test_every_command_accepts_noend(self) -> None:
+        commands = _registered_commands()
+        missing = [
+            name
+            for name, command in commands
+            if "--noend" not in _option_spellings(command)
+        ]
+        assert len(commands) >= 33, (
+            "the scan found too few commands to prove anything: "
+            f"{sorted(name for name, _ in commands)}"
+        )
+        assert not missing, f"commands that cannot hold their window: {missing}"
+
+    def test_every_command_but_spectrogram_takes_the_end_pair(self) -> None:
+        commands = dict(_registered_commands())
+        paired = {
+            name
+            for name, command in commands.items()
+            if any(
+                "--end" in param.opts and "--noend" in param.secondary_opts
+                for param in command.params
+                if isinstance(param, click.Option)
+            )
+        }
+        assert "spectrogram" in commands
+        assert "spectrogram" not in paired, (
+            "spectrogram's --end is a float, not the console pair"
+        )
+        assert len(paired) >= 32, f"only {len(paired)} commands take the pair"
+
+    def test_spectrogram_keeps_end_as_its_render_window(self) -> None:
+        from audio_suite_shared.cli_app import cli as suite_cli
+
+        command = suite_cli.commands["spectrogram"]
+        end = next(
+            param
+            for param in command.params
+            if isinstance(param, click.Option) and param.name == "end"
+        )
+        assert end.is_flag is False, "the render window became a flag"
+        assert isinstance(end.type, click.FloatRange), (
+            f"the render window's seconds became {end.type!r}"
+        )
+
+
+class TestNoEndEndToEnd:
+    """The real entry point: no terminal, no wait, one JSON document."""
+
+    def test_noend_with_a_closed_stdin_returns_at_once(self) -> None:
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from audio_suite_shared.cli_app import cli\ncli()",
+                "licences",
+                "--noend",
+                "--json",
+            ],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=300,
+            check=False,
+        )
+
+        assert completed.returncode == 0, completed.stderr
+        document = json.loads(completed.stdout)
+        assert document["command"] == "licences"
+        assert "Press Enter" not in completed.stdout

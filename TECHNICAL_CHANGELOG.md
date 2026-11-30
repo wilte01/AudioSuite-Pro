@@ -17,6 +17,18 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Every CLI command accepts `--end/--noend` for its console window.** The
+  option is injected by `_HoldAwareCommand`, the command class
+  `_EchoHelpGroup.command_class` names, so all 32 first-party commands and
+  every plugin entry command carry it without a decorator per command and no
+  command signature changed (`expose_value=False`). `spectrogram` takes
+  `--noend` alone because it already declares `--end` as a float, which Click
+  reports as a duplicate-parameter warning. The hold runs in
+  `GroupedHelpGroup.main`'s `finally`, so every exit status survives it and the
+  folder lock is released first; it waits only when `sys.stdin` is a terminal
+  and `console_window.window_is_hidden()` is false, so scripts and a burst's
+  refused launches return at once, and its prompt goes to stderr so `--json`
+  stdout stays one parseable document.
 - **The plugin host discovers installed VST3 and Audio Unit bundles.**
   `audio_suite_shared.plugin_host` holds the scan, chain and state code the
   3.0.0 plugin subsystem is built on (F-M1 order-of-work #1). `scan` visits the
