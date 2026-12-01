@@ -23,6 +23,7 @@ import pytest
 
 from restoration.core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from restoration.core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
+from restoration.core.dereverb import DEFAULT_RT60_S
 from restoration.core.wow_flutter import DEFAULT_DRIFT_CENTS
 from restoration.utils.cli_args import RestorationArgs, looks_like_driver_argv, parse
 
@@ -137,8 +138,15 @@ class TestModeOptions:
 
     def test_an_unknown_mode_exits(self, tmp_path: Path) -> None:
         with pytest.raises(SystemExit) as exit_info:
+            # Every documented mode ships as of order #8; a misspelling is
+            # what the mode check refuses.
             _parse(
-                str(tmp_path), "--dry", "--no-start", "--no-end", "--mode", "dereverb"
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--mode",
+                "dereverbing",
             )
 
         assert exit_info.value.code == 1
@@ -186,6 +194,37 @@ class TestModeOptions:
 
     def test_the_wow_threshold_defaults_to_the_dsp_s(self) -> None:
         assert parse([]).wow_drift_cents == DEFAULT_DRIFT_CENTS
+
+    def test_the_dereverb_mode_and_time_are_parsed(self, tmp_path: Path) -> None:
+        args = _parse(
+            str(tmp_path),
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--mode",
+            "dereverb",
+            "--dereverb-rt60",
+            "0.9",
+        )
+
+        assert args.mode == "dereverb"
+        assert args.dereverb_rt60 == pytest.approx(0.9)
+
+    def test_the_reverb_time_defaults_to_the_dsp_s(self) -> None:
+        assert parse([]).dereverb_rt60 == DEFAULT_RT60_S
+
+    def test_a_zero_reverb_time_exits(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--dereverb-rt60",
+                "0",
+            )
+
+        assert exit_info.value.code == 1
 
     def test_a_zero_wow_threshold_exits(self, tmp_path: Path) -> None:
         with pytest.raises(SystemExit) as exit_info:

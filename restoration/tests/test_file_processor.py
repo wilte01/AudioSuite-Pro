@@ -36,9 +36,12 @@ from restoration.core.declipper import (
     declip_segment,
 )
 from restoration.core.decrackle import find_impulses
+from restoration.core.dereverb import late_early_db, onset_samples
 from restoration.core.file_processor import (
     DECRACKLE_DSP_LABEL,
     DECRACKLE_OPERATION,
+    DEREVERB_DSP_LABEL,
+    DEREVERB_OPERATION,
     DSP_LABEL,
     MODES,
     TAG_OPERATION,
@@ -46,12 +49,14 @@ from restoration.core.file_processor import (
     WOW_OPERATION,
     run_declipping,
     run_decrackling,
+    run_dereverb,
     run_restoration,
     run_wow_correction,
 )
 
 from .conftest import channel, peak, sine, thd_db, to_segment
 from .test_decrackle import clicks
+from .test_dereverb import click_train, reverbed
 from .test_wow_flutter import pitch_track
 
 #: Same floor as the DSP suite: the measured improvement is 25 dB.
@@ -551,7 +556,7 @@ class TestModeDispatch:
         from audio_suite_shared.exceptions import AudioConfigurationError
 
         with pytest.raises(AudioConfigurationError, match="unknown restoration mode"):
-            run_restoration(str(library), True, mode="dereverb")
+            run_restoration(str(library), True, mode="dereverbing")
 
 
 def wowed_wave() -> np.ndarray:
@@ -686,3 +691,120 @@ class TestWowBatch:
 
         assert recorder.errors == []
         assert any(entry.startswith("[FOUND] wowed.flac") for entry in recorder.lines)
+
+
+@pytest.fixture()
+def room_library(tmp_path: Path) -> Path:
+    """Return a folder with one reverberated file and one dry file.
+
+    Args:
+        tmp_path: The test's own directory.
+
+    Returns:
+        The folder.
+    """
+    folder = tmp_path / "room"
+    folder.mkdir()
+    to_segment(reverbed(click_train())).export(
+        str(folder / "roomy.flac"), format="flac"
+    )
+    to_segment(click_train()).export(str(folder / "dry.flac"), format="flac")
+    return folder
+
+
+def _late_ratio(path: Path) -> float:
+    """Return the late/early ratio of a file on disk, in dB.
+
+    Args:
+        path: The audio file.
+
+    Returns:
+        The ratio.
+    """
+    decoded, rate = segment_to_numpy(AudioSegment.from_file(str(path)))
+    mono = decoded[0].astype(np.float64)
+    return late_early_db(mono, onset_samples(mono, rate), rate)
+
+
+class TestDereverbBatch:
+    """The de-reverb through the shared workflow, measured on disk."""
+
+    def test_the_labels_name_the_mode(self) -> None:
+        assert DEREVERB_DSP_LABEL == "Removing reverb"
+        assert DEREVERB_OPERATION == "dereverb_edit"
+        assert "dereverb" in MODES
+
+    def test_the_written_file_has_less_tail(self, room_library: Path) -> None:
+        target = room_library / "roomy.flac"
+        before = _late_ratio(target)
+        recorder = Recorder()
+
+        run_dereverb(
+            str(room_library),
+            False,
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert recorder.errors == []
+        payload = recorder.completion
+        assert (payload["succeeded"], payload["skipped"], payload["errors"]) == (
+            1,
+            1,
+            0,
+        )
+        assert before - _late_ratio(target) >= 3.0
+
+    def test_the_report_quotes_the_rendered_figures(self, room_library: Path) -> None:
+        recorder = Recorder()
+
+        run_dereverb(str(room_library), False, on_complete=recorder.on_complete)
+
+        line = next(
+            entry for entry in recorder.lines if entry.startswith("[FIXED] roomy.flac")
+        )
+        assert "late/early" in line and "tilt" in line and "pre-echo" in line
+
+    def test_the_dry_file_is_not_rewritten(self, room_library: Path) -> None:
+        dry = room_library / "dry.flac"
+        before = (sha256(dry), dry.stat().st_mtime_ns)
+        recorder = Recorder()
+
+        run_dereverb(str(room_library), False, on_complete=recorder.on_complete)
+
+        assert (sha256(dry), dry.stat().st_mtime_ns) == before
+        line = next(
+            entry for entry in recorder.lines if entry.startswith("[SKIP] dry.flac")
+        )
+        assert "late/early" in line, line
+
+    def test_a_dry_run_reports_the_repair_and_writes_nothing(
+        self, room_library: Path
+    ) -> None:
+        roomy = room_library / "roomy.flac"
+        before = sha256(roomy)
+        recorder = Recorder()
+
+        run_dereverb(
+            str(room_library),
+            True,
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert sha256(roomy) == before
+        assert any(entry.startswith("[FOUND] roomy.flac") for entry in recorder.lines)
+
+    def test_the_mode_dispatch_reaches_the_correction(self, room_library: Path) -> None:
+        recorder = Recorder()
+
+        run_restoration(
+            str(room_library),
+            True,
+            mode="dereverb",
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert recorder.errors == []
+        assert any(entry.startswith("[FOUND] roomy.flac") for entry in recorder.lines)

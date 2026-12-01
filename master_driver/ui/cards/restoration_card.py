@@ -36,7 +36,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         ttk.Combobox(
             r0,
             textvariable=state.restore_mode,
-            values=["declip", "decrackle", "wowflutter"],
+            values=["declip", "decrackle", "wowflutter", "dereverb"],
             state="readonly",
             width=10,
             font=styles.FONT_BODY,
@@ -142,6 +142,28 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         tk.Entry(
             r5,
             textvariable=state.restore_wow_drift,
+            width=8,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=6)
+
+        # Changed in 3.0.0: the de-reverb's reverb time (F-M4 order #8).
+        r6 = tk.Frame(body, bg=styles.BG_WHITE)
+        r6.pack(fill="x", pady=1)
+        tk.Label(
+            r6,
+            text="Reverb Time (s):",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            r6,
+            textvariable=state.restore_dereverb_rt60,
             width=8,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,

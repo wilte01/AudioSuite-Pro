@@ -329,6 +329,8 @@ class AppState:
         self.restore_crackle_ratio = tk.StringVar(master, value="4.0")
         self.restore_crackle_max_ms = tk.StringVar(master, value="2.0")
         self.restore_wow_drift = tk.StringVar(master, value="3.0")
+        # Changed in 3.0.0: the de-reverb's reverb time (F-M4 order #8).
+        self.restore_dereverb_rt60 = tk.StringVar(master, value="0.6")
 
         # Changed in 2.5.0: the channel utility's rule and parameters (F-E6).
         # The values are the shared operation ids, so the card cannot offer a

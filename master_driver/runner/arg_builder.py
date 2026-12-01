@@ -926,6 +926,9 @@ def _build_restoration_args(
         state.restore_crackle_max_ms.get(),
         "--wow-drift-cents",
         state.restore_wow_drift.get(),
+        # Changed in 3.0.0: the de-reverb's reverb time (F-M4 order #8).
+        "--dereverb-rt60",
+        state.restore_dereverb_rt60.get(),
     ]
 
 

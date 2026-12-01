@@ -22,6 +22,7 @@ from audio_suite_shared.ui_common import BaseSetupFrame
 
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
+from ..core.dereverb import DEFAULT_RT60_S
 from ..core.file_processor import MODES
 from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 
@@ -47,6 +48,7 @@ def build(
     crackle_ratio: tk.DoubleVar | None = None,
     crackle_max: tk.DoubleVar | None = None,
     wow_drift: tk.DoubleVar | None = None,
+    dereverb_rt60: tk.DoubleVar | None = None,
 ) -> dict[str, Any]:
     """Populate the Setup tab and return the widgets the window drives.
 
@@ -71,6 +73,7 @@ def build(
         crackle_ratio: Bound to the click ratio over the local median.
         crackle_max: Bound to the maximum click width in ms.
         wow_drift: Bound to the pitch drift below which a file is left alone.
+        dereverb_rt60: Bound to the reverberation time de-reverb assumes.
 
     Returns:
         The widget dict from ``BaseSetupFrame.get_widgets`` plus ``setup_frame``.
@@ -104,6 +107,9 @@ def build(
         wow_drift=wow_drift
         if wow_drift is not None
         else tk.DoubleVar(value=DEFAULT_DRIFT_CENTS),
+        dereverb_rt60=dereverb_rt60
+        if dereverb_rt60 is not None
+        else tk.DoubleVar(value=DEFAULT_RT60_S),
     )
     widgets = frame.get_widgets()
     widgets["setup_frame"] = frame
@@ -123,6 +129,7 @@ class _SetupFrame(BaseSetupFrame):
         crackle_ratio: tk.DoubleVar,
         crackle_max: tk.DoubleVar,
         wow_drift: tk.DoubleVar,
+        dereverb_rt60: tk.DoubleVar,
         **kwargs: Any,
     ) -> None:
         # Bound before super().__init__, which calls _layout() -> _build_options().
@@ -132,6 +139,7 @@ class _SetupFrame(BaseSetupFrame):
         self._crackle_ratio = crackle_ratio
         self._crackle_max = crackle_max
         self._wow_drift = wow_drift
+        self._dereverb_rt60 = dereverb_rt60
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
@@ -159,9 +167,11 @@ class _SetupFrame(BaseSetupFrame):
             chooser,
             text=(
                 "One run applies one mode. `declip` rebuilds flat-topped peaks "
-                "lost to a limiter; `decrackle` removes impulse clicks. The "
-                "settings of the mode not chosen are ignored, so a file that "
-                "needs both is two runs, each undoable on its own."
+                "lost to a limiter; `decrackle` removes impulse clicks; "
+                "`wowflutter` corrects pitch drift; `dereverb` removes a room's "
+                "tail. The settings of the mode not chosen are ignored, so a "
+                "file that needs several is several runs, each undoable on its "
+                "own."
             ),
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
@@ -239,13 +249,36 @@ class _SetupFrame(BaseSetupFrame):
             wraplength=760,
         ).pack(fill="x", pady=(4, 4))
 
+        # Changed in 3.0.0: the de-reverb's reverberation-time setting (order #8).
+        reverb = self.add_config_group("De-reverb settings")
+        ui_common.slider_row(
+            reverb, "Reverb time (s)", self._dereverb_rt60, 0.2, 2.0, 0.1
+        )
+        tk.Label(
+            reverb,
+            text=(
+                "The room's decay, as the time its tail takes to fall 60 dB. The "
+                "repair subtracts the tail it predicts from that decay and reports "
+                "the late/early ratio, the tilt and the pre-echo it measured. A "
+                "file with no decaying tail - a dry recording, or a sustained "
+                "pad - is left untouched."
+            ),
+            font=styles.FONT_CAPTION,
+            fg=styles.FG_SUB,
+            bg=styles.BG_WHITE,
+            justify=tk.LEFT,
+            anchor="w",
+            wraplength=760,
+        ).pack(fill="x", pady=(4, 4))
+
         tk.Label(
             self,
             text=(
                 f"Defaults: threshold {DEFAULT_THRESHOLD:.2f} of the file's own "
                 f"peak, plateau width {DEFAULT_MAX_RUN_MS} ms, click ratio "
                 f"{DEFAULT_RATIO:.1f}, click width {DEFAULT_MAX_WIDTH_MS:.1f} ms, "
-                f"drift {DEFAULT_DRIFT_CENTS:.1f} cents."
+                f"drift {DEFAULT_DRIFT_CENTS:.1f} cents, reverb time "
+                f"{DEFAULT_RT60_S:.1f} s."
             ),
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,

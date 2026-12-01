@@ -22,6 +22,9 @@ per-file line quotes the impulse metrics measured on the audio it wrote
 Changed in 3.0.0: the tool gains ``--mode wowflutter``: ``run_wow_correction``
 drives the pitch-drift repair the same way and quotes the drift measured on
 the audio it wrote (F-M4 order #7).
+Changed in 3.0.0: the tool gains ``--mode dereverb``: ``run_dereverb`` drives
+the decay-ratio repair the same way and quotes the late/early ratio, tilt and
+pre-echo measured on the audio it wrote (F-M4 order #8).
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
 from .declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD, declip_segment
 from .decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO, decrackle_segment
+from .dereverb import DEFAULT_RT60_S, dereverb_segment
 from .wow_flutter import DEFAULT_DRIFT_CENTS, wow_flutter_segment
 
 logger = logging.getLogger(__name__)
@@ -64,9 +68,12 @@ DECRACKLE_OPERATION = "decrackle_edit"
 WOW_DSP_LABEL = "Correcting wow"
 WOW_OPERATION = "wowflutter_edit"
 
-#: The modes ``--mode`` accepts.  De-reverb joins this tuple when its own
-#: item ships.
-MODES: tuple[str, ...] = ("declip", "decrackle", "wowflutter")
+#: Progress label and undo tag for the de-reverb mode.
+DEREVERB_DSP_LABEL = "Removing reverb"
+DEREVERB_OPERATION = "dereverb_edit"
+
+#: The modes ``--mode`` accepts.
+MODES: tuple[str, ...] = ("declip", "decrackle", "wowflutter", "dereverb")
 
 
 class _HeadlessSlot:
@@ -146,6 +153,22 @@ class WowFlutterProcessor(BaseFileProcessor):
 
 def _build_wow_processor() -> BaseFileProcessor:
     return WowFlutterProcessor()
+
+
+class DereverbProcessor(BaseFileProcessor):
+    """The shared in-place workflow configured for de-reverb."""
+
+    def __init__(self, max_workers: int | None = None) -> None:
+        """Build the processor the de-reverb batch runs on.
+
+        Args:
+            max_workers: Worker count; ``None`` resolves the suite's default.
+        """
+        super().__init__(max_workers=max_workers, operation_type="dereverb")
+
+
+def _build_dereverb_processor() -> BaseFileProcessor:
+    return DereverbProcessor()
 
 
 def _resolve_pool(
@@ -383,6 +406,84 @@ def process_single_wow_file(
         run_dsp=_make_wow_dsp(drift_cents),
         dsp_label=WOW_DSP_LABEL,
         tag_operation=WOW_OPERATION,
+        is_dry_run=is_dry_run,
+    )
+
+
+def _make_dereverb_dsp(
+    rt60_s: float,
+) -> Callable[[AudioSegment], InplaceDspResult]:
+    """Adapt the de-reverb DSP to the shared in-place workflow.
+
+    The action line quotes :meth:`DereverbMetrics.describe`, measured on the
+    segment the DSP returns; a file the mode left alone is reported as clean
+    with the ratio it measured, so the batch never claims a repair it cannot
+    show.
+
+    Args:
+        rt60_s: The reverberation time the correction assumes, in seconds.
+
+    Returns:
+        The callable the shared workflow invokes with the decoded segment.
+    """
+
+    def _run_dsp(audio: AudioSegment) -> InplaceDspResult:
+        result = dereverb_segment(audio, rt60_s=rt60_s)
+        metrics = result.metrics
+        if not result.was_modified:
+            if metrics is not None:
+                action = f"Clean - {metrics.describe()}"
+            else:
+                action = "Clean - nothing to measure"
+            return InplaceDspResult(
+                audio=result.audio, was_modified=False, action=action
+            )
+        described = metrics.describe() if metrics is not None else "measured"
+        return InplaceDspResult(
+            audio=result.audio,
+            was_modified=True,
+            action=f"Reduced reverb - {described}",
+            repaired_suffix=" - Repaired",
+        )
+
+    return _run_dsp
+
+
+def process_single_dereverb_file(
+    name: str,
+    dir_path: str,
+    is_dry_run: bool,
+    rt60_s: float,
+    temp_dir: str,
+    slot_vars: list[Any],
+    slot_queue: Queue[int],
+    lock: threading.Lock,
+    on_progress: Callable[..., None],
+) -> None:
+    """Process one file through the shared in-place workflow, reducing reverb.
+
+    Args:
+        name: Filename (basename only) of the audio file.
+        dir_path: Directory containing *name*.
+        is_dry_run: When True, measure the repair but never write audio back.
+        rt60_s: The reverberation time the correction assumes, in seconds.
+        temp_dir: Shared temporary directory for this batch.
+        slot_vars: Per-worker status label variables.
+        slot_queue: Pool of available slot indices.
+        lock: Serialises writes to shared counters and *on_progress*.
+        on_progress: Inner progress callback ``(status, display_text, log_text)``.
+    """
+    _build_dereverb_processor().process_audio_file_inplace(
+        name,
+        dir_path,
+        temp_dir,
+        slot_vars,
+        slot_queue,
+        lock,
+        on_progress,
+        run_dsp=_make_dereverb_dsp(rt60_s),
+        dsp_label=DEREVERB_DSP_LABEL,
+        tag_operation=DEREVERB_OPERATION,
         is_dry_run=is_dry_run,
     )
 
@@ -627,6 +728,69 @@ def run_wow_correction(
     )
 
 
+@handle_audio_errors(reraise=False, context="restoration_run_dereverb")
+def run_dereverb(
+    dir_path: str,
+    is_dry_run: bool,
+    rt60_s: float = DEFAULT_RT60_S,
+    slot_vars: list[Any] | None = None,
+    slot_queue: Queue[int] | None = None,
+    on_progress: Callable[..., None] | None = None,
+    on_complete: Callable[..., None] | None = None,
+    on_error: Callable[[str], None] | None = None,
+) -> None:
+    """Scan *dir_path* and reduce the reverb in its audio files.
+
+    Args:
+        dir_path: Directory of audio files to process.
+        is_dry_run: When True, measure the repair but write nothing back.
+        rt60_s: The reverberation time the correction assumes, in seconds.
+        slot_vars: Per-worker status labels; ``None`` builds headless stand-ins.
+        slot_queue: Pool of worker-slot indices; ``None`` preloads one per slot.
+        on_progress: ``(processed, total, succeeded, skipped, errors,
+            display_text)`` per finished file.
+        on_complete: ``(total, succeeded, skipped, errors, duration_secs,
+            log_entries)`` once, after every file finished.
+        on_error: Fatal-error callback taking one message.
+
+    Raises:
+        Nothing: a per-file failure is counted, and a fatal one is reported
+        through *on_error*.
+    """
+    processor = _build_dereverb_processor()
+    safe_slots, queue = _resolve_pool(processor, slot_vars, slot_queue)
+    report: Callable[..., None] = on_progress or (lambda **_kwargs: None)
+    complete: Callable[..., None] = on_complete or (lambda **_kwargs: None)
+    error: Callable[[str], None] = on_error or (lambda _message: None)
+
+    def _make_worker(
+        temp_dir: str, batch_lock: threading.Lock, reporter: Callable[..., None]
+    ) -> Callable[[str], None]:
+        def _worker(name: str) -> None:
+            process_single_dereverb_file(
+                name,
+                dir_path,
+                is_dry_run,
+                rt60_s,
+                temp_dir,
+                safe_slots,
+                queue,
+                batch_lock,
+                reporter,
+            )
+
+        return _worker
+
+    processor.run_inplace_dsp_batch(
+        dir_path,
+        make_worker=_make_worker,
+        on_progress=report,
+        on_complete=complete,
+        on_error=error,
+        extensions=SUPPORTED_EXTENSIONS,
+    )
+
+
 def run_restoration(
     dir_path: str,
     is_dry_run: bool,
@@ -637,6 +801,7 @@ def run_restoration(
     crackle_ratio: float = DEFAULT_RATIO,
     crackle_max_ms: float = DEFAULT_MAX_WIDTH_MS,
     wow_drift_cents: float = DEFAULT_DRIFT_CENTS,
+    dereverb_rt60: float = DEFAULT_RT60_S,
     slot_vars: list[Any] | None = None,
     slot_queue: Queue[int] | None = None,
     on_progress: Callable[..., None] | None = None,
@@ -652,12 +817,13 @@ def run_restoration(
     Args:
         dir_path: Directory of audio files to process.
         is_dry_run: When True, measure the repair but write nothing back.
-        mode: ``"declip"``, ``"decrackle"`` or ``"wowflutter"``.
+        mode: ``"declip"``, ``"decrackle"``, ``"wowflutter"`` or ``"dereverb"``.
         threshold: Declip's clipping threshold.
         max_run_ms: Declip's longest reconstructible plateau.
         crackle_ratio: De-crackle's impulse ratio over the local median.
         crackle_max_ms: De-crackle's longest run still treated as a click.
         wow_drift_cents: Wow/flutter's drift below which a file is left alone.
+        dereverb_rt60: De-reverb's assumed reverberation time, in seconds.
         slot_vars: Per-worker status labels; ``None`` builds headless stand-ins.
         slot_queue: Pool of worker-slot indices; ``None`` preloads one per slot.
         on_progress: Per-file progress callback.
@@ -667,6 +833,18 @@ def run_restoration(
     Raises:
         AudioConfigurationError: If *mode* is not one of :data:`MODES`.
     """
+    if mode == "dereverb":
+        run_dereverb(
+            dir_path,
+            is_dry_run,
+            dereverb_rt60,
+            slot_vars,
+            slot_queue,
+            on_progress=on_progress,
+            on_complete=on_complete,
+            on_error=on_error,
+        )
+        return
     if mode == "wowflutter":
         run_wow_correction(
             dir_path,

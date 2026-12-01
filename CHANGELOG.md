@@ -24,6 +24,20 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Added
 
+- **Restoration can reduce reverb.** The **Repair mode** selector gains
+  `dereverb`: the room's tail is measured as the ratio of late (150-400 ms)
+  to early (0-80 ms) energy around the file's attacks, and the repair
+  subtracts the tail its decay model predicts while protecting the first
+  50 ms of every attack, so the dry sound stays where it was. The report
+  quotes the late/early ratio before and after, the change in the dry
+  component's spectral tilt and the change in pre-onset energy. On seven dry
+  clicks convolved with a synthetic room of RT60 0.6 s the ratio falls from
+  -14.0 to **-31.6 dB** (17.6 dB down), the tilt moves +0.02 dB per octave
+  and the early level -0.19 dB; a dry file is left byte-identical and a
+  steady pad is skipped because it has no decaying tail. `--mode dereverb`
+  with `--dereverb-rt60` (0.6 s by default) on the command line; the Master
+  Driver card and presets carry the mode and its setting.
+
 - **Restoration can correct wow and flutter.** The **Repair mode** selector
   gains `wowflutter`: slow pitch drift - the wander of a tape, a warped disc or
   a tired speed crystal - is measured as a pitch track, in cents against the

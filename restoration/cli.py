@@ -30,6 +30,7 @@ from audio_suite_shared.cli_base import (
 
 from .core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from .core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
+from .core.dereverb import DEFAULT_RT60_S
 from .core.file_processor import MODES
 from .core.file_processor import run_restoration as _run_restoration
 from .core.wow_flutter import DEFAULT_DRIFT_CENTS
@@ -59,7 +60,7 @@ from .core.wow_flutter import DEFAULT_DRIFT_CENTS
     default="declip",
     show_default=True,
     type=click.Choice(list(MODES)),
-    help="Which repair to apply: declip, decrackle or wowflutter.",
+    help="Which repair to apply: declip, decrackle, wowflutter or dereverb.",
 )
 @click.option(
     "--crackle-ratio",
@@ -82,6 +83,13 @@ from .core.wow_flutter import DEFAULT_DRIFT_CENTS
     type=float,
     help="Pitch drift below which a file is left alone, in cents.",
 )
+@click.option(
+    "--dereverb-rt60",
+    default=DEFAULT_RT60_S,
+    show_default=True,
+    type=float,
+    help="Reverberation time the correction assumes, in seconds (dereverb mode).",
+)
 def declip(
     directory: str,
     dry_run: bool,
@@ -92,15 +100,17 @@ def declip(
     crackle_ratio: float,
     crackle_max_ms: float,
     wow_drift_cents: float,
+    dereverb_rt60: float,
 ) -> None:
-    """Rebuild clipped peaks, remove clicks or correct wow from a folder.
+    """Rebuild clipped peaks, remove clicks, correct wow or reduce reverb.
 
     ``--mode declip`` (the default) rebuilds flat-topped peaks lost to a
     limiter; ``--mode decrackle`` removes impulse clicks and reports the
     impulse count and the residual peak measured before and after;
     ``--mode wowflutter`` corrects pitch drift and reports the drift in cents
-    before and after.  One run applies one mode; a file that needs two is two
-    runs, each undoable.
+    before and after; ``--mode dereverb`` removes a room's tail and reports the
+    late/early ratio, the tilt and the pre-echo it measured.  One run applies
+    one mode; a file that needs two is two runs, each undoable.
     """
     if not 0.0 < threshold <= 1.0:
         # The DSP refuses these too (AudioConfigurationError), but raising there
@@ -122,10 +132,15 @@ def declip(
         raise click.BadParameter(
             "must be greater than 0", param_hint="'--wow-drift-cents'"
         )
+    if dereverb_rt60 <= 0.0:
+        raise click.BadParameter(
+            "must be greater than 0", param_hint="'--dereverb-rt60'"
+        )
 
     tag = {
         "decrackle": "decrackle_edit",
         "wowflutter": "wowflutter_edit",
+        "dereverb": "dereverb_edit",
     }.get(mode, "declip_edit")
     with active_batch("restoration", tag):
         result = _run_tool(
@@ -139,6 +154,7 @@ def declip(
             crackle_ratio=crackle_ratio,
             crackle_max_ms=crackle_max_ms,
             wow_drift_cents=wow_drift_cents,
+            dereverb_rt60=dereverb_rt60,
         )
     if json:
         _echo(

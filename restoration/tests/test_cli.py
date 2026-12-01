@@ -27,9 +27,11 @@ from restoration.core.decrackle import (
     DEFAULT_RATIO,
     find_impulses,
 )
+from restoration.core.dereverb import late_early_db, onset_samples
 
 from .conftest import SR, channel, peak, sine, thd_db, to_segment
 from .test_decrackle import clicks
+from .test_dereverb import click_train, reverbed
 from .test_wow_flutter import pitch_track, wowed
 
 ORIGINAL_PEAK = 0.9886
@@ -200,9 +202,9 @@ class TestDecrackleMode:
     @pytest.mark.parametrize(
         "args",
         [
-            # ``wowflutter`` is a shipped mode now (order #7); ``dereverb`` is
-            # still unshipped until order #8, so it is the invalid mode.
-            ("--mode", "dereverb"),
+            # Every documented mode ships as of order #8; a misspelling is
+            # what the mode check refuses.
+            ("--mode", "dereverbing"),
             ("--crackle-ratio", "1.0"),
             ("--crackle-max-ms", "0"),
         ],
@@ -293,6 +295,80 @@ class TestWowFlutterMode:
         assert "1 repaired" in result.output
         assert "1 clean" in result.output
         assert sha256(target) == before
+
+
+@pytest.fixture()
+def room_library(tmp_path: Path) -> Path:
+    """Return a folder with one reverberated file and one dry file.
+
+    Args:
+        tmp_path: The test's own directory.
+
+    Returns:
+        The folder.
+    """
+    folder = tmp_path / "room"
+    folder.mkdir()
+    to_segment(reverbed(click_train())).export(
+        str(folder / "roomy.flac"), format="flac"
+    )
+    to_segment(click_train()).export(str(folder / "dry.flac"), format="flac")
+    return folder
+
+
+def _late_ratio(path: Path) -> float:
+    """Return a file's late/early ratio, in dB.
+
+    Args:
+        path: The audio file.
+
+    Returns:
+        The ratio.
+    """
+    decoded, rate = segment_to_numpy(AudioSegment.from_file(str(path)))
+    mono = decoded[0].astype(float)
+    return late_early_db(mono, onset_samples(mono, rate), rate)
+
+
+class TestDereverbMode:
+    """``--mode dereverb`` through the command a script calls."""
+
+    def test_the_help_names_the_mode_and_its_setting(self) -> None:
+        result = run("--help")
+
+        assert "dereverb" in result.output
+        assert "--dereverb-rt60" in result.output
+        assert "0.6" in result.output
+
+    def test_a_zero_reverb_time_is_a_usage_error(self, tmp_path: Path) -> None:
+        result = run(str(tmp_path), "--dry", "--dereverb-rt60", "0")
+
+        assert result.exit_code == 2
+        assert "dereverb-rt60" in result.output
+
+    @pytest.mark.integration
+    def test_a_dry_run_reports_the_correction_and_writes_nothing(
+        self, room_library: Path
+    ) -> None:
+        target = room_library / "roomy.flac"
+        before = sha256(target)
+
+        result = run(str(room_library), "--dry", "--mode", "dereverb")
+
+        assert result.exit_code == 0, result.output
+        assert "1 repaired" in result.output
+        assert "1 clean" in result.output
+        assert sha256(target) == before
+
+    @pytest.mark.integration
+    def test_a_live_run_reduces_the_tail_on_disk(self, room_library: Path) -> None:
+        target = room_library / "roomy.flac"
+        before = _late_ratio(target)
+
+        result = run(str(room_library), "--live", "--mode", "dereverb")
+
+        assert result.exit_code == 0, result.output
+        assert before - _late_ratio(target) >= 3.0
 
     @pytest.mark.integration
     def test_a_live_run_settles_the_pitch_on_disk(self, wowed_library: Path) -> None:

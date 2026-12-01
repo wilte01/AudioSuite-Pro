@@ -9,13 +9,14 @@ Restoration rebuilds the peaks a recording lost to clipping. A clipped signal is
 
 The tool finds those flat tops — against the file's own peak, so a limiter ceiling below full scale is found as readily as a 0 dBFS master — and reconstructs each one by interpolating through the clean samples either side of it. A file with nothing to repair is reported as clean and **left exactly as it is**.
 
-The tool ships three repair modes, chosen in **Repair mode**:
+The tool ships four repair modes, chosen in **Repair mode**:
 
 - **declip** (the default) rebuilds flat-topped peaks lost to a limiter or a clipped master.
 - **decrackle** removes impulse clicks — the single-sample spikes of a dirty transfer, an old edit or a digital drop-out — and reports how many it found and what it left behind.
 - **wowflutter** corrects slow pitch drift (wow and flutter) and reports the drift in cents before and after.
+- **dereverb** removes a room's tail and reports the late/early ratio, the spectral tilt and the pre-echo it measured.
 
-One run applies one mode. A file that needs two is two runs, and each is undone separately. De-reverb is a separate sub-item and is not part of this tool yet.
+One run applies one mode. A file that needs several is several runs, and each is undone separately.
 
 ## Supported Files
 
@@ -43,12 +44,13 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown (Dry Run or Live Update), the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **BEGIN RESTORATION** button — followed by this tool's **Repair mode** selector and each mode's settings.
 
-- **Repair mode:** `declip`, `decrackle` or `wowflutter`. The settings of the mode not chosen are ignored, so a preset that carries all three sets still runs what it says.
+- **Repair mode:** `declip`, `decrackle`, `wowflutter` or `dereverb`. The settings of the mode not chosen are ignored, so a preset that carries every set still runs what it says.
 
 - **Clipping threshold:** how close to the file's own peak a sample must be to count as a clipping candidate. The default **0.98** means "within 2 % of the loudest sample in this file", which finds a ceiling the source was limited to as well as a full-scale one. Lowering it widens the candidate search; the flat-top test below still decides what is actually repaired.
 - **Maximum plateau width:** the longest flat top the repair will attempt, in milliseconds. The default is **50 ms**. A wider plateau is counted and reported but never invented, because it is more likely to be the waveform itself — a square wave, a synthesised pad, an edit — than a clipped peak.
 - **De-crackle settings:** **Click ratio over median** (default **4.0**, i.e. +12 dB above the local median) and **Max click width** (default **2 ms**). Both are explained under *De-crackle* below.
 - **Wow/flutter settings:** **Minimum drift** (default **3.0 cents**): a file whose measured drift is below it is left untouched, because there is nothing to correct. Explained under *Wow and flutter* below.
+- **De-reverb settings:** **Reverb time** (default **0.6 s**): the room decay the repair assumes. Explained under *De-reverb* below.
 - **Presets:** the shared preset row saves the repair mode, both modes' settings and the run mode.
 
 ## How Detection Works
@@ -119,6 +121,36 @@ On 2 s of a 1 kHz tone with synthetic 0.5 Hz, 30-cent wow:
 - **A plain −6 dB gain change on the same file fails the acceptance:** it moves no pitch at all, so the drift reduction is 0 %.
 - **A steady tone:** drift 0.0 cents, file returned byte-identical.
 
+## De-reverb
+
+A room is not a filter you can undo with its inverse; it is energy that keeps arriving after the sound that caused it. The tool therefore works on the **decay**: it estimates how much of what it hears now is the tail of what it heard earlier, and subtracts that part.
+
+### What it measures
+
+Attacks come from the signal's own envelope: a 2 ms frame that rises more than fourfold over the loudest of the previous 40 ms, at least a fifth of the file's peak, and at least 150 ms after the last one. Around every attack:
+
+- **early**, 0-80 ms: the dry sound and its first reflections;
+- **late**, 150-400 ms: the room's tail.
+
+The **late/early ratio** is their energies in dB; more room means a higher (less negative) ratio. The **spectral tilt** is the slope, in dB per octave, of five octave-band energies taken from the early windows — a gain change cannot move it, but a lost low end can, which is why the plan binds it to 0.5 dB. The **pre-echo** figure is the energy in the 50 ms before every attack compared with the source's own.
+
+### How it corrects
+
+In the STFT domain, the energy seen 50 ms ago, decayed by the assumed reverb time, is subtracted from the energy seen now (`sqrt(1 - tail/power)`, floored at -20 dB). The 50 ms delay is what protects the dry sound: during it the estimate is still reading the silence before the attack, so the gain is 1. Afterwards the estimate follows the tail's own decay and removes almost all of it. Overlap-add rebuilds the frames, so the sample count and the duration do not change.
+
+Two files are left byte-identical: one whose late/early ratio is already below -25 dB (there is no room to remove), and one whose late window does not decay — a sustained pad has no tail to track, only steady sound. A render that does not reduce the measured ratio is discarded as well.
+
+### Measured behaviour
+
+On seven dry clicks (8 ms noise bursts, 600 ms apart) convolved with a synthetic room of RT60 0.6 s:
+
+- **Late/early ratio:** -14.0 dB before, **-31.6 dB** after — **17.6 dB** down (the plan's floor is 3 dB).
+- **Spectral tilt:** moved **+0.02 dB per octave** (the plan allows 0.5).
+- **Pre-echo:** **-17.2 dB** relative to the source (the plan allows +3).
+- **Early level:** **-0.19 dB**, so the dry sound is where it was.
+- **A dry click train** measures below -60 dB and is returned byte-identical; **a steady tone** is skipped because its late window does not decay.
+- **A plain -6 dB gain change on the same fixture fails the acceptance:** the ratio is unchanged.
+
 ## Measured Behaviour (declip)
 
 The numbers below are the acceptance measurements recorded for this version, taken on a 1 kHz reference tone whose true peak is −0.1 dBFS and which was hard-clipped to a 0.8 ceiling:
@@ -156,9 +188,10 @@ python -m audio_suite_shared.cli_app declip <folder> --dry\
 python -m audio_suite_shared.cli_app declip <folder> --live --threshold 0.95 --max-run-ms 20\
 python -m audio_suite_shared.cli_app declip <folder> --dry --mode decrackle --crackle-ratio 4.0 --crackle-max-ms 2\
 python -m audio_suite_shared.cli_app declip <folder> --live --mode wowflutter --wow-drift-cents 3.0\
+python -m audio_suite_shared.cli_app declip <folder> --live --mode dereverb --dereverb-rt60 0.6\
 python -m audio_suite_shared.cli_app declip <folder> --dry --json
 
-Options include --mode (declip, decrackle or wowflutter), --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, --wow-drift-cents for wowflutter, the shared dry-run/live option and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1, a click width at or below 0 or a drift at or below 0 is refused as a usage error rather than starting a run that cannot work.
+Options include --mode (declip, decrackle, wowflutter or dereverb), --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, --wow-drift-cents for wowflutter, --dereverb-rt60 for dereverb, the shared dry-run/live option and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1, a click width at or below 0, a drift at or below 0 or a reverb time at or below 0 is refused as a usage error rather than starting a run that cannot work.
 
 ## Audio Refinery and Master Driver
 
@@ -172,6 +205,7 @@ Restoration is available as a standalone utility tool with its own card in the M
 - **A file with a 0 dBFS ceiling is not repaired:** the reconstruction would have to exceed full scale. Restore that one from a higher-resolution source instead.
 - **The repair changed a file you liked better:** the undo history holds the pre-run copy; Undo Tag Edits restores it byte for byte. Audition before running Live Update over a whole library.
 - **A click survives a de-crackle run:** it is wider than **Max click width** or quieter than the click ratio. Raise the ratio's reach by lowering it, or widen the limit for a scratch; the report's `survived the repair` line names the count it could not remove.
+- **A reverberant recording is reported clean:** its late window does not decay fivefold-and-a-bit, so the mode read it as sustained sound rather than a tail. That is the intended guard; the report quotes the late/early ratio so you can see what it measured.
 - **A wowed file is reported clean:** its drift is below **Minimum drift**. Lower the value only if you can hear the wobble; the report quotes the drift it measured, so you can check before running again.
 - **A drum loop sounds duller after de-crackle:** that should not happen — the isolation rule rejects transients — but check the report: a `[SKIP]` line means the file was left byte-identical, and only a `[FIXED]` line means audio was written.
 - **A file errors:** check codec support, permissions, temporary disk space, and the per-file message in the Processing tab.

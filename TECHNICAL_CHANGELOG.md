@@ -17,6 +17,29 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Restoration's de-reverb mode with rendered-audio decay, tilt and pre-echo
+  metrics (F-M4 order #8).** New `restoration/core/dereverb.py`. The metric is
+  the plan's own: attacks from a 2 ms envelope (fourfold rise over the prior
+  40 ms, a fifth of the peak, 150 ms apart), then the late (150-400 ms) over
+  early (0-80 ms) energy ratio around each, the octave-band tilt of the early
+  windows as a least-squares slope in dB per octave, and the change in the
+  50 ms of pre-onset energy. `dereverb_segment` subtracts a modelled tail in
+  the STFT domain: an exponential energy smoother at the assumed RT60, shifted
+  by a 50 ms protection delay and scaled by `alpha**delay_frames`, so the dry
+  attack is never in the estimate and the tail is nearly all of it. The gain
+  is `sqrt(clip(1 - tail/power, 0, 1))` floored at -20 dB, rebuilt by weighted
+  overlap-add, so the sample count is unchanged and every channel is read
+  through its own spectrum. Two guards keep the mode from inventing work: a
+  file below -25 dB late/early is returned as the same object, and a file
+  whose late window does not decay across its halves (a sustained pad) is
+  skipped too. `DereverbMetrics` extends `RepairMetrics` with
+  `ratio_reduction_db`, `tilt_change_db` and `meets_acceptance()` for the
+  plan's (3 dB, 0.5 dB/oct, +3 dB) thresholds. Wiring: `run_dereverb`,
+  `run_restoration(mode="dereverb")`, a `DereverbProcessor`, `--dereverb-rt60`
+  on the command and its launcher parser, the window's fourth settings group,
+  presets and the Master Driver card. The new locks include the gain-change
+  negative control, the dry passthrough and the steady-pad skip.
+
 - **Restoration's wow/flutter mode with rendered-audio pitch-drift metrics
   (F-M4 order #7).** New `restoration/core/wow_flutter.py`. `pitch_track` is an
   explicit estimator rather than a librosa call: a Hann-windowed STFT, the

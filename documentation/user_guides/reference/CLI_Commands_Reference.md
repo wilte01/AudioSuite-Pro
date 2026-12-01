@@ -602,8 +602,8 @@ audiosuite mood-analysis-batch "D:\Music" --parallel --workers 8
 ### Restoration (Declip)
 
 Reconstruct the flat-topped peaks a clipped recording lost, remove impulse
-clicks, or correct slow pitch drift, one repair per run.  Every mode lives in
-this one command: `--mode` picks the repair. A file with nothing to repair is skipped and not
+clicks, correct slow pitch drift or reduce a room's tail, one repair per run.
+Every mode lives in this one command: `--mode` picks the repair. A file with nothing to repair is skipped and not
 rewritten, and a repair that cannot beat its source is not written either.
 
 ```bash
@@ -613,15 +613,17 @@ audiosuite declip <directory> [--mode MODE] [--threshold F] [--max-run-ms MS] [O
 **Options:**
 
 - `--dry` / `--live` — Report the files that would be repaired only, or write the repairs (default: live)
-- `--mode MODE` — `declip` (default), `decrackle` or `wowflutter`
+- `--mode MODE` — `declip` (default), `decrackle`, `wowflutter` or `dereverb`
 - `--threshold F` — declip: fraction of the file's own peak that counts as clipped, 0.0-1.0 (default: 0.98)
 - `--max-run-ms MS` — declip: longest flat top to reconstruct, in milliseconds (default: 50)
 - `--crackle-ratio F` — decrackle: how far above the local median a sample must sit to be a click, as a ratio (default: 4.0)
 - `--crackle-max-ms MS` — decrackle: longest run still treated as a click, in milliseconds (default: 2.0)
 - `--wow-drift-cents C` — wowflutter: pitch drift below which a file is left alone, in cents (default: 3.0)
+- `--dereverb-rt60 S` — dereverb: reverberation time the correction assumes, in seconds (default: 0.6)
 
 A threshold outside 0-1, a width below 1 ms, a click ratio at or below 1, a
-click width at or below 0 or a drift at or below 0 is refused as a usage error. A threshold close to 1.0
+click width at or below 0, a drift at or below 0 or a reverb time at or below 0
+is refused as a usage error. A threshold close to 1.0
 only considers samples at the very top of the file, which is how a limiter
 ceiling below full scale is still found.
 
@@ -631,7 +633,13 @@ change in the rest of the file (the control region). The `wowflutter` mode
 reports the pitch drift in cents before and after, how far the mean pitch moved,
 and the change in duration; it time-warps the audio to a steady speed and keeps
 the sample count, so a file's length does not change. The settings of the mode
-not chosen are accepted and ignored, so one argv can carry all three sets.
+not chosen are accepted and ignored, so one argv can carry every set.
+
+The `dereverb` mode reports the late/early ratio in dB before and after, the
+change in the dry component's spectral tilt in dB per octave, and the change in
+pre-onset energy.  It subtracts the tail its decay model predicts, protects the
+first 50 ms after each attack, keeps the sample count, and leaves a file alone
+when its late window does not decay (a dry recording, or a sustained pad).
 
 **Examples:**
 
@@ -640,6 +648,7 @@ audiosuite declip "D:\Music\Loud" --dry
 audiosuite declip "D:\Music\Loud" --live --threshold 0.95 --max-run-ms 20
 audiosuite declip "D:\Music\Vinyl" --dry --mode decrackle --crackle-ratio 4.0
 audiosuite declip "D:\Music\Tape" --live --mode wowflutter --wow-drift-cents 3.0
+audiosuite declip "D:\Music\Hall" --live --mode dereverb --dereverb-rt60 0.8
 ```
 
 ### Spectral Repair

@@ -40,6 +40,7 @@ from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
+from ..core.dereverb import DEFAULT_RT60_S
 from ..core.file_processor import run_restoration
 from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 from ..utils import cli_args
@@ -112,6 +113,7 @@ class RestorationApp(SuiteApp):
         self.crackle_ratio: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_RATIO)
         self.crackle_max: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_MAX_WIDTH_MS)
         self.wow_drift: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_DRIFT_CENTS)
+        self.dereverb_rt60: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_RT60_S)
 
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
@@ -161,6 +163,7 @@ class RestorationApp(SuiteApp):
             crackle_ratio=self.crackle_ratio,
             crackle_max=self.crackle_max,
             wow_drift=self.wow_drift,
+            dereverb_rt60=self.dereverb_rt60,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             auto_start_var=self.auto_start_var,
@@ -230,6 +233,8 @@ class RestorationApp(SuiteApp):
             self.crackle_max.set(float(parsed.crackle_max_ms))
         if parsed.wow_drift_cents:
             self.wow_drift.set(float(parsed.wow_drift_cents))
+        if parsed.dereverb_rt60:
+            self.dereverb_rt60.set(float(parsed.dereverb_rt60))
 
     # ── User actions ──────────────────────────────────────────────────────────
 
@@ -255,6 +260,10 @@ class RestorationApp(SuiteApp):
             A message to show instead of starting, or None.
         """
         mode = self.mode_var.get()
+        if mode == "dereverb":
+            if float(self.dereverb_rt60.get()) <= 0.0:
+                return "The reverb time must be greater than 0 seconds."
+            return None
         if mode == "wowflutter":
             if float(self.wow_drift.get()) <= 0.0:
                 return "The minimum drift must be greater than 0 cents."
@@ -298,6 +307,7 @@ class RestorationApp(SuiteApp):
         crackle_ratio = float(self.crackle_ratio.get())
         crackle_max = float(self.crackle_max.get())
         wow_drift = float(self.wow_drift.get())
+        dereverb_rt60 = float(self.dereverb_rt60.get())
         is_dry_run = self.run_mode.get() == DRY_RUN
         self._run_mode = DRY_RUN if is_dry_run else LIVE_UPDATE
         self._run_was_dry_run = is_dry_run
@@ -312,7 +322,9 @@ class RestorationApp(SuiteApp):
             f"Directory: {folder}\n",
             f"Repair: {mode}\n",
         ]
-        if mode == "wowflutter":
+        if mode == "dereverb":
+            header += [f"Reverb time: {dereverb_rt60:.1f} s\n"]
+        elif mode == "wowflutter":
             header += [f"Minimum pitch drift: {wow_drift:.1f} cents\n"]
         elif mode == "decrackle":
             header += [
@@ -343,6 +355,7 @@ class RestorationApp(SuiteApp):
                 crackle_ratio,
                 crackle_max,
                 wow_drift,
+                dereverb_rt60,
                 header,
             ),
         )
@@ -358,6 +371,8 @@ class RestorationApp(SuiteApp):
         """
         if mode == "wowflutter":
             return "Wow/Flutter Complete!"
+        if mode == "dereverb":
+            return "De-reverb Complete!"
         return "De-crackle Complete!" if mode == "decrackle" else "Declip Complete!"
 
     def _run_batch(
@@ -370,6 +385,7 @@ class RestorationApp(SuiteApp):
         crackle_ratio: float,
         crackle_max: float,
         wow_drift: float,
+        dereverb_rt60: float,
         header: list[str],
     ) -> None:
         """Run the chosen repair on the worker thread the shell started.
@@ -383,6 +399,7 @@ class RestorationApp(SuiteApp):
             crackle_ratio: The click ratio over the local median.
             crackle_max: The maximum click width in ms.
             wow_drift: The minimum drift to correct, in cents.
+            dereverb_rt60: The reverberation time the de-reverb assumes.
             header: The report header this run started with.
         """
         run_restoration(
@@ -394,6 +411,7 @@ class RestorationApp(SuiteApp):
             crackle_ratio=crackle_ratio,
             crackle_max_ms=crackle_max,
             wow_drift_cents=wow_drift,
+            dereverb_rt60=dereverb_rt60,
             slot_vars=self._safe_slot_vars,
             slot_queue=self.slot_queue,
             on_progress=self._on_progress,
@@ -579,6 +597,7 @@ class RestorationApp(SuiteApp):
             "crackle_ratio": float(self.crackle_ratio.get()),
             "crackle_max": float(self.crackle_max.get()),
             "wow_drift": float(self.wow_drift.get()),
+            "dereverb_rt60": float(self.dereverb_rt60.get()),
             "run_mode": self.run_mode.get(),
         }
 
@@ -600,6 +619,8 @@ class RestorationApp(SuiteApp):
             self.crackle_max.set(float(settings["crackle_max"]))
         if "wow_drift" in settings:
             self.wow_drift.set(float(settings["wow_drift"]))
+        if "dereverb_rt60" in settings:
+            self.dereverb_rt60.set(float(settings["dereverb_rt60"]))
         if "run_mode" in settings:
             self.run_mode.set(str(settings["run_mode"]))
 
