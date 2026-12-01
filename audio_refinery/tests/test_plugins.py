@@ -624,3 +624,42 @@ class TestPanel:
         assert all(slot.bypass for slot in config.plugins.slots)
         panel["set_safe_mode"](False)
         assert [slot.bypass for slot in config.plugins.slots] == [False, True]
+
+    def test_safe_mode_keeps_its_record_across_a_settings_reload(
+        self, root: tk.Tk
+    ) -> None:
+        """A reload writes the stored chain into the config; Safe mode survives it.
+
+        Every other stage panel re-reads the config a reload just wrote, and the
+        chain card is redrawn for the same reason.  A record keyed to row numbers
+        would be lost or misapplied by that redraw, which would quietly let a
+        plugin the user isolated back into the run.
+        """
+        config = StageConfig(
+            plugins=PluginChain((_slot("Alpha"), _slot("Beta", bypass=True)))
+        )
+        stored = json.loads(refinery_settings.settings_text(config))
+        panel = self._build(root, config)
+        panel["set_safe_mode"](True)
+
+        reloaded = refinery_settings._from_dict(stored)
+        config.plugins = reloaded.plugins
+        panel["refresh"]()
+
+        assert config.plugins is not None
+        assert all(slot.bypass for slot in config.plugins.slots), (
+            "the reloaded chain must still be isolated while Safe mode is on"
+        )
+        panel["set_safe_mode"](False)
+        assert [slot.bypass for slot in config.plugins.slots] == [False, True]
+
+    def test_safe_mode_bypass_stays_on_while_it_is_enabled(self, root: tk.Tk) -> None:
+        """A manual switch would contradict the mode, so the card says why."""
+        config = StageConfig(plugins=PluginChain((_slot("Alpha"),)))
+        panel = self._build(root, config)
+        panel["set_safe_mode"](True)
+        panel["listbox"].selection_set(0)
+        panel["toggle_bypass"]()
+        assert config.plugins is not None
+        assert config.plugins.slots[0].bypass is True
+        assert "turn it off" in panel["status"].get()

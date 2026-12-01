@@ -15,7 +15,10 @@ their enable checkbox.
 
 *Safe mode* bypasses every slot for the render in one action, and remembers the
 switches it changed: turning it off restores exactly those.  It is the card's
-answer to "this run must not touch a plugin I do not trust yet".
+answer to "this run must not touch a plugin I do not trust yet".  The memory is
+keyed to each slot's bundle and reconciled whenever the card redraws, so a
+settings file or preset that rewrites the chain mid-session neither loses the
+record nor smuggles an unbypassed plugin past Safe mode.
 
 The chain itself is stored on ``StageConfig.plugins``, so it round-trips through
 the settings file with the rest of the pipeline.
@@ -24,6 +27,8 @@ Changed in 3.0.0: new module — the plugin chain card and its parameter dialog
 (F-M1 order-of-work #3).
 Changed in 3.0.0: the panel is a collapsed card like the other stage panels, so
 it does not push the tab's launch button off a laptop screen.
+Changed in 3.0.0: Safe mode remembers its switches by bundle, not by row, and
+re-applies them when a reload replaces the chain.
 """
 
 from __future__ import annotations
@@ -68,6 +73,23 @@ def _row_text(index: int, slot: PluginSlot) -> str:
     return f"{index + 1}. {slot.plugin_name}  [{state}]"
 
 
+def _slot_keys(slots: list[PluginSlot]) -> list[tuple[str, int]]:
+    """Return each slot's identity: its bundle path and its place among twins.
+
+    A row number cannot identify a switch across an edit: reordering, removing
+    or reloading the chain moves every row after the change.  The bundle path
+    does survive those, and the ordinal keeps a chain that holds the same bundle
+    twice from reading the second copy as the first.
+    """
+    seen: dict[str, int] = {}
+    keys: list[tuple[str, int]] = []
+    for slot in slots:
+        ordinal = seen.get(slot.plugin_path, 0)
+        seen[slot.plugin_path] = ordinal + 1
+        keys.append((slot.plugin_path, ordinal))
+    return keys
+
+
 class _ChainCard:
     """The Plugins card's widgets and its edit actions."""
 
@@ -83,7 +105,7 @@ class _ChainCard:
         self.chooser = chooser
         self.scanner = scanner
         self.expanded = False
-        self.pre_safe: dict[int, bool] = {}
+        self.pre_safe: dict[tuple[str, int], bool] = {}
         self.scan_result: Any | None = None
 
         self.outer = tk.Frame(
@@ -206,6 +228,7 @@ class _ChainCard:
 
     def refresh(self, keep: int | None = None) -> None:
         """Redraw the list, the status line and the header summary."""
+        self._reconcile_safe_mode()
         chain = _chain(self.config)
         self.listbox.delete(0, tk.END)
         for index, slot in enumerate(chain.slots):
@@ -224,6 +247,30 @@ class _ChainCard:
     def _selected(self) -> int | None:
         selection = self.listbox.curselection()
         return int(selection[0]) if selection else None
+
+    def _reconcile_safe_mode(self) -> None:
+        """Carry Safe mode's record across a chain that was replaced.
+
+        Every route that can change ``config.plugins`` ends in a redraw - a
+        settings file or preset load, the Add/Remove buttons, or the user's own
+        switch - so this is the one place the record can be kept honest.  A
+        slot the record has never seen (the chain a reload just wrote) has its
+        own switch remembered before Safe mode bypasses it; a slot that is gone
+        drops out; and an already-bypassed slot stays remembered only if it was
+        remembered before.
+        """
+        if not self.safe_var.get():
+            return
+        chain = _chain(self.config)
+        remembered: dict[tuple[str, int], bool] = {}
+        for key, slot in zip(_slot_keys(list(chain.slots)), chain.slots):
+            if key in self.pre_safe:
+                remembered[key] = self.pre_safe[key]
+            elif not slot.bypass:
+                remembered[key] = False
+        self.pre_safe = remembered
+        if any(not slot.bypass for slot in chain.slots):
+            self._mutate(lambda slots: [replace(slot, bypass=True) for slot in slots])
 
     def _mutate(self, callback: Callable[[list[PluginSlot]], list[PluginSlot]]) -> None:
         slots = list(_chain(self.config).slots)
@@ -281,6 +328,11 @@ class _ChainCard:
         if index is None:
             self.status_var.set("Select a plugin to bypass.")
             return
+        if self.safe_var.get():
+            self.status_var.set(
+                "Safe mode bypasses every plugin - turn it off to change a switch."
+            )
+            return
         slot = _chain(self.config).slots[index]
 
         def flip(slots: list[PluginSlot]) -> list[PluginSlot]:
@@ -332,8 +384,8 @@ class _ChainCard:
         chain = _chain(self.config)
         if on:
             self.pre_safe = {
-                index: slot.bypass
-                for index, slot in enumerate(chain.slots)
+                key: slot.bypass
+                for key, slot in zip(_slot_keys(list(chain.slots)), chain.slots)
                 if not slot.bypass
             }
             self._mutate(lambda slots: [replace(slot, bypass=True) for slot in slots])
@@ -342,9 +394,9 @@ class _ChainCard:
             self.pre_safe = {}
 
             def restore(slots: list[PluginSlot]) -> list[PluginSlot]:
-                for index, bypass in remembered.items():
-                    if index < len(slots):
-                        slots[index] = replace(slots[index], bypass=bypass)
+                for index, key in enumerate(_slot_keys(slots)):
+                    if key in remembered:
+                        slots[index] = replace(slots[index], bypass=remembered[key])
                 return slots
 
             self._mutate(restore)
