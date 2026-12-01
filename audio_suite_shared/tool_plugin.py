@@ -662,7 +662,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="split",
         standalone=True,
         group="organise",
-        order=200,
+        order=210,
     ),
     ToolManifest(
         id="audio_joiner",
@@ -673,7 +673,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="join",
         standalone=True,
         group="organise",
-        order=180,
+        order=190,
     ),
     # Changed in 2.7.0: registers the pitch/time tool (F-S4).  It joins the
     # repair block alphabetically, so the tools after it are renumbered into
@@ -733,7 +733,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="reorganize",
         standalone=True,
         group="organise",
-        order=190,
+        order=200,
     ),
     ToolManifest(
         id="tag_field_updater",
@@ -746,6 +746,21 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         group="tags",
         order=80,
     ),
+    # Changed in 3.0.0: the spectral repair editor (F-M2 order #5).  It joins
+    # the repair block alphabetically, so Stem Separator moves into the next
+    # ten - the renumbering the grouping rule documents, and it changes no
+    # tool's position relative to any other.
+    ToolManifest(
+        id="spectral_repair",
+        name="Spectral Repair",
+        category="utility",
+        pyw_filename="Spectral_Repair.pyw",
+        description="Edit a spectrogram region and write the repaired audio back",
+        cli_command="spectral",
+        standalone=True,
+        group="repair",
+        order=170,
+    ),
     ToolManifest(
         id="stem_separator",
         name="Stem Separator",
@@ -755,7 +770,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="stems",
         standalone=True,
         group="repair",
-        order=170,
+        order=180,
     ),
     ToolManifest(
         id="duplicate_finder",

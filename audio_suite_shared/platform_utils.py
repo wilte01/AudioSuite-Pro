@@ -138,6 +138,8 @@ def open_help(guide_filename: str) -> None:
         "ReplayGain_Analyzer_User_Guide.docx": "replaygain_analyzer",
         "Duplicate_Finder_User_Guide.docx": "duplicate_finder",
         "Restoration_User_Guide.docx": "restoration",
+        # Changed in 3.0.0: the spectral repair editor's guide (F-M2 order #5).
+        "Spectral_Repair_User_Guide.docx": "spectral_repair",
         "Spectral_Viewer_User_Guide.docx": "spectral_viewer",
         "Stem_Separator_User_Guide.docx": "stem_separator",
         "Tag_Field_Updater_User_Guide.docx": "tag_field_updater",

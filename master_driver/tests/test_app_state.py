@@ -599,6 +599,8 @@ class TestModuleToggles:
         "lyrics_manager",
         "undo_tag_edits",
         "spectral_viewer",
+        # Changed in 3.0.0: the spectral repair editor (F-M2 order #5).
+        "spectral_repair",
         "stem_separator",
         # F-02 / F-08a: the registry generates a toggle for every manifest with
         # a launcher, so a new tool appears here without an AppState edit.

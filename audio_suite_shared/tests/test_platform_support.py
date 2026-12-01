@@ -399,10 +399,10 @@ class TestToolTiers:
         from audio_suite_shared.tool_plugin import get_registry
 
         tools = get_registry().first_party
-        # 32 since 2.8.0: the denoiser is retired; 33 before that.
-        # wave left.  The five DSP tools REFINE runs as stages stopped
-        # shipping their own launcher and command (U-04).
-        assert len(tools) == 32
+        # 32 since 2.8.0: the denoiser is retired.  The five DSP tools REFINE
+        # runs as stages stopped shipping their own launcher and command (U-04).
+        # Changed in 3.0.0: 33, with Spectral Repair (F-M2 order #5).
+        assert len(tools) == 33
         for manifest in tools:
             assert tool_tier(manifest.id) in TIERS
 
@@ -561,9 +561,10 @@ class TestPortableCoreCLI:
             "artwork",
             "undo_tag_edits",
         ]
-        assert len(with_cli) == 29
-        # 28 of the 29 are portable-core; cd-rip is the Windows-only one.
-        assert len(self._portable_commands()) == 28
+        # Changed in 3.0.0: 30 commands, 29 portable-core (Spectral Repair).
+        assert len(with_cli) == 30
+        # 29 of the 30 are portable-core; cd-rip is the Windows-only one.
+        assert len(self._portable_commands()) == 29
 
     @pytest.mark.parametrize("command", _portable_commands())
     def test_portable_tool_help_resolves_under_a_non_windows_platform(

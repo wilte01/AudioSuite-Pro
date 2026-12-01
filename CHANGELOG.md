@@ -24,6 +24,23 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Added
 
+- **Spectral Repair: edit a recording's spectrogram and write it back.** A
+  new tool opens an audio file, draws its spectrogram, and repairs the region
+  you drag a box around. **Attenuate** lowers a band - a hum, a whistle, a
+  resonance - by the amount you enter; **Heal** fills a hole from the audio
+  either side of it, which is how a click, a cough or a chair creak comes out.
+  Every edit reports what it measured: the cells it changed, how far the band
+  fell, and whether the audio just outside the selection moved. That last
+  figure is the honest one - a repair that only lowered the volume moves both
+  together and says so. Undo and Redo walk the edits without touching the
+  file, Before shows the recording as it was opened, and Save writes the
+  audio back keeping its format, sample rate, bit depth and tags. Each save is
+  one step you can revert in the Undo Tag Edits window. The headless
+  `audiosuite spectral` command repeats one saved selection across a folder,
+  with `--dry` to measure without writing anything; a file the selection
+  cannot address is skipped and left untouched, and one revert restores the
+  whole folder.
+
 - **Audio Refinery can render a chain of your own VST3/AU plugins.** The Setup
   tab gains a **Plugins** panel: **Add…** picks a `.vst3` or `.component`
   bundle, **Up**/**Down** set the order, **Bypass** keeps a plugin in the chain

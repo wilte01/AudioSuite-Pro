@@ -46,6 +46,10 @@ Usage::
                            [--hop-length 512] [--start 0] [--end 0]
                            [--max-freq 0] [--db-range 80] [--cmap magma]
                            [--dry] [--json]
+    audiosuite spectral /path/to/dir [--op attenuate] [--band 50-60]
+                        [--db -12] [--start 0] [--end 0]
+                        [--method interpolate] [--source FILE]
+                        [--n-fft 2048] [--hop-length 512] [--dry] [--json]
     audiosuite convert /path/to/dir [--format flac] [--quality highest]
                            [--sample-rate 44100] [--bit-depth 24]
                            [--output-dir DIR] [--normalize-mp3] [--dry] [--json]
@@ -160,6 +164,8 @@ now hide theirs at once, so a ten-track selection shows one window - the run
 that does the work - instead of ten (``audio_suite_shared.console_window``).
 Changed in 3.0.0: every command accepts ``--end/--no-end``, and a plugin
 command is built on the shared command class so it carries the pair too.
+Changed in 3.0.0: registers and documents the spectral repair command
+(F-M2 order #5).
 """
 
 from __future__ import annotations
@@ -225,6 +231,8 @@ _TOOL_CLI_MODULES: tuple[tuple[str, str], ...] = (
     ("pitch_time.cli", "pitchtime"),
     ("replaygain_analyzer.cli", "replaygain"),
     ("restoration.cli", "declip"),
+    # Changed in 3.0.0: the spectral repair command (F-M2 order #5).
+    ("spectral_repair.cli", "spectral"),
     ("spectral_viewer.cli", "spectrogram"),
     ("stem_separator.cli", "stems"),
     ("tag_editor.cli", "tag-edit"),

@@ -17,6 +17,22 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The Spectral Repair editor, its byte-exact undo and the batch command (F-M2
+  order #5).** `core/render.py` decimates a viewport to a canvas: each pixel
+  column carries the peak and trough of the frames it covers, a row is a band
+  of bins rather than an invented row, and a grid property that describes more
+  bins than the data holds is clipped instead of raising. `core/undo.py` holds
+  the bounded edit history and the file-level undo: a save snapshots the
+  original bytes through `batch_undo`'s overwrite record, so one revert
+  restores audio and tags exactly. `core/file_processor.py` owns the selection
+  grammar (`parse_band`), the per-channel repair on one shared mask, the
+  in-place save (`save_repair`, depth-pinned and tag-preserving) and the
+  sequential folder batch on the shared in-place workflow; a file the
+  selection cannot address is a skip, never an error. `app.py` and
+  `ui/{canvas,setup_tab,results_tab}.py` are the window (drag selection, scroll
+  zoom, before/after, undo/redo), `cli.py` registers `audiosuite spectral` and
+  `Spectral_Repair.pyw` is the launcher. 100 new locks.
+
 - **The spectral repair core: STFT, selection and repair operations (F-M2 order
   #4).** New `spectral_repair` package. `core/stft.py` is an explicit
   STFT/iSTFT: window, hop and centring are arguments, the grid travels with the
@@ -97,6 +113,13 @@ used once, and every bullet belongs to exactly one of them.
   bypassed chains; applying a saved state to a real bundle stays with #3.
 
 ### Changed
+- **Spectral Repair joins the registry, the driver, the CLI and the guides.**
+  A manifest in `tool_plugin.py` (repair block, alphabetical, so Stem Separator
+  moves into the next ten), `master_driver/ui/cards/spectral_repair_card.py`,
+  three `AppState` fields, an arg-builder entry, a dependency-graph leaf, the
+  `spectral` command's `TOOL_IDS`/`EXTRA_TYPES` registration, its guide and CLI
+  reference section, and the regenerated README/docs tool tables (33 rows).
+
 - **Mood Analysis Batch Tagger's worker publishes on the shell's queue.** The
   window starts the run with `SuiteApp._start_worker` and renders its
   `folder`/`slot`/`progress`/`result`/`done` messages in `_dispatch_ui_message`,
@@ -786,6 +809,10 @@ used once, and every bullet belongs to exactly one of them.
   `container`.
 
 ### Removed
+
+- **`stft.level_db` leaves the spectral core.** Nothing read it: the renderer
+  quantises dB to its own colour scale and the report measures energy, so the
+  helper was a second definition of the same scale with no caller.
 
 - **The analyse-and-tag scaffold is deleted.** `AnalysisTagToolApp` had no
   subclass left once BPM Analyzer, Lyrics Manager and the tag windows moved

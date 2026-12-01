@@ -122,6 +122,11 @@ class _DriverState:
         "channel_tools_invert": "both",
         "library_stats_incremental": "",
         "spectral_output_dir": "",
+        # Changed in 3.0.0: a band repair the command's parser accepts (F-M2
+        # order #5); the generic "1" is not a band.
+        "spectral_repair_op": "attenuate",
+        "spectral_repair_band": "900-1100",
+        "spectral_repair_db": "-12",
         "parallel_var": False,
         "util_parallel_var": False,
         "clear_logs_var": True,
@@ -214,6 +219,9 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "mood_analysis_batch": ToolSpec(reason=_UNCHANGED),
     "library_stats": ToolSpec("library_stats.utils.cli_args"),
     "spectral_viewer": ToolSpec("spectral_viewer.utils.cli_args"),
+    # Changed in 3.0.0: the spectral repair editor's batch command (F-M2 order
+    # #5) is driven with the shared four-flag handshake.
+    "spectral_repair": ToolSpec("spectral_repair.utils.cli_args"),
     "file_reorganizer": ToolSpec("file_reorganizer.utils.cli_args"),
     "tag_field_updater": ToolSpec("tag_field_updater.utils.cli_args"),
     "tag_editor": ToolSpec("tag_editor.utils.cli_args"),
@@ -285,8 +293,10 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        assert len(HANDSHAKE_TOOLS) == 32
-        assert len(DRIVEN_TOOLS) == 15, DRIVEN_TOOLS
+        # Changed in 3.0.0: Spectral Repair joins as a driven tool (F-M2 order
+        # #5), so the table holds 33 and the exceptions 18.
+        assert len(HANDSHAKE_TOOLS) == 33
+        assert len(DRIVEN_TOOLS) == 16, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
         assert len(excluded) == 17
 

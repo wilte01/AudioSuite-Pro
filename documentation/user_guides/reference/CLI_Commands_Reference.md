@@ -626,6 +626,39 @@ audiosuite declip "D:\Music\Loud" --dry
 audiosuite declip "D:\Music\Loud" --live --threshold 0.95 --max-run-ms 20
 ```
 
+### Spectral Repair
+
+Repeat one saved spectrogram repair across a folder: lower a band, or fill a
+selection from the material around it. A file the selection cannot address is
+skipped and not rewritten, and the whole run is one undo batch.
+
+```bash
+audiosuite spectral <directory> [--op attenuate] [--band 50-60] [OPTIONS]
+```
+
+**Options:**
+
+- `--dry` / `--live` — Measure and report only, or write the repairs (default: live)
+- `--op NAME` — `attenuate`, `heal` or `replace` (default: attenuate)
+- `--band LOW-HIGH` — the selection's frequency band in hertz (default: 50-60)
+- `--db DB` — how far `attenuate` lowers the band; 0 or less (default: -12)
+- `--start S` / `--end S` — the selection's time window in seconds; 0 for end runs to the end of each file
+- `--method NAME` — `heal`'s fill direction: `interpolate` (across time) or `spectral` (across frequency)
+- `--source FILE` — donor file `replace` copies the selected cells from; it must be the same length and sample rate
+- `--n-fft N` / `--hop-length N` — analysis window and hop in samples (defaults: 2048 and 512)
+
+A reversed or malformed band, a positive attenuation and a `replace` without
+`--source` are refused as usage errors. Every file the run rewrites has its
+original bytes stored in the undo log first, so one revert restores the folder
+exactly.
+
+**Examples:**
+
+```bash
+audiosuite spectral "D:\Music\Hum" --band 50-60 --db -18 --dry
+audiosuite spectral "D:\Music\Clicks" --op heal --band 900-1100 --method spectral
+```
+
 ### Duplicate Finder
 
 Find the files that are the same recording by comparing audio fingerprints, then
@@ -1201,6 +1234,7 @@ at all. Each tool's own section above documents its flags.
 | `reorganize` | Tag-Based File Reorganizer | Util |
 | `replaygain` | ReplayGain Analyzer | Enrich |
 | `scrub` | Metadata Scrubber | Enrich |
+| `spectral` | Spectral Repair | Util |
 | `spectrogram` | Spectral Viewer | Util |
 | `join` | Audio Joiner | Util |
 | `pitchtime` | Pitch / Time | Util |

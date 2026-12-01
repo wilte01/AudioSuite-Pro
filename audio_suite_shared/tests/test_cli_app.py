@@ -488,7 +488,7 @@ class TestDiscoverabilityContract:
     ) -> None:
         """The acceptance criterion, stated without inventing a feature.
 
-        Plan G2 asks that ``--help`` list every tool.  29 of the 32 have a
+        Plan G2 asks that ``--help`` list every tool.  30 of the 33 have a
         subcommand and so are listed; the other three (``cue_sheet``,
         ``artwork`` and ``undo_tag_edits``) are declared GUI-only gaps, and
         listing them would mean building CLI commands the plans explicitly do
@@ -499,13 +499,16 @@ class TestDiscoverabilityContract:
         as pipeline stages no longer ship their own commands (U-04).  It rose
         to 33 tools / 30 commands in 2.7.0 with the pitch/time tool (F-S4), and
         fell to 32 tools / 29 commands in 2.8.0 when the denoiser retired.
+
+        Changed in 3.0.0: the counts move to 33 tools / 30 commands with the
+        Spectral Repair editor's batch command (F-M2 order #5).
         """
         tools = get_registry().first_party
-        assert len(tools) == 32
+        assert len(tools) == 33
         result = runner.invoke(cli, ["--help"])
         assert result.exit_code == 0
         with_subcommand = [m for m in tools if m.cli_command]
-        assert len(with_subcommand) == 29
+        assert len(with_subcommand) == 30
         for manifest in with_subcommand:
             assert manifest.cli_command in result.output, (
                 f"{manifest.id}: '{manifest.cli_command}' is not listed in "

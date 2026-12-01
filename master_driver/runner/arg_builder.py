@@ -426,6 +426,20 @@ def _build_utility_tool_args(
                 state.spectral_db_range.get(),
             ]
         ),
+        # Changed in 3.0.0: the spectral repair editor's saved operation
+        # (F-M2 order #5).
+        "spectral_repair": lambda: [
+            path,
+            mode_flag,
+            start_flag,
+            end_flag,
+            "--op",
+            state.spectral_repair_op.get() or "attenuate",
+            "--band",
+            state.spectral_repair_band.get() or "50-60",
+            "--db",
+            state.spectral_repair_db.get() or "-12",
+        ],
         "file_reorganizer": lambda: (
             [
                 path,

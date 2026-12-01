@@ -6,6 +6,8 @@ stdout for a usage error (missing argument, missing required option, invalid
 value, unknown option), so the only way to learn why was to scrape Click's
 stderr - the coupling ``cli_schema`` exists to remove.
 
+Changed in 3.0.0: the table covers the ``spectral`` command (F-M2 order #5).
+
 Five layers:
 
 1. *Helpers* — the argv readers behind the group handler (``--json``/``--text``
@@ -127,6 +129,7 @@ _USAGE_CASES: dict[str, dict[str, list[str]]] = {
     "reorganize": {"missing": [LIBRARY], "invalid": [MISSING_PATH]},
     "replaygain": {"missing": [], "invalid": [MISSING_PATH]},
     "scrub": {"missing": [], "invalid": [MISSING_PATH]},
+    "spectral": {"missing": [], "invalid": [MISSING_PATH]},
     "spectrogram": {"missing": [], "invalid": [MISSING_PATH]},
     "join": {"missing": [], "invalid": [MISSING_PATH]},
     "split": {"missing": [], "invalid": [MISSING_PATH]},

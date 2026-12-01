@@ -262,12 +262,6 @@ def magnitude(spectrogram: Spectrogram) -> FloatArray:
     return np.abs(spectrogram.data).astype(np.float64)
 
 
-def level_db(spectrogram: Spectrogram) -> FloatArray:
-    """Return the spectrogram's magnitudes in dB re 1.0, floored at -240 dB."""
-    with np.errstate(divide="ignore"):
-        return 20.0 * np.log10(np.maximum(magnitude(spectrogram), 1e-12))
-
-
 def energy_db(values: Any) -> float:
     """Return the energy of *values* in dB, floored instead of undefined.
 
@@ -296,7 +290,6 @@ __all__ = [
     "WINDOWS",
     "analyse",
     "energy_db",
-    "level_db",
     "magnitude",
     "synthesise",
     "window_values",

@@ -321,6 +321,9 @@ DEPENDENCY_GRAPH: dict[str, list[str]] = {
     "pitch_time": [],
     # Changed in 2.5.0: the channel utility has no dependencies (F-E6).
     "channel_tools": [],
+    # Changed in 3.0.0: the spectral repair editor reads and rewrites its own
+    # files, so no other step has to run before it (F-M2 order #5).
+    "spectral_repair": [],
     "spectral_viewer": [],
     "file_reorganizer": [],
     "lyrics_manager": [],

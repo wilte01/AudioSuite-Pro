@@ -69,6 +69,20 @@ class AppState:
             display them.
     """
 
+    def _init_spectral_repair(self, master: tk.Misc | None) -> None:
+        """Create the Spectral Repair card's saved operation.
+
+        Kept out of ``__init__`` so that method stays inside its statement
+        budget as tools are added.
+
+        Args:
+            master: The Tk master the variables are bound to.
+        """
+        # Changed in 3.0.0: the editor's saved operation (F-M2 order #5).
+        self.spectral_repair_op = tk.StringVar(master, value="attenuate")
+        self.spectral_repair_band = tk.StringVar(master, value="50-60")
+        self.spectral_repair_db = tk.StringVar(master, value="-12")
+
     def __init__(self, master: tk.Misc | None = None) -> None:
         registry = get_registry()
 
@@ -221,6 +235,8 @@ class AppState:
         self.spectral_output_dir = tk.StringVar(master, value="")
         self.spectral_n_fft = tk.StringVar(master, value="2048")
         self.spectral_db_range = tk.StringVar(master, value="80")
+
+        self._init_spectral_repair(master)
 
         # ── File Reorganizer controls ─────────────────────────────────────────
         self.file_reorg_output_dir = tk.StringVar(master, value="")

@@ -66,7 +66,9 @@ GENERATOR = REPO_ROOT / "utilities" / "generate_docs_index.py"
 # Changed in 2.6.0: the count follows the registry again to 32 with the
 # Artwork Extractor (F-E10 follow-up).
 # Changed in 2.8.0: back to 32; the denoiser is retired.
-REQUIRED_TOOL_ROWS = 32
+# Changed in 3.0.0: the count follows the registry again to 33 with Spectral
+# Repair.
+REQUIRED_TOOL_ROWS = 33
 
 #: A MyST role span, e.g. ``{doc}`user/security```. Its body is a docname, not a
 #: repository path, even when it contains a slash.

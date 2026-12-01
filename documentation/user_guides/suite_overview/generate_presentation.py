@@ -53,6 +53,9 @@ Changed in 2.5.0: the deck names the Track Splitter (F-E4).
 Changed in 2.6.0: the format matrix names the CUE Sheet Generator (F-E8).
 
 Changed in 2.8.0: the deck's tool prose and counts follow the 32-tool registry.
+
+Changed in 3.0.0: Spectral Repair joins the format table and the single-file
+slide, and the counts follow the 33-tool registry.
 """
 
 from __future__ import annotations
@@ -621,6 +624,15 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         "Read-only: writes PNG spectrograms, never touches the audio",
+    ],
+    [
+        "Spectral Repair",
+        YES,
+        YES,
+        YES,
+        YES,
+        YES,
+        "Edits a selected region and writes the audio back, one undoable step",
     ],
     [
         "Stem Separator",
@@ -2058,6 +2070,11 @@ def slide_inspect_edit(prs: Presentation, number: int) -> None:
             ),
             Line(
                 "Headless: audiosuite spectrogram renders a folder, one PNG per file",
+                marker="\u2022",
+            ),
+            Line(
+                "Its counterpart Spectral Repair edits the region you select and "
+                "writes the audio back, reporting what moved and what did not",
                 marker="\u2022",
             ),
         ],

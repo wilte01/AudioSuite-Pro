@@ -201,7 +201,7 @@ class TestDefaultRegistry:
     def test_registry_is_populated(self):
         r = get_registry()
         assert len(r) >= 16  # all first-party tools
-        assert len(r.first_party) == 32  # 11 enrich + 20 utility + 1 refinery
+        assert len(r.first_party) == 33  # 11 enrich + 21 utility + 1 refinery
         # A plugin adds a registry entry, never a first-party one.
         assert len(r) == len(r.first_party) + len(r.plugins)
         assert r.plugins, "the shipped example plugin did not register"
@@ -261,6 +261,8 @@ class TestDefaultRegistry:
             "tag_editor",
             "undo_tag_edits",
             "spectral_viewer",
+            # Changed in 3.0.0: the spectral repair editor (F-M2 order #5).
+            "spectral_repair",
             "stem_separator",
             "duplicate_finder",
             "restoration",
@@ -302,6 +304,8 @@ class TestDefaultRegistry:
             "tag-edit",
             "lyrics",
             "spectrogram",
+            # Changed in 3.0.0: the spectral repair command (F-M2 order #5).
+            "spectral",
             "stems",
             "duplicates",
             "declip",
@@ -328,6 +332,8 @@ class TestDefaultRegistry:
             "tag_editor",
             "undo_tag_edits",
             "spectral_viewer",
+            # Changed in 3.0.0: the spectral repair editor (F-M2 order #5).
+            "spectral_repair",
             "stem_separator",
             "duplicate_finder",
             "restoration",
@@ -416,12 +422,12 @@ class TestRemovedStandaloneTools:
             assert r.get(tool_id) is None, tool_id
 
     def test_the_utilities_tab_loses_them_with_the_registry(self):
-        """20 first-party utilities, and the tab offers every one."""
+        """21 first-party utilities, and the tab offers every one."""
         r = get_registry()
         utilities = [m.id for m in r.by_category("utility") if not m.plugin]
         cards = [m.id for m in r.driver_by_category("utility") if not m.plugin]
 
-        assert len(utilities) == 20, utilities
+        assert len(utilities) == 21, utilities
         assert sorted(cards) == sorted(utilities)
 
     def test_no_launcher_and_no_command_survive(self):

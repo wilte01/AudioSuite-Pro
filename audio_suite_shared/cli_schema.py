@@ -207,6 +207,8 @@ TOOL_IDS: Final[Mapping[str, str]] = {
     "reorganize": "file_reorganizer",
     "replaygain": "replaygain",
     "scrub": "scrubber",
+    # Changed in 3.0.0: the spectral repair command (F-M2 order #5).
+    "spectral": "spectral_repair",
     "spectrogram": "spectral_viewer",
     "split": "track_splitter",
     "stats": "library_stats",
@@ -358,6 +360,16 @@ EXTRA_TYPES: Final[Mapping[str, Mapping[str, Any]]] = {
         "written": int,
         "images": list,
         "error_messages": list,
+    },
+    # Changed in 3.0.0: the saved repair that ran, its selection, and how many
+    # files were rewritten (F-M2 order #5).
+    "spectral": {
+        "path": str,
+        "operation": str,
+        "band_hz": list,
+        "attenuation_db": float,
+        "method": str,
+        "repaired": int,
     },
     "join": {
         # The file written, its planned length, how many segments fed it, and

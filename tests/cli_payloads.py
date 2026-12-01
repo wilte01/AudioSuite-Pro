@@ -17,6 +17,8 @@ argv and invoke commands the same way instead of drifting apart.
 Changed in 1.4.1: also records each command's fatal-error document by driving
 it with a missing input path, so the published failure shape is a real one
 (PLAN D105).
+Changed in 3.0.0: drives ``spectral`` with a band repair and ``--dry``, so the
+editor's batch command is in the corpus (F-M2 order #5).
 Changed in 2.0.0: drives ``stems`` with the Demucs model seam patched, so the
 recorded payload is what a real separation writes rather than a dry-run plan
 (PLAN_feature_expansion.md Item 6.1).
@@ -167,6 +169,8 @@ def argv_for(command: str, work: Path) -> list[str]:
         return [str(wav), "--field", "genre", "--value", "Rock", "--dry"]
     if command == "spectrogram":
         return [str(library), "--dry"]
+    if command == "spectral":
+        return [str(library), "--op", "attenuate", "--band", "900-1100", "--dry"]
     # The artwork commands act on one library folder; the fixture WAV carries
     # no cover, so ``extract`` records the no-art path and ``report`` the
     # missing-art row — both real shapes of these payloads.

@@ -74,6 +74,8 @@ EXPECTED_UTILITY_ORDER: tuple[str, ...] = (
     "duplicate_finder",
     "pitch_time",
     "restoration",
+    # Changed in 3.0.0: the spectral repair editor (F-M2 order #5).
+    "spectral_repair",
     "stem_separator",
     "audio_joiner",
     "file_reorganizer",
@@ -105,6 +107,8 @@ EXPECTED_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "duplicate_finder",
             "pitch_time",
             "restoration",
+            # Changed in 3.0.0: the spectral repair editor (F-M2 order #5).
+            "spectral_repair",
             "stem_separator",
         ),
     ),

@@ -83,6 +83,9 @@ _TOOL_DISPLAY_NAMES: dict[str, str] = {
     "replaygain_analyzer": "ReplayGain Analyzer",
     "restoration": "Restoration (Declip)",
     "silence_trimmer": "Silence Trimmer",
+    # Changed in 3.0.0: the spectral repair editor writes undoable steps too
+    # (F-M2 order #5).
+    "spectral_repair": "Spectral Repair",
     "stem_separator": "Stem Separator",
     "tag_editor": "Tag Editor",
     "tag_field_updater": "Tag Field Updater",
