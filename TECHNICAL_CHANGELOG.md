@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.0.0] - 2026-12-01
+
 ### Added
 - **Restoration's de-reverb mode with rendered-audio decay, tilt and pre-echo
   metrics (F-M4 order #8).** New `restoration/core/dereverb.py`. The metric is

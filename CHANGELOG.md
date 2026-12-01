@@ -22,6 +22,25 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.0.0] - 2026-12-01
+
+**This is a major release by the suite's own definition - three new subsystems,
+not extensions of existing ones - and nothing in it breaks an existing
+workflow.** Audio Refinery can render a chain of your own VST3/AU plugins, in an
+isolated worker process with a two-minute per-file limit, so a plugin that
+crashes or hangs fails one file and the batch continues. Spectral Repair opens a
+recording's spectrogram and lets you attenuate or heal a region you drag,
+reporting what the audio outside the selection did; a ten-minute file renders
+its grid at 960x420 in 1.41 s, and one revert restores a whole folder to its
+pre-run SHA-256. Restoration gains three modes beside `declip`, each measured on
+the audio it wrote and each refusing a plain gain change: de-crackle takes 20
+injected clicks to 0 with the residual peak 23.0 dB down, wow/flutter takes
+30-cent wow to 0.5 cents (98 %) without moving the duration, and de-reverb takes
+a synthetic room's late/early ratio from -14.0 to -31.6 dB (17.6 dB) with the
+tilt at +0.02 dB per octave and the dry attack -0.19 dB.
+
 ### Added
 
 - **Restoration can reduce reverb.** The **Repair mode** selector gains
