@@ -1,3 +1,5 @@
+# Changed in 3.0.0: the tab's scrolling area and pinned launch row are locked
+# (F-M1 order #3 follow-up).
 # Changed in 2.7.0: the EQ panel's table, curve and write-back are locked (F-S1).
 """Tests for audio_refinery.ui.setup_tab.
 Changed in 1.1.0: added EnhancementParams field-parity tests and a
@@ -546,6 +548,38 @@ class TestSetupTabBuild:
         mode_var.set("Live Update")
         parent.update_idletasks()
         assert panel.mode_combo.get() == "Live Update"
+
+
+class TestPluginsCardStaysCompact:
+    """The plugin card made the tab taller than a screen when it always showed."""
+
+    def test_the_card_adds_one_header_row_until_settings_is_opened(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import StageConfig
+        from audio_refinery.ui.setup_tab import build
+
+        widgets = build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=None,
+            config=StageConfig(),
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+        )
+        card = widgets["plugins_panel"]
+        # Collapsed: the body exists but is not packed, so the tab's height is
+        # the one it had before the plugin stage existed.
+        assert card["body"].winfo_manager() == ""
+        assert not isinstance(widgets["frame"].master, tk.Canvas)
+        card["toggle"]()
+        parent.update_idletasks()
+        assert card["body"].winfo_manager() == "pack"
+        card["toggle"]()
+        parent.update_idletasks()
+        assert card["body"].winfo_manager() == ""
 
 
 class TestEnhanceParamsFieldParity:

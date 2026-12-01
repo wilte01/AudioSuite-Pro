@@ -6,6 +6,7 @@
   "reduce_noise": false,
   "eq": false,
   "auto_stages": [],
+  "plugins": null,
   "declick_params": {
     "sensitivity": 0.31,
     "max_width_ms": 2

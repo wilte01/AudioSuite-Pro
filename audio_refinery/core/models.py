@@ -31,6 +31,10 @@ different question - *how* the gain is applied - and is left untouched.
 Changed in 2.7.0 (F-S1): ``StageConfig`` gains the parametric EQ stage - an
 ``eq`` enable flag and an ``eq_params`` :class:`EqSettings` rack - so a run can
 shape tone with bands the fixed enhancement shelves cannot express.
+
+Changed in 3.0.0: ``StageConfig.plugins`` carries the run's VST3/AU chain (F-M1).
+``None`` and an empty chain both mean no plugin stage, so every run, preset and
+argument list written before 3.0.0 describes exactly the pipeline it did.
 """
 
 from __future__ import annotations
@@ -47,6 +51,7 @@ from audio_suite_shared.dsp_dynamics import (
     LimiterSettings,
 )
 from audio_suite_shared.dsp_eq import EqSettings
+from audio_suite_shared.plugin_host.chain import PluginChain
 from noise_reduction.core.models import NoiseReductionParams
 
 logger = logging.getLogger(__name__)
@@ -206,6 +211,11 @@ class StageConfig:
     #: is the one stored representation: the bulk control and ``--best-audio``
     #: both resolve to it (D-02).
     auto_stages: tuple[str, ...] = ()
+    #: Changed in 3.0.0: the plugin chain the run renders through (F-M1).  The
+    #: stage is on when the chain holds at least one slot; a slot's own bypass
+    #: switch decides whether that plugin runs.  ``None`` is the default, so a
+    #: preset written before 3.0.0 keeps describing a plugin-free run.
+    plugins: PluginChain | None = None
 
     def __post_init__(self) -> None:
         """Keep ``auto_stages`` valid whatever built the config."""
@@ -297,9 +307,14 @@ def has_active_stage(config: StageConfig) -> bool:
         config: The stage toggles a run would use.
 
     Returns:
-        ``True`` when any field named in :data:`REFINERY_STAGES` is set.
+        ``True`` when any field named in :data:`REFINERY_STAGES` is set, or the
+        config carries a non-empty plugin chain.  The chain is deliberately not
+        in :data:`REFINERY_STAGES`: it is not a boolean toggle (a preset-driven
+        stage), and every surface that enumerates the toggles expects one.
     """
-    return any(getattr(config, field) for field, _ in REFINERY_STAGES)
+    return any(getattr(config, field) for field, _ in REFINERY_STAGES) or bool(
+        getattr(config, "plugins", None)
+    )
 
 
 # ── Job status ────────────────────────────────────────────────────────────────

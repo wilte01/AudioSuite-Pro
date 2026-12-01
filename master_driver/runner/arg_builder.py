@@ -516,6 +516,10 @@ def build_refinery_args(
 
     config is an audio_refinery.core.models.StageConfig instance,
     populated directly from the embedded setup UI.
+
+    Changed in 3.0.0: a non-empty ``config.plugins`` chain is written as a preset
+    and passed with ``--plugin-state``, so the child renders the same slots,
+    bypass bits, overrides and saved state the panel shows (F-M1).
     """
     registry = get_registry()
     manifest = registry.get("audio_refinery")
@@ -673,6 +677,21 @@ def build_refinery_args(
     for stage in AUTO_STAGES:
         if stage in selected:
             args.extend(["--auto-stage", stage])
+    # Changed in 3.0.0: the plugin chain the Refine tab's panel built (F-M1).
+    # A chain's saved state and parameter overrides cannot be spelled as flags,
+    # so it travels as a preset file; writing it here keeps the file exactly the
+    # chain this launch is about, with no assumption about who saved it when.
+    # An explicit empty chain is --no-plugins, which clears any chain an older
+    # preset left behind; no chain at all emits nothing.
+    from audio_refinery.core import plugins as plugin_stage
+
+    chain = getattr(config, "plugins", None)
+    if chain is not None and len(chain):
+        preset = plugin_stage.save_chain_preset(chain)
+        if preset is not None:
+            args.extend(["--plugin-state", str(preset)])
+    elif chain is not None:
+        args.append("--no-plugins")
     if output:
         args.extend(["--output", output])
     if state.global_mode.get() == "Dry Run":

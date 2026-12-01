@@ -24,6 +24,28 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Added
 
+- **Audio Refinery can render a chain of your own VST3/AU plugins.** The Setup
+  tab gains a **Plugins** panel: **Add…** picks a `.vst3` or `.component`
+  bundle, **Up**/**Down** set the order, **Bypass** keeps a plugin in the chain
+  without rendering it, and **Parameters…** pins its parameter values. The
+  suite ships no plugin binaries and downloads none - a chain stays empty until
+  you add one. The chain renders in its own worker process, one per file, after
+  the EQ, Dynamics and Enhancement stages; a plugin that crashes, fails to load
+  or overruns the two-minute per-file limit fails that file only, and every
+  remaining file renders with it skipped. A file the chain could not render is
+  reported with the plugin's name, and the batch report carries one line naming
+  the plugin that was skipped, so a chain that silently stopped working is
+  visible. **Safe mode** bypasses every plugin for a run and puts back exactly
+  the switches it changed. The Plugins card is collapsed until you open its
+  **Settings**, like every other stage, so the Setup tab keeps its previous
+  height and the launch button stays on screen on a laptop. The chain is saved
+  with the rest of the stage settings. On the command line, `refine` gains
+  `--plugin PATH` (repeatable, in render order), `--plugin-state FILE` (a chain
+  saved from the panel, including
+  each plugin's state and parameter values) and `--no-plugins`; a missing bundle
+  or a damaged preset is one command error before any file is opened, and a Dry
+  Run says it did not render the chain.
+
 - **A launcher's command window can stay open after the run.** A player that
   starts `audiosuite` closes the command window it created as soon as the
   command finishes, so the summary of a short run was gone before it could be

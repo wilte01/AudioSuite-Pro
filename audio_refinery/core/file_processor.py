@@ -32,6 +32,12 @@ Changed in 2.9.0: Best Audio's decisions are written to
 ``refinery_decisions.csv`` beside the run's log, for every file including the
 ones a report has no stage lines for, and each file's measured caveats reach
 the run's outcome channel.
+
+Changed in 3.0.0: one :class:`~audio_refinery.core.plugins.PluginRunState` is
+shared by every worker in a run, so a plugin that failed on one file is skipped
+by the rest, and the run's outcome carries one caveat naming it (F-M1).  The
+album caveat is recorded with it at the end of the run, so the two cannot
+overwrite each other.
 """
 
 from __future__ import annotations
@@ -70,6 +76,7 @@ from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 from .best_audio import decision_rows, write_decisions_csv
 from .models import FileResult, FileStatus, StageConfig
 from .pipeline import process_file
+from .plugins import PluginRunState
 from .registry import CompletionRegistry
 from .trim import check_copy_mode
 
@@ -111,6 +118,7 @@ def _worker_process(
     processor: AudioRefineryProcessor,
     undo_batch: str | None,
     album_plan: AlbumPlan | None = None,
+    plugin_state: PluginRunState | None = None,
 ) -> None:
     """Process a single audio file with retry and slot management."""
     slot_idx = slot_queue.get()
@@ -147,12 +155,17 @@ def _worker_process(
                 slot_vars[slot_idx].set(f"{stage}: {path.name[:20]}...")
 
             slot_vars[slot_idx].set(f"Processing: {path.name[:18]}...")
+            # Changed in 3.0.0: the stability record is part of a run only when
+            # the run has a chain; a plugin-free run calls the pipeline exactly
+            # as it did before 3.0.0 (F-M1).
+            plugin_kwargs = {"plugin_state": plugin_state} if config.plugins else {}
             result = process_file(
                 source_path=path,
                 output_path=out_path,
                 config=config,
                 on_progress=_progress,
                 album_plan=album_plan,
+                **plugin_kwargs,
             )
 
             # Only a run that actually wrote the file is progress.  A Dry Run
@@ -257,6 +270,10 @@ def run_pipeline(
     # loudness is the combined signal's, so a per-worker measurement would cost
     # N concatenated decodes and produce N disagreeing answers (F-E1).
     album_plan: AlbumPlan | None = None
+    # Changed in 3.0.0: the album caveat is composed here but recorded at the
+    # end, together with the plugin caveat, because the outcome channel keeps
+    # one note per tool and the second write would replace the first (F-M1).
+    album_caveat = ""
     # A peak target is per file (F-E2): album mode is one gain measured across
     # the whole folder, so the two cannot describe one run.  The CLI refuses
     # the pair; this guard stops a stale saved preset from measuring the folder
@@ -291,11 +308,8 @@ def run_pipeline(
             write_album_csv(album_plan, output_dir / ALBUM_REPORT_NAME)
         except OSError as exc:
             logger.warning("Could not write the album report: %s", exc)
-        record_caveats(
-            DRIVER_TOOL_ID,
-            album_deviation_note(
-                album_plan, config.normalise_params.album_deviation_lu
-            ),
+        album_caveat = album_deviation_note(
+            album_plan, config.normalise_params.album_deviation_lu
         )
 
     lock = threading.Lock()
@@ -356,6 +370,10 @@ def run_pipeline(
     # record tag snapshots against it via use_batch().
     undo_batch: str | None = get_active_batch_id()
 
+    # Changed in 3.0.0: one stability record per run, shared by every worker
+    # thread (F-M1).
+    plugin_state = PluginRunState()
+
     worker = functools.partial(
         _worker_process,
         source_dir=source_dir,
@@ -369,6 +387,7 @@ def run_pipeline(
         processor=processor,
         undo_batch=undo_batch,
         album_plan=album_plan,
+        plugin_state=plugin_state,
     )
 
     start = time.monotonic()
@@ -376,6 +395,10 @@ def run_pipeline(
     logger.info("Starting pipeline with %d files", len(files))
     processor.process_batch(files, worker)
     logger.info("All files processed, calling on_complete")
+
+    # Changed in 3.0.0: the run's one caveat, once every worker has finished -
+    # the album window's note and any plugin the run had to skip (F-M1).
+    record_caveats(DRIVER_TOOL_ID, album_caveat, plugin_state.caveat())
 
     # Changed in 2.9.0: the decisions table, in run order, on live and dry runs
     # alike (a Dry Run is still a report of a decision).  A write failure is a

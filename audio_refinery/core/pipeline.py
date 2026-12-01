@@ -15,6 +15,10 @@ byte-identical (no export, tag rewrite, snapshot or replace), the Dry Run runs
 the enabled stages' detection instead of only loading the file, and a
 normalise-only run applies FFmpeg loudnorm directly to the source in one pass.
 
+Changed in 3.0.0: the Plugins stage (F-M1) renders the run's VST3/AU chain in
+the plugin host's worker, after the tone stages and before the write, so a
+plugin that crashes fails one file and the rest of the batch continues.
+
 Changed in 2.6.0 (U-04): the normalise stage carries the standalone Audio
 Normalizer's delivery set — a true-peak ceiling, an LRA target and the
 lossless MP3 ``global_gain`` path — because the standalone window that used to
@@ -117,6 +121,7 @@ from .models import (
     StageConfig,
     StageMetrics,
 )
+from .plugins import PluginStageFailure
 from .trim import (
     check_copy_extension,
     check_copy_mode,
@@ -130,6 +135,8 @@ from .trim import (
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from audio_normalizer.core.album import AlbumPlan
+
+    from .plugins import PluginRunState
 
 # ── First-party imports (setup sys path first) ───────────────────────────────
 # Locate suite root so we can import shared helpers and the individual tools.
@@ -213,6 +220,8 @@ def _has_processing_stage(config: StageConfig) -> bool:
         or config.reduce_noise
         or config.eq
         or config.enhance
+        # Changed in 3.0.0: a chain of its own is a processing stage (F-M1).
+        or config.plugins
     )
 
 
@@ -438,6 +447,7 @@ def process_file(
     config: StageConfig,
     on_progress: Optional[ProgressCallback] = None,
     album_plan: AlbumPlan | None = None,
+    plugin_state: "PluginRunState | None" = None,
 ) -> FileResult:
     """
     Run the full pipeline on a single file.
@@ -460,6 +470,9 @@ def process_file(
     album_plan   : The run's album plan, or ``None`` outside album mode.  Its
                    gain for this file replaces the per-file measurement; the
                    plan is measured once per run, never per worker (F-E1).
+    plugin_state : The run's plugin stability record, or ``None`` for a
+                   standalone call.  One record is shared by the batch, so a
+                   plugin that failed on one file is skipped by the rest (3.0.0).
 
     Returns
     -------
@@ -582,6 +595,16 @@ def process_file(
         audio, tone_modified = _run_tone_stages(audio, stage_config, result, _emit)
         modified = modified or tone_modified
 
+        # ── 6b. Plugins: render the run's chain in the plugin host's worker ───
+        # Changed in 3.0.0: one worker per file, so a plugin that crashes is a
+        # failed file, not a failed batch (F-M1 D-1).
+        if config.plugins:
+            audio, msg, plugin_changed = _run_plugin_stage(
+                audio, config, _emit, plugin_state
+            )
+            modified = modified or plugin_changed
+            result.add_stage("Plugins", FileStatus.DONE, msg)
+
         # ── 7. Nothing changed: normalise directly, or write nothing ─────────
         if not modified:
             return _finish_unchanged(
@@ -630,6 +653,17 @@ def process_file(
         result.status = FileStatus.DONE
         result.was_modified = True
         _verify_best_audio(result, output_path, config, plan, _emit)
+
+    except PluginStageFailure as exc:
+        # Changed in 3.0.0: a plugin failure is reported as its own sentence,
+        # naming the plugin - the generic mapping would reduce it to "an error
+        # occurred" and the user could not tell which plugin to bypass (F-M1).
+        logger.error(
+            "plugin stage failed for %s: %s", source_path.name, exc, exc_info=True
+        )
+        result.status = FileStatus.ERROR
+        result.error = str(exc)
+        _emit("Error", str(exc))
 
     except AudioConfigurationError as exc:
         # A configuration refusal is the user's to fix and already states why;
@@ -1166,6 +1200,49 @@ def _run_tone_stages(
         modified = True
         result.add_stage("Enhance", FileStatus.DONE, msg, metrics=metrics)
     return audio, modified
+
+
+def _run_plugin_stage(
+    audio: AudioSegment,
+    config: StageConfig,
+    emit: Callable[..., Any],
+    plugin_state: "PluginRunState | None" = None,
+) -> tuple[AudioSegment, str, bool]:
+    """Render the run's plugin chain, returning ``(audio, message, modified)``.
+
+    The chain renders in the plugin host's worker process, one worker per file
+    (F-M1 D-1).  A failure here fails this file; the caller's run record has
+    already noted the plugin, so the rest of the batch skips it.
+
+    Returns:
+        ``(audio, stage_message, modified)``.  A fully bypassed chain, or one
+        whose every plugin is unstable, returns the caller's own audio.
+
+    Raises:
+        AudioProcessingError: The plugin host failed for this file; the message
+            names the plugin, never its bundle path.
+    """
+    from .plugins import render_chain
+
+    emit("Plugins", "Rendering the plugin chain…")
+    try:
+        processed, msg, changed = render_chain(
+            audio, config.plugins, state=plugin_state
+        )
+        emit("Plugins", msg)
+        return processed, msg, changed
+    except PluginStageFailure:
+        # The file's own failure, already worded for the report; generic
+        # wrapping would bury the plugin's name.
+        raise
+    except Exception as exc:
+        mapped = map_to_audio_error(exc)
+        logger.error("[%s] %s", type(mapped).__name__, mapped, exc_info=True)
+        raise AudioProcessingError(
+            f"Plugin stage failed: {exc}",
+            context={"stage": "plugins"},
+            original=exc,
+        ) from exc
 
 
 def _neural_output_is_16_bit(config: StageConfig) -> bool:
@@ -1858,6 +1935,15 @@ def _run_dry_run(
         )
         result.add_stage("Noise Reduction", FileStatus.DONE, msg)
     audio, _tone_changed = _run_tone_stages(audio, config, result, emit)
+    # Changed in 3.0.0: a Dry Run previews every other stage without writing, but
+    # it does not render the plugin chain - a plugin render is the file the dry
+    # run exists to avoid, so the line says so instead of pretending it ran.
+    if config.plugins:
+        result.add_stage(
+            "Plugins",
+            FileStatus.DONE,
+            "Plugin chain not rendered - a Dry Run previews the built-in stages only",
+        )
     if config.normalise:
         msg = _preview_normalise(
             audio, source_path, config, emit, album=album, album_key=album_key

@@ -9,7 +9,8 @@ Displays seven collapsible stage panels in fixed pipeline order:
   4. Parametric EQ
   5. Dynamics
   6. Audio Enhancer
-  7. Audio Normaliser
+  7. Plugins (a collapsible card whose body is the chain list)
+  8. Audio Normaliser
 
 Each panel has:
   - A checkbox to enable/disable the stage
@@ -17,6 +18,10 @@ Each panel has:
   - Settings identical to those in the standalone program
 
 Output Gain in the Enhancer panel is hidden when the Normaliser is active.
+
+Changed in 3.0.0: the Setup tab carries the plugin chain panel (F-M1), built as
+a collapsible card like every other stage so the tab keeps its previous height
+until the chain editor is opened.
 
 Changed in 1.1.0: added the Sprint 1 effect controls to the enhancer
 panel and fixed the Custom-mode sliders so they write back to
@@ -287,6 +292,9 @@ def build(
     Returns:
         Dict with keys: start_btn, reset_btn, controls_panel, state_dict.
     """
+    # Changed in 3.0.0: the plugin panel is a collapsible card like every other
+    # stage, so it adds one header row when closed and the tab keeps the height
+    # it had before F-M1 (order-of-work #3 follow-up).
     frame = tk.Frame(parent, padx=24, pady=16, bg=styles.BG_WHITE)
     frame.pack(expand=True, fill="both")
 
@@ -507,6 +515,14 @@ def build(
     _build_enhance_panel(
         stages_frame, config, _state, stage_vars, auto_registry=auto_registry
     )
+    # Changed in 3.0.0: the plugin chain card (F-M1), after Audio Enhancer -
+    # that is where the pipeline renders the chain (the tone stages run first).
+    # It is not a ``_stage_panel``: the chain is a list, not a boolean toggle,
+    # so its card owns its own enable/disable story (``config.plugins``
+    # emptiness) and shows it in the header summary.
+    from .plugins_panel import build as _build_plugins_panel
+
+    _state["plugins_panel"] = _build_plugins_panel(stages_frame, config)
     _build_normalise_panel(
         stages_frame,
         config,

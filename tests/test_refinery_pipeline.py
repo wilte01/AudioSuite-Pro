@@ -760,10 +760,15 @@ class TestPipelineShape:
         # measures the folder once and hands the same plan to every worker
         # (F-E1). Its position is the contract: everything before it is
         # unchanged.
+        # Changed in 3.0.0: `plugin_state` is the declared addition (F-M1
+        # order-of-work #3) - one shared run state, so a plugin that failed on
+        # one file is skipped on the rest of the batch. It is last, so the
+        # parameters before it are unchanged.
         assert list(inspect.signature(process_file).parameters) == [
             "source_path",
             "output_path",
             "config",
             "on_progress",
             "album_plan",
+            "plugin_state",
         ]

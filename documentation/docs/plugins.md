@@ -9,6 +9,23 @@ import path. There is no sandbox: a plugin can read and write whatever the
 signed-in user can. Installing one is a trust decision on the same footing as
 installing a package, and enabling one is what makes its code run.
 
+## Suite plugins and audio plugins are different things
+
+Two unrelated mechanisms share the word "plugin", and confusing them is the
+easiest mistake to make in 3.0.0:
+
+| | Suite plugin (this guide) | Audio plugin (VST3 / AU) |
+|---|---|---|
+| What it is | Python code that extends the suite | A third-party audio processor (a DAW plugin) |
+| Where it lives | `<suite root>/plugins/<name>/MANIFEST.toml` | The system's own bundle folders - the machine-wide and per-user VST3 folders on Windows, `/Library/Audio/Plug-Ins/VST3` and `/Library/Audio/Plug-Ins/Components` on macOS |
+| Where it runs | The suite's process, imported on demand | A separate worker process, one per file |
+| Where you use it | Every tool that hosts its extension point | Audio Refinery's **Plugins** chain only |
+| Managed with | `audiosuite plugins list/enable/disable` | The Refinery's Plugins panel; `refine --plugin` / `--plugin-state` on the command line |
+
+The suite ships no audio plugins and downloads none. Adding one to the chain
+is a trust decision of the same kind: it runs with your permissions, in a
+worker process that a crash cannot take beyond that one file.
+
 ## Discovery, not import
 
 Discovery parses every `plugins/*/MANIFEST.toml` at startup and validates it

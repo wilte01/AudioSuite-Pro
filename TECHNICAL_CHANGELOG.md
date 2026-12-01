@@ -17,6 +17,24 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Audio Refinery's plugin stage, chain resolver, persistence and panel (F-M1
+  order #3).** `audio_refinery/core/plugins.py` renders a chain through the
+  plugin host's worker (`render_chain`, with the runner's `renderer=` test
+  seam), keeps one thread-safe `PluginRunState` per batch so a failed plugin is
+  bypassed for the remaining files, and resolves `--plugin` / `--plugin-state` /
+  `--no-plugins` in one place (`chain_for_run`). `StageConfig.plugins` carries
+  the chain and round-trips through `utils/settings.py` in
+  `PluginChain.to_preset()`'s shape; an invalid stored chain is logged and
+  dropped rather than making the settings unreadable. `ui/plugins_panel.py`
+  builds the list, Safe mode, Scan and the generic parameter dialog; the Master
+  Driver writes the chain as a preset and passes `--plugin-state` (or
+  `--no-plugins` for an explicit empty chain) so overrides and saved state reach
+  the child. `PluginStageFailure` is reported as its own sentence naming the
+  plugin, and the run's album and plugin caveats are recorded together at the
+  end so neither overwrites the other. 32 new locks in
+  `audio_refinery/tests/test_plugins.py`; the note budget is re-recorded at
+  2,672 lines across 33 versions (F-M1 D-13).
+
 - **Every CLI command accepts `--end/--no-end` for its console window.** The
   option is injected by `_HoldAwareCommand`, the command class
   `_EchoHelpGroup.command_class` names, so all 32 first-party commands and

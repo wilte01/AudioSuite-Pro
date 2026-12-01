@@ -310,7 +310,9 @@ Run the single-pass Refinery pipeline. Stages are selected with the
 reduce-noise, enhance and normalise stages run the same processors the
 standalone pop/click, silence, noise, enhancement and loudness windows
 used to: REFINE is now the only way to reach them, since those windows and
-their own commands were retired.
+their own commands were retired. A VST3/AU chain is not selected with
+`--stages`: give `--plugin` or `--plugin-state`, and the chain runs as its own
+stage.
 
 ```bash
 audiosuite refine <directory> [--stages LIST] [OPTIONS]
@@ -323,6 +325,9 @@ audiosuite refine <directory> [--stages LIST] [OPTIONS]
 - `--best-audio` / `--no-best-audio` — Measure each file and let the six stages choose their own parameters instead of using the ones in the rest of this list. It never switches a stage on or off, never changes a preset name and never moves a delivery target, so it composes with everything above and below (default: off)
 - `--auto-stage STAGE` — Let one stage choose its own parameters: `declick`, `trim`, `reduce_noise`, `eq`, `dynamics` or `enhance`. Repeat it for several stages; an explicit list wins over `--best-audio`, which is the all-six shortcut
 - `--output DIR` — Output directory (default: source dir)
+- `--plugin PATH` — Add a VST3 (Windows/macOS) or AU (macOS) bundle to the render chain; repeat it to add several, in render order. A chain is its own stage: it runs after the EQ, Dynamics and Enhancement stages and before the file is written, and a plugin that crashes or times out fails that one file while the rest of the run continues. With no plugin flag the run has no chain, exactly as a Refinery run did before 3.0.0
+- `--plugin-state FILE` — Use a saved chain preset (from the Refinery's Plugins panel): its slots, bypass switches, parameter overrides and each plugin's saved state all come back, and its slots render before any `--plugin` paths. Omit it and only the `--plugin` paths (if any) render
+- `--no-plugins` — Run without a plugin chain; it cannot be combined with `--plugin` or `--plugin-state`
 - `--sensitivity F` — Declick sensitivity (default: 0.31)
 - `--width N` — Declick max defect width in ms (default: 2)
 - `--threshold DB` — Trim silence threshold dBFS (default: -50)
@@ -383,6 +388,8 @@ audiosuite refine "D:\Music" --stages trim --trim-mode exact --trim-start 12000 
 audiosuite refine "D:\Music" --stages trim --trim-mode exact --trim-end 45000 --trim-copy
 audiosuite refine "D:\Music" --stages eq,enhance --eq-band "peaking,1000,2.5,1.0" --eq-band "highpass,40"
 audiosuite refine "D:\Music" --stages dynamics,normalise --comp-threshold -20 --limiter-ceiling -1
+audiosuite refine "D:\Music" --stages declick,trim --plugin "<VST3 folder>\Vendor\Tape.vst3"
+audiosuite refine "D:\Music" --plugin-state "<your home>\.audiosuite\refinery_chain.json"
 audiosuite refine "D:\Music" --stages declick,trim,reduce_noise,eq,enhance --best-audio --dry
 audiosuite refine "D:\Music" --stages trim,reduce_noise --auto-stage trim --auto-stage reduce_noise
 ```

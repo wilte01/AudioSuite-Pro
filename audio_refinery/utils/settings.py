@@ -55,6 +55,13 @@ and dropped rather than making the whole file unreadable.
 Changed in 2.9.0: Best Audio's per-stage selection round-trips as
 ``auto_stages``.  A missing key reads as empty, so a settings file written
 before 2.9.0 describes the manual run it always did.
+
+Changed in 3.0.0: the plugin chain round-trips as ``plugins`` (F-M1), in
+``PluginChain.to_preset()``'s shape - slots, bypass bits, parameter overrides
+and each slot's saved state blob.  A missing key reads as no chain, so a
+settings file written before 3.0.0 describes the plugin-free run it always did;
+an unreadable or invalid chain is logged and dropped rather than making the
+whole file unreadable.
 """
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
@@ -80,6 +87,10 @@ from audio_suite_shared.dsp_eq import (
     EqSettings,
 )
 from audio_suite_shared.exceptions import AudioConfigValueError
+from audio_suite_shared.plugin_host.chain import (
+    ChainPresetError,
+    PluginChain,
+)
 from audio_suite_shared.suite_paths import suite_path
 from noise_reduction.core.models import (
     BROADBAND_ENGINES,
@@ -301,6 +312,31 @@ def limiter_settings_from_dict(data: dict[str, Any]) -> LimiterSettings:
         return LimiterSettings()
 
 
+def _plugin_chain_from(raw: Any) -> PluginChain | None:
+    """Read the stored plugin chain, or nothing when it cannot be trusted.
+
+    Args:
+        raw: The ``plugins`` value from a settings document.
+
+    Returns:
+        The chain, or ``None`` when the run has no plugin stage.  A value that
+        is not a valid chain preset is logged and dropped: one damaged chain
+        must not make the rest of the settings unreadable (the rule the stored
+        EQ rack follows).
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        logger.warning("Stored plugin chain is not an object - ignoring it")
+        return None
+    try:
+        chain = PluginChain.from_preset(raw)
+    except (ChainPresetError, ValueError, TypeError) as exc:
+        logger.warning("Stored plugin chain is invalid - ignoring it: %s", exc)
+        return None
+    return chain if len(chain) else None
+
+
 def _read_json(path: Path) -> dict[str, Any] | None:
     """Read *path* as a JSON object, or return ``None`` with a warning.
 
@@ -348,6 +384,10 @@ def _from_dict(data: dict[str, Any]) -> StageConfig:
     # key reads as empty, so a settings file written before 2.9.0 keeps exactly
     # the pipeline it describes (contract rule A6).
     config.auto_stages = normalise_auto_stages(data.get("auto_stages", ()))
+    # Changed in 3.0.0: the plugin chain round-trips as a preset document
+    # (F-M1).  A missing key is no chain, which is what every earlier file
+    # describes.
+    config.plugins = _plugin_chain_from(data.get("plugins"))
 
     # Declick params
     d = data.get("declick_params", {})
@@ -535,6 +575,9 @@ def _to_dict(config: StageConfig) -> dict[str, Any]:
         # Changed in 2.9.0: the one stored representation of the Best Audio
         # decision, written in AUTO_STAGES order so the file is diffable.
         "auto_stages": list(config.auto_stages),
+        # Changed in 3.0.0: the plugin chain, in the shape the preset codec
+        # reads back (F-M1).  ``None`` is no plugin stage.
+        "plugins": None if config.plugins is None else config.plugins.to_preset(),
         # Per-stage params
         "declick_params": {
             "sensitivity": d.sensitivity,

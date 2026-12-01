@@ -24,6 +24,10 @@ LUFS figure, and the pair is refused beside ``--album-mode``.
 Changed in 2.9.0: --target-lufs uses the shared Click callback (A2).
 parameters Best Audio measures per file.  Both resolve to one ``auto_stages``
 list, so the flag surface cannot describe a run the pipeline cannot read.
+Changed in 3.0.0: ``--plugin`` (repeatable), ``--plugin-state`` and
+``--no-plugins`` describe the run's VST3/AU chain (F-M1).  The chain is
+resolved before the first file, so a missing bundle or a damaged preset is one
+command error rather than N per-file failures.
 Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
@@ -123,6 +127,30 @@ def _validate_trim_range(
     "--stages",
     default="declick,trim,enhance,normalise",
     help="Comma-separated pipeline stages.",
+)
+@click.option(
+    "--plugin",
+    "plugin_paths",
+    multiple=True,
+    metavar="PATH",
+    help="Add a VST3/AU bundle to the render chain (repeatable, in order).",
+)
+@click.option(
+    "--plugin-state",
+    "plugin_state",
+    default=None,
+    type=click.Path(dir_okay=False),
+    metavar="FILE",
+    help=(
+        "Use a saved chain preset (paths, bypass, parameter overrides and saved state)."
+    ),
+)
+@click.option(
+    "--no-plugins",
+    "no_plugins",
+    is_flag=True,
+    default=False,
+    help="Run without any plugin chain.",
 )
 @click.option(
     "--eq-band",
@@ -487,6 +515,9 @@ def refine(
     target_peak: float,
     best_audio: bool,
     auto_stages: tuple[str, ...],
+    plugin_paths: tuple[str, ...],
+    plugin_state: str | None,
+    no_plugins: bool,
 ) -> None:
     """Run the multi-stage audio refinement pipeline."""
     _validate_trim_range(trim_mode, trim_start, trim_end, trim_duration, trim_copy)
@@ -507,11 +538,20 @@ def refine(
         StageConfig,
         TrimParams,
     )
+    from audio_refinery.core.plugins import PluginChainError, chain_for_run
     from audio_refinery.core.registry import CompletionRegistry
     from noise_reduction.core.models import NoiseReductionParams
 
     source_dir = Path(directory)
     out_dir = Path(output) if output else source_dir
+
+    # Changed in 3.0.0: the chain the run renders through (F-M1).  Every path is
+    # checked here, before a file is opened, so a missing bundle is one command
+    # error rather than N per-file failures.
+    try:
+        plugin_chain = chain_for_run(plugin_paths, plugin_state, disabled=no_plugins)
+    except PluginChainError as exc:
+        raise click.BadParameter(str(exc), param_hint="--plugin") from exc
 
     active = {s.strip().lower() for s in stages.split(",")}
     # Changed in 2.7.0: --eq-band builds the rack the engine validates, and
@@ -638,6 +678,9 @@ def refine(
         # explicit --auto-stage list is the narrower statement, so it wins
         # over the all-six shortcut.
         auto_stages=resolve_auto_stages(auto_stages, best_audio),
+        # Changed in 3.0.0: a chain is the Plugins stage (F-M1); None or an
+        # empty chain leaves it out of the run entirely.
+        plugins=plugin_chain,
     )
 
     registry = CompletionRegistry(source_dir)
