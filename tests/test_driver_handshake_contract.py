@@ -113,6 +113,7 @@ class _DriverState:
         "restore_max_run": "3",
         "restore_crackle_ratio": "5.0",
         "restore_crackle_max_ms": "3.0",
+        "restore_wow_drift": "4.0",
         "track_splitter_min_silence": "700",
         "track_splitter_silence_db": "-45",
         "track_splitter_min_track": "5000",

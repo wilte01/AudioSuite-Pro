@@ -42,13 +42,17 @@ from restoration.core.file_processor import (
     DSP_LABEL,
     MODES,
     TAG_OPERATION,
+    WOW_DSP_LABEL,
+    WOW_OPERATION,
     run_declipping,
     run_decrackling,
     run_restoration,
+    run_wow_correction,
 )
 
 from .conftest import channel, peak, sine, thd_db, to_segment
 from .test_decrackle import clicks
+from .test_wow_flutter import pitch_track
 
 #: Same floor as the DSP suite: the measured improvement is 25 dB.
 REQUIRED_THD_IMPROVEMENT_DB = 15.0
@@ -548,3 +552,137 @@ class TestModeDispatch:
 
         with pytest.raises(AudioConfigurationError, match="unknown restoration mode"):
             run_restoration(str(library), True, mode="dereverb")
+
+
+def wowed_wave() -> np.ndarray:
+    """Return 2 s of a 1 kHz tone with 0.5 Hz, 30-cent wow.
+
+    Returns:
+        The waveform, mono.
+    """
+    times = np.arange(int(44100 * 2.0)) / 44100
+    frequency = 1000.0 * 2.0 ** (30.0 * np.sin(2.0 * np.pi * 0.5 * times) / 1200.0)
+    return 0.5 * np.sin(2.0 * np.pi * np.cumsum(frequency) / 44100)
+
+
+@pytest.fixture()
+def wowed_library(tmp_path: Path) -> Path:
+    """Return a folder with one wowed file and one steady file.
+
+    Args:
+        tmp_path: The test's own directory.
+
+    Returns:
+        The folder.
+    """
+    folder = tmp_path / "wow"
+    folder.mkdir()
+    to_segment(wowed_wave()).export(str(folder / "wowed.flac"), format="flac")
+    to_segment(sine(0.5)).export(str(folder / "steady.flac"), format="flac")
+    return folder
+
+
+class TestWowBatch:
+    """The pitch-drift repair through the shared workflow, measured on disk."""
+
+    def test_the_labels_name_the_mode(self) -> None:
+        assert WOW_DSP_LABEL == "Correcting wow"
+        assert WOW_OPERATION == "wowflutter_edit"
+        assert "wowflutter" in MODES
+
+    def test_the_written_file_has_its_drift_removed(self, wowed_library: Path) -> None:
+        recorder = Recorder()
+
+        run_wow_correction(
+            str(wowed_library),
+            False,
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert recorder.errors == []
+        payload = recorder.completion
+        assert (payload["succeeded"], payload["skipped"], payload["errors"]) == (
+            1,
+            1,
+            0,
+        )
+        decoded, rate = segment_to_numpy(
+            AudioSegment.from_file(str(wowed_library / "wowed.flac"))
+        )
+        _times, frequencies = pitch_track(decoded[0].astype(np.float64), rate)
+        cents = 1200.0 * np.log2(frequencies / np.median(frequencies))
+        assert float(np.std(cents)) < 5.0
+
+    def test_the_report_quotes_the_rendered_drift(self, wowed_library: Path) -> None:
+        recorder = Recorder()
+
+        run_wow_correction(str(wowed_library), False, on_complete=recorder.on_complete)
+
+        line = next(
+            entry for entry in recorder.lines if entry.startswith("[FIXED] wowed.flac")
+        )
+        assert "drift" in line and "cents" in line
+        assert "mean" in line and "duration" in line
+
+    def test_the_steady_file_is_not_rewritten(self, wowed_library: Path) -> None:
+        steady = wowed_library / "steady.flac"
+        before = (sha256(steady), steady.stat().st_mtime_ns)
+        recorder = Recorder()
+
+        run_wow_correction(str(wowed_library), False, on_complete=recorder.on_complete)
+
+        assert (sha256(steady), steady.stat().st_mtime_ns) == before
+        line = next(
+            entry for entry in recorder.lines if entry.startswith("[SKIP] steady.flac")
+        )
+        assert "no pitch drift" in line, line
+
+    def test_a_dry_run_reports_the_correction_and_writes_nothing(
+        self, wowed_library: Path
+    ) -> None:
+        wowed = wowed_library / "wowed.flac"
+        before = sha256(wowed)
+        recorder = Recorder()
+
+        run_wow_correction(
+            str(wowed_library),
+            True,
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert sha256(wowed) == before
+        assert any(entry.startswith("[FOUND] wowed.flac") for entry in recorder.lines)
+
+    def test_a_threshold_above_the_fixture_leaves_it_alone(
+        self, wowed_library: Path
+    ) -> None:
+        recorder = Recorder()
+
+        run_wow_correction(
+            str(wowed_library),
+            False,
+            1000.0,
+            on_complete=recorder.on_complete,
+        )
+
+        payload = recorder.completion
+        assert payload["succeeded"] == 0
+        assert payload["skipped"] == 2
+
+    def test_the_mode_dispatch_reaches_the_correction(
+        self, wowed_library: Path
+    ) -> None:
+        recorder = Recorder()
+
+        run_restoration(
+            str(wowed_library),
+            True,
+            mode="wowflutter",
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert recorder.errors == []
+        assert any(entry.startswith("[FOUND] wowed.flac") for entry in recorder.lines)

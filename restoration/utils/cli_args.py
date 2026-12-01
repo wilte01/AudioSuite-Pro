@@ -8,10 +8,10 @@ block, so the parser reads the fixed slots and then the option pairs:
     argv[2]  - '--live' | '--dry'
     argv[3]  - '--start' | '--no-start'
     argv[4]  - '--end'   | '--no-end'
-    argv[5+] - '--mode' <declip|decrackle>, '--threshold' <float>,
+    argv[5+] - '--mode' <declip|decrackle|wowflutter>, '--threshold' <float>,
                '--max-run-ms' <int>, '--crackle-ratio' <float>,
-               '--crackle-max-ms' <float>, and the display-only
-               --clear-logs/--parallel-run pair
+               '--crackle-max-ms' <float>, '--wow-drift-cents' <float>, and the
+               display-only --clear-logs/--parallel-run pair
 
 The option spellings are the click command's own (``restoration/cli.py``), so a
 user reading ``audiosuite declip --help`` sees the same names the driver emits.
@@ -48,6 +48,7 @@ from audio_suite_shared.cli_helpers import (
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from ..core.file_processor import MODES
+from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +72,7 @@ class RestorationArgs(BaseCLIArgs):
     run_ms: int = DEFAULT_MAX_RUN_MS
     crackle_ratio: float = DEFAULT_RATIO
     crackle_max_ms: float = DEFAULT_MAX_WIDTH_MS
+    wow_drift_cents: float = DEFAULT_DRIFT_CENTS
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -105,6 +107,7 @@ def _read_options(argv: list[str], args: RestorationArgs) -> None:
             "--max-run-ms",
             "--crackle-ratio",
             "--crackle-max-ms",
+            "--wow-drift-cents",
         } and index + 1 < len(argv):
             value = argv[index + 1]
             try:
@@ -116,8 +119,10 @@ def _read_options(argv: list[str], args: RestorationArgs) -> None:
                     args.run_ms = int(float(value))
                 elif token == "--crackle-ratio":
                     args.crackle_ratio = float(value)
-                else:
+                elif token == "--crackle-max-ms":
                     args.crackle_max_ms = float(value)
+                else:
+                    args.wow_drift_cents = float(value)
             except ValueError:
                 logger.warning("Ignoring non-numeric %s %r", token, value)
             index += 2
@@ -161,6 +166,8 @@ def parse(argv: list[str] | None = None) -> RestorationArgs:
         errors.append(f"--crackle-ratio must be > 1.0, got {args.crackle_ratio}")
     if args.crackle_max_ms <= 0.0:
         errors.append(f"--crackle-max-ms must be > 0, got {args.crackle_max_ms}")
+    if args.wow_drift_cents <= 0.0:
+        errors.append(f"--wow-drift-cents must be > 0, got {args.wow_drift_cents}")
     if errors:
         for error in errors:
             print_tool_usage_error("Restoration", error)

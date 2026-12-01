@@ -32,6 +32,7 @@ from .core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from .core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from .core.file_processor import MODES
 from .core.file_processor import run_restoration as _run_restoration
+from .core.wow_flutter import DEFAULT_DRIFT_CENTS
 
 
 @cli.command()
@@ -58,7 +59,7 @@ from .core.file_processor import run_restoration as _run_restoration
     default="declip",
     show_default=True,
     type=click.Choice(list(MODES)),
-    help="Which repair to apply: declip or decrackle.",
+    help="Which repair to apply: declip, decrackle or wowflutter.",
 )
 @click.option(
     "--crackle-ratio",
@@ -74,6 +75,13 @@ from .core.file_processor import run_restoration as _run_restoration
     type=float,
     help="Longest run still treated as a click, in milliseconds.",
 )
+@click.option(
+    "--wow-drift-cents",
+    default=DEFAULT_DRIFT_CENTS,
+    show_default=True,
+    type=float,
+    help="Pitch drift below which a file is left alone, in cents.",
+)
 def declip(
     directory: str,
     dry_run: bool,
@@ -83,13 +91,16 @@ def declip(
     mode: str,
     crackle_ratio: float,
     crackle_max_ms: float,
+    wow_drift_cents: float,
 ) -> None:
-    """Reconstruct clips or remove clicks from a folder's audio.
+    """Rebuild clipped peaks, remove clicks or correct wow from a folder.
 
     ``--mode declip`` (the default) rebuilds flat-topped peaks lost to a
     limiter; ``--mode decrackle`` removes impulse clicks and reports the
-    impulse count and the residual peak measured before and after.  One run
-    applies one mode; a file that needs both is two runs, each undoable.
+    impulse count and the residual peak measured before and after;
+    ``--mode wowflutter`` corrects pitch drift and reports the drift in cents
+    before and after.  One run applies one mode; a file that needs two is two
+    runs, each undoable.
     """
     if not 0.0 < threshold <= 1.0:
         # The DSP refuses these too (AudioConfigurationError), but raising there
@@ -107,8 +118,15 @@ def declip(
         raise click.BadParameter(
             "must be greater than 0", param_hint="'--crackle-max-ms'"
         )
+    if wow_drift_cents <= 0.0:
+        raise click.BadParameter(
+            "must be greater than 0", param_hint="'--wow-drift-cents'"
+        )
 
-    tag = "decrackle_edit" if mode == "decrackle" else "declip_edit"
+    tag = {
+        "decrackle": "decrackle_edit",
+        "wowflutter": "wowflutter_edit",
+    }.get(mode, "declip_edit")
     with active_batch("restoration", tag):
         result = _run_tool(
             f"Restoration ({mode})",
@@ -120,6 +138,7 @@ def declip(
             max_run_ms=max_run_ms,
             crackle_ratio=crackle_ratio,
             crackle_max_ms=crackle_max_ms,
+            wow_drift_cents=wow_drift_cents,
         )
     if json:
         _echo(

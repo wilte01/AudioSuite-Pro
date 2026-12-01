@@ -28,6 +28,7 @@ import pytest
 from restoration.core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from restoration.core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from restoration.core.file_processor import run_declipping
+from restoration.core.wow_flutter import DEFAULT_DRIFT_CENTS
 from restoration.ui.app import DRY_RUN, LIVE_UPDATE, RUN_REPORT_DRY_RUN, RestorationApp
 
 from .conftest import sine, to_segment
@@ -56,6 +57,8 @@ def shell(mode: str = DRY_RUN) -> RestorationApp:
     app.crackle_ratio.get.return_value = DEFAULT_RATIO
     app.crackle_max = MagicMock()
     app.crackle_max.get.return_value = DEFAULT_MAX_WIDTH_MS
+    app.wow_drift = MagicMock()
+    app.wow_drift.get.return_value = DEFAULT_DRIFT_CENTS
     app.auto_start_var = MagicMock()
     app.auto_end_var = MagicMock()
     app.auto_end_var.get.return_value = False
@@ -106,6 +109,10 @@ class TestToolIdentity:
         assert (
             RestorationApp._completion_text(app, "decrackle") == "De-crackle Complete!"
         )
+        assert (
+            RestorationApp._completion_text(app, "wowflutter")
+            == "Wow/Flutter Complete!"
+        )
 
 
 class TestStartValidation:
@@ -154,6 +161,21 @@ class TestStartValidation:
 
         assert message is not None and "width" in message.lower()
 
+    def test_the_wow_defaults_pass(self) -> None:
+        app = shell()
+        app.mode_var.get.return_value = "wowflutter"
+
+        assert RestorationApp._validate_start(app) is None
+
+    def test_a_zero_wow_threshold_is_refused(self) -> None:
+        app = shell()
+        app.mode_var.get.return_value = "wowflutter"
+        app.wow_drift.get.return_value = 0.0
+
+        message = RestorationApp._validate_start(app)
+
+        assert message is not None and "drift" in message.lower()
+
 
 class TestDriverOptions:
     """Every pre-fill route writes the control the user would have edited."""
@@ -170,6 +192,7 @@ class TestDriverOptions:
                 mode="decrackle",
                 crackle_ratio=5.0,
                 crackle_max_ms=3.0,
+                wow_drift_cents=4.0,
             )
         )
 
@@ -178,6 +201,7 @@ class TestDriverOptions:
         app.mode_var.set.assert_called_once_with("decrackle")
         app.crackle_ratio.set.assert_called_once_with(5.0)
         app.crackle_max.set.assert_called_once_with(3.0)
+        app.wow_drift.set.assert_called_once_with(4.0)
 
     def test_the_mode_and_the_orchestration_flags_are_mirrored(self) -> None:
         app = shell()
@@ -195,6 +219,7 @@ class TestDriverOptions:
                 mode="",
                 crackle_ratio=0.0,
                 crackle_max_ms=0.0,
+                wow_drift_cents=0.0,
             )
         )
 
@@ -215,6 +240,7 @@ class TestDriverOptions:
                 mode="",
                 crackle_ratio=0.0,
                 crackle_max_ms=0.0,
+                wow_drift_cents=0.0,
             )
         )
 
@@ -224,6 +250,7 @@ class TestDriverOptions:
         app.mode_var.set.assert_not_called()
         app.crackle_ratio.set.assert_not_called()
         app.crackle_max.set.assert_not_called()
+        app.wow_drift.set.assert_not_called()
 
     def test_a_dry_mode_argv_selects_dry_run(self) -> None:
         app = shell(mode=LIVE_UPDATE)
@@ -241,6 +268,7 @@ class TestDriverOptions:
                 mode="",
                 crackle_ratio=0.0,
                 crackle_max_ms=0.0,
+                wow_drift_cents=0.0,
             )
         )
 
@@ -253,9 +281,10 @@ class TestPresets:
     def test_collect_and_apply_round_trip(self) -> None:
         app = shell(mode=LIVE_UPDATE)
 
-        app.mode_var.get.return_value = "decrackle"
+        app.mode_var.get.return_value = "wowflutter"
         app.crackle_ratio.get.return_value = 5.0
         app.crackle_max.get.return_value = 3.0
+        app.wow_drift.get.return_value = 4.5
 
         settings = RestorationApp._collect_settings(app)
         for variable in (
@@ -264,16 +293,18 @@ class TestPresets:
             app.max_run,
             app.crackle_ratio,
             app.crackle_max,
+            app.wow_drift,
             app.run_mode,
         ):
             variable.set.reset_mock()
         RestorationApp._apply_preset(app, settings)
 
-        app.mode_var.set.assert_called_once_with("decrackle")
+        app.mode_var.set.assert_called_once_with("wowflutter")
         app.threshold.set.assert_called_once_with(DEFAULT_THRESHOLD)
         app.max_run.set.assert_called_once_with(DEFAULT_MAX_RUN_MS)
         app.crackle_ratio.set.assert_called_once_with(5.0)
         app.crackle_max.set.assert_called_once_with(3.0)
+        app.wow_drift.set.assert_called_once_with(4.5)
         app.run_mode.set.assert_called_once_with(LIVE_UPDATE)
 
 

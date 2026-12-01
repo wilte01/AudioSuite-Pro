@@ -9,12 +9,13 @@ Restoration rebuilds the peaks a recording lost to clipping. A clipped signal is
 
 The tool finds those flat tops — against the file's own peak, so a limiter ceiling below full scale is found as readily as a 0 dBFS master — and reconstructs each one by interpolating through the clean samples either side of it. A file with nothing to repair is reported as clean and **left exactly as it is**.
 
-The tool ships two repair modes, chosen in **Repair mode**:
+The tool ships three repair modes, chosen in **Repair mode**:
 
 - **declip** (the default) rebuilds flat-topped peaks lost to a limiter or a clipped master.
 - **decrackle** removes impulse clicks — the single-sample spikes of a dirty transfer, an old edit or a digital drop-out — and reports how many it found and what it left behind.
+- **wowflutter** corrects slow pitch drift (wow and flutter) and reports the drift in cents before and after.
 
-One run applies one mode. A file that needs both is two runs, and each is undone separately. Wow/flutter correction and de-reverb are separate sub-items and are not part of this tool yet.
+One run applies one mode. A file that needs two is two runs, and each is undone separately. De-reverb is a separate sub-item and is not part of this tool yet.
 
 ## Supported Files
 
@@ -42,11 +43,12 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown (Dry Run or Live Update), the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **BEGIN RESTORATION** button — followed by this tool's **Repair mode** selector and each mode's settings.
 
-- **Repair mode:** `declip` or `decrackle`. The settings of the mode not chosen are ignored, so a preset that carries both sets still runs what it says.
+- **Repair mode:** `declip`, `decrackle` or `wowflutter`. The settings of the mode not chosen are ignored, so a preset that carries all three sets still runs what it says.
 
 - **Clipping threshold:** how close to the file's own peak a sample must be to count as a clipping candidate. The default **0.98** means "within 2 % of the loudest sample in this file", which finds a ceiling the source was limited to as well as a full-scale one. Lowering it widens the candidate search; the flat-top test below still decides what is actually repaired.
 - **Maximum plateau width:** the longest flat top the repair will attempt, in milliseconds. The default is **50 ms**. A wider plateau is counted and reported but never invented, because it is more likely to be the waveform itself — a square wave, a synthesised pad, an edit — than a clipped peak.
 - **De-crackle settings:** **Click ratio over median** (default **4.0**, i.e. +12 dB above the local median) and **Max click width** (default **2 ms**). Both are explained under *De-crackle* below.
+- **Wow/flutter settings:** **Minimum drift** (default **3.0 cents**): a file whose measured drift is below it is left untouched, because there is nothing to correct. Explained under *Wow and flutter* below.
 - **Presets:** the shared preset row saves the repair mode, both modes' settings and the run mode.
 
 ## How Detection Works
@@ -95,6 +97,28 @@ On a 1 kHz tone at 0.05 amplitude (a quiet passage) with 20 injected single-samp
 - **A plain −6 dB gain change on the same file fails the acceptance:** the count is unchanged (0 % reduction) and the residual falls only 6 dB, so the metric cannot be passed by making the audio quieter.
 - **Drum fixture** (decaying noise hits every 150 ms): no impulse detected, file returned unchanged.
 
+## Wow and flutter
+
+Wow (slow, once or a few times a second) and flutter (faster) are **pitch** modulation: a tape machine, a warped disc or a bad speed crystal runs slightly fast and slow, so a steady tone wanders around its true pitch. That is why the measurement is a pitch track and the repair is a time-warp, not a filter.
+
+### What it measures
+
+Each analysis frame's loudest bin is refined by interpolating its two neighbours in the log-magnitude spectrum, which recovers the tone's frequency to a fraction of a bin. Frames more than 40 dB below the file's loudest frame are unvoiced and dropped, so silence contributes no pitch. Every reading's deviation from the file's median pitch is taken in **cents** (`1200 × log2(f / median)`), and the **standard deviation** of those deviations is the drift figure.
+
+### How it corrects
+
+At each frame the ratio between the file's median pitch and the measured pitch is the read speed needed to bring that moment back to the centre pitch. The curve is smoothed over a few frames, bounded to ±10 % (about 165 cents) so one bad reading cannot lurch, and normalised to a mean of 1 before it is integrated — so the warp consumes exactly as much audio as the file holds and the **duration does not change**. Every channel is read through the same curve, so a stereo pair keeps its timing. A file whose drift is below **Minimum drift** is returned unchanged.
+
+### Measured behaviour
+
+On 2 s of a 1 kHz tone with synthetic 0.5 Hz, 30-cent wow:
+
+- **Pitch drift:** 21.7 cents before, **0.5 cents** after — **98 %** removed (the plan's floor is 50 %).
+- **Mean pitch:** moved **+0.35 cents** (the plan allows 1 cent).
+- **Duration:** **+0.00 ms** (the plan allows 1 ms).
+- **A plain −6 dB gain change on the same file fails the acceptance:** it moves no pitch at all, so the drift reduction is 0 %.
+- **A steady tone:** drift 0.0 cents, file returned byte-identical.
+
 ## Measured Behaviour (declip)
 
 The numbers below are the acceptance measurements recorded for this version, taken on a 1 kHz reference tone whose true peak is −0.1 dBFS and which was hard-clipped to a 0.8 ceiling:
@@ -130,14 +154,15 @@ The registered command is declip. Examples:
 
 python -m audio_suite_shared.cli_app declip <folder> --dry\
 python -m audio_suite_shared.cli_app declip <folder> --live --threshold 0.95 --max-run-ms 20\
-python -m audio_suite_shared.cli_app declip <folder> --dry --mode decrackle --crackle-ratio 4.0 --crackle-max-ms 2
+python -m audio_suite_shared.cli_app declip <folder> --dry --mode decrackle --crackle-ratio 4.0 --crackle-max-ms 2\
+python -m audio_suite_shared.cli_app declip <folder> --live --mode wowflutter --wow-drift-cents 3.0\
 python -m audio_suite_shared.cli_app declip <folder> --dry --json
 
-Options include --mode (declip or decrackle), --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, the shared dry-run/live option and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1 or a click width at or below 0 is refused as a usage error rather than starting a run that cannot work.
+Options include --mode (declip, decrackle or wowflutter), --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, --wow-drift-cents for wowflutter, the shared dry-run/live option and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1, a click width at or below 0 or a drift at or below 0 is refused as a usage error rather than starting a run that cannot work.
 
 ## Audio Refinery and Master Driver
 
-Restoration is available as a standalone utility tool with its own card in the Master Driver, which passes the folder, the run mode, the repair mode and both modes' settings. It is not a Refinery stage in this version.
+Restoration is available as a standalone utility tool with its own card in the Master Driver, which passes the folder, the run mode, the repair mode and every mode's settings. It is not a Refinery stage in this version.
 
 ## Troubleshooting
 
@@ -147,6 +172,7 @@ Restoration is available as a standalone utility tool with its own card in the M
 - **A file with a 0 dBFS ceiling is not repaired:** the reconstruction would have to exceed full scale. Restore that one from a higher-resolution source instead.
 - **The repair changed a file you liked better:** the undo history holds the pre-run copy; Undo Tag Edits restores it byte for byte. Audition before running Live Update over a whole library.
 - **A click survives a de-crackle run:** it is wider than **Max click width** or quieter than the click ratio. Raise the ratio's reach by lowering it, or widen the limit for a scratch; the report's `survived the repair` line names the count it could not remove.
+- **A wowed file is reported clean:** its drift is below **Minimum drift**. Lower the value only if you can hear the wobble; the report quotes the drift it measured, so you can check before running again.
 - **A drum loop sounds duller after de-crackle:** that should not happen — the isolation rule rejects transients — but check the report: a `[SKIP]` line means the file was left byte-identical, and only a `[FIXED]` line means audio was written.
 - **A file errors:** check codec support, permissions, temporary disk space, and the per-file message in the Processing tab.
 

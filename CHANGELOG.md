@@ -24,6 +24,21 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Added
 
+- **Restoration can correct wow and flutter.** The **Repair mode** selector
+  gains `wowflutter`: slow pitch drift - the wander of a tape, a warped disc or
+  a tired speed crystal - is measured as a pitch track, in cents against the
+  file's own median pitch, and the repair time-warps the audio back to a steady
+  speed without changing its length. The report quotes the drift before and
+  after, how far the mean pitch moved and how far the duration moved. On 2 s of
+  a 1 kHz tone with 0.5 Hz, 30-cent wow the drift falls from 21.7 to **0.5
+  cents** (98 %), the mean moves +0.35 cents and the duration +0.00 ms; a steady
+  tone is left byte-identical, and a plain -6 dB gain change fails the
+  measurement because it moves no pitch. Files whose drift is below the
+  **Minimum drift** setting (3.0 cents by default) are skipped, and a correction
+  that does not reduce the measured drift is discarded. On the command line,
+  `declip` accepts `--mode wowflutter` with `--wow-drift-cents`; the Master
+  Driver card and presets carry the mode and its setting.
+
 - **Restoration can remove impulse clicks.** The tool gains a **Repair mode**
   selector: `declip` (the default, unchanged) or `decrackle`. A click is a
   sample standing at least four times (+12 dB) above the median of the audio

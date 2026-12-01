@@ -41,6 +41,7 @@ from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from ..core.file_processor import run_restoration
+from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 from ..utils import cli_args
 from . import setup_tab
 
@@ -110,6 +111,7 @@ class RestorationApp(SuiteApp):
         self.mode_var: tk.StringVar = tk.StringVar(value="declip")
         self.crackle_ratio: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_RATIO)
         self.crackle_max: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_MAX_WIDTH_MS)
+        self.wow_drift: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_DRIFT_CENTS)
 
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
@@ -158,6 +160,7 @@ class RestorationApp(SuiteApp):
             mode=self.mode_var,
             crackle_ratio=self.crackle_ratio,
             crackle_max=self.crackle_max,
+            wow_drift=self.wow_drift,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             auto_start_var=self.auto_start_var,
@@ -225,6 +228,8 @@ class RestorationApp(SuiteApp):
             self.crackle_ratio.set(float(parsed.crackle_ratio))
         if parsed.crackle_max_ms:
             self.crackle_max.set(float(parsed.crackle_max_ms))
+        if parsed.wow_drift_cents:
+            self.wow_drift.set(float(parsed.wow_drift_cents))
 
     # ── User actions ──────────────────────────────────────────────────────────
 
@@ -250,6 +255,10 @@ class RestorationApp(SuiteApp):
             A message to show instead of starting, or None.
         """
         mode = self.mode_var.get()
+        if mode == "wowflutter":
+            if float(self.wow_drift.get()) <= 0.0:
+                return "The minimum drift must be greater than 0 cents."
+            return None
         if mode == "decrackle":
             if float(self.crackle_ratio.get()) <= 1.0:
                 return "The click ratio must be greater than 1."
@@ -288,6 +297,7 @@ class RestorationApp(SuiteApp):
         mode = self.mode_var.get()
         crackle_ratio = float(self.crackle_ratio.get())
         crackle_max = float(self.crackle_max.get())
+        wow_drift = float(self.wow_drift.get())
         is_dry_run = self.run_mode.get() == DRY_RUN
         self._run_mode = DRY_RUN if is_dry_run else LIVE_UPDATE
         self._run_was_dry_run = is_dry_run
@@ -302,7 +312,9 @@ class RestorationApp(SuiteApp):
             f"Directory: {folder}\n",
             f"Repair: {mode}\n",
         ]
-        if mode == "decrackle":
+        if mode == "wowflutter":
+            header += [f"Minimum pitch drift: {wow_drift:.1f} cents\n"]
+        elif mode == "decrackle":
             header += [
                 f"Click ratio over local median: {crackle_ratio:.1f}\n",
                 f"Max click width: {crackle_max:.1f} ms\n",
@@ -330,6 +342,7 @@ class RestorationApp(SuiteApp):
                 max_run,
                 crackle_ratio,
                 crackle_max,
+                wow_drift,
                 header,
             ),
         )
@@ -343,6 +356,8 @@ class RestorationApp(SuiteApp):
         Returns:
             The label the Results tab shows when the run finishes.
         """
+        if mode == "wowflutter":
+            return "Wow/Flutter Complete!"
         return "De-crackle Complete!" if mode == "decrackle" else "Declip Complete!"
 
     def _run_batch(
@@ -354,6 +369,7 @@ class RestorationApp(SuiteApp):
         max_run: int,
         crackle_ratio: float,
         crackle_max: float,
+        wow_drift: float,
         header: list[str],
     ) -> None:
         """Run the chosen repair on the worker thread the shell started.
@@ -366,6 +382,7 @@ class RestorationApp(SuiteApp):
             max_run: The maximum plateau width in ms, likewise.
             crackle_ratio: The click ratio over the local median.
             crackle_max: The maximum click width in ms.
+            wow_drift: The minimum drift to correct, in cents.
             header: The report header this run started with.
         """
         run_restoration(
@@ -376,6 +393,7 @@ class RestorationApp(SuiteApp):
             max_run_ms=max_run,
             crackle_ratio=crackle_ratio,
             crackle_max_ms=crackle_max,
+            wow_drift_cents=wow_drift,
             slot_vars=self._safe_slot_vars,
             slot_queue=self.slot_queue,
             on_progress=self._on_progress,
@@ -560,6 +578,7 @@ class RestorationApp(SuiteApp):
             "max_run": int(self.max_run.get()),
             "crackle_ratio": float(self.crackle_ratio.get()),
             "crackle_max": float(self.crackle_max.get()),
+            "wow_drift": float(self.wow_drift.get()),
             "run_mode": self.run_mode.get(),
         }
 
@@ -579,6 +598,8 @@ class RestorationApp(SuiteApp):
             self.crackle_ratio.set(float(settings["crackle_ratio"]))
         if "crackle_max" in settings:
             self.crackle_max.set(float(settings["crackle_max"]))
+        if "wow_drift" in settings:
+            self.wow_drift.set(float(settings["wow_drift"]))
         if "run_mode" in settings:
             self.run_mode.set(str(settings["run_mode"]))
 

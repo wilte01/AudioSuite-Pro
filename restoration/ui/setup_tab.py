@@ -23,6 +23,7 @@ from audio_suite_shared.ui_common import BaseSetupFrame
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from ..core.file_processor import MODES
+from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 
 
 def build(
@@ -45,6 +46,7 @@ def build(
     mode: tk.StringVar | None = None,
     crackle_ratio: tk.DoubleVar | None = None,
     crackle_max: tk.DoubleVar | None = None,
+    wow_drift: tk.DoubleVar | None = None,
 ) -> dict[str, Any]:
     """Populate the Setup tab and return the widgets the window drives.
 
@@ -68,6 +70,7 @@ def build(
         mode: Bound to the repair selector (``declip`` or ``decrackle``).
         crackle_ratio: Bound to the click ratio over the local median.
         crackle_max: Bound to the maximum click width in ms.
+        wow_drift: Bound to the pitch drift below which a file is left alone.
 
     Returns:
         The widget dict from ``BaseSetupFrame.get_widgets`` plus ``setup_frame``.
@@ -98,6 +101,9 @@ def build(
         crackle_max=crackle_max
         if crackle_max is not None
         else tk.DoubleVar(value=DEFAULT_MAX_WIDTH_MS),
+        wow_drift=wow_drift
+        if wow_drift is not None
+        else tk.DoubleVar(value=DEFAULT_DRIFT_CENTS),
     )
     widgets = frame.get_widgets()
     widgets["setup_frame"] = frame
@@ -116,6 +122,7 @@ class _SetupFrame(BaseSetupFrame):
         mode: tk.StringVar,
         crackle_ratio: tk.DoubleVar,
         crackle_max: tk.DoubleVar,
+        wow_drift: tk.DoubleVar,
         **kwargs: Any,
     ) -> None:
         # Bound before super().__init__, which calls _layout() -> _build_options().
@@ -124,6 +131,7 @@ class _SetupFrame(BaseSetupFrame):
         self._mode = mode
         self._crackle_ratio = crackle_ratio
         self._crackle_max = crackle_max
+        self._wow_drift = wow_drift
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
@@ -210,12 +218,34 @@ class _SetupFrame(BaseSetupFrame):
             wraplength=760,
         ).pack(fill="x", pady=(4, 4))
 
+        wow = self.add_config_group("Wow/flutter settings")
+        ui_common.slider_row(
+            wow, "Minimum drift (cents)", self._wow_drift, 0.5, 20.0, 0.5
+        )
+        tk.Label(
+            wow,
+            text=(
+                "Wow and flutter are pitch modulation, so the repair time-warps "
+                "the audio to a steady speed and reports the pitch drift it "
+                "measured before and after. A file whose drift is below the "
+                "value shown is left untouched: there is nothing to correct, and "
+                "resampling it would only cost quality."
+            ),
+            font=styles.FONT_CAPTION,
+            fg=styles.FG_SUB,
+            bg=styles.BG_WHITE,
+            justify=tk.LEFT,
+            anchor="w",
+            wraplength=760,
+        ).pack(fill="x", pady=(4, 4))
+
         tk.Label(
             self,
             text=(
                 f"Defaults: threshold {DEFAULT_THRESHOLD:.2f} of the file's own "
                 f"peak, plateau width {DEFAULT_MAX_RUN_MS} ms, click ratio "
-                f"{DEFAULT_RATIO:.1f}, click width {DEFAULT_MAX_WIDTH_MS:.1f} ms."
+                f"{DEFAULT_RATIO:.1f}, click width {DEFAULT_MAX_WIDTH_MS:.1f} ms, "
+                f"drift {DEFAULT_DRIFT_CENTS:.1f} cents."
             ),
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,

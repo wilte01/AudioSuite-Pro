@@ -924,6 +924,8 @@ def _build_restoration_args(
         state.restore_crackle_ratio.get(),
         "--crackle-max-ms",
         state.restore_crackle_max_ms.get(),
+        "--wow-drift-cents",
+        state.restore_wow_drift.get(),
     ]
 
 

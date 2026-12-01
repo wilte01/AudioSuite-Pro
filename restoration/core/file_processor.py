@@ -19,6 +19,9 @@ Changed in 3.0.0: the tool gains ``--mode decrackle``: ``run_decrackling`` and
 ``run_restoration`` drive the click repair through the same workflow, and the
 per-file line quotes the impulse metrics measured on the audio it wrote
 (F-M4 order #6).
+Changed in 3.0.0: the tool gains ``--mode wowflutter``: ``run_wow_correction``
+drives the pitch-drift repair the same way and quotes the drift measured on
+the audio it wrote (F-M4 order #7).
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
 from .declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD, declip_segment
 from .decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO, decrackle_segment
+from .wow_flutter import DEFAULT_DRIFT_CENTS, wow_flutter_segment
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +60,13 @@ TAG_OPERATION = "declip_edit"
 DECRACKLE_DSP_LABEL = "Removing clicks"
 DECRACKLE_OPERATION = "decrackle_edit"
 
-#: The modes ``--mode`` accepts.  Wow/flutter and de-reverb join this tuple
-#: when their own items ship.
-MODES: tuple[str, ...] = ("declip", "decrackle")
+#: Progress label and undo tag for the wow/flutter mode.
+WOW_DSP_LABEL = "Correcting wow"
+WOW_OPERATION = "wowflutter_edit"
+
+#: The modes ``--mode`` accepts.  De-reverb joins this tuple when its own
+#: item ships.
+MODES: tuple[str, ...] = ("declip", "decrackle", "wowflutter")
 
 
 class _HeadlessSlot:
@@ -122,6 +130,22 @@ def _build_processor() -> BaseFileProcessor:
 
 def _build_decrackle_processor() -> BaseFileProcessor:
     return DecrackleProcessor()
+
+
+class WowFlutterProcessor(BaseFileProcessor):
+    """The shared in-place workflow configured for wow/flutter correction."""
+
+    def __init__(self, max_workers: int | None = None) -> None:
+        """Build the processor the wow/flutter batch runs on.
+
+        Args:
+            max_workers: Worker count; ``None`` resolves the suite's default.
+        """
+        super().__init__(max_workers=max_workers, operation_type="wowflutter")
+
+
+def _build_wow_processor() -> BaseFileProcessor:
+    return WowFlutterProcessor()
 
 
 def _resolve_pool(
@@ -278,6 +302,87 @@ def process_single_decrackle_file(
         run_dsp=_make_decrackle_dsp(ratio, max_width_ms),
         dsp_label=DECRACKLE_DSP_LABEL,
         tag_operation=DECRACKLE_OPERATION,
+        is_dry_run=is_dry_run,
+    )
+
+
+def _make_wow_dsp(
+    drift_cents: float,
+) -> Callable[[AudioSegment], InplaceDspResult]:
+    """Adapt the wow/flutter DSP to the shared in-place workflow.
+
+    The action line quotes :meth:`WowFlutterMetrics.describe`, measured on the
+    segment the DSP returns; a file whose correction did not reduce its drift is
+    reported as clean with the drift it measured, so the batch never claims a
+    repair it cannot show.
+
+    Args:
+        drift_cents: Drift below which a file is left untouched, in cents.
+
+    Returns:
+        The callable the shared workflow invokes with the decoded segment.
+    """
+
+    def _run_dsp(audio: AudioSegment) -> InplaceDspResult:
+        result = wow_flutter_segment(audio, drift_cents)
+        metrics = result.metrics
+        if not result.was_modified:
+            if metrics is not None and metrics.drift_cents_before >= drift_cents:
+                action = (
+                    f"Clean - drift {metrics.drift_cents_before:.1f} cents "
+                    f"survived the correction ({metrics.describe()})"
+                )
+            else:
+                action = "Clean - no pitch drift above the threshold"
+            return InplaceDspResult(
+                audio=result.audio, was_modified=False, action=action
+            )
+        described = metrics.describe() if metrics is not None else "measured"
+        return InplaceDspResult(
+            audio=result.audio,
+            was_modified=True,
+            action=f"Corrected wow - {described}",
+            repaired_suffix=" - Repaired",
+        )
+
+    return _run_dsp
+
+
+def process_single_wow_file(
+    name: str,
+    dir_path: str,
+    is_dry_run: bool,
+    drift_cents: float,
+    temp_dir: str,
+    slot_vars: list[Any],
+    slot_queue: Queue[int],
+    lock: threading.Lock,
+    on_progress: Callable[..., None],
+) -> None:
+    """Process one file through the shared in-place workflow, correcting wow.
+
+    Args:
+        name: Filename (basename only) of the audio file.
+        dir_path: Directory containing *name*.
+        is_dry_run: When True, measure the correction but never write audio back.
+        drift_cents: Drift below which a file is left untouched, in cents.
+        temp_dir: Shared temporary directory for this batch.
+        slot_vars: Per-worker status label variables.
+        slot_queue: Pool of available slot indices.
+        lock: Serialises writes to shared counters and *on_progress*.
+        on_progress: Inner progress callback ``(status, display_text, log_text)``.
+    """
+    _build_wow_processor().process_audio_file_inplace(
+        name,
+        dir_path,
+        temp_dir,
+        slot_vars,
+        slot_queue,
+        lock,
+        on_progress,
+        run_dsp=_make_wow_dsp(drift_cents),
+        dsp_label=WOW_DSP_LABEL,
+        tag_operation=WOW_OPERATION,
         is_dry_run=is_dry_run,
     )
 
@@ -459,6 +564,69 @@ def run_decrackling(
     )
 
 
+@handle_audio_errors(reraise=False, context="restoration_run_wow_correction")
+def run_wow_correction(
+    dir_path: str,
+    is_dry_run: bool,
+    drift_cents: float = DEFAULT_DRIFT_CENTS,
+    slot_vars: list[Any] | None = None,
+    slot_queue: Queue[int] | None = None,
+    on_progress: Callable[..., None] | None = None,
+    on_complete: Callable[..., None] | None = None,
+    on_error: Callable[[str], None] | None = None,
+) -> None:
+    """Scan *dir_path* and correct the pitch drift in its audio files.
+
+    Args:
+        dir_path: Directory of audio files to process.
+        is_dry_run: When True, measure the correction but write nothing back.
+        drift_cents: Drift below which a file is left untouched, in cents.
+        slot_vars: Per-worker status labels; ``None`` builds headless stand-ins.
+        slot_queue: Pool of worker-slot indices; ``None`` preloads one per slot.
+        on_progress: ``(processed, total, succeeded, skipped, errors,
+            display_text)`` per finished file.
+        on_complete: ``(total, succeeded, skipped, errors, duration_secs,
+            log_entries)`` once, after every file finished.
+        on_error: Fatal-error callback taking one message.
+
+    Raises:
+        Nothing: a per-file failure is counted, and a fatal one is reported
+        through *on_error*.
+    """
+    processor = _build_wow_processor()
+    safe_slots, queue = _resolve_pool(processor, slot_vars, slot_queue)
+    report: Callable[..., None] = on_progress or (lambda **_kwargs: None)
+    complete: Callable[..., None] = on_complete or (lambda **_kwargs: None)
+    error: Callable[[str], None] = on_error or (lambda _message: None)
+
+    def _make_worker(
+        temp_dir: str, batch_lock: threading.Lock, reporter: Callable[..., None]
+    ) -> Callable[[str], None]:
+        def _worker(name: str) -> None:
+            process_single_wow_file(
+                name,
+                dir_path,
+                is_dry_run,
+                drift_cents,
+                temp_dir,
+                safe_slots,
+                queue,
+                batch_lock,
+                reporter,
+            )
+
+        return _worker
+
+    processor.run_inplace_dsp_batch(
+        dir_path,
+        make_worker=_make_worker,
+        on_progress=report,
+        on_complete=complete,
+        on_error=error,
+        extensions=SUPPORTED_EXTENSIONS,
+    )
+
+
 def run_restoration(
     dir_path: str,
     is_dry_run: bool,
@@ -468,6 +636,7 @@ def run_restoration(
     max_run_ms: int = DEFAULT_MAX_RUN_MS,
     crackle_ratio: float = DEFAULT_RATIO,
     crackle_max_ms: float = DEFAULT_MAX_WIDTH_MS,
+    wow_drift_cents: float = DEFAULT_DRIFT_CENTS,
     slot_vars: list[Any] | None = None,
     slot_queue: Queue[int] | None = None,
     on_progress: Callable[..., None] | None = None,
@@ -483,11 +652,12 @@ def run_restoration(
     Args:
         dir_path: Directory of audio files to process.
         is_dry_run: When True, measure the repair but write nothing back.
-        mode: ``"declip"`` or ``"decrackle"``.
+        mode: ``"declip"``, ``"decrackle"`` or ``"wowflutter"``.
         threshold: Declip's clipping threshold.
         max_run_ms: Declip's longest reconstructible plateau.
         crackle_ratio: De-crackle's impulse ratio over the local median.
         crackle_max_ms: De-crackle's longest run still treated as a click.
+        wow_drift_cents: Wow/flutter's drift below which a file is left alone.
         slot_vars: Per-worker status labels; ``None`` builds headless stand-ins.
         slot_queue: Pool of worker-slot indices; ``None`` preloads one per slot.
         on_progress: Per-file progress callback.
@@ -497,6 +667,18 @@ def run_restoration(
     Raises:
         AudioConfigurationError: If *mode* is not one of :data:`MODES`.
     """
+    if mode == "wowflutter":
+        run_wow_correction(
+            dir_path,
+            is_dry_run,
+            wow_drift_cents,
+            slot_vars,
+            slot_queue,
+            on_progress=on_progress,
+            on_complete=on_complete,
+            on_error=on_error,
+        )
+        return
     if mode == "decrackle":
         run_decrackling(
             dir_path,

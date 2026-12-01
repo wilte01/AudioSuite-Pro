@@ -601,9 +601,9 @@ audiosuite mood-analysis-batch "D:\Music" --parallel --workers 8
 
 ### Restoration (Declip)
 
-Reconstruct the flat-topped peaks a clipped recording lost, or remove impulse
-clicks, one repair per run.  Both modes live in this one command: `--mode`
-picks the repair. A file with nothing to repair is skipped and not
+Reconstruct the flat-topped peaks a clipped recording lost, remove impulse
+clicks, or correct slow pitch drift, one repair per run.  Every mode lives in
+this one command: `--mode` picks the repair. A file with nothing to repair is skipped and not
 rewritten, and a repair that cannot beat its source is not written either.
 
 ```bash
@@ -613,21 +613,25 @@ audiosuite declip <directory> [--mode MODE] [--threshold F] [--max-run-ms MS] [O
 **Options:**
 
 - `--dry` / `--live` — Report the files that would be repaired only, or write the repairs (default: live)
-- `--mode MODE` — `declip` (default) or `decrackle`
+- `--mode MODE` — `declip` (default), `decrackle` or `wowflutter`
 - `--threshold F` — declip: fraction of the file's own peak that counts as clipped, 0.0-1.0 (default: 0.98)
 - `--max-run-ms MS` — declip: longest flat top to reconstruct, in milliseconds (default: 50)
 - `--crackle-ratio F` — decrackle: how far above the local median a sample must sit to be a click, as a ratio (default: 4.0)
 - `--crackle-max-ms MS` — decrackle: longest run still treated as a click, in milliseconds (default: 2.0)
+- `--wow-drift-cents C` — wowflutter: pitch drift below which a file is left alone, in cents (default: 3.0)
 
-A threshold outside 0-1, a width below 1 ms, a click ratio at or below 1 or a
-click width at or below 0 is refused as a usage error. A threshold close to 1.0
+A threshold outside 0-1, a width below 1 ms, a click ratio at or below 1, a
+click width at or below 0 or a drift at or below 0 is refused as a usage error. A threshold close to 1.0
 only considers samples at the very top of the file, which is how a limiter
 ceiling below full scale is still found.
 
 The `decrackle` mode reports the impulse count and the **peak residual** it
 measured before and after in 1 ms windows around each click, plus the energy
-change in the rest of the file (the control region). The settings of the mode not
-chosen are accepted and ignored, so one argv can carry both sets.
+change in the rest of the file (the control region). The `wowflutter` mode
+reports the pitch drift in cents before and after, how far the mean pitch moved,
+and the change in duration; it time-warps the audio to a steady speed and keeps
+the sample count, so a file's length does not change. The settings of the mode
+not chosen are accepted and ignored, so one argv can carry all three sets.
 
 **Examples:**
 
@@ -635,6 +639,7 @@ chosen are accepted and ignored, so one argv can carry both sets.
 audiosuite declip "D:\Music\Loud" --dry
 audiosuite declip "D:\Music\Loud" --live --threshold 0.95 --max-run-ms 20
 audiosuite declip "D:\Music\Vinyl" --dry --mode decrackle --crackle-ratio 4.0
+audiosuite declip "D:\Music\Tape" --live --mode wowflutter --wow-drift-cents 3.0
 ```
 
 ### Spectral Repair

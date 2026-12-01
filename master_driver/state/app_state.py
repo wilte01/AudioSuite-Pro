@@ -328,6 +328,7 @@ class AppState:
         self.restore_max_run = tk.StringVar(master, value="50")
         self.restore_crackle_ratio = tk.StringVar(master, value="4.0")
         self.restore_crackle_max_ms = tk.StringVar(master, value="2.0")
+        self.restore_wow_drift = tk.StringVar(master, value="3.0")
 
         # Changed in 2.5.0: the channel utility's rule and parameters (F-E6).
         # The values are the shared operation ids, so the card cannot offer a

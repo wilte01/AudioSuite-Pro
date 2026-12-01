@@ -30,6 +30,7 @@ from restoration.core.decrackle import (
 
 from .conftest import SR, channel, peak, sine, thd_db, to_segment
 from .test_decrackle import clicks
+from .test_wow_flutter import pitch_track, wowed
 
 ORIGINAL_PEAK = 0.9886
 
@@ -199,7 +200,9 @@ class TestDecrackleMode:
     @pytest.mark.parametrize(
         "args",
         [
-            ("--mode", "wowflutter"),
+            # ``wowflutter`` is a shipped mode now (order #7); ``dereverb`` is
+            # still unshipped until order #8, so it is the invalid mode.
+            ("--mode", "dereverb"),
             ("--crackle-ratio", "1.0"),
             ("--crackle-max-ms", "0"),
         ],
@@ -242,3 +245,63 @@ class TestDecrackleMode:
         # A user who reads the help sees the numbers the run uses.
         assert (DEFAULT_RATIO, DEFAULT_MAX_WIDTH_MS) == (4.0, 2.0)
         assert run("--help").exit_code == 0
+
+
+@pytest.fixture()
+def wowed_library(tmp_path: Path) -> Path:
+    """Return a folder with one wowed file and one steady file.
+
+    Args:
+        tmp_path: The test's own directory.
+
+    Returns:
+        The folder.
+    """
+    folder = tmp_path / "wow"
+    folder.mkdir()
+    to_segment(wowed()).export(str(folder / "wowed.flac"), format="flac")
+    to_segment(sine(0.5)).export(str(folder / "steady.flac"), format="flac")
+    return folder
+
+
+class TestWowFlutterMode:
+    """``--mode wowflutter`` through the command a script calls."""
+
+    def test_the_help_names_the_mode_and_its_setting(self) -> None:
+        result = run("--help")
+
+        assert "wowflutter" in result.output
+        assert "--wow-drift-cents" in result.output
+        assert "3.0" in result.output
+
+    def test_a_zero_threshold_is_a_usage_error(self, tmp_path: Path) -> None:
+        result = run(str(tmp_path), "--dry", "--wow-drift-cents", "0")
+
+        assert result.exit_code == 2
+        assert "wow-drift-cents" in result.output
+
+    @pytest.mark.integration
+    def test_a_dry_run_reports_the_correction_and_writes_nothing(
+        self, wowed_library: Path
+    ) -> None:
+        target = wowed_library / "wowed.flac"
+        before = sha256(target)
+
+        result = run(str(wowed_library), "--dry", "--mode", "wowflutter")
+
+        assert result.exit_code == 0, result.output
+        assert "1 repaired" in result.output
+        assert "1 clean" in result.output
+        assert sha256(target) == before
+
+    @pytest.mark.integration
+    def test_a_live_run_settles_the_pitch_on_disk(self, wowed_library: Path) -> None:
+        result = run(str(wowed_library), "--live", "--mode", "wowflutter")
+
+        assert result.exit_code == 0, result.output
+        decoded, rate = segment_to_numpy(
+            AudioSegment.from_file(str(wowed_library / "wowed.flac"))
+        )
+        _times, frequencies = pitch_track(decoded[0].astype(float), rate)
+        cents = 1200.0 * np.log2(frequencies / np.median(frequencies))
+        assert float(np.std(cents)) < 5.0

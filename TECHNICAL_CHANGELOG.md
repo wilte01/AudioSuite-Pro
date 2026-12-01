@@ -17,6 +17,25 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Restoration's wow/flutter mode with rendered-audio pitch-drift metrics
+  (F-M4 order #7).** New `restoration/core/wow_flutter.py`. `pitch_track` is an
+  explicit estimator rather than a librosa call: a Hann-windowed STFT, the
+  loudest in-band bin per frame, log-magnitude parabolic interpolation for the
+  fractional offset (reads a 1 kHz tone 0.31 cents high), and a 40 dB voicing
+  floor, so the metric runs without the analysis extra and measures the same
+  thing the repair uses. `correct_wow` builds a per-frame speed curve from
+  median/measured, smooths it over five frames, bounds it to +/-10 %, normalises
+  it to a mean of 1 and integrates it, which keeps the sample count - and so the
+  duration - exactly; every channel is read through the same curve, preserving
+  stereo timing. `WowFlutterMetrics` extends the shared `RepairMetrics` with the
+  mean pitch, both drift figures and both durations, and
+  `meets_acceptance()` encodes the plan's (50 %, 1 cent, 1 ms) thresholds. A
+  render whose drift did not fall is discarded. Wiring through
+  `run_wow_correction`, `run_restoration(mode="wowflutter")`, a
+  `WowFlutterProcessor`, `--wow-drift-cents` on the command, its launcher
+  parser, the window's third settings group and the Master Driver card. The new
+  locks include the gain-change negative control and the steady-tone passthrough.
+
 - **Restoration's de-crackle mode with rendered-audio impulse metrics (F-M4
   order #6).** New `restoration/core/decrackle.py`: `find_impulses` detects a
   run against a 10 ms local median (ratio, default 4.0), a width limit (2 ms),
