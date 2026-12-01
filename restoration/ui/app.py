@@ -16,6 +16,9 @@ the worker publishes through the shell's queue instead of marshalling with
 worker reads no Tk variable.
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window keeps only its own settings mapping (D58).
+Changed in 3.0.0: the Repair mode selector and the de-crackle settings
+join the preset and the driver handshake, and the run dispatches through
+``run_restoration`` (F-M4 order #6).
 """
 
 from __future__ import annotations
@@ -36,7 +39,8 @@ from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
-from ..core.file_processor import run_declipping
+from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
+from ..core.file_processor import run_restoration
 from ..utils import cli_args
 from . import setup_tab
 
@@ -101,6 +105,11 @@ class RestorationApp(SuiteApp):
         self.run_mode: tk.StringVar = tk.StringVar(value=DRY_RUN)
         self.threshold: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_THRESHOLD)
         self.max_run: tk.IntVar = tk.IntVar(value=DEFAULT_MAX_RUN_MS)
+        #: The repair the run applies; ``declip`` keeps every existing preset
+        #: and driver argv working unchanged.
+        self.mode_var: tk.StringVar = tk.StringVar(value="declip")
+        self.crackle_ratio: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_RATIO)
+        self.crackle_max: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_MAX_WIDTH_MS)
 
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
@@ -146,6 +155,9 @@ class RestorationApp(SuiteApp):
             run_mode=self.run_mode,
             threshold=self.threshold,
             max_run=self.max_run,
+            mode=self.mode_var,
+            crackle_ratio=self.crackle_ratio,
+            crackle_max=self.crackle_max,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             auto_start_var=self.auto_start_var,
@@ -207,6 +219,12 @@ class RestorationApp(SuiteApp):
             self.threshold.set(float(parsed.threshold))
         if parsed.run_ms:
             self.max_run.set(int(parsed.run_ms))
+        if parsed.mode:
+            self.mode_var.set(str(parsed.mode))
+        if parsed.crackle_ratio:
+            self.crackle_ratio.set(float(parsed.crackle_ratio))
+        if parsed.crackle_max_ms:
+            self.crackle_max.set(float(parsed.crackle_max_ms))
 
     # ── User actions ──────────────────────────────────────────────────────────
 
@@ -231,6 +249,13 @@ class RestorationApp(SuiteApp):
         Returns:
             A message to show instead of starting, or None.
         """
+        mode = self.mode_var.get()
+        if mode == "decrackle":
+            if float(self.crackle_ratio.get()) <= 1.0:
+                return "The click ratio must be greater than 1."
+            if float(self.crackle_max.get()) <= 0.0:
+                return "The maximum click width must be greater than 0 ms."
+            return None
         threshold = float(self.threshold.get())
         if not 0.0 < threshold <= 1.0:
             return "The clipping threshold must be greater than 0 and at most 1."
@@ -260,21 +285,34 @@ class RestorationApp(SuiteApp):
 
         threshold = float(self.threshold.get())
         max_run = int(self.max_run.get())
+        mode = self.mode_var.get()
+        crackle_ratio = float(self.crackle_ratio.get())
+        crackle_max = float(self.crackle_max.get())
         is_dry_run = self.run_mode.get() == DRY_RUN
         self._run_mode = DRY_RUN if is_dry_run else LIVE_UPDATE
         self._run_was_dry_run = is_dry_run
         self._run_folder = folder
+        self.completion_text = self._completion_text(mode)
         self._log_path = os.path.join(
             folder, RUN_REPORT_DRY_RUN if is_dry_run else RUN_REPORT_LIVE
         )
         header = [
-            "RESTORATION (DECLIP) REPORT\n",
+            "RESTORATION REPORT\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"Directory: {folder}\n",
-            f"Clipping threshold: {threshold:.2f} of the file's own peak\n",
-            f"Max plateau width: {max_run} ms\n",
-            "=" * 60 + "\n",
+            f"Repair: {mode}\n",
         ]
+        if mode == "decrackle":
+            header += [
+                f"Click ratio over local median: {crackle_ratio:.1f}\n",
+                f"Max click width: {crackle_max:.1f} ms\n",
+            ]
+        else:
+            header += [
+                f"Clipping threshold: {threshold:.2f} of the file's own peak\n",
+                f"Max plateau width: {max_run} ms\n",
+            ]
+        header.append("=" * 60 + "\n")
 
         _suite_config.save_last_directory(folder)
         self.start_btn.config(state=tk.DISABLED)
@@ -283,33 +321,63 @@ class RestorationApp(SuiteApp):
         self.overall_status.set("Running...")
         self.prepare_in_place_audition(folder, SUPPORTED_EXTENSIONS)
         self._start_worker(
-            self._run_batch, (folder, is_dry_run, threshold, max_run, header)
+            self._run_batch,
+            (
+                folder,
+                is_dry_run,
+                mode,
+                threshold,
+                max_run,
+                crackle_ratio,
+                crackle_max,
+                header,
+            ),
         )
+
+    def _completion_text(self, mode: str) -> str:
+        """Return the completion label for the mode a run applied.
+
+        Args:
+            mode: ``declip`` or ``decrackle``.
+
+        Returns:
+            The label the Results tab shows when the run finishes.
+        """
+        return "De-crackle Complete!" if mode == "decrackle" else "Declip Complete!"
 
     def _run_batch(
         self,
         folder: str,
         is_dry_run: bool,
+        mode: str,
         threshold: float,
         max_run: int,
+        crackle_ratio: float,
+        crackle_max: float,
         header: list[str],
     ) -> None:
-        """Run the declip batch on the worker thread the shell started.
+        """Run the chosen repair on the worker thread the shell started.
 
         Args:
             folder: The directory the run repairs in place.
             is_dry_run: Whether the run writes nothing.
-            threshold: The clipping threshold, snapshotted on the Tk thread.
+            mode: The repair to apply, snapshotted on the Tk thread.
+            threshold: The clipping threshold, snapshotted likewise.
             max_run: The maximum plateau width in ms, likewise.
+            crackle_ratio: The click ratio over the local median.
+            crackle_max: The maximum click width in ms.
             header: The report header this run started with.
         """
-        run_declipping(
+        run_restoration(
             folder,
             is_dry_run,
-            threshold,
-            max_run,
-            self._safe_slot_vars,
-            self.slot_queue,
+            mode=mode,
+            threshold=threshold,
+            max_run_ms=max_run,
+            crackle_ratio=crackle_ratio,
+            crackle_max_ms=crackle_max,
+            slot_vars=self._safe_slot_vars,
+            slot_queue=self.slot_queue,
             on_progress=self._on_progress,
             on_complete=lambda **payload: self._finish_run(header=header, **payload),
             on_error=self._on_error,
@@ -487,8 +555,11 @@ class RestorationApp(SuiteApp):
             The settings, keyed as this tool's presets have always been.
         """
         return {
+            "mode": self.mode_var.get(),
             "threshold": float(self.threshold.get()),
             "max_run": int(self.max_run.get()),
+            "crackle_ratio": float(self.crackle_ratio.get()),
+            "crackle_max": float(self.crackle_max.get()),
             "run_mode": self.run_mode.get(),
         }
 
@@ -498,10 +569,16 @@ class RestorationApp(SuiteApp):
         Args:
             settings: The dict ``_collect_settings`` produced.
         """
+        if "mode" in settings:
+            self.mode_var.set(str(settings["mode"]))
         if "threshold" in settings:
             self.threshold.set(float(settings["threshold"]))
         if "max_run" in settings:
             self.max_run.set(int(settings["max_run"]))
+        if "crackle_ratio" in settings:
+            self.crackle_ratio.set(float(settings["crackle_ratio"]))
+        if "crackle_max" in settings:
+            self.crackle_max.set(float(settings["crackle_max"]))
         if "run_mode" in settings:
             self.run_mode.set(str(settings["run_mode"]))
 

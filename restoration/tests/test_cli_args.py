@@ -9,6 +9,8 @@ in-place workflow.
 
 Changed in 2.4.1: ``looks_like_driver_argv`` now requires the mode flag plus
 an orchestration token, so a bare ``--dry`` is no longer a handshake (WP-4).
+Changed in 3.0.0: ``--mode`` and the de-crackle settings are parsed and
+validated (F-M4 order #6).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from unittest.mock import patch
 import pytest
 
 from restoration.core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
+from restoration.core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from restoration.utils.cli_args import RestorationArgs, looks_like_driver_argv, parse
 
 
@@ -93,6 +96,77 @@ class TestToolOptions:
         )
 
         assert args.run_ms == DEFAULT_MAX_RUN_MS
+
+
+class TestModeOptions:
+    """The mode and its settings, read from the driver's argv."""
+
+    def test_the_default_mode_is_declip(self) -> None:
+        assert parse([]).mode == "declip"
+
+    def test_the_mode_is_parsed(self, tmp_path: Path) -> None:
+        args = _parse(
+            str(tmp_path), "--dry", "--no-start", "--no-end", "--mode", "decrackle"
+        )
+
+        assert args.mode == "decrackle"
+
+    def test_the_decrackle_settings_are_parsed(self, tmp_path: Path) -> None:
+        args = _parse(
+            str(tmp_path),
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--crackle-ratio",
+            "5.5",
+            "--crackle-max-ms",
+            "3.5",
+        )
+
+        assert args.crackle_ratio == pytest.approx(5.5)
+        assert args.crackle_max_ms == pytest.approx(3.5)
+
+    def test_the_shipped_defaults_are_the_dsp_s(self) -> None:
+        args = parse([])
+
+        assert (args.crackle_ratio, args.crackle_max_ms) == (
+            DEFAULT_RATIO,
+            DEFAULT_MAX_WIDTH_MS,
+        )
+
+    def test_an_unknown_mode_exits(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path), "--dry", "--no-start", "--no-end", "--mode", "dereverb"
+            )
+
+        assert exit_info.value.code == 1
+
+    def test_a_ratio_at_one_exits(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--crackle-ratio",
+                "1.0",
+            )
+
+        assert exit_info.value.code == 1
+
+    def test_a_zero_crackle_width_exits(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--crackle-max-ms",
+                "0",
+            )
+
+        assert exit_info.value.code == 1
 
 
 class TestValidation:

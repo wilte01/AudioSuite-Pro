@@ -1,9 +1,16 @@
-"""restoration_card.py — Restoration (declip) module card.
+"""restoration_card.py — Restoration module card.
+
+The card carries the mode and both modes' settings, because one run applies one
+mode and the driver passes all of them to the tool's parser: switching mode in
+the card never leaves a stale value from the other mode behind.  The card keeps
+the tool's shipped name ("Restoration (Declip)") so presets, the guide registry
+and the undo history keep referring to the same tool.
 
 Changed in 2.3.0: Restoration (Declip)'s Master Driver card (F-08a).
 """
 
 import tkinter as tk
+from tkinter import ttk
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -19,6 +26,26 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         r0.pack(fill="x", pady=1)
         tk.Label(
             r0,
+            text="Repair mode:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            r0,
+            textvariable=state.restore_mode,
+            values=["declip", "decrackle"],
+            state="readonly",
+            width=10,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=6)
+
+        r1 = tk.Frame(body, bg=styles.BG_WHITE)
+        r1.pack(fill="x", pady=1)
+        tk.Label(
+            r1,
             text="Clipping Threshold (0.01\u20131.00):",
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -27,7 +54,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             anchor="w",
         ).pack(side=tk.LEFT)
         tk.Entry(
-            r0,
+            r1,
             textvariable=state.restore_threshold,
             width=8,
             font=styles.FONT_BODY,
@@ -36,10 +63,10 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=6)
 
-        r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=1)
+        r2 = tk.Frame(body, bg=styles.BG_WHITE)
+        r2.pack(fill="x", pady=1)
         tk.Label(
-            r1,
+            r2,
             text="Max Plateau Width (ms):",
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -48,8 +75,51 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             anchor="w",
         ).pack(side=tk.LEFT)
         tk.Entry(
-            r1,
+            r2,
             textvariable=state.restore_max_run,
+            width=8,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=6)
+
+        # Changed in 3.0.0: the de-crackle settings (F-M4 order #6).
+        r3 = tk.Frame(body, bg=styles.BG_WHITE)
+        r3.pack(fill="x", pady=1)
+        tk.Label(
+            r3,
+            text="Click Ratio over Median (> 1):",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            r3,
+            textvariable=state.restore_crackle_ratio,
+            width=8,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=6)
+
+        r4 = tk.Frame(body, bg=styles.BG_WHITE)
+        r4.pack(fill="x", pady=1)
+        tk.Label(
+            r4,
+            text="Max Click Width (ms):",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            r4,
+            textvariable=state.restore_crackle_max_ms,
             width=8,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,

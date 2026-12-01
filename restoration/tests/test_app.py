@@ -12,6 +12,8 @@ in-place workflow.
 Changed in 2.9.0: the window adopts ``SuiteApp`` (C1 stage 2, D34); the seam is
 the bound ``_finish_run`` rather than a local closure, and the report it writes
 is read back from disk instead of inferred from a mocked writer.
+Changed in 3.0.0: the mode-aware validation, the driver's de-crackle options,
+the preset round trip and the completion label (F-M4 order #6).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import numpy as np
 import pytest
 
 from restoration.core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
+from restoration.core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from restoration.core.file_processor import run_declipping
 from restoration.ui.app import DRY_RUN, LIVE_UPDATE, RUN_REPORT_DRY_RUN, RestorationApp
 
@@ -47,6 +50,12 @@ def shell(mode: str = DRY_RUN) -> RestorationApp:
     app.threshold.get.return_value = DEFAULT_THRESHOLD
     app.max_run = MagicMock()
     app.max_run.get.return_value = DEFAULT_MAX_RUN_MS
+    app.mode_var = MagicMock()
+    app.mode_var.get.return_value = "declip"
+    app.crackle_ratio = MagicMock()
+    app.crackle_ratio.get.return_value = DEFAULT_RATIO
+    app.crackle_max = MagicMock()
+    app.crackle_max.get.return_value = DEFAULT_MAX_WIDTH_MS
     app.auto_start_var = MagicMock()
     app.auto_end_var = MagicMock()
     app.auto_end_var.get.return_value = False
@@ -90,6 +99,14 @@ class TestToolIdentity:
     def test_the_window_plays_the_before_and_after_row(self) -> None:
         assert RestorationApp.audition_row is True
 
+    def test_the_completion_label_names_the_mode_that_ran(self) -> None:
+        app = shell()
+
+        assert RestorationApp._completion_text(app, "declip") == "Declip Complete!"
+        assert (
+            RestorationApp._completion_text(app, "decrackle") == "De-crackle Complete!"
+        )
+
 
 class TestStartValidation:
     """A run that cannot work never starts."""
@@ -113,6 +130,30 @@ class TestStartValidation:
 
         assert message is not None and "width" in message.lower()
 
+    def test_the_de_crackle_defaults_pass(self) -> None:
+        app = shell()
+        app.mode_var.get.return_value = "decrackle"
+
+        assert RestorationApp._validate_start(app) is None
+
+    def test_a_click_ratio_at_one_is_refused(self) -> None:
+        app = shell()
+        app.mode_var.get.return_value = "decrackle"
+        app.crackle_ratio.get.return_value = 1.0
+
+        message = RestorationApp._validate_start(app)
+
+        assert message is not None and "ratio" in message.lower()
+
+    def test_a_zero_click_width_is_refused(self) -> None:
+        app = shell()
+        app.mode_var.get.return_value = "decrackle"
+        app.crackle_max.get.return_value = 0.0
+
+        message = RestorationApp._validate_start(app)
+
+        assert message is not None and "width" in message.lower()
+
 
 class TestDriverOptions:
     """Every pre-fill route writes the control the user would have edited."""
@@ -121,11 +162,22 @@ class TestDriverOptions:
         app = shell()
 
         app._apply_tool_cli_options(
-            MagicMock(live_mode=True, threshold=0.8, run_ms=12, auto_end=True)
+            MagicMock(
+                live_mode=True,
+                threshold=0.8,
+                run_ms=12,
+                auto_end=True,
+                mode="decrackle",
+                crackle_ratio=5.0,
+                crackle_max_ms=3.0,
+            )
         )
 
         app.threshold.set.assert_called_once_with(0.8)
         app.max_run.set.assert_called_once_with(12)
+        app.mode_var.set.assert_called_once_with("decrackle")
+        app.crackle_ratio.set.assert_called_once_with(5.0)
+        app.crackle_max.set.assert_called_once_with(3.0)
 
     def test_the_mode_and_the_orchestration_flags_are_mirrored(self) -> None:
         app = shell()
@@ -140,6 +192,9 @@ class TestDriverOptions:
                 parallel_run=True,
                 threshold=0.0,
                 run_ms=0,
+                mode="",
+                crackle_ratio=0.0,
+                crackle_max_ms=0.0,
             )
         )
 
@@ -152,12 +207,23 @@ class TestDriverOptions:
         app = shell()
 
         app._apply_tool_cli_options(
-            MagicMock(live_mode=None, threshold=0.0, run_ms=0, auto_end=False)
+            MagicMock(
+                live_mode=None,
+                threshold=0.0,
+                run_ms=0,
+                auto_end=False,
+                mode="",
+                crackle_ratio=0.0,
+                crackle_max_ms=0.0,
+            )
         )
 
         app.run_mode.set.assert_not_called()
         app.threshold.set.assert_not_called()
         app.max_run.set.assert_not_called()
+        app.mode_var.set.assert_not_called()
+        app.crackle_ratio.set.assert_not_called()
+        app.crackle_max.set.assert_not_called()
 
     def test_a_dry_mode_argv_selects_dry_run(self) -> None:
         app = shell(mode=LIVE_UPDATE)
@@ -172,6 +238,9 @@ class TestDriverOptions:
                 parallel_run=False,
                 threshold=0.0,
                 run_ms=0,
+                mode="",
+                crackle_ratio=0.0,
+                crackle_max_ms=0.0,
             )
         )
 
@@ -184,14 +253,27 @@ class TestPresets:
     def test_collect_and_apply_round_trip(self) -> None:
         app = shell(mode=LIVE_UPDATE)
 
+        app.mode_var.get.return_value = "decrackle"
+        app.crackle_ratio.get.return_value = 5.0
+        app.crackle_max.get.return_value = 3.0
+
         settings = RestorationApp._collect_settings(app)
-        app.threshold.set.reset_mock()
-        app.max_run.set.reset_mock()
-        app.run_mode.set.reset_mock()
+        for variable in (
+            app.mode_var,
+            app.threshold,
+            app.max_run,
+            app.crackle_ratio,
+            app.crackle_max,
+            app.run_mode,
+        ):
+            variable.set.reset_mock()
         RestorationApp._apply_preset(app, settings)
 
+        app.mode_var.set.assert_called_once_with("decrackle")
         app.threshold.set.assert_called_once_with(DEFAULT_THRESHOLD)
         app.max_run.set.assert_called_once_with(DEFAULT_MAX_RUN_MS)
+        app.crackle_ratio.set.assert_called_once_with(5.0)
+        app.crackle_max.set.assert_called_once_with(3.0)
         app.run_mode.set.assert_called_once_with(LIVE_UPDATE)
 
 

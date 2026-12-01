@@ -24,6 +24,23 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Added
 
+- **Restoration can remove impulse clicks.** The tool gains a **Repair mode**
+  selector: `declip` (the default, unchanged) or `decrackle`. A click is a
+  sample standing at least four times (+12 dB) above the median of the audio
+  around it, no wider than 2 ms and louder than the samples either side of it -
+  which is why a drum hit is not treated as damage. Each click is rebuilt from
+  the clean samples either side, and the run reports what it measured on the
+  file it wrote: the click count before and after, the **peak residual** left in
+  1 ms windows around them, and the change in the rest of the file, so a run
+  that only made the file quieter is visible as one. A repair that does not
+  reduce the click count is discarded and the file left as it was. On a
+  reference with 20 injected clicks the count falls from 20 to 0 with the
+  residual 23.0 dB down and the rest of the file unmoved (+0.00 dB); a plain
+  -6 dB gain change on the same reference fails that measurement. On the
+  command line, `declip` gains `--mode` with `--crackle-ratio` and
+  `--crackle-max-ms`; the Master Driver card passes the mode and both modes'
+  settings, and a preset saves them.
+
 - **Spectral Repair: edit a recording's spectrogram and write it back.** A
   new tool opens an audio file, draws its spectrogram, and repairs the region
   you drag a box around. **Attenuate** lowers a band - a hum, a whistle, a

@@ -900,16 +900,30 @@ def _build_restoration_args(
     end_flag: str,
     state: AppState,
 ) -> list[str]:
-    """Return the CLI argument list for the Restoration (declip) tool."""
+    """Return the CLI argument list for the Restoration tool.
+
+    Changed in 3.0.0: ``--mode`` and the de-crackle settings travel with the
+    declip ones (F-M4 order #6).
+
+    The mode and both modes' settings travel together; the run applies the ones
+    belonging to the chosen mode, so switching mode in the card never leaves a
+    stale value behind (F-M4 order #6).
+    """
     return [
         path,
         mode_flag,
         start_flag,
         end_flag,
+        "--mode",
+        state.restore_mode.get(),
         "--threshold",
         state.restore_threshold.get(),
         "--max-run-ms",
         state.restore_max_run.get(),
+        "--crackle-ratio",
+        state.restore_crackle_ratio.get(),
+        "--crackle-max-ms",
+        state.restore_crackle_max_ms.get(),
     ]
 
 

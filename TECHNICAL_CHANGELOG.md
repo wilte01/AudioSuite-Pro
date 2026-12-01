@@ -17,6 +17,25 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Restoration's de-crackle mode with rendered-audio impulse metrics (F-M4
+  order #6).** New `restoration/core/decrackle.py`: `find_impulses` detects a
+  run against a 10 ms local median (ratio, default 4.0), a width limit (2 ms),
+  a 99th-percentile context test (3x) and an edge test (8x) - the last two are
+  what a drum fixture fails (0.8-1.2x context, 2-4x edge) while an injected
+  click passes (4.6x, 24-30x). `_interpolate_run` rebuilds a click by cubic
+  spline (narrow) or linear interpolation (wide), bounded to full scale;
+  `decrackle_segment` discards a render whose impulse count did not fall.
+  `metrics.py` holds the `RepairMetrics` base; `ImpulseMetrics` carries the
+  counts, the peak residual in 1 ms windows and the control-region energy
+  change, with `meets_acceptance()` encoding the plan's (90 %, 12 dB, 0.5 dB)
+  thresholds. `core/file_processor.py` adds `run_decrackling`,
+  `run_restoration(mode=...)`, a `DecrackleProcessor` and the metrics-quoting
+  action line; `cli.py`, `utils/cli_args.py`, the window, its Setup tab and the
+  Master Driver card carry `--mode`, `--crackle-ratio` and
+  `--crackle-max-ms`. 43 new locks, including the negative control where a
+  -6 dB gain change fails the acceptance and the drum fixture that must come
+  back untouched.
+
 - **The Spectral Repair editor, its byte-exact undo and the batch command (F-M2
   order #5).** `core/render.py` decimates a viewport to a canvas: each pixel
   column carries the peak and trough of the frames it covers, a row is a band

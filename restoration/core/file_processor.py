@@ -1,4 +1,4 @@
-"""The declip batch: the shared in-place workflow with the declip DSP plugged in.
+"""The restoration batch: the shared in-place workflow with a mode's DSP plugged in.
 
 The discover/temp-file/write/undo/cleanup sequence is
 ``BaseFileProcessor.run_inplace_dsp_batch`` and
@@ -14,6 +14,11 @@ in-place workflow.
 Changed in 2.9.0: the run's processor is ``DeclipProcessor``, a named default-
 constructible subclass rather than a bare ``BaseFileProcessor``, so the window's
 worker grid and the processor it drives are checked against one class (D34).
+
+Changed in 3.0.0: the tool gains ``--mode decrackle``: ``run_decrackling`` and
+``run_restoration`` drive the click repair through the same workflow, and the
+per-file line quotes the impulse metrics measured on the audio it wrote
+(F-M4 order #6).
 """
 
 from __future__ import annotations
@@ -26,7 +31,10 @@ from typing import Any
 
 from pydub import AudioSegment
 
-from audio_suite_shared.exceptions import handle_audio_errors
+from audio_suite_shared.exceptions import (
+    AudioConfigurationError,
+    handle_audio_errors,
+)
 from audio_suite_shared.file_processor_base import (
     BaseFileProcessor,
     InplaceDspResult,
@@ -34,6 +42,7 @@ from audio_suite_shared.file_processor_base import (
 from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
 from .declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD, declip_segment
+from .decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO, decrackle_segment
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +51,14 @@ DSP_LABEL = "Reconstructing peaks"
 
 #: Undo operation recorded for a live write.
 TAG_OPERATION = "declip_edit"
+
+#: Progress label and undo tag for the de-crackle mode.
+DECRACKLE_DSP_LABEL = "Removing clicks"
+DECRACKLE_OPERATION = "decrackle_edit"
+
+#: The modes ``--mode`` accepts.  Wow/flutter and de-reverb join this tuple
+#: when their own items ship.
+MODES: tuple[str, ...] = ("declip", "decrackle")
 
 
 class _HeadlessSlot:
@@ -87,8 +104,24 @@ class DeclipProcessor(BaseFileProcessor):
         super().__init__(max_workers=max_workers, operation_type="declip")
 
 
+class DecrackleProcessor(BaseFileProcessor):
+    """The shared in-place workflow configured for de-crackle."""
+
+    def __init__(self, max_workers: int | None = None) -> None:
+        """Build the processor the de-crackle batch runs on.
+
+        Args:
+            max_workers: Worker count; ``None`` resolves the suite's default.
+        """
+        super().__init__(max_workers=max_workers, operation_type="decrackle")
+
+
 def _build_processor() -> BaseFileProcessor:
     return DeclipProcessor()
+
+
+def _build_decrackle_processor() -> BaseFileProcessor:
+    return DecrackleProcessor()
 
 
 def _resolve_pool(
@@ -163,6 +196,90 @@ def _make_dsp(
         )
 
     return _run_dsp
+
+
+def _make_decrackle_dsp(
+    ratio: float, max_width_ms: float
+) -> Callable[[AudioSegment], InplaceDspResult]:
+    """Adapt the de-crackle DSP to the shared in-place workflow.
+
+    The action line quotes :meth:`ImpulseMetrics.describe`, measured on the
+    segment the DSP returns; a file whose repair did not beat its source is
+    reported as clean with the count that survived, so the batch never claims a
+    repair it cannot show.
+
+    Args:
+        ratio: How far above the local median a sample must sit, as a ratio.
+        max_width_ms: Longest run that is still a click, in milliseconds.
+
+    Returns:
+        The callable the shared workflow invokes with the decoded segment.
+    """
+
+    def _run_dsp(audio: AudioSegment) -> InplaceDspResult:
+        result = decrackle_segment(audio, ratio=ratio, max_width_ms=max_width_ms)
+        metrics = result.metrics
+        if not result.was_modified:
+            if metrics is not None and metrics.impulses_before:
+                action = (
+                    f"Clean - {metrics.impulses_before} click(s) survived the "
+                    f"repair ({metrics.describe()})"
+                )
+            else:
+                action = "Clean - no click impulses found"
+            return InplaceDspResult(
+                audio=result.audio, was_modified=False, action=action
+            )
+        described = metrics.describe() if metrics is not None else "measured"
+        return InplaceDspResult(
+            audio=result.audio,
+            was_modified=True,
+            action=f"Removed clicks - {described}",
+            repaired_suffix=" - Repaired",
+        )
+
+    return _run_dsp
+
+
+def process_single_decrackle_file(
+    name: str,
+    dir_path: str,
+    is_dry_run: bool,
+    ratio: float,
+    max_width_ms: float,
+    temp_dir: str,
+    slot_vars: list[Any],
+    slot_queue: Queue[int],
+    lock: threading.Lock,
+    on_progress: Callable[..., None],
+) -> None:
+    """Process one file through the shared in-place workflow, de-crackling it.
+
+    Args:
+        name: Filename (basename only) of the audio file.
+        dir_path: Directory containing *name*.
+        is_dry_run: When True, measure the repair but never write audio back.
+        ratio: How far above the local median a sample must sit, as a ratio.
+        max_width_ms: Longest run that is still a click, in milliseconds.
+        temp_dir: Shared temporary directory for this batch.
+        slot_vars: Per-worker status label variables.
+        slot_queue: Pool of available slot indices.
+        lock: Serialises writes to shared counters and *on_progress*.
+        on_progress: Inner progress callback ``(status, display_text, log_text)``.
+    """
+    _build_decrackle_processor().process_audio_file_inplace(
+        name,
+        dir_path,
+        temp_dir,
+        slot_vars,
+        slot_queue,
+        lock,
+        on_progress,
+        run_dsp=_make_decrackle_dsp(ratio, max_width_ms),
+        dsp_label=DECRACKLE_DSP_LABEL,
+        tag_operation=DECRACKLE_OPERATION,
+        is_dry_run=is_dry_run,
+    )
 
 
 def process_single_file(
@@ -273,4 +390,136 @@ def run_declipping(
         on_complete=complete,
         on_error=error,
         extensions=SUPPORTED_EXTENSIONS,
+    )
+
+
+@handle_audio_errors(reraise=False, context="restoration_run_decrackling")
+def run_decrackling(
+    dir_path: str,
+    is_dry_run: bool,
+    ratio: float = DEFAULT_RATIO,
+    max_width_ms: float = DEFAULT_MAX_WIDTH_MS,
+    slot_vars: list[Any] | None = None,
+    slot_queue: Queue[int] | None = None,
+    on_progress: Callable[..., None] | None = None,
+    on_complete: Callable[..., None] | None = None,
+    on_error: Callable[[str], None] | None = None,
+) -> None:
+    """Scan *dir_path* and remove click impulses from its audio files.
+
+    Args:
+        dir_path: Directory of audio files to process.
+        is_dry_run: When True, measure the repair but write nothing back.
+        ratio: How far above the local median a sample must sit to be a click.
+        max_width_ms: Longest run still treated as a click, in milliseconds.
+        slot_vars: Per-worker status labels; ``None`` builds headless stand-ins.
+        slot_queue: Pool of worker-slot indices; ``None`` preloads one per slot.
+        on_progress: ``(processed, total, succeeded, skipped, errors,
+            display_text)`` per finished file.
+        on_complete: ``(total, succeeded, skipped, errors, duration_secs,
+            log_entries)`` once, after every file finished.
+        on_error: Fatal-error callback taking one message.
+
+    Raises:
+        Nothing: a per-file failure is counted, and a fatal one is reported
+        through *on_error*.
+    """
+    processor = _build_decrackle_processor()
+    safe_slots, queue = _resolve_pool(processor, slot_vars, slot_queue)
+    report: Callable[..., None] = on_progress or (lambda **_kwargs: None)
+    complete: Callable[..., None] = on_complete or (lambda **_kwargs: None)
+    error: Callable[[str], None] = on_error or (lambda _message: None)
+
+    def _make_worker(
+        temp_dir: str, batch_lock: threading.Lock, reporter: Callable[..., None]
+    ) -> Callable[[str], None]:
+        def _worker(name: str) -> None:
+            process_single_decrackle_file(
+                name,
+                dir_path,
+                is_dry_run,
+                ratio,
+                max_width_ms,
+                temp_dir,
+                safe_slots,
+                queue,
+                batch_lock,
+                reporter,
+            )
+
+        return _worker
+
+    processor.run_inplace_dsp_batch(
+        dir_path,
+        make_worker=_make_worker,
+        on_progress=report,
+        on_complete=complete,
+        on_error=error,
+        extensions=SUPPORTED_EXTENSIONS,
+    )
+
+
+def run_restoration(
+    dir_path: str,
+    is_dry_run: bool,
+    *,
+    mode: str = "declip",
+    threshold: float = DEFAULT_THRESHOLD,
+    max_run_ms: int = DEFAULT_MAX_RUN_MS,
+    crackle_ratio: float = DEFAULT_RATIO,
+    crackle_max_ms: float = DEFAULT_MAX_WIDTH_MS,
+    slot_vars: list[Any] | None = None,
+    slot_queue: Queue[int] | None = None,
+    on_progress: Callable[..., None] | None = None,
+    on_complete: Callable[..., None] | None = None,
+    on_error: Callable[[str], None] | None = None,
+) -> None:
+    """Run the mode the user chose over *dir_path*'s audio files.
+
+    One run applies one mode (``PLAN`` §4.4); a file that needs both is two
+    runs, each undone separately.  The settings of the mode not chosen are
+    accepted and ignored, so a preset or a driver argv can carry both sets.
+
+    Args:
+        dir_path: Directory of audio files to process.
+        is_dry_run: When True, measure the repair but write nothing back.
+        mode: ``"declip"`` or ``"decrackle"``.
+        threshold: Declip's clipping threshold.
+        max_run_ms: Declip's longest reconstructible plateau.
+        crackle_ratio: De-crackle's impulse ratio over the local median.
+        crackle_max_ms: De-crackle's longest run still treated as a click.
+        slot_vars: Per-worker status labels; ``None`` builds headless stand-ins.
+        slot_queue: Pool of worker-slot indices; ``None`` preloads one per slot.
+        on_progress: Per-file progress callback.
+        on_complete: Completion callback.
+        on_error: Fatal-error callback.
+
+    Raises:
+        AudioConfigurationError: If *mode* is not one of :data:`MODES`.
+    """
+    if mode == "decrackle":
+        run_decrackling(
+            dir_path,
+            is_dry_run,
+            crackle_ratio,
+            crackle_max_ms,
+            slot_vars,
+            slot_queue,
+            on_progress=on_progress,
+            on_complete=on_complete,
+            on_error=on_error,
+        )
+        return
+    if mode != "declip":
+        raise AudioConfigurationError(f"unknown restoration mode {mode!r}")
+    run_declipping(
+        dir_path,
+        is_dry_run,
+        threshold,
+        max_run_ms,
+        slot_vars,
+        slot_queue,
+        on_progress=on_progress,
+        on_complete=on_complete,
+        on_error=on_error,
     )

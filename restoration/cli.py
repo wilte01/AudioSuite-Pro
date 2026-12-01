@@ -1,10 +1,14 @@
-"""CLI command for the Restoration (declip) tool.
+"""CLI command for the Restoration tool (declip and de-crackle).
 
 Changed in 2.3.0: initial version (``PLAN_functional_backlog.md`` item F-08a).
 Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+
+Changed in 3.0.0: ``--mode`` selects the repair (``declip`` stays the
+default), with the de-crackle settings and their own validation (F-M4
+order #6).
 """
 
 from __future__ import annotations
@@ -25,6 +29,9 @@ from audio_suite_shared.cli_base import (
 )
 
 from .core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
+from .core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
+from .core.file_processor import MODES
+from .core.file_processor import run_restoration as _run_restoration
 
 
 @cli.command()
@@ -43,14 +50,47 @@ from .core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
     default=DEFAULT_MAX_RUN_MS,
     show_default=True,
     type=int,
-    help="Longest clipped plateau to reconstruct, in milliseconds.",
+    help="Longest clipped plateau to reconstruct, in milliseconds (declip mode).",
+)
+@click.option(
+    "--mode",
+    "mode",
+    default="declip",
+    show_default=True,
+    type=click.Choice(list(MODES)),
+    help="Which repair to apply: declip or decrackle.",
+)
+@click.option(
+    "--crackle-ratio",
+    default=DEFAULT_RATIO,
+    show_default=True,
+    type=float,
+    help="How far above the local median a sample must sit to be a click.",
+)
+@click.option(
+    "--crackle-max-ms",
+    default=DEFAULT_MAX_WIDTH_MS,
+    show_default=True,
+    type=float,
+    help="Longest run still treated as a click, in milliseconds.",
 )
 def declip(
-    directory: str, dry_run: bool, json: bool, threshold: float, max_run_ms: int
+    directory: str,
+    dry_run: bool,
+    json: bool,
+    threshold: float,
+    max_run_ms: int,
+    mode: str,
+    crackle_ratio: float,
+    crackle_max_ms: float,
 ) -> None:
-    """Reconstruct clips: rebuild flat-topped peaks lost to a limiter or master."""
-    from restoration.core.file_processor import run_declipping
+    """Reconstruct clips or remove clicks from a folder's audio.
 
+    ``--mode declip`` (the default) rebuilds flat-topped peaks lost to a
+    limiter; ``--mode decrackle`` removes impulse clicks and reports the
+    impulse count and the residual peak measured before and after.  One run
+    applies one mode; a file that needs both is two runs, each undoable.
+    """
     if not 0.0 < threshold <= 1.0:
         # The DSP refuses these too (AudioConfigurationError), but raising there
         # would surface as a traceback instead of Click's exit-2 usage message.
@@ -59,15 +99,27 @@ def declip(
         )
     if max_run_ms < 1:
         raise click.BadParameter("must be at least 1", param_hint="'--max-run-ms'")
+    if crackle_ratio <= 1.0:
+        raise click.BadParameter(
+            "must be greater than 1", param_hint="'--crackle-ratio'"
+        )
+    if crackle_max_ms <= 0.0:
+        raise click.BadParameter(
+            "must be greater than 0", param_hint="'--crackle-max-ms'"
+        )
 
-    with active_batch("restoration", "declip_edit"):
+    tag = "decrackle_edit" if mode == "decrackle" else "declip_edit"
+    with active_batch("restoration", tag):
         result = _run_tool(
-            "Restoration (declip)",
-            run_declipping,
+            f"Restoration ({mode})",
+            _run_restoration,
             dir_path=directory,
             is_dry_run=dry_run,
+            mode=mode,
             threshold=threshold,
             max_run_ms=max_run_ms,
+            crackle_ratio=crackle_ratio,
+            crackle_max_ms=crackle_max_ms,
         )
     if json:
         _echo(

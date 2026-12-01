@@ -315,11 +315,19 @@ class AppState:
         # top-level-only discovery unless the user asks for a library sweep.
         self.asx_recursive = tk.BooleanVar(master, value=False)
 
-        # ── Restoration (declip) controls ────────────────────────────────────
+        # ── Restoration controls ─────────────────────────────────────────────
         # 0.98 of the file's own peak is the ceiling a clipped sample sits at;
-        # 50 ms is the longest plateau the reconstruction will attempt.
+        # 50 ms is the longest plateau the reconstruction will attempt.  The
+        # de-crackle settings are the DSP's own defaults (4x the local median,
+        # 2 ms wide); ``declip`` stays the default mode so an existing preset
+        # runs what it always did.
+        #
+        # Changed in 3.0.0: the mode and de-crackle settings (F-M4 order #6).
+        self.restore_mode = tk.StringVar(master, value="declip")
         self.restore_threshold = tk.StringVar(master, value="0.98")
         self.restore_max_run = tk.StringVar(master, value="50")
+        self.restore_crackle_ratio = tk.StringVar(master, value="4.0")
+        self.restore_crackle_max_ms = tk.StringVar(master, value="2.0")
 
         # Changed in 2.5.0: the channel utility's rule and parameters (F-E6).
         # The values are the shared operation ids, so the card cannot offer a

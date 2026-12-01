@@ -11,6 +11,8 @@ counters the run published (``AGENTS.md``, *Defects and failing checks*).
 
 Changed in 2.3.0: new declip tool (backlog F-08a): peak reconstruction over the shared
 in-place workflow.
+Changed in 3.0.0: the de-crackle batch and the mode dispatch, measured on the
+file the run wrote (F-M4 order #6).
 """
 
 from __future__ import annotations
@@ -33,13 +35,20 @@ from restoration.core.declipper import (
     DEFAULT_THRESHOLD,
     declip_segment,
 )
+from restoration.core.decrackle import find_impulses
 from restoration.core.file_processor import (
+    DECRACKLE_DSP_LABEL,
+    DECRACKLE_OPERATION,
     DSP_LABEL,
+    MODES,
     TAG_OPERATION,
     run_declipping,
+    run_decrackling,
+    run_restoration,
 )
 
 from .conftest import channel, peak, sine, thd_db, to_segment
+from .test_decrackle import clicks
 
 #: Same floor as the DSP suite: the measured improvement is 25 dB.
 REQUIRED_THD_IMPROVEMENT_DB = 15.0
@@ -382,3 +391,160 @@ class TestChannels:
         assert rate == 44100
         assert decoded.shape[0] == 2
         assert all(peak(decoded[index].astype(np.float64)) > 0.8 for index in range(2))
+
+
+@pytest.fixture()
+def cracked_library(tmp_path: Path) -> Path:
+    """Return a folder with one cracked file and one clean file.
+
+    Args:
+        tmp_path: The test's own directory.
+
+    Returns:
+        The folder.
+    """
+    folder = tmp_path / "cracked"
+    folder.mkdir()
+    to_segment(clicks(sine(0.05))).export(str(folder / "cracked.flac"), format="flac")
+    to_segment(sine(0.95)).export(str(folder / "clean.flac"), format="flac")
+    return folder
+
+
+class TestDecrackleBatch:
+    """The click repair through the shared workflow, measured on disk."""
+
+    def test_the_progress_label_and_undo_tag_name_the_mode(self) -> None:
+        assert DECRACKLE_DSP_LABEL == "Removing clicks"
+        assert DECRACKLE_OPERATION == "decrackle_edit"
+        assert "decrackle" in MODES
+
+    def test_the_written_file_has_no_impulses_left(self, cracked_library: Path) -> None:
+        recorder = Recorder()
+
+        run_decrackling(
+            str(cracked_library),
+            False,
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert recorder.errors == []
+        decoded, _rate = segment_to_numpy(
+            AudioSegment.from_file(str(cracked_library / "cracked.flac"))
+        )
+        assert find_impulses(decoded.astype(np.float64), 44100) == []
+        payload = recorder.completion
+        assert (payload["succeeded"], payload["skipped"], payload["errors"]) == (
+            1,
+            1,
+            0,
+        )
+
+    def test_the_report_quotes_the_rendered_counts_before_and_after(
+        self, cracked_library: Path
+    ) -> None:
+        # The line's figures are the measured ones: 20 injected clicks on the
+        # input, none in the file that came back, and a control region that did
+        # not move.  A report that quoted the settings would say "ratio 4.0".
+        recorder = Recorder()
+
+        run_decrackling(str(cracked_library), False, on_complete=recorder.on_complete)
+
+        line = next(
+            entry
+            for entry in recorder.lines
+            if entry.startswith("[FIXED] cracked.flac")
+        )
+        assert "20 click(s) -> 0" in line
+        assert "residual" in line and "control" in line
+
+    def test_the_clean_file_is_not_rewritten(self, cracked_library: Path) -> None:
+        clean = cracked_library / "clean.flac"
+        before = (sha256(clean), clean.stat().st_mtime_ns)
+        recorder = Recorder()
+
+        run_decrackling(str(cracked_library), False, on_complete=recorder.on_complete)
+
+        assert (sha256(clean), clean.stat().st_mtime_ns) == before
+        line = next(
+            entry for entry in recorder.lines if entry.startswith("[SKIP] clean.flac")
+        )
+        assert "no click impulses found" in line, line
+
+    def test_a_dry_run_reports_the_repair_and_writes_nothing(
+        self, cracked_library: Path
+    ) -> None:
+        cracked = cracked_library / "cracked.flac"
+        before = sha256(cracked)
+        recorder = Recorder()
+
+        run_decrackling(
+            str(cracked_library),
+            True,
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert sha256(cracked) == before
+        payload = recorder.completion
+        assert payload["succeeded"] == 1
+        line = next(
+            entry
+            for entry in recorder.lines
+            if entry.startswith("[FOUND] cracked.flac")
+        )
+        assert "click(s) -> 0" in line
+
+    def test_the_undo_database_records_the_decrackle_overwrite(
+        self,
+        cracked_library: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        database = tmp_path / "undo.db"
+        monkeypatch.setenv("AUDIOSUITE_UNDO_DB", str(database))
+
+        with active_batch("restoration", DECRACKLE_OPERATION):
+            run_decrackling(
+                str(cracked_library), False, on_complete=Recorder().on_complete
+            )
+
+        assert database.exists(), "a live write must be reversible"
+        assert os.path.getsize(database) > 0
+
+
+class TestModeDispatch:
+    """One run applies one mode, chosen by name."""
+
+    def test_the_decrackle_mode_reaches_the_click_repair(
+        self, cracked_library: Path
+    ) -> None:
+        recorder = Recorder()
+
+        run_restoration(
+            str(cracked_library),
+            True,
+            mode="decrackle",
+            on_complete=recorder.on_complete,
+            on_error=recorder.on_error,
+        )
+
+        assert recorder.errors == []
+        assert any(entry.startswith("[FOUND] cracked.flac") for entry in recorder.lines)
+
+    def test_the_default_mode_is_still_declip(self, library: Path) -> None:
+        recorder = Recorder()
+
+        run_restoration(str(library), True, on_complete=recorder.on_complete)
+
+        assert any(entry.startswith("[FOUND] clipped.flac") for entry in recorder.lines)
+        line = next(
+            entry for entry in recorder.lines if entry.startswith("[SKIP] clean.flac")
+        )
+        assert "no clipping found" in line, line
+
+    def test_an_unknown_mode_is_refused_before_any_file(self, library: Path) -> None:
+        from audio_suite_shared.exceptions import AudioConfigurationError
+
+        with pytest.raises(AudioConfigurationError, match="unknown restoration mode"):
+            run_restoration(str(library), True, mode="dereverb")

@@ -8,7 +8,9 @@ block, so the parser reads the fixed slots and then the option pairs:
     argv[2]  - '--live' | '--dry'
     argv[3]  - '--start' | '--no-start'
     argv[4]  - '--end'   | '--no-end'
-    argv[5+] - '--threshold' <float>, '--max-run-ms' <int>, and the display-only
+    argv[5+] - '--mode' <declip|decrackle>, '--threshold' <float>,
+               '--max-run-ms' <int>, '--crackle-ratio' <float>,
+               '--crackle-max-ms' <float>, and the display-only
                --clear-logs/--parallel-run pair
 
 The option spellings are the click command's own (``restoration/cli.py``), so a
@@ -20,6 +22,10 @@ in-place workflow.
 Changed in 2.4.1: ``looks_like_driver_argv`` delegates to the one
 shared implementation, which requires a mode flag plus an
 orchestration token (WP-4, C-M8).
+
+Changed in 3.0.0: ``--mode`` and the de-crackle settings are read and
+validated here, so a bad value is refused before a run starts (F-M4
+order #6).
 """
 
 from __future__ import annotations
@@ -40,6 +46,8 @@ from audio_suite_shared.cli_helpers import (
 )
 
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
+from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
+from ..core.file_processor import MODES
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +66,11 @@ ACCEPTED_HANDSHAKE = frozenset(
 class RestorationArgs(BaseCLIArgs):
     """Parsed Restoration launcher arguments."""
 
+    mode: str = "declip"
     threshold: float = DEFAULT_THRESHOLD
     run_ms: int = DEFAULT_MAX_RUN_MS
+    crackle_ratio: float = DEFAULT_RATIO
+    crackle_max_ms: float = DEFAULT_MAX_WIDTH_MS
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -88,13 +99,25 @@ def _read_options(argv: list[str], args: RestorationArgs) -> None:
     index = 5
     while index < len(argv):
         token = argv[index]
-        if token in {"--threshold", "--max-run-ms"} and index + 1 < len(argv):
+        if token in {
+            "--mode",
+            "--threshold",
+            "--max-run-ms",
+            "--crackle-ratio",
+            "--crackle-max-ms",
+        } and index + 1 < len(argv):
             value = argv[index + 1]
             try:
-                if token == "--threshold":
+                if token == "--mode":
+                    args.mode = value
+                elif token == "--threshold":
                     args.threshold = float(value)
-                else:
+                elif token == "--max-run-ms":
                     args.run_ms = int(float(value))
+                elif token == "--crackle-ratio":
+                    args.crackle_ratio = float(value)
+                else:
+                    args.crackle_max_ms = float(value)
             except ValueError:
                 logger.warning("Ignoring non-numeric %s %r", token, value)
             index += 2
@@ -132,6 +155,12 @@ def parse(argv: list[str] | None = None) -> RestorationArgs:
         errors.append(f"--threshold must be in (0.0, 1.0], got {args.threshold}")
     if args.run_ms < 1:
         errors.append(f"--max-run-ms must be >= 1, got {args.run_ms}")
+    if args.mode not in MODES:
+        errors.append(f"--mode must be one of {list(MODES)}, got {args.mode!r}")
+    if args.crackle_ratio <= 1.0:
+        errors.append(f"--crackle-ratio must be > 1.0, got {args.crackle_ratio}")
+    if args.crackle_max_ms <= 0.0:
+        errors.append(f"--crackle-max-ms must be > 0, got {args.crackle_max_ms}")
     if errors:
         for error in errors:
             print_tool_usage_error("Restoration", error)

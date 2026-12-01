@@ -5,6 +5,8 @@ JSON payload are the ones a script sees.
 
 Changed in 2.3.0: new declip tool (backlog F-08a): peak reconstruction over the shared
 in-place workflow.
+Changed in 3.0.0: the ``--mode decrackle`` cases, measured on the file the run
+wrote (F-M4 order #6).
 """
 
 from __future__ import annotations
@@ -18,9 +20,16 @@ import pytest
 from click.testing import CliRunner, Result
 from pydub import AudioSegment
 
+from audio_suite_shared.audio_conversion import segment_to_numpy
 from restoration.cli import declip
+from restoration.core.decrackle import (
+    DEFAULT_MAX_WIDTH_MS,
+    DEFAULT_RATIO,
+    find_impulses,
+)
 
-from .conftest import channel, peak, sine, thd_db, to_segment
+from .conftest import SR, channel, peak, sine, thd_db, to_segment
+from .test_decrackle import clicks
 
 ORIGINAL_PEAK = 0.9886
 
@@ -155,3 +164,81 @@ class TestLiveRun:
 
         assert "No supported audio files" in result.output
         assert "ERROR:" in result.output
+
+
+@pytest.fixture()
+def cracked_library(tmp_path: Path) -> Path:
+    """Return a folder with one cracked file and one clean file.
+
+    Args:
+        tmp_path: The test's own directory.
+
+    Returns:
+        The folder.
+    """
+    folder = tmp_path / "cracked"
+    folder.mkdir()
+    to_segment(clicks(sine(0.05))).export(str(folder / "cracked.flac"), format="flac")
+    to_segment(sine(0.95)).export(str(folder / "clean.flac"), format="flac")
+    return folder
+
+
+class TestDecrackleMode:
+    """``--mode decrackle`` through the command a script calls."""
+
+    def test_the_help_names_the_mode_and_its_settings(self) -> None:
+        result = run("--help")
+
+        assert "--mode" in result.output
+        assert "decrackle" in result.output
+        assert "--crackle-ratio" in result.output
+        assert "--crackle-max-ms" in result.output
+        assert "4.0" in result.output
+        assert "2.0" in result.output
+
+    @pytest.mark.parametrize(
+        "args",
+        [
+            ("--mode", "wowflutter"),
+            ("--crackle-ratio", "1.0"),
+            ("--crackle-max-ms", "0"),
+        ],
+    )
+    def test_a_setting_the_mode_cannot_honour_is_a_usage_error(
+        self, tmp_path: Path, args: tuple[str, str]
+    ) -> None:
+        result = run(str(tmp_path), "--dry", *args)
+
+        assert result.exit_code == 2
+
+    @pytest.mark.integration
+    def test_a_dry_run_reports_the_repair_and_writes_nothing(
+        self, cracked_library: Path
+    ) -> None:
+        target = cracked_library / "cracked.flac"
+        before = sha256(target)
+
+        result = run(str(cracked_library), "--dry", "--mode", "decrackle")
+
+        assert result.exit_code == 0, result.output
+        assert "1 repaired" in result.output
+        assert "1 clean" in result.output
+        assert sha256(target) == before
+
+    @pytest.mark.integration
+    def test_a_live_run_removes_the_clicks_from_disk(
+        self, cracked_library: Path
+    ) -> None:
+        result = run(str(cracked_library), "--live", "--mode", "decrackle")
+
+        assert result.exit_code == 0, result.output
+        decoded, _rate = segment_to_numpy(
+            AudioSegment.from_file(str(cracked_library / "cracked.flac"))
+        )
+        assert find_impulses(decoded.astype(float), SR) == []
+
+    @pytest.mark.integration
+    def test_the_defaults_are_the_dsp_s(self) -> None:
+        # A user who reads the help sees the numbers the run uses.
+        assert (DEFAULT_RATIO, DEFAULT_MAX_WIDTH_MS) == (4.0, 2.0)
+        assert run("--help").exit_code == 0

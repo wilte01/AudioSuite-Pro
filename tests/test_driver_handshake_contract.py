@@ -1,6 +1,10 @@
 """
 Lock: one driver handshake, proven against each tool's real parser.
 
+Changed in 3.0.0: the Restoration state carries ``--mode`` and the de-crackle
+settings, so the builder's argv and the tool's parser are proven to agree on
+them too (F-M4 order #6).
+
 The audit (C-M8) found the handshake read four different ways: four tools each
 carried a ``_scan_value_options``, four carried their own
 ``looks_like_driver_argv``, ``album_art_sync`` had ``_flag_value``, and nothing
@@ -104,8 +108,11 @@ class _DriverState:
         "dup_disposition": "quarantine",
         "duplicate_disposition": "quarantine",
         "file_reorg_action": "copy",
+        "restore_mode": "decrackle",
         "restore_threshold": "0.9",
         "restore_max_run": "3",
+        "restore_crackle_ratio": "5.0",
+        "restore_crackle_max_ms": "3.0",
         "track_splitter_min_silence": "700",
         "track_splitter_silence_db": "-45",
         "track_splitter_min_track": "5000",

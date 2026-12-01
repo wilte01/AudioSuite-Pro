@@ -1,22 +1,28 @@
-"""Setup tab for the Restoration (declip) tool.
+"""Setup tab for the Restoration tool.
 
-Two controls, both measured: how close to the file's own peak a sample must sit
-to count as clipped, and how wide a plateau may be before it is reported rather
-than reconstructed.
+The mode selector picks the repair; each mode's settings sit under it, and the
+run applies only the ones belonging to the chosen mode.  Both modes are
+measured on their own terms: declip against the peak it restores, de-crackle
+against the impulse count and residual peak it leaves behind.
 
 Changed in 2.3.0: new declip tool (backlog F-08a): peak reconstruction over the shared
 in-place workflow.
+Changed in 3.0.0: the Repair mode selector and the de-crackle settings (F-M4
+order #6).
 """
 
 from __future__ import annotations
 
 import tkinter as tk
+from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
+from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
+from ..core.file_processor import MODES
 
 
 def build(
@@ -36,6 +42,9 @@ def build(
     clear_logs_var: tk.BooleanVar | None = None,
     parallel_var: tk.BooleanVar | None = None,
     driver_locked: bool = False,
+    mode: tk.StringVar | None = None,
+    crackle_ratio: tk.DoubleVar | None = None,
+    crackle_max: tk.DoubleVar | None = None,
 ) -> dict[str, Any]:
     """Populate the Setup tab and return the widgets the window drives.
 
@@ -56,6 +65,9 @@ def build(
         clear_logs_var: Mirror of Clear Logs (display only).
         parallel_var: Mirror of Parallel (display only).
         driver_locked: True when the Master Driver launched this window.
+        mode: Bound to the repair selector (``declip`` or ``decrackle``).
+        crackle_ratio: Bound to the click ratio over the local median.
+        crackle_max: Bound to the maximum click width in ms.
 
     Returns:
         The widget dict from ``BaseSetupFrame.get_widgets`` plus ``setup_frame``.
@@ -63,7 +75,7 @@ def build(
     frame = _SetupFrame(
         parent,
         title="Restoration (Declip)",
-        start_text="BEGIN DECLIP",
+        start_text="BEGIN RESTORATION",
         on_start=on_start,
         folder_path=folder_path,
         run_mode=run_mode,
@@ -79,6 +91,13 @@ def build(
         on_preset_selected=on_preset_selected,
         threshold=threshold,
         max_run=max_run,
+        mode=mode if mode is not None else tk.StringVar(value="declip"),
+        crackle_ratio=crackle_ratio
+        if crackle_ratio is not None
+        else tk.DoubleVar(value=DEFAULT_RATIO),
+        crackle_max=crackle_max
+        if crackle_max is not None
+        else tk.DoubleVar(value=DEFAULT_MAX_WIDTH_MS),
     )
     widgets = frame.get_widgets()
     widgets["setup_frame"] = frame
@@ -94,24 +113,63 @@ class _SetupFrame(BaseSetupFrame):
         *,
         threshold: tk.DoubleVar,
         max_run: tk.IntVar,
+        mode: tk.StringVar,
+        crackle_ratio: tk.DoubleVar,
+        crackle_max: tk.DoubleVar,
         **kwargs: Any,
     ) -> None:
         # Bound before super().__init__, which calls _layout() -> _build_options().
         self._threshold = threshold
         self._max_run = max_run
+        self._mode = mode
+        self._crackle_ratio = crackle_ratio
+        self._crackle_max = crackle_max
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
-        """Emit the detection and reconstruction controls."""
-        group = self.add_config_group("Configuration")
-
-        ui_common.slider_row(
-            group, "Clipping threshold", self._threshold, 0.50, 1.00, 0.01
-        )
-        ui_common.slider_row(group, "Max plateau width (ms)", self._max_run, 1, 100, 1)
-
+        """Emit the mode selector and each mode's settings."""
+        chooser = self.add_config_group("Repair mode")
+        row = tk.Frame(chooser, bg=styles.BG_WHITE)
+        row.pack(fill="x", pady=(2, 4))
         tk.Label(
-            group,
+            row,
+            text="Mode:",
+            font=styles.FONT_BODY,
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            row,
+            textvariable=self._mode,
+            values=list(MODES),
+            state="readonly",
+            width=14,
+        ).pack(side=tk.LEFT, padx=6)
+        tk.Label(
+            chooser,
+            text=(
+                "One run applies one mode. `declip` rebuilds flat-topped peaks "
+                "lost to a limiter; `decrackle` removes impulse clicks. The "
+                "settings of the mode not chosen are ignored, so a file that "
+                "needs both is two runs, each undoable on its own."
+            ),
+            font=styles.FONT_CAPTION,
+            fg=styles.FG_SUB,
+            bg=styles.BG_WHITE,
+            justify=tk.LEFT,
+            anchor="w",
+            wraplength=760,
+        ).pack(fill="x", pady=(2, 4))
+
+        declip = self.add_config_group("Declip settings")
+        ui_common.slider_row(
+            declip, "Clipping threshold", self._threshold, 0.50, 1.00, 0.01
+        )
+        ui_common.slider_row(declip, "Max plateau width (ms)", self._max_run, 1, 100, 1)
+        tk.Label(
+            declip,
             text=(
                 "A plateau is only repaired when the samples either side are "
                 "cleaner than it, and only when the reconstruction can rise above "
@@ -127,13 +185,37 @@ class _SetupFrame(BaseSetupFrame):
             wraplength=760,
         ).pack(fill="x", pady=(4, 4))
 
+        crackle = self.add_config_group("De-crackle settings")
+        ui_common.slider_row(
+            crackle, "Click ratio over median", self._crackle_ratio, 2.0, 10.0, 0.1
+        )
+        ui_common.slider_row(
+            crackle, "Max click width (ms)", self._crackle_max, 1.0, 20.0, 0.5
+        )
+        tk.Label(
+            crackle,
+            text=(
+                "A click is a sample that stands 4x above the local median "
+                "(+12 dB), ends within the width shown, and is louder than the "
+                "audio either side of it — which is why a drum hit is not a "
+                "click. The run reports the impulse count and the peak residual "
+                "it measured before and after, and a repair that does not beat "
+                "the source is not written."
+            ),
+            font=styles.FONT_CAPTION,
+            fg=styles.FG_SUB,
+            bg=styles.BG_WHITE,
+            justify=tk.LEFT,
+            anchor="w",
+            wraplength=760,
+        ).pack(fill="x", pady=(4, 4))
+
         tk.Label(
             self,
             text=(
                 f"Defaults: threshold {DEFAULT_THRESHOLD:.2f} of the file's own "
-                f"peak, plateau width {DEFAULT_MAX_RUN_MS} ms. A ceiling at "
-                "0 dBFS cannot be restored above full scale, so those plateaus "
-                "are counted rather than invented."
+                f"peak, plateau width {DEFAULT_MAX_RUN_MS} ms, click ratio "
+                f"{DEFAULT_RATIO:.1f}, click width {DEFAULT_MAX_WIDTH_MS:.1f} ms."
             ),
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,

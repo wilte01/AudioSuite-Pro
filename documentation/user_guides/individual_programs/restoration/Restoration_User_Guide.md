@@ -9,7 +9,12 @@ Restoration rebuilds the peaks a recording lost to clipping. A clipped signal is
 
 The tool finds those flat tops — against the file's own peak, so a limiter ceiling below full scale is found as readily as a 0 dBFS master — and reconstructs each one by interpolating through the clean samples either side of it. A file with nothing to repair is reported as clean and **left exactly as it is**.
 
-Only declipping is included in this version. De-reverb and spectral repair are separate sub-items and are not part of this tool yet.
+The tool ships two repair modes, chosen in **Repair mode**:
+
+- **declip** (the default) rebuilds flat-topped peaks lost to a limiter or a clipped master.
+- **decrackle** removes impulse clicks — the single-sample spikes of a dirty transfer, an old edit or a digital drop-out — and reports how many it found and what it left behind.
+
+One run applies one mode. A file that needs both is two runs, and each is undone separately. Wow/flutter correction and de-reverb are separate sub-items and are not part of this tool yet.
 
 ## Supported Files
 
@@ -35,11 +40,14 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown, the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **RECONSTRUCT PEAKS** button — followed by this tool's own **Detection** group.
+Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown (Dry Run or Live Update), the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **BEGIN RESTORATION** button — followed by this tool's **Repair mode** selector and each mode's settings.
+
+- **Repair mode:** `declip` or `decrackle`. The settings of the mode not chosen are ignored, so a preset that carries both sets still runs what it says.
 
 - **Clipping threshold:** how close to the file's own peak a sample must be to count as a clipping candidate. The default **0.98** means "within 2 % of the loudest sample in this file", which finds a ceiling the source was limited to as well as a full-scale one. Lowering it widens the candidate search; the flat-top test below still decides what is actually repaired.
 - **Maximum plateau width:** the longest flat top the repair will attempt, in milliseconds. The default is **50 ms**. A wider plateau is counted and reported but never invented, because it is more likely to be the waveform itself — a square wave, a synthesised pad, an edit — than a clipped peak.
-- **Presets:** the shared preset row saves the threshold, the width limit and the run mode.
+- **De-crackle settings:** **Click ratio over median** (default **4.0**, i.e. +12 dB above the local median) and **Max click width** (default **2 ms**). Both are explained under *De-crackle* below.
+- **Presets:** the shared preset row saves the repair mode, both modes' settings and the run mode.
 
 ## How Detection Works
 
@@ -57,7 +65,37 @@ The flat top is rebuilt with a cubic-spline interpolation through the clean samp
 
 The result is capped at full scale, so the repair cannot introduce clipping of its own, and a second pass over the repaired file finds nothing to do.
 
-## Measured Behaviour
+## De-crackle
+
+A click is a sample (or a very short run) that stands far above its own neighbourhood. The detector applies three rules, each of which keeps a different piece of music out of the repair:
+
+1. **Above the local median:** a sample must exceed the **click ratio** times the median magnitude of a 10 ms window around it, and an absolute floor, so a quiet passage is not scooped up by its own noise.
+1. **Short:** the run above that threshold must be no wider than **Max click width** (2 ms). A scratch, a drop-out or a drum's body is wider, and interpolating across it would invent audio rather than rebuild a sample.
+1. **Isolated:** the run must stand well above the audio on both sides of it — measured on a drum fixture at 0.8–1.2× the surrounding level (rejected) and on an injected click at 4.6× (accepted). This is what keeps a drum's attack from being sanded off.
+
+Each detected run is rebuilt by interpolation through the clean samples either side — a cubic spline for narrow runs, a straight line for wide ones — and the result is bounded to full scale. A repair that does not reduce the impulse count is **discarded** and the input returned unchanged.
+
+### What the report says
+
+Every figure is measured on the audio the run wrote, not on the settings it was given:
+
+- **Clicks** — the impulse count before and after.
+- **Residual** — the **peak** left in 1 ms windows around each click's original position, in dB. The peak, not the window's total energy: over a millisecond a tone outweighs one click, so an energy figure would report the tone and hide the click.
+- **Control** — the energy change everywhere *else*, in dB. A file that was merely made quieter shows up here; a repair does not.
+
+A production line reads like `Removed clicks - 20 click(s) -> 0, residual -3.1 -> -26.0 dB (23.0 dB down), control +0.00 dB`.
+
+### Measured behaviour
+
+On a 1 kHz tone at 0.05 amplitude (a quiet passage) with 20 injected single-sample clicks at 0.7:
+
+- **Impulses:** 20 before, **0** after — a **100 %** reduction.
+- **Residual peak:** −3.1 dB before, −26.0 dB after — **23.0 dB** down.
+- **Control region:** **+0.00 dB** (nothing outside the clicks moved).
+- **A plain −6 dB gain change on the same file fails the acceptance:** the count is unchanged (0 % reduction) and the residual falls only 6 dB, so the metric cannot be passed by making the audio quieter.
+- **Drum fixture** (decaying noise hits every 150 ms): no impulse detected, file returned unchanged.
+
+## Measured Behaviour (declip)
 
 The numbers below are the acceptance measurements recorded for this version, taken on a 1 kHz reference tone whose true peak is −0.1 dBFS and which was hard-clipped to a 0.8 ceiling:
 
@@ -92,13 +130,14 @@ The registered command is declip. Examples:
 
 python -m audio_suite_shared.cli_app declip <folder> --dry\
 python -m audio_suite_shared.cli_app declip <folder> --live --threshold 0.95 --max-run-ms 20\
+python -m audio_suite_shared.cli_app declip <folder> --dry --mode decrackle --crackle-ratio 4.0 --crackle-max-ms 2
 python -m audio_suite_shared.cli_app declip <folder> --dry --json
 
-Options include --threshold, --max-run-ms, the shared dry-run/live option and --json. A threshold outside 0–1 or a width below 1 ms is refused as a usage error rather than starting a run that cannot work.
+Options include --mode (declip or decrackle), --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, the shared dry-run/live option and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1 or a click width at or below 0 is refused as a usage error rather than starting a run that cannot work.
 
 ## Audio Refinery and Master Driver
 
-Restoration is available as a standalone utility tool with its own card in the Master Driver, which passes the folder, the mode, the threshold and the width limit. It is not a Refinery stage in this version.
+Restoration is available as a standalone utility tool with its own card in the Master Driver, which passes the folder, the run mode, the repair mode and both modes' settings. It is not a Refinery stage in this version.
 
 ## Troubleshooting
 
@@ -107,6 +146,8 @@ Restoration is available as a standalone utility tool with its own card in the M
 - **A square or synth-heavy track is refused:** its waveform **is** flat, so there is no clean context to interpolate through. Leaving it alone is deliberate.
 - **A file with a 0 dBFS ceiling is not repaired:** the reconstruction would have to exceed full scale. Restore that one from a higher-resolution source instead.
 - **The repair changed a file you liked better:** the undo history holds the pre-run copy; Undo Tag Edits restores it byte for byte. Audition before running Live Update over a whole library.
+- **A click survives a de-crackle run:** it is wider than **Max click width** or quieter than the click ratio. Raise the ratio's reach by lowering it, or widen the limit for a scratch; the report's `survived the repair` line names the count it could not remove.
+- **A drum loop sounds duller after de-crackle:** that should not happen — the isolation rule rejects transients — but check the report: a `[SKIP]` line means the file was left byte-identical, and only a `[FIXED]` line means audio was written.
 - **A file errors:** check codec support, permissions, temporary disk space, and the per-file message in the Processing tab.
 
 ## Safety and Recovery
