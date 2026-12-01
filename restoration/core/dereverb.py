@@ -48,14 +48,16 @@ attack to protect it and no tail to track, so the mode's stationary gain
 metric, and the mode, are for material with attacks.
 
 Changed in 3.0.0: new de-reverb mode with rendered-audio decay-ratio, tilt and
-pre-echo metrics (F-M4 order #8).
+pre-echo metrics (F-M4 order #8).  The array annotations name their dtype and
+the numpy calls that return Any are bound to typed locals, so the 3.11 leg's
+numpy 1.26 stubs check the module as the development host's 2.x ones do.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import ClassVar, NamedTuple
+from typing import Any, ClassVar, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -196,7 +198,9 @@ class DereverbResult(NamedTuple):
     was_modified: bool
 
 
-def _envelope(mono: npt.NDArray[np.float64], sample_rate: int) -> np.ndarray:
+def _envelope(
+    mono: npt.NDArray[np.float64], sample_rate: int
+) -> npt.NDArray[np.float64]:
     """Return a 2 ms RMS envelope of *mono*.
 
     Args:
@@ -211,11 +215,12 @@ def _envelope(mono: npt.NDArray[np.float64], sample_rate: int) -> np.ndarray:
     if usable == 0:
         return np.zeros(1)
     frames = mono[:usable].reshape(-1, step)
-    return np.sqrt(np.mean(frames**2, axis=1))
+    envelope: npt.NDArray[np.float64] = np.sqrt(np.mean(frames**2, axis=1))
+    return envelope
 
 
 def onset_samples(
-    mono: npt.NDArray[np.floating],
+    mono: npt.NDArray[np.floating[Any]],
     sample_rate: int,
     min_gap_s: float = 0.15,
 ) -> list[int]:
@@ -262,7 +267,7 @@ def onset_samples(
 
 
 def _window_energy(
-    mono: npt.NDArray[np.floating],
+    mono: npt.NDArray[np.floating[Any]],
     onsets: list[int],
     sample_rate: int,
     start_s: float,
@@ -290,7 +295,7 @@ def _window_energy(
 
 
 def late_early_db(
-    mono: npt.NDArray[np.floating],
+    mono: npt.NDArray[np.floating[Any]],
     onsets: list[int],
     sample_rate: int,
 ) -> float:
@@ -310,7 +315,7 @@ def late_early_db(
 
 
 def _late_decay_db(
-    mono: npt.NDArray[np.floating],
+    mono: npt.NDArray[np.floating[Any]],
     onsets: list[int],
     sample_rate: int,
 ) -> float:
@@ -332,8 +337,8 @@ def _late_decay_db(
 
 
 def _band_energies(
-    mono: npt.NDArray[np.floating], onsets: list[int], sample_rate: int
-) -> np.ndarray:
+    mono: npt.NDArray[np.floating[Any]], onsets: list[int], sample_rate: int
+) -> npt.NDArray[np.float64]:
     """Return the octave-band energies of the early windows.
 
     Args:
@@ -344,7 +349,9 @@ def _band_energies(
     Returns:
         One energy per band in ``_TILT_BANDS``.
     """
-    band_energy = np.zeros(len(_TILT_BANDS) - 1)
+    band_energy: npt.NDArray[np.float64] = np.zeros(
+        len(_TILT_BANDS) - 1, dtype=np.float64
+    )
     for onset in onsets:
         start = max(0, onset + int(EARLY_START_S * sample_rate))
         end = min(mono.size, onset + int(EARLY_END_S * sample_rate))
@@ -364,7 +371,7 @@ def _band_energies(
 
 
 def spectral_tilt_db_per_octave(
-    mono: npt.NDArray[np.floating],
+    mono: npt.NDArray[np.floating[Any]],
     onsets: list[int],
     sample_rate: int,
 ) -> float:
@@ -395,8 +402,8 @@ def spectral_tilt_db_per_octave(
 
 
 def measure_dereverb_metrics(
-    before: npt.NDArray[np.floating],
-    after: npt.NDArray[np.floating],
+    before: npt.NDArray[np.floating[Any]],
+    after: npt.NDArray[np.floating[Any]],
     sample_rate: int,
 ) -> DereverbMetrics:
     """Measure the ratios, tilt and pre-echo of a repair on its own output.
@@ -436,7 +443,7 @@ def measure_dereverb_metrics(
 
 def _stft(
     mono: npt.NDArray[np.float64],
-) -> tuple[npt.NDArray[np.complex128], np.ndarray, int]:
+) -> tuple[npt.NDArray[np.complex128], npt.NDArray[np.float64], int]:
     """Return the Hann-windowed STFT of *mono*.
 
     Args:
@@ -446,9 +453,9 @@ def _stft(
         ``(spectrum, window, length)``: one row per frame, the analysis
         window, and the padded length the inverse needs.
     """
-    window = np.hanning(FRAME_SIZE)
+    window: npt.NDArray[np.float64] = np.hanning(FRAME_SIZE)
     if mono.size < FRAME_SIZE:
-        padded = np.zeros(FRAME_SIZE)
+        padded: npt.NDArray[np.float64] = np.zeros(FRAME_SIZE)
         padded[: mono.size] = mono
         mono = padded
     remainder = (mono.size - FRAME_SIZE) % HOP_LENGTH
@@ -461,7 +468,7 @@ def _stft(
 
 def _istft(
     spectrum: npt.NDArray[np.complex128],
-    window: np.ndarray,
+    window: npt.NDArray[np.float64],
     length: int,
 ) -> npt.NDArray[np.float64]:
     """Rebuild the signal with a weighted overlap-add.
@@ -487,7 +494,7 @@ def _istft(
 
 
 def _de_reverb_channel(
-    mono: npt.NDArray[np.floating],
+    mono: npt.NDArray[np.floating[Any]],
     sample_rate: int,
     rt60_s: float,
     delay_ms: float,

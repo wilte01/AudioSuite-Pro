@@ -14,7 +14,8 @@ shows the loudest cell in that band, so a narrow tone is not averaged away by
 the bins around it.
 
 Changed in 3.0.0: new module — viewport decimation and its coloured overview
-(F-M2 order #5).
+(F-M2 order #5).  The levels array is bound to a typed local rather than
+returned from a numpy call the 3.11 leg's numpy 1.26 stubs type as Any.
 """
 
 from __future__ import annotations
@@ -170,7 +171,10 @@ def _levels(db: FloatArray, peak_db: float, floor_db: float) -> npt.NDArray[np.u
     """Quantise *db* to display levels relative to *peak_db*."""
     span = max(peak_db - (peak_db - floor_db), 1e-9)
     scaled = (db - (peak_db - floor_db)) / span * MAX_LEVEL
-    return np.clip(np.round(scaled), 0, MAX_LEVEL).astype(np.uint8)
+    levels: npt.NDArray[np.uint8] = np.clip(np.round(scaled), 0, MAX_LEVEL).astype(
+        np.uint8
+    )
+    return levels
 
 
 def render_viewport(

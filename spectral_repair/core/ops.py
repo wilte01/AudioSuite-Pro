@@ -16,7 +16,9 @@ report shows both figures rather than letting the mask stand for the
 difference a listener hears.
 
 Changed in 3.0.0: new module — attenuate, heal, replace and their measured
-reports (F-M2 order #4).
+reports (F-M2 order #4).  The selection passes the spectrogram's shape as the
+pair check_mask declares: numpy 1.26's stubs report shape as tuple[int, ...],
+which the 3.11 leg refuses against tuple[int, int].
 """
 
 from __future__ import annotations
@@ -111,7 +113,8 @@ def with_rendered(report: RepairReport, rendered: RenderedBand) -> RepairReport:
 
 def _selection(spectrogram: Spectrogram, mask: Any) -> BoolArray:
     """Resolve *mask* against *spectrogram*, or refuse it."""
-    return check_mask(mask, spectrogram.data.shape)
+    bins, frames = spectrogram.data.shape
+    return check_mask(mask, (bins, frames))
 
 
 def _report(

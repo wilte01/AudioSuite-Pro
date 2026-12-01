@@ -12,7 +12,9 @@ large complex array, and four of them at once is how a folder run turns into a
 swap storm.  The CLI reports the same counters a pooled run would.
 
 Changed in 3.0.0: new module — the band repair, its folder batch and the
-selection grammar a saved operation is written in (F-M2 order #5).
+selection grammar a saved operation is written in (F-M2 order #5).  The sample
+and PCM arrays name their dtype and bind their numpy results to typed locals,
+so the 3.11 leg's numpy 1.26 stubs accept the module.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from queue import Queue
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 from pydub import AudioSegment
 
 from audio_suite_shared.audio_formats import export_segment
@@ -332,7 +335,7 @@ def analyse_segment(
     )
 
 
-def _samples(segment: AudioSegment) -> np.ndarray:
+def _samples(segment: AudioSegment) -> npt.NDArray[np.float64]:
     """Return a mono segment's samples as floats in [-1, 1)."""
     raw = np.asarray(segment.get_array_of_samples(), dtype=np.float64)
     if segment.sample_width == 1:
@@ -341,17 +344,21 @@ def _samples(segment: AudioSegment) -> np.ndarray:
     return raw / scale
 
 
-def _pcm_bytes(samples: np.ndarray, sample_width: int) -> np.ndarray:
+def _pcm_bytes(samples: npt.NDArray[np.float64], sample_width: int) -> npt.NDArray[Any]:
     """Return *samples* as raw little-endian PCM of *sample_width* bytes."""
     if sample_width == 1:
-        return np.clip(np.round(samples * 128.0 + 128.0), 0, 255).astype(np.uint8)
+        single: npt.NDArray[Any] = np.clip(
+            np.round(samples * 128.0 + 128.0), 0, 255
+        ).astype(np.uint8)
+        return single
     scale = float(1 << (8 * sample_width - 1))
     integers = np.clip(np.round(samples * scale), -scale, scale - 1).astype(np.int32)
+    pcm: npt.NDArray[Any] = integers.astype(np.int32)
     if sample_width == 2:
-        return integers.astype(np.int16)
-    if sample_width == 3:
-        return integers.astype("<i4").view(np.uint8).reshape(-1, 4)[:, :3].reshape(-1)
-    return integers.astype(np.int32)
+        pcm = integers.astype(np.int16)
+    elif sample_width == 3:
+        pcm = integers.astype("<i4").view(np.uint8).reshape(-1, 4)[:, :3].reshape(-1)
+    return pcm
 
 
 def segment_from_spectrograms(
