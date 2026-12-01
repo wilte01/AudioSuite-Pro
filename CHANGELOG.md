@@ -110,6 +110,16 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Fixed
 
+- **Safe mode keeps its switches when the settings reload.** A settings file
+  or a preset rewrites the run's chain, and the Plugins card used to forget
+  which switches Safe mode had changed: turning it off afterwards restored
+  nothing, so a plugin you had isolated could render on the next run. Safe
+  mode now remembers the switches by plugin, keeps every plugin a reload
+  writes bypassed while it is on, and puts back exactly the switches it
+  changed when you turn it off. While it is on, bypassing a plugin by hand is
+  refused with a line saying why, because Safe mode and an active plugin
+  cannot both be true.
+
 - **A run that never started no longer keeps its album claimed.** If a window
   took the folder and then could not start its work, the claim stayed until
   the window closed: that album could not be processed again from the window,

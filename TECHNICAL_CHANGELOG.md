@@ -17,6 +17,26 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The spectral repair core: STFT, selection and repair operations (F-M2 order
+  #4).** New `spectral_repair` package. `core/stft.py` is an explicit
+  STFT/iSTFT: window, hop and centring are arguments, the grid travels with the
+  result (`Spectrogram.times`/`.frequencies`), and synthesis is the weighted
+  overlap-add form, which is exact for any window at any hop rather than only
+  for one COLA pair. `core/selection.py` resolves a `TimeFreqSelection` in
+  seconds and hertz against one grid and moves masks in bins and frames
+  (`expand`, `contract`, `neighbours`, `cells`), with the array's own edge
+  treated as an edge the selection cannot lose. `core/ops.py` holds
+  `attenuate`, `heal` (`interpolate` across time, `spectral` across frequency)
+  and `replace_from`, each returning a new spectrogram plus a `RepairReport`
+  measured inside the selection and in the ring of cells beside it. The 46
+  locks in `spectral_repair/tests/` include the plan's two acceptance
+  measurements - click removal band-local in the rendered audio, and the
+  negative control where a blind gain change moves the neighbouring band by
+  the same amount - plus the hum case (each 50 Hz harmonic attenuated, a 1 kHz
+  tone within 0.2 dB). `pyproject.toml` registers the suite and the package's
+  coverage source. No user surface yet: the editor, undo and the batch command
+  are order #5.
+
 - **Audio Refinery's plugin stage, chain resolver, persistence and panel (F-M1
   order #3).** `audio_refinery/core/plugins.py` renders a chain through the
   plugin host's worker (`render_chain`, with the runner's `renderer=` test
@@ -776,6 +796,21 @@ used once, and every bullet belongs to exactly one of them.
   keeps its audit-trail list to the modules that still ship.
 
 ### Fixed
+
+- **Safe mode's record is keyed to the slot, not to the row.**
+  `ui/plugins_panel._ChainCard` kept `pre_safe` as a row-number-to-switch map
+  filled once by `set_safe_mode(True)`, so any route that replaced
+  `config.plugins` mid-session - a settings load or a preset - left the record
+  describing rows that no longer matched: the reloaded chain was not bypassed,
+  and turning Safe mode off wrote the old row switches onto whatever slots now
+  sat at those positions. The map is keyed by `(plugin_path, ordinal)` and is
+  reconciled from `refresh()`, which every edit and every reload ends in: an
+  unseen slot has its own switch recorded before it is bypassed, a removed
+  slot drops out, and a manual `toggle_bypass` is refused while the mode is on
+  instead of being silently overwritten by the next redraw. Two new locks in
+  `audio_refinery/tests/test_plugins.py` drive a stored chain back through
+  `settings_text`/`_from_dict` while Safe mode is on and assert both the
+  bypass and the restoration.
 
 - **The Duplicate Finder's scan thread no longer touches Tk.** `_run_scan` is
   a raw `threading.Thread`, so its `root.after` calls were exactly the shape

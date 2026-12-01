@@ -398,6 +398,8 @@ testpaths = [
     "replaygain_analyzer/tests",
     "silence_trimmer/tests",
     "spectral_viewer/tests",
+    # Changed in 3.0.0: the spectral repair core's locks (F-M2 order #4).
+    "spectral_repair/tests",
     "stem_separator/tests",
     "duplicate_finder/tests",
     "restoration/tests",
@@ -481,6 +483,8 @@ source = [
     "replaygain_analyzer",
     "silence_trimmer",
     "spectral_viewer",
+    # Changed in 3.0.0: the spectral repair core (F-M2 order #4).
+    "spectral_repair",
     "stem_separator",
     "duplicate_finder",
     "restoration",
