@@ -30,17 +30,30 @@ def format_report(report: RepairReport, settings: RepairSettings) -> str:
 
     Returns:
         A newline-separated block, one measurement per line.
+
+    The band is printed twice when the audio was measured: the mask's figure is
+    what the operation wrote, the audio's is what the file holds once the band's
+    leakage is accounted for, and the second is always the smaller of the two.
+    A report that was never measured in the audio prints the mask line alone.
     """
-    return "\n".join(
-        (
-            f"Operation: {settings.describe()}",
-            f"Cells changed: {report.cells_changed} "
-            f"({report.bins_changed} bins x {report.frames_changed} frames)",
-            f"Band: {report.band_before_db:.1f} dB -> {report.band_after_db:.1f} dB "
-            f"({report.removed_db:+.1f} dB)",
-            f"Neighbouring cells: {report.neighbour_change_db:+.1f} dB",
+    lines = [
+        f"Operation: {settings.describe()}",
+        f"Cells changed: {report.cells_changed} "
+        f"({report.bins_changed} bins x {report.frames_changed} frames)",
+        # A fall is printed with a minus sign: "-18.0 dB written" reads as a
+        # drop of 18 dB, which is what happened, while the signed removal the
+        # dataclass stores is positive.
+        f"Band in the mask: {report.band_before_db:.1f} dB -> "
+        f"{report.band_after_db:.1f} dB ({-report.removed_db:+.1f} dB written)",
+    ]
+    if report.rendered is not None:
+        lines.append(
+            f"Band in the audio: {report.rendered.before_db:.1f} dB -> "
+            f"{report.rendered.after_db:.1f} dB "
+            f"({-report.rendered.change_db:+.1f} dB heard)"
         )
-    )
+    lines.append(f"Neighbouring cells: {report.neighbour_change_db:+.1f} dB")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)

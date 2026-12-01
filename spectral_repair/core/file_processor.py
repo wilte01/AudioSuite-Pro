@@ -40,10 +40,12 @@ from audio_suite_shared.tag_helper import (
 from spectral_repair.core.ops import (
     HEAL_METHODS,
     OpsError,
+    RenderedBand,
     RepairReport,
     attenuate,
     heal,
     replace_from,
+    with_rendered,
 )
 from spectral_repair.core.selection import SelectionError, TimeFreqSelection
 from spectral_repair.core.stft import (
@@ -216,6 +218,20 @@ class SegmentRepairResult:
     channels: int = 1
 
 
+@dataclass(frozen=True)
+class SavedRepair:
+    """What one hand save wrote, with the measurement of the written audio.
+
+    Attributes:
+        path: The file that was replaced.
+        rendered: The selection before and after in the audio written to it,
+            or ``None`` when the caller supplied no repair to measure.
+    """
+
+    path: Path
+    rendered: RenderedBand | None = None
+
+
 def _selection_for(
     settings: RepairSettings, spectrogram: Spectrogram
 ) -> TimeFreqSelection:
@@ -365,11 +381,73 @@ def segment_from_spectrograms(
     return AudioSegment.from_mono_audiosegments(*channels)
 
 
+def rendered_band_db(audio: AudioSegment, settings: RepairSettings) -> float:
+    """Measure the user's band in *audio*, in dB.
+
+    The audio is analysed on the repair's own grid, then every cell whose
+    frequency falls inside the selection is summed by energy across channels.
+    Two choices make the figure honest rather than a restatement of the mask:
+    the band is taken literally, so the leakage either side of the cells the
+    operation wrote is counted, and a frame counts when any of its samples
+    reach the selection, so the frame straddling the window's start - which
+    the mask does not edit and whose audio the listener hears - is included
+    instead of being dropped as "outside".
+
+    Args:
+        audio: The audio to measure - the source, or what an edit rendered.
+        settings: The repair whose band, time window and grid are wanted.
+
+    Returns:
+        The band's energy in dB, floored at -240 dB so a silent band is a
+        number rather than ``-inf``.
+    """
+    total = 0.0
+    for spectrogram in analyse_segment(audio, settings):
+        selection = _selection_for(settings, spectrogram)
+        bins = (spectrogram.frequencies >= selection.low_hz) & (
+            spectrogram.frequencies <= selection.high_hz
+        )
+        half_window = spectrogram.n_fft / (2.0 * spectrogram.sample_rate)
+        frames = ((spectrogram.times + half_window) >= selection.start_s) & (
+            (spectrogram.times - half_window) <= selection.end_s
+        )
+        if not bins.any() or not frames.any():
+            return -240.0
+        cells = spectrogram.data[np.ix_(bins, frames)]
+        total += float(np.sum(np.abs(cells) ** 2))
+    return float(10.0 * np.log10(max(total, 1e-24)))
+
+
+def measure_rendered(
+    source: AudioSegment, repaired: AudioSegment, settings: RepairSettings
+) -> RenderedBand:
+    """Measure the selection in the source and in the audio an edit rendered.
+
+    This is the figure a listener hears, as opposed to the mask figure the
+    operation reports: the band's leakage keeps some of its energy in the
+    cells beside the selection, so the audio falls less than the mask asks
+    for, and a report shows both numbers instead of the larger one alone.
+
+    Args:
+        source: The audio as it was opened.
+        repaired: The audio the edit renders.
+        settings: The repair whose band and time window are measured.
+
+    Returns:
+        Both levels, in dB.
+    """
+    return RenderedBand(
+        before_db=rendered_band_db(source, settings),
+        after_db=rendered_band_db(repaired, settings),
+    )
+
+
 def save_repair(
     source: str | Path,
     template: AudioSegment,
     spectrograms: Sequence[Spectrogram],
-) -> Path:
+    settings: RepairSettings | None = None,
+) -> SavedRepair:
     """Render the document over *source* in place, with the suite's guarantees.
 
     The export pins the source's depth, tags are carried across, and the
@@ -377,13 +455,20 @@ def save_repair(
     sequence the in-place workflow performs per file, for the one file a user
     edited by hand.
 
+    The band is measured here, in the audio this call renders, so the figure a
+    report shows is the one the written file actually holds rather than the
+    mask's request.
+
     Args:
         source: The file to replace.
         template: The audio that was opened, for its rate and depth.
         spectrograms: The document's current analyses, one per channel.
+        settings: The repair the document holds; when given, the written audio
+            is measured and returned with it.
 
     Returns:
-        The path written.
+        The path written, with the audio's measurement when *settings* was
+        supplied.
 
     Raises:
         OSError: If the file cannot be written.
@@ -392,9 +477,13 @@ def save_repair(
 
     target = Path(source)
     temporary = target.with_name(f"{target.stem}.spectral_tmp{target.suffix}")
-    export_segment(
-        segment_from_spectrograms(template, spectrograms), temporary, str(target)
+    rendered_audio = segment_from_spectrograms(template, spectrograms)
+    rendered = (
+        measure_rendered(template, rendered_audio, settings)
+        if settings is not None
+        else None
     )
+    export_segment(rendered_audio, temporary, str(target))
     try:
         write_tags_raw(
             str(temporary), read_tags_raw(str(target)), record_snapshot=False
@@ -404,7 +493,7 @@ def save_repair(
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
-    return target
+    return SavedRepair(target, rendered)
 
 
 def _donor_spectrograms(
@@ -503,17 +592,20 @@ def repair_segment(
             channels=channels,
         )
 
+    rendered_audio = segment_from_spectrograms(audio, edited)
+    rendered = measure_rendered(audio, rendered_audio, settings)
     action = (
         f"{settings.describe()}: {report.cells_changed} cells in "
         f"{report.bins_changed} bins x {report.frames_changed} frames, band "
-        f"{report.removed_db:+.1f} dB, neighbours "
+        f"{report.removed_db:+.1f} dB in the mask / "
+        f"{rendered.change_db:+.1f} dB in the audio, neighbours "
         f"{report.neighbour_change_db:+.1f} dB"
     )
     return SegmentRepairResult(
-        audio=segment_from_spectrograms(audio, edited),
+        audio=rendered_audio,
         was_modified=True,
         action=action,
-        report=report,
+        report=with_rendered(report, rendered),
         channels=channels,
     )
 
@@ -662,6 +754,7 @@ __all__ = [
     "DSP_LABEL",
     "OPERATIONS",
     "RepairSettings",
+    "SavedRepair",
     "SegmentRepairResult",
     "TAG_OPERATION",
     "analyse_segment",
@@ -669,7 +762,9 @@ __all__ = [
     "combine_reports",
     "format_band",
     "mask_for",
+    "measure_rendered",
     "parse_band",
+    "rendered_band_db",
     "repair_segment",
     "run_spectral_repair",
     "save_repair",

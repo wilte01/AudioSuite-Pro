@@ -8,6 +8,13 @@ it, which is the number that tells a band-local repair apart from a blind gain
 change (a gain that touches everything moves the neighbours as much as the
 target, and the acceptance tests refuse it for exactly that reason).
 
+The mask figure is not the whole story.  A -18 dB request written into the
+mask renders as about -14.7 dB of band energy once the audio is synthesised,
+because the band's own spectral leakage stays in the cells beside it, so
+:class:`RenderedBand` carries the level in the audio the edit produces and a
+report shows both figures rather than letting the mask stand for the
+difference a listener hears.
+
 Changed in 3.0.0: new module — attenuate, heal, replace and their measured
 reports (F-M2 order #4).
 """
@@ -45,6 +52,8 @@ class RepairReport:
         band_after_db: Energy inside the selection after the edit, in dB.
         neighbour_change_db: Energy change in the ring of cells just outside
             the selection, in dB.  A band-local repair leaves this near zero.
+        rendered: The same selection measured in the audio the edit renders;
+            ``None`` until a caller measures it.
     """
 
     operation: str
@@ -54,11 +63,50 @@ class RepairReport:
     band_before_db: float
     band_after_db: float
     neighbour_change_db: float
+    rendered: RenderedBand | None = None
 
     @property
     def removed_db(self) -> float:
         """Return how much energy the edit removed from the selection, in dB."""
         return self.band_before_db - self.band_after_db
+
+
+@dataclass(frozen=True)
+class RenderedBand:
+    """The selection measured in the audio an edit renders, not in its mask.
+
+    A mask figure says what the operation wrote into the spectrogram.  This
+    says what survives synthesis and the file's own PCM quantisation, which is
+    what a listener hears, and it is smaller: the band's leakage lives in the
+    cells either side of the selection, so a -18 dB mask on a tone renders as
+    about -14.7 dB.  Both figures are reported rather than one standing in for
+    the other.
+
+    Attributes:
+        before_db: The selection's energy in the source audio, in dB.
+        after_db: The selection's energy in the rendered audio, in dB.
+    """
+
+    before_db: float
+    after_db: float
+
+    @property
+    def change_db(self) -> float:
+        """Return how far the band fell in the rendered audio, in dB."""
+        return self.before_db - self.after_db
+
+
+def with_rendered(report: RepairReport, rendered: RenderedBand) -> RepairReport:
+    """Return *report* carrying the audio measurement of the same edit.
+
+    Args:
+        report: The mask measurement an operation returned.
+        rendered: The selection measured in the audio that edit renders.
+
+    Returns:
+        A copy of *report* with :attr:`RepairReport.rendered` set.
+    """
+    return replace(report, rendered=rendered)
 
 
 def _selection(spectrogram: Spectrogram, mask: Any) -> BoolArray:
@@ -256,8 +304,10 @@ def _interpolate_across_frequency(data: ComplexArray, mask: BoolArray) -> None:
 __all__ = [
     "HEAL_METHODS",
     "OpsError",
+    "RenderedBand",
     "RepairReport",
     "attenuate",
     "heal",
     "replace_from",
+    "with_rendered",
 ]

@@ -78,6 +78,15 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Changed
 
+- **Spectral Repair's report says what you will hear, not only what it
+  wrote.** The band figure used to be the mask's own attenuation, so an 18 dB
+  request read as an 18 dB drop while the saved audio fell about 14.7 dB on a
+  steady tone: the frame straddling the start of the selection is not edited,
+  and the band's own leakage sits just beside the cells the operation wrote.
+  The report now prints both figures - the level in the mask and the level
+  measured in the audio the edit renders - and Save repeats the audio's figure
+  for the file it wrote.
+
 - **A burst of launches no longer opens a command window for every track.**
   MusicBee's external application starts `audiosuite` once for each selected
   track, and Windows gave every one of those processes its own command window,

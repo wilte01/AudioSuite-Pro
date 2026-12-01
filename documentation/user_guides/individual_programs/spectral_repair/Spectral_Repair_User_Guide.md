@@ -81,8 +81,15 @@ Every Apply prints what it measured, not a promise:
 
 - **Cells changed:** how many time/frequency cells the operation wrote, and how
   many bins and frames they span.
-- **Band:** the level inside the selection before and after, in dB, and the
-  difference.
+- **Band in the mask:** the level inside the selection before and after the
+  operation wrote it, in dB, and the difference - the attenuation you asked
+  for.
+- **Band in the audio:** the same band measured in the audio the edit renders,
+  and the difference - what you will actually hear. It is always the smaller
+  figure, and by a varying amount: the frame straddling the start of the
+  selection is not edited, and the band's own leakage sits beside the cells
+  that are, so an 18 dB request reads about 14.7 dB on a steady tone. Save
+  repeats this figure for the file it wrote.
 - **Neighbouring cells:** the level change in the ring of cells just outside
   the selection.
 

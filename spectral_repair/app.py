@@ -34,10 +34,12 @@ from spectral_repair.core.file_processor import (
     RepairSettings,
     analyse_segment,
     apply_to_spectrograms,
+    measure_rendered,
     parse_band,
     save_repair,
+    segment_from_spectrograms,
 )
-from spectral_repair.core.ops import OpsError
+from spectral_repair.core.ops import OpsError, with_rendered
 from spectral_repair.core.render import RenderError, Viewport, render_viewport
 from spectral_repair.core.selection import SelectionError, TimeFreqSelection
 from spectral_repair.core.stft import Spectrogram
@@ -315,7 +317,19 @@ class SpectralRepairApp(UIHelperMixin):
             self._results.status(str(exc))
             return
 
-        self._history.push(edited, settings.describe(), report)
+        # The band is measured in the audio this edit renders as well as in the
+        # mask, because the two differ: the mask writes the full attenuation,
+        # the audio keeps its band's leakage and falls less.
+        if self._audio is not None:
+            report = with_rendered(
+                report,
+                measure_rendered(
+                    self._audio,
+                    segment_from_spectrograms(self._audio, edited),
+                    settings,
+                ),
+            )
+        self._history.push(edited, settings.describe(), report, settings)
         self._showing_before = False
         self._render()
         self._refresh_buttons()
@@ -329,22 +343,29 @@ class SpectralRepairApp(UIHelperMixin):
             return
         if self._showing_before:
             self._toggle_before()
+        step = self._history.current
         try:
             with open_batch() as batch_id:
-                save_repair(
+                saved = save_repair(
                     self._source,
                     self._audio,
-                    self._history.current.spectrograms,
+                    step.spectrograms,
+                    step.settings,
                 )
         except (AudioSuiteError, OSError, ValueError) as exc:
             show_error_from_exception(exc, title="Save Error")
             self._results.status("The repair could not be written.")
             return
 
-        self._saved_step = self._history.current
+        self._saved_step = step
         self._refresh_buttons()
+        # The save reports the band it measured in the written audio, so the
+        # status line and the file agree with each other.
+        heard = ""
+        if saved.rendered is not None:
+            heard = f" - band {saved.rendered.change_db:+.1f} dB in the audio"
         self._results.status(
-            f"Saved {os.path.basename(self._source)} - undo batch {batch_id[:8]}"
+            f"Saved {os.path.basename(self._source)}{heard} - undo batch {batch_id[:8]}"
         )
 
     def _undo(self) -> None:

@@ -22,6 +22,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from audio_suite_shared.batch_undo import (
     RevertResult,
@@ -31,6 +32,9 @@ from audio_suite_shared.batch_undo import (
 )
 from spectral_repair.core.ops import RepairReport
 from spectral_repair.core.stft import Spectrogram
+
+if TYPE_CHECKING:
+    from spectral_repair.core.file_processor import RepairSettings
 
 #: Edits kept in one window's history.  A spectral repair is a deliberate edit,
 #: not a keystroke, so fifty steps is a session's worth; an unbounded list would
@@ -52,11 +56,15 @@ class EditStep:
             as opened).
         spectrograms: One analysis per channel, all on the same grid.
         report: What the operation measured, when this step is an edit.
+        settings: The repair that produced this step, so a save can measure
+            the same band in the audio it writes instead of guessing it from
+            whatever the panel holds by then.
     """
 
     label: str
     spectrograms: tuple[Spectrogram, ...]
     report: RepairReport | None = None
+    settings: RepairSettings | None = None
 
     def relabelled(self, label: str) -> EditStep:
         """Return this step under another label.
@@ -122,6 +130,7 @@ class EditHistory:
         spectrograms: Sequence[Spectrogram],
         label: str,
         report: RepairReport | None = None,
+        settings: RepairSettings | None = None,
     ) -> EditStep:
         """Record *spectrograms* as the new current step.
 
@@ -132,6 +141,8 @@ class EditHistory:
             spectrograms: One analysis per channel, on the same grid.
             label: The operation's name, as the history shows it.
             report: The operation's measured report, if it has one.
+            settings: The repair that produced it, kept for the save path's
+                measurement of the written audio.
 
         Returns:
             The step that was appended.
@@ -142,7 +153,7 @@ class EditHistory:
         if not spectrograms:
             raise ValueError("An edit needs at least one spectrogram.")
         del self._steps[self._index + 1 :]
-        step = EditStep(label, tuple(spectrograms), report)
+        step = EditStep(label, tuple(spectrograms), report, settings)
         self._steps.append(step)
         if len(self._steps) > MAX_HISTORY + 1:
             # Drop the oldest edit and the base state with it; the remaining

@@ -824,6 +824,19 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Fixed
 
+- **The Spectral Repair report quoted the mask as the audio.** An 18 dB
+  request was reported as an 18 dB drop while the rendered band fell 14.66 dB,
+  because the report measured the operation's own cells: the frame straddling
+  the selection's start lies outside its time window (so the mask never wrote
+  it) and the band's leakage sits beside the selected cells. `RenderedBand`
+  and `measure_rendered` (F-M2 order #5 follow-up) analyse the source and the
+  rendered audio over the literal band, counting a frame when any of its
+  samples reach the selection; `repair_segment` and `save_repair` measure it
+  (`SavedRepair` carries it, `EditStep` keeps the settings a save measures
+  with, and the batch line reads `band -18.0 dB in the mask / -14.7 dB in the
+  audio`). The lock pins both figures and their gap: mask 18.0 dB, audio
+  14.66 dB, difference 3.34 dB.
+
 - **Safe mode's record is keyed to the slot, not to the row.**
   `ui/plugins_panel._ChainCard` kept `pre_safe` as a row-number-to-switch map
   filled once by `set_safe_mode(True)`, so any route that replaced

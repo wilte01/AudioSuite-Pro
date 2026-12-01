@@ -120,6 +120,39 @@ class TestRepairSegment:
             < 0.5
         )
 
+    def test_the_report_shows_the_mask_figure_beside_the_audio_figure(
+        self,
+    ) -> None:
+        audio = _segment((1000.0, 5000.0))
+        settings = RepairSettings(
+            operation="attenuate",
+            band_low_hz=900.0,
+            band_high_hz=1100.0,
+            attenuation_db=-18.0,
+        )
+
+        result = repair_segment(audio, settings)
+
+        assert result.report is not None
+        rendered = result.report.rendered
+        assert rendered is not None
+        # What the mask wrote...
+        assert result.report.removed_db == pytest.approx(18.0, abs=0.1)
+        # ...and what the audio fell by: less, because the band's own leakage
+        # stays in the cells beside the selection.  The gap is pinned, so a
+        # report that quotes only the mask figure fails here.
+        assert rendered.change_db == pytest.approx(14.7, abs=0.5)
+        assert result.report.removed_db - rendered.change_db == pytest.approx(
+            3.3, abs=0.6
+        )
+        # The figure is measured from the rendered samples, not read back from
+        # the report that describes the mask.
+        assert rendered.after_db == pytest.approx(
+            _band_energy_db(_samples(result.audio), 900.0, 1100.0), abs=0.1
+        )
+        assert "dB in the mask" in result.action
+        assert "dB in the audio" in result.action
+
     def test_a_selection_that_covers_nothing_is_skipped(self) -> None:
         audio = _segment((1000.0,))
         settings = RepairSettings(
@@ -264,8 +297,13 @@ class TestBatchRun:
         )
 
         with open_batch() as batch_id:
-            save_repair(source, audio, edited)
+            saved = save_repair(source, audio, edited, settings)
 
+        # The save measures the band in the audio it writes, so the figure it
+        # reports is the file's, not the mask's request.
+        assert saved.path == source
+        assert saved.rendered is not None
+        assert 0.0 < saved.rendered.change_db < -settings.attenuation_db
         assert _digest(source) != before
         written = AudioSegment.from_file(str(source))
         assert _band_energy_db(_samples(written), 900.0, 1100.0) < _band_energy_db(
