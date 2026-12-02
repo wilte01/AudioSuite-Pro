@@ -16,7 +16,34 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **`StreamInfo.channel_layout` and per-channel RMS in `audio_probe` (F-S6).**
+  `probe_stream` carries FFprobe's `channel_layout`, `None` when the container
+  declares none; `measure_forensics` parses each `astats` block's RMS beside the
+  peak and DC offset it already kept.
+- **One channel-layout table and one target-capacity refusal in
+  `audio_suite_shared.audio_formats`.** `CHANNEL_LAYOUTS` maps a layout name to
+  FFmpeg's interleave order; `validate_channel_layout` refuses a name it does
+  not know or a map whose length disagrees with the channel count;
+  `ensure_target_channel_capacity` refuses a target whose
+  `FormatCapability.max_channels` is below the source's, with `.mp3` and `.spx`
+  declaring 2.
+
+### Changed
+- **The Refinery compares the written channel count with the source's before
+  the export** (`_ensure_channel_count`), and Music Format Converter checks the
+  target's declared channel capacity before starting FFmpeg
+  (`_refuse_channel_loss`, which probes only for a target that declares a
+  limit).
+
+### Fixed
+- **`numpy_to_segment` refused to reinterpret a mismatched channel count.** An
+  array whose first dimension disagreed with `num_channels` was flattened into
+  an `AudioSegment` of the declared width, re-pairing samples in silence; it now
+  raises `AudioFormatError` naming both counts.
+- **`QcMetrics` keeps the per-channel figures it measured.**
+  `channel_peaks_dbfs` and `channel_rms_dbfs` were measured by the probe and
+  dropped; they are now fields and appear in `as_dict()`.
 
 ## [3.0.0] - 2026-12-01
 

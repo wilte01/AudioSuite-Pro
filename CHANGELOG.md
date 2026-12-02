@@ -22,7 +22,23 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **Library Statistics' QC payload reports each channel on its own.** The
+  `--qc-json` output gains a per-channel peak and RMS list, in channel order,
+  beside the per-channel DC offset it already carried. A 5.1 file whose centre
+  channel sits 6 dB quiet is now visible instead of averaged into one figure;
+  the nine QC columns and the CSV export are unchanged.
+
+### Changed
+- **A source with more channels than the target holds is skipped, not
+  downmixed.** Music Format Converter reports
+  `[SKIPPED] <file> - '<file>' has 6 channels, and MP3 holds at most 2; this
+  suite does not downmix silently.` and carries on with the rest of the batch.
+  MP3 and Speex hold at most two channels; FLAC, WAV and AIFF carry the layout.
+- **Audio Refinery refuses a run whose stages would narrow the layout.** If the
+  decoded source has 6 channels and the finished audio has 2, the file is
+  reported as an error naming both counts and no output file is written,
+  instead of a silently downmixed file replacing the original.
 
 ## [3.0.0] - 2026-12-01
 

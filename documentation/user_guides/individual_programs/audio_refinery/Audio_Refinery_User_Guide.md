@@ -477,6 +477,7 @@ Audio Refinery is the Master Driver's REFINE pipeline. The driver embeds the Ref
 
 - **No audio files found: **Select a source folder containing supported files directly discoverable by the processor.
 - **Integrity check failed: **The file may be empty, unreadable, malformed, undecodable, outside size/duration/sample-rate/channel limits, or have invalid container headers.
+- **Channel count changed by a stage: **The run names the source's channel count and the count the enabled stages produced, and writes nothing. Disable the stage that cannot preserve the layout rather than letting it downmix in silence.
 - **Files are skipped on a later run: **They match the completion registry by filename and SHA-256. Use Reset Progress when a full rerun is intended.
 - **The Parametric EQ is ticked but nothing changes: **Check Bypass in the EQ panel and check that the rack holds at least one band; either one leaves the signal untouched. A band at or above the file's Nyquist frequency is refused by the stage, and the message gives the band and the limit it needed.
 - **An EQ band will not enter the rack: **The panel reports the reason: the frequency must be 20 Hz to 20 kHz, the gain within +/-24 dB, the Q within 0.1 to 18, and a high-pass or low-pass band takes no gain and the default Q.

@@ -3,6 +3,8 @@ Tests for audio_suite_shared.audio_conversion.
 
 Covers the canonical pydub↔numpy conversions, clipping protection, and
 dBFS measurement on normalized arrays.
+Changed in 3.1.0: TestChannelCountMismatch locks the refusal a channel
+count disagreement gets instead of a silent fold (F-S6).
 """
 
 import logging
@@ -370,3 +372,49 @@ class TestRoundTrip:
         assert seg.sample_width == 4  # pydub coerces 3-byte → 4-byte storage
         assert seg.frame_rate == FS
         assert seg.channels == 1
+
+
+class TestChannelCountMismatch:
+    """F-S6: packing is per channel count, so a disagreement is refused."""
+
+    def test_an_array_whose_channel_count_disagrees_is_refused(self) -> None:
+        import pytest
+
+        from audio_suite_shared.exceptions import AudioFormatError
+
+        data = np.zeros((6, 100), dtype=np.float32)
+        with pytest.raises(AudioFormatError) as refusal:
+            numpy_to_segment(data, FS, sample_width=2, num_channels=2)
+        assert "6" in str(refusal.value)
+        assert "2" in str(refusal.value)
+
+    def test_a_one_dimensional_array_is_accepted_as_mono(self) -> None:
+        data = np.zeros(100, dtype=np.float32)
+        segment = numpy_to_segment(data, FS, sample_width=2, num_channels=1)
+        assert segment.channels == 1
+
+    def test_a_one_dimensional_array_declared_as_stereo_is_refused(self) -> None:
+        import pytest
+
+        from audio_suite_shared.exceptions import AudioFormatError
+
+        data = np.zeros(100, dtype=np.float32)
+        with pytest.raises(AudioFormatError) as refusal:
+            numpy_to_segment(data, FS, sample_width=2, num_channels=2)
+        assert "one-dimensional" in str(refusal.value)
+
+    def test_six_channels_round_trip_through_the_array_path(self) -> None:
+        import pytest
+
+        data = np.zeros((6, 100), dtype=np.float32)
+        for channel in range(6):
+            data[channel] = (channel + 1) / 10.0
+        segment = numpy_to_segment(data, FS, sample_width=2, num_channels=6)
+        assert segment.channels == 6
+        recovered, rate = segment_to_numpy(segment)
+        assert rate == FS
+        assert recovered.shape[0] == 6
+        for channel in range(6):
+            assert recovered[channel, 0] == pytest.approx(
+                (channel + 1) / 10.0, abs=1e-3
+            )

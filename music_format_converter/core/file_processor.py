@@ -2,6 +2,10 @@
 """
 file_processor.py
 Per-file conversion worker orchestrated via BaseFileProcessor.process_batch.
+Changed in 3.1.0: :func:`_refuse_channel_loss` skips a source whose
+target container carries fewer channels than it has (``.mp3``/``.spx``)
+before any output is written, reporting ``[SKIPPED]`` rather than folding
+5.1 silently (F-S6).
 
 No tkinter imports. All UI interaction via injected callbacks.
 
@@ -38,6 +42,11 @@ from collections.abc import Callable
 from queue import Queue
 from typing import Any
 
+from audio_suite_shared.audio_formats import (
+    FORMAT_MATRIX,
+    ensure_target_channel_capacity,
+)
+from audio_suite_shared.audio_probe import probe_stream
 from audio_suite_shared.batch_undo import (
     get_active_batch_id,
     record_audio_overwrite_snapshot,
@@ -310,6 +319,30 @@ def _dry_run_report(
         )
 
 
+def _refuse_channel_loss(input_path: str, output_format: str) -> None:
+    """Refuse a target that cannot carry the source's channel count.
+
+    The limit is a format-matrix property, so a 5.1 source aimed at MP3 fails
+    here with a reason instead of reaching libmp3lame, which would either
+    refuse deep inside FFmpeg or downmix in silence.
+
+    Args:
+        input_path: The source file.
+        output_format: The target format name (``mp3``, ``flac``).
+
+    Raises:
+        AudioFormatError: The target's ``max_channels`` is below the source's.
+    """
+    ext = output_format if output_format.startswith(".") else f".{output_format}"
+    capability = FORMAT_MATRIX.get(ext.lower())
+    if capability is None or capability.max_channels is None:
+        # An unconstrained target costs no probe: most conversions never reach
+        # a container that declares a channel limit.
+        return
+    stream = probe_stream(input_path)
+    ensure_target_channel_capacity(stream.channels, output_format, path=input_path)
+
+
 def _convert_and_verify(
     input_path: str,
     output_path: str,
@@ -481,6 +514,22 @@ def process_single_file(
                     n_errors=0,
                     display_text=display,
                     log_text=log,
+                )
+            return
+
+        try:
+            _refuse_channel_loss(input_path, output_format)
+        except AudioFormatError as exc:
+            # A refusal, not a failure: the file itself is fine, the target
+            # cannot hold it.  Reported as a skip so the batch completes.
+            display = f"[SKIPPED] {filename} - {exc.message}"
+            with lock:
+                on_progress(
+                    n_converted=0,
+                    n_skipped=1,
+                    n_errors=0,
+                    display_text=display,
+                    log_text=display + "\n",
                 )
             return
 

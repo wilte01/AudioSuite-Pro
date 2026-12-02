@@ -2,6 +2,8 @@
 Tests for audio_suite_shared.audio_formats
 Gap G-01: is_supported_format, is_lossless_extension,
 is_compressed_extension, get_format_type
+Changed in 3.1.0: TestChannelLayouts locks the per-format channel ceiling
+and the 5.1/7.1 maps the converters share (F-S6).
 
 Changed in 1.1.0: added coverage for the five new formats and the read-only extension
 set.
@@ -777,3 +779,93 @@ class TestExportSegment:
             check=True,
         )
         assert "bits_per_raw_sample=24" in probe.stdout, probe.stdout
+
+
+class TestChannelLayouts:
+    """F-S6: a layout is a map, not a number, and the map is validated.
+
+    The tuple order is FFmpeg's interleave order, so a container that declares a
+    layout and carries a different number of channels is refused instead of
+    silently mis-read.
+    """
+
+    def test_the_declared_maps_are_ordered_as_ffmpeg_interleaves_them(self) -> None:
+        from audio_suite_shared.audio_formats import CHANNEL_LAYOUTS
+
+        assert CHANNEL_LAYOUTS["mono"] == ("FC",)
+        assert CHANNEL_LAYOUTS["stereo"] == ("FL", "FR")
+        assert CHANNEL_LAYOUTS["5.1"] == ("FL", "FR", "FC", "LFE", "BL", "BR")
+        assert CHANNEL_LAYOUTS["7.1"] == (
+            "FL",
+            "FR",
+            "FC",
+            "LFE",
+            "BL",
+            "BR",
+            "SL",
+            "SR",
+        )
+
+    def test_every_declared_map_matches_the_channel_count_ffprobe_reports(self) -> None:
+        from audio_suite_shared.audio_formats import CHANNEL_LAYOUTS, channel_map
+
+        counts = {
+            "mono": 1,
+            "stereo": 2,
+            "2.1": 3,
+            "3.0": 3,
+            "4.0": 4,
+            "quad": 4,
+            "5.0": 5,
+            "5.1": 6,
+            "6.1": 7,
+            "7.1": 8,
+        }
+        for layout, expected in counts.items():
+            assert len(CHANNEL_LAYOUTS[layout]) == expected, layout
+        assert channel_map("5.1") == CHANNEL_LAYOUTS["5.1"]
+        assert channel_map("nonsense") is None
+
+    def test_a_known_layout_is_validated_against_its_channel_count(self) -> None:
+        from audio_suite_shared.audio_formats import (
+            CHANNEL_LAYOUTS,
+            validate_channel_layout,
+        )
+
+        assert validate_channel_layout("5.1", 6) == CHANNEL_LAYOUTS["5.1"]
+
+    def test_an_unknown_layout_is_refused_and_named(self) -> None:
+        from audio_suite_shared.audio_formats import validate_channel_layout
+        from audio_suite_shared.exceptions import AudioFormatError
+
+        with pytest.raises(AudioFormatError) as refusal:
+            validate_channel_layout("5.1.4", 10)
+        assert "5.1.4" in str(refusal.value)
+        assert "10" in str(refusal.value)
+
+    def test_a_layout_that_disagrees_with_the_channel_count_is_refused(self) -> None:
+        from audio_suite_shared.audio_formats import validate_channel_layout
+        from audio_suite_shared.exceptions import AudioFormatError
+
+        with pytest.raises(AudioFormatError) as refusal:
+            validate_channel_layout("5.1", 2)
+        assert "5.1" in str(refusal.value)
+        assert "6" in str(refusal.value)
+        assert "2" in str(refusal.value)
+
+    def test_a_container_that_cannot_hold_the_channel_count_is_refused(self) -> None:
+        from audio_suite_shared.audio_formats import (
+            FORMAT_MATRIX,
+            ensure_target_channel_capacity,
+        )
+        from audio_suite_shared.exceptions import AudioFormatError
+
+        assert FORMAT_MATRIX[".mp3"].max_channels == 2
+        assert FORMAT_MATRIX[".flac"].max_channels is None
+        ensure_target_channel_capacity(2, ".mp3")
+        ensure_target_channel_capacity(6, ".flac")
+        with pytest.raises(AudioFormatError) as refusal:
+            ensure_target_channel_capacity(6, ".mp3")
+        assert "MP3" in str(refusal.value)
+        assert "6" in str(refusal.value)
+        assert "2" in str(refusal.value)

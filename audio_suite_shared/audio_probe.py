@@ -1,4 +1,8 @@
 """audio_probe.py — the suite's one FFmpeg measurement path.
+Changed in 3.1.0: ``StreamInfo.channel_layout`` keeps the layout ffprobe
+reports and stays ``None`` when a container carries no mask, and
+``ForensicMetrics.channel_rms_dbfs`` keeps the per-channel RMS the
+``astats`` blocks already contained (F-S6).
 
 Changed in 2.4.2: new module (``PLAN_2026-11-03_2.4.2_audio_foundation.md``
 WP-5.1, extended in WP-5.2).  ReplayGain and the Audio Normalizer both measure
@@ -128,6 +132,11 @@ class StreamInfo:
             file's depth.
         duration_sec: Stream length in seconds.
         bitrate_kbps: Container bitrate in kbit/s, ``0`` when unreported.
+        channel_layout: FFprobe's layout name (``stereo``, ``5.1``), or ``None``
+            when the container reports none.  A caller that needs the channel
+            order validates it against
+            :data:`audio_suite_shared.audio_formats.CHANNEL_LAYOUTS`; it is
+            never assumed from the channel count.
     """
 
     container: str
@@ -137,6 +146,7 @@ class StreamInfo:
     bit_depth: int | None
     duration_sec: float
     bitrate_kbps: int
+    channel_layout: str | None = None
 
 
 @dataclass(frozen=True)
@@ -437,6 +447,8 @@ def probe_stream(path: str, *, ffprobe: str | None = None) -> StreamInfo:
     container_info = described.get("format") or {}
     container = str(container_info.get("format_name", ""))
     codec = str(audio.get("codec_name", ""))
+    declared_layout = audio.get("channel_layout")
+    channel_layout = str(declared_layout).strip() if declared_layout else None
 
     declared_depth: Any = audio.get("bits_per_raw_sample") or audio.get(
         "bits_per_sample"
@@ -470,6 +482,7 @@ def probe_stream(path: str, *, ffprobe: str | None = None) -> StreamInfo:
         bit_depth=bit_depth,
         duration_sec=float(duration),
         bitrate_kbps=bitrate_kbps,
+        channel_layout=channel_layout,
     )
 
 
@@ -546,6 +559,7 @@ class ForensicMetrics:
         dc_offset: One DC offset per channel, in channel order, as ``astats``
             measured them.
         channel_peaks_dbfs: One peak level per channel, in channel order.
+        channel_rms_dbfs: One RMS level per channel, in channel order.
     """
 
     integrated_lufs: float
@@ -555,6 +569,7 @@ class ForensicMetrics:
     crest_factor_db: float
     dc_offset: tuple[float, ...]
     channel_peaks_dbfs: tuple[float, ...]
+    channel_rms_dbfs: tuple[float, ...] = ()
 
 
 def _channel_blocks(stderr: str) -> list[str]:
@@ -626,13 +641,17 @@ def measure_forensics(path: str, *, ffmpeg: str | None = None) -> ForensicMetric
 
     dc_offset: list[float] = []
     channel_peaks: list[float] = []
+    channel_rms: list[float] = []
     for block in _channel_blocks(stderr):
         dc = _last_float(_ASTATS_DC_RE, block)
         peak = _last_float(_ASTATS_PEAK_RE, block)
+        level = _last_float(_ASTATS_RMS_RE, block)
         if dc is not None:
             dc_offset.append(dc)
         if peak is not None:
             channel_peaks.append(peak)
+        if level is not None:
+            channel_rms.append(level)
 
     true_peak = _last_float(_TRUE_PEAK_RE, stderr)
     return ForensicMetrics(
@@ -643,6 +662,7 @@ def measure_forensics(path: str, *, ffmpeg: str | None = None) -> ForensicMetric
         crest_factor_db=sample_peak - rms,
         dc_offset=tuple(dc_offset),
         channel_peaks_dbfs=tuple(channel_peaks),
+        channel_rms_dbfs=tuple(channel_rms),
     )
 
 

@@ -19,6 +19,7 @@ The converter is designed for a single input format per folder. It scans the inp
 ## Supported Formats
 
 - **Lossy: **MP3, AAC, M4A, OGG, Opus, MP4, WMA, and SPX are recognised as lossy formats.
+- **Channel limit: **MP3 and SPX hold at most two channels. A 5.1 (or wider) source aimed at either is skipped with a reason instead of downmixed; FLAC, WAV and AIFF keep the layout.
 - **Lossless/uncompressed: **FLAC, WAV, ALAC (M4A container), APE, AIFF, AIF, WV, MPC, and DSF are recognised as lossless input categories.
 - **ALAC output: **ALAC is written inside an M4A container, so the output file is named with the .m4a extension, not .alac. ALAC and AAC-M4A share that extension, so a later run to either format replaces the earlier .m4a file with the same name.
 - **Unsupported output: **APE, MPC, and DSF can be detected as input but are excluded as outputs because the converter has no supported encoder for them.

@@ -1,6 +1,8 @@
 """
 Tests for music_format_converter.core.ffmpeg_params (G-29 params matrix)
          music_format_converter.core.file_processor (G-29 pipeline)
+Changed in 3.1.0: TestChannelCapacityRefusal locks the skip a 5.1 source
+gets from a 2-channel target before any output is written (F-S6).
 
 Changed in 1.0.1: adds same-stem output-collision regression tests (M4).
 Also in 1.0.1: adds delete-snapshot-ordering regression tests (the undo
@@ -2362,3 +2364,42 @@ class TestSameFormatRerender:
         assert errors == []
         assert complete[0]["converted"] == 0
         assert complete[0]["skipped"] == 1
+
+
+class TestChannelCapacityRefusal:
+    """F-S6: a target that cannot hold the source's channels is refused."""
+
+    def test_six_channels_into_mp3_is_refused_with_a_named_reason(
+        self, tmp_path: Any
+    ) -> None:
+        from types import SimpleNamespace
+
+        from audio_suite_shared.exceptions import AudioFormatError
+        from music_format_converter.core import file_processor as fp
+
+        source = tmp_path / "surround.wav"
+        source.write_bytes(b"")
+        with patch.object(
+            fp,
+            "probe_stream",
+            return_value=SimpleNamespace(channels=6, channel_layout="5.1"),
+        ):
+            with pytest.raises(AudioFormatError) as refusal:
+                fp._refuse_channel_loss(str(source), "mp3")
+        assert "MP3" in str(refusal.value)
+        assert "6" in str(refusal.value)
+
+    def test_lossless_targets_and_stereo_mp3_are_allowed(self, tmp_path: Any) -> None:
+        from types import SimpleNamespace
+
+        from music_format_converter.core import file_processor as fp
+
+        source = tmp_path / "surround.wav"
+        source.write_bytes(b"")
+        for channels, target in ((6, "flac"), (2, "mp3")):
+            with patch.object(
+                fp,
+                "probe_stream",
+                return_value=SimpleNamespace(channels=channels, channel_layout=None),
+            ):
+                fp._refuse_channel_loss(str(source), target)

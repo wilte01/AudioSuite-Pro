@@ -1,5 +1,12 @@
 """Release close-out locks: every edited first-party file carries its change note.
 
+Changed in 3.1.0: re-baselined the lock for the post-3.0.0 window. 3.0.0 is
+released (``v3.0.0``) and F-S6 is 3.1.0 work, so the marker had to move with
+it: BASE_COMMIT is now ``4462eaa``, the annotation commit after the release
+tag, and NOTE_MARKER is ``Changed in 3.1.0``. The window's first narrative
+change is the ``[Unreleased]`` entry F-S6 lands under, so the scan cannot be
+vacuous.
+
 Plan bug-hunt remediation, item G8.5 (decision D14, plan section 3.7): the
 1.0.1 maintenance release annotates every hand-edited first-party *code* file
 with a ``Changed in 1.0.1:`` paragraph in its module docstring (or the
@@ -280,13 +287,16 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # to 2.8.0, so the lock still demanded a 2.8.0 note from work landing after
 # that release - the misfiling its own history warns against. The closed
 # window's notes stay as each file's own history.
+# Changed in 3.1.0: re-baselined to 4462eaa (the commit after the v3.0.0
+# tag) with the 3.1.0 marker, so the channel-layout work F-S6 lands under the
+# release that will carry it rather than the released 3.0.0.
 # Changed in 3.0.0: re-baselined to 5006c50 (the dedup wave's tip, after the
 # v2.9.0 tag) with the 3.0.0 marker, because a brand-new 3.0.0 module has no
 # 2.9.0 note to inherit and the release-notes lock demanded one.
-BASE_COMMIT = "5006c50"
+BASE_COMMIT = "4462eaa"
 
 #: The exact marker D14 requires in each annotated file.
-NOTE_MARKER = "Changed in 3.0.0"
+NOTE_MARKER = "Changed in 3.1.0"
 
 #: First-party code/config formats that carry the note.
 CODE_SUFFIXES: tuple[str, ...] = (

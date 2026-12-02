@@ -149,6 +149,8 @@ Both spellings of an enharmonic pair map to the same code (G#/Ab, D#/Eb, A#/Bb),
 
 The export can also measure each file's audio and add nine QC columns: integrated loudness, loudness range, true peak, sample peak, crest factor, DC offset, phase correlation, clipped samples and dropouts. Ask for them with `--qc`; asking costs a real measurement per file, so nothing is measured unless you ask.
 
+The `--qc-json` payload goes one step further and lists each channel's own peak and RMS, in channel order: a 5.1 file whose centre channel is 6 dB quiet shows that per channel instead of as one file-wide figure.
+
 Two of those figures are worth reading carefully. **Phase correlation** near +1 means the channels are in phase, near -1 means one is inverted; a mono file has no correlation at all and shows blank, because a file with one channel cannot be out of phase with itself. **Crest factor** is peak-to-loudness in dB, not a "dynamic range" figure in the loudness-war sense - a squashed master sits near 6-8 dB and a wide one well above 12, but the number is only comparable between files measured the same way.
 
 A figure that could not be measured is blank, never zero: a file shorter than three seconds has no gated loudness range to report, and a mono file has no phase correlation. A file the measurement refused keeps its row and shows why in the QC table's `qc_error` column, so a QC pass never loses a track because its audio could not be read.

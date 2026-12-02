@@ -4,6 +4,8 @@
 # (D-24).
 """
 tests/test_pipeline_stages.py
+Changed in 3.1.0: TestChannelPreservationGuard locks the refusal a stage
+that changes the channel count now gets (F-S6).
 
 Unit tests for the pipeline entry-points:
 
@@ -2417,3 +2419,25 @@ class TestProfileWindowReport:
         assert modified is True
         assert "WARNING: removed under 0.5 dB" in message
         assert "bins=91%" in message
+
+
+class TestChannelPreservationGuard:
+    """F-S6: a stage that downmixes must refuse, not write a narrower file."""
+
+    def test_a_downmixed_result_is_refused_before_the_write(self) -> None:
+        from audio_refinery.core.pipeline import _ensure_channel_count
+        from audio_suite_shared.audio_conversion import numpy_to_segment
+        from audio_suite_shared.exceptions import AudioConfigurationError
+
+        downmixed = numpy_to_segment(np.zeros((2, 100)), FS, num_channels=2)
+        with pytest.raises(AudioConfigurationError) as refusal:
+            _ensure_channel_count(downmixed, 6, Path("album") / "track.wav")
+        assert "6" in str(refusal.value)
+        assert "2" in str(refusal.value)
+
+    def test_a_preserved_layout_passes(self) -> None:
+        from audio_refinery.core.pipeline import _ensure_channel_count
+        from audio_suite_shared.audio_conversion import numpy_to_segment
+
+        preserved = numpy_to_segment(np.zeros((6, 100)), FS, num_channels=6)
+        _ensure_channel_count(preserved, 6, Path("album") / "track.wav")

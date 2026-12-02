@@ -2,6 +2,10 @@
 """
 core/pipeline.py
 Single-file pipeline processor for Audio Refinery.
+Changed in 3.1.0: :func:`_ensure_channel_count` refuses a write whose
+channel count no enabled stage preserved, naming the source and produced
+counts, so a surround file cannot leave the Refinery folded to stereo
+(F-S6).
 
 Decode once → declick → trim → noise reduction → eq → enhance → encode once →
 normalise (FFmpeg)
@@ -441,6 +445,38 @@ def _finish_unchanged(
     return result
 
 
+def _ensure_channel_count(
+    audio: AudioSegment, source_channels: int, source_path: Path
+) -> None:
+    """Refuse a write whose channel count no longer matches the source's.
+
+    A stage that downmixes in silence writes a file that claims the source's
+    layout and does not carry it - mis-normalisation on an album nobody has
+    heard yet.  The comparison costs one integer and the refusal names both
+    counts, so the stage that cannot preserve the layout is findable.
+
+    Args:
+        audio: The audio about to be written.
+        source_channels: The channel count the source decoded at.
+        source_path: The source file, for the message and the context.
+
+    Raises:
+        AudioConfigurationError: The enabled stages changed the channel count.
+    """
+    if audio.channels == source_channels:
+        return
+    raise AudioConfigurationError(
+        f"'{source_path.name}' has {source_channels} channels but the enabled "
+        f"stages produced {audio.channels}; this suite does not downmix "
+        "silently. Disable the stage that cannot preserve the layout.",
+        context={
+            "file": str(source_path),
+            "source_channels": source_channels,
+            "produced_channels": audio.channels,
+        },
+    )
+
+
 def process_file(
     source_path: Path,
     output_path: Path,  # final destination (may equal source for in-place)
@@ -550,6 +586,9 @@ def process_file(
 
         # ── 1. Read tags and decode audio ─────────────────────────────────────
         original_tags, audio = _load_source(source_path, _emit)
+        # F-S6: the decoded count is the source's own, so a stage that narrows
+        # the layout is caught by comparing against this value before the write.
+        source_channels = audio.channels
 
         # ── 1b. Best Audio: measure this file and decide the Auto stages ──────
         plan: BestAudioPlan | None = None
@@ -621,6 +660,8 @@ def process_file(
             )
 
         # ── 8. Write temp file (single encode, bitrate-aware) ─────────────────
+        _ensure_channel_count(audio, source_channels, source_path)
+
         staged = _temp_path()
         _write_output(
             audio,

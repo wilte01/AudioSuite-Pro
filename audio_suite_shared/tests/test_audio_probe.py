@@ -1,4 +1,6 @@
 """test_audio_probe.py — the suite's one FFmpeg measurement path.
+Changed in 3.1.0: TestChannelLayoutAndPerChannelLevels locks the reported
+layout and the per-channel RMS measured from a written 5.1 signal (F-S6).
 
 Changed in 2.4.2: new lock for ``audio_suite_shared.audio_probe``
 (``PLAN_2026-11-03_2.4.2_audio_foundation.md`` WP-5.1, extended in WP-5.2 with
@@ -543,3 +545,111 @@ class TestReadOnlyContainers:
 
         with pytest.raises(AudioFormatError):
             get_export_args(".ape")
+
+
+def write_uneven_stereo(path: Path, *, left: float = 0.5, right: float = 0.05) -> str:
+    """Write a stereo tone whose two channels are 20 dB apart.
+
+    A figure taken from the wrong channel, or one that mixed both, cannot match
+    both numbers, so the per-channel locks below can fail.
+
+    Args:
+        path: Destination path.
+        left: Left-channel amplitude as a fraction of full scale.
+        right: Right-channel amplitude as a fraction of full scale.
+
+    Returns:
+        The path as a string.
+    """
+    frames = int(SAMPLE_RATE * 1.0)
+    full_scale = 2**16 // 2 - 1
+    frames_bytes = bytearray()
+    for index in range(frames):
+        wave_value = math.sin(2 * math.pi * 440.0 * index / SAMPLE_RATE)
+        for amplitude in (left, right):
+            sample = int(round(amplitude * wave_value * full_scale))
+            frames_bytes += sample.to_bytes(2, "little", signed=True)
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(2)
+        handle.setsampwidth(2)
+        handle.setframerate(SAMPLE_RATE)
+        handle.writeframes(bytes(frames_bytes))
+    return str(path)
+
+
+class TestChannelLayoutAndPerChannelLevels:
+    """F-S6: the probe reports the layout and keeps each channel's own RMS."""
+
+    def test_a_six_channel_file_with_a_channel_mask_reports_its_layout(
+        self, tmp_path: Path
+    ) -> None:
+        import subprocess
+
+        from audio_suite_shared.audio_formats import validate_channel_layout
+
+        # A WAV written by the ``wave`` module has no channel mask, so FFmpeg
+        # reports a count and no layout; this file carries the mask a real 5.1
+        # master carries, which is the case the map has to validate.
+        path = tmp_path / "surround.wav"
+        built = subprocess.run(
+            [
+                audio_probe.FFMPEG_EXECUTABLE,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=1:sample_rate=44100",
+                "-filter_complex",
+                "[0:a]pan=5.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0[a]",
+                "-map",
+                "[a]",
+                str(path),
+            ],
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        assert built.returncode == 0, built.stderr
+
+        info = audio_probe.probe_stream(str(path))
+
+        assert info.channels == 6
+        assert info.channel_layout == "5.1"
+        assert validate_channel_layout(info.channel_layout, info.channels) == (
+            "FL",
+            "FR",
+            "FC",
+            "LFE",
+            "BL",
+            "BR",
+        )
+
+    def test_a_file_with_no_channel_mask_reports_no_layout(self, tone: str) -> None:
+        """A WAV written without a channel mask declares no layout.
+
+        FFmpeg reports the channel count and nothing else, so the probe must
+        report ``None`` rather than infer ``stereo`` from the count: the order
+        is a container claim, and an inferred one is a guess.
+        """
+        from audio_suite_shared.audio_formats import validate_channel_layout
+        from audio_suite_shared.exceptions import AudioFormatError
+
+        info = audio_probe.probe_stream(tone)
+        assert info.channels == 2
+        assert info.channel_layout is None
+        with pytest.raises(AudioFormatError) as refusal:
+            validate_channel_layout(info.channel_layout, info.channels)
+        assert "no channel layout" in str(refusal.value)
+
+    def test_each_channel_reports_its_own_rms_in_channel_order(
+        self, tmp_path: Path
+    ) -> None:
+        path = write_uneven_stereo(tmp_path / "uneven.wav")
+        figures = audio_probe.measure_forensics(path)
+        assert len(figures.channel_peaks_dbfs) == 2
+        assert len(figures.channel_rms_dbfs) == 2
+        gap = figures.channel_rms_dbfs[0] - figures.channel_rms_dbfs[1]
+        assert 19.0 < gap < 21.0

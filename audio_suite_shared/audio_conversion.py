@@ -7,6 +7,10 @@ Canonical data representation:
   - float64 used only inside scipy/numpy DSP (upcast at tool boundary)
 
 All DSP tools should import from this module rather than implementing
+Changed in 3.1.0: :func:`numpy_to_segment` refuses a 2-D array whose
+channel count disagrees with the declared one, and a 1-D array declared
+as more than one channel, instead of folding or duplicating the samples
+silently (F-S6).
 their own int→float decode or clip-to-int logic.
 
 Changed in 2.1.6: the bare ``np.ndarray`` annotations are parameterised. The
@@ -24,6 +28,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 from pydub import AudioSegment
+
+from audio_suite_shared.exceptions import AudioFormatError
 
 
 def segment_to_numpy(audio: AudioSegment) -> tuple[npt.NDArray[np.float32], int]:
@@ -68,6 +74,32 @@ def numpy_to_segment(
     sample_width : output bit depth in bytes (match source file)
     num_channels : number of output channels
     """
+    if audio_f32.ndim == 1:
+        # A one-dimensional array is mono, the shape the suite's own fixtures
+        # and single-channel DSP use; declaring more than one channel for it
+        # would re-pair the samples into frames that never existed.
+        if num_channels != 1:
+            raise AudioFormatError(
+                f"A one-dimensional array is mono, but {num_channels} channels "
+                "were declared for packing; refusing to reinterpret the samples.",
+                context={"declared_channels": num_channels},
+            )
+    elif audio_f32.ndim != 2:
+        raise AudioFormatError(
+            f"Audio arrays are (channels, frames); got {audio_f32.ndim} "
+            "dimension(s) instead.",
+            context={"declared_channels": num_channels},
+        )
+    elif audio_f32.shape[0] != num_channels:
+        raise AudioFormatError(
+            f"The audio carries {audio_f32.shape[0]} channels but {num_channels} "
+            "were declared for packing; refusing to reinterpret the samples.",
+            context={
+                "channels": audio_f32.shape[0],
+                "declared_channels": num_channels,
+            },
+        )
+
     scale = float(2 ** (8 * sample_width - 1))
     dtype = int_dtype(sample_width)
     min_val, max_val = clip_bounds(sample_width)

@@ -2,6 +2,10 @@
 
 Changed in 2.7.0: new module - the per-file QC metrics behind ``--qc``
 (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S7).
+Changed in 3.1.0: ``QcMetrics.channel_peaks_dbfs`` /
+``channel_rms_dbfs`` keep the per-channel levels the loudness measurement
+already produced, so a surround file's ``--qc`` payload says which
+channel is quiet (F-S6).
 
 Two kinds of figure live here.  Loudness, true peak, sample peak, crest factor
 and per-channel DC offset are FFmpeg's, read from the shared probe so this module
@@ -87,6 +91,8 @@ class QcMetrics:
         sample_peak_dbfs: Loudest decoded sample in dBFS, or ``None``.
         crest_factor_db: Sample peak minus RMS, or ``None``.
         dc_offset: One DC offset per channel, or ``()``.
+        channel_peaks_dbfs: One peak level per channel, in channel order.
+        channel_rms_dbfs: One RMS level per channel, in channel order.
         phase_correlation: Channel correlation in ``[-1, 1]``, or ``None`` for a
             mono file or one whose samples could not be read.
         phase_note: Why ``phase_correlation`` is absent; empty when it is there.
@@ -104,6 +110,8 @@ class QcMetrics:
     sample_peak_dbfs: float | None = None
     crest_factor_db: float | None = None
     dc_offset: tuple[float, ...] = field(default_factory=tuple)
+    channel_peaks_dbfs: tuple[float, ...] = field(default_factory=tuple)
+    channel_rms_dbfs: tuple[float, ...] = field(default_factory=tuple)
     phase_correlation: float | None = None
     phase_note: str = ""
     clipped_samples: int | None = None
@@ -131,6 +139,8 @@ class QcMetrics:
             "sample_peak_dbfs": self.sample_peak_dbfs,
             "crest_factor_db": self.crest_factor_db,
             "dc_offset": list(self.dc_offset),
+            "channel_peaks_dbfs": list(self.channel_peaks_dbfs),
+            "channel_rms_dbfs": list(self.channel_rms_dbfs),
             "phase_correlation": self.phase_correlation,
             "phase_note": self.phase_note,
             "clipped_samples": self.clipped_samples,
@@ -393,6 +403,8 @@ def _from_probe(
         sample_peak_dbfs=forensic.sample_peak_dbfs,
         crest_factor_db=forensic.crest_factor_db,
         dc_offset=forensic.dc_offset,
+        channel_peaks_dbfs=forensic.channel_peaks_dbfs,
+        channel_rms_dbfs=forensic.channel_rms_dbfs,
         phase_correlation=phase_correlation,
         phase_note=phase_note,
         clipped_samples=clipped_samples,

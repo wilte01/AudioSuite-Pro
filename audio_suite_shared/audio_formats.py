@@ -7,6 +7,12 @@ and muxer produce it, and whether it is lossless. Every other constant in this
 module is a projection of that table, so a format cannot be writable in one tool
 and invisible in another — the drift that left ``.wma`` a converter input that
 every ``is_supported_format`` caller ignored.
+Changed in 3.1.0: a row declares the channel count its container carries
+(``FormatCapability.max_channels``; ``.mp3`` and ``.spx`` hold 2).
+:data:`CHANNEL_LAYOUTS` names the 5.1 and 7.1 maps, :func:`channel_map`
+and :func:`validate_channel_layout` read them, and
+:func:`ensure_target_channel_capacity` refuses a target below the
+source's count (F-S6).
 
 Changed in 1.1.0: widened SUPPORTED_EXTENSIONS with .wv/.ape/.mpc/.spx/.dsf and added
 READ_ONLY_EXTENSIONS plus is_read_only_extension().
@@ -68,6 +74,9 @@ class FormatCapability:
             container (ALAC into M4A) is expressed by
             :data:`CODEC_TO_EXTENSION`, not here.
         export_args: Quality arguments the pydub export path appends.
+        max_channels: Most channels this container carries, or ``None`` when the
+            container imposes no limit the suite has to declare.  A source
+            above it is refused rather than downmixed in silence.
     """
 
     extension: str
@@ -82,6 +91,137 @@ class FormatCapability:
     depth_codecs: dict[int, str] = field(default_factory=dict)
     output_extension: str = ""
     export_args: tuple[str, ...] = ()
+    max_channels: int | None = None
+
+
+# ── Channel layouts (F-S6) ───────────────────────────────────────────────────
+#
+#: The channel maps this suite can validate, in FFmpeg's interleave order.
+#:
+#: A layout is a map, not a count: ``5.1`` and ``6.1`` differ by a channel, but a
+#: tool told only "six channels" cannot tell a correct file from a mis-ordered
+#: one.  The names are FFprobe's own ``channel_layout`` values, so a probed
+#: stream validates against this table without a translation layer.
+CHANNEL_LAYOUTS: dict[str, tuple[str, ...]] = {
+    "mono": ("FC",),
+    "stereo": ("FL", "FR"),
+    "2.1": ("FL", "FR", "LFE"),
+    "3.0": ("FL", "FR", "FC"),
+    "3.0(back)": ("FL", "FR", "BC"),
+    "4.0": ("FL", "FR", "FC", "BC"),
+    "quad": ("FL", "FR", "BL", "BR"),
+    "quad(side)": ("FL", "FR", "SL", "SR"),
+    "5.0": ("FL", "FR", "FC", "BL", "BR"),
+    "5.0(side)": ("FL", "FR", "FC", "SL", "SR"),
+    "5.1": ("FL", "FR", "FC", "LFE", "BL", "BR"),
+    "5.1(side)": ("FL", "FR", "FC", "LFE", "SL", "SR"),
+    "6.1": ("FL", "FR", "FC", "LFE", "BC", "SL", "SR"),
+    "7.1": ("FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR"),
+    "7.1(wide)": ("FL", "FR", "FC", "LFE", "BL", "BR", "FLC", "FRC"),
+}
+
+
+def channel_map(layout: str | None) -> tuple[str, ...] | None:
+    """Return the declared channel order for *layout*, or ``None`` when unknown.
+
+    Args:
+        layout: An FFprobe ``channel_layout`` name, or ``None``.
+
+    Returns:
+        One channel label per channel in interleave order, or ``None`` when the
+        layout is not in :data:`CHANNEL_LAYOUTS`.
+    """
+    if layout is None:
+        return None
+    return CHANNEL_LAYOUTS.get(layout.strip().lower())
+
+
+def validate_channel_layout(
+    layout: str | None, channels: int, *, path: str = ""
+) -> tuple[str, ...]:
+    """Return a stream's channel map, refusing one that cannot be trusted.
+
+    A layout name and a channel count are two independent claims about the same
+    stream.  When they disagree, one of them is wrong, and a tool that proceeds
+    anyway writes a file whose channels are in an unknown order.
+
+    Args:
+        layout: The layout FFprobe reported, or ``None`` when it reported none.
+        channels: The channel count FFprobe reported.
+        path: The file, for the refusal's message and context.
+
+    Returns:
+        The channel map, one label per channel in interleave order.
+
+    Raises:
+        AudioFormatError: The layout is unknown, or its declared map is not
+            *channels* long.  The message names both figures, so the refusal is
+            auditable rather than a bare "unsupported".
+    """
+    name = Path(path).name or path
+    if layout is None or not layout.strip():
+        raise AudioFormatError(
+            f"'{name}' reports {channels} channel(s) with no channel layout; "
+            "the channel order cannot be validated.",
+            context={"file": str(path), "channels": channels},
+        )
+    declared = channel_map(layout)
+    if declared is None:
+        raise AudioFormatError(
+            f"'{name}' reports the unrecognised channel layout '{layout}'; "
+            "the channel order cannot be validated.",
+            context={"file": str(path), "layout": layout, "channels": channels},
+        )
+    if len(declared) != channels:
+        raise AudioFormatError(
+            f"'{name}' reports {channels} channel(s) but the '{layout}' layout "
+            f"declares {len(declared)}; refusing to guess which figure is wrong.",
+            context={
+                "file": str(path),
+                "layout": layout,
+                "channels": channels,
+                "declared": len(declared),
+            },
+        )
+    return declared
+
+
+def ensure_target_channel_capacity(
+    channels: int, extension: str, *, path: str = ""
+) -> None:
+    """Refuse a target container that cannot hold *channels* channels.
+
+    The limit is a format-matrix property (:attr:`FormatCapability.max_channels`),
+    not a per-tool check: a codec that cannot carry a 5.1 source would otherwise
+    be handed one and would either fail deep inside FFmpeg or downmix in
+    silence.
+
+    Args:
+        channels: The source's channel count.
+        extension: The target extension, with or without its leading dot.
+        path: The source file, for the refusal's message and context.
+
+    Raises:
+        AudioFormatError: The target declares a lower ``max_channels``.
+    """
+    ext = extension if extension.startswith(".") else f".{extension}"
+    capability = FORMAT_MATRIX.get(ext.lower())
+    if capability is None or capability.max_channels is None:
+        return
+    if channels <= capability.max_channels:
+        return
+    name = Path(path).name or path
+    raise AudioFormatError(
+        f"'{name}' has {channels} channels, and {capability.display_name} holds "
+        f"at most {capability.max_channels}; this suite does not downmix "
+        "silently. Choose a target that carries the layout (FLAC, WAV, AIFF).",
+        context={
+            "file": str(path),
+            "channels": channels,
+            "target": ext,
+            "max_channels": capability.max_channels,
+        },
+    )
 
 
 #: The suite's format vocabulary: one row per container, in discovery order
@@ -97,6 +237,7 @@ FORMAT_MATRIX: dict[str, FormatCapability] = {
         lossless=False,
         output_extension=".mp3",
         export_args=("-q:a", "0"),
+        max_channels=2,
     ),
     ".flac": FormatCapability(
         extension=".flac",
@@ -216,6 +357,7 @@ FORMAT_MATRIX: dict[str, FormatCapability] = {
         lossless=False,
         output_extension=".spx",
         export_args=("-c:a", "libspeex", "-q:a", "8"),
+        max_channels=2,
     ),
     ".dsf": FormatCapability(
         extension=".dsf",

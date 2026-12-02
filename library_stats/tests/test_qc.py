@@ -1,4 +1,6 @@
 """The QC pass measures a file, and agrees with FFmpeg about what it measured.
+Changed in 3.1.0: TestPerChannelMetrics locks the per-channel peak and RMS
+columns and their ``qc-json`` keys (F-S6).
 
 Changed in 2.7.0: new file - the QC / forensics metrics and their locks
 (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S7).
@@ -524,3 +526,29 @@ class TestReadOnly:
         }
         assert "subprocess" not in imported
         assert not any("secure_subprocess" in name for name in imported)
+
+
+class TestPerChannelMetrics:
+    """F-S6: every channel is reported separately, in channel order."""
+
+    def test_each_channel_reports_its_own_peak_and_rms(self, tmp_path: Path) -> None:
+        from library_stats.core import qc
+
+        levels = (0.5, 0.25, 0.125, 0.05, 0.02, 0.01)
+        frames = np.zeros((SAMPLERATE, len(levels)), dtype=np.float32)
+        for channel, level in enumerate(levels):
+            frames[:, channel] = (
+                level * np.sin(2 * np.pi * 440.0 * np.arange(SAMPLERATE) / SAMPLERATE)
+            ).astype(np.float32)
+        path = _write(tmp_path / "six.wav", frames)
+
+        metrics = qc.measure_file(str(path))
+
+        assert metrics.measured, metrics.qc_error
+        assert len(metrics.channel_peaks_dbfs) == len(levels)
+        assert len(metrics.channel_rms_dbfs) == len(levels)
+        peaks = list(metrics.channel_peaks_dbfs)
+        assert peaks == sorted(peaks, reverse=True)
+        payload = metrics.as_dict()
+        assert payload["channel_peaks_dbfs"] == peaks
+        assert list(payload["channel_rms_dbfs"]) == list(metrics.channel_rms_dbfs)
