@@ -5,6 +5,10 @@ uncorrelated pair tells the two mono rules apart, a decoded file proves the
 packing round trip, and every refusal is a named reason rather than a guess.
 
 Changed in 2.5.0: new file (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
+
+Changed in 3.1.0: TestBs775Downmix locks the one operation that accepts a
+surround source, and that every other rule still refuses one by name (F-M3
+phase 1).
 """
 
 from __future__ import annotations
@@ -12,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from audio_suite_shared import channel_ops
+from audio_suite_shared import channel_matrix, channel_ops
 from audio_suite_shared.audio_conversion import (
     measure_rms_db,
     numpy_to_segment,
@@ -21,6 +25,9 @@ from audio_suite_shared.audio_conversion import (
 from audio_suite_shared.exceptions import AudioConfigValueError
 
 SR = 44_100
+
+#: One distinct tone per 5.1 channel, in interleave order.
+SURROUND_TONES: tuple[float, ...] = (330.0, 440.0, 550.0, 660.0, 770.0, 880.0)
 
 
 def _pair(frames: int = SR // 2) -> np.ndarray:
@@ -211,3 +218,54 @@ class TestRefusals:
         assert channel_ops.apply_operation(
             mono, channel_ops.INVERT_PHASE, invert_target="left"
         ).audio[0][0] == pytest.approx(-0.1)
+
+
+class TestBs775Downmix:
+    """The one rule that accepts surround input folds it by the published map."""
+
+    def test_six_channels_fold_to_the_documented_stereo_pair(self) -> None:
+        frames = SR // 2
+        t = np.arange(frames) / SR
+        source = np.stack(
+            [0.2 * np.sin(2.0 * np.pi * frequency * t) for frequency in SURROUND_TONES]
+        ).astype(np.float32)
+
+        result = channel_ops.apply_operation(source, channel_ops.DOWNMIX_BS775)
+
+        matrix = channel_matrix.downmix_matrix("5.1")
+        attenuation = 10.0 ** (matrix.gain_db / 20.0)
+        expected = (
+            np.asarray(matrix.coefficients) @ source.astype(np.float64) * attenuation
+        )
+        assert result.audio.shape == (2, frames)
+        np.testing.assert_allclose(result.audio, expected, atol=1e-12)
+        assert "ITU-R BS.775" in result.rule
+        assert "LFE excluded" in result.rule
+
+    def test_five_channels_fold_with_the_same_coefficients(self) -> None:
+        source = np.full((5, 64), 0.25, dtype=np.float32)
+
+        result = channel_ops.apply_operation(source, channel_ops.DOWNMIX_BS775)
+
+        matrix = channel_matrix.downmix_matrix("5.0")
+        attenuation = 10.0 ** (matrix.gain_db / 20.0)
+        expected = (
+            np.asarray(matrix.coefficients) @ source.astype(np.float64) * attenuation
+        )
+        np.testing.assert_allclose(result.audio, expected, atol=1e-12)
+
+    def test_a_stereo_source_is_refused_by_the_name_of_its_need(self) -> None:
+        with pytest.raises(AudioConfigValueError, match="5.1 or 5.0"):
+            channel_ops.apply_operation(_pair(64), channel_ops.DOWNMIX_BS775)
+
+    def test_every_other_rule_still_refuses_surround_by_name(self) -> None:
+        surround = np.full((6, 32), 0.1, dtype=np.float32)
+
+        with pytest.raises(AudioConfigValueError, match="mono or stereo"):
+            channel_ops.apply_operation(surround, channel_ops.STEREO_WIDTH)
+
+    def test_the_dry_run_rule_states_the_matrix_and_the_headroom(self) -> None:
+        text = channel_ops.rule_for(channel_ops.DOWNMIX_BS775)
+
+        assert "ITU-R BS.775" in text
+        assert "headroom" in text

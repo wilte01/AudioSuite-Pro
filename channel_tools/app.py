@@ -10,6 +10,10 @@ the window waiting for a result that never arrives.
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
 
 Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
+
+Changed in 3.1.0: the operation list gains the documented ITU-R BS.775 surround
+fold (``downmix_bs775``), so a 5.1 source is folded by a rule the user chose
+rather than refused outright (F-M3 phase 1).
 """
 
 from __future__ import annotations
@@ -243,8 +247,8 @@ class ChannelToolsApp(SuiteApp):
                 "Files are rewritten in place through the shared workflow: tags "
                 "survive, a lossless source keeps its bit depth, a live write can "
                 "be undone, and an operation that changes nothing writes nothing. "
-                "Mid/side and width need stereo input; more than two channels is "
-                "refused rather than guessed at."
+                "Mid/side and width need stereo input; a surround file is folded "
+                "only by the documented BS.775 operation, never silently."
             ),
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,

@@ -5,7 +5,7 @@ subtitle: Based on the current Channel Tools implementation
 
 ## Overview
 
-Channel Tools applies one channel rule to every audio file in a folder, in place. It covers the jobs that sit between "the file plays" and "the file is right": collapsing a stereo mix to mono, duplicating one good channel, flipping a phase inversion, and widening or narrowing a stereo image.
+Channel Tools applies one channel rule to every audio file in a folder, in place. It covers the jobs that sit between "the file plays" and "the file is right": collapsing a stereo mix to mono, duplicating one good channel, flipping a phase inversion, widening or narrowing a stereo image, and folding a 5.1 or 5.0 mix to stereo with the published ITU-R BS.775 matrix.
 
 The rule is applied to each file's samples and written back to the same path through the suite's shared in-place workflow, so the file's tags, sample rate and bit depth survive, a live write can be undone, and an operation that changes nothing writes nothing.
 
@@ -35,7 +35,7 @@ A Dry Run reports every file the way a live run would and writes no audio, so it
 
 - **Source Music Directory: **The folder to scan. Subfolders are not scanned. The last folder used is restored on the next launch, and **Browse...** picks a new one.
 - **Mode: **Dry Run reports what would change and writes nothing; Live Update writes the audio back. The tool opens in Live Update and remembers nothing about the mode between launches.
-- **Operation: **One of the seven rules listed under **The Rules**. The tool starts on the operation the last run used.
+- **Operation: **One of the eight rules listed under **The Rules**. The tool starts on the operation the last run used.
 - **Width (percent): **Read by the *Stereo width* operation only. `100` leaves the image alone, `0` collapses it to mono, `200` doubles the side signal.
 - **Dual-mono source: **Read by the *Dual mono* operation only: which channel is copied to both sides.
 - **Invert target: **Read by the *Phase inversion* operation only: which side is negated.
@@ -54,6 +54,7 @@ A Dry Run reports every file the way a live run would and writes no audio, so it
 | Mid/side encode | `ms_encode` | left = `M = 0.5 x (L + R)`, right = `S = 0.5 x (L - R)` | yes |
 | Mid/side decode | `ms_decode` | left = `M + S`, right = `M - S` | yes |
 | Stereo width | `width` | `M +- (width/100) x S`, i.e. scales the side signal and decodes | yes |
+| Surround downmix | `downmix_bs775` | ITU-R BS.775: `L = FL + 0.707 FC + 0.707 BL`, `R = FR + 0.707 FC + 0.707 BR`, LFE excluded, 7.66 dB headroom applied | 5.0 or 5.1 |
 
 ### The two mono rules are not interchangeable
 
@@ -79,12 +80,23 @@ Widening can push a peak past full scale. When it does, the samples are clamped 
 
 Encode writes the mid signal on the left channel and the side signal on the right, so an encoded file is an ordinary stereo file whose two channels are mid and side rather than left and right. Decode turns it back. Both steps keep the file's length, rate and depth, and `decode(encode(x))` returns `x`.
 
+### The surround downmix and its headroom
+
+The *Surround downmix* operation is the one rule that reads a 5.0 or 5.1 file. It applies the published ITU-R BS.775 matrix:
+
+- `L = FL + 0.707 FC + 0.707 BL` and `R = FR + 0.707 FC + 0.707 BR`; the `(side)` variants use `SL`/`SR` at the same coefficient.
+- The centre and the surrounds enter at **-3.01 dB** (0.707).
+- The **LFE channel is left out**. BS.775 folds the five full-band channels, and the low-frequency effects channel is not part of the stereo mix.
+- The whole fold is attenuated by its **worst case**: the largest sum of coefficients one output can receive is 1 + 2 x 0.707 = 2.414, so the result is 7.66 dB quieter and no source within full scale can clip it. The rule line and the run report state that attenuation, so a fold is never quietly 7.66 dB down.
+
+A 5.1 file whose container reports no channel layout is still folded when you choose this operation, because the coefficients depend on the channel count and the 5.0/5.1/5.0(side)/5.1(side) maps share them. A stereo or mono file is refused: it needs a 5.0 or 5.1 source, not a pair.
+
 ### Mono, stereo and surround sources
 
 - **A mono rule accepts either layout.** A file that is already mono is skipped as unchanged rather than rewritten.
 - **Dual mono on a mono file** copies the one channel it has to both sides, which is how a mono recording becomes a true stereo file.
 - **Mid/side, width and phase inversion of both sides need two channels.** A mono file is refused with `this rule needs a stereo file` instead of being guessed at.
-- **More than two channels is refused.** Downmixing a 5.1 file is a mix decision, not a channel utility, so the file is reported and skipped rather than silently reduced to one pair.
+- **A surround file is folded only by *Surround downmix*.** Every other rule refuses it with the channel count it found (`this one has 6 channels, and picking a pair would discard the rest`), so a 5.1 file is never reduced to a pair by a rule that did not name the matrix.
 
 ## Processing Tab
 
@@ -132,6 +144,7 @@ python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operatio
 python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operation dual_mono --source-channel right
 python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operation invert_phase --invert both
 python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operation ms_encode --json
+python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operation downmix_bs775 --dry
 ```
 
 - `--operation` takes one of the stored ids in **The Rules**; the default is `mono_mean`.
@@ -151,7 +164,7 @@ From the Master Driver, open the utilities list and select Channel Tools. The dr
 
 - **Every file was skipped as unchanged:** the chosen mono rule has nothing to do to a one-channel file, or the width is `100`. Both are skips, not errors.
 - **A stereo rule refused the folder:** *Dual mono*, *phase inversion*, *mid/side* and *width* need two channels. A mono file is refused with `this rule needs a stereo file`; use a mono rule, or convert the layout first.
-- **A surround file was refused:** more than two channels is refused outright, because downmixing is a mix decision. The line names the channel count it found.
+- **A surround file was refused:** only *Surround downmix* accepts one. Choose `downmix_bs775`, or use a rule that matches the file's layout; the line names the channel count it found.
 - **The width field is not a number:** the rule line says so and the run will not start. Clear the field for `100`, or type a percentage from 0 to 400.
 - **The widened file sounds clipped:** that is what happened. The side signal pushed peaks past full scale and they were clamped, and the file's line says `clamped to full scale`. Use a smaller width, or normalise afterwards.
 - **A 24-bit file came back at a different depth:** it should not, because the writer pins the source's PCM codec. Check the file's report line and the diagnostic log under `logs/` for the export parameters.

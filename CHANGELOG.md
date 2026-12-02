@@ -23,6 +23,12 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Channel Tools can fold a 5.0 or 5.1 file to stereo with a documented
+  matrix.** The new *Surround downmix* operation applies ITU-R BS.775 -
+  `L = FL + 0.707 FC + 0.707 BL`, `R = FR + 0.707 FC + 0.707 BR`, LFE excluded -
+  names it in the rule line, and applies the headroom attenuation it reports
+  (7.66 dB for 5.1), so no source within full scale can clip the result. Every
+  other rule still refuses a surround file by name rather than picking a pair.
 - **Library Statistics' QC payload reports each channel on its own.** The
   `--qc-json` output gains a per-channel peak and RMS list, in channel order,
   beside the per-channel DC offset it already carried. A 5.1 file whose centre

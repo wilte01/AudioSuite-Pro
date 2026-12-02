@@ -4,7 +4,8 @@ Master Driver handshake layout::
 
     argv[1]                    - music directory
     --operation <rule>         - mono_mean | mono_minus3db | dual_mono |
-                                 invert_phase | ms_encode | ms_decode | width
+                                 invert_phase | ms_encode | ms_decode | width |
+                                 downmix_bs775
     --width <percent>          - side gain for the width operation
     --source-channel <side>    - left | right, for dual mono
     --invert <target>          - left | right | both, for phase inversion
@@ -13,6 +14,9 @@ Master Driver handshake layout::
                                --parallel-run|--no-parallel-run
 
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
+
+Changed in 3.1.0: accepts ``downmix_bs775``, the published ITU-R BS.775 surround
+fold (F-M3 phase 1).
 """
 
 from __future__ import annotations

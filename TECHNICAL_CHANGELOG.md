@@ -17,6 +17,19 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **`audio_suite_shared.channel_matrix`, the one documented surround fold
+  (F-M3 phase 1).** `downmix_matrix` publishes the ITU-R BS.775 coefficients
+  for the 5.0/5.1 family (centre and surrounds at 0.707, LFE excluded unless
+  asked for), `describe` states the rows, the LFE policy and the headroom, and
+  `apply_matrix` attenuates by the worst-case row sum so a source within full
+  scale cannot clip. No upmix is offered. `channel_ops.downmix_bs775` delegates
+  to it and is the only channel rule that accepts more than two channels.
+- **`measure_loudness(layout=...)` names the BS.1770 weighting it publishes.**
+  The declared layout is validated against the stream - an unknown name, a
+  count its map does not describe, or a different layout than FFprobe reports
+  are refused - and `LoudnessMetrics` gains `channel_layout` plus a `weighting`
+  property naming BS.1770-4's 1.0/1.41/0 weights. The undeclared call measures
+  through the same chain as before, with the same figure.
 - **`StreamInfo.channel_layout` and per-channel RMS in `audio_probe` (F-S6).**
   `probe_stream` carries FFprobe's `channel_layout`, `None` when the container
   declares none; `measure_forensics` parses each `astats` block's RMS beside the

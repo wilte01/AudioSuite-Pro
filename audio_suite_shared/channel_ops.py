@@ -21,10 +21,17 @@ makes ``ms_decode(ms_encode(x))`` a round trip; the pair is a storage
 convention, not a claim that the file is no longer stereo.
 
 A degenerate request is refused rather than guessed: an operation that needs
-stereo refuses a mono file, mid/side and width refuse it too, and more than two
-channels is refused outright instead of silently picking a pair.
+stereo refuses a mono file, mid/side and width refuse it too, and a surround
+source is folded only by the one operation that names the published matrix
+(``downmix_bs775``); every other rule refuses it instead of silently picking a
+pair.
 
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
+
+Changed in 3.1.0: ``downmix_bs775`` folds a 5.0/5.1 source to stereo through
+``audio_suite_shared.channel_matrix`` (ITU-R BS.775); it is the only rule that
+accepts more than two channels, and every other rule still refuses one by name
+(F-M3 phase 1).
 """
 
 from __future__ import annotations
@@ -37,6 +44,7 @@ import numpy as np
 import numpy.typing as npt
 
 from .audio_conversion import clip_to_range
+from .channel_matrix import apply_matrix, downmix_matrix
 from .exceptions import AudioConfigValueError
 
 #: One 2-D float array, ``(channels, frames)``.
@@ -50,6 +58,7 @@ INVERT_PHASE = "invert_phase"
 MS_ENCODE = "ms_encode"
 MS_DECODE = "ms_decode"
 STEREO_WIDTH = "width"
+DOWNMIX_BS775 = "downmix_bs775"
 
 #: The channels ``dual_mono`` may copy, and the sides ``invert_phase`` may flip.
 CHANNEL_SIDES: tuple[str, ...] = ("left", "right")
@@ -78,12 +87,16 @@ class OperationSpec:
         needs_stereo: True when the operation cannot answer for a mono file.
         parameter: The extra setting the operation reads: ``"width"``,
             ``"channel"``, ``"invert"``, or ``""``.
+        channels: The source channel count the rule accepts:
+            ``"mono_or_stereo"`` for every pairwise rule, ``"surround"`` for
+            the published 5.0/5.1 fold.
     """
 
     id: str
     label: str
     needs_stereo: bool
     parameter: str = ""
+    channels: str = "mono_or_stereo"
 
 
 #: Every operation, in the order the help and the window list them.
@@ -126,6 +139,12 @@ OPERATIONS: dict[str, OperationSpec] = {
         needs_stereo=True,
         parameter="width",
     ),
+    DOWNMIX_BS775: OperationSpec(
+        id=DOWNMIX_BS775,
+        label="Surround downmix (5.1 to stereo, ITU-R BS.775)",
+        needs_stereo=False,
+        channels="surround",
+    ),
 }
 
 #: Operation ids in display order, for a CLI choice and a combobox's values.
@@ -160,8 +179,7 @@ def _as_float64(audio: npt.NDArray[np.floating[Any]]) -> ChannelArray:
         already float64).
 
     Raises:
-        AudioConfigValueError: The array is not 2-D, holds no frames, or has
-            more than two channels.
+        AudioConfigValueError: The array is not 2-D or holds no frames.
     """
     if audio.ndim != 2:
         raise AudioConfigValueError(
@@ -169,13 +187,7 @@ def _as_float64(audio: npt.NDArray[np.floating[Any]]) -> ChannelArray:
             f"{audio.ndim} dimension(s).",
             context={"dimensions": audio.ndim},
         )
-    channels, frames = int(audio.shape[0]), int(audio.shape[1])
-    if channels not in (1, 2):
-        raise AudioConfigValueError(
-            "Channel operations work on mono or stereo files; this one has "
-            f"{channels} channels, and picking a pair would discard the rest.",
-            context={"channels": channels},
-        )
+    frames = int(audio.shape[1])
     if frames == 0:
         raise AudioConfigValueError(
             "Channel operations need at least one frame of audio; the file "
@@ -314,12 +326,40 @@ def apply_operation(
     )
     samples = _as_float64(audio)
     spec = OPERATIONS[operation]
-    if spec.needs_stereo and samples.shape[0] < 2:
+    channels = int(samples.shape[0])
+    if spec.channels == "mono_or_stereo" and channels not in (1, 2):
+        raise AudioConfigValueError(
+            "Channel operations work on mono or stereo files; this one has "
+            f"{channels} channels, and picking a pair would discard the rest. "
+            f"The published surround fold is the '{DOWNMIX_BS775}' operation.",
+            context={"channels": channels},
+        )
+    if spec.channels == "surround" and channels not in (5, 6):
+        raise AudioConfigValueError(
+            "The surround downmix needs a 5.1 or 5.0 source; this file has "
+            f"{channels} channel(s).",
+            context={"operation": operation, "channels": channels},
+        )
+    if spec.needs_stereo and channels < 2:
         raise AudioConfigValueError(
             f"{spec.label} needs a stereo file; this one is mono, and inventing "
             "a second channel would write audio the source never contained.",
-            context={"operation": operation, "channels": int(samples.shape[0])},
+            context={"operation": operation, "channels": channels},
         )
+
+    if operation == DOWNMIX_BS775:
+        # The 5.0 and 5.1 tables carry the same coefficients and headroom, so
+        # the count selects the matrix without guessing a channel role.
+        matrix = downmix_matrix("5.1" if channels == 6 else "5.0")
+        folded = apply_matrix(samples, matrix)
+        rule = matrix.describe()
+        if folded.clipped:
+            return ChannelResult(
+                audio=folded.audio,
+                rule=f"{rule} - clamped to full scale",
+                clipped=True,
+            )
+        return ChannelResult(audio=folded.audio, rule=rule)
 
     if operation == MONO_MEAN:
         if samples.shape[0] == 1:
@@ -410,6 +450,10 @@ def rule_for(
         invert_target=invert_target,
     )
     label = OPERATIONS[operation].label
+    if operation == DOWNMIX_BS775:
+        # Dry Run has no file, and the 5.0/5.1 descriptions are identical, so
+        # this states exactly what the live run will apply.
+        return downmix_matrix("5.1").describe()
     if operation == STEREO_WIDTH:
         return f"{label}; width {width_percent:g} %"
     if operation == DUAL_MONO:

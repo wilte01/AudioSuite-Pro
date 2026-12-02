@@ -988,8 +988,8 @@ See **Undo Batch** at the end of this reference for the batch model and the
 ### Channel Tools
 
 Apply one channel rule to a folder in place: a mono downmix in either of its two
-calibrations, dual mono, phase inversion, mid/side encode or decode, and stereo
-width. The file's tags, sample rate and bit depth survive, and a dry run reports
+calibrations, dual mono, phase inversion, mid/side encode or decode, stereo
+width, and the published ITU-R BS.775 surround fold. The file's tags, sample rate and bit depth survive, and a dry run reports
 the rule without writing.
 
 ```bash
@@ -1000,8 +1000,9 @@ audiosuite channels <directory> [--operation ID] [--width PERCENT]
 
 **Options:**
 
-- `--operation ID` - `mono_mean`, `mono_minus3db`, `dual_mono`, `invert_phase`, `ms_encode`, `ms_decode`, `stereo_width` (default: `mono_mean`)
-- `--width PERCENT` - stereo-width percentage from 0 to 400; only `stereo_width` reads it, and 100 is the identity (default: 100)
+- `--operation ID` - `mono_mean`, `mono_minus3db`, `dual_mono`, `invert_phase`, `ms_encode`, `ms_decode`, `width`, `downmix_bs775` (default: `mono_mean`)
+- `--width PERCENT` - stereo-width percentage from 0 to 400; only `width` reads it, and 100 is the identity (default: 100)
+- `downmix_bs775` reads no parameter: it folds a 5.0 or 5.1 source to stereo with ITU-R BS.775 (`L = FL + 0.707 FC + 0.707 BL`, `R = FR + 0.707 FC + 0.707 BR`), leaves the LFE out and applies the 7.66 dB headroom attenuation it reports.
 - `--source-channel left|right` - the channel `dual_mono` copies to both sides (default: left)
 - `--invert left|right|both` - the side `invert_phase` negates (default: both)
 - `--dry` / `--live` - report the rule and write nothing, or rewrite the audio in place (default: live)
@@ -1011,7 +1012,8 @@ audiosuite channels <directory> [--operation ID] [--width PERCENT]
 ```bash
 audiosuite channels "D:\Music\Live" --dry
 audiosuite channels "D:\Music\Live" --operation mono_minus3db --live
-audiosuite channels "D:\Music\Live" --operation stereo_width --width 150 --json
+audiosuite channels "D:\Music\Live" --operation width --width 150 --json
+audiosuite channels "D:\Music\Surround" --operation downmix_bs775 --live
 ```
 
 ### Pitch / Time

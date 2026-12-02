@@ -3,6 +3,10 @@ Changed in 3.1.0: ``StreamInfo.channel_layout`` keeps the layout ffprobe
 reports and stays ``None`` when a container carries no mask, and
 ``ForensicMetrics.channel_rms_dbfs`` keeps the per-channel RMS the
 ``astats`` blocks already contained (F-S6).
+Changed in 3.1.0: ``measure_loudness`` takes a ``layout`` to name and validate
+the map its BS.1770 figure refers to, and ``LoudnessMetrics`` publishes
+``channel_layout`` and a ``weighting`` sentence; the undeclared call measures
+exactly as before (F-M3 phase 1).
 
 Changed in 2.4.2: new module (``PLAN_2026-11-03_2.4.2_audio_foundation.md``
 WP-5.1, extended in WP-5.2).  ReplayGain and the Audio Normalizer both measure
@@ -76,7 +80,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from .audio_formats import FORMAT_MATRIX
+from .audio_formats import CHANNEL_LAYOUTS, FORMAT_MATRIX, channel_map
 from .constants import WORKER_TIMEOUT_SECS
 from .exceptions import AudioExternalToolError, AudioFormatError
 from .secure_subprocess import run_secure_subprocess
@@ -116,6 +120,14 @@ _ASTATS_DC_RE = re.compile(r"DC offset:\s+([-+]?\d+(?:\.\d+)?)")
 
 #: The one filter chain this suite uses to read EBU R128 loudness.
 _EBUR128_CHAIN = "ebur128=peak=true"
+
+#: The standard and the channel weights the integrated figure is taken with.
+#: FFmpeg's ``ebur128`` applies BS.1770-4's energy weights from the stream's
+#: channel layout - 1.0 for L/R/C, 1.41 for the surrounds, 0 for the LFE - so a
+#: reported number is weighted by channel *role*, never a plain channel sum.
+#: The 1.41 weight is an energy weight: a surround channel at the same level as
+#: the front measures 1.49 dB (``10 * log10(1.41)``) louder, not 3.01 dB.
+BS1770_WEIGHTING = "ITU-R BS.1770-4 (EBU R128): L/R/C 1.0, surrounds 1.41, LFE 0"
 
 
 @dataclass(frozen=True)
@@ -182,6 +194,10 @@ class LoudnessMetrics:
         duration_sec: The input duration read from the same pass's banner (or
             one ``ffprobe`` call when the banner omitted it), or ``None``.  It
             is part of this result so a caller needs one decode, not two.
+        channel_layout: The layout the caller declared and the probe confirmed
+            (``"5.1"``), or ``None`` when the measurement was not labelled.
+            The weights are BS.1770's per-role weights either way; this field
+            says which map the published number refers to.
     """
 
     integrated_lufs: float
@@ -189,6 +205,19 @@ class LoudnessMetrics:
     true_peak_dbtp: float | None
     threshold_lufs: float | None
     duration_sec: float | None
+    channel_layout: str | None = None
+
+    @property
+    def weighting(self) -> str:
+        """Return the standard and channel weights the figure was taken with.
+
+        Returns:
+            The weighting sentence, with the declared layout appended when the
+            caller named one, so a report can publish which map it used.
+        """
+        if self.channel_layout is None:
+            return BS1770_WEIGHTING
+        return f"{BS1770_WEIGHTING} ({self.channel_layout})"
 
 
 def _file_name(path: str) -> str:
@@ -666,12 +695,120 @@ def measure_forensics(path: str, *, ffmpeg: str | None = None) -> ForensicMetric
     )
 
 
+#: BS.1770-4's weight per channel role, as the energy gain applied to that
+#: channel's mean square.  A role the standard does not name - and the LFE -
+#: is unused, which is how ``ebur128`` treats it too.
+_BS1770_ROLE_WEIGHTS: dict[str, float] = {
+    "FL": 1.0,
+    "FR": 1.0,
+    "FC": 1.0,
+    "BL": 1.41,
+    "BR": 1.41,
+    "SL": 1.41,
+    "SR": 1.41,
+}
+
+
+def _bs1770_weights(channels: tuple[str, ...]) -> tuple[float, ...]:
+    """Return the BS.1770 energy weight of each channel in *channels*.
+
+    Args:
+        channels: A layout's channel roles, in interleave order.
+
+    Returns:
+        One weight per channel; an unnamed role and the LFE weigh ``0.0``.
+    """
+    return tuple(_BS1770_ROLE_WEIGHTS.get(channel, 0.0) for channel in channels)
+
+
+def _declared_layout(path: str, layout: str) -> str:
+    """Validate a caller's channel-layout claim against the stream.
+
+    The loudness weights come from each channel's *role*, and FFmpeg applies
+    them from the layout the stream carries.  A caller that names a layout is
+    therefore asserting which map the published number refers to, so the claim
+    has to match the stream: a name this suite does not know, a count the map
+    does not describe, or a different layout than FFprobe reports are all
+    refusals rather than a mislabelled measurement.
+
+    A container with no channel mask (a WAV written without one) reports no
+    layout at all, so the claim cannot be checked against one.  The declaration
+    then stands only when the channel count alone fixes the weights - every
+    layout of that count weighs each position the same - which is true for
+    mono, stereo and the 5.x family and is what makes the label safe rather
+    than a guess about channel order.
+
+    Args:
+        path: Path to the audio file.
+        layout: The layout name the caller declared.
+
+    Returns:
+        The normalised layout name, for the result to publish.
+
+    Raises:
+        AudioFormatError: The name is unknown, its map disagrees with the
+            stream's channel count, the stream reports a different layout, or
+            a maskless stream's count does not fix the declared weights.
+        AudioExternalToolError: FFprobe could not be run.
+    """
+    name = layout.strip().lower()
+    declared = channel_map(name)
+    if declared is None:
+        known = ", ".join(sorted(CHANNEL_LAYOUTS))
+        raise AudioFormatError(
+            f"No channel layout named '{layout}' is declared; the suite knows {known}.",
+            context={"file": path, "layout": layout},
+        )
+    info = probe_stream(path)
+    if info.channels != len(declared):
+        raise AudioFormatError(
+            f"'{_file_name(path)}' carries {info.channels} channel(s) but "
+            f"'{name}' declares {len(declared)}; refusing to weight a layout "
+            "that does not describe the stream.",
+            context={
+                "file": path,
+                "layout": name,
+                "channels": info.channels,
+                "declared": len(declared),
+            },
+        )
+    reported = (info.channel_layout or "").strip().lower()
+    if reported and reported != name:
+        raise AudioFormatError(
+            f"'{_file_name(path)}' reports the channel layout '{reported}', "
+            f"not the declared '{name}'; refusing to label the measurement "
+            "with a layout the stream does not carry.",
+            context={"file": path, "declared": name, "reported": reported},
+        )
+    if not reported:
+        weights = _bs1770_weights(declared)
+        conflicting = [
+            candidate_name
+            for candidate_name, candidate in CHANNEL_LAYOUTS.items()
+            if len(candidate) == len(declared) and _bs1770_weights(candidate) != weights
+        ]
+        if conflicting:
+            raise AudioFormatError(
+                f"'{_file_name(path)}' reports no channel layout, and a "
+                f"{len(declared)}-channel stream could be weighted as "
+                f"{', '.join(conflicting)} instead of '{name}'; refusing to "
+                "label the measurement. Remux the file with its channel mask.",
+                context={
+                    "file": path,
+                    "declared": name,
+                    "channels": info.channels,
+                },
+            )
+    return name
+
+
 def measure_loudness(
     path: str,
     *,
     target: float | None = None,
     true_peak: float = -1.5,
     lra: float = 11,
+    layout: str | None = None,
     ffmpeg: str | None = None,
 ) -> LoudnessMetrics:
     """Measure one file's EBU R128 loudness.
@@ -683,23 +820,37 @@ def measure_loudness(
     Audio Normalizer runs, and its ``input_i`` is what that tool calls the
     file's loudness.
 
+    Both chains apply ITU-R BS.1770-4's channel weights from the stream's
+    layout: 1.0 for L/R/C, an energy weight of 1.41 for the surrounds and 0 for
+    the LFE.  ``layout`` does not change a weight - it names the map the number
+    refers to and refuses a file that carries another one, which is what stops
+    two tools publishing different numbers under the same word.  A container
+    with no channel mask can be labelled only when its channel count fixes the
+    weights (mono, stereo and the 5.x family do).  Omitting it measures exactly
+    as before, with the same figure.
+
     Args:
         path: Path to the audio file.
         target: Integrated-loudness target for the ``loudnorm`` chain, or
             ``None`` to measure with ``ebur128``.
         true_peak: True-peak ceiling for the ``loudnorm`` chain.
         lra: Loudness-range target for the ``loudnorm`` chain.
+        layout: The channel layout the caller asserts (``"stereo"``,
+            ``"5.1"``), or ``None`` to leave the measurement unlabelled.
         ffmpeg: Executable to use; defaults to ``ffmpeg`` on ``PATH``.
 
     Returns:
-        The measurements, including the duration read from the same pass.
+        The measurements, including the duration read from the same pass and
+        the declared layout.
 
     Raises:
-        AudioFormatError: The container is not readable, or FFmpeg printed no
-            integrated loudness for it.
-        AudioExternalToolError: FFmpeg could not be run.
+        AudioFormatError: The container is not readable, the declared layout
+            does not describe the stream, or FFmpeg printed no integrated
+            loudness for it.
+        AudioExternalToolError: FFmpeg or FFprobe could not be run.
     """
     _require_readable(path)
+    declared = _declared_layout(path, layout) if layout is not None else None
     if target is None:
         chain = _EBUR128_CHAIN
     else:
@@ -722,6 +873,7 @@ def measure_loudness(
             true_peak_dbtp=_last_float(_TRUE_PEAK_RE, stderr),
             threshold_lufs=_first_float(_THRESHOLD_RE, stderr),
             duration_sec=duration,
+            channel_layout=declared,
         )
 
     figures = _loudnorm_figures(stderr)
@@ -737,6 +889,7 @@ def measure_loudness(
         true_peak_dbtp=figures.get("input_tp"),
         threshold_lufs=figures.get("input_thresh"),
         duration_sec=duration,
+        channel_layout=declared,
     )
 
 
