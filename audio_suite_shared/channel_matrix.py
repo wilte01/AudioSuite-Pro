@@ -13,9 +13,9 @@ The published rule is ITU-R BS.775, for the 5.x family only::
 
 The centre and the surrounds enter at ``1/sqrt(2)`` (-3.01 dB), and the LFE
 channel is left out: BS.775 folds the five full-band channels, and the
-low-frequency effects channel is not part of the stereo mix.  ``include_lfe``
-adds it at the same -3.01 dB as an explicit, documented choice rather than a
-default.
+low-frequency effects channel is not part of the stereo mix.  There is no
+option to keep it - a fold that included the LFE would be a different, unnamed
+matrix, and 3.1.0 publishes one.
 
 The headroom rule is the worst case, not the measured peak: the loudest an
 output channel can be is the sum of its coefficients' magnitudes, so the whole
@@ -52,9 +52,6 @@ ChannelArray = npt.NDArray[np.float64]
 #: The coefficient the centre and the surrounds enter at: -3.01 dB.
 FOLD_COEFFICIENT = 1.0 / math.sqrt(2.0)
 
-#: The coefficient the LFE enters at when a caller asks for it explicitly.
-LFE_COEFFICIENT = FOLD_COEFFICIENT
-
 #: The sentence a matrix description carries about the LFE's default absence.
 #: Short on purpose: it is repeated on every per-file line and in the report's
 #: header, and the module docstring and the user guide carry the full reason.
@@ -83,19 +80,16 @@ _ROLE_COEFFICIENTS: dict[str, tuple[float, float]] = {
 }
 
 
-def _coefficient(channel: str, side: str, include_lfe: bool) -> float:
+def _coefficient(channel: str, side: str) -> float:
     """Return one channel's coefficient for one output side.
 
     Args:
         channel: The source channel's role label (``FL``, ``FC``, ``BL``...).
         side: ``"left"`` or ``"right"``, the output channel being built.
-        include_lfe: Whether the LFE channel joins the fold.
 
     Returns:
         The coefficient the channel contributes to *side*.
     """
-    if channel == "LFE":
-        return LFE_COEFFICIENT if include_lfe else 0.0
     left, right = _ROLE_COEFFICIENTS[channel]
     return left if side == "left" else right
 
@@ -151,12 +145,9 @@ class DownmixMatrix:
                 _term(name, value) for name, value in zip(self.channels, row) if value
             ]
             rows.append(f"{side} = {' + '.join(terms)}")
-        included = 0.0
-        if "LFE" in self.channels:
-            included = self.coefficients[0][self.channels.index("LFE")]
-        lfe = f"LFE included at {included:.3f}" if included else LFE_EXCLUSION
         return (
-            f"surround to stereo per {STANDARD}: {'; '.join(rows)}; {lfe}; "
+            f"surround to stereo per {STANDARD}: {'; '.join(rows)}; "
+            f"{LFE_EXCLUSION}; "
             f"{self.gain_db:.2f} dB headroom so the worst case cannot clip"
         )
 
@@ -167,23 +158,19 @@ class MatrixResult:
 
     Attributes:
         audio: The folded ``(channels, frames)`` float64 array.
-        gain_db: The attenuation the headroom rule applied.
         clipped: True when the result left full scale after the headroom rule
             and was clamped.  A source within full scale cannot set it.
     """
 
     audio: ChannelArray
-    gain_db: float
     clipped: bool = False
 
 
-def downmix_matrix(layout: str, *, include_lfe: bool = False) -> DownmixMatrix:
+def downmix_matrix(layout: str) -> DownmixMatrix:
     """Build the published fold for *layout*.
 
     Args:
         layout: A layout name from :data:`DOWNMIX_LAYOUTS`.
-        include_lfe: Add the LFE channel at -3.01 dB instead of leaving it out.
-            This is an explicit choice, not a variant of BS.775.
 
     Returns:
         The matrix, with one coefficient row per output channel.
@@ -209,7 +196,7 @@ def downmix_matrix(layout: str, *, include_lfe: bool = False) -> DownmixMatrix:
             context={"layout": name, "channels": list(channels)},
         )
     rows = tuple(
-        tuple(_coefficient(channel, side, include_lfe) for channel in channels)
+        tuple(_coefficient(channel, side) for channel in channels)
         for side in ("left", "right")
     )
     return DownmixMatrix(source_layout=name, channels=channels, coefficients=rows)
@@ -228,7 +215,7 @@ def apply_matrix(
         matrix: The fold to apply.
 
     Returns:
-        The folded array, the attenuation applied and whether it clamped.
+        The folded array and whether it clamped.
 
     Raises:
         AudioConfigValueError: The array is not 2-D, holds no frames, or its
@@ -264,29 +251,6 @@ def apply_matrix(
     scaled: ChannelArray = mixed * attenuation
     peak = float(np.max(np.abs(scaled))) if scaled.size else 0.0
     if peak <= 1.0:
-        return MatrixResult(audio=scaled, gain_db=matrix.gain_db)
+        return MatrixResult(audio=scaled)
     clamped: ChannelArray = np.asarray(clip_to_range(scaled), dtype=np.float64)
-    return MatrixResult(audio=clamped, gain_db=matrix.gain_db, clipped=True)
-
-
-def downmix_to_stereo(
-    audio: npt.NDArray[np.floating[Any]],
-    layout: str,
-    *,
-    include_lfe: bool = False,
-) -> MatrixResult:
-    """Fold a 5.0/5.1 array to stereo with the published matrix.
-
-    Args:
-        audio: The decoded samples, channel-major and normalised.
-        layout: The source layout name.
-        include_lfe: Add the LFE channel at -3.01 dB instead of leaving it out.
-
-    Returns:
-        The folded array and the rule that produced it.
-
-    Raises:
-        AudioConfigValueError: The layout has no published matrix, or the audio
-            does not match it.
-    """
-    return apply_matrix(audio, downmix_matrix(layout, include_lfe=include_lfe))
+    return MatrixResult(audio=clamped, clipped=True)

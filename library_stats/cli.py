@@ -1,5 +1,9 @@
 """CLI command for Library Statistics Dashboard.
 
+Changed in 3.1.0: the QC pass prints the BS.1770 weighting once above the table
+and the table carries each row's ``channel_layout`` / ``loudness_weighting``
+(F-M3 phase 1).
+
 Changed in 1.3.0: completeness covers the five primary fields (title, artist,
 album, track number, year), each completeness run records a trend snapshot in
 ``LibraryCache``, and ``--trend`` / ``--history-limit`` / ``--no-history``
@@ -605,6 +609,7 @@ def _run_qc_table(
     import json as json_mod
     from pathlib import Path
 
+    from audio_suite_shared.audio_probe import BS1770_WEIGHTING
     from library_stats.core.playlist_export import collect_export_rows
     from library_stats.core.qc import qc_summary
 
@@ -625,6 +630,10 @@ def _run_qc_table(
         f"worst: {worst}",
         err=True,
     )
+    _echo(
+        f"  Loudness: {BS1770_WEIGHTING}. Each row names the layout it applies to.",
+        err=True,
+    )
 
     if qc_csv:
         fieldnames = [
@@ -639,6 +648,8 @@ def _run_qc_table(
             "phase_note",
             "clipped_samples",
             "dropouts",
+            "channel_layout",
+            "loudness_weighting",
             "qc_error",
         ]
         try:

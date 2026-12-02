@@ -158,15 +158,12 @@ class TestDataclassContracts:
         names = {
             field.name for field in dataclasses.fields(audio_probe.LoudnessMetrics)
         }
-        # Changed in 3.1.0: ``channel_layout`` joins the shape - the declared
-        # map the integrated figure refers to (F-M3 phase 1).
         assert names == {
             "integrated_lufs",
             "loudness_range_lu",
             "true_peak_dbtp",
             "threshold_lufs",
             "duration_sec",
-            "channel_layout",
         }
 
     def test_peak_and_range_are_optional_because_ffmpeg_may_omit_them(self) -> None:
@@ -720,13 +717,14 @@ class TestBs1770ChannelWeighting:
         write_one_channel_surround(front, 0)
         write_one_channel_surround(surround, 4)
 
-        front_metrics = audio_probe.measure_loudness(str(front), layout="5.1")
-        surround_metrics = audio_probe.measure_loudness(str(surround), layout="5.1")
+        front_metrics = audio_probe.measure_loudness(str(front))
+        surround_metrics = audio_probe.measure_loudness(str(surround))
 
-        assert front_metrics.channel_layout == "5.1"
-        assert "BS.1770" in front_metrics.weighting
         gain = surround_metrics.integrated_lufs - front_metrics.integrated_lufs
         assert gain == pytest.approx(SURROUND_WEIGHT_DB, abs=0.1)
+        # The sentence a report prints names that same energy weight, so the
+        # published number and its description cannot drift apart.
+        assert "1.41" in audio_probe.bs1770_weighting("5.1")
 
     @pytest.mark.integration
     def test_the_lfe_channel_is_excluded_from_the_measurement(
@@ -737,77 +735,27 @@ class TestBs1770ChannelWeighting:
         write_one_channel_surround(front, 0)
         write_one_channel_surround(lfe, 3)
 
-        front_metrics = audio_probe.measure_loudness(str(front), layout="5.1")
-        lfe_metrics = audio_probe.measure_loudness(str(lfe), layout="5.1")
+        front_metrics = audio_probe.measure_loudness(str(front))
+        lfe_metrics = audio_probe.measure_loudness(str(lfe))
 
         # A meter that summed every channel would report the LFE tone at the
         # front channel's level; the floor says nothing above the gate exists.
         assert lfe_metrics.integrated_lufs == pytest.approx(-70.0, abs=0.1)
         assert front_metrics.integrated_lufs > lfe_metrics.integrated_lufs + 30.0
 
-    @pytest.mark.integration
-    def test_the_stereo_figure_is_unchanged_by_declaring_its_layout(
-        self, tone: str
-    ) -> None:
-        plain = audio_probe.measure_loudness(tone)
-        declared = audio_probe.measure_loudness(tone, layout="stereo")
 
-        assert declared.integrated_lufs == plain.integrated_lufs
-        assert declared.loudness_range_lu == plain.loudness_range_lu
-        assert plain.channel_layout is None
-        assert declared.channel_layout == "stereo"
-        assert "BS.1770" in declared.weighting
+class TestTheWeightingSentence:
+    """The sentence a report prints says what the number was weighted by."""
 
-    @pytest.mark.integration
-    def test_a_declared_layout_that_does_not_describe_the_stream_is_refused(
-        self, tone: str
-    ) -> None:
-        with pytest.raises(AudioFormatError, match="carries 2 channel"):
-            audio_probe.measure_loudness(tone, layout="5.1")
+    def test_a_declared_layout_is_named_beside_the_standard(self) -> None:
+        text = audio_probe.bs1770_weighting("5.1")
 
-    def test_an_unknown_layout_is_refused_by_name(self, tone: str) -> None:
-        with pytest.raises(AudioFormatError, match="No channel layout named"):
-            audio_probe.measure_loudness(tone, layout="atmos")
+        assert "BS.1770" in text
+        assert "1.41" in text
+        assert "5.1" in text
 
-    @pytest.mark.integration
-    def test_a_stream_that_reports_another_layout_is_refused(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        path = write_one_channel_surround(tmp_path / "maskless.wav", 0)
-        reported = dataclasses.replace(
-            audio_probe.probe_stream(path), channel_layout="5.1(side)"
-        )
-        monkeypatch.setattr(audio_probe, "probe_stream", lambda _path: reported)
+    def test_an_undeclared_layout_says_so_rather_than_guessing(self) -> None:
+        text = audio_probe.bs1770_weighting(None)
 
-        with pytest.raises(AudioFormatError, match="reports the channel layout"):
-            audio_probe.measure_loudness(path, layout="5.1")
-
-    @pytest.mark.integration
-    def test_a_maskless_file_accepts_the_layout_its_caller_declares(
-        self, tmp_path: Path
-    ) -> None:
-        path = write_one_channel_surround(tmp_path / "maskless.wav", 0)
-        assert audio_probe.probe_stream(path).channel_layout is None
-
-        metrics = audio_probe.measure_loudness(path, layout="5.1")
-
-        assert metrics.channel_layout == "5.1"
-        assert "5.1" in metrics.weighting
-
-    @pytest.mark.integration
-    def test_a_maskless_count_that_does_not_fix_the_weights_is_refused(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Eight channels could be 7.1 or 7.1(wide): two different weightings.
-
-        7.1 weighs its back pair at 1.41 where 7.1(wide) puts two full-band
-        front channels at 1.0, so a host with no mask to read cannot tell which
-        map a label would describe; the declaration is refused rather than
-        publishing a number under a map the stream may not carry.
-        """
-        path = write_one_channel_surround(tmp_path / "maskless.wav", 0)
-        reported = dataclasses.replace(audio_probe.probe_stream(path), channels=8)
-        monkeypatch.setattr(audio_probe, "probe_stream", lambda _path: reported)
-
-        with pytest.raises(AudioFormatError, match="could be weighted as"):
-            audio_probe.measure_loudness(path, layout="7.1(wide)")
+        assert "BS.1770" in text
+        assert "declares no layout" in text

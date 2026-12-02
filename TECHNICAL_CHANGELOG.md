@@ -19,17 +19,23 @@ used once, and every bullet belongs to exactly one of them.
 ### Added
 - **`audio_suite_shared.channel_matrix`, the one documented surround fold
   (F-M3 phase 1).** `downmix_matrix` publishes the ITU-R BS.775 coefficients
-  for the 5.0/5.1 family (centre and surrounds at 0.707, LFE excluded unless
-  asked for), `describe` states the rows, the LFE policy and the headroom, and
+  for the 5.0/5.1 family (centre and surrounds at 0.707, LFE excluded - no
+  option keeps it), `describe` states the rows, the LFE policy and the headroom, and
   `apply_matrix` attenuates by the worst-case row sum so a source within full
   scale cannot clip. No upmix is offered. `channel_ops.downmix_bs775` delegates
   to it and is the only channel rule that accepts more than two channels.
-- **`measure_loudness(layout=...)` names the BS.1770 weighting it publishes.**
-  The declared layout is validated against the stream - an unknown name, a
-  count its map does not describe, or a different layout than FFprobe reports
-  are refused - and `LoudnessMetrics` gains `channel_layout` plus a `weighting`
-  property naming BS.1770-4's 1.0/1.41/0 weights. The undeclared call measures
-  through the same chain as before, with the same figure.
+- **`bs1770_weighting` publishes what a loudness figure was weighted by, and
+  Library Statistics' QC report carries it per row (F-M3 phase 1).** The
+  weights are FFmpeg's (D-15); what was missing was the sentence beside the
+  number, so `audio_probe.bs1770_weighting(layout)` names the standard, the
+  1.0/1.41/0 weights and the map, or says the container declares none.
+  `QcMetrics` carries `channel_layout` and `loudness_weighting` into
+  `--qc-csv` and `--qc-json`, and the pass prints the standard once. The
+  caller-supplied `layout=` parameter - with its stream validation, the
+  `LoudnessMetrics.channel_layout` field and the `weighting` property it
+  filled - was removed: every figure the suite publishes comes from a file
+  whose container declares its own map, so nothing read the declaration
+  (plan D-19).
 - **`StreamInfo.channel_layout` and per-channel RMS in `audio_probe` (F-S6).**
   `probe_stream` carries FFprobe's `channel_layout`, `None` when the container
   declares none; `measure_forensics` parses each `astats` block's RMS beside the

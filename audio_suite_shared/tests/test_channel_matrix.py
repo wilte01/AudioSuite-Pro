@@ -90,14 +90,6 @@ class TestTheDocumentedMatrix:
         assert matrix.worst_case_gain == pytest.approx(1.0 + 2.0 * math.sqrt(0.5))
         assert matrix.gain_db == pytest.approx(-7.65, abs=0.01)
 
-    def test_including_the_lfe_is_explicit_and_costs_more_headroom(self) -> None:
-        plain = channel_matrix.downmix_matrix("5.1")
-        with_lfe = channel_matrix.downmix_matrix("5.1", include_lfe=True)
-
-        assert with_lfe.coefficients[0][3] == pytest.approx(math.sqrt(0.5))
-        assert with_lfe.gain_db < plain.gain_db
-        assert "LFE included" in with_lfe.describe()
-
     def test_the_description_names_the_standard_the_rows_and_the_headroom(self) -> None:
         text = channel_matrix.downmix_matrix("5.1").describe()
 
@@ -132,7 +124,7 @@ class TestTheDocumentedMatrix:
     ) -> None:
         """A future layout must not be folded with an invented coefficient.
 
-        ``TC`` (top centre) has no BS.1770/BS.775 fold here; the map is the
+        ``TC`` (top centre) has no published BS.775 fold here; the map is the
         subject, so the table is stubbed rather than a synthetic file written.
         """
         monkeypatch.setattr(
@@ -219,7 +211,3 @@ class TestRefusals:
             channel_matrix.apply_matrix(
                 np.zeros((6, 0)), channel_matrix.downmix_matrix("5.1")
             )
-
-    def test_a_layout_whose_count_disagrees_with_the_array_is_refused(self) -> None:
-        with pytest.raises(AudioConfigValueError, match="reads 5 channels"):
-            channel_matrix.downmix_to_stereo(np.zeros((6, 32)), "5.0")

@@ -6,6 +6,9 @@ Changed in 3.1.0: ``QcMetrics.channel_peaks_dbfs`` /
 ``channel_rms_dbfs`` keep the per-channel levels the loudness measurement
 already produced, so a surround file's ``--qc`` payload says which
 channel is quiet (F-S6).
+Changed in 3.1.0: each row publishes the layout its loudness figure refers to
+and the BS.1770 weighting it was taken with, so a multichannel number is never
+read as if it were a stereo one (F-M3 phase 1).
 
 Two kinds of figure live here.  Loudness, true peak, sample peak, crest factor
 and per-channel DC offset are FFmpeg's, read from the shared probe so this module
@@ -38,6 +41,7 @@ import soundfile as sf
 from audio_suite_shared.audio_probe import (
     ForensicMetrics,
     StreamInfo,
+    bs1770_weighting,
     decode_samples,
     measure_forensics,
     probe_stream,
@@ -98,6 +102,12 @@ class QcMetrics:
         phase_note: Why ``phase_correlation`` is absent; empty when it is there.
         clipped_samples: Samples at or above :data:`CLIP_FLOOR`, or ``None``.
         dropouts: Runs of at least :data:`DROPOUT_SECONDS` of digital silence.
+        channel_layout: The layout the container declares (``"5.1"``), or
+            ``None`` when it carries no channel mask, so a reader can see which
+            map the loudness figure refers to.
+        loudness_weighting: The standard and channel weights ``integrated_lufs``
+            was taken with, naming the declared layout; empty only on a row
+            that could not be measured.
         stream: The stream the probe reported, or ``None`` on refusal.
         qc_error: Why the file could not be measured; empty when it was.
     """
@@ -116,6 +126,8 @@ class QcMetrics:
     phase_note: str = ""
     clipped_samples: int | None = None
     dropouts: int | None = None
+    channel_layout: str | None = None
+    loudness_weighting: str = ""
     stream: StreamInfo | None = None
     qc_error: str = ""
 
@@ -145,6 +157,8 @@ class QcMetrics:
             "phase_note": self.phase_note,
             "clipped_samples": self.clipped_samples,
             "dropouts": self.dropouts,
+            "channel_layout": self.channel_layout,
+            "loudness_weighting": self.loudness_weighting,
             "qc_error": self.qc_error,
         }
         if self.stream is not None:
@@ -394,6 +408,7 @@ def _from_probe(
 ) -> QcMetrics:
     """Build the metrics from the probe's figures and the sample-domain ones."""
     lra_lu, lra_note = _loudness_range(forensic, duration_sec)
+    layout = stream.channel_layout if stream is not None else None
     return QcMetrics(
         file=_name(path),
         integrated_lufs=forensic.integrated_lufs,
@@ -409,6 +424,8 @@ def _from_probe(
         phase_note=phase_note,
         clipped_samples=clipped_samples,
         dropouts=dropouts,
+        channel_layout=layout,
+        loudness_weighting=bs1770_weighting(layout),
         stream=stream,
     )
 

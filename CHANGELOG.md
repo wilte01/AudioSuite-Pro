@@ -34,6 +34,13 @@ used once, and every bullet belongs to exactly one of them.
   beside the per-channel DC offset it already carried. A 5.1 file whose centre
   channel sits 6 dB quiet is now visible instead of averaged into one figure;
   the nine QC columns and the CSV export are unchanged.
+- **A QC row now says which channel map its loudness figure refers to.**
+  Loudness is weighted by channel role - the surrounds count 1.41, the LFE
+  0 - so a 5.1 number is not a stereo one. Every QC row carries the layout
+  the container declares (`channel_layout`) and the weighting the figure
+  was taken with (`loudness_weighting`), in both `--qc-csv` and
+  `--qc-json`, and the pass prints the standard once above the table. A
+  file whose container declares no layout says so instead of guessing.
 
 ### Changed
 - **A source with more channels than the target holds is skipped, not

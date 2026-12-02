@@ -1,5 +1,9 @@
 """Tests for library_stats.cli — stats command completeness reporting.
 
+Changed in 3.1.0: the QC CSV header and JSON payload carry ``channel_layout``
+and ``loudness_weighting``, and the pass prints the standard once (F-M3 phase
+1).
+
 Changed in 1.3.0: covers the completeness trend (recording, --trend output,
 --history-limit, --no-history) and keeps the CLI's cache in the test's temp
 directory, since a plain --completeness run now records a snapshot.
@@ -503,6 +507,7 @@ class TestExportSurface:
         lines = out.read_text(encoding="utf-8").splitlines()
         assert lines[0].startswith("file,integrated_lufs")
         assert "clipped_samples" in lines[0]
+        assert "loudness_weighting" in lines[0]
         assert len(lines) == 3, "one header plus one row per file"
 
     def test_qc_json_carries_the_worst_offenders(
@@ -515,7 +520,13 @@ class TestExportSurface:
         assert result.exit_code == 0, result.output
         payload = json.loads(out.read_text(encoding="utf-8"))
         assert len(payload["files"]) == 1
-        assert set(payload["files"][0]) >= {"file", "integrated_lufs", "qc_error"}
+        assert set(payload["files"][0]) >= {
+            "file",
+            "integrated_lufs",
+            "channel_layout",
+            "loudness_weighting",
+            "qc_error",
+        }
         assert isinstance(payload["worst_offenders"], list)
         assert payload["measured"] == 1, "the summary sits beside the files"
         assert payload["total"] == 1
@@ -531,6 +542,7 @@ class TestExportSurface:
         assert result.exit_code == 0, result.output
         assert "QC: 1 of 1 file(s) measured" in result.output
         assert "worst:" in result.output
+        assert "Loudness: ITU-R BS.1770-4" in result.output
 
     def test_the_qc_switches_are_documented(self, runner: CliRunner) -> None:
         from audio_suite_shared.cli_app import cli

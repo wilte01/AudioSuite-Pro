@@ -151,13 +151,15 @@ The export can also measure each file's audio and add nine QC columns: integrate
 
 The `--qc-json` payload goes one step further and lists each channel's own peak and RMS, in channel order: a 5.1 file whose centre channel is 6 dB quiet shows that per channel instead of as one file-wide figure.
 
+Loudness is weighted by channel role, so a surround figure is not the same measurement as a stereo one: BS.1770 gives the front channels a weight of 1.0, the surrounds 1.41 and the LFE 0. Every QC row therefore carries the `channel_layout` the container declares and the `loudness_weighting` its loudness figure was taken with, in both `--qc-csv` and `--qc-json`, and the pass prints the standard once above the table. A container that declares no layout says so rather than guessing, because a mask-less surround file's channel order is not recorded anywhere the measurement can read.
+
 Two of those figures are worth reading carefully. **Phase correlation** near +1 means the channels are in phase, near -1 means one is inverted; a mono file has no correlation at all and shows blank, because a file with one channel cannot be out of phase with itself. **Crest factor** is peak-to-loudness in dB, not a "dynamic range" figure in the loudness-war sense - a squashed master sits near 6-8 dB and a wide one well above 12, but the number is only comparable between files measured the same way.
 
 A figure that could not be measured is blank, never zero: a file shorter than three seconds has no gated loudness range to report, and a mono file has no phase correlation. A file the measurement refused keeps its row and shows why in the QC table's `qc_error` column, so a QC pass never loses a track because its audio could not be read.
 
 Clipped samples, dropouts and phase correlation are counted from the file's own audio, which is read directly when the audio library can open the container and otherwise decoded by FFmpeg at the file's own sample rate and channel count. So an M4A, WMA or WavPack file reports all three like a WAV does, instead of leaving them blank while its loudness and peak still measured. For a lossy file the figures describe what the decoder outputs, which is what a player feeds to the converter; AAC overshoots slightly around full scale, so a hot master can show a few frames at full scale that the encoder never stored as clipped.
 
-Use `--qc-csv` and `--qc-json` to write the per-file QC table on its own, without an export. The JSON payload also lists the worst offenders, so a script can name them without re-deriving the order, and `--qc-workers` reads that many files at once. Without it, the pass uses half your CPU cores, capped at 8.
+Use `--qc-csv` and `--qc-json` to write the per-file QC table on its own, without an export; both carry the layout and weighting columns. The JSON payload also lists the worst offenders, so a script can name them without re-deriving the order, and `--qc-workers` reads that many files at once. Without it, the pass uses half your CPU cores, capped at 8.
 
 That cap comes from measurement, on album-length material rather than short test
 files. On a 405-track, 2.66 GB library the pass measured each track in about **3.1 s

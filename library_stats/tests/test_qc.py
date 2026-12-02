@@ -552,3 +552,92 @@ class TestPerChannelMetrics:
         payload = metrics.as_dict()
         assert payload["channel_peaks_dbfs"] == peaks
         assert list(payload["channel_rms_dbfs"]) == list(metrics.channel_rms_dbfs)
+
+
+class TestTheLoudnessWeighting:
+    """Each row says which channel map its loudness figure refers to."""
+
+    def test_the_row_names_the_layout_the_stream_declares(self) -> None:
+        from audio_suite_shared.audio_probe import (
+            ForensicMetrics,
+            StreamInfo,
+            bs1770_weighting,
+        )
+        from library_stats.core import qc
+
+        stream = StreamInfo(
+            container="WAV",
+            codec="pcm_s24le",
+            sample_rate=48000,
+            channels=6,
+            bit_depth=24,
+            duration_sec=1.0,
+            bitrate_kbps=6912,
+            channel_layout="5.1",
+        )
+        forensic = ForensicMetrics(
+            integrated_lufs=-14.2,
+            loudness_range_lu=3.0,
+            true_peak_dbtp=-1.0,
+            sample_peak_dbfs=-1.2,
+            crest_factor_db=12.0,
+            dc_offset=(),
+            channel_peaks_dbfs=(),
+            channel_rms_dbfs=(),
+        )
+
+        row = qc._from_probe("x.wav", forensic, stream=stream)
+
+        assert row.channel_layout == "5.1"
+        assert "BS.1770" in row.loudness_weighting
+        assert "5.1" in row.loudness_weighting
+        assert row.as_dict()["loudness_weighting"] == bs1770_weighting("5.1")
+        assert row.as_dict()["channel_layout"] == "5.1"
+
+    def test_a_maskless_stream_publishes_that_it_declares_no_layout(self) -> None:
+        from audio_suite_shared.audio_probe import ForensicMetrics, StreamInfo
+        from library_stats.core import qc
+
+        stream = StreamInfo(
+            container="WAV",
+            codec="pcm_s24le",
+            sample_rate=48000,
+            channels=6,
+            bit_depth=24,
+            duration_sec=1.0,
+            bitrate_kbps=6912,
+        )
+        forensic = ForensicMetrics(
+            integrated_lufs=-14.2,
+            loudness_range_lu=3.0,
+            true_peak_dbtp=-1.0,
+            sample_peak_dbfs=-1.2,
+            crest_factor_db=12.0,
+            dc_offset=(),
+            channel_peaks_dbfs=(),
+            channel_rms_dbfs=(),
+        )
+
+        row = qc._from_probe("x.wav", forensic, stream=stream)
+
+        assert row.channel_layout is None
+        assert "declares no layout" in row.loudness_weighting
+
+    def test_a_measured_file_carries_the_sentence_its_layout_implies(
+        self, tmp_path: Path
+    ) -> None:
+        from audio_suite_shared.audio_probe import bs1770_weighting
+        from library_stats.core import qc
+
+        frames = np.zeros((SAMPLERATE, 2), dtype=np.float32)
+        frames[:, 0] = (
+            0.5 * np.sin(2 * np.pi * 440.0 * np.arange(SAMPLERATE) / SAMPLERATE)
+        ).astype(np.float32)
+        frames[:, 1] = frames[:, 0]
+        path = _write(tmp_path / "pair.wav", frames)
+
+        metrics = qc.measure_file(str(path))
+
+        assert metrics.measured, metrics.qc_error
+        assert metrics.loudness_weighting == bs1770_weighting(metrics.channel_layout)
+        assert metrics.as_dict()["loudness_weighting"] == metrics.loudness_weighting
