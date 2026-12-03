@@ -60,6 +60,25 @@ Zero failures, zero "fix later". A failing test is never deleted, skipped,
 or `xfail`ed to make a gate green — resolve the cause. The coverage gate
 (`fail_under = 75`) is enforced on the bare full-suite run only.
 
+### Opt-in pre-push hook
+
+`tests/test_numpy_annotations.py` locks the annotation forms only the 3.11
+floor's numpy 1.26 stubs reject — the class that turned four pushes red before
+`4462eaa` fixed it. The gate runs it, but a gate run is after the work; install
+it as a hook and it answers before the push leaves the machine:
+
+```pwsh
+python utilities/install_git_hooks.py              # install
+python utilities/install_git_hooks.py --uninstall  # remove
+```
+
+The hook runs that one module (about ten seconds), exits immediately for a push
+that carries no commit, and fails loudly when `.venv` is missing rather than
+reporting a check it never ran. It writes into `.git/hooks` (or the
+`core.hooksPath` directory when that is set), installs nothing until you run
+the command, and refuses to replace or remove a hook it did not generate
+without `--force`. `git push --no-verify` remains the deliberate bypass.
+
 ### Test selection (markers)
 
 - `integration` tests (require ffmpeg and real audio files) **run by

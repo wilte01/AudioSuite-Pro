@@ -24,7 +24,33 @@ used once, and every bullet belongs to exactly one of them.
   stubs reject and a development host's 2.5.4 stubs accept, which turned four
   consecutive pushes red before `4462eaa`. The scan reads the files `[tool.mypy]`
   checks and asserts it saw the tree, so it cannot pass over nothing; it caught
-  18 of the 22 sites on the pre-fix sources.
+  17 of the 22 locations on the pre-fix sources, and its docstring names the
+  five it cannot: four `Any` values arriving from a numpy callable that 1.26
+  leaves untyped (`np.mean`, `np.clip`, an `astype` mid-chain) and one `.shape`
+  whose `tuple[int, ...]` disagrees with a `tuple[int, int]` parameter. A rule
+  keyed on the receiver shape was measured and rejected - 1.26 types `astype`,
+  so it also refused three correct `stft.py` returns that the floor accepts.
+- **What the annotation lock cannot decide is reproducible locally on demand.**
+  A 3.11 environment synced from the committed lock (numpy 1.26.4) reports all
+  22 of `c11a29d`'s Type Check errors - and none at `HEAD` - in 22 s cold, so
+  the three classes no AST rule can decide (a value that is `Any` because of an
+  untyped `np.mean` argument, an `astype` buried mid-expression, and `.shape`'s
+  `tuple[int, ...]` against a `tuple[int, int]`) no longer need a CI run to be
+  seen. A 3.11 environment holding only numpy and mypy is not a substitute:
+  without click, pytest and scipy it reported 420 errors, which buries the 22.
+  The recipe is recorded in `tests/test_numpy_annotations.py`.
+- **An opt-in pre-push hook for the numpy annotation lock.**
+  `utilities/install_git_hooks.py` writes a `pre-push` hook that runs
+  `tests/test_numpy_annotations.py` before the push leaves the machine, so the
+  floor-stub mismatch that turned four pushes red is answered in about ten
+  seconds instead of a CI run. The hook body is the installer's template and
+  not a second tracked script: a suffix-less shell file would have to be
+  declared an exception to the per-file change-note lock, while a `.py`
+  template is gated by ruff, mypy and the suite like every other script here.
+  The hook skips a push that carries no commit, refuses a repository with no
+  `.venv` instead of reporting a check it never ran, and never replaces or
+  removes a hook it did not generate without `--force`;
+  `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
 - **The `ml` extra no longer resolves a yanked PyAV.** `uv.lock` moves the

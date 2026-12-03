@@ -17,18 +17,43 @@ This lock moves that discovery ahead of the push. It parses the files
   ``np.ndarray`` is ``npt.NDArray[np.float64]``, and a scalar type argument
   carries its own parameter (``np.floating`` -> ``np.floating[Any]``);
 * a ``return`` of ``astype(...)`` from a function declared to return anything
-  but ``Any`` - the 1.26 stubs type that call as ``Any``, so mypy reports
-  ``no-any-return``; bind the result to a typed local and return that.
+  but ``Any`` - bind the result to a typed local and return that. This one is a
+  pointer rather than a proof: 1.26 does type ``astype`` (measured 2026-12-03 -
+  a typed receiver's ``return x.astype(np.uint8)`` is accepted), and what made
+  the ``c11a29d`` returns ``Any`` was the bare ``np.ndarray`` the value came
+  from, which the rule above already refuses. It stays because it names the
+  return line - the statement a fix rewrites - where the bare annotation is
+  reported one frame up.
 
 "Annotation" means what mypy reads as a type: parameter and return
 annotations, annotated assignments, ``cast()`` targets, and the same written as
 a string forward reference.
 
-What it cannot see, and why the floor leg stays the arbiter: a value that is
-``Any`` only because of its *argument's* type (``return np.sqrt(np.mean(x))``
-was one of the 22) and a ``.shape`` whose ``tuple[int, ...]`` disagrees with a
-``tuple[int, int]`` parameter (another). Both need mypy's view of the
-expression, not its syntax, so the 3.11 leg remains their only local detector.
+``c11a29d`` produced 22 errors: 17 are sites this lock refuses, and five it
+cannot see. Four are ``Any`` arriving from a numpy callable that 1.26 leaves
+untyped (``np.mean`` in ``return np.sqrt(np.mean(frames**2, axis=1))``,
+``np.clip`` under an ``astype``, and an ``astype`` in the middle of a longer
+chain - ``integers.astype("<i4").view(np.uint8).reshape(-1, 4)``); the fifth is
+``.shape``'s ``tuple[int, ...]`` against a ``tuple[int, int]`` parameter
+(``check_mask(mask, spectrogram.data.shape)``). None of the five can be decided
+from syntax alone - which is why a receiver shape was tried and rejected here:
+matched by attribute name, the rule also refused three correct ``stft.py``
+returns that the floor's mypy accepts.
+
+A local run does cover them, but it needs the floor's numpy rather than the
+development host's 2.5.4, and it needs the whole dependency graph: a 3.11 venv
+holding only numpy and mypy reported 420 errors from the click and pytest it
+lacked, which buries the 22. Measured 2026-12-03 against ``c11a29d`` and
+``HEAD``:
+
+    UV_PROJECT_ENVIRONMENT=$TMP/floor311 uv sync --frozen --python 3.11 \\
+        --extra dev --extra analysis --extra cd-ripping --no-install-project
+    $TMP/floor311/Scripts/python.exe -m mypy .    # 22 errors, then none
+
+A cold run took 22 s. That is slow enough to stay on demand rather than in this
+lock, and the floor's CI leg is still what runs it on every push, so the local
+checks are this lock at gate time and the hook before a push
+(``utilities/install_git_hooks.py``).
 
 The scan mirrors ``[tool.mypy] exclude``: the ``tests/`` trees and the
 documentation generators are outside the type check, so a bare annotation there
@@ -284,9 +309,10 @@ def own_returns(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.Return
 def astype_returns(tree: ast.Module, path: str) -> list[Offence]:
     """Return direct ``return x.astype(...)`` sites in typed functions.
 
-    The 1.26 stubs type ``astype`` as returning ``Any``, so returning it
-    straight from a function with a declared type is ``no-any-return`` on the
-    floor leg and invisible under 2.x.
+    A pointer, not a proof: this names the statement a fix rewrites when the
+    receiver is ``Any`` because of an upstream bare annotation - the shape
+    ``c11a29d`` had - and the module docstring records why 1.26 typing
+    ``astype`` itself is what makes a receiver-shaped rule unsound.
     """
     found: list[Offence] = []
     for node in ast.walk(tree):
