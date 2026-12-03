@@ -7,8 +7,9 @@ template:
 
 * it installs the generated hook, idempotently, with LF endings - a CRLF hook is
   a shell script whose first line some hosts cannot execute;
-* it never replaces or removes a hook someone else wrote, and ``--force`` is the
-  deliberate way to do so;
+* it never replaces or removes a hook someone else wrote, ``--force`` is the
+  deliberate way to do so, and its own earlier copy is replaced on upgrade
+  without one;
 * the installed hook actually behaves: a push that carries no commit exits
   without touching the interpreter, a missing ``.venv`` fails loudly instead of
   reporting a check that never ran, and on this tree it runs the lock and
@@ -142,6 +143,17 @@ class TestInstall:
         assert second.returncode == 0, second.stderr
         assert "already installed" in second.stdout
         assert target.read_bytes() == before
+
+    def test_its_own_stale_hook_is_upgraded_without_force(
+        self, installer: ModuleType, repo: Path
+    ) -> None:
+        """An earlier generated hook is this script's copy, so an upgrade wins."""
+        stale = f"#!/bin/sh\n{installer.GENERATED_MARKER} - older template.\nexit 0\n"
+        target = _write_hook(repo, stale)
+        result = _run(repo)
+        assert result.returncode == 0, result.stderr
+        assert "updated" in result.stdout
+        assert target.read_text(encoding="utf-8") == installer.PRE_PUSH
 
     def test_a_foreign_hook_is_never_replaced_by_default(self, repo: Path) -> None:
         """Someone else's hook survives, and ``--force`` is the stated way out."""

@@ -11,7 +11,10 @@ which the answer costs a second instead of a CI run.
 
 The hook is opt-in by installation. Nothing here sets ``core.hooksPath`` or
 writes into a repository until the script is run, and ``--uninstall`` removes
-exactly the hook it generated, refusing to touch one it did not write. The hook
+exactly the hook it generated, refusing to touch one it did not write. A hook
+carrying the generated marker is this script's own earlier copy, so a later
+version of the template replaces it without a flag; anything else is the
+user's and still needs ``--force``. The hook
 body is the template below rather than a second tracked script, because the
 release-notes lock (``tests/test_release_notes.py``) classifies tracked files by
 suffix and a suffix-less shell script would have to be declared an exception to
@@ -138,14 +141,18 @@ def hooks_directory(root: Path) -> Path:
 
 
 def install(hooks_dir: Path, *, force: bool) -> int:
-    """Write the pre-push hook, refusing to replace one this script did not write."""
+    """Write the pre-push hook, replacing this script's own earlier copy."""
     target = hooks_dir / PRE_PUSH_NAME
+    replacing_own = False
     if target.exists():
         current = target.read_text(encoding="utf-8")
         if current == PRE_PUSH:
             print(f"{target}: already installed")
             return EXIT_OK
-        if not force:
+        # An earlier build of this template is replaced on upgrade, so a change
+        # to the hook body does not need a flag; a hook the user wrote does.
+        replacing_own = GENERATED_MARKER in current
+        if not (force or replacing_own):
             print(
                 f"{target}: holds a hook this script did not generate - "
                 "re-run with --force to replace it",
@@ -161,7 +168,7 @@ def install(hooks_dir: Path, *, force: bool) -> int:
     # other have no business executing the file (bandit B103 refuses 0o755). On
     # Windows git ignores the bit and the call only clears read-only.
     os.chmod(target, 0o700)
-    print(f"{target}: installed")
+    print(f"{target}: {'updated' if replacing_own else 'installed'}")
     return EXIT_OK
 
 
