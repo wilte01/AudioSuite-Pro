@@ -16,6 +16,16 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+### Added
+- **A local lock for the floor leg's numpy stubs.** `tests/test_numpy_annotations.py`
+  fails a bare `np.ndarray`/`np.floating` in an annotation, a bare generic in a
+  `cast()` target or a string forward reference, and a `return` of
+  `astype(...)` from a typed function - the forms the 3.11 leg's numpy 1.26.4
+  stubs reject and a development host's 2.5.4 stubs accept, which turned four
+  consecutive pushes red before `4462eaa`. The scan reads the files `[tool.mypy]`
+  checks and asserts it saw the tree, so it cannot pass over nothing; it caught
+  18 of the 22 sites on the pre-fix sources.
+
 ### Changed
 - **The `ml` extra no longer resolves a yanked PyAV.** `uv.lock` moves the
   Python < 3.12 leg from `av` 18.1.0 to 18.1.1, whose deep copy of
