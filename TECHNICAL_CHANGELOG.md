@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.1.0] - 2026-12-03
+
 ### Added
 - **`audio_suite_shared.channel_matrix`, the one documented surround fold
   (F-M3 phase 1).** `downmix_matrix` publishes the ITU-R BS.775 coefficients

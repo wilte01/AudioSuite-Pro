@@ -22,6 +22,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.1.0] - 2026-12-03
+
 ### Added
 - **Channel Tools can fold a 5.0 or 5.1 file to stereo with a documented
   matrix.** The new *Surround downmix* operation applies ITU-R BS.775 -
