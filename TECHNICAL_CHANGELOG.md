@@ -16,7 +16,14 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+- **The `ml` extra no longer resolves a yanked PyAV.** `uv.lock` moves the
+  Python < 3.12 leg from `av` 18.1.0 to 18.1.1, whose deep copy of
+  `AVChannelLayout` fixes the double free when decoding a custom-order channel
+  layout (PyAV #2444); the 3.12+ leg stays on 19.0.2. No shipped module
+  imports `av` - it arrives through `pyrnnoise` -> `audiolab` - so the suite's
+  own decoding is untouched, and every pinned release in the extra was checked
+  against PyPI's yank flags afterwards.
 
 ## [3.1.0] - 2026-12-03
 
