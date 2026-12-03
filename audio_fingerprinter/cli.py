@@ -25,6 +25,10 @@ from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run working the album and refuses the rest before they read a file.
 The lock is taken even without ``--write-tags``: the flag is per run, and the
 run it guards still queries the same service and can write the same tags.
+
+Changed in 3.1.0: omitting ``--mbid-region`` uses the region the window saved, read
+through ``utils/prefs.py``, so a headless run breaks the same release ties with the same
+preference instead of an empty one.
 """
 
 from __future__ import annotations
@@ -110,7 +114,8 @@ from .core.models import FingerprintParams, isrc_submission_note
     metavar="CC",
     help=(
         "Preferred release country (ISO 3166-1 alpha-2, e.g. GB) used to break "
-        "ties between otherwise identical releases when writing MBIDs."
+        "ties between otherwise identical releases when writing MBIDs. "
+        "Omitting it uses the region the window saved, if one is set."
     ),
 )
 @click.option(
@@ -182,10 +187,19 @@ def fingerprint(
     mb_user: str,
 ) -> None:
     """Generate Chromaprint fingerprints and identify tracks via AcoustID."""
+    from click.core import ParameterSource
+
     from .core.file_processor import run_fingerprinting
     from .core.musicbrainz_client import MBAAuthMethod
+    from .utils import prefs
     from .utils.api_key import load_api_key
     from .utils.musicbrainz_token import build_auth
+
+    ctx = click.get_current_context()
+    if ctx.get_parameter_source("mbid_region") is ParameterSource.DEFAULT:
+        # The window remembers the release region; a headless run must break
+        # the same ties with the same preference.
+        mbid_region = prefs.load_mbid_region()
 
     key = api_key or load_api_key()
     if lookup and not key:

@@ -16,6 +16,9 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.1.0: omitting ``--scheme`` uses the scheme the window last saved, read
+through ``utils/config.py``; Italian applies only when nothing is saved.
 """
 
 from __future__ import annotations
@@ -41,14 +44,22 @@ from audio_suite_shared.cli_base import (
 @_opt_dir
 @_opt_dry_run
 @_opt_json
-@click.option("--scheme", default=None, help="Tempo scheme name. Default: Italian")
+@click.option(
+    "--scheme",
+    default=None,
+    help=(
+        "Tempo scheme name. Omit it to use the scheme the window last chose, "
+        "else Italian."
+    ),
+)
 @folder_run_lock
 def tempo(directory: str, dry_run: bool, json: bool, scheme: str | None) -> None:
     """Derive tempo markings from existing BPM tags."""
     from tempo_analyzer.core.file_processor import run_analysis
     from tempo_analyzer.core.tempo_schemes import DEFAULT_SCHEME, TEMPO_SCHEMES
+    from tempo_analyzer.utils.config import load_scheme
 
-    scheme_name = scheme or DEFAULT_SCHEME
+    scheme_name = scheme or load_scheme(list(TEMPO_SCHEMES), DEFAULT_SCHEME)
     markings = TEMPO_SCHEMES.get(scheme_name)
     if not markings:
         # A bad ``--scheme`` value is a usage error, so ``--json`` gets the

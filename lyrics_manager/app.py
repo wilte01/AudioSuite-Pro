@@ -24,6 +24,10 @@ Changed in 2.9.0: the run report's ``SUMMARY:`` footer is
 every window writes with (D36).
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window keeps only its own settings mapping (D58).
+
+Changed in 3.1.0: the four Setup-tab preferences resolve through ``utils/config.py``,
+the module ``audiosuite lyrics`` reads, so the window and a headless run start from one
+saved value.
 """
 
 from __future__ import annotations
@@ -61,6 +65,7 @@ from .core import file_processor
 from .core.providers import get_provider
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as prefs
 
 logger = logging.getLogger(__name__)
 
@@ -101,17 +106,15 @@ class LyricsManagerApp(SuiteApp):
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path: tk.StringVar = tk.StringVar()
         self.run_mode: tk.StringVar = tk.StringVar(value="Dry Run")
-        self.provider: tk.StringVar = tk.StringVar(
-            value=str(_suite_config.load_value("lyrics_provider", "lrclib"))
-        )
+        self.provider: tk.StringVar = tk.StringVar(value=prefs.load_provider())
         self.request_timeout: tk.StringVar = tk.StringVar(
-            value=str(_suite_config.load_value("lyrics_request_timeout", 10.0))
+            value=str(prefs.load_request_timeout())
         )
         self.skip_existing: tk.BooleanVar = tk.BooleanVar(
-            value=bool(_suite_config.load_value("lyrics_skip_existing", True))
+            value=prefs.load_skip_existing()
         )
         self.plain_fallback: tk.BooleanVar = tk.BooleanVar(
-            value=bool(_suite_config.load_value("lyrics_plain_fallback", True))
+            value=prefs.load_plain_fallback()
         )
         saved_parallel: bool = cast(
             bool, _suite_config.load_value("lyrics_parallel_mode", False)
@@ -338,10 +341,12 @@ class LyricsManagerApp(SuiteApp):
             )
 
             # Persist settings
-            _suite_config.save_value("lyrics_provider", self.provider.get())
-            _suite_config.save_value("lyrics_request_timeout", timeout)
-            _suite_config.save_value("lyrics_skip_existing", self.skip_existing.get())
-            _suite_config.save_value("lyrics_plain_fallback", self.plain_fallback.get())
+            _suite_config.save_value(prefs.PROVIDER_KEY, self.provider.get())
+            _suite_config.save_value(prefs.REQUEST_TIMEOUT_KEY, timeout)
+            _suite_config.save_value(prefs.SKIP_EXISTING_KEY, self.skip_existing.get())
+            _suite_config.save_value(
+                prefs.PLAIN_FALLBACK_KEY, self.plain_fallback.get()
+            )
             _suite_config.save_value("lyrics_parallel_mode", self.parallel_mode.get())
             _suite_config.save_value("lyrics_max_workers", workers)
 

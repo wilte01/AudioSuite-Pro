@@ -11,6 +11,9 @@ parameter; it was never read, so removing it removes a misuse seam.
 Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
+Changed in 3.1.0: ``DURATION_KEY``, ``DEFAULT_DURATION`` and ``load_duration()`` join
+the run-mode preference, so the analysis duration is read the same way by the window and
+by the command.
 """
 
 import logging
@@ -20,6 +23,10 @@ from audio_suite_shared import suite_config
 logger = logging.getLogger(__name__)
 
 _VALID_RUN_MODES: tuple[str, ...] = ("Dry Run", "Live Update")
+
+#: Shared-config key holding the analysis duration the window last ran.
+DURATION_KEY = "mood_analysis_batch_duration"
+DEFAULT_DURATION = 90
 
 
 def load_run_mode(default: str = "Dry Run") -> str:
@@ -40,6 +47,23 @@ def load_run_mode(default: str = "Dry Run") -> str:
     if isinstance(saved, str) and saved in _VALID_RUN_MODES:
         return saved
     return default
+
+
+def load_duration() -> int:
+    """Read the saved analysis duration in seconds.
+
+    Returns:
+        The saved duration, or ``DEFAULT_DURATION`` when nothing is saved or
+        the saved value is not a whole number of seconds.
+    """
+    try:
+        saved = suite_config.load_value(DURATION_KEY, DEFAULT_DURATION)
+    except Exception as exc:  # noqa: BLE001 - config falls back to the default
+        logger.warning("Could not load duration config: %s", exc, exc_info=True)
+        return DEFAULT_DURATION
+    if isinstance(saved, bool) or not isinstance(saved, int):
+        return DEFAULT_DURATION
+    return saved
 
 
 def save_run_mode(run_mode: str = "Dry Run") -> None:

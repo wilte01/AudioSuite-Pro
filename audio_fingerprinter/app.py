@@ -47,6 +47,10 @@ nothing could ever cancel the pending tick, and a destroyed root drops its
 Changed in 2.9.0: the shell owns the hand-off - ``_start_worker`` builds the
 queue and starts the thread, and ``_poll_ui_updates`` is inherited - so this
 window supplies only ``_dispatch_ui_message`` (D31).
+
+Changed in 3.1.0: the saved release region is read and written through
+``utils/prefs.py``, the module ``audiosuite fingerprint`` reads as well, so one
+preference sets the region both entry points use.
 """
 
 from __future__ import annotations
@@ -90,6 +94,7 @@ from .ui import setup_tab
 from .utils import api_key as api_key_store
 from .utils import cli_args
 from .utils import musicbrainz_token as mb_token_store
+from .utils import prefs as prefs_store
 
 logger = logging.getLogger(__name__)
 
@@ -153,9 +158,7 @@ class FingerprinterApp(SuiteApp):
         self.lookup_enabled = tk.BooleanVar(value=True)
         self.write_tags = tk.BooleanVar(value=False)
         self.write_mbids = tk.BooleanVar(value=False)
-        self.mbid_region = tk.StringVar(
-            value=str(suite_config.load_value("mbid_region", ""))
-        )
+        self.mbid_region = tk.StringVar(value=prefs_store.load_mbid_region())
         self.musicbrainz = tk.BooleanVar(value=False)
         self.write_isrc = tk.BooleanVar(value=False)
         self.submit_isrc = tk.BooleanVar(value=False)
@@ -316,9 +319,9 @@ class FingerprinterApp(SuiteApp):
         if len(region) != 2 or not region.isalpha():
             # Not a usable country code: forget any stale value rather than
             # letting an invalid preference silently bias release selection.
-            suite_config.save_value("mbid_region", "")
+            prefs_store.save_mbid_region("")
             return
-        suite_config.save_value("mbid_region", region)
+        prefs_store.save_mbid_region(region)
 
     def _resolve_run_api_key(self) -> str:
         """Return the effective key: per-run entry, CLI --api-key, then store."""

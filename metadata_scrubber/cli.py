@@ -13,6 +13,11 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.1.0: the preserved custom-tag set is the one the window's
+checklist saved under ``metadata_scrubber_kept_tags``.  The command built its
+preserve list from the three boolean flags alone, so every TXXX/Vorbis custom
+tag the GUI would have kept was cleared by ``audiosuite scrub``.
 """
 
 from __future__ import annotations
@@ -52,8 +57,12 @@ def scrub(
 ) -> None:
     """Scrub metadata from MP3 files."""
     from metadata_scrubber.core.scrubber import run_scrubbing
+    from metadata_scrubber.utils import tag_prefs
 
-    preserve_list: list[str] = []
+    # A custom tag the window's checklist kept is a saved preference, not a
+    # per-run flag.  Building this list from the three booleans alone cleared
+    # every TXXX/Vorbis custom tag a GUI run would have preserved.
+    preserve_list: list[str] = sorted(tag_prefs.load_kept_tags())
     if preserve_lyrics:
         preserve_list.append("USLT")
     if preserve_album_artist:

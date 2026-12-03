@@ -331,7 +331,7 @@ audiosuite tempo <directory> [--dry|--live] [--json|--text]
 | directory | Required positional path to the music directory. The directory must already exist. |
 | --dry / --live | Preview only, or write TEMPO tags. Omitting the flag is equivalent to --dry. |
 | --json / --text | Emit machine-readable JSON (default) or a one-line text summary. |
-| --scheme <name> | Scheme to apply. Omitting the flag uses Italian. |
+| --scheme <name> | Scheme to apply. Omitting the flag uses the saved scheme, else Italian. |
 
 Examples:
 
@@ -341,8 +341,8 @@ audiosuite tempo "C:\Music\House Collection" --live --scheme Dance
 audiosuite tempo "C:\Music\Classical" --live --scheme Italian --text
 ```
 
-> Two different defaults
-> The unified command always defaults to the Italian scheme and does not read your saved preference, because it is a batch entry point rather than an interactive launch. Pass --scheme explicitly if you want a specific scheme. The .pyw handshake is the opposite: it restores your saved preference when --scheme is omitted.
+> One saved preference
+> Both entry points start from the scheme saved on the Setup tab and fall back to Italian only when nothing is saved, so a scheduled run and a window run write the same markings. Pass --scheme explicitly to override the saved choice for one run.
 
 ### Undo
 

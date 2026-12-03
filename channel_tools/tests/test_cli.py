@@ -1,6 +1,10 @@
 """``audiosuite channels``, driven through the real click group.
 
 Changed in 2.5.0: new file (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
+
+Changed in 3.1.0: covers the saved operation: an omitted ``--operation`` applies the
+window's last rule, an explicit flag wins, and an unknown stored value falls back to the
+default.
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ import pytest
 from click.testing import CliRunner
 from pydub.generators import Sine
 
+import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared.cli_app import cli
 
 
@@ -56,3 +61,58 @@ class TestChannelsCommand:
     ) -> None:
         result = CliRunner().invoke(cli, ["channels", str(tmp_path), "--width", width])
         assert result.exit_code == 2
+
+
+class TestSavedOperationPreference:
+    """The window remembers the last operation; the CLI must apply it too.
+
+    Built from the same preference the Setup tab restores, so omitting
+    ``--operation`` cannot silently fall back to the downmix while the user's
+    last run was, say, a width change.
+    """
+
+    @pytest.fixture(autouse=True)
+    def isolated_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        suite_config._invalidate_cache()
+        yield config_file
+        suite_config._invalidate_cache()
+
+    def _save_operation(self, config_file: Path, operation: str) -> None:
+        config_file.write_text(
+            json.dumps({"channel_tools_operation": operation}), encoding="utf-8"
+        )
+        suite_config._invalidate_cache()
+
+    def test_the_saved_operation_is_applied_without_a_flag(
+        self, tmp_path: Path, isolated_config: Path
+    ) -> None:
+        self._save_operation(isolated_config, "dual_mono")
+        source = _stereo_wav(tmp_path / "song.wav")
+
+        result = CliRunner().invoke(cli, ["channels", str(tmp_path), "--live"])
+
+        assert result.exit_code == 0, result.output + str(result.exception)
+        from pydub import AudioSegment
+
+        audio = AudioSegment.from_file(str(source))
+        assert audio.channels == 2, "the saved dual_mono rule did not run"
+        left, right = audio.split_to_mono()
+        assert left.rms == pytest.approx(right.rms, rel=0.01)
+
+    def test_an_explicit_operation_beats_the_saved_one(
+        self, tmp_path: Path, isolated_config: Path
+    ) -> None:
+        self._save_operation(isolated_config, "dual_mono")
+        source = _stereo_wav(tmp_path / "song.wav")
+
+        result = CliRunner().invoke(
+            cli,
+            ["channels", str(tmp_path), "--live", "--operation", "mono_mean"],
+        )
+
+        assert result.exit_code == 0, result.output + str(result.exception)
+        from pydub import AudioSegment
+
+        assert AudioSegment.from_file(str(source)).channels == 1

@@ -83,7 +83,7 @@ python -m audio_suite_shared.cli_app mood-analysis-batch <folder> --duration 60\
 python -m audio_suite_shared.cli_app mood-analysis-batch <folder> --parallel --workers 4\
 python -m audio_suite_shared.cli_app mood-analysis-batch <folder> --json
 
-Options include --duration, --parallel/--no-parallel, --workers, the shared dry-run/live option, and --json. The CLI returns directory, duration, mode, worker settings, tagged, skipped, error, folder, and log-path values.
+Options include --duration, --parallel/--no-parallel, --workers, the shared dry-run/live option, and --json. Omitting --duration uses the analysis duration the window last saved, else 90 seconds. The CLI returns directory, duration, mode, worker settings, tagged, skipped, error, folder, and log-path values.
 
 ## Master Driver Use
 

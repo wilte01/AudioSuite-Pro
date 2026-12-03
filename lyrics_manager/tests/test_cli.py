@@ -13,11 +13,18 @@ cases assert status 1 and its reason.
 Changed in 3.0.0: the shared one-run-per-folder guard is exercised through the
 real command - a second launch over a held folder exits 1 without touching the
 tags, and its ``--json`` run still delivers the fatal document.
+
+Changed in 3.1.0: covers the saved preferences: each omitted option takes the window's
+value, an explicit flag still wins, and the production defaults apply when nothing is
+saved.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
@@ -110,9 +117,11 @@ class TestHelpAndRegistration:
         result = runner.invoke(cli, ["lyrics"])
         assert result.exit_code != 0
 
-    def test_directories_default_lrclib(self, runner: CliRunner):
+    def test_help_names_the_saved_provider_as_the_default(self, runner: CliRunner):
         result = runner.invoke(cli, ["lyrics", "--help"])
+        # Click wraps the help text, so assert the two claims, not the line.
         assert "[default: lrclib]" in result.output
+        assert "saved" in result.output
 
     def test_json_and_text_flags_present(self, runner: CliRunner):
         result = runner.invoke(cli, ["lyrics", "--help"])
@@ -363,6 +372,106 @@ class TestSingleInstanceGuard:
         assert second.exit_code == 0, second.output
         assert "Summary:" in second.stdout
         assert "already processing this folder" not in second.stderr
+
+
+class TestSavedPreferences:
+    """Omitting a Setup-tab flag means the value the window last saved.
+
+    The command used to resolve every option to its own default, so a user
+    who had turned skip-existing off (or chosen the sidecar provider) in the
+    window got the opposite behaviour from ``audiosuite lyrics``.
+    """
+
+    @pytest.fixture(autouse=True)
+    def isolated_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        import audio_suite_shared.suite_config as suite_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        suite_config._invalidate_cache()
+        yield config_file
+        suite_config._invalidate_cache()
+
+    def _run(self, runner: CliRunner, tmp_path: Path, *extra: str):
+        calls: list[dict[str, Any]] = []
+
+        def _fake_run(**kwargs: Any) -> None:
+            calls.append(kwargs)
+            kwargs["on_complete"](
+                total=0,
+                processed=0,
+                skipped=0,
+                errors=0,
+                duration_secs=0.0,
+                log_entries=[],
+            )
+
+        with patch(
+            "lyrics_manager.core.file_processor.run_fetch", side_effect=_fake_run
+        ):
+            result = runner.invoke(cli, ["lyrics", str(tmp_path), "--dry", *extra])
+        return result, calls[0]
+
+    def test_the_saved_setup_preferences_are_the_defaults(
+        self, runner: CliRunner, tmp_path: Path, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "lyrics_provider": "fake_cli_provider",
+                    "lyrics_request_timeout": 7.5,
+                    "lyrics_skip_existing": False,
+                    "lyrics_plain_fallback": False,
+                }
+            ),
+            encoding="utf-8",
+        )
+        import audio_suite_shared.suite_config as suite_config
+
+        suite_config._invalidate_cache()
+
+        result, call = self._run(runner, tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert call["provider_name"] == "fake_cli_provider"
+        assert call["request_timeout"] == 7.5
+        assert call["skip_existing"] is False
+        assert call["plain_fallback"] is False
+
+    def test_explicit_flags_beat_the_saved_preferences(
+        self, runner: CliRunner, tmp_path: Path, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "lyrics_provider": "lrclib",
+                    "lyrics_request_timeout": 30.0,
+                    "lyrics_skip_existing": False,
+                    "lyrics_plain_fallback": False,
+                }
+            ),
+            encoding="utf-8",
+        )
+        import audio_suite_shared.suite_config as suite_config
+
+        suite_config._invalidate_cache()
+
+        result, call = self._run(
+            runner,
+            tmp_path,
+            "--provider",
+            "fake_cli_provider",
+            "--request-timeout",
+            "3",
+            "--skip-existing",
+            "--plain-fallback",
+        )
+
+        assert result.exit_code == 0, result.output
+        assert call["provider_name"] == "fake_cli_provider"
+        assert call["request_timeout"] == 3.0
+        assert call["skip_existing"] is True
+        assert call["plain_fallback"] is True
 
 
 class TestUndoBatchIsolation:

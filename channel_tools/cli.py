@@ -5,6 +5,9 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+
+Changed in 3.1.0: omitting ``--operation`` applies the operation the window's last run
+saved, read through ``utils/config.py``; the documented default is the fallback.
 """
 
 from __future__ import annotations
@@ -37,7 +40,10 @@ from .core.processor import UNDO_OPERATION, run_channels
     type=click.Choice(channel_ops.OPERATION_IDS),
     default=channel_ops.DEFAULT_OPERATION,
     show_default=True,
-    help="The channel rule to apply.",
+    help=(
+        "The channel rule to apply. Omitting it applies the operation the "
+        "tool last ran; this value is the fallback."
+    ),
 )
 @click.option(
     "--width",
@@ -86,7 +92,16 @@ def channels(
     Use --dry to see which files would change without writing anything, and
     --json for the machine-readable summary.
     """
+    from click.core import ParameterSource
+
     from .core.models import ChannelSettings
+    from .utils import config as prefs
+
+    ctx = click.get_current_context()
+    if ctx.get_parameter_source("operation") is ParameterSource.DEFAULT:
+        # The window remembers the operation its last run applied; a headless
+        # run must start from the same rule rather than the fallback.
+        operation = prefs.load_operation()
 
     settings = ChannelSettings(
         operation=operation,

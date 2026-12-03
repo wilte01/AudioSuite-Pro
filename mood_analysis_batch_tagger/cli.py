@@ -12,6 +12,9 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.1.0: an omitted ``--duration`` uses the duration the window last saved,
+read through ``utils/config.py``; 90 seconds is the fallback when nothing is saved.
 """
 
 from __future__ import annotations
@@ -49,7 +52,11 @@ from audio_suite_shared.cli_schema import build_payload
     "--duration",
     default=90,
     type=int,
-    help="Analysis duration in seconds (default 90).",
+    show_default=True,
+    help=(
+        "Analysis duration in seconds. Omitting it uses the duration the "
+        "window last saved; this value is the fallback."
+    ),
 )
 @folder_run_lock
 def mood_analysis_batch_cli(
@@ -61,7 +68,14 @@ def mood_analysis_batch_cli(
     workers: int,
 ) -> None:
     """Recursively analyse and tag mood from the audio signal itself."""
+    from click.core import ParameterSource
+
     from mood_analysis_batch_tagger.core.batch_analysis_engine import run_batch
+    from mood_analysis_batch_tagger.utils.config import load_duration
+
+    ctx = click.get_current_context()
+    if ctx.get_parameter_source("duration") is ParameterSource.DEFAULT:
+        duration = load_duration()
 
     out_queue: queue.Queue[Any] = queue.Queue()
     stop_event = threading.Event()

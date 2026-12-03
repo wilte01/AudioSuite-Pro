@@ -147,7 +147,7 @@ python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operatio
 python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operation downmix_bs775 --dry
 ```
 
-- `--operation` takes one of the stored ids in **The Rules**; the default is `mono_mean`.
+- `--operation` takes one of the stored ids in **The Rules**; omitting it applies the operation the last run used, and `mono_mean` only when none is saved. Pass it explicitly to override the saved choice.
 - `--width` takes 0 to 400 and is read by `width` only.
 - `--source-channel` takes `left` or `right` and is read by `dual_mono` only.
 - `--invert` takes `left`, `right` or `both` and is read by `invert_phase` only.

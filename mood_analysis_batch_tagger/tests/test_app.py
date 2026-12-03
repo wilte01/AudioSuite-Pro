@@ -19,6 +19,9 @@ for the 0 ms writes (C1 stage 2).
 Changed in 2.9.0: the run starts through the shell's hand-off, so the message
 cases drive ``_poll_ui_updates`` (the real pump) and the start cases patch the
 shell's ``threading.Thread`` rather than the window's (D65).
+
+Changed in 3.1.0: covers the duration preference resolving through ``load_duration()``,
+so the Setup tab restores the value the window saved rather than a literal.
 """
 
 from __future__ import annotations
@@ -505,19 +508,28 @@ class TestSavedWorkerCount:
 
 
 class TestOnDurationChange:
+    """The saved duration is read through ``utils.config.load_duration``.
+
+    The reader owns the key and the fallback so the window and
+    ``audiosuite mood-analysis-batch`` cannot drift, so the tests patch the
+    reader's own ``suite_config``.
+    """
+
+    CONFIG = "mood_analysis_batch_tagger.utils.config"
+
     def test_applies_saved_duration(self) -> None:
         app = _make_app()
-        with patch(f"{APP}.suite_config") as mock_config:
+        with patch(f"{self.CONFIG}.suite_config") as mock_config:
             mock_config.load_value.return_value = 60
             app._on_duration_change()
         app.analysis_duration.set.assert_called_once_with(60)
 
-    def test_ignores_non_int_saved_value(self) -> None:
+    def test_an_unusable_saved_value_falls_back_to_ninety(self) -> None:
         app = _make_app()
-        with patch(f"{APP}.suite_config") as mock_config:
+        with patch(f"{self.CONFIG}.suite_config") as mock_config:
             mock_config.load_value.return_value = "junk"
             app._on_duration_change()
-            app.analysis_duration.set.assert_not_called()
+        app.analysis_duration.set.assert_called_once_with(90)
         mock_config.load_value.assert_called_once_with(
             "mood_analysis_batch_duration", 90
         )

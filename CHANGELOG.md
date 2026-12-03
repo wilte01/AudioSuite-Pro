@@ -53,6 +53,21 @@ used once, and every bullet belongs to exactly one of them.
   reported as an error naming both counts and no output file is written,
   instead of a silently downmixed file replacing the original.
 
+### Fixed
+- **`audiosuite scrub` keeps the custom tags the window keeps.** The command
+  built its preserve list from the three preservation flags alone, so a
+  headless run cleared every custom field the Metadata Scrubber window's
+  checklist had saved (the `metadata_scrubber_kept_tags` selection). It now
+  reads that selection and preserves those tags, exactly as the window does.
+- **Five more CLI commands now start from the preferences their window saved.**
+  `audiosuite tempo` uses the saved tempo scheme, `audiosuite lyrics` the saved
+  provider, timeout, skip-existing and plain-fallback settings,
+  `audiosuite fingerprint` the saved release region, `audiosuite channels` the
+  operation the last run applied, and `audiosuite mood-analysis-batch` the saved
+  analysis duration. Each falls back to its old default only when nothing has
+  been saved, and an explicit flag still wins, so a scheduled run and a window
+  run no longer produce different tags or different audio.
+
 ## [3.0.0] - 2026-12-01
 
 **This is a major release by the suite's own definition - three new subsystems,

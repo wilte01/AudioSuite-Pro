@@ -104,4 +104,4 @@ audiosuite lyrics MUSIC_DIR --live --parallel --workers 8\
 audiosuite lyrics MUSIC_DIR --provider sidecar --live\
 audiosuite lyrics MUSIC_DIR --json
 
-Options mirror the Setup tab: --provider (lrclib or sidecar), --request-timeout, --skip-existing/--no-skip-existing, --plain-fallback/--no-plain-fallback, --parallel/--no-parallel and --workers. Runs record an undo batch so tags can be reverted with the undo utility.
+Options mirror the Setup tab: --provider (lrclib or sidecar), --request-timeout, --skip-existing/--no-skip-existing, --plain-fallback/--no-plain-fallback, --parallel/--no-parallel and --workers. Omitting one of them uses the value the Setup tab last saved, so a headless run makes the same choices as a window run. Runs record an undo batch so tags can be reverted with the undo utility.

@@ -12,6 +12,10 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``. A launcher that starts the command once per selected track
 - MusicBee's external application does - leaves one run doing the work and
 the others refused before they read a file (exit 1, no writes).
+
+Changed in 3.1.0: an omitted ``--provider``, ``--request-timeout``, ``--skip-existing``
+or ``--plain-fallback`` uses the value the window last saved; the documented default
+applies only when nothing is saved.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from audio_suite_shared.cli_base import (
 )
 
 from .core.providers import get_provider_names
+from .utils import config as prefs
 
 
 @cli.command()
@@ -45,32 +50,41 @@ from .core.providers import get_provider_names
 @_opt_workers
 @click.option(
     "--provider",
-    default="lrclib",
+    default=prefs.DEFAULT_PROVIDER,
     show_default=True,
     help=(
         "Lyric source provider. Choices: "
         + ", ".join(get_provider_names())
-        + " (default lrclib)."
+        + ". Omitting the flag uses the provider the window last saved."
     ),
 )
 @click.option(
     "--request-timeout",
-    default=10.0,
+    default=prefs.DEFAULT_REQUEST_TIMEOUT,
     type=float,
     show_default=True,
-    help="Per-request timeout in seconds.",
+    help=(
+        "Per-request timeout in seconds. Omitting the flag uses the saved "
+        "timeout; this value is the fallback."
+    ),
 )
 @click.option(
     "--skip-existing/--no-skip-existing",
-    default=True,
+    default=prefs.DEFAULT_SKIP_EXISTING,
     show_default=True,
-    help="Skip files that already contain lyrics.",
+    help=(
+        "Skip files that already contain lyrics. Omitting the flag uses the "
+        "saved setting; this value is the fallback."
+    ),
 )
 @click.option(
     "--plain-fallback/--no-plain-fallback",
-    default=True,
+    default=prefs.DEFAULT_PLAIN_FALLBACK,
     show_default=True,
-    help="Store unsynced lyrics when no synced lyrics are available.",
+    help=(
+        "Store unsynced lyrics when no synced lyrics are available. Omitting "
+        "the flag uses the saved setting; this value is the fallback."
+    ),
 )
 @folder_run_lock
 def lyrics(
@@ -89,8 +103,23 @@ def lyrics(
     Files are matched to the remote lyric source by their artist and title
     tags.  Files whose tags are missing or contain "Unknown" are skipped.
     """
+    from click.core import ParameterSource
+
     from .core.file_processor import run_fetch
     from .core.providers import LyricProviderError, get_provider
+
+    # A flag the user did not pass means "what the Setup tab last used", not a
+    # second default written here: the window and a headless run must tag the
+    # same files the same way.
+    ctx = click.get_current_context()
+    if ctx.get_parameter_source("provider") is ParameterSource.DEFAULT:
+        provider = prefs.load_provider()
+    if ctx.get_parameter_source("request_timeout") is ParameterSource.DEFAULT:
+        request_timeout = prefs.load_request_timeout()
+    if ctx.get_parameter_source("skip_existing") is ParameterSource.DEFAULT:
+        skip_existing = prefs.load_skip_existing()
+    if ctx.get_parameter_source("plain_fallback") is ParameterSource.DEFAULT:
+        plain_fallback = prefs.load_plain_fallback()
 
     try:
         get_provider(provider)

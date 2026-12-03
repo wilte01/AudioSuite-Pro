@@ -37,7 +37,7 @@ from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 from .core.models import ChannelSettings
 from .core.processor import REPORT_NAMES, run_channels
-from .utils import cli_args
+from .utils import cli_args, config
 
 logger = logging.getLogger(__name__)
 
@@ -58,21 +58,6 @@ INVERT_LABELS: dict[str, str] = {
     "Left only": "left",
     "Right only": "right",
 }
-
-#: Where the window remembers the last operation it ran.
-OPERATION_KEY = "channel_tools_operation"
-
-
-def saved_operation() -> str:
-    """Return the operation the last run used, or the default.
-
-    Returns:
-        An id from ``channel_ops.OPERATIONS``.  A stored value this build no
-        longer knows is ignored rather than shown as a combobox value with no
-        member.
-    """
-    stored = suite_config.load_value(OPERATION_KEY, channel_ops.DEFAULT_OPERATION)
-    return stored if stored in channel_ops.OPERATIONS else channel_ops.DEFAULT_OPERATION
 
 
 class ChannelToolsApp(SuiteApp):
@@ -105,7 +90,7 @@ class ChannelToolsApp(SuiteApp):
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
         self.operation_label = tk.StringVar(
-            value=_BY_OPERATION[operation or saved_operation()]
+            value=_BY_OPERATION[operation or config.load_operation()]
         )
         self.width_percent = tk.StringVar(value="100")
         self.channel_label = tk.StringVar(value="Left")
@@ -379,7 +364,7 @@ class ChannelToolsApp(SuiteApp):
         dry_run = self.run_mode.get() == DRY_MODE
         self._refresh_rule()
         self._log_path = str(Path(folder) / REPORT_NAMES[dry_run])
-        suite_config.save_value(OPERATION_KEY, settings.operation)
+        config.save_operation(settings.operation)
         self.start_btn.config(state="disabled", text="Processing...")
         self.progress["mode"] = "determinate"
         self.progress["value"] = 0

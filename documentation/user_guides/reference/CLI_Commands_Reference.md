@@ -41,6 +41,11 @@ audiosuite scrub <directory> [--preserve-lyrics/--no-preserve-lyrics] [OPTIONS]
 - `--preserve-album-artist` / `--no-preserve-album-artist` — Keep the album-artist frame (default: preserve)
 - `--preserve-embedded-art` / `--no-preserve-embedded-art` — Keep embedded artwork (default: preserve)
 
+The three flags do not cover custom fields. The command also preserves every
+custom tag the Metadata Scrubber window kept on its last live run (the saved
+`metadata_scrubber_kept_tags` selection in `audio_suite_config.json`), so a
+headless run keeps the same custom tags the window's checklist would.
+
 **Examples:**
 
 ```bash
@@ -74,7 +79,7 @@ audiosuite fingerprint <directory> [--lookup/--no-lookup]
 - `--api-key KEY` — AcoustID key for this run only, overriding the stored or environment key. Prefer the stored key: argv is visible in process listings and shell history.
 - `--album-mode` (default: off) — cluster a folder's lookups by release group and tag only when the album is decided; ambiguous albums stay untagged.
 - `--album-min N` — votes needed to form an album cluster (default: 3).
-- `--mbid-region CC` — preferred release country (ISO 3166-1 alpha-2) used only to break a tie between otherwise identical releases.
+- `--mbid-region CC` — preferred release country (ISO 3166-1 alpha-2) used only to break a tie between otherwise identical releases (omitting it uses the region the window saved, if one is set).
 - `--musicbrainz` (default: off) — look the matched recording up in MusicBrainz: retrieve its ISRCs and release facts (date, label, country), and let MusicBrainz break an AcoustID near-tie the file's own tags could not settle. A lookup failure never fails a file; it degrades to the AcoustID-only result and says so in the message.
 - `--write-mbids` (default: off) — also write `MUSICBRAINZ_TRACKID` / `ARTISTID` / `ALBUMID`. Requires `--write-tags` and live mode.
 - `--write-isrc` (default: off) — write the retrieved ISRCs, in the format's native convention (`TSRC` for MP3/WAV/AIFF/DSF, `----:com.apple.iTunes:ISRC` for M4A/MP4, an `ISRC` comment/item for FLAC/OGG/Opus/WV/APE/MPC). Requires `--musicbrainz`, `--write-tags` and live mode.
@@ -194,6 +199,9 @@ audiosuite tempo <directory> [--scheme NAME] [--dry] [--json]
 
 - `--scheme NAME` — tempo naming scheme, e.g. `Italian`, `House`, `Fast Run` (default: Italian)
 
+Omitting `--scheme` uses the scheme the Tempo Analyzer window last saved; Italian
+applies only when nothing has been saved.
+
 **Examples:**
 
 ```bash
@@ -287,6 +295,10 @@ audiosuite lyrics <directory> [--provider NAME] [--request-timeout SEC]
 - `--request-timeout SEC` — per-request timeout in seconds (default: 10.0)
 - `--skip-existing` / `--no-skip-existing` — Skip files that already contain lyrics (default: skip-existing)
 - `--plain-fallback` / `--no-plain-fallback` — Store unsynced lyrics when no synced lyrics are available (default: plain-fallback)
+
+An omitted option uses the value the Lyrics Manager window last saved, so a
+headless run and a window run make the same choices; the stated default is the
+fallback used when nothing has been saved.
 
 Synced lyrics are embedded as an ID3 `SYLT` frame for MP3/WAV/AIFF and in the
 `SYNCEDLYRICS` Vorbis comment for FLAC/OGG/Opus. Unsynced lyrics (the fallback)
@@ -591,6 +603,9 @@ audiosuite mood-analysis-batch <directory> [--duration SEC] [OPTIONS]
 **Options:**
 
 - `--duration SEC` — seconds of audio analysed per file (default: 90)
+
+Omitting `--duration` uses the duration the window last saved; 90 seconds is the
+fallback when nothing has been saved.
 
 **Examples:**
 
@@ -1001,6 +1016,9 @@ audiosuite channels <directory> [--operation ID] [--width PERCENT]
 **Options:**
 
 - `--operation ID` - `mono_mean`, `mono_minus3db`, `dual_mono`, `invert_phase`, `ms_encode`, `ms_decode`, `width`, `downmix_bs775` (default: `mono_mean`)
+
+Omitting `--operation` applies the operation the last run used; `mono_mean` is
+the fallback when nothing has been saved.
 - `--width PERCENT` - stereo-width percentage from 0 to 400; only `width` reads it, and 100 is the identity (default: 100)
 - `downmix_bs775` reads no parameter: it folds a 5.0 or 5.1 source to stereo with ITU-R BS.775 (`L = FL + 0.707 FC + 0.707 BL`, `R = FR + 0.707 FC + 0.707 BR`), leaves the LFE out and applies the 7.66 dB headroom attenuation it reports.
 - `--source-channel left|right` - the channel `dual_mono` copies to both sides (default: left)

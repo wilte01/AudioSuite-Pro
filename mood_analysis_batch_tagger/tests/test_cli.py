@@ -6,6 +6,9 @@ the source module (batch_analysis_engine), not the importing cli module.
 Changed in 2.1.4: the command now applies the shared exit contract (PLAN D9), so
 the cases that report ``errors=1`` assert exit 1 with the summary still printed,
 and ``TestExitContract`` pins the clean and all-skipped cases at 0.
+
+Changed in 3.1.0: covers the saved duration: an omitted ``--duration`` analyses the
+window's value, an explicit flag wins, and nothing saved keeps the 90-second fallback.
 """
 
 from __future__ import annotations
@@ -17,7 +20,10 @@ from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from click.testing import CliRunner
+
+import audio_suite_shared.suite_config as suite_config
 
 # Importing the tool CLI module executes the @cli.command() decorator,
 # registering "mood-analysis-batch" on the shared group.
@@ -206,6 +212,61 @@ class TestMoodAnalysisBatchCliUndoBatch:
 
         assert result.exit_code == 0
         assert len(entered_ids) == 1, "active_batch should be entered exactly once"
+
+
+class TestSavedDurationPreference:
+    """Omitting ``--duration`` means the analysis length the window last ran."""
+
+    @pytest.fixture(autouse=True)
+    def isolated_config(self, tmp_path: Any, monkeypatch: Any) -> Any:
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        suite_config._invalidate_cache()
+        yield config_file
+        suite_config._invalidate_cache()
+
+    def _run(self, tmp_path: Any, *extra: str) -> tuple[Any, _FakeRunBatch]:
+        runner = CliRunner()
+        fake = _FakeRunBatch(errors=0)
+        with patch(f"{ENGINE}.run_batch", side_effect=fake):
+            result = runner.invoke(
+                cli, ["mood-analysis-batch", str(tmp_path), "--dry", *extra]
+            )
+        return result, fake
+
+    def test_the_saved_duration_is_the_default(
+        self, tmp_path: Any, isolated_config: Any
+    ) -> None:
+        isolated_config.write_text(
+            '{"mood_analysis_batch_duration": 30}', encoding="utf-8"
+        )
+        suite_config._invalidate_cache()
+
+        result, fake = self._run(tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert fake.calls[0]["analysis_duration"] == 30
+
+    def test_an_explicit_duration_beats_the_saved_one(
+        self, tmp_path: Any, isolated_config: Any
+    ) -> None:
+        isolated_config.write_text(
+            '{"mood_analysis_batch_duration": 30}', encoding="utf-8"
+        )
+        suite_config._invalidate_cache()
+
+        result, fake = self._run(tmp_path, "--duration", "45")
+
+        assert result.exit_code == 0, result.output
+        assert fake.calls[0]["analysis_duration"] == 45
+
+    def test_no_saved_duration_falls_back_to_ninety(
+        self, tmp_path: Any, isolated_config: Any
+    ) -> None:
+        result, fake = self._run(tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert fake.calls[0]["analysis_duration"] == 90
 
 
 class TestExitContract:

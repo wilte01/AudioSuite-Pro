@@ -38,6 +38,10 @@ and renders the run's messages in ``_dispatch_ui_message``, so the shell's
 poller owns the drain and this file keeps no queue, poller or thread of its own
 (D65).  A run the engine's error boundary swallowed is reported instead of
 leaving the window on "Processing..." with Start disabled.
+
+Changed in 3.1.0: the analysis duration's shared key and its reader live in
+``utils/config.py``, which ``audiosuite mood-analysis-batch`` reads too, so the window
+and a headless run analyse the same number of seconds.
 """
 
 from __future__ import annotations
@@ -58,7 +62,12 @@ from audio_suite_shared.ui_common import cap_typed_workers
 from mood_analysis_batch_tagger.core import batch_analysis_engine
 from mood_analysis_batch_tagger.ui import setup_tab
 from mood_analysis_batch_tagger.utils import cli_args
-from mood_analysis_batch_tagger.utils.config import load_run_mode, save_run_mode
+from mood_analysis_batch_tagger.utils.config import (
+    DURATION_KEY,
+    load_duration,
+    load_run_mode,
+    save_run_mode,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -193,7 +202,7 @@ class MoodAnalysisBatchTaggerApp(SuiteApp):
         self.analysis_duration.trace_add(
             "write",
             lambda *_: suite_config.save_value(
-                "mood_analysis_batch_duration", self.analysis_duration.get()
+                DURATION_KEY, self.analysis_duration.get()
             ),
         )
         self.parallel_mode.trace_add(
@@ -210,9 +219,7 @@ class MoodAnalysisBatchTaggerApp(SuiteApp):
         )
 
     def _on_duration_change(self) -> None:
-        saved_duration = suite_config.load_value("mood_analysis_batch_duration", 90)
-        if isinstance(saved_duration, int):
-            self.analysis_duration.set(saved_duration)
+        self.analysis_duration.set(load_duration())
 
     def _apply_cli_args(self) -> None:
         parsed = cli_args.parse()
@@ -268,9 +275,7 @@ class MoodAnalysisBatchTaggerApp(SuiteApp):
                 "Run-mode preference could not be saved; processing will continue.",
             )
         suite_config.save_last_directory(root)
-        suite_config.save_value(
-            "mood_analysis_batch_duration", self.analysis_duration.get()
-        )
+        suite_config.save_value(DURATION_KEY, self.analysis_duration.get())
         suite_config.save_value(
             "mood_analysis_batch_parallel_mode", self.parallel_mode.get()
         )

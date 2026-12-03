@@ -96,7 +96,7 @@ python -m audio_suite_shared.cli_app scrub <folder> --dry\
 python -m audio_suite_shared.cli_app scrub <folder> --live\
 python -m audio_suite_shared.cli_app scrub <folder> --no-preserve-lyrics --json
 
-Options include --preserve-lyrics/--no-preserve-lyrics, --preserve-album-artist/--no-preserve-album-artist, --preserve-embedded-art/--no-preserve-embedded-art, the shared dry-run/live option, and --json. All three preservation options default to enabled.
+Options include --preserve-lyrics/--no-preserve-lyrics, --preserve-album-artist/--no-preserve-album-artist, --preserve-embedded-art/--no-preserve-embedded-art, the shared dry-run/live option, and --json. All three preservation options default to enabled. Custom tags follow the checklist's saved preferences: the command preserves the custom fields the window kept on its last live run (the metadata_scrubber_kept_tags selection in audio_suite_config.json), so a headless run and a window run keep the same fields.
 
 ## Master Driver Use
 
@@ -105,7 +105,7 @@ From the Master Driver, open ENRICH and select Metadata Scrubber. The driver pas
 ## Troubleshooting
 
 - **No custom tags found: **The scanner samples up to 100 supported audio files and filters known system tags. Custom fields in files beyond the sample limit may not appear in the dynamic checklist.
-- **Metadata disappeared: **Confirm the intended fields were checked and that the run was Live Update. Unchecked custom tags are intentionally removed.
+- **Metadata disappeared: **Confirm the intended fields were checked and that the run was Live Update. Unchecked custom tags are intentionally removed. From the command line, custom tags are selected by the saved checklist preferences rather than a flag, so a tag the window never kept is removed by audiosuite scrub.
 - **Artwork was removed: **Enable Preserve Embedded Art before a live run; APIC/cover-art preservation is independent of custom-tag selection.
 - **Lyrics were removed: **Enable Preserve Lyrics (USLT/SYLT) before a live run.
 - **A file errors: **Review the per-file status and metadata_scrubbing_log.txt for unreadable files, missing tags, corrupt tags, or restoration failures.

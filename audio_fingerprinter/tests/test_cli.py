@@ -9,6 +9,10 @@ Changed in 1.4.0: emits and locks the shared CLI JSON schema (PLAN D82).
 Changed in 1.4.1: the fake run result declares ``fatal=False`` so the
 ``finish_run`` exit check reads a real value instead of a truthy MagicMock
 attribute (PLAN D92).
+
+Changed in 3.1.0: covers the saved release region: an omitted ``--mbid-region`` takes
+the window's value, an explicit flag still wins, and nothing saved leaves the tie-break
+empty.
 """
 
 from __future__ import annotations
@@ -61,7 +65,7 @@ class TestFingerprintCommand:
 class TestAlbumModeFlags:
     """--album-mode / --album-min must reach FingerprintParams."""
 
-    def _invoke(self, args: list[str]):
+    def _invoke(self, args: list[str], *, saved_region: str = ""):
         runner = CliRunner()
         # ``fatal=False`` is load-bearing: ``finish_run`` reads it, and a
         # bare MagicMock answers every attribute truthily, which would exit 1.
@@ -76,6 +80,10 @@ class TestAlbumModeFlags:
             patch(
                 "audio_fingerprinter.utils.api_key.load_api_key",
                 return_value="k",
+            ),
+            patch(
+                "audio_fingerprinter.utils.prefs.load_mbid_region",
+                return_value=saved_region,
             ),
             patch(
                 "audio_fingerprinter.cli._run_tool", return_value=tool_result
@@ -116,7 +124,7 @@ class TestMbidFlags:
     """--write-mbids / --mbid-region must reach FingerprintParams, and the
     opt-in must refuse to run without the AcoustID tag write it extends."""
 
-    def _invoke(self, args: list[str]):
+    def _invoke(self, args: list[str], *, saved_region: str = ""):
         runner = CliRunner()
         # ``fatal=False`` is load-bearing: ``finish_run`` reads it, and a
         # bare MagicMock answers every attribute truthily, which would exit 1.
@@ -131,6 +139,10 @@ class TestMbidFlags:
             patch(
                 "audio_fingerprinter.utils.api_key.load_api_key",
                 return_value="k",
+            ),
+            patch(
+                "audio_fingerprinter.utils.prefs.load_mbid_region",
+                return_value=saved_region,
             ),
             patch(
                 "audio_fingerprinter.cli._run_tool", return_value=tool_result
@@ -177,11 +189,53 @@ class TestMbidFlags:
         assert params is not None
         assert params.write_mbids is False
 
+    def test_a_saved_region_is_the_default(self, tmp_path):
+        """The window remembers the region; the CLI must start from it too."""
+        result, params = self._invoke(
+            [str(tmp_path), "--write-tags", "--write-mbids"],
+            saved_region="GB",
+        )
+        assert result.exit_code == 0, result.output
+        assert params is not None
+        assert params.mbid_region == "GB"
+
+    def test_an_explicit_region_beats_the_saved_one(self, tmp_path):
+        result, params = self._invoke(
+            [
+                str(tmp_path),
+                "--write-tags",
+                "--write-mbids",
+                "--mbid-region",
+                "us",
+            ],
+            saved_region="GB",
+        )
+        assert result.exit_code == 0, result.output
+        assert params is not None
+        assert params.mbid_region == "US"
+
+
+class TestSavedRegionPreference:
+    """The region preference is read from the shared config under its own key."""
+
+    def test_reads_the_region_the_window_saved(self, tmp_path, monkeypatch):
+        import audio_suite_shared.suite_config as suite_config
+        from audio_fingerprinter.utils import prefs
+
+        config_file = tmp_path / "audio_suite_config.json"
+        config_file.write_text('{"mbid_region": "gb"}', encoding="utf-8")
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        suite_config._invalidate_cache()
+        try:
+            assert prefs.load_mbid_region() == "GB"
+        finally:
+            suite_config._invalidate_cache()
+
 
 class TestMusicBrainzFlags:
     """--musicbrainz / --write-isrc: defaults, dependencies, and params."""
 
-    def _invoke(self, args: list[str]):
+    def _invoke(self, args: list[str], *, saved_region: str = ""):
         runner = CliRunner()
         # ``fatal=False`` is load-bearing: ``finish_run`` reads it, and a
         # bare MagicMock answers every attribute truthily, which would exit 1.
@@ -196,6 +250,10 @@ class TestMusicBrainzFlags:
             patch(
                 "audio_fingerprinter.utils.api_key.load_api_key",
                 return_value="k",
+            ),
+            patch(
+                "audio_fingerprinter.utils.prefs.load_mbid_region",
+                return_value=saved_region,
             ),
             patch(
                 "audio_fingerprinter.cli._run_tool", return_value=tool_result
