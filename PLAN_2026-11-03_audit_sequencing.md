@@ -32,13 +32,20 @@ smuggled into one of these plans.
 | 5 | `2.6.0` | `PLAN_2026-11-03_2.6.0_feature_wave_2.md` | minor | F-E2, F-E7, F-E8, F-E9, F-E10 | 8-10 weeks |
 | 6 | `2.7.0` | `PLAN_2026-11-03_2.7.0_feature_wave_3.md` | minor | F-S1, F-S2, F-S4, F-S5, F-S7, F-S9 | 14-18 weeks |
 | 7 | `3.0.0` | `PLAN_2026-11-03_3.0.0_feature_wave_4_core.md` | major | F-M1, F-M2, F-M4 | 4-6 months |
-| 8 | `3.1.0` | `PLAN_2026-11-03_3.1.0_feature_wave_4_optional.md` | minor | F-M3, F-M5, F-M6 | 3-5 months, decision-gated |
+| 8 | `3.1.0` | `PLAN_2026-11-03_3.1.0_feature_wave_4_optional.md` | minor | F-S6 (prerequisite) + F-M3 phase 1 only; F-M5 and F-M6 did **not** ship - carried to a later wave (that plan's D-20, D-21) | closed 2026-12-03 at F-S6 + F-M3 phase 1 |
 | 9 | `3.2.0` | `PLAN_2026-11-11_3.2.0_recursive_scanning.md` | minor | REC-1 … REC-7 (no `F-*` number: this set is closed at `3.1.0`, see that plan's item-ID note) | 9-10 days, strictly additive, every item independently cuttable |
 
 The audit's week numbers are elapsed-time labels, not commitments. The plans
 keep the labels so the mapping back to §11.2 is exact, and each plan states its
 own real effort and the point at which it can be cut without stranding a
 documented promise.
+
+A row's **Contents** cell follows what the release actually shipped once that
+release is closed, not the schedule §11.2 wrote for it: row 8 therefore names
+only F-S6 and F-M3 phase 1 and records F-M5 and F-M6 as not shipped, so this
+index cannot be read as claiming a promise the plan's own Decision Log (D-20,
+D-21) says was carried forward. The other rows still hold their planned
+contents, because their plans are open.
 
 ## 2. Dependency graph
 
@@ -332,4 +339,5 @@ prompt should not need editing between sessions.
 |---|---|---|---|
 | P-1 | 2026-11-03 | One execution plan per §11.2 item, plus this index, instead of one 40-page plan | Each item is independently schedulable and has a different gate profile |
 | P-2 | 2026-11-03 | WP-10 is not silently folded into `2.4.3`; it is recommended there and recorded as unassigned | §11.2 omits it, and `C-I1` alone is larger than the rest of that release |
+| P-3 | 2026-12-03 | Row 8's contents cell was rewritten to what `3.1.0` shipped (F-S6 + F-M3 phase 1) and now names F-M5 and F-M6 as not shipped | That plan closed at those two items and answered Q-2/Q-3 "no" (its D-20, D-21); the row still listed all three and implied they shipped |
 | P-3 | 2026-11-03 | The execution prompt lives in §7 of this index, not in a ninth file | It is a reusable operating instruction for these plans, so its single home is the file that already owns the shared mechanics (§4) |
