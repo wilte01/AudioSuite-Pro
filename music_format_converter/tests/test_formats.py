@@ -15,9 +15,14 @@ including ALAC's codec-level losslessness.
 Changed in 2.6.0: a same-format render is admitted only when the caller asks
 for one (``allow_same_format=True``), and WAV stays a reachable target from
 WAV input so a bit-depth or sample-rate change can be requested (D142).
+
+Changed in 3.2.0: the scandir patches follow the folded scan into
+``audio_suite_shared.file_discovery``, and the converter's own walkers are
+locked gone (REC-1).
 """
 
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -516,7 +521,7 @@ class TestScanInputDirectory:
         from unittest.mock import patch
 
         with patch(
-            "music_format_converter.core.formats.os.scandir",
+            "audio_suite_shared.file_discovery.os.scandir",
             side_effect=PermissionError("denied"),
         ):
             result = scan_input_directory(str(tmp_path))
@@ -635,7 +640,7 @@ class TestDiscoverInputFiles:
         from unittest.mock import patch
 
         with patch(
-            "music_format_converter.core.formats.os.scandir",
+            "audio_suite_shared.file_discovery.os.scandir",
             side_effect=PermissionError("denied"),
         ):
             with pytest.raises(PermissionError):
@@ -657,7 +662,7 @@ class TestDiscoverInputFiles:
                 raise PermissionError("denied")
             return real_scandir(path, *args, **kwargs)
 
-        with patch("music_format_converter.core.formats.os.scandir", _scandir):
+        with patch("audio_suite_shared.file_discovery.os.scandir", _scandir):
             files = discover_input_files(str(tmp_path))
 
         assert [os.path.normpath(f) for f in files] == [
@@ -694,12 +699,28 @@ class TestDiscoverInputFiles:
         real_scandir = os.scandir
 
         with patch(
-            "music_format_converter.core.formats.os.scandir",
+            "audio_suite_shared.file_discovery.os.scandir",
             lambda path: _Listing([_BrokenEntry(), *list(real_scandir(path))]),
         ):
             files = discover_input_files(str(tmp_path))
 
         assert "real.mp3" in files
+
+
+class TestOneDiscoveryWalker:
+    """Discovery is the shared scan now, not a second walker (3.2.0 REC-1)."""
+
+    def test_the_converter_keeps_no_walker_of_its_own(self) -> None:
+        from music_format_converter.core import formats
+
+        assert not hasattr(formats, "_discover_recursive")
+        assert not hasattr(formats, "_discover_flat")
+
+    def test_a_codec_named_file_is_still_discovered(self, tmp_path: Path) -> None:
+        """ALAC is a codec name, not a container, and stays a converter input."""
+        (tmp_path / "hi.alac").write_bytes(b"x")
+
+        assert discover_input_files(str(tmp_path), recursive=False) == ["hi.alac"]
 
 
 # -- Matrix projection (2.4.1 WP-1) ----------------------------------------

@@ -48,6 +48,8 @@ window, and the real entry point with stdin closed writes one JSON document
 and exits 0 for either spelling.
 """
 
+# Changed in 3.2.0: locks ``_opt_recursive`` - both spellings, the constant's
+# default and the help wording (REC-1).
 from __future__ import annotations
 
 import ast
@@ -74,14 +76,44 @@ from audio_suite_shared.cli_base import (
     _make_slot_queue,
     _make_slot_vars,
     _NullStringVar,
+    _opt_recursive,
     _Result,
     _run_tool,
     finish_batch,
     finish_run,
     folder_run_lock,
 )
-from audio_suite_shared.constants import default_max_workers
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN, default_max_workers
 from audio_suite_shared.run_lock import single_instance
+
+
+class TestRecursiveOption:
+    """The one ``--recursive`` switch REC-2's tools adopt (3.2.0 REC-1)."""
+
+    @staticmethod
+    def _probe() -> click.Command:
+        @click.command()
+        @_opt_recursive
+        def _probe_command(recursive: bool) -> None:
+            click.echo(str(recursive))
+
+        return _probe_command
+
+    def test_the_default_is_the_shared_constant(self) -> None:
+        result = CliRunner().invoke(self._probe(), [])
+        assert result.output.strip() == str(DEFAULT_RECURSIVE_SCAN)
+
+    def test_both_spellings_parse(self) -> None:
+        runner = CliRunner()
+        assert runner.invoke(self._probe(), ["--recursive"]).output.strip() == "True"
+
+    def test_the_negative_spelling_can_turn_it_off(self) -> None:
+        result = CliRunner().invoke(self._probe(), ["--no-recursive"])
+        assert result.output.strip() == "False"
+
+    def test_the_help_states_the_switch(self) -> None:
+        result = CliRunner().invoke(self._probe(), ["--help"])
+        assert "sub-folders" in result.output
 
 
 class TestNullStringVar:

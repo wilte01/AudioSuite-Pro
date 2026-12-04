@@ -19,6 +19,11 @@ Changed in 1.4.0: ``max_workers`` defaults to ``None`` and resolves through
 ``default_max_workers()``, so the pool sizes itself from the host instead of
 freezing at an import-time 4.
 
+Changed in 3.2.0: ``run_analysis_workflow`` takes a keyword-only ``recursive``
+and forwards it to discovery (thread mode) or to the CPU-bound pool loop
+(parallel mode), which reaches the same scan; the per-file worker's keyword
+arguments are unchanged (REC-1).
+
 Changed in 2.4.3: split into ``file_discovery`` (discovery), ``parallel_pool``
 (the two pool loops and their per-file recovery), ``inplace_workflow`` (the
 in-place DSP batch and its result type) and ``reporting`` (progress tracker,
@@ -193,6 +198,7 @@ def run_analysis_workflow(
     cpu_result_handler: Callable[..., None],
     parallel_mode: bool,
     max_workers: int | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Run the shared analyse-and-tag batch workflow end-to-end.
 
@@ -229,6 +235,8 @@ def run_analysis_workflow(
             results (parallel mode).
         parallel_mode: When True, use the CPU-bound pool.
         max_workers: Parallel-pool size (parallel mode only).
+        recursive: Whether discovery walks sub-folders.  It reaches the scan
+            only and is never added to a worker's keyword arguments.
     """
     get_resource_manager()
 
@@ -247,6 +255,7 @@ def run_analysis_workflow(
             on_error=on_error,
             extensions=extensions,
             max_workers=max_workers,
+            recursive=recursive,
             **{**cpu_kwargs, **handler_kwargs},
         )
         return
@@ -257,6 +266,7 @@ def run_analysis_workflow(
         extensions,
         on_error,
         empty_message="No supported audio files found in the selected directory.",
+        recursive=recursive,
     )
     if files is None:
         return

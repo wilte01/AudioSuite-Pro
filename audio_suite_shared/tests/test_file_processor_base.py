@@ -15,6 +15,8 @@ Changed in 2.9.0: the per-file display line uses ``->`` instead of a
 Unicode arrow, which a cp1252 console prints as a literal ``\u2192``.
 """
 
+# Changed in 3.2.0: locks the ``recursive`` flag's path - it reaches discovery
+# and never a per-file worker's keyword arguments (REC-1).
 from __future__ import annotations
 
 import os
@@ -1752,6 +1754,66 @@ class TestPreflightDiscover:
             sort=True,
         )
         assert result == ["a.mp3", "b.mp3", "c.mp3"]
+
+    def test_recursive_reaches_discovery(self, tmp_path: Path) -> None:
+        """The scan flag travels to discovery and stops there (3.2.0 REC-1)."""
+        seen: list[dict[str, object]] = []
+
+        class _Processor:
+            def discover_audio_files(
+                self,
+                dir_path: str,
+                extensions: tuple[str, ...] | None = None,
+                *,
+                recursive: bool | None = None,
+            ) -> list[str]:
+                seen.append({"dir_path": dir_path, "recursive": recursive})
+                return ["a.mp3"]
+
+        result = _preflight_discover(
+            _Processor(), str(tmp_path), None, MagicMock(), recursive=True
+        )
+
+        assert result == ["a.mp3"]
+        assert seen == [{"dir_path": str(tmp_path), "recursive": True}]
+
+    def test_the_flag_never_reaches_the_per_file_worker(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A batch flag is a discovery flag, not a worker keyword."""
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "b.mp3").write_bytes(b"x")
+        processor = BaseFileProcessor(max_workers=1)
+        discovered: dict[str, object] = {}
+        real_discover = processor.discover_audio_files
+
+        def _record(
+            dir_path: str,
+            extensions: tuple[str, ...] | None = None,
+            *,
+            recursive: bool | None = None,
+        ) -> list[str]:
+            discovered["recursive"] = recursive
+            return real_discover(dir_path, extensions, recursive=recursive)
+
+        monkeypatch.setattr(processor, "discover_audio_files", _record)
+        worker_kwargs: list[dict[str, object]] = []
+
+        def _worker(**kwargs: object) -> None:
+            worker_kwargs.append(dict(kwargs))
+
+        processor.run_parallel_processing(
+            str(tmp_path),
+            _worker,
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            recursive=True,
+        )
+
+        assert discovered["recursive"] is True
+        assert worker_kwargs, "the batch must reach the worker"
+        assert all("recursive" not in kwargs for kwargs in worker_kwargs)
 
 
 class TestEmitCompletion:

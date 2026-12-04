@@ -121,6 +121,10 @@ launches (hidden by the same release) return at once.  ``--noend`` is the same
 flag under the spelling the pair would derive.  ``spectrogram`` already owns
 ``--end`` as its render window in seconds, so that one command takes
 ``--no-end`` alone.
+
+Changed in 3.2.0: adds ``_opt_recursive``, the one ``--recursive/--no-recursive``
+switch a per-file tool's command adopts; its default is
+``DEFAULT_RECURSIVE_SCAN``, never a literal (REC-1).
 """
 
 from __future__ import annotations
@@ -141,7 +145,7 @@ import click
 
 from audio_suite_shared import console_window
 from audio_suite_shared.cli_schema import TOOL_IDS, error_payload
-from audio_suite_shared.constants import default_max_workers
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN, default_max_workers
 from audio_suite_shared.logging_setup import (
     PRESENTED_ON_CONSOLE,
     quiet_presented_records,
@@ -483,6 +487,15 @@ _opt_workers = click.option(
     default=None,
     type=int,
     help=f"Number of parallel workers (default: {default_max_workers()}).",
+)
+_opt_recursive = click.option(
+    "--recursive/--no-recursive",
+    "recursive",
+    default=DEFAULT_RECURSIVE_SCAN,
+    help=(
+        "Also scan sub-folders, keeping each file's path relative to the "
+        f"scanned folder (default: {'on' if DEFAULT_RECURSIVE_SCAN else 'off'})."
+    ),
 )
 _opt_dir = click.argument("directory", type=click.Path(exists=True, file_okay=False))
 

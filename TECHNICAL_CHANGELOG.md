@@ -55,6 +55,19 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
+- **One directory scan for the whole suite.** The new
+  `audio_suite_shared.file_discovery.find_audio_files` is the single walker:
+  flat mode is the same `os.scandir` of base names it has always been, and
+  recursive mode returns paths **relative to the scanned root**, so no per-file
+  worker or undo record changes. `FileDiscoveryMixin`, `_preflight_discover`
+  and its four entry points take a keyword-only `recursive` that reaches
+  discovery and never a worker's keyword arguments; `_opt_recursive` is the one
+  `--recursive/--no-recursive` CLI option and its default is
+  `DEFAULT_RECURSIVE_SCAN` (`False`). The converter's private
+  `_discover_recursive` and the CUE generator's `os.walk` are gone, so there is
+  one implementation instead of three; the pre-existing flat and recursive
+  behaviour locks stay green, and the converter's `.alac` codec-name input is
+  covered by a new test that the fold did not silently drop it.
 - **The `ml` extra no longer resolves a yanked PyAV.** `uv.lock` moves the
   Python < 3.12 leg from `av` 18.1.0 to 18.1.1, whose deep copy of
   `AVChannelLayout` fixes the double free when decoding a custom-order channel

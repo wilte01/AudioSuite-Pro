@@ -11,6 +11,9 @@ This reduces code duplication across all Audio Suite applications.
 Changed in 2.4.1: one driver grammar — ``DriverHandshake``,
 ``scan_value_options``, ``parse_driver_handshake`` and the single
 ``looks_like_driver_argv`` every tool now delegates to (WP-4, C-M8).
+Changed in 3.2.0: ``--recursive``/``--no-recursive`` join the handshake token
+set, so the driver's scan switch is consumed like every other named pair
+instead of being skipped as an unknown token (REC-1).
 """
 
 from __future__ import annotations
@@ -65,6 +68,10 @@ _HANDSHAKE_PAIRS: dict[str, str] = {
     "--no-clear-logs": "clear_logs=False",
     "--parallel-run": "parallel_run=True",
     "--no-parallel-run": "parallel_run=False",
+    # Not a display flag: this pair scopes the run's scan, and it is consumed
+    # here so the driver's argv is read by one token table rather than two.
+    "--recursive": "recursive=True",
+    "--no-recursive": "recursive=False",
 }
 
 #: The 5 flag pairs that make up the Master Driver handshake segment.
@@ -105,7 +112,7 @@ def consume_handshake_token(
         token: The argv token under consideration.
         args: Per-tool args object (any attribute carrier) whose fields are
             mutated in place.
-        accepted: Restriction set. ``None`` (default) accepts all 10
+        accepted: Restriction set. ``None`` (default) accepts all 12
             handshake tokens; a subset restricts which tokens may take
             effect. Tokens outside *accepted* are reported as not-here (the
             caller continues scanning past them as before).
@@ -249,6 +256,8 @@ HANDSHAKE_ORCHESTRATION_TOKENS: frozenset[str] = frozenset(
         "--no-clear-logs",
         "--parallel-run",
         "--no-parallel-run",
+        "--recursive",
+        "--no-recursive",
     }
 )
 

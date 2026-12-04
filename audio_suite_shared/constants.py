@@ -16,6 +16,9 @@ window BPM Analyzer's core, CLI, GUI and Master Driver read, so a file is no
 longer refused by one entry point and tagged by another (D139).  Adds
 ``DEFAULT_ANALYSIS_SECONDS``, the window Key Detector and Mood Analyzer read at
 every entry point (D140).
+Changed in 3.2.0: adds ``DEFAULT_RECURSIVE_SCAN``, the one value every
+"Include sub-folders" surface reads, so turning the product default on is one
+edit rather than a twelve-site sweep (REC-1/REC-6).
 """
 
 from __future__ import annotations
@@ -29,6 +32,18 @@ MAX_WORKERS_CEILING: int = 8
 
 The cap bounds peak memory for concurrent librosa/pedalboard jobs; a tool can
 still be given a larger count explicitly.
+"""
+
+# ── Discovery defaults ───────────────────────────────────────────────────────
+DEFAULT_RECURSIVE_SCAN: bool = False
+"""Default for every tool's "Include sub-folders" switch.
+
+Off keeps every existing batch byte-identical on upgrade: discovery is one
+flat ``os.scandir`` unless a run asks for more.  A tool's checkbox, its CLI
+``--recursive`` default and the Master Driver's card all read this value, so
+turning the product default on is one edit.  A value the machine has already
+saved still wins over it: ``suite_config.load_value`` returns what was stored,
+and an explicit choice outranks a new default.
 """
 
 # ── Analysis defaults ────────────────────────────────────────────────────────

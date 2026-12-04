@@ -6,6 +6,10 @@ WP-9 #2 moved this group of methods off :class:`BaseFileProcessor` into
 still re-exports every public name, so existing importers are
 unaffected.
 
+Changed in 3.2.0: ``run_inplace_dsp_batch`` takes a keyword-only
+``recursive`` and hands it to discovery, so an in-place repair run can walk
+sub-folders without changing any worker's signature (REC-1).
+
 Changed in 2.4.3: split out of ``audio_suite_shared.file_processor_base``
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
 
@@ -86,7 +90,11 @@ class InplaceWorkflowMixin:
     process_batch: Callable[..., list[object]]
 
     def discover_audio_files(
-        self, dir_path: str, extensions: tuple[str, ...] | None = None
+        self,
+        dir_path: str,
+        extensions: tuple[str, ...] | None = None,
+        *,
+        recursive: bool | None = None,
     ) -> list[str]:
         """Provided by ``FileDiscoveryMixin``, composed ahead of this one."""
         raise NotImplementedError
@@ -230,6 +238,8 @@ class InplaceWorkflowMixin:
         on_complete: CompleteCallback,
         on_error: ErrorCallback,
         extensions: tuple[str, ...] | None = None,
+        *,
+        recursive: bool | None = None,
     ) -> None:
         """Discover, dispatch and summarise a batch of in-place DSP repairs.
 
@@ -257,6 +267,9 @@ class InplaceWorkflowMixin:
                 starting, with a sanitised ``user_message_for()`` string.
             extensions: Extensions to discover.  Defaults to
                 ``SUPPORTED_EXTENSIONS``.
+            recursive: Whether discovery walks sub-folders, keeping each
+                file's path relative to the scanned folder.  It reaches the
+                scan only, never a worker.
         """
         files = _preflight_discover(
             self,
@@ -265,6 +278,7 @@ class InplaceWorkflowMixin:
             on_error,
             sort=True,
             empty_message="No supported audio files found in the selected directory.",
+            recursive=recursive,
         )
         if files is None:
             return

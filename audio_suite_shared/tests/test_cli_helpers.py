@@ -4,6 +4,8 @@ Tests for cli_helpers module.
 Comprehensive test coverage for CLI argument parsing and handlers.
 """
 
+# Changed in 3.2.0: locks ``--recursive``/``--no-recursive`` as handshake tokens
+# and proves the switch alone is not a driver launch (REC-1).
 from __future__ import annotations
 
 import argparse
@@ -17,9 +19,11 @@ import pytest
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs
 from audio_suite_shared.cli_helpers import (
     HANDSHAKE_FLAG_PAIRS,
+    HANDSHAKE_ORCHESTRATION_TOKENS,
     UniversalCLIHandler,
     apply_handshake_segment,
     consume_handshake_token,
+    looks_like_driver_argv,
     print_tool_usage_error,
     was_launched_from_driver,
 )
@@ -164,6 +168,26 @@ class TestHandshakeFlagContract:
             "--no-clear-logs",
             "--no-parallel-run",
         }
+
+
+class TestRecursiveHandshakeToken:
+    """``--recursive`` is a driver token now, not an unknown switch (3.2.0)."""
+
+    def test_the_pair_writes_the_flag(self) -> None:
+        args = _holder()
+        assert consume_handshake_token("--recursive", args) is True
+        assert getattr(args, "recursive") is True
+        assert consume_handshake_token("--no-recursive", args) is True
+        assert getattr(args, "recursive") is False
+
+    def test_both_spellings_are_orchestration_tokens(self) -> None:
+        assert {"--recursive", "--no-recursive"} <= HANDSHAKE_ORCHESTRATION_TOKENS
+
+    def test_the_switch_alone_is_not_a_driver_launch(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["tool.pyw", "D:/Music", "--recursive"])
+        assert looks_like_driver_argv() is False
 
 
 class TestConsumeHandshakeToken:

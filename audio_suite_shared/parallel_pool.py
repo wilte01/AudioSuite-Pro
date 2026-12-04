@@ -8,6 +8,9 @@ unaffected.
 
 Changed in 2.4.3: split out of ``audio_suite_shared.file_processor_base``
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
+Changed in 3.2.0: both pool loops take a keyword-only ``recursive`` and hand
+it to discovery; it is never forwarded to the per-file worker, whose keyword
+arguments are unchanged (REC-1).
 """
 
 from __future__ import annotations
@@ -61,7 +64,11 @@ class ParallelPoolMixin:
     create_retry_config: Callable[..., RetryConfig]
 
     def discover_audio_files(
-        self, dir_path: str, extensions: tuple[str, ...] | None = None
+        self,
+        dir_path: str,
+        extensions: tuple[str, ...] | None = None,
+        *,
+        recursive: bool | None = None,
     ) -> list[str]:
         """Provided by ``FileDiscoveryMixin``, composed ahead of this one."""
         raise NotImplementedError
@@ -75,6 +82,8 @@ class ParallelPoolMixin:
         on_complete: CompleteCallback,
         on_error: ErrorCallback,
         extensions: tuple[str, ...] | None = None,
+        *,
+        recursive: bool | None = None,
         **processor_kwargs: Any,
     ) -> None:
         """
@@ -82,8 +91,14 @@ class ParallelPoolMixin:
 
         on_error() receives a sanitised user_message_for() string — never
         a raw str(exc) with internal path or traceback details.
+
+        *recursive* is a discovery flag: it reaches the scan and is never
+        added to *processor_kwargs*, so a per-file worker's signature does not
+        depend on how the batch was scoped.
         """
-        files = _preflight_discover(self, dir_path, extensions, on_error)
+        files = _preflight_discover(
+            self, dir_path, extensions, on_error, recursive=recursive
+        )
         if files is None:
             return
 
@@ -177,6 +192,8 @@ class ParallelPoolMixin:
         on_error: ErrorCallback,
         extensions: tuple[str, ...] | None = None,
         max_workers: int | None = None,
+        *,
+        recursive: bool | None = None,
         **worker_kwargs: object,
     ) -> None:
         """
@@ -202,9 +219,13 @@ class ParallelPoolMixin:
             extensions: Audio file extensions to scan for.
             max_workers: Max process-pool workers.  Defaults to
                 ``self.max_workers``.
+            recursive: Whether discovery walks sub-folders.  It reaches the
+                scan only, never *worker_kwargs*.
             **worker_kwargs: Forwarded to both cpu_worker and result_handler.
         """
-        files = _preflight_discover(self, dir_path, extensions, on_error)
+        files = _preflight_discover(
+            self, dir_path, extensions, on_error, recursive=recursive
+        )
         if files is None:
             return
 

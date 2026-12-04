@@ -23,6 +23,9 @@ bit-depth change or a sample-rate conversion is a real render even though the
 container name is unchanged - and WAV stays a reachable target from WAV input
 so those options can be used (D142). ``can_convert`` still refuses a
 same-format no-op by default.
+Changed in 3.2.0: ``discover_input_files`` delegates to
+``audio_suite_shared.file_discovery.find_audio_files``, so the suite has one
+recursive scan instead of this module keeping its own walker (REC-1).
 """
 
 import logging
@@ -36,6 +39,7 @@ from audio_suite_shared.audio_formats import (
     LOSSLESS_CODECS,
 )
 from audio_suite_shared.exceptions import map_to_audio_error
+from audio_suite_shared.file_discovery import find_audio_files
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +50,13 @@ logger = logging.getLogger(__name__)
 #: that are written into someone else's container (ALAC into M4A).
 _NAME_TO_EXTENSION: dict[str, str] = {ext.lstrip("."): ext for ext in FORMAT_MATRIX}
 _NAME_TO_EXTENSION.update(CODEC_TO_EXTENSION)
+
+#: Extensions the folder scan accepts, derived from the same name table
+#: ``detect_format`` uses - including ``alac``, which is a codec name and not a
+#: container row, so discovery and detection cannot disagree about a file.
+_DISCOVERABLE_EXTENSIONS: tuple[str, ...] = tuple(
+    f".{name}" for name in _NAME_TO_EXTENSION
+)
 
 
 def _is_lossless_name(name: str, ext: str) -> bool:
@@ -295,64 +306,10 @@ def discover_input_files(input_dir: str, recursive: bool = True) -> list[str]:
     """
     if not input_dir or not os.path.isdir(input_dir):
         return []
-    if recursive:
-        return _discover_recursive(input_dir)
-    return _discover_flat(input_dir)
-
-
-def _discover_flat(input_dir: str) -> list[str]:
-    files: list[str] = []
-    with os.scandir(input_dir) as entries:
-        for entry in entries:
-            if entry.is_file() and detect_format(entry.name):
-                files.append(entry.name)
-    return sorted(files)
-
-
-def _discover_recursive(input_dir: str) -> list[str]:
-    """Walk *input_dir* top-down, returning relative paths of audio files.
-
-    Explicit recursion (rather than ``os.walk``) so an unreadable directory
-    is attributed precisely: the root re-raises so callers report the
-    failure, any nested directory is logged and skipped.
-    """
-    root = os.path.abspath(input_dir)
-    files: list[str] = []
-    # (path relative to input_dir, absolute directory path)
-    pending: list[tuple[str, str]] = [("", input_dir)]
-
-    while pending:
-        rel_dir, current = pending.pop(0)
-        try:
-            with os.scandir(current) as entries:
-                children = sorted(entries, key=lambda e: e.name)
-        except OSError as exc:
-            if os.path.abspath(current) == root:
-                raise
-            logger.warning(
-                "Skipping unreadable directory %s during scan: %s", current, exc
-            )
-            continue
-
-        subdirs: list[tuple[str, str]] = []
-        for entry in children:
-            try:
-                is_dir = entry.is_dir(follow_symlinks=False)
-            except OSError:
-                is_dir = False
-            if is_dir:
-                subdirs.append(
-                    (os.path.join(rel_dir, entry.name), entry.path)
-                    if rel_dir
-                    else (entry.name, entry.path)
-                )
-            elif detect_format(entry.name):
-                files.append(
-                    os.path.join(rel_dir, entry.name) if rel_dir else entry.name
-                )
-        pending.extend(sorted(subdirs))
-
-    return files
+    files = find_audio_files(input_dir, _DISCOVERABLE_EXTENSIONS, recursive=recursive)
+    # Flat discovery has always come back name-sorted; the recursive walk's own
+    # order (files first, then sub-folders, each name-sorted) is kept.
+    return sorted(files) if not recursive else files
 
 
 def scan_input_directory(input_dir: str, recursive: bool = True) -> ScanResult:

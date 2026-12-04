@@ -8,6 +8,9 @@ unaffected.
 
 Changed in 2.4.3: split out of ``audio_suite_shared.file_processor_base``
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
+Changed in 3.2.0: ``_preflight_discover`` forwards the scan's ``recursive``
+flag to discovery, so a batch can walk sub-folders without the flag ever
+reaching a per-file worker (REC-1).
 """
 
 from __future__ import annotations
@@ -82,7 +85,11 @@ class _DiscoversFiles(Protocol):
     """The one method ``_preflight_discover`` needs from its processor."""
 
     def discover_audio_files(
-        self, dir_path: str, extensions: tuple[str, ...] | None = None
+        self,
+        dir_path: str,
+        extensions: tuple[str, ...] | None = None,
+        *,
+        recursive: bool | None = None,
     ) -> list[str]: ...
 
 
@@ -94,6 +101,7 @@ def _preflight_discover(
     *,
     sort: bool = False,
     empty_message: str = "No supported audio files found in selected directory.",
+    recursive: bool | None = None,
 ) -> list[str] | None:
     """Shared pre-flight: discover audio files, report errors or empty.
 
@@ -114,12 +122,17 @@ def _preflight_discover(
             returns an empty list.  Two variants exist across the four entry
             points; callers pass the variant that preserves the historical
             message.
+        recursive: Whether discovery walks sub-folders.  ``None`` leaves the
+            product default in charge; the value reaches discovery only, never
+            a per-file worker's keyword arguments.
 
     Returns:
         The discovered (and optionally sorted) file list, or ``None``.
     """
     try:
-        files = processor.discover_audio_files(dir_path, extensions)
+        files = processor.discover_audio_files(
+            dir_path, extensions, recursive=recursive
+        )
     except Exception as exc:
         mapped = map_to_audio_error(exc)
         logger.error(

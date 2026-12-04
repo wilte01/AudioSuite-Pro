@@ -12,18 +12,23 @@ the CUE Sheet Generator window share one implementation of the folder scan, the
 track-number precedence (tag, then ``NN - Title`` name, then position) and the
 per-format ``FILE`` token.  A duplicate track number raises rather than
 rendering a sheet no player can read.
+
+Changed in 3.2.0: ``scan_audio_files`` reads the folder through
+``file_discovery.find_audio_files`` instead of keeping its own ``os.walk``, so
+the suite has one recursive scan; the natural track ordering this module owns
+is applied to the result, unchanged (REC-1).
 """
 
 from __future__ import annotations
 
 import logging
-import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from .audio_formats import is_supported_format
+from .file_discovery import find_audio_files
 from .tag_helper_reader import read_editable_tags
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
@@ -214,29 +219,18 @@ def scan_audio_files(target_path: Path, *, recursive: bool = False) -> list[Path
         if is_supported_format(target_path.name):
             return [target_path]
         return []
+    found = [
+        target_path / name
+        for name in find_audio_files(str(target_path), recursive=recursive)
+    ]
     if recursive:
-        found: list[Path] = []
-        for directory, dirnames, filenames in os.walk(target_path):
-            dirnames.sort()
-            found.extend(
-                Path(directory) / name
-                for name in filenames
-                if is_supported_format(name)
-            )
         # Album folders in name order, tracks naturally ordered inside each, so
         # a walk is reproducible instead of inheriting the filesystem's order.
         return sorted(
             found,
             key=lambda path: (str(path.parent).lower(), _natural_sort_key(path.name)),
         )
-    return sorted(
-        (
-            path
-            for path in target_path.iterdir()
-            if path.is_file() and is_supported_format(path.name)
-        ),
-        key=lambda path: _natural_sort_key(path.name),
-    )
+    return sorted(found, key=lambda path: _natural_sort_key(path.name))
 
 
 #: A leading ``"NN - "`` / ``"NN._"`` track-number prefix on a ripped filename.

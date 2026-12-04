@@ -28,6 +28,10 @@ Changed in 2.9.0: the per-file display line uses ``->`` instead of a
 Unicode arrow, which a cp1252 console prints as a literal ``\u2192``, and the
 error log line writes ``-`` where it wrote an em dash, so the run report is
 ASCII as well.
+Changed in 3.2.0: the parallel branch's combined keyword dict is `dict[str, Any]`
+rather than `dict[str, object]`, because `run_cpu_bound_processing` now carries a
+typed keyword-only `recursive` and mypy refuses to let an `object` dict fill it
+(REC-1). This tool gains the real parameter in REC-2.
 """
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
@@ -541,7 +545,7 @@ def run_analysis(
             "error_files": error_files,
             "outside_range_files": outside_range_files,
         }
-        combined_kwargs: dict[str, object] = {**cpu_kwargs, **handler_kwargs}
+        combined_kwargs: dict[str, Any] = {**cpu_kwargs, **handler_kwargs}
 
         processor.run_cpu_bound_processing(
             dir_path=dir_path,

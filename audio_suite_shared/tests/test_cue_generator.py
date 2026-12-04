@@ -2,8 +2,11 @@
 tests/test_cue_generator.py — tests for audio_suite_shared/cue_generator.py.
 """
 
+# Changed in 3.2.0: locks the folder scan on the shared discovery - natural
+# order, relative sub-folders, and no private walker left behind (REC-1).
 from __future__ import annotations
 
+import inspect
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 
@@ -15,6 +18,7 @@ from audio_suite_shared.cue_generator import (
     build_cue,
     format_msf,
     ms_to_frames,
+    scan_audio_files,
     write_cue,
 )
 
@@ -215,3 +219,36 @@ class TestWriteCue:
         data = cue_file.read_bytes()
         assert data.endswith(b"\n")
         assert data.count(b"\n") == 1
+
+
+class TestScanAudioFiles:
+    """The folder scan is the shared discovery now, not a second walker."""
+
+    def test_flat_scan_keeps_natural_track_order(self, tmp_path: Path):
+        for name in ("10 - ten.mp3", "2 - two.mp3", "1 - one.mp3"):
+            (tmp_path / name).write_bytes(b"x")
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "x.mp3").write_bytes(b"x")
+
+        assert [path.name for path in scan_audio_files(tmp_path)] == [
+            "1 - one.mp3",
+            "2 - two.mp3",
+            "10 - ten.mp3",
+        ]
+
+    def test_recursive_scan_keeps_each_files_subfolder(self, tmp_path: Path):
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        (tmp_path / "disc2").mkdir()
+        (tmp_path / "disc2" / "b.mp3").write_bytes(b"x")
+
+        files = scan_audio_files(tmp_path, recursive=True)
+
+        assert [path.relative_to(tmp_path).as_posix() for path in files] == [
+            "a.mp3",
+            "disc2/b.mp3",
+        ]
+
+    def test_the_scan_no_longer_walks_itself(self):
+        source = inspect.getsource(scan_audio_files)
+        assert "os.walk" not in source
+        assert "find_audio_files" in source
