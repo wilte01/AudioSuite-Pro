@@ -852,10 +852,14 @@ result set is non-empty so an empty scan fails loudly.** Evidence:
   )
   ```
 
-- **mypy numpy `Any`-return trap.** Under `ignore_missing_imports` + the
-  `numpy.*` override, numpy ufuncs/`astype`/`tobytes` return `Any`, and returning
-  one from a function declared to return an `NDArray` fails `--strict` with
-  `no-any-return`. Bind to an explicitly-typed local first:
+- **mypy numpy `Any`-return trap.** numpy is fully typed here - there is no
+  `numpy.*` override, and 1.26 types `astype` - so the culprit is an `Any`
+  *argument*: one bare `np.ndarray` upstream makes `np.clip`, `np.mean` and
+  everything chained off them return `Any`, and returning that from a function
+  declared to return an `NDArray` fails `--strict` with `no-any-return`. Name
+  the dtype where the value enters (`tests/test_numpy_annotations.py` refuses a
+  bare generic), or bind the result to an explicitly-typed local when the `Any`
+  arrives from outside your module:
 
   ```python
   clipped: npt.NDArray[np.floating[Any]] = np.clip(audio, -1.0, 1.0).astype(
