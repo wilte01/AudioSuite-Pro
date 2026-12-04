@@ -319,6 +319,11 @@ class AppState:
         # top-level-only discovery until the user asks for a library sweep.
         self.asx_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
+        # The batch's own scope choice for Mood Analyzer (REC-2).  Like the
+        # two above it is never persisted: every batch shows what it will
+        # scan, and the default is whatever the constant says at launch.
+        self.mood_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+
         # ── Restoration controls ─────────────────────────────────────────────
         # 0.98 of the file's own peak is the ceiling a clipped sample sits at;
         # 50 ms is the longest plateau the reconstruction will attempt.  The

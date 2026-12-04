@@ -83,6 +83,7 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
             "preserve_embedded_art",
         ),
     ),
+    # Changed in 3.2.0: the sub-folder scope switch joins the preset (REC-2).
     "mood_analyzer/app.py": (
         "MoodAnalyzerApp",
         "",
@@ -93,6 +94,7 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
             "analysis_duration",
             "parallel_mode",
             "max_workers",
+            "recursive",
         ),
     ),
     "mood_analysis_batch_tagger/app.py": (

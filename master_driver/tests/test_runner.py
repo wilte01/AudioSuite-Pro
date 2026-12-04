@@ -1,4 +1,5 @@
 # Changed in 2.7.0: the EQ rack, flags and driver emission are locked (F-S1).
+# Changed in 3.2.0: the Mood Analyzer entry's sub-folder pair (REC-2).
 """
 Tests for master_driver.runner.arg_builder (G-37)
          master_driver.runner.module_runner (G-37)
@@ -369,6 +370,22 @@ class TestBuildEnrichArgs:
         lyrics_entry = next(e for e in args_list if "Lyrics" in e[1].name)
         assert "--parallel" in lyrics_entry[2]
         assert "--no-parallel" not in lyrics_entry[2]
+
+    def test_mood_includes_the_subfolder_pair(self):
+        state = _make_state()
+        state.mood_recursive = _bool_var(True)
+        args_list = build_enrich_args(state)
+        mood_entry = next(e for e in args_list if e[1].name == "Mood Analyzer")
+        assert "--recursive" in mood_entry[2]
+        assert "--no-recursive" not in mood_entry[2]
+
+    def test_mood_negative_pair_when_the_switch_is_off(self):
+        state = _make_state()
+        state.mood_recursive = _bool_var(False)
+        args_list = build_enrich_args(state)
+        mood_entry = next(e for e in args_list if e[1].name == "Mood Analyzer")
+        assert "--no-recursive" in mood_entry[2]
+        assert "--recursive" not in mood_entry[2]
 
     def test_tempo_includes_scheme(self):
         state = _make_state()

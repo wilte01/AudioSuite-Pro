@@ -14,6 +14,10 @@ Changed in 2.6.0: ``TestAnalysisSampleRateIndependence`` drives the real CPU
 worker on corpus clips written at 22 050 / 44 100 / 48 000 Hz from one decode,
 because the analysis rate is now pinned rather than taken from the file
 (PLAN D138).
+
+Changed in 3.2.0: ``TestRecursiveScan`` runs the shipped discovery over a
+two-level tree with only the decode stood in for, so the flat list, the
+sub-folder path and both tag writes are measured rather than read back (REC-2).
 """
 
 import queue
@@ -707,3 +711,93 @@ class TestRealFileOutcome:
         final_sha = hashlib.sha256()
         final_sha.update(path.read_bytes())
         assert final_sha.hexdigest() == original_sha.hexdigest()
+
+
+class TestRecursiveScan:
+    """The scope switch reaches discovery, and subfolder files are named by path.
+
+    A real two-level fixture is analysed on the thread path with only the decode
+    stood in for, so discovery, the per-file path join and the tag write are the
+    shipped ones.  The flat cases are the compatibility lock: the same tree must
+    yield exactly the root file, as 3.1.0 did.
+    """
+
+    MODULE_LOCAL = MODULE
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        root = tmp_path / "library"
+        (root / "album").mkdir(parents=True)
+        (root / "root_song.mp3").write_bytes(b"decode is patched")
+        (root / "album" / "nested_song.mp3").write_bytes(b"decode is patched")
+        return root
+
+    @classmethod
+    def _run(cls, root: Path, *, recursive: bool | None, live: bool = False):
+        from mood_analyzer.core.file_processor import run_analysis
+
+        slots: queue.Queue[int] = queue.Queue()
+        for index in range(2):
+            slots.put(index)
+        lines: list[str] = []
+        completed: dict[str, object] = {}
+
+        def _on_progress(_p, _t, _s, _e, display_text, **_kw):
+            lines.append(display_text)
+
+        with (
+            patch(f"{cls.MODULE_LOCAL}.warm_analysis_stack"),
+            patch(f"{cls.MODULE_LOCAL}._analyse_file", return_value=_TEST_ANALYSIS),
+            patch(f"{cls.MODULE_LOCAL}.write_mood") as write_mood,
+            patch(f"{cls.MODULE_LOCAL}.write_mood_confidence"),
+            patch(f"{cls.MODULE_LOCAL}.write_energy"),
+        ):
+            run_analysis(
+                dir_path=str(root),
+                is_dry_run=not live,
+                analysis_duration=30,
+                slot_vars=[MagicMock() for _ in range(2)],
+                slot_queue=slots,
+                on_progress=_on_progress,
+                on_complete=lambda **kw: completed.update(kw),
+                on_error=MagicMock(),
+                max_workers=1,
+                recursive=recursive,
+            )
+        return lines, completed, write_mood
+
+    def test_the_default_run_stays_in_the_selected_folder(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        lines, completed, _ = self._run(root, recursive=None)
+
+        assert completed["total"] == 1
+        assert len(lines) == 1
+        assert "root_song.mp3" in lines[0]
+
+    def test_an_explicit_flat_run_is_the_same_list(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        lines, completed, _ = self._run(root, recursive=False)
+
+        assert completed["total"] == 1
+        assert not any("nested_song" in line for line in lines)
+
+    def test_a_recursive_run_analyses_both_levels(self, tmp_path: Path) -> None:
+        import os as _os
+
+        root = self._tree(tmp_path)
+        lines, completed, _ = self._run(root, recursive=True)
+
+        assert completed["total"] == 2
+        joined = "\n".join(lines)
+        assert "root_song.mp3" in joined
+        assert _os.path.join("album", "nested_song.mp3") in joined
+
+    def test_a_recursive_live_run_tags_both_levels(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        _, _, write_mood = self._run(root, recursive=True, live=True)
+
+        written = {Path(call.args[0]) for call in write_mood.call_args_list}
+        assert written == {
+            root / "root_song.mp3",
+            root / "album" / "nested_song.mp3",
+        }

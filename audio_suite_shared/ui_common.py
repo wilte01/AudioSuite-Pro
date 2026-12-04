@@ -6,6 +6,10 @@ across most tools, plus shared preset-management helpers. Tools with unique
 requirements (ASX Extractor, ReplayGain, Album Art Sync) keep their own tab
 implementations.
 
+Changed in 3.2.0: ``AnalysisSetupFrame`` renders an optional *Include subfolders*
+switch for a tool that takes the shared scan flag, and no switch at all for a
+tool that does not (REC-2).
+
 Usage in a tool's results_tab.py:
     from audio_suite_shared.ui_common import build_results_tab
 
@@ -415,9 +419,10 @@ class AnalysisSetupFrame(BaseSetupFrame):
     """Setup tab for the analyse-and-tag tools.
 
     Builds the shared analysis-duration widget block, the optional
-    Parallel Processing / Workers row with a tool caption, and an
-    optional explanatory help block. Only the labels, ranges, defaults
-    and help text differ per tool — the geometry lives here once
+    *Include subfolders* switch, the optional Parallel Processing / Workers
+    row with a tool caption, and an optional explanatory help block. Only the
+    labels, ranges, defaults and help text differ per tool — the geometry
+    lives here once
     (iteration-7 B3: third shared-seam customer after noise/pop and
     key/mood file processors).
 
@@ -430,6 +435,7 @@ class AnalysisSetupFrame(BaseSetupFrame):
         parent: tk.Frame,
         *,
         analysis_duration: tk.IntVar,
+        recursive_var: tk.BooleanVar | None = None,
         parallel_mode: tk.BooleanVar | None = None,
         max_workers: tk.IntVar | None = None,
         parallel_caption: str = "",
@@ -442,6 +448,9 @@ class AnalysisSetupFrame(BaseSetupFrame):
 
         Args:
             analysis_duration: IntVar bound to the duration Entry.
+            recursive_var: BooleanVar bound to the *Include subfolders*
+                switch; the switch is rendered only when this is supplied, so
+                a tool that cannot scan sub-folders never shows one.
             parallel_mode: BooleanVar toggling parallel processing; the
                 parallel row is rendered only when both this and
                 ``max_workers`` are supplied.
@@ -455,6 +464,7 @@ class AnalysisSetupFrame(BaseSetupFrame):
             **kwargs: Forwarded to :class:`BaseSetupFrame`.
         """
         self._analysis_duration = analysis_duration
+        self._recursive_var = recursive_var
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
         self._parallel_caption = parallel_caption
@@ -490,8 +500,21 @@ class AnalysisSetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
     def _build_options(self) -> None:
-        """Duration block, optional parallel row, optional help block."""
+        """Duration block, optional scope switch, parallel row, help block."""
         self._add_analysis_duration()
+
+        if self._recursive_var is not None:
+            tk.Checkbutton(
+                self,
+                text="Include subfolders",
+                variable=self._recursive_var,
+                font=styles.FONT_BODY,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                selectcolor=styles.BG_WHITE,
+                activebackground=styles.BG_WHITE,
+                activeforeground=styles.FG_MAIN,
+            ).pack(anchor="w", pady=(10, 0))
 
         if self._parallel_mode is not None and self._max_workers is not None:
             self.add_parallel_row(

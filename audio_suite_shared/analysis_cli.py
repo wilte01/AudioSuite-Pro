@@ -21,6 +21,10 @@ Changed in 3.0.0: the command both analysis tools expose takes the shared
 one-run-per-folder lock (``folder_run_lock``), so Key Detector and Mood
 Analyzer contend for the album with every other writing command instead of
 rewriting its tag block in turns.
+
+Changed in 3.2.0: a command may opt into the shared ``--recursive/--no-recursive``
+pair (``recursive_scan``), and the argument record carries the choice, so a tool
+adds sub-folder scanning by declaring it rather than copying the flag (REC-2).
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ from .cli_base import (
     _opt_dry_run,
     _opt_json,
     _opt_parallel,
+    _opt_recursive,
     _opt_workers,
     _run_tool,
     cli,
@@ -53,7 +58,11 @@ from .cli_helpers import (
     print_tool_usage_error,
     read_positional_handshake,
 )
-from .constants import DEFAULT_ANALYSIS_SECONDS, default_max_workers
+from .constants import (
+    DEFAULT_ANALYSIS_SECONDS,
+    DEFAULT_RECURSIVE_SCAN,
+    default_max_workers,
+)
 
 __all__ = [
     "ACCEPTED_HANDSHAKE",
@@ -75,6 +84,7 @@ class AnalysisCLIArgs(BaseCLIArgs):
     """Arguments for a tool that analyses a sampled window of each file."""
 
     analysis_duration: int = DEFAULT_ANALYSIS_SECONDS
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     parallel_mode: bool = False
     max_workers: int = field(default_factory=default_max_workers)
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
@@ -93,6 +103,12 @@ ACCEPTED_HANDSHAKE = frozenset(
 )
 
 _ArgsT = TypeVar("_ArgsT", bound=AnalysisCLIArgs)
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+def _passthrough(decorated: _F) -> _F:
+    """Return *decorated* unchanged, for a decorator slot that is conditional."""
+    return decorated
 
 
 def validate_analysis_args(args: AnalysisCLIArgs, tool_name: str) -> list[Any]:
@@ -172,6 +188,12 @@ def parse_analysis_args(
         elif arg == "--no-parallel":
             args.parallel_mode = False
             i += 1
+        elif arg == "--recursive":
+            args.recursive = True
+            i += 1
+        elif arg == "--no-recursive":
+            args.recursive = False
+            i += 1
         elif consume_handshake_token(arg, args, accepted=ACCEPTED_HANDSHAKE) is True:
             i += 1
         else:
@@ -192,6 +214,7 @@ def analysis_command(
     batch_tool: str,
     summary: str,
     processor: Callable[[], Callable[..., Any]],
+    recursive_scan: bool = False,
 ) -> click.Command:
     """Build the Click command a per-file analysis tool exposes.
 
@@ -205,10 +228,17 @@ def analysis_command(
         processor: Returns the tool's ``run_analysis``.  A factory rather than
             the function itself, so the module registers its command without
             importing the analysis stack (librosa, numpy) at CLI import time.
+        recursive_scan: Whether this tool's processor takes the ``recursive``
+            keyword.  ``True`` adds the shared ``--recursive/--no-recursive``
+            pair and forwards the choice; ``False`` leaves the command's surface
+            exactly as it was, so a tool that cannot honour the switch is never
+            offered one.
 
     Returns:
         The registered command.
     """
+
+    scan_option = _opt_recursive if recursive_scan else _passthrough
 
     @cli.command(name=name, help=summary)
     @_opt_dir
@@ -222,6 +252,7 @@ def analysis_command(
         type=int,
         help=f"Analysis duration in seconds (default {DEFAULT_ANALYSIS_SECONDS}).",
     )
+    @scan_option
     @folder_run_lock
     def command(
         directory: str,
@@ -230,17 +261,19 @@ def analysis_command(
         duration: int,
         parallel: bool,
         workers: int,
+        recursive: bool = DEFAULT_RECURSIVE_SCAN,
     ) -> None:
+        run_kwargs: dict[str, Any] = {
+            "dir_path": directory,
+            "is_dry_run": dry_run,
+            "analysis_duration": duration,
+            "parallel_mode": parallel,
+            "max_workers": workers,
+        }
+        if recursive_scan:
+            run_kwargs["recursive"] = recursive
         with active_batch(batch_tool, "tag_edit"):
-            result = _run_tool(
-                tool_title,
-                processor(),
-                dir_path=directory,
-                is_dry_run=dry_run,
-                analysis_duration=duration,
-                parallel_mode=parallel,
-                max_workers=workers,
-            )
+            result = _run_tool(tool_title, processor(), **run_kwargs)
         if json:
             _echo(
                 _json_mod.dumps(

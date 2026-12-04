@@ -28,6 +28,12 @@ stats line and the run note, and the only Auto End decision left here is
 which of the two sources asked for the close.
 Changed in 2.9.0: the Auto End condition is the shell's ``auto_end_requested``,
 which reads both the driver's flag and the checkbox (D60).
+
+Changed in 3.2.0: the Setup tab offers *Include subfolders*.  Its value comes
+from this machine's saved choice, falling back to
+``DEFAULT_RECURSIVE_SCAN``; a driver launch mirrors the batch's own choice, a
+run snapshots it with the other settings, and the report's header states it
+(REC-2).
 """
 
 from __future__ import annotations
@@ -42,6 +48,7 @@ from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.constants import (
     DEFAULT_ANALYSIS_SECONDS,
     DEFAULT_MAX_WORKERS,
+    DEFAULT_RECURSIVE_SCAN,
     default_max_workers,
 )
 from audio_suite_shared.exceptions import handle_audio_errors
@@ -74,6 +81,18 @@ class MoodAnalyzerApp(SuiteApp):
     #: Prefix of this tool's ``audio_suite_config.json`` keys and of its report
     #: file names (``mood_parallel_mode``, ``mood_dry_run_log.txt``).
     SETTINGS_PREFIX: ClassVar[str] = "mood"
+    #: The shared preset fields plus this tool's scope switch, so a saved preset
+    #: remembers whether it scanned sub-folders.  Spelled out rather than spread
+    #: from the shell's tuple: ``tests/test_preset_trio.py`` reads this value
+    #: literally, so the frozen key set stays the lock it is.
+    PRESET_FIELDS: ClassVar[tuple[str, ...]] = (
+        "folder_path",
+        "run_mode",
+        "analysis_duration",
+        "parallel_mode",
+        "max_workers",
+        "recursive",
+    )
     #: The command recorded in the folder run lock.  The run tags files in
     #: place, so the shell's ``start_processing`` claims the folder for it.
     FOLDER_RUN_COMMAND: ClassVar[str] = "mood-analyzer"
@@ -105,6 +124,16 @@ class MoodAnalyzerApp(SuiteApp):
         )
         self.parallel_mode = tk.BooleanVar(value=saved_parallel)
         self.max_workers = tk.IntVar(value=saved_workers)
+        #: Level B: this machine's remembered scope choice.  A missing key falls
+        #: back to the product default, so a Level-C flip reaches a fresh
+        #: install and never overrides a choice the user already made.
+        self.recursive = tk.BooleanVar(
+            value=bool(
+                suite_config.load_value(
+                    self._setting_key("recursive"), DEFAULT_RECURSIVE_SCAN
+                )
+            )
+        )
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
         self.auto_start_var = tk.BooleanVar(value=False)
@@ -119,6 +148,7 @@ class MoodAnalyzerApp(SuiteApp):
         self._analysis_seconds: int = DEFAULT_ANALYSIS_SECONDS
         self._parallel: bool = False
         self._workers: int = default_max_workers()
+        self._recursive: bool = DEFAULT_RECURSIVE_SCAN
         #: The driver's Auto End flag.  The Setup-tab checkbox is the other half:
         #: either one closes the window, because a driver launch cannot click it.
         self.auto_end: bool = False
@@ -162,6 +192,7 @@ class MoodAnalyzerApp(SuiteApp):
             driver_locked=self._launched_from_driver,
             parallel_mode=self.parallel_mode,
             max_workers=self.max_workers,
+            recursive=self.recursive,
             preset_names=suite_config.list_presets(self.TOOL_ID),
             on_save_preset=self.store_preset,
             on_delete_preset=self.remove_preset,
@@ -174,8 +205,16 @@ class MoodAnalyzerApp(SuiteApp):
     # ── Launcher handshake ────────────────────────────────────────────────────
 
     def _apply_cli_args(self) -> None:
-        """Mirror the Master Driver's handshake onto the Setup tab."""
-        self._mirror_cli_args(parse_cli())
+        """Mirror the Master Driver's handshake onto the Setup tab.
+
+        The scope switch is mirrored only for a driver launch, whose argv always
+        carries one side of the pair: a standalone launch keeps the value its
+        own ``__init__`` restored, which is this machine's remembered choice.
+        """
+        parsed = parse_cli()
+        self._mirror_cli_args(parsed)
+        if parsed.folder_path:
+            self.recursive.set(bool(parsed.recursive))
 
     # ── User actions ──────────────────────────────────────────────────────────
 
@@ -191,7 +230,15 @@ class MoodAnalyzerApp(SuiteApp):
         self._open_source_folder_standard()
 
     def _start_run(self) -> None:
-        """Start the run ``start_processing`` snapshot on the shell's thread."""
+        """Snapshot the scope switch, then start the run's worker.
+
+        Called by ``start_processing`` on the Tk thread after its validation, so
+        the checkbox is read here and never by the worker.  The choice is also
+        saved, so the next run on this machine starts where this one left off;
+        the Master Driver's card is deliberately not persisted.
+        """
+        self._recursive = self.recursive.get()
+        suite_config.save_value(self._setting_key("recursive"), self._recursive)
         self._start_worker(self._run, ())
 
     # ── Background thread ─────────────────────────────────────────────────────
@@ -211,6 +258,7 @@ class MoodAnalyzerApp(SuiteApp):
             f"{self.REPORT_HEADER}\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"Analysis Duration: {self._analysis_seconds} seconds\n",
+            f"Sub-folders: {'yes' if self._recursive else 'no'}\n",
             f"Parallel: {'Yes' if self._parallel else 'No'}\n",
             f"Workers: {self._workers}\n",
             "=" * 60 + "\n",
@@ -228,6 +276,7 @@ class MoodAnalyzerApp(SuiteApp):
                 on_error=self._on_error,
                 parallel_mode=self._parallel,
                 max_workers=self._workers,
+                recursive=self._recursive,
             )
 
     # ── Callbacks (worker thread: queue only, no widget writes) ──────────────

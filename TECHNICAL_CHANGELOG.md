@@ -132,6 +132,19 @@ used once, and every bullet belongs to exactly one of them.
   target's declared channel capacity before starting FFmpeg
   (`_refuse_channel_loss`, which probes only for a target that declares a
   limit).
+- **Mood Analyzer scans sub-folders when asked (3.2.0 REC-2).** The shared
+  analysis command takes an opt-in `recursive_scan`, so the tool's command gains
+  the `--recursive/--no-recursive` pair (default `DEFAULT_RECURSIVE_SCAN`) and
+  forwards the choice to `run_analysis`; a tool that cannot honour the switch,
+  such as Key Detector until its own item, is not offered one at all. The
+  window builds its checkbox from this machine's saved `mood_recursive`, falls
+  back to the constant, mirrors a driver launch, saves the choice with the other
+  run settings, carries it in a preset, and states `Sub-folders: yes|no` in the
+  report header; the Master Driver card has the same switch, reads the constant,
+  is never persisted and emits the named pair. `AnalysisSetupFrame` renders the
+  switch only when a caller supplies one, and `SimpleCardSpec` gained the plain
+  `CardCheckRow` the card uses. REC-6's lock now covers `mood_recursive` and the
+  command's pair, so the default stays one edit.
 
 ### Fixed
 - **`numpy_to_segment` refused to reinterpret a mismatched channel count.** An

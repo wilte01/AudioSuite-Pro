@@ -20,6 +20,9 @@ Utilities tab can give the open card the full two-column width; and
 Undo Tag Edits card needs (PLAN_feature_expansion.md D119).
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+Changed in 3.2.0: ``CardCheckRow`` renders a plain switch bound to one state
+variable, which the Mood Analyzer card's sub-folder toggle is the first to use
+(REC-2).
 """
 
 from __future__ import annotations
@@ -115,6 +118,15 @@ class CardCheckEntryRow:
 
 
 @dataclass(frozen=True)
+class CardCheckRow:
+    """A plain Checkbutton bound to one state BooleanVar."""
+
+    text: str
+    var_attr: str
+    row_pady: int | tuple[int, int] = 2
+
+
+@dataclass(frozen=True)
 class SimpleCardSpec:
     """Declarative state for one simple tool card.
 
@@ -134,7 +146,10 @@ class SimpleCardSpec:
     title: str
     description: str | None = None
     description_wraplength: int = 480
-    rows: tuple[CardCaption | CardEntryRow | CardComboRow | CardCheckEntryRow, ...] = ()
+    rows: tuple[
+        CardCaption | CardEntryRow | CardComboRow | CardCheckRow | CardCheckEntryRow,
+        ...,
+    ] = ()
 
 
 def _state_var(state: "AppState", spec_attr: str) -> tk.Variable:
@@ -252,6 +267,18 @@ def build_simple_card(
                 font=styles.FONT_BODY,
                 values=row.values,
             ).pack(side=tk.LEFT, padx=row.combo_padx)
+        elif isinstance(row, CardCheckRow):
+            tk.Checkbutton(
+                body,
+                text=row.text,
+                variable=getattr(state, row.var_attr),
+                font=styles.FONT_BODY,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                selectcolor=styles.BG_WHITE,
+                activebackground=styles.BG_WHITE,
+                activeforeground=styles.FG_MAIN,
+            ).pack(anchor="w", pady=row.row_pady)
         elif isinstance(row, CardCheckEntryRow):
             check_frame = tk.Frame(body, bg=styles.BG_WHITE)
             check_frame.pack(fill="x", pady=row.row_pady)

@@ -6,7 +6,8 @@ Master Driver handshake layout:
     argv[3]  - '--live' | '--dry'
     argv[4]  - '--start' | '--no-start'
     argv[5]  - '--end' | '--no-end'
-    argv[6+] - named pairs: --duration N, --workers N, --parallel|--no-parallel
+    argv[6+] - named pairs: --duration N, --workers N, --parallel|--no-parallel,
+               --recursive|--no-recursive
                display-only flags: --clear-logs|--no-clear-logs,
                --parallel-run|--no-parallel-run
 
@@ -22,6 +23,9 @@ Changed in 2.6.0: ``analysis_duration`` defaults to
 (D140).
 
 Changed in 2.9.0: the parser and validation come from analysis_cli (B3).
+
+Changed in 3.2.0: the record carries the driver's ``--recursive`` /
+``--no-recursive`` choice, so the window can mirror the batch's scope (REC-2).
 """
 
 from dataclasses import dataclass

@@ -319,7 +319,7 @@ class TestEverySurfaceFollowsIt:
 
     def test_the_driver_variables_start_at_the_constant(self) -> None:
         source = inspect.getsource(AppState._init_tool_option_vars)
-        for name in ("artwork_recursive", "asx_recursive"):
+        for name in ("artwork_recursive", "asx_recursive", "mood_recursive"):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
             assert "DEFAULT_RECURSIVE_SCAN" in statement, (
@@ -347,6 +347,16 @@ class TestEverySurfaceFollowsIt:
             "turned off on a machine whose default is on"
         )
         assert "--no-recursive" in " ".join(param.opts + param.secondary_opts)
+
+    def test_the_mood_command_applies_it_and_can_be_turned_off(self) -> None:
+        from mood_analyzer.cli import mood_analyzer
+
+        param = _recursive_param(mood_analyzer)
+        assert param.default is DEFAULT_RECURSIVE_SCAN
+        assert param.secondary_opts == ["--no-recursive"], (
+            "mood-analyzer offers a single --recursive, which cannot be turned "
+            "off on a machine whose default is on"
+        )
 
     def test_the_asx_command_applies_it(self) -> None:
         param = _recursive_param(asx_cli.asx_extract)

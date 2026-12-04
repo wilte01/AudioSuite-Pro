@@ -29,6 +29,10 @@ behaviour.
 Changed in 2.9.0: ``start_processing`` is the shell's (D56), so the two
 validation cases patch ``messagebox`` where the shell reads it; the
 ``os.path.isdir`` case needs no move because both modules see one ``os``.
+
+Changed in 3.2.0: the scope switch is mirrored from a driver launch, snapshotted
+and saved for the next run, carried by a preset and stated in the report's
+header (REC-2).
 """
 
 import tkinter as tk
@@ -78,6 +82,7 @@ def _make_parsed(**overrides) -> MagicMock:
         "analysis_duration": 90,
         "parallel_mode": True,
         "max_workers": 6,
+        "recursive": False,
     }
     defaults.update(overrides)
     return MagicMock(**defaults)
@@ -95,6 +100,8 @@ def _make_cli_app() -> MoodAnalyzerApp:
     app.analysis_duration = MagicMock()
     app.parallel_mode = MagicMock()
     app.max_workers = MagicMock()
+    app.recursive = MagicMock()
+    app._recursive = False
     app.auto_start_var = MagicMock()
     app.auto_end_var = MagicMock()
     app.clear_logs_var = MagicMock()
@@ -114,6 +121,8 @@ def _make_batch_app(tmp_path, run_mode="Dry Run") -> MoodAnalyzerApp:
     app.analysis_duration = MagicMock(**{"get.return_value": 45})
     app.parallel_mode = MagicMock(**{"get.return_value": True})
     app.max_workers = MagicMock(**{"get.return_value": 6})
+    app.recursive = MagicMock(**{"get.return_value": False})
+    app._recursive = False
     app.slot_queue = MagicMock()
     app._safe_slot_vars = [MagicMock() for _ in range(6)]
     app.progress = {}
@@ -183,6 +192,20 @@ class TestApplyCliArgsDriven:
             app._apply_cli_args()
         assert app.auto_end is True
 
+    def test_a_driven_launch_turns_the_scope_switch_on(self):
+        parsed = _make_parsed(recursive=True)
+        app = _make_cli_app()
+        with patch("mood_analyzer.app.parse_cli", return_value=parsed):
+            app._apply_cli_args()
+        app.recursive.set.assert_called_once_with(True)
+
+    def test_a_driven_launch_turns_it_off_too(self):
+        parsed = _make_parsed(recursive=False)
+        app = _make_cli_app()
+        with patch("mood_analyzer.app.parse_cli", return_value=parsed):
+            app._apply_cli_args()
+        app.recursive.set.assert_called_once_with(False)
+
     def test_tool_specific_settings_applied(self):
         parsed = _make_parsed(analysis_duration=45, parallel_mode=False, max_workers=2)
         app = _make_cli_app()
@@ -213,6 +236,13 @@ class TestApplyCliArgsStandalone:
         with patch("mood_analyzer.app.parse_cli", return_value=parsed):
             app._apply_cli_args()
         app.run_mode.set.assert_called_once_with("Dry Run")
+
+    def test_a_standalone_launch_keeps_the_remembered_choice(self):
+        parsed = _make_parsed(folder_path="", recursive=True)
+        app = _make_cli_app()
+        with patch("mood_analyzer.app.parse_cli", return_value=parsed):
+            app._apply_cli_args()
+        app.recursive.set.assert_not_called()
 
     def test_no_auto_start_no_scheduling(self):
         parsed = _make_parsed(auto_start=False)
@@ -273,6 +303,7 @@ class TestRunDispatch:
         assert kwargs["analysis_duration"] == 45
         assert kwargs["parallel_mode"] is True
         assert kwargs["max_workers"] == 6
+        assert kwargs["recursive"] is app._recursive
         assert kwargs["slot_vars"] == app._safe_slot_vars
         assert kwargs["slot_queue"] is app.slot_queue
         assert kwargs["on_progress"] == app._on_progress
@@ -680,6 +711,24 @@ class TestRealConstruction:
         )
         assert app.folder_path.get() == "C:/cli"
 
+    def test_a_saved_scope_choice_is_restored(self, real_app, root) -> None:
+        """The remembered choice outranks a new product default (Level B)."""
+
+        def _load(key: str, default):
+            return {"mood_recursive": True}.get(key, default)
+
+        app = real_app(load_value=_load)
+        assert app.recursive.get() is True
+
+    def test_a_preset_round_trips_the_scope_switch(self, real_app, root) -> None:
+        app = real_app()
+        app.recursive.set(True)
+        assert app._collect_settings()["recursive"] is True
+
+        app.recursive.set(False)
+        app._apply_preset({"recursive": True})
+        assert app.recursive.get() is True
+
     def test_saved_parallel_settings_are_reloaded(self, real_app, root) -> None:
         """The worker settings survive a restart via the shared config."""
 
@@ -782,3 +831,41 @@ def test_no_widget_is_touched_from_the_worker_thread() -> None:
         assert "root.after" not in source, name
         assert ".config(" not in source, name
         assert ".set(" not in source, name
+
+
+class TestSubfolderScope:
+    """The scope switch is snapshotted, remembered and stated in the report."""
+
+    @staticmethod
+    def _report(tmp_path, *, recursive: bool) -> str:
+        app = _make_batch_app(tmp_path)
+        app._recursive = recursive
+        on_complete = _run_and_capture_completion(app)
+        on_complete(
+            total=1,
+            processed=1,
+            skipped=0,
+            errors=0,
+            duration_secs=1.0,
+            log_entries=[],
+        )
+        with open(app._log_path, encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_a_flat_run_states_its_scope(self, tmp_path):
+        assert "Sub-folders: no" in self._report(tmp_path, recursive=False)
+
+    def test_a_recursive_run_states_its_scope(self, tmp_path):
+        assert "Sub-folders: yes" in self._report(tmp_path, recursive=True)
+
+    def test_the_choice_is_snapshotted_and_remembered(self, tmp_path):
+        app = _make_batch_app(tmp_path)
+        app.recursive = MagicMock(**{"get.return_value": True})
+        with patch.object(MoodAnalyzerApp, "_start_worker"):
+            app.start_processing()
+
+        assert app._recursive is True
+        assert suite_config.load_value("mood_recursive", None) is True
+
+    def test_a_preset_carries_the_switch(self):
+        assert "recursive" in MoodAnalyzerApp.PRESET_FIELDS

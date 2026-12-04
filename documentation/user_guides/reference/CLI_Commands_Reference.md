@@ -237,12 +237,13 @@ Nothing is read from other tags, so this runs independently of the rest of the
 chain.
 
 ```bash
-audiosuite mood-analyzer <directory> [--duration SEC] [OPTIONS]
+audiosuite mood-analyzer <directory> [--duration SEC] [--recursive | --no-recursive] [OPTIONS]
 ```
 
 **Options:**
 
 - `--duration SEC` — seconds of audio analysed (default: 90)
+- `--recursive` / `--no-recursive` — also scan sub-folders, keeping each file's path relative to the source (default: off)
 
 **Examples:**
 

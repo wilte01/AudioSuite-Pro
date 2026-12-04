@@ -7,17 +7,17 @@ subtitle: Based on the current Mood Analyzer implementation
 
 Mood Analyzer estimates musical mood directly from the audio signal. It analyses a selected directory, derives arousal and valence features, maps them to three mood words, and can write mood, confidence, and energy metadata. It does not rely on pre-existing mood tags.
 
-The standalone tool processes one directory. For recursive whole-library processing, use Mood Analysis Batch Tagger. Both tools use the same underlying mood analysis engine.
+By default the tool analyses the selected directory only; tick **Include subfolders** to walk the whole tree in one pass. Each file is then named by its path relative to the selected folder, and the report's header states which scope ran. Mood Analysis Batch Tagger runs the same analysis, so both tools give the same per-file result.
 
 ## Supported Files
 
-The analyser uses the shared Audio Suite supported audio extensions, including MP3, FLAC, OGG, M4A, MP4, Opus, WAV, and AIFF variants. Subfolders are not descended into by this standalone tool.
+The analyser uses the shared Audio Suite supported audio extensions, including MP3, FLAC, OGG, M4A, MP4, Opus, WAV, and AIFF variants. Subfolders are read only when **Include subfolders** is ticked.
 
 ## Quick Start
 
 1. Open Mood_Analyzer.pyw.
 1. Select the directory containing the audio files.
-1. Choose an analysis duration and optional parallel settings.
+1. Choose an analysis duration, whether to include subfolders, and optional parallel settings.
 1. Leave Dry Run selected for the first pass.
 1. Click the analysis start button.
 1. Review the per-file results and mode-specific log.
@@ -27,12 +27,13 @@ The analyser uses the shared Audio Suite supported audio extensions, including M
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the directory picker, run mode, analysis duration, parallel worker controls, presets, and shared run controls. The last-used directory and parallel settings are stored in shared suite configuration.
+Setup contains the directory picker, run mode, analysis duration, scope switch, parallel worker controls, presets, and shared run controls. The last-used directory, the scope switch and the parallel settings are stored in shared suite configuration.
 
 - **Analysis Duration: **Defaults to 90 seconds in the GUI, the Master Driver and the command line. All three accept 10 through 600 seconds; shorter values are faster but sample less of each track.
+- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is analysed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
 - **Parallel Processing: **When enabled, CPU-bound mood analysis uses ProcessPoolExecutor; otherwise the thread-based path is used.
 - **Workers: **Sets the maximum worker count; the default is one worker per logical CPU, capped at 8.
-- **Presets: **Save and restore directory, mode, duration, parallel mode, and worker count.
+- **Presets: **Save and restore directory, mode, duration, subfolder scope, parallel mode, and worker count.
 - **Dry Run / Live Update: **Dry Run reports without writing. Live Update writes the derived values to files.
 
 ## Mood Model
@@ -47,7 +48,7 @@ The signal mood engine scores two axes. Arousal represents energy versus calm an
 
 ![The Processing tab part-way through a run](images/processing.png)
 
-1. Discover supported audio files directly inside the selected directory.
+1. Discover supported audio files directly inside the selected directory, or in every subfolder when Include subfolders is on.
 1. Load each file for the configured analysis duration, resampled to 22.05 kHz so the same music gives the same mood whatever sample rate its file is stored at.
 1. Analyse the signal and derive mood, confidence, and energy.
 1. In Dry Run, report the values without writing metadata.
@@ -72,7 +73,7 @@ Processing shows one worker slot per logical CPU (at most eight), progress, proc
 
 - **Dry Run log: **mood_dry_run_log.txt in the selected directory.
 - **Live log: **mood_sync_log.txt in the selected directory.
-- **Contents: **Mode, analysis duration, parallel settings, per-file mood results, skips, errors, counts, and elapsed time.
+- **Contents: **Mode, analysis duration, subfolder scope, parallel settings, per-file mood results, skips, errors, counts, and elapsed time.
 
 ## Command Line
 
@@ -81,17 +82,18 @@ The registered command is mood-analyzer. Examples:
 python -m audio_suite_shared.cli_app mood-analyzer <folder> --dry\
 python -m audio_suite_shared.cli_app mood-analyzer <folder> --duration 60\
 python -m audio_suite_shared.cli_app mood-analyzer <folder> --parallel --workers 4\
+python -m audio_suite_shared.cli_app mood-analyzer <folder> --recursive\
 python -m audio_suite_shared.cli_app mood-analyzer <folder> --live --json
 
-The CLI accepts --duration, --parallel/--no-parallel, --workers, the shared dry-run/live option, and --json. Its text summary reports processed, skipped, errors, and elapsed time.
+The CLI accepts --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run/live option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level. Its text summary reports processed, skipped, errors, and elapsed time.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Mood Analyzer. The driver passes the directory, mode, duration, worker settings, start/end behaviour, and orchestration flags through the launch handshake. A driven launch can auto-start and displays inherited controls.
+From the Master Driver, open ENRICH and select Mood Analyzer. The driver passes the directory, mode, duration, subfolder scope, worker settings, start/end behaviour, and orchestration flags through the launch handshake. Its card's Include subfolders switch says whether that batch scans subfolders. A driven launch can auto-start and displays inherited controls.
 
 ## Troubleshooting
 
-- **No supported files found: **Select a directory containing supported audio files directly in that folder.
+- **No supported files found: **Select a directory containing supported audio files directly in that folder, or tick Include subfolders when the audio lives in subfolders.
 - **A file is skipped: **It may be undecodable, unsupported by the active decoder, or effectively silent.
 - **The mood seems subjective: **The result is signal-derived from measurable audio features, not lyrics, genre tags, or personal judgement.
 - **Results differ after changing duration: **The analyser samples a different portion of the track; longer durations can provide more context but take longer.

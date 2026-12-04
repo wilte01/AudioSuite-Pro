@@ -5,11 +5,14 @@ c50e533; the per-file note lock names that window 2.9.0, and the 2.9.1 note
 below records what changed.
 Changed in 2.9.1: an empty folder is the reported abort, so the run cases
 assert status 1 and the reason in the JSON document.
+Changed in 3.2.0: the command's sub-folder pair is asserted to reach
+``run_analysis``, and off is the default (REC-2).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
@@ -17,6 +20,7 @@ from click.testing import CliRunner
 # Import the CLI module so @cli.command() decorators register on the group.
 import mood_analyzer.cli  # noqa: F401
 from audio_suite_shared.cli_base import cli
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 
 @pytest.fixture
@@ -41,6 +45,8 @@ class TestMoodAnalyzerHelp:
         assert "--duration" in result.output
         assert "--parallel" in result.output
         assert "--workers" in result.output
+        assert "--recursive" in result.output
+        assert "--no-recursive" in result.output
 
 
 class TestMoodAnalyzerValidation:
@@ -84,3 +90,27 @@ class TestMoodAnalyzerRun:
         # The option is accepted; the empty folder is the reported abort.
         assert result.exit_code == 1
         assert "Invalid value" not in result.output
+
+
+class TestRecursiveScanOption:
+    """--recursive is this tool's own: off by default, and it reaches discovery."""
+
+    @staticmethod
+    def _delivered(audio_dir: Path, *extra: str) -> dict:
+        from mood_analyzer.core import file_processor
+
+        with patch.object(file_processor, "run_analysis") as fake_run:
+            result = CliRunner().invoke(
+                cli, ["mood-analyzer", str(audio_dir), "--dry", *extra]
+            )
+        assert result.exit_code == 0, result.output
+        return fake_run.call_args.kwargs
+
+    def test_the_default_run_is_flat(self, audio_dir: Path) -> None:
+        assert self._delivered(audio_dir)["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_flag_is_forwarded(self, audio_dir: Path) -> None:
+        assert self._delivered(audio_dir, "--recursive")["recursive"] is True
+
+    def test_the_negative_flag_is_forwarded(self, audio_dir: Path) -> None:
+        assert self._delivered(audio_dir, "--no-recursive")["recursive"] is False

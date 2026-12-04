@@ -5,10 +5,14 @@ Covers:
     - validate_args: folder path and analysis duration range checks
     - parse: happy path argument assignment
     - parse: invalid folder path exits with errors printed to stderr
+    - parse: the --recursive/--no-recursive scope pair
+
+Changed in 3.2.0: the scope pair is parsed into the record (REC-2).
 """
 
 import pytest
 
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from mood_analyzer.utils.cli_args import MoodAnalyzerArgs, parse, validate_args
 
 TOOL_PREFIX = "Mood Analyzer:"
@@ -223,3 +227,38 @@ class TestDriverDisplayFlags:
         assert args.parallel_mode is True
         assert args.max_workers == 8
         assert args.parallel_run is True
+
+
+class TestRecursiveHandshake:
+    """The driver's scope pair reaches the record the window mirrors (REC-2)."""
+
+    def test_it_defaults_to_the_shared_constant(self):
+        assert MoodAnalyzerArgs().recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_token_turns_it_on(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "ignored",
+                "--live",
+                "--start",
+                "--end",
+                "--recursive",
+            ]
+        )
+        assert args.recursive is True
+
+    def test_the_negative_token_turns_it_off(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "ignored",
+                "--live",
+                "--start",
+                "--end",
+                "--no-recursive",
+            ]
+        )
+        assert args.recursive is False

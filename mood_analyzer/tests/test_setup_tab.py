@@ -13,6 +13,9 @@ and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
 Changed in 2.9.0: the heading is the window's title, so the shared shell's
 "title shown once" lock reads it like every other adopter's (C1 stage 3, D54).
+
+Changed in 3.2.0: the *Include subfolders* switch is bound to the variable it is
+built from, and a caller without one renders no switch (REC-2).
 """
 
 import tkinter as tk
@@ -36,6 +39,7 @@ def _make_vars(parent: tk.Frame) -> dict[str, tk.Variable]:
         "parallel": tk.BooleanVar(master=parent, value=False),
         "parallel_mode": tk.BooleanVar(master=parent, value=True),
         "max_workers": tk.IntVar(master=parent, value=4),
+        "recursive": tk.BooleanVar(master=parent, value=True),
     }
 
 
@@ -54,6 +58,7 @@ def _build(parent: tk.Frame, **overrides):
         "on_start": MagicMock(),
         "parallel_mode": vars_["parallel_mode"],
         "max_workers": vars_["max_workers"],
+        "recursive": vars_["recursive"],
         "preset_names": ["Preset A"],
         "on_save_preset": MagicMock(),
         "on_delete_preset": MagicMock(),
@@ -62,6 +67,15 @@ def _build(parent: tk.Frame, **overrides):
     kwargs.update(overrides)
     widgets = setup_tab.build(parent, **kwargs)
     return kwargs, widgets
+
+
+def _find_checkbuttons(widget: tk.Widget) -> list[tk.Checkbutton]:
+    found: list[tk.Checkbutton] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Checkbutton):
+            found.append(child)
+        found.extend(_find_checkbuttons(child))
+    return found
 
 
 def _descendant_texts(widget: tk.Widget) -> list[str]:
@@ -136,3 +150,34 @@ class TestLegacyRowsRemoved:
 def test_build_completes_without_raising(parent: tk.Frame, driver_locked: bool) -> None:
     _, widgets = _build(parent, driver_locked=driver_locked)
     assert widgets["controls_panel"] is not None
+
+
+class TestIncludeSubfolders:
+    """The scope switch is offered, bound and pre-filled from its state (REC-2)."""
+
+    def test_the_switch_is_offered_and_bound(self, parent: tk.Frame) -> None:
+        kwargs, _ = _build(parent)
+        boxes = [
+            box
+            for box in _find_checkbuttons(parent)
+            if str(box.cget("text")) == "Include subfolders"
+        ]
+        assert len(boxes) == 1
+        assert str(boxes[0].cget("variable")) == str(kwargs["recursive"])
+
+    def test_it_is_built_from_the_state_it_will_read(self, parent: tk.Frame) -> None:
+        """Pre-fill: the widget shows the value it was handed, and writes it back."""
+        kwargs, _ = _build(parent)
+        assert kwargs["recursive"].get() is True
+        box = next(
+            box
+            for box in _find_checkbuttons(parent)
+            if str(box.cget("text")) == "Include subfolders"
+        )
+        box.invoke()
+        assert kwargs["recursive"].get() is False
+
+    def test_a_caller_without_the_switch_gets_none(self, parent: tk.Frame) -> None:
+        _build(parent, recursive=None)
+        texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        assert "Include subfolders" not in texts

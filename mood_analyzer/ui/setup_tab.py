@@ -4,6 +4,9 @@ setup_tab.py - Setup tab for Mood Analyzer.
 Changed in 2.9.0: the heading is the window's title (``Mood Analyzer & Tagger``),
 so the shared shell's "title shown once" lock reads it like every other
 adopter's (C1 stage 3, D54).
+
+Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
+window's own variable so the choice is restored, preset and mirrored (REC-2).
 """
 
 import tkinter as tk
@@ -36,12 +39,16 @@ def build(
     driver_locked: bool = False,
     parallel_mode: tk.BooleanVar | None = None,
     max_workers: tk.IntVar | None = None,
+    recursive: tk.BooleanVar | None = None,
     preset_names: list[str] | None = None,
     on_save_preset: Callable[[str], None] | None = None,
     on_delete_preset: Callable[[str], None] | None = None,
     on_preset_selected: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Populate the Setup tab.
+
+    recursive: Bound to the *Include subfolders* switch; ``None`` renders no
+        switch at all, which is what a caller that cannot scan sub-folders wants.
 
     Returns:
         Dict with keys: start_btn, refresh_preset_list, preset_combo,
@@ -67,6 +74,7 @@ def build(
         analysis_duration=analysis_duration,
         parallel_mode=parallel_mode,
         max_workers=max_workers,
+        recursive_var=recursive,
         parallel_caption="(ProcessPoolExecutor bypasses GIL for CQT / FFT)",
         help_heading="How Mood Is Determined:",
         help_text=_HELP_TEXT,

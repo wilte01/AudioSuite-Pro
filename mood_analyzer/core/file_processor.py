@@ -29,6 +29,12 @@ Changed in 2.9.0: the per-file display line uses ``->`` instead of a
 Unicode arrow, which a cp1252 console prints as a literal ``\u2192``, and the
 error log line writes ``-`` where it wrote an em dash, so the run report is
 ASCII as well.
+
+Changed in 3.2.0: ``run_analysis`` takes a keyword-only ``recursive`` and
+hands it to the shared workflow's discovery, so one run can analyse a whole
+tree; ``None`` keeps the product default (REC-2).  Discovery returns each
+file's path relative to the scanned root, so the per-file line and the tag
+write already name and reach the right file.
 """
 
 import logging
@@ -300,6 +306,7 @@ def run_analysis(
     on_error: _ErrorCallback,
     parallel_mode: bool = False,
     max_workers: int | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Scan directory, analyse all supported audio files with a worker thread
     pool, then call *on_complete* with the summary.
@@ -322,6 +329,9 @@ def run_analysis(
             analysis; when False (default), use ThreadPoolExecutor.
         max_workers:       Number of parallel workers.  Defaults to
             ``default_max_workers()``.
+        recursive:         Whether discovery walks sub-folders, keeping each
+            file's path relative to *dir_path*.  ``None`` follows
+            ``DEFAULT_RECURSIVE_SCAN``.
     """
     # One compile of librosa's lazy numba kernels, before any worker thread
     # can trigger (and contend on) its own copy — see PLAN_feature_expansion P6.
@@ -349,4 +359,5 @@ def run_analysis(
         cpu_result_handler=_handle_mood_result,
         parallel_mode=parallel_mode,
         max_workers=max_workers,
+        recursive=recursive,
     )
