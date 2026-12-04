@@ -15,6 +15,11 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.2.0: text mode prints each folder's album gain and peak, then one
+line per file, in filename order, with its loudness, the track gain and peak it
+received and its status.  The run printed only ``[n/total]`` and ``Folder
+done: <path>``, so a finished album referenced no track, gain or peak.
 """
 
 from __future__ import annotations
@@ -36,6 +41,32 @@ from audio_suite_shared.cli_base import (
     folder_run_lock,
 )
 from audio_suite_shared.cli_dataclasses import validate_lufs_callback
+
+
+def _format_tag_result(result: Any) -> str:
+    """Render one ``tag_results`` entry as the text output prints it.
+
+    ``_write_worker`` publishes ``(file_data, status, track_gain,
+    track_peak)``, where ``file_data`` is that file's measurement record.
+
+    A failed tag write carries its message in the ``track_gain`` slot and no
+    peak; printing that message as a gain would report a value the file never
+    received.
+
+    Args:
+        result: One element of the folder callback's ``tag_results``.
+
+    Returns:
+        The line to print for that file.
+    """
+    file_data, status, track_gain, track_peak = result
+    name = file_data["name"]
+    if not track_peak:
+        return f"[{status}] {name}: {track_gain}"
+    return (
+        f"[{status}] {name} | LUFS {file_data['lufs']:.2f}"
+        f" | Track gain: {track_gain} | Track peak: {track_peak}"
+    )
 
 
 @cli.command()
@@ -66,7 +97,31 @@ def replaygain(
     from replaygain_analyzer.core.file_processor import run_analysis
 
     def on_folder_complete(**kw: Any) -> None:
-        _echo(f"  Folder done: {kw.get('folder_path', '?')}", err=True)
+        """Print one folder's album values, then one line per file.
+
+        The album gain only exists once every file in the folder has been
+        measured, and the tag write is what fixes a file's ReplayGain values,
+        so this is the single place a file's line is printed - one line per
+        file, carrying every value it received, rather than a measure line and
+        a tag line that repeat its name.
+
+        The files are sorted by name because the measure workers finish in
+        whichever order they happen to: the folder's own measurement order is
+        not the album's, so an unsorted block printed a different order on
+        every run.
+        """
+        _echo(f"  Folder: {kw.get('folder_path', '?')}", err=True)
+        album_gain = kw.get("album_gain_str", "")
+        album_peak = kw.get("album_peak_str", "")
+        if album_gain or album_peak:
+            _echo(
+                f"  Album gain: {album_gain} | Album peak: {album_peak}",
+                err=True,
+            )
+        for result in sorted(
+            kw.get("tag_results") or (), key=lambda entry: entry[0]["name"]
+        ):
+            _echo(f"  {_format_tag_result(result)}", err=True)
 
     with active_batch("replaygain_analyzer", "tag_edit"):
         result = _run_tool(

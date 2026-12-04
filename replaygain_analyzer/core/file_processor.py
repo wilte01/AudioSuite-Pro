@@ -16,6 +16,12 @@ loudness (audit R-01). A file whose duration cannot be read is reported as a
 per-file error rather than weighted with a guessed length.
 Changed in 2.1.7: a folder is measured once as a concatenated signal (A1), and
 the energy-weighted value is only the fallback when that pass cannot run.
+
+Changed in 3.2.0: the measure phase's per-file line reaches ``on_progress``
+instead of being dropped, so a file that could not be measured is named with
+its reason instead of vanishing behind a bare counter.  A successful measure
+publishes no line of its own: the folder's completion reports the file once
+with all of its values, so text mode prints one line per file, not two.
 """
 
 from __future__ import annotations
@@ -125,6 +131,10 @@ def _measure_worker(job: _MeasureJob) -> None:
             job.album_data.setdefault(job.folder_path, []).append(file_data)
 
         with job.lock:
+            # No per-file line here: a file's loudness and its ReplayGain values
+            # are reported together on the folder's completion line, so text
+            # output carries one line per file.  Only a failure needs to be
+            # named as it happens - it never reaches that folder line.
             job.on_progress(n_errors=0, display_text="")
 
     except (OSError, ValueError) as exc:
@@ -352,10 +362,14 @@ def run_analysis(
         if n_errors == 0:
             processed[0] += 1
         errors[0] += n_errors
+        # ``display_text`` is the measure phase's failure line (the file name
+        # and why it failed).  Dropping it left text mode counting the errors
+        # without naming one.
         on_progress(
             processed=processed[0],
             total=total,
             errors=errors[0],
+            display_text=display_text,
         )
 
     start = time.time()

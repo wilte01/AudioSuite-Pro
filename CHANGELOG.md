@@ -22,7 +22,14 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+- **`audiosuite replaygain --text` names each track and its ReplayGain values.**
+  A text run printed only the per-file counter (`[3/12]`) and
+  `Folder done: <path>`, so a finished album showed no track name, gain or peak.
+  Each folder now prints its album gain and peak followed by one line per file,
+  in filename order, with the file's name, its loudness, and the track gain,
+    track peak and status it received. A file that could not be measured keeps
+  its name and the reason in its error line.
 
 ## [3.1.0] - 2026-12-03
 

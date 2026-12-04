@@ -12,14 +12,21 @@ c50e533; the per-file note lock names that window 2.9.0, and the 2.9.1 note
 below records what changed.
 Changed in 2.9.1: the permitted-target cases assert the empty folder's
 reported abort, status 1 rather than a clean zero.
+Changed in 3.2.0: ``TestTextOutput`` locks the text output a user actually
+reads - each folder's album gain and peak, then one line per file, in filename
+order, with its name, loudness, track gain, track peak and status. A run used
+to print ``[n/total]`` and ``Folder done: <path>`` and nothing else.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
+from pydub import AudioSegment
 
 from replaygain_analyzer.cli import replaygain
 
@@ -27,6 +34,11 @@ from replaygain_analyzer.cli import replaygain
 @pytest.fixture
 def runner() -> CliRunner:
     return CliRunner()
+
+
+def _write_track(folder: Path, name: str) -> None:
+    """Write a short silent MP3, so a live run has a taggable file."""
+    AudioSegment.silent(duration=250).export(str(folder / name), format="mp3")
 
 
 class TestTargetLufsValidation:
@@ -64,3 +76,150 @@ class TestTargetLufsDefault:
     def test_click_target_lufs_default_is_minus_16(self) -> None:
         param = next(p for p in replaygain.params if "--target-lufs" in p.opts)
         assert param.default == -16.0
+
+
+class TestTextOutput:
+    """``--text`` must name each track and print its ReplayGain values.
+
+    A text run printed only the ``[n/total]`` tick and ``Folder done: <path>``,
+    so a finished album referenced no track name and no gain or peak.  The
+    folder block is now the file's only line - one line per file, carrying
+    every value it received - and these assertions are on the text a user
+    reads, not on the callback payload.
+    """
+
+    @staticmethod
+    def _invoke(runner: CliRunner, folder: Path):
+        """Run the command in text mode with measurement stubbed.
+
+        Only the measurement is stubbed: the tag write, the folder block and
+        the command's own output are the real ones, so these assertions cover
+        the artefact the user sees.  ``-18.0 LUFS`` at a ``-16`` target is
+        ``+2.00 dB`` for both the track and the single-file album, and
+        ``-0.5 dBFS`` is the linear peak ``0.944061``.
+        """
+        with (
+            patch(
+                "replaygain_analyzer.core.file_processor.get_metrics",
+                return_value=(-18.0, -0.5, 10.0),
+            ),
+            patch(
+                "replaygain_analyzer.core.file_processor.measure_album_loudness",
+                return_value=-18.0,
+            ),
+        ):
+            return runner.invoke(
+                replaygain,
+                [
+                    str(folder),
+                    "--live",
+                    "--target-lufs",
+                    "-16.0",
+                    "--no-apply-gain",
+                    "--text",
+                ],
+            )
+
+    def test_prints_one_line_per_file_with_every_value(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        _write_track(tmp_path, "01 - First Track.mp3")
+        result = self._invoke(runner, tmp_path)
+        assert result.exit_code == 0, result.stderr
+        assert f"Folder: {tmp_path}".replace("\\", "/") in result.stderr.replace(
+            "\\", "/"
+        )
+        assert "Album gain: +2.00 dB | Album peak: 0.944061" in result.stderr
+        assert (
+            "[TAGGED] 01 - First Track.mp3 | LUFS -18.00"
+            " | Track gain: +2.00 dB | Track peak: 0.944061"
+        ) in result.stderr
+        assert "Folder done" not in result.stderr
+        # One line per file: the name is not repeated by a measure line.
+        assert result.stderr.count("01 - First Track.mp3") == 1
+
+    def test_a_measurement_failure_keeps_the_file_name(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        """A file that cannot be measured is named as it fails.
+
+        It never reaches a folder block, so this line is the only place its
+        name can appear; the processor composed it and the CLI used to drop it.
+        """
+        _write_track(tmp_path, "01 - First Track.mp3")
+        with patch(
+            "replaygain_analyzer.core.file_processor.get_metrics",
+            return_value=(None, 0.0, None),
+        ):
+            result = runner.invoke(
+                replaygain,
+                [str(tmp_path), "--live", "--target-lufs", "-16.0", "--text"],
+            )
+        assert result.exit_code == 1, result.stderr
+        assert "[ERROR] 01 - First Track.mp3" in result.stderr
+        assert "Album gain" not in result.stderr
+
+    @staticmethod
+    def _folder_payload(tag_results: list[Any]) -> Any:
+        """Return a run_analysis stand-in that publishes one folder."""
+
+        def _fake_run(**kwargs: Any) -> None:
+            kwargs["on_folder_complete"](
+                folder_path="album",
+                files_data=[],
+                album_gain_str="+2.00 dB",
+                album_peak_str="0.944061",
+                tag_results=tag_results,
+                log_header="",
+            )
+            kwargs["on_complete"](
+                total=0,
+                processed=0,
+                skipped=0,
+                errors=0,
+                duration_secs=0.0,
+                log_entries=[],
+            )
+
+        return _fake_run
+
+    def test_an_empty_folder_payload_prints_no_file_lines(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        """A folder with no results still reports its album, naming no file."""
+        with patch(
+            "replaygain_analyzer.core.file_processor.run_analysis",
+            self._folder_payload([]),
+        ):
+            result = runner.invoke(replaygain, [str(tmp_path), "--text"])
+        assert result.exit_code == 0, result.stderr
+        assert "Album gain: +2.00 dB | Album peak: 0.944061" in result.stderr
+        assert "Track gain" not in result.stderr
+
+    def test_prints_the_files_in_filename_order(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        """The block is sorted by name, not by measurement-completion order.
+
+        The measure workers finish in whatever order they finish, so the
+        processor hands this block its files out of order: it is deliberately
+        reversed here, and the printed lines must still run 01, 02, 10.
+        """
+        payload = [
+            ({"name": name, "lufs": -18.0}, "TAGGED", "+2.00 dB", "0.5")
+            for name in (
+                "10 - Tenth.mp3",
+                "02 - Second.mp3",
+                "01 - First.mp3",
+            )
+        ]
+        with patch(
+            "replaygain_analyzer.core.file_processor.run_analysis",
+            self._folder_payload(payload),
+        ):
+            result = runner.invoke(replaygain, [str(tmp_path), "--text"])
+        assert result.exit_code == 0, result.stderr
+        first = result.stderr.index("01 - First.mp3")
+        second = result.stderr.index("02 - Second.mp3")
+        tenth = result.stderr.index("10 - Tenth.mp3")
+        assert first < second < tenth, result.stderr

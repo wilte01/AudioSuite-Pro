@@ -95,7 +95,7 @@ python -m audio_suite_shared.cli_app replaygain <folder> --target-lufs -16 --liv
 python -m audio_suite_shared.cli_app replaygain <folder> --apply-gain --live\
 python -m audio_suite_shared.cli_app replaygain <folder> --target-lufs -14 --json
 
-The CLI accepts --target-lufs, --apply-gain/--no-apply-gain, the shared dry-run/live option, and --json. Target LUFS is validated by the shared suite rules. The text summary reports files and errors; JSON contains the structured result.
+The CLI accepts --target-lufs, --apply-gain/--no-apply-gain, the shared dry-run/live option, and --json. Target LUFS is validated by the shared suite rules. In text mode each folder prints its album gain and peak, followed by one line per file, in filename order, giving the file's name, its loudness, and the track gain, track peak and status that were written; a file that could not be measured prints an error line with its name and the reason. JSON contains the structured result.
 
 ## Master Driver Use
 

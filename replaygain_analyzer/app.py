@@ -25,6 +25,10 @@ The run's folder, mode, target and lossless-gain choice are snapshotted on the
 main thread in ``start_processing``, so the worker and the completion never read
 a Tk variable off the Tk thread.
 
+Changed in 3.2.0: the progress handler's comment records where a file's line
+comes from: the measure phase names it only on failure, and the folder's
+completion reports it with its values, so this window's file list is unchanged.
+
 Changed in 2.9.0: the run report's ``SUMMARY:`` footer is
 ``audio_suite_shared.run_report.summary_lines``, the one implementation
 every window writes with (D36).
@@ -329,7 +333,10 @@ class ReplayGainAnalyzerApp(SuiteApp):
 
     def _update_progress_ui(self, processed: int, total: int, errors: int) -> None:
         """Render one progress tick (must run on the main thread)."""
-        # This processor publishes no per-file line; the bar and counters move.
+        # The measure phase publishes the file it measured, but this window
+        # reports a file once its values are final - on the folder's completion
+        # line, where the album gain exists - so only the bar and counters move
+        # here.
         self._render_progress_standard(processed, total, None)
         self.stats_label.config(text=f"Processed: {processed} | Errors: {errors}")
 

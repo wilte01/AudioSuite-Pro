@@ -22,6 +22,10 @@ every mock inert and the assertions below meaningless. The assertions
 themselves are unchanged.
 Changed in 2.5.0: ``TestGetFfmpegExe`` drives the shared resolver instead of
 this tool's own Windows-only branch, which no longer exists (plan D-39).
+Changed in 3.2.0: ``TestReplaygainRunAnalysis`` locks that a successful measure
+publishes no per-file line - text mode prints one line per file, from the
+folder's completion - and that a measurement failure keeps the name and reason
+the processor composed for it.
 """
 
 import os
@@ -997,6 +1001,28 @@ class TestReplaygainRunAnalysis:
         _make_audio(tmp_path, "t.mp3")
         _, _, complete, _ = self._run(tmp_path, lufs_return=(None, 0.0, None))
         assert complete[0]["errors"] == 1
+
+    def test_a_measured_file_publishes_no_line_of_its_own(self, tmp_path) -> None:
+        """A success reports progress only; its line belongs to the folder.
+
+        A second named line here would make text mode print every file twice,
+        so the measure phase stays a counter and the folder block carries the
+        file's name and values.
+        """
+        _make_audio(tmp_path, "t.mp3")
+        file_progress, _, _, _ = self._run(tmp_path)
+        assert file_progress
+        assert file_progress[0]["display_text"] == ""
+
+    def test_error_progress_line_names_the_file_and_reason(self, tmp_path) -> None:
+        """A measurement failure keeps the name and reason it composed.
+
+        A failed file never reaches a folder block, so this is the only line
+        that can name it - and it used to be dropped.
+        """
+        _make_audio(tmp_path, "t.mp3")
+        file_progress, _, _, _ = self._run(tmp_path, lufs_return=(None, 0.0, None))
+        assert file_progress[0]["display_text"].startswith("[ERROR] t.mp3")
 
     def test_nonexistent_directory_calls_on_error(self, tmp_path) -> None:
         slot_vars, slot_q = _make_slot_fixtures()
