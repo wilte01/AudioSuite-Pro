@@ -323,6 +323,10 @@ class AppState:
         # two above it is never persisted: every batch shows what it will
         # scan, and the default is whatever the constant says at launch.
         self.mood_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # The same choice for the other three analysis tools (REC-2).
+        self.bpm_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        self.key_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        self.tempo_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # ── Restoration controls ─────────────────────────────────────────────
         # 0.98 of the file's own peak is the ceiling a clipped sample sits at;

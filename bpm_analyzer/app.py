@@ -30,6 +30,10 @@ Changed in 2.9.0: the run report's ``SUMMARY:`` footer is
 every window writes with (D36).
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window keeps only its own settings mapping (D58).
+
+Changed in 3.2.0: the window holds the *Include subfolders* switch, snapshots
+it on the Tk thread, carries it through a preset and states it in the report
+header, so a batch's scope is visible after the fact (REC-2).
 """
 
 from __future__ import annotations
@@ -51,6 +55,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.constants import (
     DEFAULT_BPM_ANALYSIS_SECONDS,
     DEFAULT_MAX_WORKERS,
+    DEFAULT_RECURSIVE_SCAN,
     cap_workers_to_slot_grid,
     default_max_workers,
 )
@@ -126,6 +131,13 @@ class BPMAnalyzerApp(SuiteApp):
         )
         self.parallel_mode: tk.BooleanVar = tk.BooleanVar(value=saved_parallel)
         self.max_workers: tk.IntVar = tk.IntVar(value=saved_workers)
+        #: Level B: this machine's remembered scope choice (REC-2).  A missing
+        #: key falls back to the product default.
+        self.recursive: tk.BooleanVar = tk.BooleanVar(
+            value=bool(
+                _suite_config.load_value("bpm_recursive", DEFAULT_RECURSIVE_SCAN)
+            )
+        )
 
         # CLI attribute aliases for UniversalCLIHandler.
         self.bpm_min: tk.IntVar = self.bpm_range_min
@@ -193,6 +205,7 @@ class BPMAnalyzerApp(SuiteApp):
             driver_locked=self._launched_from_driver,
             parallel_mode=self.parallel_mode,
             max_workers=self.max_workers,
+            recursive=self.recursive,
             on_preset_selected=self.use_preset,
             on_save_preset=self.store_preset,
             on_delete_preset=self.remove_preset,
@@ -218,6 +231,11 @@ class BPMAnalyzerApp(SuiteApp):
 
         if not parsed.folder_path:
             return
+
+        # The scope switch is mirrored for a driver launch, whose argv always
+        # carries one side of the pair; a standalone launch keeps this
+        # machine's remembered choice.
+        self.recursive.set(bool(parsed.recursive))
 
         # The band, the duration and the worker count reach the widgets by
         # name: the handler matches its parsed fields against this window.
@@ -336,9 +354,15 @@ class BPMAnalyzerApp(SuiteApp):
                 unattended=self._launched_from_driver,
             )
 
+            # The scope switch is read here, on the Tk thread, and saved, so
+            # the next run on this machine starts where this one left off;
+            # the Master Driver's card is deliberately not persisted.
+            recursive: bool = self.recursive.get()
+
             # Persist parallel processing settings
             _suite_config.save_value("bpm_parallel_mode", self.parallel_mode.get())
             _suite_config.save_value("bpm_max_workers", workers)
+            _suite_config.save_value("bpm_recursive", recursive)
 
             # All validations passed — start processing.  The run rewrites
             # this album's tags, so it contends for the folder with every other
@@ -378,6 +402,7 @@ class BPMAnalyzerApp(SuiteApp):
                     duration,
                     parallel,
                     workers,
+                    recursive,
                 ),
                 daemon=True,
             ).start()
@@ -408,6 +433,7 @@ class BPMAnalyzerApp(SuiteApp):
         analysis_duration: int,
         parallel_mode: bool = False,
         max_workers: int | None = None,
+        recursive: bool = DEFAULT_RECURSIVE_SCAN,
     ) -> None:
         """Background thread: delegate to file_processor.run_analysis."""
         self._dir_path = dir_path
@@ -427,6 +453,7 @@ class BPMAnalyzerApp(SuiteApp):
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"BPM Range: {bpm_min} - {bpm_max}\n",
             f"Analysis Duration: {analysis_duration} seconds\n",
+            f"Sub-folders: {'yes' if recursive else 'no'}\n",
             f"Parallel: {'Yes' if parallel_mode else 'No'}\n",
             f"Workers: {effective_workers}\n",
             "=" * 60 + "\n",
@@ -446,6 +473,7 @@ class BPMAnalyzerApp(SuiteApp):
                 on_error=self._on_error,
                 parallel_mode=parallel_mode,
                 max_workers=effective_workers,
+                recursive=recursive,
             )
 
     # ── Callbacks (called from worker threads — all UI via root.after) ────────
@@ -694,6 +722,7 @@ class BPMAnalyzerApp(SuiteApp):
             "duration": self.analysis_duration.get(),
             "parallel_mode": self.parallel_mode.get(),
             "max_workers": self.max_workers.get(),
+            "recursive": self.recursive.get(),
             "run_mode": self.run_mode.get(),
         }
 
@@ -706,4 +735,5 @@ class BPMAnalyzerApp(SuiteApp):
         )
         self.parallel_mode.set(bool(settings.get("parallel_mode", False)))
         self.max_workers.set(int(settings.get("max_workers", default_max_workers())))
+        self.recursive.set(bool(settings.get("recursive", DEFAULT_RECURSIVE_SCAN)))
         self.run_mode.set(str(settings.get("run_mode", "Dry Run")))

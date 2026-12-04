@@ -27,6 +27,9 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
+pair, so a whole tree can be analysed in one pass (REC-2).
 """
 
 from __future__ import annotations
@@ -42,6 +45,7 @@ from audio_suite_shared.cli_base import (
     _opt_dry_run,
     _opt_json,
     _opt_parallel,
+    _opt_recursive,
     _opt_workers,
     _run_tool,
     cli,
@@ -57,6 +61,7 @@ from audio_suite_shared.constants import DEFAULT_BPM_ANALYSIS_SECONDS
 @_opt_json
 @_opt_parallel
 @_opt_workers
+@_opt_recursive
 @click.option(
     "--bpm-min",
     default=75,
@@ -85,6 +90,7 @@ def bpm(
     duration: int,
     parallel: bool,
     workers: int,
+    recursive: bool,
 ) -> None:
     """Detect and tag BPM for audio files."""
     from bpm_analyzer.core.file_processor import run_analysis
@@ -100,6 +106,7 @@ def bpm(
             analysis_duration=duration,
             parallel_mode=parallel,
             max_workers=workers,
+            recursive=recursive,
         )
     if json:
         # ``extra`` carries ``skipped_files`` / ``error_files``; to_payload

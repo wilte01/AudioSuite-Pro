@@ -169,7 +169,7 @@ at least twice the analysis duration long whose opening window carries no pulse
 is measured again from its middle, at the same length, before it is skipped.
 
 ```bash
-audiosuite bpm <directory> [--bpm-min N] [--bpm-max N] [--duration SEC] [OPTIONS]
+audiosuite bpm <directory> [--bpm-min N] [--bpm-max N] [--duration SEC] [--recursive | --no-recursive] [OPTIONS]
 ```
 
 **Options:**
@@ -177,6 +177,7 @@ audiosuite bpm <directory> [--bpm-min N] [--bpm-max N] [--duration SEC] [OPTIONS
 - `--bpm-min N` — lower bound for choosing between octave readings (default: 75)
 - `--bpm-max N` — upper bound for choosing between octave readings (default: 175)
 - `--duration SEC` — seconds of audio analysed (default: 30)
+- `--recursive` / `--no-recursive` — also scan sub-folders, keeping each file's path relative to the source (default: off)
 
 **Examples:**
 
@@ -192,12 +193,13 @@ wrote. It performs no analysis of its own: with no BPM tag there is nothing to
 convert, and the file is skipped.
 
 ```bash
-audiosuite tempo <directory> [--scheme NAME] [--dry] [--json]
+audiosuite tempo <directory> [--scheme NAME] [--dry] [--json] [--recursive | --no-recursive]
 ```
 
 **Options:**
 
 - `--scheme NAME` — tempo naming scheme, e.g. `Italian`, `House`, `Fast Run` (default: Italian)
+- `--recursive` / `--no-recursive` — also scan sub-folders, keeping each file's path relative to the source (default: off)
 
 Omitting `--scheme` uses the scheme the Tempo Analyzer window last saved; Italian
 applies only when nothing has been saved.
@@ -216,12 +218,13 @@ Detect musical key from a chromagram and write it in each format's native tag
 atom for M4A/MP4).
 
 ```bash
-audiosuite key <directory> [--duration SEC] [OPTIONS]
+audiosuite key <directory> [--duration SEC] [--recursive | --no-recursive] [OPTIONS]
 ```
 
 **Options:**
 
 - `--duration SEC` — seconds of audio analysed (default: 90)
+- `--recursive` / `--no-recursive` — also scan sub-folders, keeping each file's path relative to the source (default: off)
 
 **Examples:**
 

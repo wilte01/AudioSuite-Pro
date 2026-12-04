@@ -26,6 +26,9 @@ fails if the port drops either behaviour.
 Changed in 2.9.0: ``start_processing`` is the shell's (D56), so the two
 validation cases patch ``messagebox`` where the shell reads it; the
 ``os.path.isdir`` case needs no move because both modules see one ``os``.
+
+Changed in 3.2.0: the window's scope snapshot, save, mirror and report
+header are asserted (REC-2).
 """
 
 import tkinter as tk
@@ -96,6 +99,7 @@ def _make_cli_app() -> KeyDetectorApp:
     app.clear_logs_var = MagicMock()
     app.parallel_var = MagicMock()
     app.auto_end = False
+    app.recursive = MagicMock()
     app.start_processing = MagicMock()
     return app
 
@@ -110,6 +114,8 @@ def _make_batch_app(tmp_path, run_mode="Dry Run") -> KeyDetectorApp:
     app.analysis_duration = MagicMock(**{"get.return_value": 45})
     app.parallel_mode = MagicMock(**{"get.return_value": True})
     app.max_workers = MagicMock(**{"get.return_value": 6})
+    app.recursive = MagicMock(**{"get.return_value": False})
+    app._recursive = False
     app.slot_queue = MagicMock()
     app._safe_slot_vars = [MagicMock() for _ in range(6)]
     app.progress = {}
@@ -675,3 +681,78 @@ def test_no_widget_is_touched_from_the_worker_thread() -> None:
         assert "root.after" not in source, name
         assert ".config(" not in source, name
         assert ".set(" not in source, name
+
+
+class TestRecursiveScope:
+    """The scope switch is snapshotted, saved, mirrored and reported (REC-2)."""
+
+    def test_the_scope_is_snapshotted_and_saved(self, tmp_path) -> None:
+        app = _make_batch_app(tmp_path)
+        app.recursive = MagicMock(**{"get.return_value": True})
+        app._start_worker = MagicMock()
+        saves: list[tuple[str, object]] = []
+        with patch(
+            "key_detector.app.suite_config.save_value",
+            lambda key, value: saves.append((key, value)),
+        ):
+            app._start_run()
+
+        assert app._recursive is True
+        assert ("key_recursive", True) in saves
+        app._start_worker.assert_called_once()
+
+    def test_the_report_header_states_the_scope(self, tmp_path) -> None:
+        app = _make_batch_app(tmp_path)
+        app._recursive = True
+        app._write_run_report_standard = MagicMock()
+        on_complete = _run_and_capture_completion(app)
+        on_complete(
+            total=1,
+            processed=1,
+            skipped=0,
+            errors=0,
+            duration_secs=0.0,
+            log_entries=[],
+        )
+
+        header = app._write_run_report_standard.call_args.kwargs["header"]
+        assert "Sub-folders: yes\n" in header
+
+    def test_a_flat_run_says_so(self, tmp_path) -> None:
+        app = _make_batch_app(tmp_path)
+        app._recursive = False
+        app._write_run_report_standard = MagicMock()
+        on_complete = _run_and_capture_completion(app)
+        on_complete(
+            total=1,
+            processed=1,
+            skipped=0,
+            errors=0,
+            duration_secs=0.0,
+            log_entries=[],
+        )
+
+        header = app._write_run_report_standard.call_args.kwargs["header"]
+        assert "Sub-folders: no\n" in header
+
+    def test_a_driver_launch_mirrors_the_scope(self) -> None:
+        parsed = _make_parsed()
+        parsed.recursive = True
+        app = _make_cli_app()
+        with patch("key_detector.app.parse_cli", return_value=parsed):
+            app._apply_cli_args()
+
+        app.recursive.set.assert_called_once_with(True)
+
+    def test_a_standalone_launch_keeps_the_remembered_choice(self) -> None:
+        parsed = _make_parsed(folder_path="")
+        app = _make_cli_app()
+        with patch("key_detector.app.parse_cli", return_value=parsed):
+            app._apply_cli_args()
+
+        app.recursive.set.assert_not_called()
+
+    def test_a_preset_carries_the_scope(self) -> None:
+        app = _make_cli_app()
+        app.recursive.get.return_value = True
+        assert app._collect_settings()["recursive"] is True

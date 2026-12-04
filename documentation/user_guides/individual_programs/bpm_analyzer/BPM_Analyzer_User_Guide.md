@@ -25,15 +25,16 @@ The analyser uses the shared Audio Suite supported-format list, including MP3, F
 
 ## Setup
 
-Setup contains the directory picker, mode, BPM range, analysis duration, optional parallel processing, worker count, presets, and the start button. The GUI restores the last directory and saves parallel settings through shared suite configuration.
+Setup contains the directory picker, mode, BPM range, analysis duration, subfolder scope, optional parallel processing, worker count, presets, and the start button. The GUI restores the last directory and the subfolder scope, and saves parallel settings through shared suite configuration.
 
 ![The Setup tab: source directory, Dry Run mode, BPM range, analysis duration, worker settings and presets](images/setup.png)
 
 - **BPM Range: **The GUI requires minimum BPM from 40 through 300 and maximum BPM from 60 through 400, with minimum less than maximum. Defaults are 75 to 175.
 - **Analysis Duration: **Defaults to 30 seconds in the GUI, the Master Driver and the command line, because 30 seconds is the window the beat-detection floor was calibrated on. Values from 10 to 300 are accepted. A longer window analyses more of a track but lowers the periodicity score on music that changes feel, and can refuse a track that has a real beat.
+- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is analysed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
 - **Parallel Processing: **When enabled, CPU-bound detection uses ProcessPoolExecutor to bypass the GIL. When disabled, the shared thread-based processing path is used.
 - **Workers: **Controls the maximum worker count and must be at least 1. The default is one worker per logical CPU, capped at 8.
-- **Presets: **Save and load BPM range, duration, parallel mode, worker count, and run mode settings through shared configuration.
+- **Presets: **Save and load BPM range, duration, subfolder scope, parallel mode, worker count, and run mode settings through shared configuration.
 
 ## Detection Behaviour
 
@@ -69,7 +70,7 @@ When any file lands outside the range, the Results summary and the run log add a
 
 - **Dry Run log: **bpm_dry_run_log.txt in the selected directory.
 - **Live log: **bpm_sync_log.txt in the selected directory.
-- **Contents: **Mode, BPM range, analysis duration, parallel settings, per-file BPM results, errors, counts, and elapsed time.
+- **Contents: **Mode, BPM range, analysis duration, subfolder scope, parallel settings, per-file BPM results, errors, counts, and elapsed time.
 
 ## Command Line
 
@@ -80,13 +81,14 @@ With --json the payload carries outside_range_files: one record per file whose t
 python -m audio_suite_shared.cli_app bpm <folder> --dry\
 python -m audio_suite_shared.cli_app bpm <folder> --bpm-min 75 --bpm-max 175 --duration 90\
 python -m audio_suite_shared.cli_app bpm <folder> --parallel --workers 4\
+python -m audio_suite_shared.cli_app bpm <folder> --recursive\
 python -m audio_suite_shared.cli_app bpm <folder> --json
 
-The command accepts --bpm-min, --bpm-max, --duration, --parallel/--no-parallel, --workers, the shared dry-run option, and --json. It reports processed, skipped, errors, and elapsed time in text mode. JSON mode returns the same counts as top-level fields plus skipped_files, one record per refused file with its filename, reason, and onset_periodicity score (null when no tempo estimate existed), and error_files, one record per failed file with its filename, reason, and error_type.
+The command accepts --bpm-min, --bpm-max, --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level; the report header states which scope ran. It reports processed, skipped, errors, and elapsed time in text mode. JSON mode returns the same counts as top-level fields plus skipped_files, one record per refused file with its filename, reason, and onset_periodicity score (null when no tempo estimate existed), and error_files, one record per failed file with its filename, reason, and error_type.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select BPM Analyzer. The driver passes the directory, mode, BPM range, duration, worker settings, and orchestration flags through the launch handshake. A driven launch can auto-start and displays inherited controls.
+From the Master Driver, open ENRICH and select BPM Analyzer. The driver passes the directory, mode, BPM range, duration, subfolder scope, worker settings, and orchestration flags through the launch handshake. Its card's Include subfolders switch says whether that batch scans subfolders. A driven launch can auto-start and displays inherited controls.
 
 ## Troubleshooting
 

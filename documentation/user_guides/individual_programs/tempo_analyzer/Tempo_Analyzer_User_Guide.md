@@ -68,7 +68,13 @@ When the program is launched via the Master Driver, every inherited value is dis
 
 - Choose the folder via the Source Music Directory field in the Run Controls panel above
 - The program processes all supported audio files (MP3, FLAC, OGG, M4A, MP4, Opus, WAV, AIFF, and AIF) in the directory
-- Does not recurse into subdirectories
+- Reads only the selected folder unless **Include subfolders** is ticked
+
+#### Subfolder Scope
+
+- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is processed in one pass and each result is labelled with its path relative to the selected folder
+- The choice is remembered for the next run on this machine and saved with a preset
+- The run report header states `Sub-folders: yes` or `Sub-folders: no`, so a log always shows which scope produced it
 
 #### Tempo Naming Scheme
 
@@ -306,7 +312,7 @@ The Master Driver launches the program with a fixed positional layout.
 ```text
 python Tempo_Analyzer.pyw <folder> <unused>
     <--live|--dry> <--start|--no-start> <--end|--no-end>
-    [--scheme <SchemeName>]
+    [--scheme <SchemeName>] [--recursive|--no-recursive]
 ```
 
 | Position / Flag | Value / Description |
@@ -317,13 +323,14 @@ python Tempo_Analyzer.pyw <folder> <unused>
 | 4 - auto_start | --start or --no-start |
 | 5 - auto_end | --end or --no-end |
 | --scheme <name> | Override the saved scheme: Italian, English, Descriptive, Numeric, Simplified, Dance, Running. If omitted, the saved scheme is used. |
+| --recursive / --no-recursive | Also scan sub-folders, or keep to the selected folder (default: --no-recursive). |
 | --clear-logs / --parallel-run | Display-only flags mirrored from the driver; they are shown in the interface but not executed by this tool |
 
 ### Unified Suite Command
 
 ```text
 audiosuite tempo <directory> [--dry|--live] [--json|--text]
-    [--scheme <SchemeName>]
+    [--scheme <SchemeName>] [--recursive|--no-recursive]
 ```
 
 | Argument / Option | Description |
@@ -332,12 +339,14 @@ audiosuite tempo <directory> [--dry|--live] [--json|--text]
 | --dry / --live | Preview only, or write TEMPO tags. Omitting the flag is equivalent to --dry. |
 | --json / --text | Emit machine-readable JSON (default) or a one-line text summary. |
 | --scheme <name> | Scheme to apply. Omitting the flag uses the saved scheme, else Italian. |
+| --recursive / --no-recursive | Also scan sub-folders (each file keeps its path relative to the selected folder), or keep to one level. Default: --no-recursive. |
 
 Examples:
 
 ```text
 audiosuite tempo "C:\Music\Classical" --dry
 audiosuite tempo "C:\Music\House Collection" --live --scheme Dance
+audiosuite tempo "C:\Music\Library" --dry --recursive
 audiosuite tempo "C:\Music\Classical" --live --scheme Italian --text
 ```
 

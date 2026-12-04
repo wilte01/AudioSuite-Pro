@@ -6,6 +6,9 @@ Driver's source bar and control strip, followed by tool-specific controls.
 Returns a widget dict so app.py can call update_reference(markings)
 whenever the scheme changes without the tab needing any knowledge of the
 app layer.
+
+Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
+window's own variable so the choice is restored, preset and mirrored (REC-2).
 """
 
 import tkinter as tk
@@ -34,6 +37,7 @@ def build(
     on_save_preset: Callable[[str], None],
     on_delete_preset: Callable[[str], None],
     driver_locked: bool = False,
+    recursive: tk.BooleanVar | None = None,
 ) -> dict[str, Any]:
     """
     Populate the Setup tab.
@@ -66,6 +70,7 @@ def build(
         parallel_var=parallel_var,
         on_browse=on_browse,
         driver_locked=driver_locked,
+        recursive=recursive,
         on_save_preset=on_save_preset,
         on_delete_preset=on_delete_preset,
         on_preset_selected=on_preset_select,
@@ -91,11 +96,13 @@ class _SetupFrame(BaseSetupFrame):
         tempo_scheme: tk.StringVar,
         scheme_names: list[str],
         on_scheme_change: Callable[[], None],
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         self._tempo_scheme = tempo_scheme
         self._scheme_names = scheme_names
         self._on_scheme_change = on_scheme_change
+        self._recursive = recursive
         super().__init__(parent, **kwargs)
 
     def refresh_preset_list(self, names: list[str] | None = None) -> None:
@@ -121,6 +128,10 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 15))
+
+        # Sub-folder scope (REC-2)
+        if self._recursive is not None:
+            self.add_recursive_row(self._recursive)
 
         # Scheme selector
         scheme_frame = tk.Frame(self, bg=styles.BG_WHITE)

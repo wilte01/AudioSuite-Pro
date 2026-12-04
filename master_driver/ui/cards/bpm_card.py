@@ -4,6 +4,9 @@ Changed in 2.3.1: the "Parallel Processing" Checkbutton carries the full
 palette (``fg``/``activeforeground``/``selectcolor``/``disabledforeground``),
 not just a themed background, so its text follows a Dark or System(Dark) theme
 instead of staying Tk's black default (PLAN_restoration_2026-10-31.md T-01).
+
+Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
+built from the shared default (REC-2).
 """
 
 import tkinter as tk
@@ -77,6 +80,21 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             fg=styles.FG_MAIN,
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=6)
+
+        r1b = tk.Frame(body, bg=styles.BG_WHITE)
+        r1b.pack(fill="x", pady=1)
+        tk.Checkbutton(
+            r1b,
+            variable=state.bpm_recursive,
+            text="Include subfolders",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+        ).pack(side=tk.LEFT)
 
         r2 = tk.Frame(body, bg=styles.BG_WHITE)
         r2.pack(fill="x", pady=1)

@@ -69,6 +69,7 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
             "analysis_duration",
             "parallel_mode",
             "max_workers",
+            "recursive",
         ),
     ),
     "lyrics_manager/app.py": ("LyricsManagerApp", "lyrics", True, None),
@@ -130,7 +131,7 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
         "TempoAnalyzerApp",
         "",
         False,
-        ("tempo_scheme", "run_mode"),
+        ("tempo_scheme", "run_mode", "recursive"),
     ),
 }
 

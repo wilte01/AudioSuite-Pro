@@ -1,5 +1,8 @@
 """
 setup_tab.py - Setup tab for Key Detector & Tagger.
+
+Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
+window's own variable so the choice is restored, preset and mirrored (REC-2).
 """
 
 import tkinter as tk
@@ -22,6 +25,7 @@ def build(
     driver_locked: bool = False,
     parallel_mode: tk.BooleanVar | None = None,
     max_workers: tk.IntVar | None = None,
+    recursive: tk.BooleanVar | None = None,
     preset_names: list[str] | None = None,
     on_save_preset: Callable[[str], None] | None = None,
     on_delete_preset: Callable[[str], None] | None = None,
@@ -53,6 +57,7 @@ def build(
         analysis_duration=analysis_duration,
         parallel_mode=parallel_mode,
         max_workers=max_workers,
+        recursive_var=recursive,
         parallel_caption="(ProcessPoolExecutor bypasses GIL for chroma CQT)",
     )
     return frame.get_widgets()

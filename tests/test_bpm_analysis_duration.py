@@ -61,6 +61,7 @@ class TestOneWindowForEveryEntryPoint:
             "parallel_mode",
             "max_workers",
             "run_mode",
+            "recursive",
         ):
             setattr(app, name, MagicMock())
 
@@ -70,3 +71,5 @@ class TestOneWindowForEveryEntryPoint:
 
 
 # Changed in 2.6.0: new lock for the single BPM analysis window (D139).
+# Changed in 3.2.0: the BPM preset's shell holds the sub-folder switch its
+# _apply_preset now writes (REC-2).

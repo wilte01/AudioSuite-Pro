@@ -17,6 +17,9 @@ Changed in 2.6.0: ``BPMArgs.duration`` defaults to the shared
 was calibrated on, instead of 90 s while the CLI used 30 (D139).
 
 Changed in 2.9.0: validate_lufs_callback is the shared Click wrapper (A2).
+
+Changed in 3.2.0: ``BPMArgs`` carries the sub-folder scan choice its command
+and its window share, so a driver launch mirrors the batch's scope (REC-2).
 """
 
 from collections.abc import Collection, Sequence
@@ -28,7 +31,11 @@ import click
 
 from .cli_helpers import DriverHandshake
 from .cli_helpers import parse_driver_handshake as _parse_driver_handshake
-from .constants import DEFAULT_BPM_ANALYSIS_SECONDS, default_max_workers
+from .constants import (
+    DEFAULT_BPM_ANALYSIS_SECONDS,
+    DEFAULT_RECURSIVE_SCAN,
+    default_max_workers,
+)
 
 
 class CLIValidationError(ValueError):
@@ -132,6 +139,7 @@ class BPMArgs(BaseCLIArgs):
     duration: int = DEFAULT_BPM_ANALYSIS_SECONDS
     parallel_mode: bool = False
     max_workers: int = field(default_factory=default_max_workers)
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False
     parallel_run: bool = False
 

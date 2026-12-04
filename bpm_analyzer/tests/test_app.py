@@ -17,6 +17,9 @@ Changed in 2.0.0: adds the ``TestCompletionSeam`` cases driving
 Changed in 2.9.0: the window is a ``SuiteApp`` (C1 stage 2), so the completion
 renders through the shell's results frame, the error handler is the shell's, and
 the run's mode is the snapshot ``start_processing`` takes on the main thread.
+
+Changed in 3.2.0: the scope switch is snapshotted, saved, mirrored and
+reported in the run header (REC-2).
 """
 
 from __future__ import annotations
@@ -48,6 +51,7 @@ def _make_shell_app():
     app.auto_end_var = MagicMock()
     app.clear_logs_var = MagicMock()
     app.parallel_var = MagicMock()
+    app.recursive = MagicMock()
 
     handler = MagicMock()
     handler.apply_cli_args.return_value = False
@@ -254,6 +258,7 @@ class TestStartProcessingD3:
         app.processing_frame = MagicMock()
         app._safe_slot_vars = MagicMock()
         app.slot_queue = MagicMock()
+        app.recursive = MagicMock()
         return app
 
     def test_valid_folder_starts_analysis_with_run_mode(self, monkeypatch, tmp_path):
@@ -353,7 +358,7 @@ class TestStartProcessingD3:
         app.max_workers.set.assert_called_once_with(2)
         assert ("bpm_max_workers", 2) in saves
         thread_args = fake_threading.Thread.call_args.kwargs["args"]
-        assert thread_args[-1] == 2
+        assert thread_args[6] == 2
 
     def test_driver_launch_caps_without_a_dialog(self, monkeypatch, tmp_path, caplog):
         """A driver / auto-start launch must not wait for a modal warning."""
@@ -391,7 +396,7 @@ class TestStartProcessingD3:
         app.max_workers.set.assert_called_once_with(2)
         assert ("bpm_max_workers", 2) in saves
         thread_args = fake_threading.Thread.call_args.kwargs["args"]
-        assert thread_args[-1] == 2
+        assert thread_args[6] == 2
 
     def test_run_analysis_caps_workers_at_the_grid(self, monkeypatch, tmp_path):
         """A preset/CLI value must be capped even without the dialog."""
@@ -941,3 +946,148 @@ class TestCompletionSeam:
 
 
 # Changed in 2.6.0: the GUI starts at the shared BPM analysis window (D139).
+
+
+class TestRecursiveScope:
+    """The scope switch is snapshotted, saved, mirrored and reported (REC-2)."""
+
+    @staticmethod
+    def _app():
+        from bpm_analyzer.app import BPMAnalyzerApp
+
+        return BPMAnalyzerApp
+
+    def _shell(self, tmp_path):
+        app = object.__new__(self._app())
+        app.root = MagicMock()
+        app.folder_path = MagicMock(**{"get.return_value": str(tmp_path)})
+        app.run_mode = MagicMock(**{"get.return_value": "Dry Run"})
+        app.recursive = MagicMock(**{"get.return_value": False})
+        return app
+
+    def test_the_preset_carries_the_scope(self) -> None:
+        app = object.__new__(self._app())
+        app.bpm_range_min = MagicMock()
+        app.bpm_range_min.get.return_value = 75
+        app.bpm_range_max = MagicMock()
+        app.bpm_range_max.get.return_value = 175
+        app.analysis_duration = MagicMock()
+        app.analysis_duration.get.return_value = 30
+        app.parallel_mode = MagicMock()
+        app.parallel_mode.get.return_value = False
+        app.max_workers = MagicMock()
+        app.max_workers.get.return_value = 4
+        app.run_mode = MagicMock()
+        app.run_mode.get.return_value = "Dry Run"
+        app.recursive = MagicMock()
+        app.recursive.get.return_value = True
+
+        assert app._collect_settings()["recursive"] is True
+
+    def test_a_preset_restores_the_scope(self) -> None:
+        app = object.__new__(self._app())
+        for name in (
+            "bpm_range_min",
+            "bpm_range_max",
+            "analysis_duration",
+            "parallel_mode",
+            "max_workers",
+            "run_mode",
+            "recursive",
+        ):
+            setattr(app, name, MagicMock())
+
+        app._apply_preset({"recursive": True})
+
+        app.recursive.set.assert_called_once_with(True)
+
+    def test_the_report_header_states_the_scope(self, tmp_path) -> None:
+        app = object.__new__(self._app())
+        app.root = MagicMock()
+        app._safe_slot_vars = [MagicMock()]
+        app.slot_queue = MagicMock()
+        app._on_progress = MagicMock()
+        app._on_error = MagicMock()
+        app._on_complete = MagicMock()
+        with (
+            patch("bpm_analyzer.app.active_batch"),
+            patch("bpm_analyzer.core.file_processor.run_analysis") as mock_run,
+        ):
+            app._run_analysis(str(tmp_path), True, 75, 175, 30, recursive=True)
+            mock_run.call_args.kwargs["on_complete"](
+                total=1,
+                processed=1,
+                skipped=0,
+                errors=0,
+                duration_secs=0.0,
+                log_entries=[],
+            )
+
+        header = app._on_complete.call_args.kwargs["header"]
+        assert "Sub-folders: yes\n" in header
+        assert mock_run.call_args.kwargs["recursive"] is True
+
+    def test_start_processing_snapshots_and_saves_the_scope(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        app = self._shell(tmp_path)
+        app.bpm_range_min = MagicMock(**{"get.return_value": 75})
+        app.bpm_range_max = MagicMock(**{"get.return_value": 175})
+        app.analysis_duration = MagicMock(**{"get.return_value": 30})
+        app.parallel_mode = MagicMock(**{"get.return_value": False})
+        app.max_workers = MagicMock(**{"get.return_value": 4})
+        app.recursive.get.return_value = True
+        app.start_btn = MagicMock()
+        app.file_listbox = MagicMock()
+        app.progress = MagicMock()
+        app.stats_label = MagicMock()
+        app.notebook = MagicMock()
+        app.processing_frame = MagicMock()
+        app.overall_status = MagicMock()
+        app.processing_stats_text = "Analyzing..."
+        app.progress = MagicMock()
+        app._safe_slot_vars = [MagicMock()] * 4
+        app.claim_folder_run = MagicMock(return_value=True)
+        app._launched_from_driver = False
+
+        saves: list[tuple[str, object]] = []
+        monkeypatch.setattr(
+            "bpm_analyzer.app._suite_config.save_value",
+            lambda key, value: saves.append((key, value)),
+        )
+        with (
+            patch("bpm_analyzer.app.os.path.isdir", return_value=True),
+            patch("bpm_analyzer.app.os.listdir", return_value=["song.mp3"]),
+            patch("bpm_analyzer.app.is_supported_format", return_value=True),
+            patch("bpm_analyzer.app.threading.Thread") as thread,
+        ):
+            app.start_processing()
+
+        assert ("bpm_recursive", True) in saves
+        assert thread.call_args.kwargs["args"][-1] is True
+
+    def test_a_driver_launch_mirrors_the_scope(self) -> None:
+        app = object.__new__(self._app())
+        app.root = MagicMock()
+        app.folder_path = MagicMock()
+        app.run_mode = MagicMock()
+        app.auto_start_var = MagicMock()
+        app.auto_end_var = MagicMock()
+        app.clear_logs_var = MagicMock()
+        app.parallel_var = MagicMock()
+        app.recursive = MagicMock()
+        parsed = MagicMock()
+        parsed.folder_path = "C:/music"
+        parsed.live_mode = False
+        parsed.auto_start = False
+        parsed.auto_end = False
+        parsed.clear_logs = False
+        parsed.parallel_run = False
+        parsed.recursive = True
+        with (
+            patch("bpm_analyzer.app.cli_args.parse", return_value=parsed),
+            patch("bpm_analyzer.app.UniversalCLIHandler"),
+        ):
+            app._apply_cli_args()
+
+        app.recursive.set.assert_called_once_with(True)

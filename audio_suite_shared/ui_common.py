@@ -372,6 +372,38 @@ class BaseSetupFrame(tk.Frame):
             fg=styles.FG_SUB,
         ).pack(side=tk.LEFT, padx=10)
 
+    def add_recursive_row(
+        self,
+        recursive_var: tk.BooleanVar,
+        caption: str = "(off scans the selected folder only)",
+    ) -> None:
+        """Add the standard *Include subfolders* switch.
+
+        Args:
+            recursive_var: BooleanVar holding the run's scan scope.
+            caption:       Explanatory caption shown to the right.
+        """
+        row = tk.Frame(self, bg=styles.BG_WHITE)
+        row.pack(fill="x", pady=(10, 0))
+        tk.Checkbutton(
+            row,
+            text="Include subfolders",
+            variable=recursive_var,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+        ).pack(side=tk.LEFT)
+        tk.Label(
+            row,
+            text=caption,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+        ).pack(side=tk.LEFT, padx=10)
+
     # ── Public API ─────────────────────────────────────────────────────────
 
     def refresh_preset_list(self, names: list[str] | None = None) -> None:

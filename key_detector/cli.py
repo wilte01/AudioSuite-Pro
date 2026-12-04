@@ -11,6 +11,9 @@ Changed in 2.9.0: the command is built by analysis_cli.analysis_command (B3).
 
 Changed in 3.0.0: the shared builder applies ``folder_run_lock``, so a second
 run over one folder is refused before it reads a file.
+
+Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
+pair, so a whole tree can be analysed in one pass (REC-2).
 """
 
 from __future__ import annotations
@@ -35,4 +38,5 @@ key = analysis_command(
     batch_tool="key_detector",
     summary="Detect and tag musical key.",
     processor=_processor,
+    recursive_scan=True,
 )

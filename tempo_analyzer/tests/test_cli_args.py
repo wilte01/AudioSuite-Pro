@@ -3,6 +3,9 @@ tests/test_cli_args.py
 Unit tests for tempo_analyzer.utils.cli_args.
 
 audio_suite_shared is stubbed via conftest.py.
+
+Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
+bound and pre-filled from the window's own variable (REC-2).
 """
 
 import pytest
@@ -144,3 +147,20 @@ class TestDriverDisplayFlags:
         )
         assert result.clear_logs is False
         assert result.parallel_run is False
+
+
+class TestRecursiveHandshake:
+    """The driver's scope pair reaches the record the window mirrors (REC-2)."""
+
+    def test_it_defaults_to_the_shared_constant(self):
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert TempoAnalyzerArgs().recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_token_turns_it_on(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--recursive"])
+        assert args.recursive is True
+
+    def test_the_negative_token_turns_it_off(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--no-recursive"])
+        assert args.recursive is False

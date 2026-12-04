@@ -193,15 +193,9 @@ def _build_enrich_tool_args(
         "lyrics_manager": lambda: _build_lyrics_args(
             path, mode_flag, start_flag, end_flag, state
         ),
-        "tempo": lambda: [
-            path,
-            "0",
-            mode_flag,
-            start_flag,
-            end_flag,
-            "--scheme",
-            state.tempo_scheme.get(),
-        ],
+        "tempo": lambda: _build_tempo_args(
+            path, mode_flag, start_flag, end_flag, state
+        ),
         "key": lambda: _build_key_args(path, mode_flag, start_flag, end_flag, state),
         "fingerprinter": lambda: (
             [
@@ -757,6 +751,7 @@ def _build_bpm_args(
     else:
         args.append("--no-parallel")
     args.extend(["--workers", state.bpm_workers.get()])
+    args.append("--recursive" if state.bpm_recursive.get() else "--no-recursive")
     return args
 
 
@@ -809,6 +804,7 @@ def _build_key_args(
     else:
         args.append("--no-parallel")
     args.extend(["--workers", state.key_workers.get()])
+    args.append("--recursive" if state.key_recursive.get() else "--no-recursive")
     return args
 
 
@@ -832,6 +828,20 @@ def _build_mood_analyzer_args(
         args.append("--no-parallel")
     args.extend(["--workers", state.mood_workers.get()])
     args.append("--recursive" if state.mood_recursive.get() else "--no-recursive")
+    return args
+
+
+def _build_tempo_args(
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+    state: AppState,
+) -> list[str]:
+    """Return the CLI argument list for Tempo Analyzer, scope pair last."""
+    args = _base_tokens(path, mode_flag, start_flag, end_flag)
+    args.extend(["--scheme", state.tempo_scheme.get()])
+    args.append("--recursive" if state.tempo_recursive.get() else "--no-recursive")
     return args
 
 

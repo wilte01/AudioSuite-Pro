@@ -2293,3 +2293,37 @@ class TestDynamicsEmission:
         assert "--comp-threshold" not in args
         assert "--limiter-ceiling" not in args
         assert "dynamics" not in args[args.index("--stages") + 1].split(",")
+
+    def test_bpm_includes_the_subfolder_pair(self):
+        state = _make_state()
+        state.bpm_recursive = _bool_var(True)
+        args_list = build_enrich_args(state)
+        bpm_entry = next(e for e in args_list if "BPM" in e[1].name)
+        assert "--recursive" in bpm_entry[2]
+        assert "--no-recursive" not in bpm_entry[2]
+
+    def test_key_includes_the_subfolder_pair(self):
+        state = _make_state()
+        state.key_recursive = _bool_var(True)
+        args_list = build_enrich_args(state)
+        key_entry = next(e for e in args_list if e[1].name == "Key Detector")
+        assert "--recursive" in key_entry[2]
+        assert "--no-recursive" not in key_entry[2]
+
+    def test_tempo_includes_the_subfolder_pair(self):
+        state = _make_state()
+        state.tempo_recursive = _bool_var(True)
+        args_list = build_enrich_args(state)
+        tempo_entry = next(e for e in args_list if "Tempo" in e[1].name)
+        assert "--recursive" in tempo_entry[2]
+        assert "--no-recursive" not in tempo_entry[2]
+
+    def test_the_analysis_pairs_are_negative_when_off(self):
+        state = _make_state()
+        for attr in ("bpm_recursive", "key_recursive", "tempo_recursive"):
+            setattr(state, attr, _bool_var(False))
+        args_list = build_enrich_args(state)
+        for name in ("BPM Analyzer", "Key Detector", "Tempo Analyzer"):
+            entry = next(e for e in args_list if e[1].name == name)
+            assert "--no-recursive" in entry[2]
+            assert "--recursive" not in entry[2]

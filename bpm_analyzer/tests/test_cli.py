@@ -7,6 +7,9 @@ each outcome.
 Changed in 2.1.4: the JSON helper asserts the R-06 exit status.  A run that
 reports a per-file error exits 1, so ``_invoke_json`` takes the expected count
 and derives the status from it instead of always demanding 0 (PLAN D9).
+
+Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
+bound and pre-filled from the window's own variable (REC-2).
 """
 
 from __future__ import annotations
@@ -15,12 +18,14 @@ import json
 import wave
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 from click.testing import CliRunner
 
 from audio_suite_shared.cli_app import cli
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from bpm_analyzer.core.bpm_detector import MIN_ONSET_PERIODICITY
 
 
@@ -127,3 +132,27 @@ class TestBpmJsonSkippedFiles:
         assert [record["filename"] for record in records] == ["corrupt.mp3"]
         assert records[0]["reason"]
         assert records[0]["error_type"] == "BPMDetectionError"
+
+
+class TestRecursiveScanOption:
+    """--recursive is this tool's own: off by default, and it reaches discovery."""
+
+    MODULE_LOCAL = "bpm_analyzer.core.file_processor"
+
+    @classmethod
+    def _delivered(cls, audio_dir, *extra: str) -> dict:
+        from bpm_analyzer.core import file_processor
+
+        with patch.object(file_processor, "run_analysis") as fake_run:
+            result = CliRunner().invoke(cli, ["bpm", str(audio_dir), "--dry", *extra])
+        assert result.exit_code == 0, result.output
+        return fake_run.call_args.kwargs
+
+    def test_the_default_run_is_flat(self, tmp_path: Path) -> None:
+        assert self._delivered(tmp_path)["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_flag_is_forwarded(self, tmp_path: Path) -> None:
+        assert self._delivered(tmp_path, "--recursive")["recursive"] is True
+
+    def test_the_negative_flag_is_forwarded(self, tmp_path: Path) -> None:
+        assert self._delivered(tmp_path, "--no-recursive")["recursive"] is False

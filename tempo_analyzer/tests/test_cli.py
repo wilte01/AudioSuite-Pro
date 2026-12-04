@@ -3,6 +3,9 @@
 Changed in 3.1.0: new file.  ``audiosuite tempo`` resolved an omitted
 ``--scheme`` to the Italian default and never read ``tempo_scheme``, so a
 headless run wrote different markings from the window for the same file.
+
+Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
+bound and pre-filled from the window's own variable (REC-2).
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from click.testing import CliRunner
 import audio_suite_shared.suite_config as suite_config
 import tempo_analyzer.cli  # noqa: F401 - registers the tempo command
 from audio_suite_shared.cli_base import cli
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from tempo_analyzer.core.tempo_schemes import DEFAULT_SCHEME, TEMPO_SCHEMES
 
 RUN_ANALYSIS = "tempo_analyzer.core.file_processor.run_analysis"
@@ -98,3 +102,22 @@ class TestSavedScheme:
 
         assert result.exit_code == 0, result.output
         assert calls[0]["scheme_name"] == DEFAULT_SCHEME
+
+
+class TestRecursiveScanOption:
+    """--recursive is this tool's own: off by default, and it reaches discovery."""
+
+    def test_the_default_run_is_flat(self, tmp_path, isolated_config) -> None:
+        result, calls = _invoke(tmp_path)
+        assert result.exit_code == 0, result.output
+        assert calls[0]["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_flag_is_forwarded(self, tmp_path, isolated_config) -> None:
+        result, calls = _invoke(tmp_path, "--recursive")
+        assert result.exit_code == 0, result.output
+        assert calls[0]["recursive"] is True
+
+    def test_the_negative_flag_is_forwarded(self, tmp_path, isolated_config) -> None:
+        result, calls = _invoke(tmp_path, "--no-recursive")
+        assert result.exit_code == 0, result.output
+        assert calls[0]["recursive"] is False

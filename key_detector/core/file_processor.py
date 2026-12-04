@@ -36,6 +36,9 @@ seam, ``detect_key_for_file``, serves the thread and process workers
 Changed in 2.9.0: its display/log lines use ``->`` instead of a Unicode
 arrow, which a cp1252 console prints as a literal ``\u2192``, and the error log
 line writes ``-`` where it wrote an em dash, so the run report is ASCII too.
+
+Changed in 3.2.0: discovery honours the caller's ``recursive`` scope and
+names subfolder files by their relative path (REC-2).
 """
 
 import logging
@@ -392,6 +395,7 @@ def run_analysis(
     on_error: _ErrorCallback,
     parallel_mode: bool = False,
     max_workers: int | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Scan directory, process all supported audio files with a worker thread
     pool, then call *on_complete* with the summary.
@@ -414,6 +418,9 @@ def run_analysis(
             detection; when False (default), use ThreadPoolExecutor.
         max_workers:       Number of parallel workers.  Defaults to
             ``default_max_workers()``.
+        recursive:         Whether discovery walks sub-folders, keeping each
+            file's path relative to *dir_path*.  ``None`` follows
+            ``DEFAULT_RECURSIVE_SCAN``.
     """
     # One compile of librosa's lazy numba kernels, before any worker thread
     # can trigger (and contend on) its own copy — see PLAN_feature_expansion P6.
@@ -440,4 +447,5 @@ def run_analysis(
         cpu_result_handler=_handle_key_result,
         parallel_mode=parallel_mode,
         max_workers=max_workers,
+        recursive=recursive,
     )

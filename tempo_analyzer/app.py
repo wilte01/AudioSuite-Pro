@@ -37,6 +37,9 @@ Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
 Changed in 2.9.0: Auto End is the shell's marker, status sentence and close,
 armed by either the driver's flag or the Setup tab's checkbox (D60).
+
+Changed in 3.2.0: the window carries the sub-folder switch, snapshots it
+into the run, saves it, and states the scope in the report header (REC-2).
 """
 
 import logging
@@ -51,7 +54,7 @@ from audio_suite_shared import suite_config
 from audio_suite_shared.audio_formats import is_supported_format
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -90,13 +93,19 @@ class TempoAnalyzerApp(SuiteApp):
     #: The key these presets live under in the shared store.
     TOOL_ID = TOOL_ID
     #: The settings a preset carries, in the order it has always stored them.
-    PRESET_FIELDS = ("tempo_scheme", "run_mode")
+    PRESET_FIELDS = ("tempo_scheme", "run_mode", "recursive")
 
     def __init__(self, root: tk.Tk):
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path = tk.StringVar()
         self.run_mode = tk.StringVar(value="Dry Run")
         self.tempo_scheme = tk.StringVar()
+        #: Level B: this machine's remembered scope choice (REC-2).
+        self.recursive = tk.BooleanVar(
+            value=bool(
+                suite_config.load_value("tempo_recursive", DEFAULT_RECURSIVE_SCAN)
+            )
+        )
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
         self.auto_start_var = tk.BooleanVar(value=False)
@@ -119,6 +128,7 @@ class TempoAnalyzerApp(SuiteApp):
         self._run_path: str = ""
         self._run_mode: str = ""
         self._run_scheme: str = ""
+        self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
         self._run_markings: MarkingList = TEMPO_SCHEMES[saved]
 
         # ── Worker slot pool ──────────────────────────────────────────────────
@@ -165,6 +175,7 @@ class TempoAnalyzerApp(SuiteApp):
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             driver_locked=self._launched_from_driver,
+            recursive=self.recursive,
             on_scheme_change=self._on_scheme_change,
             on_preset_select=self.use_preset,
             on_save_preset=self.store_preset,
@@ -192,6 +203,10 @@ class TempoAnalyzerApp(SuiteApp):
         parsed = cli_args.parse()
         if not parsed.folder_path:
             return
+
+        # A driver launch always carries one side of the scope pair; a
+        # standalone launch keeps this machine's remembered choice.
+        self.recursive.set(bool(parsed.recursive))
 
         # Mirror the driver's run controls onto the Setup tab panel.
         self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
@@ -285,6 +300,8 @@ class TempoAnalyzerApp(SuiteApp):
             self._run_mode = self.run_mode.get()
             self._run_scheme = self.tempo_scheme.get()
             self._run_markings = self._active_markings
+            self._run_recursive = self.recursive.get()
+            suite_config.save_value("tempo_recursive", self._run_recursive)
 
             threading.Thread(target=self._run, daemon=True).start()
 
@@ -312,6 +329,7 @@ class TempoAnalyzerApp(SuiteApp):
         is_dry_run = self._run_mode == "Dry Run"
         scheme_name = self._run_scheme
         markings = self._run_markings
+        recursive = self._run_recursive
 
         self._log_path = os.path.join(
             dir_path,
@@ -322,6 +340,7 @@ class TempoAnalyzerApp(SuiteApp):
             "TEMPO ANALYSIS REPORT\n",
             f"Scheme: {scheme_name}\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
+            f"Sub-folders: {'yes' if recursive else 'no'}\n",
             "=" * 60 + "\n",
         ]
 
@@ -331,6 +350,7 @@ class TempoAnalyzerApp(SuiteApp):
                 is_dry_run=is_dry_run,
                 markings=markings,
                 scheme_name=scheme_name,
+                recursive=recursive,
                 slot_vars=self._safe_slot_vars,
                 slot_queue=self.slot_queue,
                 on_progress=self._on_progress,

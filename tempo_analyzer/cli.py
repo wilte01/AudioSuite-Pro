@@ -19,6 +19,9 @@ and a different tool over the same folder is refused too.
 
 Changed in 3.1.0: omitting ``--scheme`` uses the scheme the window last saved, read
 through ``utils/config.py``; Italian applies only when nothing is saved.
+
+Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
+pair, so a whole tree is scanned in one pass (REC-2).
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -44,6 +48,7 @@ from audio_suite_shared.cli_base import (
 @_opt_dir
 @_opt_dry_run
 @_opt_json
+@_opt_recursive
 @click.option(
     "--scheme",
     default=None,
@@ -53,7 +58,13 @@ from audio_suite_shared.cli_base import (
     ),
 )
 @folder_run_lock
-def tempo(directory: str, dry_run: bool, json: bool, scheme: str | None) -> None:
+def tempo(
+    directory: str,
+    dry_run: bool,
+    json: bool,
+    scheme: str | None,
+    recursive: bool,
+) -> None:
     """Derive tempo markings from existing BPM tags."""
     from tempo_analyzer.core.file_processor import run_analysis
     from tempo_analyzer.core.tempo_schemes import DEFAULT_SCHEME, TEMPO_SCHEMES
@@ -75,6 +86,7 @@ def tempo(directory: str, dry_run: bool, json: bool, scheme: str | None) -> None
             is_dry_run=dry_run,
             markings=markings,
             scheme_name=scheme_name,
+            recursive=recursive,
         )
     if json:
         _echo(

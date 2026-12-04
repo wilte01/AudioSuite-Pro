@@ -41,6 +41,9 @@ the status sentence it shows, and a checkbox-only launch (D60).
 Changed in 3.0.0: the input-validation cases answer the folder claim.  A
 stubbed worker never reaches the release, so a real claim would hold the
 case's literal folder and refuse the next case in this process.
+
+Changed in 3.2.0: the run's snapshotted scope, its save, the preset
+restore and the driver mirror are asserted (REC-2).
 """
 
 from __future__ import annotations
@@ -82,6 +85,8 @@ class TestOnComplete:
         app.results_frame = MagicMock()
         app._run_mode = "Dry Run"
         app._run_path = str(tmp_path)
+        app._run_recursive = False
+        app.recursive = MagicMock(**{"get.return_value": False})
         app.auto_end = False
         app.auto_end_var = MagicMock(**{"get.return_value": False})
         return app
@@ -196,6 +201,7 @@ class TestCollectSettings:
         app.tempo_scheme.get.return_value = "Italian"
         app.run_mode = MagicMock()
         app.run_mode.get.return_value = "Dry Run"
+        app.recursive = MagicMock(**{"get.return_value": False})
         return app
 
     def test_returns_all_settings(self, app: TempoAnalyzerApp) -> None:
@@ -203,6 +209,7 @@ class TestCollectSettings:
         assert settings == {
             "tempo_scheme": "Italian",
             "run_mode": "Dry Run",
+            "recursive": False,
         }
 
     def test_reflects_english_scheme(self, app: TempoAnalyzerApp) -> None:
@@ -225,6 +232,7 @@ class TestApplyPreset:
         app = object.__new__(TempoAnalyzerApp)
         app.tempo_scheme = MagicMock()
         app.run_mode = MagicMock()
+        app.recursive = MagicMock()
         return app
 
     def test_sets_both(self, app: TempoAnalyzerApp) -> None:
@@ -319,6 +327,7 @@ def _make_cli_app(parsed) -> TempoAnalyzerApp:
     app.clear_logs_var = MagicMock()
     app.parallel_var = MagicMock()
     app.tempo_scheme = MagicMock()
+    app.recursive = MagicMock()
     app.start_processing = MagicMock()
     return app
 
@@ -444,6 +453,7 @@ class TestPresetCRUD:
         app.run_mode = MagicMock()
         app._preset_combo = MagicMock()
         app._refresh_preset_list = MagicMock()
+        app.recursive = MagicMock(**{"get.return_value": False})
         return app
 
     def test_on_preset_selected_applies_settings(self, app: TempoAnalyzerApp) -> None:
@@ -482,7 +492,7 @@ class TestPresetCRUD:
         mock_cfg.save_preset.assert_called_once_with(
             "tempo_analyzer",
             "new_preset",
-            {"tempo_scheme": "Italian", "run_mode": "Dry Run"},
+            {"tempo_scheme": "Italian", "run_mode": "Dry Run", "recursive": False},
         )
         mock_cfg.list_presets.assert_called_once_with("tempo_analyzer")
         app._refresh_preset_list.assert_called_once_with(["old", "new_preset"])
@@ -569,6 +579,7 @@ def _make_processing_app() -> TempoAnalyzerApp:
     app.tempo_scheme = MagicMock()
     app.tempo_scheme.get.return_value = "Italian"
     app._active_markings = TEMPO_SCHEMES["Italian"]
+    app.recursive = MagicMock(**{"get.return_value": False})
     return app
 
 
@@ -646,6 +657,7 @@ class TestStartProcessingValidation:
             patch("tempo_analyzer.app.os.listdir", return_value=["song.mp3"]),
             patch("tempo_analyzer.app.is_supported_format", return_value=True),
             patch("tempo_analyzer.app.threading.Thread") as mock_thread,
+            patch("tempo_analyzer.app.suite_config.save_value"),
         ):
             app.start_processing()
         app.start_btn.config.assert_called_once_with(state="disabled")
@@ -669,6 +681,7 @@ class TestStartProcessingValidation:
             patch("tempo_analyzer.app.os.listdir", return_value=["song.mp3"]),
             patch("tempo_analyzer.app.is_supported_format", return_value=True),
             patch("tempo_analyzer.app.threading.Thread"),
+            patch("tempo_analyzer.app.suite_config.save_value"),
         ):
             app.start_processing()
         assert app._run_path == "/music"
@@ -685,6 +698,7 @@ class TestStartProcessingValidation:
             patch("tempo_analyzer.app.os.listdir", return_value=["a.flac", "b.ogg"]),
             patch("tempo_analyzer.app.is_supported_format", return_value=True),
             patch("tempo_analyzer.app.threading.Thread") as mock_thread,
+            patch("tempo_analyzer.app.suite_config.save_value"),
         ):
             app.start_processing()
         thread_call = mock_thread.call_args
@@ -974,3 +988,96 @@ class TestCompletionSeam:
 
         assert field in str(caught.value)
         assert not log_path.exists()
+
+
+class TestRecursiveScope:
+    """The scope switch is snapshotted, saved, mirrored and reported (REC-2)."""
+
+    def test_the_run_forwards_the_snapshotted_scope(self, tmp_path) -> None:
+        app = object.__new__(TempoAnalyzerApp)
+        app._run_path = str(tmp_path)
+        app._run_mode = "Dry Run"
+        app._run_scheme = "Italian"
+        app._run_markings = TEMPO_SCHEMES["Italian"]
+        app._run_recursive = True
+        app._safe_slot_vars = [MagicMock()]
+        app.slot_queue = MagicMock()
+        app._on_progress = MagicMock()
+        app._on_error = MagicMock()
+        app._on_complete = MagicMock()
+        app._log_path = str(tmp_path / "tempo_dry_run_log.txt")
+        with (
+            patch("tempo_analyzer.app.active_batch"),
+            patch("tempo_analyzer.core.file_processor.run_analysis") as mock_run,
+        ):
+            app._run()
+
+        assert mock_run.call_args.kwargs["recursive"] is True
+
+    def test_start_processing_snapshots_and_saves_the_scope(self, tmp_path) -> None:
+        app = object.__new__(TempoAnalyzerApp)
+        app.folder_path = MagicMock(**{"get.return_value": str(tmp_path)})
+        app.run_mode = MagicMock(**{"get.return_value": "Dry Run"})
+        app.tempo_scheme = MagicMock(**{"get.return_value": "Italian"})
+        app._active_markings = TEMPO_SCHEMES["Italian"]
+        app.recursive = MagicMock(**{"get.return_value": True})
+        app.start_btn = MagicMock()
+        app.file_listbox = MagicMock()
+        app.progress = MagicMock()
+        app.notebook = MagicMock()
+        app.processing_frame = MagicMock()
+        app.overall_status = MagicMock()
+        app.claim_folder_run = MagicMock(return_value=True)
+
+        saves: list[tuple[str, object]] = []
+        with (
+            patch("tempo_analyzer.app.os.path.exists", return_value=True),
+            patch("tempo_analyzer.app.os.path.isdir", return_value=True),
+            patch("tempo_analyzer.app.os.listdir", return_value=["song.mp3"]),
+            patch("tempo_analyzer.app.is_supported_format", return_value=True),
+            patch("tempo_analyzer.app.threading.Thread"),
+            patch(
+                "tempo_analyzer.app.suite_config.save_value",
+                lambda key, value: saves.append((key, value)),
+            ),
+        ):
+            app.start_processing()
+
+        assert app._run_recursive is True
+        assert ("tempo_recursive", True) in saves
+
+    def test_a_preset_restores_the_scope(self) -> None:
+        app = object.__new__(TempoAnalyzerApp)
+        app.tempo_scheme = MagicMock()
+        app.run_mode = MagicMock()
+        app.recursive = MagicMock()
+        app._apply_preset({"recursive": True})
+        app.recursive.set.assert_called_once_with(True)
+
+    def test_a_driver_launch_mirrors_the_scope(self) -> None:
+        app = object.__new__(TempoAnalyzerApp)
+        app.root = MagicMock()
+        app.folder_path = MagicMock()
+        app.run_mode = MagicMock()
+        app.auto_start_var = MagicMock()
+        app.auto_end_var = MagicMock()
+        app.clear_logs_var = MagicMock()
+        app.parallel_var = MagicMock()
+        app.tempo_scheme = MagicMock()
+        app.recursive = MagicMock()
+        parsed = MagicMock()
+        parsed.folder_path = "C:/music"
+        parsed.live_mode = False
+        parsed.auto_start = False
+        parsed.auto_end = False
+        parsed.clear_logs = False
+        parsed.parallel_run = False
+        parsed.recursive = True
+        parsed.scheme = None
+        with (
+            patch("tempo_analyzer.app.cli_args.parse", return_value=parsed),
+            patch("tempo_analyzer.app.UniversalCLIHandler"),
+        ):
+            app._apply_cli_args()
+
+        app.recursive.set.assert_called_once_with(True)

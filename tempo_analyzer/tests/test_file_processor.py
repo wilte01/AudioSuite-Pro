@@ -7,10 +7,15 @@ Strategy:
 - process_single_file: mock the one tag-handler load / write_tempo_marking
 - run_analysis: integration via real MP3 fixtures with BPM tags pre-written
 Changed in 1.4.0: patches the single handler load and follows DEFAULT_MAX_WORKERS slots.
+
+Changed in 3.2.0: ``TestRecursiveScan`` drives a real two-level tree so the
+scope switch reaches discovery, keeps relative paths and writes both levels
+(REC-2).
 """
 
 import os
 import threading
+from pathlib import Path
 from queue import Queue
 from unittest.mock import MagicMock, patch
 
@@ -789,3 +794,102 @@ class TestRunAnalysisMultiFormat:
         assert complete[0]["processed"] == 4
         for path in paths:
             assert read_tempo_marking(path) == "Allegro"
+
+
+class TestRecursiveScan:
+    """The scope switch reaches discovery, and subfolder files are named by path.
+
+    A real two-level fixture is analysed on the thread path with only the tag
+    reads and the marking write stood in for, so discovery, the per-file path
+    join and the write are the shipped ones.  The flat cases are the
+    compatibility lock: the same tree must yield exactly the root file.
+    """
+
+    MODULE_LOCAL = "tempo_analyzer.core.file_processor"
+    SHARED = "audio_suite_shared.file_processor_base"
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        root = tmp_path / "library"
+        (root / "album").mkdir(parents=True)
+        (root / "root_song.mp3").write_bytes(b"tags are patched")
+        (root / "album" / "nested_song.mp3").write_bytes(b"tags are patched")
+        return root
+
+    @classmethod
+    def _run(cls, root: Path, *, recursive: bool | None, live: bool = False):
+        from queue import Queue
+
+        slots: Queue[int] = Queue()
+        for index in range(2):
+            slots.put(index)
+        lines: list[str] = []
+        completed: dict[str, object] = {}
+
+        def _on_progress(*args, **kwargs):
+            text = kwargs.get("display_text")
+            if text is None and len(args) >= 5:
+                text = args[4]
+            if text:
+                lines.append(text)
+
+        handler = MagicMock()
+        handler.read_bpm.return_value = 120
+        handler.read_tempo_marking.return_value = None
+        with (
+            patch(f"{cls.MODULE_LOCAL}.TagHandlerFactory") as factory,
+            patch(f"{cls.MODULE_LOCAL}.write_tempo_marking") as write_marking,
+            patch(f"{cls.SHARED}.get_resource_manager"),
+            patch(f"{cls.SHARED}.track_thread"),
+            patch("audio_suite_shared.reporting.cleanup_expired_resources"),
+        ):
+            factory.get_handler.return_value = handler
+            run_analysis(
+                dir_path=str(root),
+                is_dry_run=not live,
+                markings=MARKINGS,
+                scheme_name="Italian",
+                slot_vars=[MagicMock() for _ in range(2)],
+                slot_queue=slots,
+                on_progress=_on_progress,
+                on_complete=lambda **kw: completed.update(kw),
+                on_error=MagicMock(),
+                recursive=recursive,
+            )
+        return lines, completed, write_marking
+
+    def test_the_default_run_stays_in_the_selected_folder(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        lines, completed, _ = self._run(root, recursive=None)
+
+        assert completed["total"] == 1
+        assert len(lines) == 1
+        assert "root_song.mp3" in lines[0]
+
+    def test_an_explicit_flat_run_is_the_same_list(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        _, completed, write_marking = self._run(root, recursive=False)
+
+        assert completed["total"] == 1
+        write_marking.assert_not_called()
+
+    def test_a_recursive_run_analyses_both_levels(self, tmp_path: Path) -> None:
+        import os as _os
+
+        root = self._tree(tmp_path)
+        lines, completed, _ = self._run(root, recursive=True)
+
+        assert completed["total"] == 2
+        joined = "\n".join(lines)
+        assert "root_song.mp3" in joined
+        assert _os.path.join("album", "nested_song.mp3") in joined
+
+    def test_a_recursive_live_run_tags_both_levels(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        _, _, write_marking = self._run(root, recursive=True, live=True)
+
+        written = {Path(call.args[0]) for call in write_marking.call_args_list}
+        assert written == {
+            root / "root_song.mp3",
+            root / "album" / "nested_song.mp3",
+        }

@@ -23,6 +23,10 @@ Changed in 1.4.1: the band no longer clamps, so a measured tempo outside it
 reaches the tag and the file's line carries ``(outside 75-175)`` (D108).
 
 Changed in 2.1.4: adds the end-to-end WavPack tag write (audit R-07, C2).
+
+Changed in 3.2.0: ``TestRecursiveScan`` drives a real two-level tree so the
+scope switch reaches discovery, keeps relative paths and writes both levels
+(REC-2).
 """
 
 from __future__ import annotations
@@ -1604,3 +1608,100 @@ class TestWavpackTagWrittenEndToEnd:
         after = mutagen.File(str(target))
         assert after is not None
         assert after.info.length == pytest.approx(duration_before)
+
+
+class TestRecursiveScan:
+    """The scope switch reaches discovery, and subfolder files are named by path.
+
+    A real two-level fixture is analysed on the thread path with only the decode
+    and the tag calls stood in for, so discovery, the per-file path join and the
+    write are the shipped ones.  The flat cases are the compatibility lock: the
+    same tree must yield exactly the root file, as 3.1.0 did.
+    """
+
+    MODULE_LOCAL = "bpm_analyzer.core.file_processor"
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        root = tmp_path / "library"
+        (root / "album").mkdir(parents=True)
+        (root / "root_song.mp3").write_bytes(b"decode is patched")
+        (root / "album" / "nested_song.mp3").write_bytes(b"decode is patched")
+        return root
+
+    @classmethod
+    def _run(cls, root: Path, *, recursive: bool | None, live: bool = False):
+        from queue import Queue
+
+        from bpm_analyzer.core.file_processor import run_analysis
+
+        slots: Queue[int] = Queue()
+        for index in range(2):
+            slots.put(index)
+        lines: list[str] = []
+        completed: dict[str, object] = {}
+
+        def _on_progress(*args, **kwargs):
+            text = kwargs.get("display_text")
+            if text is None and len(args) >= 5:
+                text = args[4]
+            if text:
+                lines.append(text)
+
+        with (
+            patch(f"{cls.MODULE_LOCAL}.warm_analysis_stack"),
+            patch(f"{cls.MODULE_LOCAL}.detect_bpm", return_value=128) as detect,
+            patch(f"{cls.MODULE_LOCAL}.read_bpm", return_value=None),
+            patch(f"{cls.MODULE_LOCAL}.write_bpm") as write_bpm,
+        ):
+            run_analysis(
+                dir_path=str(root),
+                is_dry_run=not live,
+                min_bpm=75,
+                max_bpm=175,
+                analysis_duration=30,
+                slot_vars=[MagicMock() for _ in range(2)],
+                slot_queue=slots,
+                on_progress=_on_progress,
+                on_complete=lambda **kw: completed.update(kw),
+                on_error=MagicMock(),
+                max_workers=1,
+                recursive=recursive,
+            )
+        return lines, completed, write_bpm, detect
+
+    def test_the_default_run_stays_in_the_selected_folder(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        lines, completed, _, _ = self._run(root, recursive=None)
+
+        assert completed["total"] == 1
+        assert len(lines) == 1
+        assert "root_song.mp3" in lines[0]
+
+    def test_an_explicit_flat_run_is_the_same_list(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        _, completed, _, detect = self._run(root, recursive=False)
+
+        assert completed["total"] == 1
+        assert detect.call_count == 1
+
+    def test_a_recursive_run_analyses_both_levels(self, tmp_path: Path) -> None:
+        import os as _os
+
+        root = self._tree(tmp_path)
+        lines, completed, _, _ = self._run(root, recursive=True)
+
+        assert completed["total"] == 2
+        joined = "\n".join(lines)
+        assert "root_song.mp3" in joined
+        assert _os.path.join("album", "nested_song.mp3") in joined
+
+    def test_a_recursive_live_run_tags_both_levels(self, tmp_path: Path) -> None:
+        root = self._tree(tmp_path)
+        _, _, write_bpm, _ = self._run(root, recursive=True, live=True)
+
+        written = {Path(call.args[0]) for call in write_bpm.call_args_list}
+        assert written == {
+            root / "root_song.mp3",
+            root / "album" / "nested_song.mp3",
+        }

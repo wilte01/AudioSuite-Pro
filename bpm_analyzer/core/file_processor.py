@@ -450,6 +450,7 @@ def run_analysis(
     on_error: Callable[[str], None],
     parallel_mode: bool = False,
     max_workers: int | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """
     Run parallel BPM analysis using shared BaseFileProcessor infrastructure.
@@ -478,6 +479,9 @@ def run_analysis(
             detection; when False (default), use ThreadPoolExecutor.
         max_workers:       Number of parallel workers.  Defaults to
             ``default_max_workers()``.
+        recursive:         Whether discovery walks sub-folders, keeping each
+            file's path relative to *dir_path*.  ``None`` follows
+            ``DEFAULT_RECURSIVE_SCAN``.
     """
     logger.info(
         "run_analysis: dir=%s dry_run=%s bpm=[%d,%d] duration=%ds "
@@ -556,6 +560,7 @@ def run_analysis(
             on_error=on_error,
             extensions=SUPPORTED_EXTENSIONS,
             max_workers=max_workers,
+            recursive=recursive,
             **combined_kwargs,
         )
     else:
@@ -593,4 +598,5 @@ def run_analysis(
             on_complete=_complete,
             on_error=on_error,
             extensions=SUPPORTED_EXTENSIONS,
+            recursive=recursive,
         )

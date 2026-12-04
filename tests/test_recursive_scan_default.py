@@ -22,6 +22,7 @@ they are frozen here with that reason: the day one of them gains a recursive
 surface this file fails, and the entry has to be deleted deliberately.
 
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
+Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 """
 
 from __future__ import annotations
@@ -319,7 +320,14 @@ class TestEverySurfaceFollowsIt:
 
     def test_the_driver_variables_start_at_the_constant(self) -> None:
         source = inspect.getsource(AppState._init_tool_option_vars)
-        for name in ("artwork_recursive", "asx_recursive", "mood_recursive"):
+        for name in (
+            "artwork_recursive",
+            "asx_recursive",
+            "mood_recursive",
+            "bpm_recursive",
+            "key_recursive",
+            "tempo_recursive",
+        ):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
             assert "DEFAULT_RECURSIVE_SCAN" in statement, (
@@ -347,6 +355,25 @@ class TestEverySurfaceFollowsIt:
             "turned off on a machine whose default is on"
         )
         assert "--no-recursive" in " ".join(param.opts + param.secondary_opts)
+
+    @pytest.mark.parametrize(
+        ("module_name", "command_name"),
+        [
+            ("key_detector.cli", "key"),
+            ("bpm_analyzer.cli", "bpm"),
+            ("tempo_analyzer.cli", "tempo"),
+        ],
+    )
+    def test_the_other_analysis_commands_apply_it(
+        self, module_name: str, command_name: str
+    ) -> None:
+        module = importlib.import_module(module_name)
+        param = _recursive_param(getattr(module, command_name))
+        assert param.default is DEFAULT_RECURSIVE_SCAN
+        assert param.secondary_opts == ["--no-recursive"], (
+            f"{command_name} offers a single --recursive, which cannot be "
+            "turned off on a machine whose default is on"
+        )
 
     def test_the_mood_command_applies_it_and_can_be_turned_off(self) -> None:
         from mood_analyzer.cli import mood_analyzer

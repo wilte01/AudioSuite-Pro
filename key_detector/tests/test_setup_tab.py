@@ -7,6 +7,9 @@ DriverControlsPanel builds genuine widgets.
 Changed in 2.9.0: ``parent`` is the test's own frame on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
+
+Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
+bound and pre-filled from the window's own variable (REC-2).
 """
 
 import tkinter as tk
@@ -178,3 +181,45 @@ class TestLegacyRowsRemoved:
         assert texts.count("Source Music Directory:") == 1
         assert "Music Directory:" not in texts
         assert "Select Mode:" not in texts
+
+
+def _find_checkbuttons(widget: tk.Widget) -> list[tk.Checkbutton]:
+    found: list[tk.Checkbutton] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Checkbutton):
+            found.append(child)
+        found.extend(_find_checkbuttons(child))
+    return found
+
+
+class TestIncludeSubfolders:
+    """The scope switch is offered, bound and pre-filled from its state (REC-2)."""
+
+    def test_the_switch_is_offered_and_bound(self, parent) -> None:
+        scope = tk.BooleanVar(master=parent, value=True)
+        kwargs, _ = _build(parent, recursive=scope)
+        boxes = [
+            box
+            for box in _find_checkbuttons(parent)
+            if str(box.cget("text")) == "Include subfolders"
+        ]
+        assert len(boxes) == 1
+        assert str(boxes[0].cget("variable")) == str(scope)
+
+    def test_it_is_built_from_the_state_it_will_read(self, parent) -> None:
+        """Pre-fill: the widget shows the value it was handed, and writes it back."""
+        scope = tk.BooleanVar(master=parent, value=True)
+        _build(parent, recursive=scope)
+        box = next(
+            box
+            for box in _find_checkbuttons(parent)
+            if str(box.cget("text")) == "Include subfolders"
+        )
+        assert scope.get() is True
+        box.invoke()
+        assert scope.get() is False
+
+    def test_a_caller_without_the_switch_gets_none(self, parent) -> None:
+        _build(parent)
+        texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        assert "Include subfolders" not in texts

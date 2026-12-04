@@ -8,7 +8,10 @@ Master Driver handshake layout:
     argv[5]  - '--end'   | '--no-end'
     argv[6+] - named pairs: --scheme <SchemeName>
                display-only flags: --clear-logs|--no-clear-logs,
-               --parallel-run|--no-parallel-run
+               --parallel-run/--no-parallel-run
+
+Changed in 3.2.0: the record carries the driver's ``--recursive`` /
+``--no-recursive`` choice, so the window can mirror the batch's scope (REC-2).
 """
 
 import sys
@@ -26,6 +29,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -48,6 +52,7 @@ class TempoAnalyzerArgs(BaseCLIArgs):
     """CLI arguments for Tempo Analyzer."""
 
     scheme: str | None = None  # None = use saved config value
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
 
@@ -106,6 +111,12 @@ def parse(argv: list[str] | None = None) -> TempoAnalyzerArgs:
         elif arg == "--scheme" and i + 1 < len(argv):
             args.scheme = argv[i + 1]
             i += 2
+        elif arg == "--recursive":
+            args.recursive = True
+            i += 1
+        elif arg == "--no-recursive":
+            args.recursive = False
+            i += 1
         else:
             i += 1
 

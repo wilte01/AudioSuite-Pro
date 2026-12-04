@@ -27,12 +27,13 @@ The detector uses the shared Audio Suite supported-extension list, including MP3
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the directory picker, run mode, analysis duration, parallel worker controls, presets, and the start button. The last-used directory and parallel settings are restored through shared suite configuration.
+Setup contains the directory picker, run mode, analysis duration, subfolder scope, parallel worker controls, presets, and the start button. The last-used directory, the subfolder scope and the parallel settings are restored through shared suite configuration.
 
 - **Analysis Duration: **Defaults to 90 seconds in the GUI, the Master Driver and the command line. Shorter analysis is faster but may provide less musical context.
+- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is analysed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
 - **Parallel Processing: **When enabled, CPU-bound librosa chroma work uses ProcessPoolExecutor to bypass the Python GIL. When disabled, the thread-based path is used.
 - **Workers: **Controls the maximum worker count; the default is one worker per logical CPU, capped at 8.
-- **Presets: **Save and restore directory, mode, duration, parallel mode, and worker-count settings.
+- **Presets: **Save and restore directory, mode, duration, subfolder scope, parallel mode, and worker-count settings.
 - **Dry Run / Live Update: **Dry Run detects without writing. Live Update writes the detected key metadata.
 
 ## Detection Algorithm
@@ -76,7 +77,7 @@ Processing shows a worker-slot status per logical CPU (at most eight), a progres
 
 - **Dry Run log: **key_dry_run_log.txt in the selected directory.
 - **Live log: **key_sync_log.txt in the selected directory.
-- **Contents: **Mode, analysis duration, parallel settings, per-file detected/existing keys, skips, errors, counts, and elapsed time.
+- **Contents: **Mode, analysis duration, subfolder scope, parallel settings, per-file detected/existing keys, skips, errors, counts, and elapsed time.
 
 ## Command Line
 
@@ -85,13 +86,14 @@ The registered command is key. Examples:
 python -m audio_suite_shared.cli_app key <folder> --dry\
 python -m audio_suite_shared.cli_app key <folder> --duration 120\
 python -m audio_suite_shared.cli_app key <folder> --parallel --workers 4\
+python -m audio_suite_shared.cli_app key <folder> --recursive\
 python -m audio_suite_shared.cli_app key <folder> --live --json
 
-The CLI analyses 90 seconds by default, the same window as the GUI and the Master Driver. It accepts --duration, --parallel/--no-parallel, --workers, the shared dry-run/live option, and --json. The duration is validated from 10 through 600 seconds.
+The CLI analyses 90 seconds by default, the same window as the GUI and the Master Driver. It accepts --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run/live option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level; the report header states which scope ran. The duration is validated from 10 through 600 seconds.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Key Detector. The driver passes the directory, run mode, duration, worker settings, start/end behaviour, and orchestration flags through the launch handshake. A driven launch can auto-start and displays inherited controls.
+From the Master Driver, open ENRICH and select Key Detector. The driver passes the directory, run mode, duration, subfolder scope, worker settings, start/end behaviour, and orchestration flags through the launch handshake. Its card's Include subfolders switch says whether that batch scans subfolders. A driven launch can auto-start and displays inherited controls.
 
 ## Troubleshooting
 

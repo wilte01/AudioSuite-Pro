@@ -1,4 +1,8 @@
-"""Tempo Analyzer card for Master Driver UI."""
+"""Tempo Analyzer card for Master Driver UI.
+
+Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
+built from the shared default (REC-2).
+"""
 
 import tkinter as tk
 from typing import TYPE_CHECKING
@@ -7,6 +11,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from master_driver.ui.cards._card_base import (
+    CardCheckRow,
     CardComboRow,
     SimpleCardSpec,
     build_simple_card,
@@ -31,6 +36,7 @@ _TEMPO_SPEC = SimpleCardSpec(
             combo_width=15,
             label_width=26,
         ),
+        CardCheckRow(text="Include subfolders", var_attr="tempo_recursive"),
     ),
 )
 

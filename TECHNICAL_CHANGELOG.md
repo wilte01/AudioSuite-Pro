@@ -55,6 +55,24 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
+- **BPM Analyzer, Key Detector and Tempo Analyzer scan sub-folders when
+  asked (3.2.0 REC-2).** The three analysis commands gain the
+  `--recursive/--no-recursive` pair (`DEFAULT_RECURSIVE_SCAN`, off) and
+  forward it to `run_analysis`, which passes it to the one
+  `find_audio_files` walker, so a recursive run reports and tags each
+  subfolder file by its root-relative path. Key Detector reaches the pair
+  through `analysis_command(recursive_scan=True)`; BPM and Tempo build
+  their click commands by hand, so they take `_opt_recursive` directly and
+  read the token in their own handshake parsers (`BPMArgs.recursive`,
+  `TempoAnalyzerArgs.recursive`). Both windows are `BaseSetupFrame`
+  adopters, so the shared frame gained `add_recursive_row` beside the
+  `AnalysisSetupFrame` checkbox Mood already had. Each window holds the
+  switch in `recursive`, reads it into `_recursive`/`_run_recursive` on
+  the Tk thread, saves it (`bpm_recursive`/`key_recursive`/
+  `tempo_recursive`) and writes `Sub-folders: yes|no` into its report
+  header; the preset fields gain `recursive`, and the Master Driver cards
+  read the constant, are never persisted and emit the named pair. REC-6's
+  lock now covers the three window variables and the three commands.
 - **One directory scan for the whole suite.** The new
   `audio_suite_shared.file_discovery.find_audio_files` is the single walker:
   flat mode is the same `os.scandir` of base names it has always been, and

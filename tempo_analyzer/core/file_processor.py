@@ -5,6 +5,9 @@ Eliminates ~150 lines of duplicated threading and error handling code
 by using shared BaseFileProcessor infrastructure while preserving identical
 functionality.
 
+Changed in 3.2.0: ``run_analysis`` takes ``recursive`` and forwards it to the
+shared scan, so a whole tree can be marked in one pass (REC-2).
+
 Changed in 1.4.0: BPM, tag-presence and existing tempo-marking reads share one
 handler load (PLAN D55).
 
@@ -161,6 +164,7 @@ def run_analysis(
     on_progress: Callable[..., None],
     on_complete: Callable[..., None],
     on_error: Callable[[str], None],
+    recursive: bool | None = None,
 ) -> None:
     """
     Run parallel tempo analysis using shared infrastructure.
@@ -176,6 +180,9 @@ def run_analysis(
         on_progress: Callback called after each file is processed.
         on_complete: Callback called when all files are done.
         on_error:    Callback called with an error message string on failure.
+        recursive:   Whether discovery walks sub-folders, keeping each
+                     file's path relative to *dir_path*.  ``None`` follows
+                     ``DEFAULT_RECURSIVE_SCAN``.
 
     Returns:
         None
@@ -213,4 +220,5 @@ def run_analysis(
         on_complete=on_complete,
         on_error=on_error,
         extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
     )

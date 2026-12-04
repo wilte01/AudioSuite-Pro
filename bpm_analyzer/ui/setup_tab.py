@@ -2,6 +2,9 @@
 setup_tab.py
 Builds the Setup tab widgets for BPM Analyzer.
 Receives parent frame and tk variables; returns a dict of widgets.
+
+Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
+window's own variable so the choice is restored, preset and mirrored (REC-2).
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ def build(
     driver_locked: bool = False,
     parallel_mode: tk.BooleanVar | None = None,
     max_workers: tk.IntVar | None = None,
+    recursive: tk.BooleanVar | None = None,
     on_preset_selected: Callable[[str], None] | None = None,
     on_save_preset: Callable[[str], None] | None = None,
     on_delete_preset: Callable[[str], None] | None = None,
@@ -56,6 +60,8 @@ def build(
            parallel_mode:       BooleanVar for the tool-specific parallel
                                 processing toggle (functional worker setting).
            max_workers:         IntVar for worker count.
+           recursive:           BooleanVar for the *Include subfolders*
+                                switch (``None`` renders none).
            on_preset_selected:  Name-taking callback for preset selection.
            on_save_preset:      Name-taking callback for Save Preset button.
            on_delete_preset:    Name-taking callback for Delete Preset button.
@@ -86,6 +92,7 @@ def build(
         analysis_duration=analysis_duration,
         parallel_mode=parallel_mode,
         max_workers=max_workers,
+        recursive=recursive,
     )
     return frame.get_widgets()
 
@@ -102,6 +109,7 @@ class _SetupFrame(BaseSetupFrame):
         analysis_duration: tk.IntVar,
         parallel_mode: tk.BooleanVar | None = None,
         max_workers: tk.IntVar | None = None,
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         # Tool-specific option state must be bound before super().__init__,
@@ -111,6 +119,7 @@ class _SetupFrame(BaseSetupFrame):
         self._analysis_duration = analysis_duration
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
+        self._recursive = recursive
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
@@ -189,3 +198,7 @@ class _SetupFrame(BaseSetupFrame):
                 self._max_workers,
                 "(ProcessPoolExecutor bypasses GIL for CPU-bound FFT)",
             )
+
+        # --- Sub-folder scope (REC-2) ---
+        if self._recursive is not None:
+            self.add_recursive_row(self._recursive)

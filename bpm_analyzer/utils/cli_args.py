@@ -2,6 +2,9 @@
 cli_args.py
 Parses sys.argv for BPM Analyzer and returns a plain dataclass.
 No tkinter imports — pure argument extraction.
+
+Changed in 3.2.0: the record carries the driver's ``--recursive`` /
+``--no-recursive`` choice, so the window can mirror the batch's scope (REC-2).
 """
 
 from __future__ import annotations
@@ -101,6 +104,12 @@ def parse(argv: Optional[list[str]] = None) -> BPMArgs:
             i += 1
         elif token == "--no-parallel":
             args.parallel_mode = False
+            i += 1
+        elif token == "--recursive":
+            args.recursive = True
+            i += 1
+        elif token == "--no-recursive":
+            args.recursive = False
             i += 1
         elif consume_handshake_token(token, args, accepted=ACCEPTED_HANDSHAKE) is True:
             i += 1
