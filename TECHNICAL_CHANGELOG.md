@@ -18,22 +18,24 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Added
 - **A local lock for the floor leg's numpy stubs.** `tests/test_numpy_annotations.py`
-  fails a bare `np.ndarray`/`np.floating` in an annotation, a bare generic in a
-  `cast()` target or a string forward reference, and a `return` of
-  `astype(...)` from a typed function - the forms the 3.11 leg's numpy 1.26.4
-  stubs reject and a development host's 2.5.4 stubs accept, which turned four
-  consecutive pushes red before `4462eaa`. The scan reads the files `[tool.mypy]`
-  checks and asserts it saw the tree, so it cannot pass over nothing; it caught
-  17 of the 22 locations on the pre-fix sources, and its docstring names the
-  five it cannot: four `Any` values arriving from a numpy callable that 1.26
-  leaves untyped (`np.mean`, `np.clip`, an `astype` mid-chain) and one `.shape`
-  whose `tuple[int, ...]` disagrees with a `tuple[int, int]` parameter. A rule
-  keyed on the receiver shape was measured and rejected - 1.26 types `astype`,
-  so it also refused three correct `stft.py` returns that the floor accepts.
+  fails a bare `np.ndarray`/`np.floating` in an annotation, and a bare generic in
+  a `cast()` target or a string forward reference - the forms the 3.11 leg's
+  numpy 1.26.4 stubs reject and a development host's 2.5.4 stubs accept, which
+  turned four consecutive pushes red before `4462eaa`. The scan reads the files
+  `[tool.mypy]` checks and asserts it saw the tree, so it cannot pass over
+  nothing; it caught 15 of the 22 locations on the pre-fix sources, and its
+  docstring names the seven it cannot: two `astype` returns whose receiver is
+  `Any` from an untyped `np.clip` chain, four `Any` values arriving from a numpy
+  callable that 1.26 leaves untyped (`np.mean`, `np.clip`, an `astype`
+  mid-chain) and one `.shape` whose `tuple[int, ...]` disagrees with a
+  `tuple[int, int]` parameter. Two rules on `astype` were measured and refused:
+  a bare `return x.astype(...)` was removed because 1.26 types `astype`, so it
+  refused correct code, and a receiver-shaped rule refused three correct
+  `stft.py` returns that the floor accepts.
 - **What the annotation lock cannot decide is reproducible locally on demand.**
   A 3.11 environment synced from the committed lock (numpy 1.26.4) reports all
   22 of `c11a29d`'s Type Check errors - and none at `HEAD` - in 22 s cold, so
-  the three classes no AST rule can decide (a value that is `Any` because of an
+  the classes no AST rule can decide (a value that is `Any` because of an
   untyped `np.mean` argument, an `astype` buried mid-expression, and `.shape`'s
   `tuple[int, ...]` against a `tuple[int, int]`) no longer need a CI run to be
   seen. A 3.11 environment holding only numpy and mypy is not a substitute:

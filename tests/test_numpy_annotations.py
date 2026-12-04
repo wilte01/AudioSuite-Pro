@@ -3,42 +3,48 @@
 Four consecutive pushes went red on the same CI job and nobody saw it locally.
 ``[tool.mypy]`` pins ``python_version = "3.11"``, and the committed lock
 resolves **two numpy generations**: 1.26.4 below ``3.12`` and 2.5.4 above it.
-The 2.x stubs give ``ndarray`` default type arguments and type ``astype`` as
-returning the array, so a development host running 2.5.4 accepts a bare
-``np.ndarray`` annotation and a direct ``return x.astype(...)``. The 1.26 stubs
-accept neither, so the Type Check job - which runs on the 3.11 floor - reported
-22 errors in four modules that had already passed the local gate; ``4462eaa``
-fixed them the next day, and the ``v3.0.0`` tag was withheld until it did.
+The 2.x stubs give ``ndarray`` default type arguments, so a development host
+running 2.5.4 accepts a bare ``np.ndarray`` annotation that the 1.26 stubs
+reject - and a bare annotation is what then makes a ``return x.astype(...)``
+downstream read as ``Any``. The Type Check job - which runs on the 3.11 floor -
+reported 22 errors in four modules that had already passed the local gate;
+``4462eaa`` fixed them the next day, and the ``v3.0.0`` tag was withheld until
+it did.
 
 This lock moves that discovery ahead of the push. It parses the files
 ``[tool.mypy]`` actually checks and refuses:
 
 * a numpy generic used in an annotation without its type arguments -
   ``np.ndarray`` is ``npt.NDArray[np.float64]``, and a scalar type argument
-  carries its own parameter (``np.floating`` -> ``np.floating[Any]``);
-* a ``return`` of ``astype(...)`` from a function declared to return anything
-  but ``Any`` - bind the result to a typed local and return that. This one is a
-  pointer rather than a proof: 1.26 does type ``astype`` (measured 2026-12-03 -
-  a typed receiver's ``return x.astype(np.uint8)`` is accepted), and what made
-  the ``c11a29d`` returns ``Any`` was the bare ``np.ndarray`` the value came
-  from, which the rule above already refuses. It stays because it names the
-  return line - the statement a fix rewrites - where the bare annotation is
-  reported one frame up.
+  carries its own parameter (``np.floating`` -> ``np.floating[Any]``).
+
+A second rule, refusing a ``return x.astype(...)`` straight through from a typed
+function, was tried here and **removed**: the shape alone is correct code. 1.26
+types ``astype`` (measured 2026-12-03 - a typed receiver's
+``return x.astype(np.uint8)`` is clean), so the statement is not the fault; what
+made the ``c11a29d`` returns ``Any`` was a *receiver* bound from an untyped
+``np.clip(...).astype(...)`` chain, which no attribute name shows. A
+receiver-shaped rule failed the same test first: keyed on the attribute it
+refused three correct ``stft.py`` returns. That return is held correct in
+``test_a_clean_module_raises_nothing`` below, so the next copy of either rule
+fails rather than ships.
 
 "Annotation" means what mypy reads as a type: parameter and return
 annotations, annotated assignments, ``cast()`` targets, and the same written as
 a string forward reference.
 
-``c11a29d`` produced 22 errors: 17 are sites this lock refuses, and five it
-cannot see. Four are ``Any`` arriving from a numpy callable that 1.26 leaves
-untyped (``np.mean`` in ``return np.sqrt(np.mean(frames**2, axis=1))``,
-``np.clip`` under an ``astype``, and an ``astype`` in the middle of a longer
-chain - ``integers.astype("<i4").view(np.uint8).reshape(-1, 4)``); the fifth is
+``c11a29d`` produced 22 errors: 15 are sites this lock refuses, and seven it
+cannot see. Two are ``_pcm_bytes``'s ``return integers.astype(...)`` lines,
+where ``integers`` is ``Any`` because it is bound from an untyped
+``np.clip(np.round(...)).astype(np.int32)`` chain; four more are ``Any``
+arriving from a numpy callable that 1.26 leaves untyped (``np.mean`` in
+``return np.sqrt(np.mean(frames**2, axis=1))``, ``np.clip`` under an
+``astype``, and an ``astype`` in the middle of a longer chain -
+``integers.astype("<i4").view(np.uint8).reshape(-1, 4)``); the last is
 ``.shape``'s ``tuple[int, ...]`` against a ``tuple[int, int]`` parameter
-(``check_mask(mask, spectrogram.data.shape)``). None of the five can be decided
-from syntax alone - which is why a receiver shape was tried and rejected here:
-matched by attribute name, the rule also refused three correct ``stft.py``
-returns that the floor's mypy accepts.
+(``check_mask(mask, spectrogram.data.shape)``). None of the seven can be decided
+from syntax alone: each needs the type of a value, and the floor's mypy is what
+has it - the recipe below is how to ask.
 
 A local run does cover them, but it needs the floor's numpy rather than the
 development host's 2.5.4, and it needs the whole dependency graph: a 3.11 venv
@@ -282,60 +288,11 @@ def bare_generics(tree: ast.Module, path: str) -> list[Offence]:
     return found
 
 
-def _declares_non_any_return(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Whether *node* declares a return type other than ``Any`` or ``None``."""
-    returns = node.returns
-    if returns is None:
-        return False
-    if isinstance(returns, ast.Name) and returns.id == "Any":
-        return False
-    return not (isinstance(returns, ast.Constant) and returns.value is None)
-
-
-def own_returns(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.Return]:
-    """Return *node*'s own ``return`` statements, not a nested function's."""
-    found: list[ast.Return] = []
-    stack: list[ast.AST] = list(node.body)
-    while stack:
-        current = stack.pop()
-        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            continue
-        if isinstance(current, ast.Return):
-            found.append(current)
-        stack.extend(ast.iter_child_nodes(current))
-    return found
-
-
-def astype_returns(tree: ast.Module, path: str) -> list[Offence]:
-    """Return direct ``return x.astype(...)`` sites in typed functions.
-
-    A pointer, not a proof: this names the statement a fix rewrites when the
-    receiver is ``Any`` because of an upstream bare annotation - the shape
-    ``c11a29d`` had - and the module docstring records why 1.26 typing
-    ``astype`` itself is what makes a receiver-shaped rule unsound.
-    """
-    found: list[Offence] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        if not _declares_non_any_return(node):
-            continue
-        for statement in own_returns(node):
-            value = statement.value
-            if not isinstance(value, ast.Call):
-                continue
-            if dotted(value.func).rpartition(".")[2] != "astype":
-                continue
-            found.append(Offence(path, statement.lineno, "astype-return", node.name))
-    return found
-
-
 def scan(modules: dict[str, ast.Module]) -> list[Offence]:
     """Return every offence in *modules*, in a stable order."""
     found: list[Offence] = []
     for path, tree in modules.items():
         found.extend(bare_generics(tree, path))
-        found.extend(astype_returns(tree, path))
     return sorted(found)
 
 
@@ -346,15 +303,11 @@ def allowlisted(found: list[Offence]) -> list[Offence]:
 
 def render(found: list[Offence]) -> str:
     """Render *found* as one readable line per site, with the fix."""
-    lines = []
-    for item in found:
-        fix = (
-            "name the dtype, e.g. ``npt.NDArray[np.float64]``"
-            if item.rule == "bare-generic"
-            else "bind it to a typed local and return that"
-        )
-        lines.append(f"{item.path}:{item.line}: [{item.rule}] {item.detail} - {fix}")
-    return "\n  ".join(lines)
+    return "\n  ".join(
+        f"{item.path}:{item.line}: [{item.rule}] {item.detail} - "
+        "name the dtype, e.g. ``npt.NDArray[np.float64]``"
+        for item in found
+    )
 
 
 def test_the_scan_sees_the_type_checked_tree() -> None:
@@ -387,17 +340,6 @@ def test_no_bare_numpy_generic_in_an_annotation() -> None:
     )
 
 
-def test_no_direct_astype_return() -> None:
-    """No typed function returns ``astype(...)`` straight through."""
-    found = [item for item in scan(checked_modules()) if item.rule == "astype-return"]
-    left = allowlisted(found)
-    assert not left, (
-        "typed functions returning astype(...) directly: numpy 1.26 types that\n"
-        "call as Any, so mypy reports no-any-return on the floor leg:\n  "
-        + render(left)
-    )
-
-
 def test_allowlist_entries_are_load_bearing() -> None:
     """Every allowance must still excuse a real offence."""
     matched = {item.symbol for item in scan(checked_modules())}
@@ -411,7 +353,7 @@ def test_allowlist_entries_are_load_bearing() -> None:
 def test_the_rules_reject_what_the_floor_rejects() -> None:
     """Each rule fires on the shape it was added for."""
     source = """
-from typing import Any, cast
+from typing import cast
 
 import numpy as np
 import numpy.typing as npt
@@ -431,28 +373,14 @@ def forward(mono: npt.NDArray[np.float64]) -> "np.ndarray":
 
 def cast_bare(mono: npt.NDArray[np.float64]) -> None:
     cast(np.ndarray, mono)
-
-
-def astype(samples: npt.NDArray[np.float64]) -> npt.NDArray[np.uint8]:
-    return samples.astype(np.uint8)
-
-
-def untyped(samples: Any) -> Any:
-    return samples.astype(np.uint8)
-
-
-def fine(samples: npt.NDArray[np.float64]) -> npt.NDArray[np.uint8]:
-    levels: npt.NDArray[np.uint8] = samples.astype(np.uint8)
-    return levels
 """
     found = scan({"probe.py": ast.parse(source)})
     details = Counter(item.detail for item in found if item.rule == "bare-generic")
     assert details == {"np.ndarray": 4, "np.floating": 1}, (
         f"bare-generic rule missed a shape it was written for: {dict(details)}"
     )
-    astypes = [item.detail for item in found if item.rule == "astype-return"]
-    assert astypes == ["astype"], (
-        f"astype-return should fire once, on the typed function, not {astypes}"
+    assert [item.rule for item in found] == ["bare-generic"] * 5, (
+        f"the scan refuses more than a bare generic: {found}"
     )
 
 
@@ -473,5 +401,9 @@ def envelope(mono: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
 def levels(db: npt.NDArray[np.floating[Any]]) -> npt.NDArray[np.uint8]:
     scaled: npt.NDArray[np.uint8] = db.astype(np.uint8)
     return scaled
+
+
+def direct(db: npt.NDArray[np.floating[Any]]) -> npt.NDArray[np.uint8]:
+    return db.astype(np.uint8)
 """
     assert scan({"clean.py": ast.parse(source)}) == []
