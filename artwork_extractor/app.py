@@ -31,6 +31,7 @@ from typing import Any
 
 from audio_suite_shared import styles, suite_config
 from audio_suite_shared.cli_helpers import was_launched_from_driver
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.suite_app import SuiteApp
@@ -62,7 +63,7 @@ class ArtworkExtractorApp(SuiteApp):
         directory: str = "",
         sidecar_name: str = cli_args.DEFAULT_SIDECAR_NAME,
         force: bool = False,
-        recursive: bool = False,
+        recursive: bool = DEFAULT_RECURSIVE_SCAN,
         dry_run: bool = False,
         auto_start: bool = False,
         auto_end: bool = False,
@@ -72,7 +73,8 @@ class ArtworkExtractorApp(SuiteApp):
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
         self.sidecar_name = tk.StringVar(value=cli_args.DEFAULT_SIDECAR_NAME)
         self.force_var = tk.BooleanVar(value=False)
-        self.recursive_var = tk.BooleanVar(value=False)
+        # Changed in 3.2.0: the checkbox starts at the shared default (REC-6).
+        self.recursive_var = tk.BooleanVar(value=recursive)
         self.run_mode = tk.StringVar(value=LIVE_MODE)
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)

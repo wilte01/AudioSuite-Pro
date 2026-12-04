@@ -508,14 +508,14 @@ Write each file's embedded cover beside it as a sidecar image. Nothing else
 changes: no tag is rewritten and no audio byte is touched.
 
 ```bash
-audiosuite artwork extract <directory> [--name NAME] [--force] [--recursive] [--json]
+audiosuite artwork extract <directory> [--name NAME] [--force] [--recursive | --no-recursive] [--json]
 ```
 
 **Options:**
 
 - `--name NAME` — sidecar base name; the extension follows the image format (default: cover)
 - `--force` — replace an existing sidecar; without it an existing file is left exactly as it is, bytes and timestamp alike
-- `--recursive` — also read sub-folders
+- `--recursive` / `--no-recursive` — also read sub-folders, or keep to one level (default: off)
 
 The extension and the reported mime come from the image's own bytes, never from
 the mime the container claims, so a file storing PNG data under an `image/jpeg`
@@ -544,14 +544,14 @@ nothing, and because it takes no `--dry` flag its payload reports `dry_run` as
 false like every other command without a mode.
 
 ```bash
-audiosuite artwork report <directory> [--min-bytes N] [--min-dimension N] [--recursive] [--json]
+audiosuite artwork report <directory> [--min-bytes N] [--min-dimension N] [--recursive | --no-recursive] [--json]
 ```
 
 **Options:**
 
 - `--min-bytes N` — also flag artwork at or above this size in bytes; `0` disables that check (default: 0)
 - `--min-dimension N` — also flag artwork whose longer side reaches this many pixels; `0` disables it (default: 0)
-- `--recursive` — also read sub-folders
+- `--recursive` / `--no-recursive` — also read sub-folders, or keep to one level (default: off)
 
 The JSON payload adds `without_art`, `oversized`, `missing_art`, `oversized_art`,
 `min_bytes` and `min_dimension` to the shared counters.

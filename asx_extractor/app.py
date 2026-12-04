@@ -15,6 +15,8 @@ are passed to the worker as arguments, so it never reads a Tk variable off the
 Tk thread.
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
+Changed in 3.2.0: the subfolder checkbox starts at ``DEFAULT_RECURSIVE_SCAN``
+rather than a literal (REC-6).
 """
 
 import logging
@@ -27,6 +29,7 @@ from typing import Any
 
 from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import handle_audio_errors
 from audio_suite_shared.suite_app import SuiteApp
 
@@ -83,7 +86,7 @@ class ASXExtractorTool(SuiteApp):
         root: tk.Tk,
         initial_directory: str | None = None,
         initial_mode: str | None = None,
-        recursive: bool = False,
+        recursive: bool = DEFAULT_RECURSIVE_SCAN,
         auto_start: bool = False,
         auto_end: bool = False,
         clear_logs: bool = False,

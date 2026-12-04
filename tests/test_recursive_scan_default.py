@@ -1,0 +1,406 @@
+"""One recursive-scan default, locked on every surface (3.2.0, REC-6).
+
+``DEFAULT_RECURSIVE_SCAN`` is a product default only while every surface that
+offers "Include subfolders" reads it.  At today's value a literal ``value=False``
+is indistinguishable from the constant, so a surface that stops reading it
+drifts in silence - and Level C (flip the constant, §4.3 of the plan) is the
+moment the drift starts to matter: the surface left behind keeps scanning one
+level, and a single-spelling ``--recursive`` flag built from a ``True`` default
+cannot be turned off at all.
+
+Three layers, the shape ``tests/test_analysis_duration.py`` already uses for the
+key/mood window (D139/D140):
+
+* runtime assertions where the object builds without a display - the two window
+  argv dataclasses, their signatures, and the click parameters;
+* source assertions for the Tk variables, which need a display to construct;
+* one AST scan that refuses a new literal wherever it is written, so the rule
+  outlives the surfaces ``REC-2`` has not written yet.
+
+The album-scoped tools stay flat for a semantic reason, never by omission, so
+they are frozen here with that reason: the day one of them gains a recursive
+surface this file fails, and the entry has to be deleted deliberately.
+
+Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import inspect
+from dataclasses import dataclass
+from pathlib import Path
+
+import click
+import pytest
+
+from artwork_extractor.utils.cli_args import ArtworkArgs
+from asx_extractor import cli as asx_cli
+from asx_extractor.utils.cli_args import ASXExtractorArgs
+from audio_suite_shared import artwork_cli
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+from master_driver.state.app_state import AppState
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+#: Top-level directories that hold no surface a user can meet: tests (a test may
+#: build a literal on purpose), documentation, packaging, the plugin template,
+#: developer utilities, and artefacts.
+_NOT_SURFACES = frozenset(
+    {
+        "tests",
+        "documentation",
+        "packaging",
+        "plugins",
+        "utilities",
+        "security",
+        "sale",
+        "logs",
+        "build",
+        "dist",
+        "__pycache__",
+        ".venv",
+        "audiosuite_pro.egg-info",
+    }
+)
+
+#: The two spellings a boolean pair uses; a lone ``--recursive`` cannot be turned
+#: off once the default is ``True``.
+_RECURSIVE_TOKENS = frozenset({"--recursive", "--no-recursive"})
+
+#: Tools whose folder *is* one album, so a recursive scan would apply one
+#: album's genre or cover across a whole library.  Reasons are the plan's:
+#: ``cue_sheet`` refuses recursion by design (2.6.0 D-18), and the two album
+#: tools are waiting on Q-2 before they gain an album-per-subfolder mode.
+ALBUM_SCOPED_TOOLS: dict[str, str] = {
+    "cue_sheet": (
+        "a sub-folder is a different cue sheet, so recursion is refused (2.6.0 D-18)"
+    ),
+    "album_genre_tagger": (
+        "the chosen folder is the album; widening it would apply one genre "
+        "across the library (Q-2 decides whether it gains a mode)"
+    ),
+    "album_art_sync": (
+        "the chosen folder is the album; widening it would write one cover "
+        "across the library (Q-2 decides whether it gains a mode)"
+    ),
+}
+
+
+@dataclass(frozen=True)
+class _Surface:
+    """One place the suite declares a recursive-scan default."""
+
+    where: str
+    line: int
+    kind: str
+
+
+def _target_name(node: ast.expr) -> str | None:
+    """Return the assigned name of a target, without its receiver."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return None
+
+
+def _is_recursive_name(name: str | None) -> bool:
+    """True for ``recursive``, ``recursive_var``, ``artwork_recursive`` …"""
+    return name is not None and "recursive" in name.lower()
+
+
+def _statement(source: str, needle: str) -> str:
+    """Return the logical statement of *source* that contains *needle*.
+
+    A constant assigned inside a wrapped call sits on a continuation line, so a
+    single-line search would read a half statement and report a false literal.
+    """
+    lines = source.splitlines()
+    for index, line in enumerate(lines):
+        if needle not in line:
+            continue
+        joined = [line]
+        depth = line.count("(") - line.count(")")
+        while depth > 0 and index + len(joined) < len(lines):
+            following = lines[index + len(joined)]
+            joined.append(following)
+            depth += following.count("(") - following.count(")")
+        return "\n".join(joined)
+    return ""
+
+
+def _keyword(call: ast.Call, name: str) -> ast.expr | None:
+    """Return the value of *name* in *call*, or ``None``."""
+    for keyword in call.keywords:
+        if keyword.arg == name:
+            return keyword.value
+    return None
+
+
+def _is_tk_variable(call: ast.Call) -> bool:
+    """True for a ``tk.BooleanVar``/``StringVar`` construction."""
+    return "Var" in ast.unparse(call.func)
+
+
+def _spellings(call: ast.Call) -> list[str]:
+    """Return the string literals a click/argparse call names itself with."""
+    return [
+        argument.value
+        for argument in call.args
+        if isinstance(argument, ast.Constant) and isinstance(argument.value, str)
+    ]
+
+
+def _scan_source(path: Path) -> tuple[list[_Surface], list[str]]:
+    """Return the surfaces *path* declares, and every literal among them."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    where = path.relative_to(REPO_ROOT).as_posix()
+    surfaces: list[_Surface] = []
+    problems: list[str] = []
+
+    for node in ast.walk(tree):
+        # ``self.recursive_var = tk.BooleanVar(value=False)`` and its like,
+        # including a conditional fallback such as ``x if x else tk.BooleanVar``.
+        if isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            value = node.value
+            if value is None:
+                continue
+            names = [
+                name
+                for name in (_target_name(target) for target in targets)
+                if _is_recursive_name(name)
+            ]
+            variables = [
+                call
+                for call in ast.walk(value)
+                if isinstance(call, ast.Call) and _is_tk_variable(call)
+            ]
+            if not names or not variables:
+                continue
+            for name in names:
+                surfaces.append(_Surface(where, node.lineno, f"tk variable {name}"))
+            for call in variables:
+                declared = _keyword(call, "value")
+                if declared is not None and isinstance(declared, ast.Constant):
+                    problems.append(
+                        f"{where}:{call.lineno}: {names[0]} is built from the "
+                        f"literal {ast.unparse(declared)}, not "
+                        "DEFAULT_RECURSIVE_SCAN"
+                    )
+
+        # ``click.option("--recursive", …)`` / ``add_argument("--recursive", …)``.
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"option", "add_argument"}
+        ):
+            spelled = _spellings(node)
+            if not any("--recursive" in token for token in spelled):
+                continue
+            kind = node.func.attr
+            surfaces.append(_Surface(where, node.lineno, f"{kind}(--recursive)"))
+            declared = _keyword(node, "default")
+            if declared is not None and isinstance(declared, ast.Constant):
+                problems.append(
+                    f"{where}:{node.lineno}: --recursive defaults to the "
+                    f"literal {ast.unparse(declared)}, not "
+                    "DEFAULT_RECURSIVE_SCAN"
+                )
+            if kind == "option" and not any(
+                "--no-recursive" in token for token in spelled
+            ):
+                problems.append(
+                    f"{where}:{node.lineno}: a lone --recursive cannot be "
+                    "turned off when the default is on; declare the "
+                    "--recursive/--no-recursive pair"
+                )
+
+        # ``("--recursive", "--no-recursive", False)`` in a flag-pair table.
+        if isinstance(node, ast.Tuple):
+            elements = [
+                element for element in node.elts if isinstance(element, ast.Constant)
+            ]
+            if any(
+                isinstance(element.value, str)
+                and element.value.startswith("--recursive")
+                for element in elements
+            ):
+                surfaces.append(_Surface(where, node.lineno, "flag-pair table"))
+                if any(isinstance(element.value, bool) for element in elements):
+                    problems.append(
+                        f"{where}:{node.lineno}: the --recursive flag pair "
+                        "declares a literal default, not DEFAULT_RECURSIVE_SCAN"
+                    )
+
+    return surfaces, problems
+
+
+def _scanned_files() -> list[Path]:
+    """Return every shipped ``.py`` the AST scan reads."""
+    files: list[Path] = []
+    for package in sorted(REPO_ROOT.iterdir()):
+        if not package.is_dir() or package.name in _NOT_SURFACES:
+            continue
+        files.extend(
+            path
+            for path in sorted(package.rglob("*.py"))
+            if "__pycache__" not in path.parts
+        )
+    return files
+
+
+def _surfaces_in(directory: Path) -> list[_Surface]:
+    """Return the recursive surfaces a tool package declares."""
+    found: list[_Surface] = []
+    for path in sorted(directory.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        surfaces, _ = _scan_source(path)
+        found.extend(surfaces)
+    return found
+
+
+def _recursive_param(command: object) -> click.Option:
+    """Return the ``recursive`` parameter of a click command."""
+    params = getattr(command, "params")
+    found = [param for param in params if getattr(param, "name", None) == "recursive"]
+    assert len(found) == 1, f"{command!r} declares {len(found)} recursive options"
+    return found[0]
+
+
+class TestTheConstant:
+    """The value, and that it stays the one a flip can move."""
+
+    def test_it_is_a_boolean(self) -> None:
+        assert isinstance(DEFAULT_RECURSIVE_SCAN, bool), (
+            "DEFAULT_RECURSIVE_SCAN must stay a bool so Level C stays one edit "
+            "(PLAN_2026-11-11_3.2.0 §4.3)"
+        )
+
+
+class TestEverySurfaceFollowsIt:
+    """Each default a user can meet resolves to the shared constant."""
+
+    def test_the_window_argv_dataclasses_default_to_it(self) -> None:
+        assert ArtworkArgs().recursive is DEFAULT_RECURSIVE_SCAN
+        assert ASXExtractorArgs().recursive is DEFAULT_RECURSIVE_SCAN
+
+    @pytest.mark.parametrize(
+        ("module_name", "window"),
+        [
+            ("artwork_extractor.app", "ArtworkExtractorApp"),
+            ("asx_extractor.app", "ASXExtractorTool"),
+        ],
+    )
+    def test_each_window_starts_its_checkbox_from_it(
+        self, module_name: str, window: str
+    ) -> None:
+        cls = getattr(importlib.import_module(module_name), window)
+        default = inspect.signature(cls.__init__).parameters["recursive"].default
+        assert default is DEFAULT_RECURSIVE_SCAN, (
+            f"{window}.__init__ defaults recursive to {default!r}, not the "
+            "shared constant, so a bare launch shows a different default than "
+            "the command line"
+        )
+        source = inspect.getsource(cls.__init__)
+        lines = [
+            line
+            for line in source.splitlines()
+            if "recursive_var" in line and "BooleanVar" in line
+        ]
+        assert lines, f"{window} no longer builds a recursive_var"
+        assert "value=recursive" in lines[0], (
+            f"{window}.recursive_var is not the constant-backed parameter: "
+            f"{lines[0].strip()}"
+        )
+
+    def test_the_driver_variables_start_at_the_constant(self) -> None:
+        source = inspect.getsource(AppState._init_tool_option_vars)
+        for name in ("artwork_recursive", "asx_recursive"):
+            statement = _statement(source, f"{name} =")
+            assert statement, f"{name} is no longer created in _init_tool_option_vars"
+            assert "DEFAULT_RECURSIVE_SCAN" in statement, (
+                f"AppState.{name} is a literal again: {statement.strip()}"
+            )
+
+    def test_the_asx_setup_frame_falls_back_to_it(self) -> None:
+        module = importlib.import_module("asx_extractor.ui.setup_tab")
+        source = inspect.getsource(module._SetupFrame.__init__)
+        assert "DEFAULT_RECURSIVE_SCAN" in source, (
+            "the ASX Setup tab invents its own fallback instead of reading the "
+            "shared default"
+        )
+        assert "value=False" not in source
+        assert "value=True" not in source
+
+    @pytest.mark.parametrize("subcommand", ["extract", "report"])
+    def test_the_artwork_commands_apply_it_and_can_be_turned_off(
+        self, subcommand: str
+    ) -> None:
+        param = _recursive_param(artwork_cli.artwork_group.commands[subcommand])
+        assert param.default is DEFAULT_RECURSIVE_SCAN
+        assert param.secondary_opts == ["--no-recursive"], (
+            "the artwork commands offer a single --recursive, which cannot be "
+            "turned off on a machine whose default is on"
+        )
+        assert "--no-recursive" in " ".join(param.opts + param.secondary_opts)
+
+    def test_the_asx_command_applies_it(self) -> None:
+        param = _recursive_param(asx_cli.asx_extract)
+        assert param.default is DEFAULT_RECURSIVE_SCAN
+        assert param.secondary_opts == ["--no-recursive"]
+
+    def test_the_asx_worker_defaults_to_it(self) -> None:
+        default = (
+            inspect.signature(asx_cli.run_cli_extraction)
+            .parameters["recursive"]
+            .default
+        )
+        assert default is DEFAULT_RECURSIVE_SCAN
+
+
+class TestNoSurfaceDeclaresItLiterally:
+    """The rule that has to outlive the surfaces written after REC-6."""
+
+    def test_the_scan_sees_the_shipped_surfaces(self) -> None:
+        files = _scanned_files()
+        surfaces = [surface for path in files for surface in _scan_source(path)[0]]
+        assert len(files) >= 900, (
+            f"the scan read only {len(files)} shipped modules; a wrong root or "
+            "a new exclude would make every assertion below vacuous"
+        )
+        assert len(surfaces) >= 9, (
+            f"the scan found only {len(surfaces)} recursive surfaces; the "
+            "suite declares more than that, so the rule is blind to one shape"
+        )
+
+    def test_no_surface_declares_a_literal(self) -> None:
+        problems = [
+            problem for path in _scanned_files() for problem in _scan_source(path)[1]
+        ]
+        assert not problems, "\n".join(problems)
+
+
+class TestAlbumScopedExceptions:
+    """Tools that stay flat by design, frozen with the reason each is flat."""
+
+    def test_the_table_is_not_empty(self) -> None:
+        assert ALBUM_SCOPED_TOOLS
+
+    @pytest.mark.parametrize("tool", sorted(ALBUM_SCOPED_TOOLS))
+    def test_each_entry_names_a_reason_and_a_real_package(self, tool: str) -> None:
+        assert ALBUM_SCOPED_TOOLS[tool].strip()
+        assert (REPO_ROOT / tool / "__init__.py").is_file()
+
+    @pytest.mark.parametrize("tool", sorted(ALBUM_SCOPED_TOOLS))
+    def test_each_exception_is_still_flat(self, tool: str) -> None:
+        """The entry dies the day the tool grows a switch it never had."""
+        surfaces = _surfaces_in(REPO_ROOT / tool)
+        assert not surfaces, (
+            f"{tool} is album-scoped and now offers {surfaces}; delete the "
+            "exception entry deliberately, or move the tool into the declared "
+            "list once Q-2 decides its mode"
+        )

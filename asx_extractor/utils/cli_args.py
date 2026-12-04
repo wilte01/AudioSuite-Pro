@@ -16,6 +16,7 @@ from audio_suite_shared.cli_dataclasses import BaseCLIArgs
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 
 @dataclass
@@ -24,7 +25,7 @@ class ASXExtractorArgs(BaseCLIArgs):
 
     directory: str | None = None
     mode: str | None = None
-    recursive: bool = False
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
 
@@ -106,11 +107,12 @@ def parse(argv: list[str] | None = None) -> ASXExtractorArgs:
         help="Display only: driver-owned parallel-run option.",
     )
     parser.add_argument("--no-parallel-run", dest="parallel_run", action="store_false")
+    # Changed in 3.2.0: the pair's default is the shared constant (REC-6).
     parser.add_argument(
         "--recursive",
         dest="recursive",
         action="store_true",
-        default=False,
+        default=DEFAULT_RECURSIVE_SCAN,
         help="Also process .asx playlists in sub-folders.",
     )
     parser.add_argument("--no-recursive", dest="recursive", action="store_false")

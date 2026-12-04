@@ -68,6 +68,22 @@ used once, and every bullet belongs to exactly one of them.
   one implementation instead of three; the pre-existing flat and recursive
   behaviour locks stay green, and the converter's `.alac` codec-name input is
   covered by a new test that the fold did not silently drop it.
+- **One recursive default on every surface, with a test that keeps it that
+  way.** `tests/test_recursive_scan_default.py` reads the shipped modules and
+  refuses a literal: a `*recursive*` Tk variable built with `value=False`, a
+  `--recursive` option with a literal default, a lone `--recursive` that cannot
+  be turned off, and a flag-pair table whose third element is a bool. The two
+  tools that already had a switch now read `DEFAULT_RECURSIVE_SCAN` in their
+  window, argv dataclass, argparse table and click option - the `artwork`
+  commands adopt the shared `_opt_recursive` pair, so they gain
+  `--no-recursive` (named in `CLI_Commands_Reference.md`, which the reference
+  hygiene lock requires) - and the Master Driver's `artwork_recursive` and
+  `asx_recursive` cards do the same, which §4.2 of the plan requires because
+  those variables are deliberately not persisted. At today's `False` all of it
+  is behaviour-identical; flipping the constant is the one edit the lock exists
+  to make safe. `cue_sheet`, `album_genre_tagger` and `album_art_sync` are
+  frozen as album-scoped exceptions with the reason each stays flat, and the
+  entry dies the day one of them grows a switch it never had.
 - **The `ml` extra no longer resolves a yanked PyAV.** `uv.lock` moves the
   Python < 3.12 leg from `av` 18.1.0 to 18.1.1, whose deep copy of
   `AVChannelLayout` fixes the double free when decoding a custom-order channel

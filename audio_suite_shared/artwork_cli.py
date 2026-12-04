@@ -18,6 +18,8 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 3.2.0: both commands take the shared ``_opt_recursive`` pair, so the
+default is ``DEFAULT_RECURSIVE_SCAN`` and ``--no-recursive`` exists (REC-6).
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from typing import Any
 
 import click
 
-from audio_suite_shared.cli_base import _echo, cli
+from audio_suite_shared.cli_base import _echo, _opt_recursive, cli
 from audio_suite_shared.cli_schema import build_payload
 from audio_suite_shared.cue_generator import scan_audio_files
 from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
@@ -105,7 +107,7 @@ def _failure(exc: Exception) -> str:
     help="Sidecar base name; the extension follows the image format.",
 )
 @click.option("--force", is_flag=True, help="Replace an existing sidecar.")
-@click.option("--recursive", is_flag=True, help="Also read sub-folders.")
+@_opt_recursive
 @click.option("--json/--text", "json_output", default=False, help="Emit JSON output.")
 def artwork_extract_cli(
     directory: str, name: str, force: bool, recursive: bool, json_output: bool
@@ -212,7 +214,7 @@ def artwork_extract_cli(
     help="Also flag artwork whose larger side reaches this many pixels "
     "(0 = no dimension flag).",
 )
-@click.option("--recursive", is_flag=True, help="Also read sub-folders.")
+@_opt_recursive
 @click.option("--json/--text", "json_output", default=False, help="Emit JSON output.")
 def artwork_report_cli(
     directory: str,

@@ -5,6 +5,7 @@ import tkinter as tk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.ui_common import BaseSetupFrame
 
 _MODES: tuple[str, str] = (
@@ -92,8 +93,11 @@ class _SetupFrame(BaseSetupFrame):
         recursive_var: tk.BooleanVar | None,
         **kwargs: Any,
     ) -> None:
+        # Changed in 3.2.0: the fallback is the shared default (REC-6).
         self._recursive_var = (
-            recursive_var if recursive_var is not None else tk.BooleanVar(value=False)
+            recursive_var
+            if recursive_var is not None
+            else tk.BooleanVar(value=DEFAULT_RECURSIVE_SCAN)
         )
         super().__init__(parent, **kwargs)
 

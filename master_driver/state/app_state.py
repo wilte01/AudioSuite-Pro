@@ -47,6 +47,7 @@ from tkinter import ttk
 from audio_suite_shared.constants import (
     DEFAULT_ANALYSIS_SECONDS,
     DEFAULT_BPM_ANALYSIS_SECONDS,
+    DEFAULT_RECURSIVE_SCAN,
     default_max_workers,
 )
 from audio_suite_shared.tool_plugin import get_registry
@@ -284,7 +285,10 @@ class AppState:
         # switches, which its batch step passes to the window.
         self.artwork_sidecar_name = tk.StringVar(master, value="cover")
         self.artwork_force = tk.BooleanVar(master, value=False)
-        self.artwork_recursive = tk.BooleanVar(master, value=False)
+        # Changed in 3.2.0: the two recursive cards read the shared default
+        # (REC-6); they are never persisted, so their default is whatever the
+        # constant says at launch (PLAN_2026-11-11_3.2.0 §4.2).
+        self.artwork_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.
@@ -311,9 +315,9 @@ class AppState:
         self.pitch_time_semitones = tk.StringVar(master, value="0.0")
 
         # ── ASX Playlist Extractor controls ──────────────────────────────────
-        # Off by default, matching the extractor's CLI and preserving today's
-        # top-level-only discovery unless the user asks for a library sweep.
-        self.asx_recursive = tk.BooleanVar(master, value=False)
+        # The shared default matches the extractor's CLI and preserves
+        # top-level-only discovery until the user asks for a library sweep.
+        self.asx_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # ── Restoration controls ─────────────────────────────────────────────
         # 0.98 of the file's own peak is the ceiling a clipped sample sits at;

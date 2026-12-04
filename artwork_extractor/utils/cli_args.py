@@ -16,6 +16,7 @@ grammar; the three job options are this tool's own, and the last spelling of a
 pair wins so an argv that repeats one reads the way it is written.
 
 Changed in 2.6.0: new module — the Artwork Extractor's driver handshake.
+Changed in 3.2.0: the recursive default is the shared constant (REC-6).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 #: Default sidecar base name; its extension follows the image's own format.
 DEFAULT_SIDECAR_NAME = "cover"
@@ -44,7 +46,7 @@ _VALUE_OPTIONS: dict[str, str] = {"--name": "sidecar_name"}
 #: Pairs whose last spelling wins, as ``(on token, off token, default)``.
 _FLAG_PAIRS: tuple[tuple[str, str, bool], ...] = (
     ("--force", "--no-force", False),
-    ("--recursive", "--no-recursive", False),
+    ("--recursive", "--no-recursive", DEFAULT_RECURSIVE_SCAN),
 )
 
 
@@ -54,7 +56,7 @@ class ArtworkArgs(BaseCLIArgs):
 
     sidecar_name: str = DEFAULT_SIDECAR_NAME
     force: bool = False
-    recursive: bool = False
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
 
 
 def _last_flag(argv: Sequence[str], on: str, off: str, default: bool) -> bool:

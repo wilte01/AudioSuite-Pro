@@ -36,6 +36,7 @@ from audio_suite_shared.cli_base import (
     cli,
     finish_run,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ def _no_op_error(msg: str) -> None:
 def run_cli_extraction(
     dir_path: str,
     is_dry_run: bool = False,
-    recursive: bool = False,
+    recursive: bool = DEFAULT_RECURSIVE_SCAN,
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
@@ -214,9 +215,10 @@ def run_cli_extraction(
 @_opt_dir
 @_opt_dry_run
 @_opt_json
+# Changed in 3.2.0: the flag default is the shared constant (REC-6).
 @click.option(
     "--recursive/--no-recursive",
-    default=False,
+    default=DEFAULT_RECURSIVE_SCAN,
     show_default=True,
     help="Also process .asx playlists in sub-folders.",
 )
