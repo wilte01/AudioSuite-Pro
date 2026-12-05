@@ -19,6 +19,7 @@ so this window keeps only its own settings mapping (D58).
 Changed in 3.0.0: the Repair mode selector and the de-crackle settings
 join the preset and the driver handshake, and the run dispatches through
 ``run_restoration`` (F-M4 order #6).
+Changed in 3.2.0: the saved sub-folder scope and its report line (REC-2).
 """
 
 from __future__ import annotations
@@ -33,7 +34,10 @@ from typing import Any, ClassVar
 from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import (
+    DEFAULT_MAX_WORKERS,
+    DEFAULT_RECURSIVE_SCAN,
+)
 from audio_suite_shared.styles import bootstrap_theme
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
@@ -114,11 +118,20 @@ class RestorationApp(SuiteApp):
         self.crackle_max: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_MAX_WIDTH_MS)
         self.wow_drift: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_DRIFT_CENTS)
         self.dereverb_rt60: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_RT60_S)
+        self.recursive: tk.BooleanVar = tk.BooleanVar(
+            value=bool(
+                _suite_config.load_value(
+                    "restoration_recursive", DEFAULT_RECURSIVE_SCAN
+                )
+            )
+        )
 
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
+        # Snapshotted by start_processing on the Tk thread.
+        self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
 
         #: The worker grid's labels.  The processor writes the thread-safe
         #: wrappers; the Tk thread draws the plain variables.
@@ -164,6 +177,7 @@ class RestorationApp(SuiteApp):
             crackle_max=self.crackle_max,
             wow_drift=self.wow_drift,
             dereverb_rt60=self.dereverb_rt60,
+            recursive=self.recursive,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             auto_start_var=self.auto_start_var,
@@ -235,6 +249,7 @@ class RestorationApp(SuiteApp):
             self.wow_drift.set(float(parsed.wow_drift_cents))
         if parsed.dereverb_rt60:
             self.dereverb_rt60.set(float(parsed.dereverb_rt60))
+        self.recursive.set(bool(parsed.recursive))
 
     # ── User actions ──────────────────────────────────────────────────────────
 
@@ -321,6 +336,7 @@ class RestorationApp(SuiteApp):
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"Directory: {folder}\n",
             f"Repair: {mode}\n",
+            f"Sub-folders: {'yes' if self.recursive.get() else 'no'}\n",
         ]
         if mode == "dereverb":
             header += [f"Reverb time: {dereverb_rt60:.1f} s\n"]
@@ -339,6 +355,8 @@ class RestorationApp(SuiteApp):
         header.append("=" * 60 + "\n")
 
         _suite_config.save_last_directory(folder)
+        self._run_recursive = bool(self.recursive.get())
+        _suite_config.save_value("restoration_recursive", self._run_recursive)
         self.start_btn.config(state=tk.DISABLED)
         self.notebook.select(self.processing_frame)
         self._reset_progress_ui()
@@ -357,6 +375,7 @@ class RestorationApp(SuiteApp):
                 wow_drift,
                 dereverb_rt60,
                 header,
+                self._run_recursive,
             ),
         )
 
@@ -387,6 +406,7 @@ class RestorationApp(SuiteApp):
         wow_drift: float,
         dereverb_rt60: float,
         header: list[str],
+        recursive: bool,
     ) -> None:
         """Run the chosen repair on the worker thread the shell started.
 
@@ -412,6 +432,7 @@ class RestorationApp(SuiteApp):
             crackle_max_ms=crackle_max,
             wow_drift_cents=wow_drift,
             dereverb_rt60=dereverb_rt60,
+            recursive=recursive,
             slot_vars=self._safe_slot_vars,
             slot_queue=self.slot_queue,
             on_progress=self._on_progress,

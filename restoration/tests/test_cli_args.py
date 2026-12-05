@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan handshake (REC-2).
 """Tests for the Restoration tool's launcher argument parsing.
 
 Same fixed positional block as every folder tool, with this tool's two options
@@ -288,3 +289,24 @@ class TestLooksLikeDriverArgv:
     def test_any_other_argv_is_not_a_handshake(self) -> None:
         assert not looks_like_driver_argv(["app.pyw"])
         assert not looks_like_driver_argv(["pytest", "-q"])
+
+
+class TestRecursiveHandshake:
+    """The driver's scope pair reaches the record the window mirrors (REC-2)."""
+
+    def test_it_defaults_to_the_shared_constant(self) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert RestorationArgs().recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_token_turns_it_on(self, tmp_path: Path) -> None:
+        args = parse(
+            ["prog", str(tmp_path), "--live", "--start", "--end", "--recursive"]
+        )
+        assert args.recursive is True
+
+    def test_the_negative_token_turns_it_off(self, tmp_path: Path) -> None:
+        args = parse(
+            ["prog", str(tmp_path), "--live", "--start", "--end", "--no-recursive"]
+        )
+        assert args.recursive is False

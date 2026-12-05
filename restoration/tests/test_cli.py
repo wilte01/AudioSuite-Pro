@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan pair (REC-2).
 """Tests for the ``declip`` CLI command.
 
 Exercised through Click's runner, so the option names, the exit contract and the
@@ -14,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -381,3 +383,34 @@ class TestDereverbMode:
         _times, frequencies = pitch_track(decoded[0].astype(float), rate)
         cents = 1200.0 * np.log2(frequencies / np.median(frequencies))
         assert float(np.std(cents)) < 5.0
+
+
+class TestRecursiveScanOption:
+    """``--recursive`` is this tool's own, and it reaches the run (REC-2)."""
+
+    @staticmethod
+    def _delivered(audio_dir: Path, *extra: str) -> dict[str, Any]:
+        from unittest.mock import patch
+
+        from click.testing import CliRunner
+
+        from restoration import cli as cli_module
+
+        with patch.object(cli_module, "_run_restoration") as fake_run:
+            result = CliRunner().invoke(
+                cli_module.cli, ["declip", str(audio_dir), "--dry", *extra]
+            )
+        assert result.exit_code == 0, result.output
+        assert fake_run.call_count == 1
+        return fake_run.call_args.kwargs
+
+    def test_the_default_is_the_shared_constant(self, tmp_path: Path) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert self._delivered(tmp_path)["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_flag_reaches_the_run(self, tmp_path: Path) -> None:
+        assert self._delivered(tmp_path, "--recursive")["recursive"] is True
+
+    def test_the_negative_flag_reaches_the_run(self, tmp_path: Path) -> None:
+        assert self._delivered(tmp_path, "--no-recursive")["recursive"] is False

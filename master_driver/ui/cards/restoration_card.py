@@ -6,6 +6,9 @@ the card never leaves a stale value from the other mode behind.  The card keeps
 the tool's shipped name ("Restoration (Declip)") so presets, the guide registry
 and the undo history keep referring to the same tool.
 
+Changed in 3.2.0: the card carries the batch's *Include subfolders* switch
+(REC-2).
+
 Changed in 2.3.0: Restoration (Declip)'s Master Driver card (F-08a).
 """
 
@@ -170,6 +173,19 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             fg=styles.FG_MAIN,
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=6)
+
+        tk.Checkbutton(
+            body,
+            text="Include subfolders",
+            variable=state.restoration_recursive,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+        ).pack(anchor="w", pady=1)
 
     build_card_shell(
         parent,

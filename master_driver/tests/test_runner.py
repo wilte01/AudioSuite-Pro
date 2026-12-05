@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the Restoration entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Lyrics Manager entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer entry's sub-folder pair (REC-2).
 # Changed in 2.7.0: the EQ rack, flags and driver emission are locked (F-S1).
@@ -201,6 +202,7 @@ def _make_state(
     state.stem_separator_device = _str_var("auto")
     state.stem_separator_mix = _bool_var(False)
     state.stem_recursive = _bool_var(False)
+    state.restoration_recursive = _bool_var(False)
     state.stem_separator_vocals = _bool_var(True)
     state.stem_separator_drums = _bool_var(True)
     state.stem_separator_bass = _bool_var(True)
@@ -2409,4 +2411,24 @@ class TestLyricsManagerRecursive:
     def test_the_scope_is_negative_when_off(self):
         state = _make_state()
         state.lyrics_recursive = _bool_var(False)
+        assert "--no-recursive" in self._args(state)
+
+
+class TestRestorationRecursive:
+    """The Restoration batch step carries the scope pair (REC-2)."""
+
+    @staticmethod
+    def _args(state):
+        return next(e for e in build_utility_args(state) if "Restoration" in e[1].name)[
+            2
+        ]
+
+    def test_the_scope_is_positive_when_on(self):
+        state = _make_state()
+        state.restoration_recursive = _bool_var(True)
+        assert "--recursive" in self._args(state)
+
+    def test_the_scope_is_negative_when_off(self):
+        state = _make_state()
+        state.restoration_recursive = _bool_var(False)
         assert "--no-recursive" in self._args(state)

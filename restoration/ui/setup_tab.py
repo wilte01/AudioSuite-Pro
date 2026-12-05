@@ -7,6 +7,9 @@ against the impulse count and residual peak it leaves behind.
 
 Changed in 2.3.0: new declip tool (backlog F-08a): peak reconstruction over the shared
 in-place workflow.
+Changed in 3.2.0: the tab offers *Include subfolders* when the window passes
+its own variable (REC-2).
+
 Changed in 3.0.0: the Repair mode selector and the de-crackle settings (F-M4
 order #6).
 """
@@ -49,6 +52,7 @@ def build(
     crackle_max: tk.DoubleVar | None = None,
     wow_drift: tk.DoubleVar | None = None,
     dereverb_rt60: tk.DoubleVar | None = None,
+    recursive: tk.BooleanVar | None = None,
 ) -> dict[str, Any]:
     """Populate the Setup tab and return the widgets the window drives.
 
@@ -74,6 +78,8 @@ def build(
         crackle_max: Bound to the maximum click width in ms.
         wow_drift: Bound to the pitch drift below which a file is left alone.
         dereverb_rt60: Bound to the reverberation time de-reverb assumes.
+        recursive: The window's *Include subfolders* variable; ``None``
+            leaves the switch out.
 
     Returns:
         The widget dict from ``BaseSetupFrame.get_widgets`` plus ``setup_frame``.
@@ -110,6 +116,7 @@ def build(
         dereverb_rt60=dereverb_rt60
         if dereverb_rt60 is not None
         else tk.DoubleVar(value=DEFAULT_RT60_S),
+        recursive=recursive,
     )
     widgets = frame.get_widgets()
     widgets["setup_frame"] = frame
@@ -130,6 +137,7 @@ class _SetupFrame(BaseSetupFrame):
         crackle_max: tk.DoubleVar,
         wow_drift: tk.DoubleVar,
         dereverb_rt60: tk.DoubleVar,
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         # Bound before super().__init__, which calls _layout() -> _build_options().
@@ -140,6 +148,7 @@ class _SetupFrame(BaseSetupFrame):
         self._crackle_max = crackle_max
         self._wow_drift = wow_drift
         self._dereverb_rt60 = dereverb_rt60
+        self._recursive = recursive
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
@@ -287,3 +296,6 @@ class _SetupFrame(BaseSetupFrame):
             anchor="w",
             wraplength=760,
         ).pack(fill="x", pady=(6, 4))
+
+        if self._recursive is not None:
+            self.add_recursive_row(self._recursive)

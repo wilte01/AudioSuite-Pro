@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan cases (REC-2).
 """Tests for the declip batch, measured on the files it writes.
 
 The workflow is the shared in-place one, so the guarantees under test are the
@@ -808,3 +809,43 @@ class TestDereverbBatch:
 
         assert recorder.errors == []
         assert any(entry.startswith("[FOUND] roomy.flac") for entry in recorder.lines)
+
+
+class TestRecursiveScan:
+    """The scope reaches the shared discovery, and the tree is read there."""
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        AudioSegment.silent(duration=50).export(str(tmp_path / "top.wav"), format="wav")
+        (tmp_path / "album").mkdir()
+        AudioSegment.silent(duration=50).export(
+            str(tmp_path / "album" / "deep.wav"), format="wav"
+        )
+        return tmp_path
+
+    def _files(self, directory: Path, recursive: bool) -> list[str]:
+        from audio_suite_shared.file_processor_base import BaseFileProcessor
+
+        seen: dict[str, Any] = {}
+
+        class _Recording(BaseFileProcessor):
+            def run_inplace_dsp_batch(self, dir_path: str, **kwargs: Any) -> None:
+                seen["recursive"] = kwargs.get("recursive")
+                seen["files"] = self.discover_audio_files(
+                    dir_path, recursive=kwargs.get("recursive")
+                )
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(
+                file_processor_module, "_build_processor", lambda: _Recording()
+            )
+            run_declipping(str(directory), True, recursive=recursive)
+
+        assert seen, "the batch never ran, so the scan was never reached"
+        assert seen["recursive"] is recursive
+        return seen["files"]
+
+    def test_a_tree_is_scanned_only_when_asked(self, tmp_path: Path) -> None:
+        tree = self._tree(tmp_path)
+        assert len(self._files(tree, False)) == 1
+        assert len(self._files(tree, True)) == 2

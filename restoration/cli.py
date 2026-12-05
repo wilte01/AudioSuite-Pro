@@ -9,6 +9,7 @@ exits 1.
 Changed in 3.0.0: ``--mode`` selects the repair (``declip`` stays the
 default), with the de-crackle settings and their own validation (F-M4
 order #6).
+Changed in 3.2.0: the ``--recursive``/``--no-recursive`` scan pair (REC-2).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from audio_suite_shared.cli_base import (
     cli,
     finish_run,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 from .core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from .core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
@@ -84,6 +86,12 @@ from .core.wow_flutter import DEFAULT_DRIFT_CENTS
     help="Pitch drift below which a file is left alone, in cents.",
 )
 @click.option(
+    "--recursive/--no-recursive",
+    "recursive",
+    default=DEFAULT_RECURSIVE_SCAN,
+    help="Also read the selected folder's sub-folders.",
+)
+@click.option(
     "--dereverb-rt60",
     default=DEFAULT_RT60_S,
     show_default=True,
@@ -101,6 +109,7 @@ def declip(
     crackle_max_ms: float,
     wow_drift_cents: float,
     dereverb_rt60: float,
+    recursive: bool,
 ) -> None:
     """Rebuild clipped peaks, remove clicks, correct wow or reduce reverb.
 
@@ -155,6 +164,7 @@ def declip(
             crackle_max_ms=crackle_max_ms,
             wow_drift_cents=wow_drift_cents,
             dereverb_rt60=dereverb_rt60,
+            recursive=recursive,
         )
     if json:
         _echo(

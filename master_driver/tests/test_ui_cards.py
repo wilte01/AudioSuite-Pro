@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the Restoration card's sub-folder switch (REC-2).
 # Changed in 3.2.0: the Lyrics Manager card's sub-folder switch (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer card's sub-folder switch (REC-2).
 """
@@ -150,6 +151,7 @@ def _make_state(root_widget):
     state.lyrics_parallel = tk.BooleanVar(root_widget, value=False)
     state.lyrics_workers = tk.StringVar(root_widget, value="4")
     state.lyrics_recursive = tk.BooleanVar(root_widget)
+    state.restoration_recursive = tk.BooleanVar(root_widget)
 
     state.converter_toggle = tk.BooleanVar(root_widget, value=False)
     state.converter_output_format = tk.StringVar(root_widget, value="mp3")
@@ -1424,6 +1426,30 @@ class TestAlbumArtNormalizerCardExecuted:
         _collect(parent)
         combo_var_names = [str(c.cget("textvariable")) for c in combos]
         assert any(str(state.art_normalizer_size) in v for v in combo_var_names)
+
+
+class TestRestorationCardExecuted:
+    @staticmethod
+    @pytest.fixture()
+    def _import():
+        from master_driver.ui.cards import restoration_card
+
+        return restoration_card
+
+    @staticmethod
+    def _state(root):
+        state = _make_state(root)
+        state.module_toggles["restoration"] = tk.BooleanVar(root, value=False)
+        return state
+
+    def test_build_does_not_raise(self, parent, root, _import):
+        _import.build(parent, self._state(root))
+
+    def test_recursive_checkbutton_wired_to_state(self, parent, root, _import):
+        state = self._state(root)
+        _import.build(parent, state)
+        variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
+        assert any(str(state.restoration_recursive) in v for v in variables)
 
 
 class TestStemSeparatorCard:

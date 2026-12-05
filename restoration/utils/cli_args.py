@@ -24,6 +24,9 @@ Changed in 2.4.1: ``looks_like_driver_argv`` delegates to the one
 shared implementation, which requires a mode flag plus an
 orchestration token (WP-4, C-M8).
 
+Changed in 3.2.0: the record carries the driver's ``--recursive`` /
+``--no-recursive`` choice, so the window mirrors the batch's scan scope.
+
 Changed in 3.0.0: ``--mode`` and the de-crackle settings are read and
 validated here, so a bad value is refused before a run starts (F-M4
 order #6).
@@ -45,6 +48,7 @@ from audio_suite_shared.cli_helpers import looks_like_driver_argv as _shared_loo
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
@@ -61,6 +65,8 @@ ACCEPTED_HANDSHAKE = frozenset(
         "--no-clear-logs",
         "--parallel-run",
         "--no-parallel-run",
+        "--recursive",
+        "--no-recursive",
     }
 )
 
@@ -69,6 +75,7 @@ ACCEPTED_HANDSHAKE = frozenset(
 class RestorationArgs(BaseCLIArgs):
     """Parsed Restoration launcher arguments."""
 
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     mode: str = "declip"
     threshold: float = DEFAULT_THRESHOLD
     run_ms: int = DEFAULT_MAX_RUN_MS

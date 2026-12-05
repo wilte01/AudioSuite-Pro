@@ -953,6 +953,7 @@ def _build_restoration_args(
         # Changed in 3.0.0: the de-reverb's reverb time (F-M4 order #8).
         "--dereverb-rt60",
         state.restore_dereverb_rt60.get(),
+        "--recursive" if state.restoration_recursive.get() else "--no-recursive",
     ]
 
 

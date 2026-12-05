@@ -51,6 +51,9 @@ Setup opens with the shared Run Controls strip — source folder, **Browse**, th
 - **De-crackle settings:** **Click ratio over median** (default **4.0**, i.e. +12 dB above the local median) and **Max click width** (default **2 ms**). Both are explained under *De-crackle* below.
 - **Wow/flutter settings:** **Minimum drift** (default **3.0 cents**): a file whose measured drift is below it is left untouched, because there is nothing to correct. Explained under *Wow and flutter* below.
 - **De-reverb settings:** **Reverb time** (default **0.6 s**): the room decay the repair assumes. Explained under *De-reverb* below.
+- **Include subfolders:** Also reads the selected folder's sub-folders. Off (the
+  default) scans the selected folder only. The choice is saved for the next run,
+  and the run report's header states `Sub-folders: yes` or `Sub-folders: no`.
 - **Presets:** the shared preset row saves the repair mode, both modes' settings and the run mode.
 
 ## How Detection Works
@@ -191,7 +194,8 @@ python -m audio_suite_shared.cli_app declip <folder> --live --mode wowflutter --
 python -m audio_suite_shared.cli_app declip <folder> --live --mode dereverb --dereverb-rt60 0.6\
 python -m audio_suite_shared.cli_app declip <folder> --dry --json
 
-Options include --mode (declip, decrackle, wowflutter or dereverb), --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, --wow-drift-cents for wowflutter, --dereverb-rt60 for dereverb, the shared dry-run/live option and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1, a click width at or below 0, a drift at or below 0 or a reverb time at or below 0 is refused as a usage error rather than starting a run that cannot work.
+Options include --mode (declip, decrackle, wowflutter or dereverb), --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, --wow-drift-cents for wowflutter, --dereverb-rt60 for dereverb, the shared dry-run/live option, `--recursive`/`--no-recursive` for the
+sub-folder scope and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1, a click width at or below 0, a drift at or below 0 or a reverb time at or below 0 is refused as a usage error rather than starting a run that cannot work.
 
 ## Audio Refinery and Master Driver
 

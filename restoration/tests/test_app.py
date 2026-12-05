@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scope's snapshot and report line (REC-2).
 """Tests for the Restoration window.
 
 The window is a ``SuiteApp``, so what is checked here is what is this tool's
@@ -62,6 +63,8 @@ def shell(mode: str = DRY_RUN) -> RestorationApp:
     app.wow_drift.get.return_value = DEFAULT_DRIFT_CENTS
     app.dereverb_rt60 = MagicMock()
     app.dereverb_rt60.get.return_value = DEFAULT_RT60_S
+    app.recursive = MagicMock()
+    app.recursive.get.return_value = False
     app.auto_start_var = MagicMock()
     app.auto_end_var = MagicMock()
     app.auto_end_var.get.return_value = False
@@ -424,3 +427,34 @@ class TestCompletionSeam:
         original, result, caption = app.set_audition_state.call_args[0]
         assert (original, result) == (Path("before.flac"), Path("after.flac"))
         assert "Audition ready" in caption
+
+
+class TestRecursiveScope:
+    """The scope is saved, snapshotted and stated in the report (REC-2)."""
+
+    def test_the_choice_is_saved_and_handed_to_the_worker(self, tmp_path: Path) -> None:
+        from unittest.mock import call, patch
+
+        app = shell()
+        app.folder_path = MagicMock()
+        app.folder_path.get.return_value = str(tmp_path)
+        app.recursive = MagicMock()
+        app.recursive.get.return_value = True
+        app._start_worker = MagicMock()
+        app.processing_frame = MagicMock()
+        app.prepare_in_place_audition = MagicMock()
+        app._reset_progress_ui = MagicMock()
+        app.completion_text = ""
+        save = MagicMock()
+
+        with (
+            patch("restoration.ui.app._suite_config.save_value", save),
+            patch("restoration.ui.app._suite_config.save_last_directory"),
+            patch("restoration.ui.app.messagebox"),
+        ):
+            app.start_processing()
+
+        assert call("restoration_recursive", True) in save.call_args_list
+        args = app._start_worker.call_args.args[1]
+        assert args[-1] is True, "the worker lost the scope"
+        assert any(line.startswith("Sub-folders:") for line in args[-2])

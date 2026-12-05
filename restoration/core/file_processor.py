@@ -9,6 +9,9 @@ preserved, a live write records a byte-level undo snapshot, and — the one this
 repair depends on — **a file with nothing to repair is skipped and never
 rewritten**, so a clean file's bytes are untouched.
 
+Changed in 3.2.0: every mode forwards the caller's ``recursive`` scope to
+shared discovery, so a batch can repair a library's sub-folders.
+
 Changed in 2.3.0: new declip tool (backlog F-08a): peak reconstruction over the shared
 in-place workflow.
 Changed in 2.9.0: the run's processor is ``DeclipProcessor``, a named default-
@@ -540,6 +543,7 @@ def run_declipping(
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Scan *dir_path* and reconstruct clipped peaks in its audio files.
 
@@ -596,6 +600,7 @@ def run_declipping(
         on_complete=complete,
         on_error=error,
         extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
     )
 
 
@@ -610,6 +615,7 @@ def run_decrackling(
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Scan *dir_path* and remove click impulses from its audio files.
 
@@ -662,6 +668,7 @@ def run_decrackling(
         on_complete=complete,
         on_error=error,
         extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
     )
 
 
@@ -675,6 +682,7 @@ def run_wow_correction(
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Scan *dir_path* and correct the pitch drift in its audio files.
 
@@ -725,6 +733,7 @@ def run_wow_correction(
         on_complete=complete,
         on_error=error,
         extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
     )
 
 
@@ -738,6 +747,7 @@ def run_dereverb(
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Scan *dir_path* and reduce the reverb in its audio files.
 
@@ -788,6 +798,7 @@ def run_dereverb(
         on_complete=complete,
         on_error=error,
         extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
     )
 
 
@@ -807,6 +818,7 @@ def run_restoration(
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Run the mode the user chose over *dir_path*'s audio files.
 
@@ -843,6 +855,7 @@ def run_restoration(
             on_progress=on_progress,
             on_complete=on_complete,
             on_error=on_error,
+            recursive=recursive,
         )
         return
     if mode == "wowflutter":
@@ -855,6 +868,7 @@ def run_restoration(
             on_progress=on_progress,
             on_complete=on_complete,
             on_error=on_error,
+            recursive=recursive,
         )
         return
     if mode == "decrackle":
@@ -868,6 +882,7 @@ def run_restoration(
             on_progress=on_progress,
             on_complete=on_complete,
             on_error=on_error,
+            recursive=recursive,
         )
         return
     if mode != "declip":
@@ -882,4 +897,5 @@ def run_restoration(
         on_progress=on_progress,
         on_complete=on_complete,
         on_error=on_error,
+        recursive=recursive,
     )
