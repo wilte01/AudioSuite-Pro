@@ -29,6 +29,10 @@ from queue import Queue
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import numpy as np
+import pytest
+from pydub import AudioSegment
+
 from audio_normalizer.core.album import AlbumPlan, AlbumTrack, plan_key
 from audio_refinery.core.file_processor import run_pipeline
 from audio_refinery.core.models import (
@@ -39,11 +43,24 @@ from audio_refinery.core.models import (
     TrimParams,
 )
 from audio_refinery.core.registry import CompletionRegistry
+from audio_suite_shared import audio_probe
 from audio_suite_shared.exceptions import AudioProcessingError
 from audio_suite_shared.run_outcome import clear_outcome, read_outcome
 from noise_reduction.core.models import NoiseReductionParams
 
 NAMES = ("01.flac", "02.flac", "03.flac")
+
+
+def _write_tone(path: Path, amplitude: float) -> Path:
+    """Write one steady 1.2 s tone; its loudness tracks its amplitude."""
+    rate = 44_100
+    frames = np.linspace(0, 1.2, int(rate * 1.2), endpoint=False)
+    pcm = (amplitude * np.sin(2 * np.pi * 440.0 * frames) * 32767).astype(np.int16)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    AudioSegment(pcm.tobytes(), frame_rate=rate, sample_width=2, channels=1).export(
+        str(path), format="wav"
+    )
+    return path
 
 
 def _config(*, album_mode: bool) -> StageConfig:
@@ -384,6 +401,68 @@ class TestPerFolderAlbumPlans:
             "deviation_lu",
         ]
         assert "folder" not in captured["completes"][-1]["album_rows"][0]
+
+
+class TestTwoFoldersAreNormalisedIndependently:
+    """A two-album tree measured from the files the run wrote, not its plans.
+
+    The plan tests can only prove which plans were built.  This one decodes the
+    output: if the run kept one gain for the whole tree, one folder would land on
+    the target and the other would stay more than ten LU away, so a per-folder
+    regression cannot hide behind matching plan objects.
+    """
+
+    TARGET = -23.0
+
+    def test_each_folder_lands_on_the_target_by_its_own_gain(
+        self, tmp_path: Path
+    ) -> None:
+        source = tmp_path / "source"
+        for folder, amplitude in (("quiet", 0.05), ("loud", 0.50)):
+            for name in ("01.wav", "02.wav"):
+                _write_tone(source / folder / name, amplitude)
+
+        source_loudness = {
+            folder: audio_probe.measure_album_loudness(
+                [str(source / folder / name) for name in ("01.wav", "02.wav")]
+            ).integrated_lufs
+            for folder in ("quiet", "loud")
+        }
+        assert source_loudness["loud"] - source_loudness["quiet"] > 10.0, (
+            "the fixtures must differ enough for one shared gain to be visible"
+        )
+
+        output = tmp_path / "output"
+        registry_dir = tmp_path / "registry"
+        registry_dir.mkdir()
+        captured: dict[str, Any] = {"completes": [], "errors": []}
+        slot_vars, slot_queue = _slots()
+
+        with (
+            patch("audio_suite_shared.resource_manager.get_resource_manager"),
+            patch("audio_suite_shared.resource_manager.cleanup_expired_resources"),
+            patch("audio_suite_shared.resource_manager.track_thread"),
+        ):
+            run_pipeline(
+                source_dir=source,
+                output_dir=output,
+                config=_config(album_mode=True),
+                registry=CompletionRegistry(registry_dir),
+                slot_vars=slot_vars,
+                slot_queue=slot_queue,
+                on_progress=lambda **kwargs: None,
+                on_complete=lambda **kwargs: captured["completes"].append(kwargs),
+                on_error=lambda message: captured["errors"].append(message),
+                recursive=True,
+            )
+
+        assert captured["errors"] == []
+        assert captured["completes"][-1]["succeeded"] == 4
+        for folder in ("quiet", "loud"):
+            written = [output / folder / name for name in ("01.wav", "02.wav")]
+            assert all(path.exists() for path in written), f"{folder} was flattened"
+            measured = audio_probe.measure_album_loudness([str(p) for p in written])
+            assert measured.integrated_lufs == pytest.approx(self.TARGET, abs=0.6)
 
 
 class TestNeuralDenoiseWithPerFolderPlans:
