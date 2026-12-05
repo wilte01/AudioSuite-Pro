@@ -78,6 +78,7 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
         ),
     ),
     "lyrics_manager/app.py": ("LyricsManagerApp", "lyrics", True, None),
+    # Changed in 3.2.0: the sub-folder scope switch joins the preset (REC-4).
     "metadata_scrubber/app.py": (
         "MetadataScrubberApp",
         "",
@@ -87,6 +88,7 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
             "preserve_lyrics",
             "preserve_album_artist",
             "preserve_embedded_art",
+            "recursive",
         ),
     ),
     # Changed in 3.2.0: the sub-folder scope switch joins the preset (REC-2).

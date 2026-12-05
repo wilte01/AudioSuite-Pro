@@ -1,10 +1,13 @@
 """
 Tests for metadata_scrubber.utils.cli_args
 Gap: no tests existed for CLI argument parsing and validation.
+
+Changed in 3.2.0: the sub-folder scope pair and its shared default (REC-4).
 """
 
 import pytest
 
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from metadata_scrubber.utils.cli_args import (
     ScrubberArgs,
     parse,
@@ -22,6 +25,7 @@ class TestScrubberArgsDefaults:
         assert args.preserve_lyrics is True
         assert args.preserve_album_artist is True
         assert args.preserve_embedded_art is True
+        assert args.recursive is DEFAULT_RECURSIVE_SCAN
 
 
 class TestParse:
@@ -199,3 +203,22 @@ class TestDriverDisplayFlags:
         args = parse(["prog", str(tmp_path), "--no-clear-logs", "--no-parallel-run"])
         assert args.clear_logs is False
         assert args.parallel_run is False
+
+
+class TestRecursiveScope:
+    """The scan scope pair, and the shared default when it is absent."""
+
+    def test_default_is_the_shared_constant(self):
+        assert ScrubberArgs().recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_positive_token_turns_it_on(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--recursive"])
+        assert args.recursive is True
+
+    def test_negative_token_turns_it_off(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--no-recursive"])
+        assert args.recursive is False
+
+    def test_the_last_token_wins(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--recursive", "--no-recursive"])
+        assert args.recursive is False

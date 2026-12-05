@@ -172,6 +172,7 @@ def _build_enrich_tool_args(
             "--preserve-embedded-art"
             if state.scrubber_preserve_embedded_art.get()
             else "--no-preserve-embedded-art",
+            "--recursive" if state.scrubber_recursive.get() else "--no-recursive",
         ],
         "replaygain": lambda: [
             path,

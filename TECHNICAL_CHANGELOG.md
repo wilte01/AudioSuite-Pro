@@ -74,7 +74,8 @@ used once, and every bullet belongs to exactly one of them.
   would otherwise overwrite the saved choice; `refinery_recursive` is the saved
   key, `_run_recursive` is the snapshot, and the driver's pair sits after
   `--source`.
-- **One scope parameter reaches ten tool surfaces (REC-2, 3.2.0).** Each core
+- **One scope parameter reaches eleven tool surfaces (REC-2, REC-4, 3.2.0).**
+  Each core
   forwards `recursive` into the shared seam it already used - `run_analysis`,
   `run_parallel_processing`, `run_inplace_dsp_batch`, or `discover_audio_files`
   directly for Genre Sync and Stem Separator - and never into a per-file
@@ -84,8 +85,12 @@ used once, and every bullet belongs to exactly one of them.
   choice under its own key (`bpm_recursive`, `key_recursive`, `tempo_recursive`,
   `mood_recursive`, `genre_sync_recursive`, `stem_recursive`,
   `art_normalizer_recursive`, `lyrics_recursive`, `restoration_recursive`,
-  `channel_tools_recursive`), snapshots it on the Tk thread where a worker reads
-  no Tk variable, and writes `Sub-folders:` into the report it assembles. Every
+  `channel_tools_recursive`, `metadata_scrubber_recursive`), snapshots it on
+  the Tk thread where a worker reads no Tk variable, and writes `Sub-folders:`
+  into the report it assembles. The Metadata Scrubber's core discovers through
+  its own `MetadataScrubberProcessor.discover_audio_files` and its checklist
+  samples the same scope through `find_audio_files`, so a recursive run offers
+  the custom tags of the tree it will scrub. Every
   driver card reads `DEFAULT_RECURSIVE_SCAN`, is never persisted, and emits the
   named pair where its tool's parser expects it (after `--invert`, `--workers`,
   `--size`, `--dereverb-rt60`, or Genre Sync's display flags).

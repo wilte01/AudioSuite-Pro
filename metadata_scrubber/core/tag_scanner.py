@@ -13,13 +13,19 @@ B2 those containers were not discovered at all, and their keys were never read.
 Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
+Changed in 3.2.0: the checklist scan uses the shared walker and follows the
+run's sub-folder scope, so a recursive run offers the tags found in the tree it
+will actually scrub (REC-4).
+
 """
 
 import logging
 import os
 from typing import Any, Callable, Optional, cast
 
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
+from audio_suite_shared.file_discovery import find_audio_files
 from audio_suite_shared.tag_helper_base import TagHandlerFactory
 
 from .scrubber import SUPPORTED_EXTENSIONS
@@ -88,20 +94,22 @@ def scan_custom_tags(
     folder: str,
     sample_size: int = 100,
     on_error: Optional[Callable[[str], None]] = None,
+    *,
+    recursive: bool = DEFAULT_RECURSIVE_SCAN,
 ) -> set[str]:
     """
     Scan up to *sample_size* audio files for custom tag descriptions.
+
+    ``recursive`` follows the run's scope, so the checklist describes the tree
+    the scrub will visit rather than only its top level.
 
     Returns:
         Set of unique, non-ignored custom tag description strings.
     """
     try:
-        files = [
-            e.name
-            for e in os.scandir(folder)
-            if e.is_file()
-            and os.path.splitext(e.name)[1].lower() in SUPPORTED_EXTENSIONS
-        ]
+        files = find_audio_files(
+            folder, tuple(SUPPORTED_EXTENSIONS), recursive=recursive
+        )
     except OSError as exc:
         mapped = map_to_audio_error(exc)
         logger.error("Directory scan failed: %s", mapped, exc_info=True)

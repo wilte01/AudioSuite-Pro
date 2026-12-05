@@ -2,6 +2,9 @@
 Tests for metadata_scrubber.ui.setup_tab — Run Controls panel embedding.
 
 Uses the session-scoped real Tk root from conftest.py.
+
+Changed in 3.2.0: the optional *Include subfolders* switch and its absence
+(REC-4).
 """
 
 import tkinter as tk
@@ -38,6 +41,7 @@ def tab_vars(root: tk.Tk) -> dict[str, tk.Variable]:
         "lyrics": tk.BooleanVar(master=root, value=True),
         "album_artist": tk.BooleanVar(master=root, value=True),
         "embedded_art": tk.BooleanVar(master=root, value=True),
+        "recursive": tk.BooleanVar(master=root, value=False),
     }
 
 
@@ -64,6 +68,7 @@ def make_tab(parent: tk.Frame, tab_vars: dict[str, tk.Variable]):
             "preserve_lyrics": tab_vars["lyrics"],
             "preserve_album_artist": tab_vars["album_artist"],
             "preserve_embedded_art": tab_vars["embedded_art"],
+            "recursive_var": tab_vars["recursive"],
             "on_browse_scan": lambda: None,
             "on_start": lambda: None,
             **overrides,
@@ -148,3 +153,17 @@ class TestPreserveToggles:
         tab = make_tab()
         tab.populate_tags({"TITLE", "ARTIST"}, previously_kept={"TITLE"})
         assert sorted(tab.get_preserve_list()) == ["TITLE"]
+
+
+class TestScopeSwitch:
+    """The *Include subfolders* checkbox is rendered only when passed."""
+
+    def test_the_switch_is_present(self, make_tab, parent) -> None:
+        make_tab()
+        assert _find_labels(parent, "Include subfolders")
+
+    def test_a_window_without_the_variable_renders_nothing(
+        self, make_tab, parent
+    ) -> None:
+        make_tab(recursive_var=None)
+        assert not _find_labels(parent, "Include subfolders")

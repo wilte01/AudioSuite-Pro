@@ -32,7 +32,8 @@ Strip tag clutter from MP3 files - comment spam, foreign frames, and the
 tools that wrote them - while keeping what makes the file usable.
 
 ```bash
-audiosuite scrub <directory> [--preserve-lyrics/--no-preserve-lyrics] [OPTIONS]
+audiosuite scrub <directory> [--preserve-lyrics/--no-preserve-lyrics]
+    [--recursive/--no-recursive] [OPTIONS]
 ```
 
 **Options:**
@@ -40,6 +41,7 @@ audiosuite scrub <directory> [--preserve-lyrics/--no-preserve-lyrics] [OPTIONS]
 - `--preserve-lyrics` / `--no-preserve-lyrics` — Keep the lyrics frames (default: preserve)
 - `--preserve-album-artist` / `--no-preserve-album-artist` — Keep the album-artist frame (default: preserve)
 - `--preserve-embedded-art` / `--no-preserve-embedded-art` — Keep embedded artwork (default: preserve)
+- `--recursive` / `--no-recursive` — Scan sub-folders; the report names each file by its path inside the scanned folder (default: off)
 
 The three flags do not cover custom fields. The command also preserves every
 custom tag the Metadata Scrubber window kept on its last live run (the saved

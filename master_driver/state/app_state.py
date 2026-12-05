@@ -309,6 +309,9 @@ class AppState:
         self.channel_tools_recursive = tk.BooleanVar(
             master, value=DEFAULT_RECURSIVE_SCAN
         )
+        # Changed in 3.2.0: the Metadata Scrubber's card scope (REC-4); like
+        # every other card's it is never persisted, so a flip moves it too.
+        self.scrubber_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         # Changed in 3.2.0: the Refinery's scan scope (REC-3).  The Refine tab
         # embeds the tool's own Setup tab, so this is the one checkbox both
         # windows show; it is never persisted, like every other card's.

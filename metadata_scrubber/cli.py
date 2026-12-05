@@ -18,6 +18,9 @@ Changed in 3.1.0: the preserved custom-tag set is the one the window's
 checklist saved under ``metadata_scrubber_kept_tags``.  The command built its
 preserve list from the three boolean flags alone, so every TXXX/Vorbis custom
 tag the GUI would have kept was cleared by ``audiosuite scrub``.
+
+Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
+pair, so one run can scrub a whole tree (REC-4).
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -43,6 +47,7 @@ from audio_suite_shared.cli_base import (
 @_opt_dir
 @_opt_dry_run
 @_opt_json
+@_opt_recursive
 @click.option("--preserve-lyrics/--no-preserve-lyrics", default=True)
 @click.option("--preserve-album-artist/--no-preserve-album-artist", default=True)
 @click.option("--preserve-embedded-art/--no-preserve-embedded-art", default=True)
@@ -51,6 +56,7 @@ def scrub(
     directory: str,
     dry_run: bool,
     json: bool,
+    recursive: bool,
     preserve_lyrics: bool,
     preserve_album_artist: bool,
     preserve_embedded_art: bool,
@@ -80,6 +86,7 @@ def scrub(
             preserve_lyrics=preserve_lyrics,
             preserve_album_artist=preserve_album_artist,
             preserve_embedded_art=preserve_embedded_art,
+            recursive=recursive,
         )
     if json:
         _echo(

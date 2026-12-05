@@ -26,6 +26,10 @@ Changed in 2.9.0: the worker pool is the named ``MetadataScrubberProcessor``
 (C1 stage 2), so the slot-grid lock can compare the window's grid with it
 instead of finding no processor to check.
 
+Changed in 3.2.0: discovery is the shared walker, so one run can cover a whole
+tree on request (REC-4).  A recursive run's names are root-relative paths; the
+per-file worker already joins them onto the scanned folder.
+
 """
 
 import logging
@@ -54,7 +58,7 @@ from audio_suite_shared.batch_undo import (
     record_tag_edit_snapshot,
     use_batch,
 )
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -565,19 +569,21 @@ def run_scrubbing(
     on_progress: Callable[..., Any],
     on_complete: Callable[..., Any],
     on_error: Callable[..., Any],
+    recursive: bool = DEFAULT_RECURSIVE_SCAN,
 ) -> None:
     """
     Scan directory for supported audio files, process all with a worker pool
     then invoke on_complete with summary data.
+
+    ``recursive`` widens the scan to sub-folders; discovery returns each name
+    relative to *dir_path*, which is exactly what the worker joins back on.
     """
+    processor = MetadataScrubberProcessor()
     try:
-        files = [
-            e.name
-            for e in os.scandir(dir_path)
-            if e.is_file()
-            and os.path.splitext(e.name)[1].lower() in SUPPORTED_EXTENSIONS
-        ]
-    except OSError as exc:
+        files = processor.discover_audio_files(
+            dir_path, tuple(SUPPORTED_EXTENSIONS), recursive=recursive
+        )
+    except Exception as exc:  # noqa: BLE001 - one dialog message, then a clean stop
         mapped = map_to_audio_error(exc)
         logger.error("Directory scan failed: %s", mapped, exc_info=True)
         on_error(user_message_for(mapped))
@@ -618,8 +624,6 @@ def run_scrubbing(
     def _scrub_worker(*args: Any, **kwargs: Any) -> None:
         with use_batch(undo_batch):
             process_single_file(*args, **kwargs)
-
-    processor = MetadataScrubberProcessor()
 
     def _worker(name: str) -> None:
         _scrub_worker(

@@ -24,6 +24,7 @@ surface this file fails, and the entry has to be deleted deliberately.
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
+Changed in 3.2.0: the Metadata Scrubber's surfaces join the lock (REC-4).
 """
 
 from __future__ import annotations
@@ -335,6 +336,7 @@ class TestEverySurfaceFollowsIt:
             "restoration_recursive",
             "channel_tools_recursive",
             "refinery_recursive",
+            "scrubber_recursive",
         ):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
@@ -386,6 +388,7 @@ class TestEverySurfaceFollowsIt:
             ("genre_sync.cli", "genre_sync"),
             ("stem_separator.cli", "stems"),
             ("audio_refinery.cli", "refine"),
+            ("metadata_scrubber.cli", "scrub"),
         ],
     )
     def test_the_other_analysis_commands_apply_it(

@@ -16,6 +16,10 @@ decoded RMS unchanged (B2).
 Changed in 2.4.2: the raw-frame exception is now locked by TestRawFrameException
 (plan WP-6), so a later refactor cannot route the scrubber through the
 editable-field engine and drop the frames it exists to preserve.
+
+Changed in 3.2.0: the shared walker's sub-folder scope reaches discovery, and a
+recursive run names each file by its path relative to the scanned folder
+(REC-4).
 """
 
 import shutil
@@ -640,6 +644,56 @@ class TestRunScrubbing:
 # stored as separate values within one TPE1), so this was real data loss
 # on every preserve operation, not a synthetic edge case.
 # ═════════════════════════════════════════════════════════════════════════════
+
+
+class TestRecursiveScan:
+    """The scan scope reaches discovery; a flat run is the 3.1.0 list."""
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        root = tmp_path / "library"
+        (root / "album").mkdir(parents=True)
+        (root / "root_song.mp3").write_bytes(b"")
+        (root / "album" / "nested_song.mp3").write_bytes(b"")
+        return root
+
+    @classmethod
+    def _run(cls, root: Path, *, recursive: bool) -> dict:
+        slot_vars, slot_queue = _make_slot_fixtures()
+        completed: list[dict] = []
+        errors: list[str] = []
+        displays: list[str] = []
+        run_scrubbing(
+            dir_path=str(root),
+            is_dry_run=True,
+            preserve_list=[],
+            preserve_lyrics=False,
+            preserve_album_artist=False,
+            preserve_embedded_art=False,
+            recursive=recursive,
+            slot_vars=slot_vars,
+            slot_queue=slot_queue,
+            on_progress=lambda **kw: displays.append(kw["display_text"]),
+            on_complete=lambda **kw: completed.append(kw),
+            on_error=errors.append,
+        )
+        return {"complete": completed[-1], "errors": errors, "displays": displays}
+
+    def test_a_flat_run_keeps_the_top_level(self, tmp_path: Path) -> None:
+        result = self._run(self._tree(tmp_path), recursive=False)
+
+        assert result["errors"] == []
+        assert result["complete"]["total"] == 1
+
+    def test_a_recursive_run_scans_both_levels(self, tmp_path: Path) -> None:
+        result = self._run(self._tree(tmp_path), recursive=True)
+
+        assert result["errors"] == []
+        assert result["complete"]["total"] == 2
+        nested = str(Path("album") / "nested_song.mp3")
+        assert any(nested in display for display in result["displays"]), result[
+            "displays"
+        ]
 
 
 class TestMultiValueAndEncodingPreservation:

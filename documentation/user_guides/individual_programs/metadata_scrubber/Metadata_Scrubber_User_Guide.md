@@ -17,7 +17,7 @@ WMA is the one format the suite can read that the scrubber still refuses: mutage
 
 The five containers added in 2.1.7 keep their own tag model through the wipe-and-restore cycle: WavPack, Monkey's Audio and Musepack preserve raw APEv2 items (so multi-value text stays multi-value and cover art stays binary), Speex preserves Vorbis comments like OGG does, and DSF preserves ID3 frames like WAV does. A scrub is metadata-only: the audio samples are not re-encoded.
 
-The GUI discovers custom tags by sampling up to 100 supported audio files in the selected directory. Processing then scans the supported files in that directory.
+The GUI discovers custom tags by sampling up to 100 supported audio files in the selected directory, or in the whole tree when **Include subfolders** is ticked. Processing then scans the supported files the same way.
 
 - **Always preserved: **Artist, album, and title, using format-specific tag representations.
 - **Optional lyrics: **MP3 USLT/SYLT, Vorbis lyrics/syncedlyrics (including OGG Speex), APEv2 lyrics/syncedlyrics, and the M4A/MP4 lyrics atom where supported.
@@ -44,8 +44,9 @@ Setup contains the directory/run-controls panel, presets, preservation toggles, 
 - **Preserve Lyrics (USLT/SYLT): **Keeps lyrics frames or equivalent format-specific lyrics fields.
 - **Preserve Album Artist (TPE2): **Keeps the Album Artist field; enabled by default.
 - **Preserve Embedded Art (APIC): **Keeps embedded cover art; enabled by default.
+- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is scrubbed in one pass and each result names its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
 - **Custom tag checklist: **Select discovered TXXX descriptions or equivalent custom fields to restore after scrubbing.
-- **Presets: **Save and restore mode plus the three preservation toggles. Dynamic custom-tag selections are persisted separately as last-used preferences after Live Update.
+- **Presets: **Save and restore mode, the three preservation toggles and the subfolder scope. Dynamic custom-tag selections are persisted separately as last-used preferences after Live Update.
 
 ## Tag Discovery
 
@@ -86,7 +87,7 @@ Processing shows one worker slot per logical CPU (at most eight), processed/skip
 
 - **Dry Run log: **metadata_dry_run_log.txt in the selected directory.
 - **Live log: **metadata_scrubbing_log.txt in the selected directory.
-- **Contents: **Mode, preservation choices, per-file statuses, preserved-tag counts, errors, totals, and elapsed time.
+- **Contents: **Mode, subfolder scope, preservation choices, per-file statuses, preserved-tag counts, errors, totals, and elapsed time.
 
 ## Command Line
 
@@ -96,11 +97,11 @@ python -m audio_suite_shared.cli_app scrub <folder> --dry\
 python -m audio_suite_shared.cli_app scrub <folder> --live\
 python -m audio_suite_shared.cli_app scrub <folder> --no-preserve-lyrics --json
 
-Options include --preserve-lyrics/--no-preserve-lyrics, --preserve-album-artist/--no-preserve-album-artist, --preserve-embedded-art/--no-preserve-embedded-art, the shared dry-run/live option, and --json. All three preservation options default to enabled. Custom tags follow the checklist's saved preferences: the command preserves the custom fields the window kept on its last live run (the metadata_scrubber_kept_tags selection in audio_suite_config.json), so a headless run and a window run keep the same fields.
+Options include --preserve-lyrics/--no-preserve-lyrics, --preserve-album-artist/--no-preserve-album-artist, --preserve-embedded-art/--no-preserve-embedded-art, --recursive/--no-recursive, the shared dry-run/live option, and --json. All three preservation options default to enabled, and the scan covers the selected folder only unless --recursive is passed; the report's header states which scope ran. Custom tags follow the checklist's saved preferences: the command preserves the custom fields the window kept on its last live run (the metadata_scrubber_kept_tags selection in audio_suite_config.json), so a headless run and a window run keep the same fields.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Metadata Scrubber. The driver passes the directory, mode, start/end behaviour, preservation flags, and orchestration state through the launch handshake. A driven launch can auto-start and locks inherited run controls.
+From the Master Driver, open ENRICH and select Metadata Scrubber. The driver passes the directory, mode, start/end behaviour, preservation flags, the subfolder scope, and orchestration state through the launch handshake. A driven launch can auto-start and locks inherited run controls.
 
 ## Troubleshooting
 

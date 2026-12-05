@@ -5,6 +5,9 @@ The dynamic tag-checkbox panel is managed here.
 get_preserve_list() is the only bridge to the core layer.
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.2.0: an optional *Include subfolders* switch, rendered only when
+the window passes its scope variable (REC-4).
 """
 
 import tkinter as tk
@@ -35,6 +38,7 @@ class SetupTab:
         on_save_preset: Callable[[str], None] | None = None,
         on_delete_preset: Callable[[str], None] | None = None,
         on_preset_selected: Callable[[str], None] | None = None,
+        recursive_var: tk.BooleanVar | None = None,
     ):
 
         self._tag_vars: dict[str, tk.BooleanVar] = {}
@@ -147,6 +151,19 @@ class SetupTab:
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY_B,
         ).pack(anchor="w", pady=(4, 0))
+
+        if recursive_var is not None:
+            tk.Checkbutton(
+                frame,
+                text="Include subfolders",
+                variable=recursive_var,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                selectcolor=styles.BG_WHITE,
+                activebackground=styles.BG_WHITE,
+                activeforeground=styles.FG_MAIN,
+                font=styles.FONT_BODY_B,
+            ).pack(anchor="w", pady=(4, 0))
 
         # Dynamic tag checkbox panel
         tag_header_frame = tk.Frame(frame, bg=styles.BG_WHITE)

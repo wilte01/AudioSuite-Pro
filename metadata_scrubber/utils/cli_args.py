@@ -9,10 +9,14 @@ Master Driver handshake layout:
     argv[6+] - --preserve-lyrics | --no-preserve-lyrics
                --preserve-album-artist | --no-preserve-album-artist
                --preserve-embedded-art | --no-preserve-embedded-art
+               --recursive | --no-recursive             (scan scope)
                --clear-logs | --no-clear-logs           (display only)
                --parallel-run | --no-parallel-run       (display only)
 
 BaseCLIArgs provides: folder_path, live_mode, auto_start, auto_end.
+
+Changed in 3.2.0: accepts the ``--recursive``/``--no-recursive`` scan pair,
+defaulting to ``DEFAULT_RECURSIVE_SCAN`` (REC-4).
 """
 
 import os
@@ -28,6 +32,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 
 @dataclass
@@ -37,6 +42,7 @@ class ScrubberArgs(BaseCLIArgs):
     preserve_lyrics: bool = True
     preserve_album_artist: bool = True
     preserve_embedded_art: bool = True
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -76,6 +82,14 @@ def parse(argv: list[str] | None = None) -> ScrubberArgs:
     if "--no-preserve-embedded-art" in argv:
         args.preserve_embedded_art = False
     # --preserve-embedded-art is default True; explicit flag accepted as no-op
+
+    # Scan scope: the driver emits one spelling, and the last one wins so the
+    # pair means the same thing here as on the command line.
+    for token in argv:
+        if token == "--recursive":
+            args.recursive = True
+        elif token == "--no-recursive":
+            args.recursive = False
 
     errors = validate_args(args)
     if errors:

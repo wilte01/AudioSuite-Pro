@@ -145,9 +145,13 @@ def _make_state(
     state.cd_ripper_toggle = _bool_var(False)
 
     # Enrich params
-    state.scrubber_preserve_lyrics = _bool_var(False)
-    state.scrubber_preserve_album_artist = _bool_var(True)
-    state.scrubber_preserve_embedded_art = _bool_var(True)
+    for name, value in (
+        ("scrubber_preserve_lyrics", False),
+        ("scrubber_preserve_album_artist", True),
+        ("scrubber_preserve_embedded_art", True),
+        ("scrubber_recursive", False),
+    ):
+        setattr(state, name, _bool_var(value))
     state.rg_lufs = _str_var("-16.0")
     state.album_genre_coverage = _str_var("50")
     state.bpm_range_min = _str_var("40")
@@ -483,6 +487,22 @@ class TestBuildEnrichArgs:
         args_list = build_enrich_args(state)
         scrubber_entry = next(e for e in args_list if "Scrubber" in e[1].name)
         assert "--no-preserve-embedded-art" in scrubber_entry[2]
+
+    def test_scrubber_includes_the_subfolder_pair(self):
+        state = _make_state()
+        state.scrubber_recursive = _bool_var(True)
+        args_list = build_enrich_args(state)
+        scrubber_entry = next(e for e in args_list if "Scrubber" in e[1].name)
+        assert "--recursive" in scrubber_entry[2]
+        assert "--no-recursive" not in scrubber_entry[2]
+
+    def test_scrubber_negative_pair_when_the_switch_is_off(self):
+        state = _make_state()
+        state.scrubber_recursive = _bool_var(False)
+        args_list = build_enrich_args(state)
+        scrubber_entry = next(e for e in args_list if "Scrubber" in e[1].name)
+        assert "--no-recursive" in scrubber_entry[2]
+        assert "--recursive" not in scrubber_entry[2]
 
     def test_art_purge_flag(self):
         state = _make_state()

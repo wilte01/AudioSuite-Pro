@@ -1,5 +1,7 @@
 """Tests for metadata_scrubber.cli.
 
+Changed in 3.2.0: the sub-folder pair reaches ``run_scrubbing`` (REC-4).
+
 Changed in 3.1.0: new file.  ``audiosuite scrub`` built its preserve list from
 ``--preserve-lyrics`` / ``--preserve-album-artist`` / ``--preserve-embedded-art``
 alone, so every custom tag the window's checklist had saved under
@@ -10,6 +12,7 @@ the real command over a real MP3 and reads the tag block back from disk.
 from __future__ import annotations
 
 import json
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
@@ -104,3 +107,27 @@ class TestScrubKeepsSavedCustomTags:
 
         assert result.exit_code == 0, result.output
         assert track.read_bytes() == before
+
+
+class TestRecursiveScopeOption:
+    """The pair is the tool's own: off by default, and it reaches the run."""
+
+    @staticmethod
+    def _delivered(tmp_path, *extra: str) -> dict:
+        from metadata_scrubber.core import scrubber
+
+        with patch.object(scrubber, "run_scrubbing") as fake_run:
+            result = CliRunner().invoke(cli, ["scrub", str(tmp_path), "--dry", *extra])
+        assert result.exit_code == 0, result.output
+        return fake_run.call_args.kwargs
+
+    def test_the_default_run_is_flat(self, tmp_path) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert self._delivered(tmp_path)["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_flag_is_forwarded(self, tmp_path) -> None:
+        assert self._delivered(tmp_path, "--recursive")["recursive"] is True
+
+    def test_the_negative_flag_is_forwarded(self, tmp_path) -> None:
+        assert self._delivered(tmp_path, "--no-recursive")["recursive"] is False

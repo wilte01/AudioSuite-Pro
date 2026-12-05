@@ -33,6 +33,10 @@ Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
 Changed in 2.9.0: Auto End is the shell's marker, status sentence and close,
 armed by either the driver's flag or the Setup tab's checkbox (D60).
+
+Changed in 3.2.0: the window carries the shared sub-folder scope (REC-4): the
+Setup switch, the saved preference, the preset field, the driver pre-fill, the
+report's ``Sub-folders:`` line and the checklist scan all follow one value.
 """
 
 import logging
@@ -46,7 +50,7 @@ from typing import Any
 from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -70,6 +74,9 @@ TOOL_ID = "metadata_scrubber"
 #: ``tests/test_run_outcome_contract.py``.
 DRIVER_TOOL_ID = "scrubber"
 
+#: The shared-config key this window remembers its scan scope under (REC-4).
+RECURSIVE_KEY = "metadata_scrubber_recursive"
+
 
 class MetadataScrubberApp(SuiteApp):
     """Metadata Scrubber application GUI."""
@@ -90,6 +97,7 @@ class MetadataScrubberApp(SuiteApp):
         "preserve_lyrics",
         "preserve_album_artist",
         "preserve_embedded_art",
+        "recursive",
     )
 
     def __init__(self, root: tk.Tk) -> None:
@@ -103,6 +111,9 @@ class MetadataScrubberApp(SuiteApp):
         self.preserve_lyrics = tk.BooleanVar(value=True)
         self.preserve_album_artist = tk.BooleanVar(value=True)
         self.preserve_embedded_art = tk.BooleanVar(value=True)
+        self.recursive = tk.BooleanVar(
+            value=bool(suite_config.load_value(RECURSIVE_KEY, DEFAULT_RECURSIVE_SCAN))
+        )
 
         # Master Driver handshake: any CLI argument means driver-launched,
         # in which case the Run Controls panel is locked to inherited values.
@@ -153,6 +164,7 @@ class MetadataScrubberApp(SuiteApp):
             preserve_lyrics=self.preserve_lyrics,
             preserve_album_artist=self.preserve_album_artist,
             preserve_embedded_art=self.preserve_embedded_art,
+            recursive_var=self.recursive,
             on_browse_scan=self._browse_and_scan,
             on_start=self.start_processing,
             driver_locked=self._launched_from_driver,
@@ -178,6 +190,11 @@ class MetadataScrubberApp(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
+        # A driver launch shows the scope it was sent; a standalone launch keeps
+        # the preference loaded from the shared config, which parse() would
+        # otherwise overwrite with the bare default (REC-4).
+        if cli_args.was_launched_from_driver():
+            self.recursive.set(bool(parsed.recursive))
 
         if not parsed.folder_path:
             return
@@ -205,6 +222,7 @@ class MetadataScrubberApp(SuiteApp):
         discovered = tag_scanner.scan_custom_tags(
             folder,
             on_error=_report_scan_error,
+            recursive=self.recursive.get(),
         )
 
         previously_kept = tag_prefs.load_kept_tags()
@@ -243,6 +261,10 @@ class MetadataScrubberApp(SuiteApp):
         preserve_album_artist = self.preserve_album_artist.get()
         preserve_embedded_art = self.preserve_embedded_art.get()
         is_live = self.run_mode.get() == "Live Update"
+        # Read the scope on the Tk thread and persist it beside the other run
+        # choices, so the worker never touches the variable (REC-4).
+        self._run_recursive = self.recursive.get()
+        suite_config.save_value(RECURSIVE_KEY, self._run_recursive)
 
         threading.Thread(
             target=self._run_scrubbing,
@@ -252,6 +274,7 @@ class MetadataScrubberApp(SuiteApp):
                 preserve_album_artist,
                 preserve_embedded_art,
                 is_live,
+                self._run_recursive,
             ),
             daemon=True,
         ).start()
@@ -265,6 +288,7 @@ class MetadataScrubberApp(SuiteApp):
         preserve_album_artist: bool,
         preserve_embedded_art: bool,
         is_live: bool,
+        recursive: bool,
     ) -> None:
         dir_path = self.folder_path.get()
         is_dry_run = not is_live
@@ -278,6 +302,7 @@ class MetadataScrubberApp(SuiteApp):
         header = [
             "METADATA SCRUBBING REPORT\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
+            f"Sub-folders: {'yes' if recursive else 'no'}\n",
             f"Preserved Tags: {preserve_display}\n",
             f"Lyrics Preserved: {'Yes' if preserve_lyrics else 'No'}\n",
             f"Album Artist Preserved: {'Yes' if preserve_album_artist else 'No'}\n",
@@ -296,6 +321,7 @@ class MetadataScrubberApp(SuiteApp):
                 preserve_lyrics=preserve_lyrics,
                 preserve_album_artist=preserve_album_artist,
                 preserve_embedded_art=preserve_embedded_art,
+                recursive=recursive,
                 slot_vars=self._safe_slot_vars,
                 slot_queue=self.slot_queue,
                 on_progress=self._on_progress,

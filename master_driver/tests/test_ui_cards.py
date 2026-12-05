@@ -120,6 +120,7 @@ def _make_state(root_widget):
     state.scrubber_preserve_lyrics = tk.BooleanVar(root_widget, value=True)
     state.scrubber_preserve_album_artist = tk.BooleanVar(root_widget, value=True)
     state.scrubber_preserve_embedded_art = tk.BooleanVar(root_widget, value=True)
+    state.scrubber_recursive = tk.BooleanVar(root_widget)
     state.album_genre_coverage = tk.StringVar(root_widget, value="50")
     state.rg_lufs = tk.StringVar(root_widget, value="-16.0")
     state.bpm_range_min = tk.StringVar(root_widget, value="75")
@@ -864,6 +865,14 @@ class TestScrubberCard:
         btns = _find_checkbuttons(parent)
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.scrubber_preserve_embedded_art) in v for v in variables)
+
+    def test_include_subfolders_checkbutton_wired(self, parent, root, _import):
+        """The batch's Include subfolders reads the driver's own variable."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        btns = _find_checkbuttons(parent)
+        variables = [str(b.cget("variable")) for b in btns]
+        assert any(str(state.scrubber_recursive) in v for v in variables)
 
     def test_expand_button_can_be_invoked(self, parent, root, _import):
         """The expand/collapse button invokes without error."""

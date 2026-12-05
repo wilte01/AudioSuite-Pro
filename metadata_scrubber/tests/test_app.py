@@ -13,6 +13,8 @@ the shell's ``processing_frame``/``results_frame`` and a real app drains the
 queued render with ``root.update()`` before the widgets are read back.
 Changed in 2.9.0: covers the shell's Auto End close - the marker it writes,
 the status sentence it shows, and a checkbox-only launch (D60).
+Changed in 3.2.0: covers the sub-folder scope's snapshot, saved preference,
+report line and driver pre-fill (REC-4).
 """
 
 import sys
@@ -72,6 +74,7 @@ def _make_app() -> MetadataScrubberApp:
     app.auto_end_var = MagicMock(spec=tk.BooleanVar)
     app.clear_logs_var = MagicMock(spec=tk.BooleanVar)
     app.parallel_var = MagicMock(spec=tk.BooleanVar)
+    app.recursive = MagicMock(spec=tk.BooleanVar)
     app.cli_handler = MagicMock()
     app.cli_handler.apply_cli_args.return_value = False
     return app
@@ -89,6 +92,7 @@ class TestApplyCliArgsDriven:
             auto_end=True,
             clear_logs=True,
             parallel_run=True,
+            recursive=True,
         )
         with (
             patch("metadata_scrubber.utils.cli_args.parse", return_value=parsed),
@@ -104,6 +108,7 @@ class TestApplyCliArgsDriven:
         app.auto_end_var.set.assert_called_once_with(True)
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
+        app.recursive.set.assert_called_once_with(True)
 
     def test_folder_passed_to_cli_handler(self):
         app = _make_app()
@@ -177,6 +182,8 @@ class TestApplyCliArgsStandalone:
         app.auto_end_var.set.assert_called_once_with(False)
         app.clear_logs_var.set.assert_called_once_with(False)
         app.parallel_var.set.assert_called_once_with(False)
+        # A standalone launch keeps the preference it loaded from the config.
+        app.recursive.set.assert_not_called()
 
     def test_no_handler_or_scheduling_without_folder(self):
         app = _make_app()
@@ -250,6 +257,7 @@ class TestStartProcessingD3:
         app.preserve_lyrics = MagicMock()
         app.preserve_album_artist = MagicMock()
         app.preserve_embedded_art = MagicMock()
+        app.recursive = MagicMock()
         app.overall_status = MagicMock()
         app.notebook = MagicMock()
         app.start_btn = MagicMock()
@@ -293,18 +301,20 @@ class TestStartProcessingD3:
         fake_threading = MagicMock()
         monkeypatch.setattr(app_mod, "threading", fake_threading)
         monkeypatch.setattr("metadata_scrubber.app.messagebox", MagicMock())
+        monkeypatch.setattr(app_mod.suite_config, "save_value", lambda key, value: None)
         app.folder_path.get.return_value = str(tmp_path)
         app._setup_tab.get_preserve_list.return_value = ["BPM"]
         app.preserve_lyrics.get.return_value = True
         app.preserve_album_artist.get.return_value = False
         app.preserve_embedded_art.get.return_value = True
+        app.recursive.get.return_value = False
         app.run_mode.get.return_value = "Live Update"
 
         app.start_processing()
 
         thread = fake_threading.Thread.call_args
         assert_bound(thread.kwargs["target"], "_run_scrubbing", app)
-        assert thread.kwargs["args"] == (["BPM"], True, False, True, True)
+        assert thread.kwargs["args"] == (["BPM"], True, False, True, True, False)
 
     def test_run_scrubbing_passes_all_flags_to_core(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -322,13 +332,67 @@ class TestStartProcessingD3:
             "metadata_scrubber.core.scrubber.run_scrubbing", fake_run_scrubbing
         )
 
-        app._run_scrubbing(["BPM"], True, False, True, False)
+        app._run_scrubbing(["BPM"], True, False, True, False, True)
 
         assert calls["dir_path"] == str(tmp_path)
         assert calls["is_dry_run"] is True
         assert calls["preserve_lyrics"] is True
         assert calls["preserve_album_artist"] is False
         assert calls["preserve_embedded_art"] is True
+        assert calls["recursive"] is True
+
+    def test_the_scope_is_saved_before_the_worker_starts(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        import metadata_scrubber.app as app_mod
+
+        app = self._shell()
+        monkeypatch.setattr(app_mod, "threading", MagicMock())
+        monkeypatch.setattr("metadata_scrubber.app.messagebox", MagicMock())
+        saved: dict[str, object] = {}
+        monkeypatch.setattr(
+            app_mod.suite_config,
+            "save_value",
+            lambda key, value: saved.update({key: value}),
+        )
+        app.folder_path.get.return_value = str(tmp_path)
+        app._setup_tab.get_preserve_list.return_value = []
+        app.recursive.get.return_value = True
+
+        app.start_processing()
+
+        assert saved == {"metadata_scrubber_recursive": True}
+
+    def test_the_report_states_the_scope(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app = self._shell()
+        app.progress = MagicMock()
+        app.stats_label = MagicMock()
+        app._on_complete = MagicMock()
+        app.folder_path.get.return_value = str(tmp_path)
+        calls: dict[str, object] = {}
+
+        def fake_run_scrubbing(**kwargs: Any) -> None:
+            calls.update(kwargs)
+            kwargs["on_complete"](
+                total=1,
+                processed=1,
+                skipped=0,
+                errors=0,
+                duration_secs=0.0,
+                log_entries=[],
+            )
+
+        monkeypatch.setattr(
+            "metadata_scrubber.core.scrubber.run_scrubbing", fake_run_scrubbing
+        )
+
+        app._run_scrubbing([], False, True, False, True, True)
+
+        header = app._on_complete.call_args.kwargs["header"]
+        assert "Sub-folders: yes\n" in header
+        assert calls["recursive"] is True
 
 
 class TestProgressAndCompleteD3:
@@ -513,6 +577,7 @@ class TestDoScan:
         app = object.__new__(MetadataScrubberApp)
         app.root = MagicMock()
         app.folder_path = MagicMock(spec=tk.StringVar)
+        app.recursive = MagicMock(spec=tk.BooleanVar)
         app.auto_start = False
         app._setup_tab = MagicMock()
         app.start_processing = MagicMock()
@@ -538,7 +603,7 @@ class TestDoScan:
         app.folder_path.get.return_value = str(tmp_path)
         monkeypatch.setattr(
             "metadata_scrubber.app.tag_scanner.scan_custom_tags",
-            lambda _folder, sample_size=100, on_error=None: {"BPM", "Genre"},
+            lambda _folder, sample_size=100, on_error=None, **_kw: {"BPM", "Genre"},
         )
         monkeypatch.setattr(
             "metadata_scrubber.app.tag_prefs.load_kept_tags",
@@ -561,7 +626,7 @@ class TestDoScan:
         monkeypatch.setattr("metadata_scrubber.app.messagebox", dialogs)
 
         def _scan_with_error(
-            _folder: str, sample_size: int = 100, on_error: Any = None
+            _folder: str, sample_size: int = 100, on_error: Any = None, **_kw: Any
         ) -> set[str]:
             assert on_error is not None
             on_error("boom")
@@ -586,7 +651,7 @@ class TestDoScan:
         app.folder_path.get.return_value = str(tmp_path)
         monkeypatch.setattr(
             "metadata_scrubber.app.tag_scanner.scan_custom_tags",
-            lambda _folder, sample_size=100, on_error=None: set(),
+            lambda _folder, sample_size=100, on_error=None, **_kw: set(),
         )
         monkeypatch.setattr(
             "metadata_scrubber.app.tag_prefs.load_kept_tags", lambda: set()

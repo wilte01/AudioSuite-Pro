@@ -43,6 +43,13 @@ used once, and every bullet belongs to exactly one of them.
   one gain. The album table and `refinery_album.csv` then put a *Folder* column
   first, which a run that measured one album does not have; files loose in the
   scanned folder are an album of their own, shown as `.`.
+- **Metadata Scrubber can scan sub-folders on request.** Its Setup tab gains an
+  *Include subfolders* tick box, its command a `--recursive` / `--no-recursive`
+  pair, and its Master Driver step a matching switch. It is off by default, so a
+  single-folder scrub behaves exactly as before; when it is on, the tag checklist
+  samples the whole tree, each result names its path inside the scanned folder,
+  the run report states `Sub-folders: yes`, and the tick is remembered across
+  restarts and saved with a preset.
 
 ### Fixed
 - **`audiosuite replaygain --text` names each track and its ReplayGain values.**
