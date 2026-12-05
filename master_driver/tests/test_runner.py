@@ -2327,3 +2327,22 @@ class TestDynamicsEmission:
             entry = next(e for e in args_list if e[1].name == name)
             assert "--no-recursive" in entry[2]
             assert "--recursive" not in entry[2]
+
+
+class TestGenreSyncScope:
+    """Genre Sync's pair follows its display flags, where its parser reads it."""
+
+    def test_the_pair_follows_the_display_flags(self):
+        state = _make_state()
+        state.genre_sync_recursive = _bool_var(True)
+        args_list = build_enrich_args(state)
+        entry = next(e for e in args_list if e[1].name == "Genre Sync")
+        assert entry[2][-1] == "--recursive"
+        assert entry[2][-2] == "--no-parallel-run"
+
+    def test_the_pair_is_negative_when_off(self):
+        state = _make_state()
+        state.genre_sync_recursive = _bool_var(False)
+        args_list = build_enrich_args(state)
+        entry = next(e for e in args_list if e[1].name == "Genre Sync")
+        assert entry[2][-1] == "--no-recursive"

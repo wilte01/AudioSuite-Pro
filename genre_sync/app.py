@@ -26,6 +26,10 @@ Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
 Changed in 2.9.0: the Auto End marker and its close are the shell's, and
 the Setup tab's checkbox arms it exactly as the driver's flag does (D60).
+
+Changed in 3.2.0: the window holds the *Include subfolders* switch, snapshots
+it on the Tk thread, carries it through a preset and states it in the run
+report, so a batch's scope is visible after the fact.
 """
 
 import logging
@@ -39,7 +43,10 @@ from typing import Any
 from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import (
+    DEFAULT_MAX_WORKERS,
+    DEFAULT_RECURSIVE_SCAN,
+)
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -73,9 +80,12 @@ class GenreSetterApp(SuiteApp):
     #: The key these presets live under in the shared store.
     TOOL_ID = TOOL_ID
     #: The settings a preset carries, in the order it has always stored them.
-    PRESET_FIELDS = ("run_mode",)
+    PRESET_FIELDS = ("run_mode", "recursive")
 
     def __init__(self, root: tk.Tk):
+        # Declared here so the worker never reads an unset snapshot.
+        self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
+
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path = tk.StringVar()
         self.run_mode = tk.StringVar(value="Dry Run")
@@ -83,6 +93,11 @@ class GenreSetterApp(SuiteApp):
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
+        self.recursive = tk.BooleanVar(
+            value=bool(
+                suite_config.load_value("genre_sync_recursive", DEFAULT_RECURSIVE_SCAN)
+            )
+        )
 
         # Master Driver handshake: any CLI argument means driver-launched,
         # in which case the Run Controls panel is locked to inherited values.
@@ -127,6 +142,7 @@ class GenreSetterApp(SuiteApp):
             auto_end_var=self.auto_end_var,
             clear_logs_var=self.clear_logs_var,
             parallel_var=self.parallel_var,
+            recursive=self.recursive,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             driver_locked=self._launched_from_driver,
@@ -155,6 +171,10 @@ class GenreSetterApp(SuiteApp):
 
         if not parsed.folder_path:
             return
+
+        # A driver launch mirrors the batch's own scan scope; a standalone
+        # launch keeps this machine's remembered choice.
+        self.recursive.set(bool(parsed.recursive))
 
         # Universal CLI handling
         cli_handler = UniversalCLIHandler(self)
@@ -209,6 +229,10 @@ class GenreSetterApp(SuiteApp):
         # the completion may call .get() on a Tk variable (see _run).
         self._run_path = folder
         self._run_mode = self.run_mode.get()
+        # Read on the Tk thread and saved, so the next run on this machine
+        # starts where this one left off.
+        self._run_recursive = bool(self.recursive.get())
+        suite_config.save_value("genre_sync_recursive", self._run_recursive)
 
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -227,6 +251,7 @@ class GenreSetterApp(SuiteApp):
         """
         dir_path = self._run_path
         is_dry_run = self._run_mode == "Dry Run"
+        recursive = self._run_recursive
         self._dir_path = dir_path
         self._log_path = os.path.join(
             dir_path,
@@ -242,6 +267,7 @@ class GenreSetterApp(SuiteApp):
                 on_progress=self._on_progress,
                 on_complete=self._on_complete,
                 on_error=self._on_error,
+                recursive=recursive,
             )
 
     # ── Callbacks ─────────────────────────────────────────────────────────────
@@ -316,6 +342,7 @@ class GenreSetterApp(SuiteApp):
             log_skipped=log_skipped,
             log_no_genre=log_no_genre,
             log_errors=log_errors,
+            recursive=self._run_recursive,
         )
 
         try:

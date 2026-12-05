@@ -1,6 +1,9 @@
 """
 Tests for genre_sync.utils.cli_args
 Covers: GenreSyncArgs, validate_args(), parse()
+
+Changed in 3.2.0: the sub-folder scope pair is asserted to reach the
+record the window mirrors.
 """
 
 import pytest
@@ -236,3 +239,32 @@ class TestDriverDisplayFlags:
         )
         assert args.clear_logs is True
         assert args.parallel_run is False
+
+
+class TestRecursiveHandshake:
+    """The driver's scope pair reaches the record the window mirrors."""
+
+    @staticmethod
+    def _argv(tmp_path, token: str) -> list[str]:
+        return [
+            "prog",
+            str(tmp_path),
+            "0",
+            "--live",
+            "--start",
+            "--end",
+            "--clear-logs",
+            "--parallel-run",
+            token,
+        ]
+
+    def test_it_defaults_to_the_shared_constant(self):
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert GenreSyncArgs().recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_token_turns_it_on(self, tmp_path):
+        assert parse(self._argv(tmp_path, "--recursive")).recursive is True
+
+    def test_the_negative_token_turns_it_off(self, tmp_path):
+        assert parse(self._argv(tmp_path, "--no-recursive")).recursive is False

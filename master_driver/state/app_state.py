@@ -327,6 +327,7 @@ class AppState:
         self.bpm_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         self.key_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         self.tempo_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        self.genre_sync_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # ── Restoration controls ─────────────────────────────────────────────
         # 0.98 of the file's own peak is the ceiling a clipped sample sits at;

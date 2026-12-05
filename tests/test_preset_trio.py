@@ -58,7 +58,12 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
         None,
     ),
     "file_reorganizer/app.py": ("FileReorganizerApp", "", True, None),
-    "genre_sync/app.py": ("GenreSetterApp", "", False, ("run_mode",)),
+    "genre_sync/app.py": (
+        "GenreSetterApp",
+        "",
+        False,
+        ("run_mode", "recursive"),
+    ),
     "key_detector/app.py": (
         "KeyDetectorApp",
         "",

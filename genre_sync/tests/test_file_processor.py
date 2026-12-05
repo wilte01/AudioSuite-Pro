@@ -9,9 +9,13 @@ Strategy: mock the one tag-handler load (read_custom_genre_fields,
 
 Changed in 1.4.0: tests patch the single handler load instead of the three
 removed facade imports (PLAN D55).
+
+Changed in 3.2.0: ``TestRecursiveScan`` drives a real two-level tree so
+the scope switch reaches discovery and both levels are tagged.
 """
 
 import threading
+from pathlib import Path
 from queue import Queue
 from unittest.mock import MagicMock, patch
 
@@ -572,3 +576,62 @@ class TestUndoBatchRecording:
 
     def test_dry_run_prunes_empty_batch(self, tmp_path):
         assert self._run(tmp_path, is_dry_run=True) == []
+
+
+class TestRecursiveScan:
+    """The scope switch reaches discovery and subfolder files keep their path."""
+
+    MODULE = "genre_sync.core.file_processor"
+
+    @staticmethod
+    def _tree(tmp_path):
+        root = tmp_path / "library"
+        (root / "album").mkdir(parents=True)
+        (root / "root_song.mp3").write_bytes(b"decode is patched")
+        (root / "album" / "nested_song.mp3").write_bytes(b"decode is patched")
+        return root
+
+    @classmethod
+    def _run(cls, root, *, recursive):
+        handler = _mock_handler(
+            fields=_fields(titlegenre="Rock"),
+            album_artist="Artist",
+            current_genre=None,
+        )
+        completed = {}
+        slot_vars, slot_queue = _make_slots(2)
+        with (
+            patch(
+                f"{cls.MODULE}.TagHandlerFactory.get_handler",
+                return_value=handler,
+            ),
+            patch(f"{cls.MODULE}.write_genre_sync_result") as write,
+        ):
+            run_processing(
+                dir_path=str(root),
+                is_dry_run=False,
+                slot_vars=slot_vars,
+                slot_queue=slot_queue,
+                on_progress=MagicMock(),
+                on_complete=lambda **kw: completed.update(kw),
+                on_error=MagicMock(),
+                recursive=recursive,
+            )
+        return completed, write
+
+    def test_the_default_run_stays_in_the_selected_folder(self, tmp_path):
+        completed, write = self._run(self._tree(tmp_path), recursive=None)
+
+        assert completed["total"] == 1
+        assert write.call_count == 1
+
+    def test_a_recursive_run_tags_both_levels(self, tmp_path):
+        root = self._tree(tmp_path)
+        completed, write = self._run(root, recursive=True)
+
+        assert completed["total"] == 2
+        written = {Path(call.args[0]) for call in write.call_args_list}
+        assert written == {
+            root / "root_song.mp3",
+            root / "album" / "nested_song.mp3",
+        }

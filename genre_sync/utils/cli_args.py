@@ -9,8 +9,12 @@ Master Driver handshake layout:
     argv[5]  - '--end' | '--no-end'
     argv[6]  - '--clear-logs' | '--no-clear-logs'     (display only)
     argv[7]  - '--parallel-run' | '--no-parallel-run' (display only)
+    argv[8]  - '--recursive' | '--no-recursive'
 
 BaseCLIArgs provides: folder_path, live_mode, auto_start, auto_end.
+
+Changed in 3.2.0: the record carries the driver's ``--recursive`` /
+``--no-recursive`` choice, so the window mirrors the batch's scan scope.
 """
 
 import os
@@ -20,6 +24,7 @@ from typing import Optional
 
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs
 from audio_suite_shared.cli_helpers import (
+    consume_handshake_token,
     print_tool_usage_error,
     read_display_flag_slots,
     read_positional_handshake,
@@ -27,12 +32,14 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 
 @dataclass
 class GenreSyncArgs(BaseCLIArgs):
     """CLI arguments for Genre Sync (no tool-specific extras)."""
 
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -59,6 +66,9 @@ def parse(argv: Optional[list[str]] = None) -> GenreSyncArgs:
 
     # Display-only driver orchestration state (controls stay inert).
     read_display_flag_slots(argv, args, logs_idx=6, parallel_run_idx=7)
+    # The scope pair is a named token after the fixed positional block.
+    for token in argv[8:]:
+        consume_handshake_token(token, args)
 
     errors = validate_args(args)
     if errors:

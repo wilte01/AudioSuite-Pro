@@ -3,7 +3,12 @@ log_builder.py
 Assembles the categorised Genre Sync log from four result buckets.
 
 Pure function — no tkinter, no file I/O.
+
+Changed in 3.2.0: the report header states the run's sub-folder scope, so a
+finished run says which tree it covered.
 """
+
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 
 def build_log_lines(
@@ -18,6 +23,7 @@ def build_log_lines(
     log_skipped: list[str],
     log_no_genre: list[str],
     log_errors: list[str],
+    recursive: bool = DEFAULT_RECURSIVE_SCAN,
 ) -> list[str]:
     """
     Build the full log as a list of strings ready for writelines().
@@ -30,6 +36,7 @@ def build_log_lines(
     lines: list[str] = [
         "GENRE SYNC REPORT\n",
         f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
+        f"Sub-folders: {'yes' if recursive else 'no'}\n",
         "=" * 60 + "\n\n",
     ]
 

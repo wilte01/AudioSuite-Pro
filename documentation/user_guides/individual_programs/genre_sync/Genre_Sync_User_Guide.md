@@ -7,7 +7,7 @@ subtitle: Based on the current Genre Sync implementation
 
 Genre Sync derives the standard Genre field from custom genre metadata already stored in each audio file. It reads the file's TITLEGENRE, ARTISTGENRE, ALBUMGENRE, ALBUMARTISTGENRE, and Album Artist values, applies a deterministic priority tree, and can write the selected genre plus a derived-source marker.
 
-The tool processes supported audio files recursively with one worker slot per logical CPU (at most eight). Dry Run reports the decisions without changing tags; Live Update writes changes in place.
+The tool processes supported audio files in the selected folder, or in every subfolder when **Include subfolders** is ticked, with one worker slot per logical CPU (at most eight). Dry Run reports the decisions without changing tags; Live Update writes changes in place.
 
 ## Supported Input
 
@@ -30,7 +30,8 @@ Setup contains the directory picker, mode, shared run controls, presets, a summa
 
 - **Dry Run: **Analyse and report the selected genre without writing metadata.
 - **Live Update: **Write the standard Genre field and the derived marker when a usable source is resolved.
-- **Presets: **Save, load, and delete the run mode through shared suite preset storage.
+- **Presets: **Save, load, and delete the run mode and subfolder scope through shared suite preset storage.
+- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is processed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
 - **Auto Start / Auto End: **A Master Driver launch can start automatically and close the window after completion when configured.
 - **Clear Logs / Parallel: **These values mirror Master Driver orchestration state; the tool's own worker processing remains managed by its processor.
 
@@ -77,7 +78,7 @@ Processing shows one worker slot per logical CPU (at most eight), a progress bar
 
 - **Dry Run log: **genre_dry_run_log.txt in the selected directory.
 - **Live log: **genre_sync_log.txt in the selected directory.
-- **Sections: **Mode, updated or would-update files, already-correct skips, files with no genre fields, errors, and a summary with counts and elapsed time.
+- **Sections: **Mode, Sub-folders, updated or would-update files, already-correct skips, files with no genre fields, errors, and a summary with counts and elapsed time.
 
 ## Command Line
 
@@ -85,17 +86,18 @@ The registered command is genre-sync. Examples:
 
 python -m audio_suite_shared.cli_app genre-sync <folder> --dry\
 python -m audio_suite_shared.cli_app genre-sync <folder> --live\
+python -m audio_suite_shared.cli_app genre-sync <folder> --recursive --dry\
 python -m audio_suite_shared.cli_app genre-sync <folder> --json
 
-The CLI accepts the shared directory, dry-run/live, and JSON options. It validates that the supplied path exists and is a directory. Text output reports files, updated, skipped, no-genre, errors, and elapsed time.
+The CLI accepts the shared directory, dry-run/live, sub-folder scope, and JSON options. It validates that the supplied path exists and is a directory. Text output reports files, updated, skipped, no-genre, errors, and elapsed time.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Genre Sync. The driver passes the directory, Dry Run or Live Update mode, Auto Start, Auto End, and display-only orchestration state. A driven launch can auto-start and locks inherited controls in the child window.
+From the Master Driver, open ENRICH and select Genre Sync. The driver passes the directory, Dry Run or Live Update mode, subfolder scope, Auto Start, Auto End, and display-only orchestration state. A driven launch can auto-start and locks inherited controls in the child window.
 
 ## Troubleshooting
 
-- **No supported audio files found: **Select a directory containing supported audio files.
+- **No supported audio files found: **Select a directory containing supported audio files, or tick Include subfolders when the audio lives in subfolders.
 - **No genre fields: **Check TITLEGENRE, ARTISTGENRE, ALBUMGENRE, and ALBUMARTISTGENRE values and confirm they are not blank or whitespace-only.
 - **A file is already correct: **SKIPPED is expected when the standard Genre already equals the resolved value.
 - **Unexpected source selected: **Check the Album Artist value: Various Artists changes precedence from Album Genre to Artist Genre.

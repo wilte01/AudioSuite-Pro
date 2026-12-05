@@ -13,6 +13,9 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
+pair, so a whole tree is synced in one pass.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -36,8 +40,9 @@ from audio_suite_shared.cli_base import (
 @_opt_dir
 @_opt_dry_run
 @_opt_json
+@_opt_recursive
 @folder_run_lock
-def genre_sync(directory: str, dry_run: bool, json: bool) -> None:
+def genre_sync(directory: str, dry_run: bool, json: bool, recursive: bool) -> None:
     """Sync genre tags from custom field hierarchy."""
     from genre_sync.core.file_processor import run_processing
 
@@ -47,6 +52,7 @@ def genre_sync(directory: str, dry_run: bool, json: bool) -> None:
             run_processing,
             dir_path=directory,
             is_dry_run=dry_run,
+            recursive=recursive,
         )
     if json:
         _echo(

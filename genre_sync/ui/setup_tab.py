@@ -2,6 +2,9 @@
 
 Changed in 2.9.0: ``build`` takes the window's title, so the shell and the
 Setup heading cannot drift apart (C1 stage 2).
+
+Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
+window's own variable so the choice is restored, preset and mirrored.
 """
 
 import tkinter as tk
@@ -25,6 +28,7 @@ def build(
     on_browse: Callable[[], None],
     on_start: Callable[[], None],
     driver_locked: bool = False,
+    recursive: tk.BooleanVar | None = None,
     preset_names: list[str] | None = None,
     on_save_preset: Callable[[str], None] | None = None,
     on_delete_preset: Callable[[str], None] | None = None,
@@ -71,6 +75,7 @@ def build(
         parallel_var=parallel_var,
         on_browse=on_browse,
         driver_locked=driver_locked,
+        recursive=recursive,
         preset_names=preset_names,
         preset_row_always=True,
         on_save_preset=on_save_preset,
@@ -82,6 +87,10 @@ def build(
 
 class _SetupFrame(BaseSetupFrame):
     """Genre Sync Setup tab built on the shared BaseSetupFrame."""
+
+    def __init__(self, parent: tk.Frame, **kwargs: Any) -> None:
+        self._recursive = kwargs.pop("recursive", None)
+        super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
         # Description / rules
@@ -102,3 +111,6 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
         ).pack(pady=(0, 20), anchor="w")
+
+        if self._recursive is not None:
+            self.add_recursive_row(self._recursive)

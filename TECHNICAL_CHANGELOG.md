@@ -55,6 +55,7 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
+- **Genre Sync can scan sub-folders on request.** Its processor forwards `recursive` to shared discovery, its command and handshake take the shared `--recursive`/`--no-recursive` pair, and its window, preset and run report carry the scope (`Sub-folders:` in the header). The positional handshake reads the pair after its display flags, so the driver appends it there rather than beside the folder; its `_run_recursive` snapshot is taken on the Tk thread. (REC-2.)
 - **BPM Analyzer, Key Detector and Tempo Analyzer scan sub-folders when
   asked (3.2.0 REC-2).** The three analysis commands gain the
   `--recursive/--no-recursive` pair (`DEFAULT_RECURSIVE_SCAN`, off) and

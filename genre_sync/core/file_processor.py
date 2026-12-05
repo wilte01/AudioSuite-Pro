@@ -16,6 +16,10 @@ Changed in 2.4.1: takes ``TagHandlerFactory`` from
 handler table (WP-2).
 Changed in 2.9.0: the per-file display line uses ``->`` instead of a
 Unicode arrow, which a cp1252 console prints as a literal ``\u2192``.
+
+Changed in 3.2.0: discovery honours the caller's ``recursive`` scope, so a
+whole tree is tagged in one pass and each file is named by its path
+relative to the scanned folder.
 """
 
 import logging
@@ -175,12 +179,19 @@ def run_processing(
     on_progress: Callable[..., None],
     on_complete: Callable[..., None],
     on_error: Callable[[str], None],
+    recursive: bool | None = None,
 ) -> None:
-    """Scan directory, process all supported audio files, call on_complete."""
+    """Scan directory, process all supported audio files, call on_complete.
+
+    ``recursive`` scopes discovery: ``None`` follows ``DEFAULT_RECURSIVE_SCAN``,
+    and a recursive scan names each file by its path relative to *dir_path*.
+    """
     processor = GenreSyncProcessor()
 
     try:
-        files = processor.discover_audio_files(dir_path, SUPPORTED_EXTENSIONS)
+        files = processor.discover_audio_files(
+            dir_path, SUPPORTED_EXTENSIONS, recursive=recursive
+        )
     except AudioSuiteError as exc:
         logger.error("Directory scan failed: %s", exc, exc_info=True)
         on_error(user_message_for(exc))

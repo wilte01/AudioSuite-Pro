@@ -47,6 +47,9 @@ the spectral gate measures the same profile window the card shows.
 
 Changed in 2.3.1 (U-03, released in 2.6.0): drops the five DSP tools' builders
 with their cards, and with them the one tool-specific display-flag exception.
+
+Changed in 3.2.0: Genre Sync receives the scope pair after its display
+flags, because its parser reads a fixed positional block first.
 """
 
 from __future__ import annotations
@@ -252,7 +255,14 @@ def _build_enrich_tool_args(
     builder = builders.get(tool_id)
     if builder is None:
         return []
-    return builder() + _driver_display_flags(state.clear_logs_var, state.parallel_var)
+    args = builder() + _driver_display_flags(state.clear_logs_var, state.parallel_var)
+    if tool_id == "genre_sync":
+        # Genre Sync reads the scope pair after the fixed positional block,
+        # so it must follow the display flags, not sit beside the folder.
+        args.append(
+            "--recursive" if state.genre_sync_recursive.get() else "--no-recursive"
+        )
+    return args
 
 
 def build_utility_args(

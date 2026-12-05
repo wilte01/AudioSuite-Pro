@@ -132,6 +132,7 @@ def _make_state(root_widget):
     state.bpm_recursive = tk.BooleanVar(root_widget)
     state.key_recursive = tk.BooleanVar(root_widget)
     state.tempo_recursive = tk.BooleanVar(root_widget)
+    state.genre_sync_recursive = tk.BooleanVar(root_widget)
     state.mood_analysis_batch_duration = tk.StringVar(root_widget, value="90")
     state.mood_analysis_batch_parallel = tk.BooleanVar(root_widget, value=False)
     state.mood_analysis_batch_workers = tk.StringVar(root_widget, value="4")
@@ -572,6 +573,14 @@ class TestGenreSyncCard:
         btns = _find_checkbuttons(parent)
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.module_toggles["genre_sync"]) in v for v in variables)
+
+    def test_scope_checkbutton_wired_to_state(self, parent, root, _import):
+        """The batch's Include subfolders reads the driver's own variable."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        btns = _find_checkbuttons(parent)
+        variables = [str(b.cget("variable")) for b in btns]
+        assert any(str(state.genre_sync_recursive) in v for v in variables)
 
 
 # ---------------------------------------------------------------------------

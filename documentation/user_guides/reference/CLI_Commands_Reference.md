@@ -148,15 +148,20 @@ through a deterministic priority tree, so the standard field matches the
 hierarchy the rest of the library uses.
 
 ```bash
-audiosuite genre-sync <directory> [--dry] [--json]
+audiosuite genre-sync <directory> [--dry] [--recursive | --no-recursive] [--json]
 ```
 
 **Examples:**
 
 ```bash
 audiosuite genre-sync "D:\Music\Library" --dry
+audiosuite genre-sync "D:\Music\Library" --recursive
 audiosuite genre-sync "D:\Music\Library"
 ```
+
+**Options:**
+
+- `--recursive` / `--no-recursive` - also scan sub-folders (default: off)
 
 ### BPM Analyzer
 

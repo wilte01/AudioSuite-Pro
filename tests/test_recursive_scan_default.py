@@ -327,6 +327,7 @@ class TestEverySurfaceFollowsIt:
             "bpm_recursive",
             "key_recursive",
             "tempo_recursive",
+            "genre_sync_recursive",
         ):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
@@ -362,6 +363,7 @@ class TestEverySurfaceFollowsIt:
             ("key_detector.cli", "key"),
             ("bpm_analyzer.cli", "bpm"),
             ("tempo_analyzer.cli", "tempo"),
+            ("genre_sync.cli", "genre_sync"),
         ],
     )
     def test_the_other_analysis_commands_apply_it(

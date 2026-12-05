@@ -16,6 +16,9 @@ Changed in 2.9.0: ``start_processing`` snapshots the run's folder and mode on
 the main thread, so the worker reads those instead of the Tk variables.
 Changed in 2.9.0: covers the shell's Auto End close - the marker it writes,
 the status sentence it shows, and a checkbox-only launch (D60).
+
+Changed in 3.2.0: the scope switch is snapshotted, saved, mirrored and
+stated in the report header.
 """
 
 from pathlib import Path
@@ -470,6 +473,7 @@ def _make_shell_app():
     app.auto_end_var = MagicMock()
     app.clear_logs_var = MagicMock()
     app.parallel_var = MagicMock()
+    app.recursive = MagicMock()
 
     handler = MagicMock()
     handler.apply_cli_args.return_value = False
@@ -612,6 +616,7 @@ def _completion_shell(tmp_path: Path) -> Any:
     app.run_mode = MagicMock()
     app.run_mode.get.return_value = "Dry Run"
     app._run_mode = "Dry Run"
+    app._run_recursive = False
     app.auto_end = False
     app.time_label = MagicMock()
     app.summary_label = MagicMock()
@@ -724,3 +729,74 @@ class TestCompletionSeam:
 
         assert field in str(caught.value)
         assert not (tmp_path / "genre_dry_run_log.txt").exists()
+
+
+class TestRecursiveScope:
+    """The scope switch is snapshotted, saved, mirrored and reported."""
+
+    def test_the_report_header_states_the_scope(self, tmp_path):
+        app = _completion_shell(tmp_path)
+        app._run_recursive = True
+        app._on_complete(
+            total=1,
+            updated=1,
+            skipped=0,
+            no_genre=0,
+            errors=0,
+            duration_secs=0.0,
+            log_updated=["a.mp3 | Set to: Rock\n"],
+            log_skipped=[],
+            log_no_genre=[],
+            log_errors=[],
+        )
+
+        report = (tmp_path / "genre_dry_run_log.txt").read_text(encoding="utf-8")
+        assert "Sub-folders: yes\n" in report
+
+    def test_start_processing_snapshots_and_saves_the_scope(self, tmp_path):
+        from genre_sync.app import GenreSetterApp
+
+        app = object.__new__(GenreSetterApp)
+        app.folder_path = MagicMock(**{"get.return_value": str(tmp_path)})
+        app.run_mode = MagicMock(**{"get.return_value": "Dry Run"})
+        app.recursive = MagicMock(**{"get.return_value": True})
+        app.start_btn = MagicMock()
+        app.file_listbox = MagicMock()
+        app.progress = MagicMock()
+        app.stats_label = MagicMock()
+        app.notebook = MagicMock()
+        app.overall_status = MagicMock()
+        app.processing_frame = MagicMock()
+        app.claim_folder_run = MagicMock(return_value=True)
+
+        saves = []
+        with (
+            patch("genre_sync.app.os.path.isdir", return_value=True),
+            patch("genre_sync.app.threading.Thread") as thread,
+            patch(
+                "genre_sync.app.suite_config.save_value",
+                lambda key, value: saves.append((key, value)),
+            ),
+        ):
+            app.start_processing()
+
+        assert ("genre_sync_recursive", True) in saves
+        assert app._run_recursive is True
+        assert thread.call_args.kwargs["target"] == app._run
+
+    def test_a_driver_launch_mirrors_the_scope(self):
+        from genre_sync.utils.cli_args import GenreSyncArgs
+
+        app, _, handler_cls = _make_shell_app()
+        parsed = GenreSyncArgs(folder_path="D:/Music", recursive=True)
+        with (
+            patch("genre_sync.utils.cli_args.parse", return_value=parsed),
+            patch(
+                "genre_sync.utils.cli_args.was_launched_from_driver",
+                return_value=True,
+            ),
+            patch("genre_sync.app.UniversalCLIHandler", handler_cls),
+        ):
+            app._apply_cli_args()
+
+        app.recursive.set.assert_called_once_with(True)
