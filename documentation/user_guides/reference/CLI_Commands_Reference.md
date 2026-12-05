@@ -637,7 +637,8 @@ Every mode lives in this one command: `--mode` picks the repair. A file with not
 rewritten, and a repair that cannot beat its source is not written either.
 
 ```bash
-audiosuite declip <directory> [--mode MODE] [--threshold F] [--max-run-ms MS] [OPTIONS]
+audiosuite declip <directory> [--mode MODE] [--threshold F] [--max-run-ms MS]
+    [--recursive|--no-recursive] [OPTIONS]
 ```
 
 **Options:**
@@ -650,6 +651,8 @@ audiosuite declip <directory> [--mode MODE] [--threshold F] [--max-run-ms MS] [O
 - `--crackle-max-ms MS` — decrackle: longest run still treated as a click, in milliseconds (default: 2.0)
 - `--wow-drift-cents C` — wowflutter: pitch drift below which a file is left alone, in cents (default: 3.0)
 - `--dereverb-rt60 S` — dereverb: reverberation time the correction assumes, in seconds (default: 0.6)
+- `--recursive` / `--no-recursive` — read sub-folders as well as the selected folder, or keep to one level
+  (default: off)
 
 A threshold outside 0-1, a width below 1 ms, a click ratio at or below 1, a
 click width at or below 0, a drift at or below 0 or a reverb time at or below 0
@@ -1027,7 +1030,7 @@ the rule without writing.
 ```bash
 audiosuite channels <directory> [--operation ID] [--width PERCENT]
     [--source-channel left|right] [--invert left|right|both]
-    [--dry|--live] [--json]
+    [--recursive|--no-recursive] [--dry|--live] [--json]
 ```
 
 **Options:**
@@ -1040,6 +1043,8 @@ the fallback when nothing has been saved.
 - `downmix_bs775` reads no parameter: it folds a 5.0 or 5.1 source to stereo with ITU-R BS.775 (`L = FL + 0.707 FC + 0.707 BL`, `R = FR + 0.707 FC + 0.707 BR`), leaves the LFE out and applies the 7.66 dB headroom attenuation it reports.
 - `--source-channel left|right` - the channel `dual_mono` copies to both sides (default: left)
 - `--invert left|right|both` - the side `invert_phase` negates (default: both)
+- `--recursive` / `--no-recursive` - read sub-folders as well as the selected folder, or keep to one level
+  (default: off; omitting it uses the saved choice)
 - `--dry` / `--live` - report the rule and write nothing, or rewrite the audio in place (default: live)
 
 **Examples:**
