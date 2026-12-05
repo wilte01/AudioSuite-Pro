@@ -2,8 +2,8 @@ r"""
 undo.py — Command-line undo for Audio Suite batch operations.
 
 Lists, inspects, and reverts the SQLite undo batches written by the suite
-tools (BPM Analyzer, Tempo Analyzer, Mood Analysis Batch Tagger, Tag Field
-Updater, File Reorganizer, ...).  A batch collects every file a single run
+tools (BPM Analyzer, Tempo Analyzer, Tag Field Updater, File
+Reorganizer, ...).  A batch collects every file a single run
 touched;
 ``undo`` restores the pre-run tags, puts back audio that a tool repaired in
 place (Noise Reduction, Pop & Click Remover), or reverses file copies/moves.
@@ -14,6 +14,8 @@ Usage:
     python undo.py list [--limit 20] [--db PATH]
     python undo.py show BATCH_ID [--db PATH]
     python undo.py undo BATCH_ID [--db PATH]
+
+Changed in 3.2.0: the retired tool leaves the documented batch writers (REC-5).
 """
 
 from __future__ import annotations

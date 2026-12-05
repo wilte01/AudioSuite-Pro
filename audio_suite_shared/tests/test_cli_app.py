@@ -1,5 +1,7 @@
 """Tests for audio_suite_shared.cli_app — unified Click CLI.
 
+Changed in 3.2.0: the retired mood batch command leaves the discoverability
+census (REC-5).
 Changed in 1.0.1: adds the positional ``on_progress`` regression.
 Changed in 1.3.0: the ingestibility counts move to 28 tools / 27 CLI commands
 with the Spectral Viewer.
@@ -504,11 +506,11 @@ class TestDiscoverabilityContract:
         Spectral Repair editor's batch command (F-M2 order #5).
         """
         tools = get_registry().first_party
-        assert len(tools) == 33
+        assert len(tools) == 32
         result = runner.invoke(cli, ["--help"])
         assert result.exit_code == 0
         with_subcommand = [m for m in tools if m.cli_command]
-        assert len(with_subcommand) == 30
+        assert len(with_subcommand) == 29
         for manifest in with_subcommand:
             assert manifest.cli_command in result.output, (
                 f"{manifest.id}: '{manifest.cli_command}' is not listed in "

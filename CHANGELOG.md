@@ -51,6 +51,14 @@ used once, and every bullet belongs to exactly one of them.
   the run report states `Sub-folders: yes`, and the tick is remembered across
   restarts and saved with a preset.
 
+### Removed
+- **Mood Analysis Batch Tagger has retired.** Mood Analyzer's *Include
+  subfolders* switch does everything it did — one run over a whole tree, the
+  same three mood tags with the same values, and the same per-file report — so
+  the standalone window, its `audiosuite mood-analysis-batch` command and its
+  guide are gone. Analyse a tree with one Mood Analyzer run; the Master Driver
+  no longer shows its utility card.
+
 ### Fixed
 - **`audiosuite replaygain --text` names each track and its ReplayGain values.**
   A text run printed only the per-file counter (`[3/12]`) and

@@ -48,7 +48,7 @@ Check a card to include it, expand Settings when a card has options, and click L
 
 ### UTIL
 
-UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard, Tag-Based File Reorganizer, Mood Analysis Batch Tagger, and Undo Tag Edits open their own window or workflow. Undo Tag Edits is opened with its Open Undo button and is not part of a batch run.
+UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard, Tag-Based File Reorganizer and Undo Tag Edits open their own window or workflow. Undo Tag Edits is opened with its Open Undo button and is not part of a batch run.
 
 Five audio-processing utilities are no longer shipped as separate tools: Pop & Click Remover, Silence Trimmer, Noise Reduction, Audio Enhancer, and Audio Normalizer were retired, so neither their windows nor their launchers nor their own commands exist any more. REFINE runs their work as the declick, trim, reduce noise, enhance, and normalise stages; it also carries the Parametric EQ and Dynamics stages those tools never had. REFINE's Dry Run reports what each enabled stage would change. The stages carry the controls those tools had - including the normalise stage's true-peak ceiling, loudness-range target and lossless mode - so nothing needs a second window to be reached.
 
@@ -114,7 +114,6 @@ The cards are grouped under six captions, in workflow order: Convert & Import, T
 ### Analysis & Inspection
 
 - **Library Statistics Dashboard: **Reads existing tags and presents read-only library statistics. Card options select a full or incremental scan, cache refresh, and CSV/JSON export paths.
-- **Mood Analysis Batch Tagger: **Recursively analyses audio and applies signal-based batch mood tags.
 - **Spectral Viewer: **Renders and exports FFT spectrograms of the selected files.
 
 ### Repair & Processing

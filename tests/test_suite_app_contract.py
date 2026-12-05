@@ -91,11 +91,12 @@ Changed in 2.9.0: the module destroys the window it builds. ``SuiteApp``
 parents exactly two widgets on the root - the Help bar and the notebook that
 owns the three tab frames - so ``_destroy_window`` tears those down and the
 declaration a leftover used to need is gone.
+
+Changed in 3.2.0: the retired window leaves the migrated table and its stubs (REC-5).
 """
 
 from __future__ import annotations
 
-import threading
 import tkinter as tk
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -151,10 +152,6 @@ from lyrics_manager import app as lyrics_manager_app
 from lyrics_manager.app import LyricsManagerApp
 from metadata_scrubber import app as metadata_scrubber_app
 from metadata_scrubber.app import MetadataScrubberApp
-from mood_analysis_batch_tagger import app as mood_app
-from mood_analysis_batch_tagger.app import MoodAnalysisBatchTaggerApp
-from mood_analysis_batch_tagger.core import batch_analysis_engine
-from mood_analysis_batch_tagger.utils.cli_args import MoodAnalysisBatchTaggerArgs
 from mood_analyzer import app as mood_analyzer_app
 from mood_analyzer.app import MoodAnalyzerApp
 from mood_analyzer.utils.cli_args import MoodAnalyzerArgs
@@ -193,7 +190,6 @@ MIGRATED: tuple[type[suite_app.SuiteApp], ...] = (
     BPMAnalyzerApp,
     LyricsManagerApp,
     ASXExtractorTool,
-    MoodAnalysisBatchTaggerApp,
     FingerprinterApp,
     DuplicateFinderApp,
     TagEditorApp,
@@ -293,6 +289,7 @@ def _stub_metadata_scrubber_edges(monkeypatch: pytest.MonkeyPatch) -> None:
             preserve_lyrics=True,
             preserve_album_artist=True,
             preserve_embedded_art=True,
+            recursive=False,
             clear_logs=False,
             parallel_run=False,
         ),
@@ -425,13 +422,6 @@ def _stub_restoration_edges(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(restoration_app.cli_args, "parse", lambda: RestorationArgs())
 
 
-def _stub_mood_analysis_edges(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stub the tagger's launcher parse (it runs inside the constructor)."""
-    monkeypatch.setattr(
-        mood_app.cli_args, "parse", lambda: MoodAnalysisBatchTaggerArgs()
-    )
-
-
 def _stub_album_genre_tagger_edges(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stub the tagger's launcher parse (it runs in the constructor)."""
     monkeypatch.setattr(
@@ -487,7 +477,6 @@ _STUB_EDGES: dict[type[suite_app.SuiteApp], Callable[[pytest.MonkeyPatch], None]
     ReplayGainAnalyzerApp: _stub_replaygain_analyzer_edges,
     BPMAnalyzerApp: _stub_bpm_analyzer_edges,
     LyricsManagerApp: _stub_lyrics_manager_edges,
-    MoodAnalysisBatchTaggerApp: _stub_mood_analysis_edges,
     FingerprinterApp: _stub_fingerprinter_edges,
     DuplicateFinderApp: _stub_duplicate_finder_edges,
     TagEditorApp: _stub_tag_editor_edges,
@@ -862,36 +851,6 @@ def _complete_restoration_run(app: RestorationApp, tmp_path: Path) -> None:
     app._poll_ui_updates()
 
 
-def _complete_mood_analysis_run(
-    app: MoodAnalysisBatchTaggerApp, tmp_path: Path
-) -> None:
-    """Drive the batch engine and the poller: the engine writes the log there.
-
-    The tagger's report is the engine's, so the drive runs the engine over one
-    file (with the analysis itself stubbed) and hands its queue to the window's
-    poller, which reads the ``done`` message that names ``_log_path``.
-    """
-    (tmp_path / "track.mp3").write_bytes(b"x")
-    out: SimpleQueue[tuple[Any, ...]] = SimpleQueue()
-    with patch(
-        "mood_analysis_batch_tagger.core.batch_analysis_engine._analyse_file",
-        return_value=SimpleNamespace(
-            to_tag_string=lambda: "Calm;Soft;Warm", confidence=0.9, energy=2
-        ),
-    ):
-        batch_analysis_engine.run_batch(
-            root=str(tmp_path),
-            out_queue=out,
-            stop_event=threading.Event(),
-            live=False,
-            max_workers=1,
-        )
-    app._ui_updates = out
-    app._poll_ui_updates()
-    # The completion is scheduled onto the Tk thread; run it now.
-    app.root.update()
-
-
 def _complete_album_genre_tagger_run(app: GenreConsolidatorApp, tmp_path: Path) -> None:
     """Drive the consolidation's completion: the window writes the report.
 
@@ -1011,7 +970,6 @@ _RUN_REPORTS: dict[type[suite_app.SuiteApp], Callable[[Any, Path], None]] = {
     BPMAnalyzerApp: _complete_bpm_analyzer_run,
     LyricsManagerApp: _complete_lyrics_manager_run,
     ASXExtractorTool: _complete_asx_extractor_run,
-    MoodAnalysisBatchTaggerApp: _complete_mood_analysis_run,
     FingerprinterApp: _complete_fingerprinter_run,
     DuplicateFinderApp: _complete_duplicate_finder_run,
     TagEditorApp: _complete_tag_editor_run,
@@ -1336,7 +1294,6 @@ def test_the_migrated_table_is_frozen() -> None:
         "BPMAnalyzerApp",
         "LyricsManagerApp",
         "ASXExtractorTool",
-        "MoodAnalysisBatchTaggerApp",
         "FingerprinterApp",
         "DuplicateFinderApp",
         "TagEditorApp",

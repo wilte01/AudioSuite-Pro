@@ -1,4 +1,8 @@
-"""Tests for utilities/undo.py — the command-line undo batch CLI."""
+"""Tests for utilities/undo.py — the command-line undo batch CLI.
+
+Changed in 3.2.0: the sample batch names a live tool now that the mood batch
+    tagger is retired (REC-5).
+"""
 
 import sys
 from argparse import Namespace
@@ -37,7 +41,7 @@ def _seed_tag_batch(db: Path, file_path: Path) -> str:
     factory.get_handler.return_value = handler
     with (
         patch("audio_suite_shared.tag_helper_base.TagHandlerFactory", factory),
-        active_batch("mood_analysis_batch_tagger", "tag_edit", db_path=db) as batch_id,
+        active_batch("metadata_scrubber", "tag_edit", db_path=db) as batch_id,
     ):
         record_tag_edit_snapshot(str(file_path), "write_mood")
     return batch_id
@@ -77,7 +81,7 @@ class TestList:
 
         assert undo._cmd_list(Namespace(limit=20, db=db)) == 0
         out = capsys.readouterr().out
-        assert "mood_analysis_batch_tagger/tag_edit" in out
+        assert "metadata_scrubber/tag_edit" in out
         assert "file_reorganizer/file_reorg" in out
         assert "1 record(s)" in out
 
@@ -224,7 +228,7 @@ class TestCliEntry:
             text=True,
         )
         assert result.returncode == 0
-        assert "mood_analysis_batch_tagger/tag_edit" in result.stdout
+        assert "metadata_scrubber/tag_edit" in result.stdout
         assert "[OK]" in result.stdout
 
 
@@ -273,7 +277,7 @@ class TestDbFlagPositioning:
                 undo.main()
 
         assert exc.value.code == 0
-        assert "mood_analysis_batch_tagger/tag_edit" in capsys.readouterr().out
+        assert "metadata_scrubber/tag_edit" in capsys.readouterr().out
 
     def test_show_still_honours_db_after_the_subcommand(
         self, tmp_path: Path, capsys

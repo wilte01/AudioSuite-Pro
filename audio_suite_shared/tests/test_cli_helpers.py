@@ -45,7 +45,7 @@ class TestWasLaunchedFromDriver:
                 [],
                 id="empty - album_art_normalizer/album_art_sync/"
                 "asx_extractor/key_detector/mood_analyzer/music_format_converter/"
-                "mood_analysis_batch_tagger/pop_click_remover/tempo_analyzer",
+                "pop_click_remover/tempo_analyzer",
             ),
             pytest.param(
                 ["prog"],
@@ -56,7 +56,7 @@ class TestWasLaunchedFromDriver:
                 ["script.py"],
                 id="bare - album_art_normalizer/album_art_sync/"
                 "asx_extractor/key_detector/mood_analyzer/music_format_converter/"
-                "mood_analysis_batch_tagger/tempo_analyzer",
+                "tempo_analyzer",
             ),
             pytest.param(["app.py"], id="bare - pop_click_remover/noise_reduction"),
             pytest.param(
@@ -80,7 +80,7 @@ class TestWasLaunchedFromDriver:
                 ["script.py", "C:/music"],
                 id="path - album_art_normalizer/"
                 "album_art_sync/asx_extractor/key_detector/mood_analyzer/"
-                "music_format_converter/mood_analysis_batch_tagger/tempo_analyzer",
+                "music_format_converter/tempo_analyzer",
             ),
             pytest.param(
                 ["prog", "--no-clear-logs"],

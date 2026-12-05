@@ -594,7 +594,6 @@ class TestModuleToggles:
         # F-E10 follow-up: the artwork extraction job's batch step.
         "artwork",
         "cd_ripper",
-        "mood_analysis_batch",
         "library_stats",
         "file_reorganizer",
         "tag_field_updater",

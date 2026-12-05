@@ -38,6 +38,8 @@ Changed in 2.1.7: the index is ``documentation/docs/index.md``, and a guide's hr
 its path from the page's folder.
 
 
+Changed in 3.2.0: the mood batch tagger retires, so the regenerated table and
+``REQUIRED_TOOL_ROWS`` both drop to 32 (REC-5).
 Changed in 2.3.0: ``REQUIRED_TOOL_ROWS`` moves to 32, the regenerated table's row count.
 
 Changed in 2.3.1: carries this window's change for its module (see
@@ -68,7 +70,7 @@ GENERATOR = REPO_ROOT / "utilities" / "generate_docs_index.py"
 # Changed in 2.8.0: back to 32; the denoiser is retired.
 # Changed in 3.0.0: the count follows the registry again to 33 with Spectral
 # Repair.
-REQUIRED_TOOL_ROWS = 33
+REQUIRED_TOOL_ROWS = 32
 
 #: A MyST role span, e.g. ``{doc}`user/security```. Its body is a docname, not a
 #: repository path, even when it contains a slash.

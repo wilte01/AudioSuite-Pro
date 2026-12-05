@@ -105,12 +105,6 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
             "recursive",
         ),
     ),
-    "mood_analysis_batch_tagger/app.py": (
-        "MoodAnalysisBatchTaggerApp",
-        "",
-        False,
-        ("root_path", "run_mode", "analysis_duration", "parallel_mode", "max_workers"),
-    ),
     "music_format_converter/app.py": (
         "MusicFormatConverterApp",
         "",

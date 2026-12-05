@@ -36,6 +36,8 @@ document from an unknown option, because the command has no input path to point
 at a missing one.
 
 Changed in 2.8.0: the recorded payloads drop the ``denoise`` command.
+
+Changed in 3.2.0: the retired command's recorder leaves the corpus (REC-5).
 """
 
 from __future__ import annotations
@@ -221,15 +223,6 @@ def argv_for(command: str, work: Path) -> list[str]:
 @contextmanager
 def _patched(command: str) -> Iterator[None]:
     """Patch the paths that would batch-run, split audio or touch the network."""
-    if command == "mood-analysis-batch":
-        from mood_analysis_batch_tagger.core import batch_analysis_engine
-
-        def fake_run_batch(**_kwargs: Any) -> None:
-            _kwargs["out_queue"].put(("done", 2, 1, 0, 1, "runs/fake.log"))
-
-        with mock.patch.object(batch_analysis_engine, "run_batch", fake_run_batch):
-            yield
-        return
     if command == "cue split":
         import audio_suite_shared.cue_cli as cue_cli
 

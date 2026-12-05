@@ -13,6 +13,8 @@ CHANGELOG.md and TECHNICAL_CHANGELOG.md).
 Changed in 2.9.0: ``TestWidgetBuild`` destroys the window it builds on the
 shared root (``build`` keeps its content frame as ``_container``), so the
 declaration the module used to need is gone.
+
+Changed in 3.2.0: the retired tool's name mapping test leaves (REC-5).
 """
 
 from __future__ import annotations
@@ -85,12 +87,6 @@ def _app() -> UndoTagEditsApp:
 class TestFriendlyToolName:
     def test_known_tool_name_mapped(self) -> None:
         assert friendly_tool_name("bpm_analyzer") == "BPM Analyzer"
-
-    def test_mood_analysis_batch_tagger_mapped(self) -> None:
-        assert (
-            friendly_tool_name("mood_analysis_batch_tagger")
-            == "Mood Analysis Batch Tagger"
-        )
 
     def test_unknown_tool_name_passthrough(self) -> None:
         assert friendly_tool_name("mystery_tool") == "mystery_tool"

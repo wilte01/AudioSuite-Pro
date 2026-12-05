@@ -131,6 +131,8 @@ CHANGELOG.md and TECHNICAL_CHANGELOG.md).
 Changed in 2.5.0: declares `split`'s payload fields (F-E4).
 
 Changed in 2.8.0: the schema drops the retired ``denoise`` command's rules.
+
+Changed in 3.2.0: the mood-analysis-batch payload leaves the schema (REC-5).
 """
 
 from __future__ import annotations
@@ -192,7 +194,6 @@ TOOL_IDS: Final[Mapping[str, str]] = {
     # entry; it is declared here because it publishes a payload.
     "licences": "licences",
     "lyrics": "lyrics_manager",
-    "mood-analysis-batch": "mood_analysis_batch",
     "mood-analyzer": "mood_analyzer",
     # Changed in 2.7.0: the pitch/time tool's command (F-S4).
     "pitchtime": "pitch_time",
@@ -292,16 +293,6 @@ EXTRA_TYPES: Final[Mapping[str, Mapping[str, Any]]] = {
         # inventory rather than 27 kB of licence prose.
         "licence_dir": (str, type(None)),
         "documents": list,
-    },
-    "mood-analysis-batch": {
-        "directory": str,
-        "duration": int,
-        "parallel": bool,
-        # null means the machine default (the option was not passed).
-        "workers": (int, type(None)),
-        "tagged": int,
-        "folders": int,
-        "log_path": str,
     },
     "tag-edit": {
         "path": (str, type(None)),

@@ -7,7 +7,7 @@ subtitle: Based on the current Mood Analyzer implementation
 
 Mood Analyzer estimates musical mood directly from the audio signal. It analyses a selected directory, derives arousal and valence features, maps them to three mood words, and can write mood, confidence, and energy metadata. It does not rely on pre-existing mood tags.
 
-By default the tool analyses the selected directory only; tick **Include subfolders** to walk the whole tree in one pass. Each file is then named by its path relative to the selected folder, and the report's header states which scope ran. Mood Analysis Batch Tagger runs the same analysis, so both tools give the same per-file result.
+By default the tool analyses the selected directory only; tick **Include subfolders** to walk the whole tree in one pass. Each file is then named by its path relative to the selected folder, and the report's header states which scope ran.
 
 ## Supported Files
 

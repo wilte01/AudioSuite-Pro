@@ -282,9 +282,8 @@ Simple key-value preferences **must** live in the shared
 create tool-local JSON files.
 
 The former offenders are migrated: `mood_batch_config.json` and
-`tempo_config.json` no longer exist. The migration patterns to copy are
-`tempo_analyzer/utils/config.py` and
-`mood_analysis_batch_tagger/utils/config.py`.
+`tempo_config.json` no longer exist. The migration pattern to copy is
+`tempo_analyzer/utils/config.py`.
 
 Tool-local files remain acceptable only for:
 

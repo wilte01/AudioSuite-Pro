@@ -365,6 +365,7 @@ max-statements = 110
 # still applies to a launcher.
 "*.pyw" = ["E402"]
 
+# Changed in 3.2.0: the retired mood batch tagger leaves testpaths and mypy files (REC-5).
 [tool.pytest.ini_options]
 testpaths = [
     "tests",
@@ -390,7 +391,6 @@ testpaths = [
     "master_driver/tests",
     "metadata_scrubber/tests",
     "mood_analyzer/tests",
-    "mood_analysis_batch_tagger/tests",
     "noise_reduction/tests",
     "music_format_converter/tests",
     "pitch_time/tests",
@@ -475,7 +475,6 @@ source = [
     "master_driver",
     "metadata_scrubber",
     "mood_analyzer",
-    "mood_analysis_batch_tagger",
     "noise_reduction",
     "music_format_converter",
     "pitch_time",

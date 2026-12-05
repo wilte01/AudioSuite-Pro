@@ -124,6 +124,8 @@ the panel's own entries - the worked rack and the "control a spiky mix"
 starting point the guide describes.
 
 Changed in 2.8.0: the capture list loses the denoiser's figures.
+
+Changed in 3.2.0: the retired tool leaves the capture plan and sample run (REC-5).
 """
 
 from __future__ import annotations
@@ -452,24 +454,6 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             f"[DRY RUN] {name} \u2192 Would scrub metadata" for name in _FINISHED
         ),
         slots=_busy_slots("Scrubbing"),
-    ),
-    "mood_analysis_batch_tagger": SampleRun(
-        status="Scanning: Sample Album",
-        lines=(
-            "\u25b6  Sample Album  (9 files)",
-            "    OK   01 - Alpha Intro.flac  ->  Calm / medium energy",
-            "    OK   02 - Beta Motion.flac  ->  Energetic / high energy",
-            "    SKIP 03 - Gamma Drift.mp3  --  no audible content",
-            "    OK   04 - Delta Line.flac  ->  Melancholic / medium energy",
-            "    OK   05 - Epsilon Down.mp3  ->  Calm / low energy",
-            "    OK   06 - Zeta Pull.flac  ->  Bright / high energy",
-        ),
-        slots=(
-            f"Analyzing: {_NEXT[0][:22]}...",
-            f"Analyzing: {_NEXT[1][:22]}...",
-            "IDLE",
-            "IDLE",
-        ),
     ),
     "mood_analyzer": SampleRun(
         status="Analyzing mood...",
@@ -1678,13 +1662,6 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         "metadata_scrubber.app",
         "MetadataScrubberApp",
         window=(900, 804),
-        populate=GENERIC_POPULATE,
-    ),
-    ToolPlan(
-        "mood_analysis_batch_tagger",
-        "mood_analysis_batch_tagger.app",
-        "MoodAnalysisBatchTaggerApp",
-        window=(900, 754),
         populate=GENERIC_POPULATE,
     ),
     ToolPlan(

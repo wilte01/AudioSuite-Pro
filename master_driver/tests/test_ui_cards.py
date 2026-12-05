@@ -102,7 +102,6 @@ def _make_state(root_widget):
             "tag_editor",
             "fingerprinter",
             "file_reorganizer",
-            "mood_analysis_batch",
             "album_art_normalizer",
             "stem_separator",
         )
@@ -139,9 +138,6 @@ def _make_state(root_widget):
     state.tempo_recursive = tk.BooleanVar(root_widget)
     state.genre_sync_recursive = tk.BooleanVar(root_widget)
     state.stem_recursive = tk.BooleanVar(root_widget)
-    state.mood_analysis_batch_duration = tk.StringVar(root_widget, value="90")
-    state.mood_analysis_batch_parallel = tk.BooleanVar(root_widget, value=False)
-    state.mood_analysis_batch_workers = tk.StringVar(root_widget, value="4")
     state.art_normalizer_size = tk.StringVar(root_widget, value="800")
     state.art_normalizer_recursive = tk.BooleanVar(root_widget)
     state.art_res = tk.StringVar(root_widget, value="800")
@@ -1390,36 +1386,6 @@ class TestFileReorganizerCardExecuted:
         entries = _find_entries(parent)
         var_names = [str(e.cget("textvariable")) for e in entries]
         assert any(str(state.file_reorg_output_dir) in v for v in var_names)
-
-
-class TestMoodAnalysisBatchCardExecuted:
-    @staticmethod
-    @pytest.fixture()
-    def _import():
-        from master_driver.ui.cards import mood_analysis_batch_card
-
-        return mood_analysis_batch_card
-
-    def test_build_does_not_raise(self, parent, root, _import):
-        state = _make_state(root)
-        _import.build(parent, state)
-
-    def test_checkbutton_uses_mood_batch_toggle(self, parent, root, _import):
-        state = _make_state(root)
-        _import.build(parent, state)
-        btns = _find_checkbuttons(parent)
-        variables = [str(b.cget("variable")) for b in btns]
-        assert any(
-            str(state.module_toggles["mood_analysis_batch"]) in v for v in variables
-        )
-
-    def test_duration_and_workers_wired_to_state(self, parent, root, _import):
-        state = _make_state(root)
-        _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.mood_analysis_batch_duration) in v for v in var_names)
-        assert any(str(state.mood_analysis_batch_workers) in v for v in var_names)
 
 
 class TestAlbumArtNormalizerCardExecuted:

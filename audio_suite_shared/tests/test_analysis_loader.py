@@ -46,6 +46,8 @@ Changed in 2.6.0: the native-rate test became two: the default decode is the
 shared ``ANALYSIS_SAMPLE_RATE`` grid (the one every analyser's threshold was
 calibrated on), and a file's own rate is returned only when ``sr=None`` is
 asked for explicitly (PLAN D138).
+
+Changed in 3.2.0: the skippable-error lock now reads the surviving engine (REC-5).
 """
 
 from __future__ import annotations
@@ -351,9 +353,7 @@ class TestLoadAnalysisAudioFailures:
     ) -> None:
         """The two types the loader raises are the two the batch engines treat
         as a skip rather than an error, so a bad file never aborts a run."""
-        from mood_analysis_batch_tagger.core.batch_analysis_engine import (
-            _SKIPPABLE_ANALYSIS_ERRORS,
-        )
+        from mood_analyzer.core.file_processor import _SKIPPABLE_ANALYSIS_ERRORS
 
         assert AudioCodecError in _SKIPPABLE_ANALYSIS_ERRORS
         assert AudioAnalysisError in _SKIPPABLE_ANALYSIS_ERRORS

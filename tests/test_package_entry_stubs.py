@@ -31,6 +31,8 @@ Changed in 2.3.1: carries this window's change for its module (see
 CHANGELOG.md and TECHNICAL_CHANGELOG.md).
 
 Changed in 2.8.0: the launcher stub lock drops the denoiser's entry point.
+
+Changed in 3.2.0: the retired package leaves the stub census (REC-5).
 """
 
 from __future__ import annotations
@@ -105,7 +107,6 @@ _FIRST_PARTY: tuple[str, ...] = (
     "master_driver",
     "metadata_scrubber",
     "mood_analyzer",
-    "mood_analysis_batch_tagger",
     "noise_reduction",
     "music_format_converter",
     "pop_click_remover",

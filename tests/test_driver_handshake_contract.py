@@ -5,6 +5,8 @@ Changed in 3.0.0: the Restoration state carries ``--mode`` and the de-crackle
 settings, so the builder's argv and the tool's parser are proven to agree on
 them too (F-M4 order #6).
 
+Changed in 3.2.0: the retired mood batch tagger leaves the table (REC-5).
+
 The audit (C-M8) found the handshake read four different ways: four tools each
 carried a ``_scan_value_options``, four carried their own
 ``looks_like_driver_argv``, ``album_art_sync`` had ``_flag_value``, and nothing
@@ -225,7 +227,6 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
         )
     ),
     "album_art_normalizer": ToolSpec(reason=_UNCHANGED),
-    "mood_analysis_batch": ToolSpec(reason=_UNCHANGED),
     "library_stats": ToolSpec("library_stats.utils.cli_args"),
     "spectral_viewer": ToolSpec("spectral_viewer.utils.cli_args"),
     # Changed in 3.0.0: the spectral repair editor's batch command (F-M2 order
@@ -304,10 +305,10 @@ class TestTheTableCoversTheRegistry:
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
         # Changed in 3.0.0: Spectral Repair joins as a driven tool (F-M2 order
         # #5), so the table holds 33 and the exceptions 18.
-        assert len(HANDSHAKE_TOOLS) == 33
+        assert len(HANDSHAKE_TOOLS) == 32
         assert len(DRIVEN_TOOLS) == 16, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
-        assert len(excluded) == 17
+        assert len(excluded) == 16
 
 
 class TestTheParserAgreesWithTheGrammar:

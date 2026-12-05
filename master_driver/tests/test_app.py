@@ -39,6 +39,8 @@ up from ``master_driver/app.py``, resolving to the parent of the suite root
 failed and the user saw a misleading "Not Found" popup.  The suite root is
 exactly one level above ``master_driver/``, so the fix walks one level and
 the launcher must actually exist on disk.
+
+Changed in 3.2.0: the select-all test drops the retired card (REC-5).
 """
 
 from __future__ import annotations
@@ -149,8 +151,8 @@ class TestOpenRefineryUi:
 
 class TestUtilSelectAll:
     """The UTIL tab "Select All" checkbox must toggle every utility module
-    checkbox, including Mood Analysis Batch Tagger, while never touching
-    Undo Tag Edits (it is opened on demand and has no checkbox)."""
+    checkbox, while never touching Undo Tag Edits (it is opened on demand and
+    has no checkbox)."""
 
     def _driver_with_state(self, root) -> AudioSuiteDriver:
         driver = _driver()
@@ -171,15 +173,6 @@ class TestUtilSelectAll:
                 continue
             assert driver.state.module_toggles[manifest.id].get() is True, manifest.id
         detect.assert_called_once_with(driver.state)
-
-    def test_select_all_includes_mood_analysis_batch(self, root) -> None:
-        driver = self._driver_with_state(root)
-        assert driver.state.mood_analysis_batch_toggle.get() is False
-
-        with patch("master_driver.app.utilities_window.update_format_detection"):
-            driver._apply_util_select_all(True)
-
-        assert driver.state.mood_analysis_batch_toggle.get() is True
 
     def test_select_all_never_touches_undo_tag_edits(self, root) -> None:
         driver = self._driver_with_state(root)

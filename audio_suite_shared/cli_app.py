@@ -20,8 +20,6 @@ Usage::
     audiosuite album-genre /path/to/dir [--coverage 50] [--dry] [--json]
     audiosuite mood-analyzer /path/to/dir [--duration 90] [--parallel]
                            [--workers N] [--dry] [--json]
-    audiosuite mood-analysis-batch /path/to/dir [--duration 90] [--parallel]
-                           [--workers N] [--dry] [--json]
     audiosuite fingerprint /path/to/dir [--write-tags] [--threshold 0.5]
                            [--max-length 120] [--album-mode] [--musicbrainz]
                            [--write-isrc] [--dry] [--json]
@@ -166,6 +164,8 @@ Changed in 3.0.0: every command accepts ``--end/--no-end``, and a plugin
 command is built on the shared command class so it carries the pair too.
 Changed in 3.0.0: registers and documents the spectral repair command
 (F-M2 order #5).
+
+Changed in 3.2.0: the mood-analysis-batch command leaves the group (REC-5).
 """
 
 from __future__ import annotations
@@ -224,7 +224,6 @@ _TOOL_CLI_MODULES: tuple[tuple[str, str], ...] = (
     ("library_stats.cli", "stats"),
     ("lyrics_manager.cli", "lyrics"),
     ("metadata_scrubber.cli", "scrub"),
-    ("mood_analysis_batch_tagger.cli", "mood-analysis-batch"),
     ("mood_analyzer.cli", "mood-analyzer"),
     ("music_format_converter.cli", "convert"),
     # Changed in 2.7.0: the pitch/time tool's command (F-S4).

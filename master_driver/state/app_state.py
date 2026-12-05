@@ -165,10 +165,6 @@ class AppState:
         self.mood_parallel = tk.BooleanVar(master, value=False)
         self.mood_workers = tk.StringVar(master, value=default_workers)
 
-        self.mood_analysis_batch_duration = tk.StringVar(master, value="90")
-        self.mood_analysis_batch_parallel = tk.BooleanVar(master, value=False)
-        self.mood_analysis_batch_workers = tk.StringVar(master, value=default_workers)
-
         self.art_res = tk.StringVar(master, value="800")
         self.art_purge = tk.BooleanVar(master, value=True)
         self.art_min_dim = tk.StringVar(master, value="500")
@@ -412,15 +408,6 @@ class AppState:
     @cd_ripper_toggle.setter
     def cd_ripper_toggle(self, value: tk.BooleanVar) -> None:
         self.module_toggles["cd_ripper"] = value
-
-    @property
-    def mood_analysis_batch_toggle(self) -> tk.BooleanVar:
-        """Return ``module_toggles['mood_analysis_batch']`` (legacy alias)."""
-        return self.module_toggles["mood_analysis_batch"]
-
-    @mood_analysis_batch_toggle.setter
-    def mood_analysis_batch_toggle(self, value: tk.BooleanVar) -> None:
-        self.module_toggles["mood_analysis_batch"] = value
 
     @property
     def library_stats_toggle(self) -> tk.BooleanVar:

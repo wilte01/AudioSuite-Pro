@@ -28,6 +28,8 @@ rather than a side effect of a manifest edit.
 Changed in 2.7.0: the frozen utility order gains ``pitch_time`` (F-S4).
 
 Changed in 2.8.0: the utility lists follow the 20-card tab.
+
+Changed in 3.2.0: the utility order and group locks drop the retired card (REC-5).
 """
 
 from __future__ import annotations
@@ -68,7 +70,6 @@ EXPECTED_UTILITY_ORDER: tuple[str, ...] = (
     "tag_field_updater",
     "undo_tag_edits",
     "library_stats",
-    "mood_analysis_batch",
     "spectral_viewer",
     "channel_tools",
     "duplicate_finder",
@@ -98,7 +99,7 @@ EXPECTED_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     (
         "Analysis & Inspection",
-        ("library_stats", "mood_analysis_batch", "spectral_viewer"),
+        ("library_stats", "spectral_viewer"),
     ),
     (
         "Repair & Processing",

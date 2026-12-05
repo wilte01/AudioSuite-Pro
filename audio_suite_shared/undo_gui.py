@@ -37,6 +37,8 @@ Changed in 2.8.0: the denoiser's undo label and note go with the tool.
 Changed in 2.9.0: ``build`` keeps the window's content frame as ``_container``,
 so a test that builds the real widget tree can destroy it and leave the shared
 root empty.
+
+Changed in 3.2.0: the retired tool's friendly name leaves the map (REC-5).
 """
 
 from __future__ import annotations
@@ -75,7 +77,6 @@ _TOOL_DISPLAY_NAMES: dict[str, str] = {
     "key_detector": "Key Detector",
     "lyrics_manager": "Lyrics Manager",
     "metadata_scrubber": "Metadata Scrubber",
-    "mood_analysis_batch_tagger": "Mood Analysis Batch Tagger",
     "mood_analyzer": "Mood Analyzer",
     "music_format_converter": "Music Format Converter",
     "noise_reduction": "Noise Reduction",

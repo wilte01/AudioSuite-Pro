@@ -1,27 +1,25 @@
-"""REC-5's parity proof: the recursive analyser run and the batch tagger agree.
+"""Mood Analyzer's recursive run still writes the three mood tags.
 
-Changed in 3.2.0: Mood Analyzer gained the shared recursive scan (REC-2), which
-leaves the standalone Mood Analysis Batch Tagger differing only in directory
+Changed in 3.2.0: REC-2 gave Mood Analyzer the shared recursive scan, which
+left the standalone Mood Analysis Batch Tagger differing only in directory
 traversal - its engine imports ``mood_analyzer.core.file_processor._analyse_file``
-and writes the same three tags.  This is the test that has to stay green before
-the batch tool can be retired: it runs both shipped commands over one copied
-multi-folder tree and reads the tags back off disk, so a divergence in the
-written metadata fails here rather than in a user's library.
+and writes the same three tags.  ``tests/test_mood_recursion_parity.py`` ran both
+shipped commands over this same tree and asserted identical tags per file before
+the batch tool was retired (D-28).  With the batch command gone (D-31), this
+keeps the surviving run locked to that tree, so a regression in the recursive
+traversal or in the tag writes fails here rather than in a library.
 """
 
 from __future__ import annotations
 
 import json
-import shutil
 import wave
 from pathlib import Path
 
 import numpy as np
 from click.testing import CliRunner, Result
 
-import mood_analysis_batch_tagger.cli  # noqa: F401
-
-# Importing each CLI module executes its command decorator, which registers the
+# Importing the CLI module executes its command decorator, which registers the
 # command on the shared group the runner invokes.
 import mood_analyzer.cli  # noqa: F401
 from audio_suite_shared.cli_base import cli
@@ -31,7 +29,7 @@ _SR = 22_050
 _SECONDS = 3.0
 _DURATION = "30"
 
-#: Relative path -> (frequency, amplitude): three folders plus a loose root file.
+#: Relative path -> (frequency, amplitude): two folders plus a loose root file.
 _TREE: dict[str, tuple[float, float]] = {
     "alpha/01_open.wav": (220.0, 0.30),
     "alpha/02_close.wav": (330.0, 0.12),
@@ -71,40 +69,28 @@ def _tags(path: Path) -> tuple[str | None, str | None, str | None]:
     return handler.read_mood(), confidence, handler.read_energy()
 
 
-def _run(runner: CliRunner, command: str, tree: Path, *scope: str) -> dict[str, object]:
-    """Invoke *command* over *tree* and return its ``--json`` document."""
+def _run(runner: CliRunner, tree: Path) -> dict[str, object]:
+    """Invoke the recursive analyser over *tree* and return its ``--json``."""
     result: Result = runner.invoke(
-        cli, [command, str(tree), *scope, "--duration", _DURATION, "--json"]
+        cli,
+        ["mood-analyzer", str(tree), "--recursive", "--duration", _DURATION, "--json"],
     )
     assert result.exit_code == 0, result.output
     return json.loads(result.stdout)
 
 
-class TestRecursiveMoodParity:
-    def test_both_recursive_paths_write_the_same_three_tags(
-        self, tmp_path: Path
-    ) -> None:
-        pristine = _write_tree(tmp_path / "pristine")
-        analyser_tree = Path(shutil.copytree(pristine, tmp_path / "analyser"))
-        batch_tree = Path(shutil.copytree(pristine, tmp_path / "batch"))
-        runner = CliRunner()
+class TestRecursiveMoodTags:
+    def test_every_file_under_the_tree_is_tagged(self, tmp_path: Path) -> None:
+        tree = _write_tree(tmp_path / "library")
 
-        analyser = _run(runner, "mood-analyzer", analyser_tree, "--recursive")
-        batch = _run(runner, "mood-analysis-batch", batch_tree)
+        payload = _run(CliRunner(), tree)
 
-        for payload in (analyser, batch):
-            assert payload["total"] == len(_TREE)
-            assert payload["skipped"] == 0
-            assert payload["errors"] == 0
+        assert payload["total"] == len(_TREE)
+        assert payload["skipped"] == 0
+        assert payload["errors"] == 0
 
         for relative in _TREE:
-            analyser_tags = _tags(analyser_tree / relative)
-            batch_tags = _tags(batch_tree / relative)
-            assert None not in analyser_tags, (
-                f"{relative} was not tagged by the recursive analyser run: "
-                f"{analyser_tags}"
-            )
-            assert analyser_tags == batch_tags, (
-                f"{relative} differs between the two mood paths: "
-                f"analyser={analyser_tags} batch={batch_tags}"
+            tags = _tags(tree / relative)
+            assert None not in tags, (
+                f"{relative} was not tagged by the recursive run: {tags}"
             )

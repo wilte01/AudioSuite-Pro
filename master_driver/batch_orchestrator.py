@@ -61,6 +61,8 @@ disk, so the window now ends with
 leaving the batch to wait on an idle window; that status is the one evidence a
 refusal leaves.  A refused step satisfies no dependency, so its dependants are
 skipped exactly as a failed step's are.
+
+Changed in 3.2.0: the retired tool leaves the leaf table (REC-5).
 """
 
 from __future__ import annotations
@@ -312,7 +314,6 @@ DEPENDENCY_GRAPH: dict[str, list[str]] = {
     "asx_extractor": [],
     "album_art_normalizer": [],
     "cd_ripper": [],
-    "mood_analysis_batch": [],
     "library_stats": [],
     "track_splitter": [],
     "audio_joiner": [],

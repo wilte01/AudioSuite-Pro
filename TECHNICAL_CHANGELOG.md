@@ -74,6 +74,22 @@ used once, and every bullet belongs to exactly one of them.
   would otherwise overwrite the saved choice; `refinery_recursive` is the saved
   key, `_run_recursive` is the snapshot, and the driver's pair sits after
   `--source`.
+
+### Removed
+- **Mood Analysis Batch Tagger retires after its parity proof (REC-5).** Its
+  engine imports `mood_analyzer.core.file_processor._analyse_file` and writes the
+  same three tags, so `tests/test_mood_recursion_parity.py` ran both shipped
+  commands over one four-file tree and asserted identical tags per file before
+  removal (D-28); it now locks the surviving analyser over the same tree. The
+  manifest leaves `audio_suite_shared/tool_plugin.py`, the command leaves
+  `cli_app`, `cli_schema` and its payload schema, the driver card and
+  `arg_builder`'s builder go with the window's state variables, and the seven
+  frozen counts drop by one — first-party manifests 33 → 32 (20 utilities), the
+  tag-writing windows 14 → 13, the utility and standalone id sets, the CLI
+  command set, the migrated shell table, the `*/main.pyw` stub census, the
+  usage-error table and the exit-contract exemption all follow. The guide leaves
+  the docs index (34 guides) and the configuration loses its window geometry and
+  saved run choices.
 - **One scope parameter reaches eleven tool surfaces (REC-2, REC-4, 3.2.0).**
   Each core
   forwards `recursive` into the shared seam it already used - `run_analysis`,

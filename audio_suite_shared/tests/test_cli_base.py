@@ -1175,7 +1175,6 @@ _TAG_WRITING_COMMANDS: tuple[str, ...] = (
     "genre-sync",
     "key",
     "lyrics",
-    "mood-analysis-batch",
     "mood-analyzer",
     "replaygain",
     "scrub",

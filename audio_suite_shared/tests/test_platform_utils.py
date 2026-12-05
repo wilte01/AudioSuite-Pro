@@ -25,6 +25,8 @@ Changed in 2.5.0: ``TestHelpEndToEnd`` opens the shipped BPM guide from a
 renamed copy of the tree named by ``AUDIOSUITE_ROOT``, so the environment
 seam, the guide map and the opener are exercised as one path.
 
+
+Changed in 3.2.0: the retired guide's resolution test leaves with it (REC-5).
 """
 
 from __future__ import annotations
@@ -328,34 +330,6 @@ class TestOpenHelp:
             patch("os.startfile") as mock_start,
         ):
             platform_utils.open_help("Album_Art_Normalizer_User_Guide.docx")
-            mock_start.assert_called_once_with(str(guide_file))
-
-    def test_mood_analysis_batch_tagger_guide_resolves_in_centralized_location(
-        self, tmp_path: Path
-    ) -> None:
-        """Regression: the batch tagger guide is in the map so its Help button
-        opens the user guide instead of warning 'Unknown help guide'."""
-        from audio_suite_shared import platform_utils
-
-        root = tmp_path / "AudioSuite-Pro"
-        root.mkdir()
-        guide_dir = (
-            root
-            / "documentation"
-            / "user_guides"
-            / "individual_programs"
-            / "mood_analysis_batch_tagger"
-        )
-        guide_dir.mkdir(parents=True)
-        guide_file = guide_dir / "Mood_Analysis_Batch_Tagger_User_Guide.docx"
-        guide_file.write_bytes(b"guide content")
-
-        with (
-            patch.object(platform_utils, "suite_root", return_value=root),
-            patch("sys.platform", "win32"),
-            patch("os.startfile") as mock_start,
-        ):
-            platform_utils.open_help("Mood_Analysis_Batch_Tagger_User_Guide.docx")
             mock_start.assert_called_once_with(str(guide_file))
 
     def test_mood_analyzer_guide_resolves_in_centralized_location(

@@ -58,6 +58,8 @@ order is untouched - the groups are contiguous runs of it
 
 Changed in 2.8.0: the denoiser leaves the manifest, and the utility orders close its
 gap.
+
+Changed in 3.2.0: the Mood Analysis Batch Tagger manifest leaves the registry (REC-5).
 """
 
 from __future__ import annotations
@@ -643,17 +645,6 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         order=20,
     ),
     ToolManifest(
-        id="mood_analysis_batch",
-        name="Mood Analysis Batch Tagger",
-        category="utility",
-        pyw_filename="Mood_Analysis_Batch_Tagger.pyw",
-        description="Recursive signal-based batch mood analysis and tagging",
-        cli_command="mood-analysis-batch",
-        standalone=True,
-        group="analysis",
-        order=110,
-    ),
-    ToolManifest(
         id="track_splitter",
         name="Track Splitter",
         category="utility",
@@ -662,7 +653,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="split",
         standalone=True,
         group="organise",
-        order=210,
+        order=200,
     ),
     ToolManifest(
         id="audio_joiner",
@@ -673,7 +664,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="join",
         standalone=True,
         group="organise",
-        order=190,
+        order=180,
     ),
     # Changed in 2.7.0: registers the pitch/time tool (F-S4).  It joins the
     # repair block alphabetically, so the tools after it are renumbered into
@@ -688,7 +679,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="pitchtime",
         standalone=True,
         group="repair",
-        order=150,
+        order=140,
     ),
     # Changed in 2.5.0: registers the channel utility's manifest (F-E6).
     ToolManifest(
@@ -700,7 +691,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="channels",
         standalone=True,
         group="repair",
-        order=130,
+        order=120,
     ),
     ToolManifest(
         id="library_stats",
@@ -722,7 +713,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="spectrogram",
         standalone=True,
         group="analysis",
-        order=120,
+        order=110,
     ),
     ToolManifest(
         id="file_reorganizer",
@@ -733,7 +724,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="reorganize",
         standalone=True,
         group="organise",
-        order=200,
+        order=190,
     ),
     ToolManifest(
         id="tag_field_updater",
@@ -759,7 +750,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="spectral",
         standalone=True,
         group="repair",
-        order=170,
+        order=160,
     ),
     ToolManifest(
         id="stem_separator",
@@ -770,7 +761,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="stems",
         standalone=True,
         group="repair",
-        order=180,
+        order=170,
     ),
     ToolManifest(
         id="duplicate_finder",
@@ -784,7 +775,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="duplicates",
         standalone=True,
         group="repair",
-        order=140,
+        order=130,
     ),
     ToolManifest(
         id="restoration",
@@ -795,7 +786,7 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="declip",
         standalone=True,
         group="repair",
-        order=160,
+        order=150,
     ),
     ToolManifest(
         id="tag_editor",

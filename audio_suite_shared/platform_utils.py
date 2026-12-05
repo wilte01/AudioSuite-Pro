@@ -27,6 +27,8 @@ Changed in 2.5.0: ``open_help`` takes the installation root from
 working directory looking for a folder named after the project (D-44).
 
 Changed in 2.8.0: the guide mapping loses the retired denoiser.
+
+Changed in 3.2.0: the retired batch tagger's guide leaves the map (REC-5).
 """
 
 import logging
@@ -132,7 +134,6 @@ def open_help(guide_filename: str) -> None:
         "Pitch_Time_User_Guide.docx": "pitch_time",
         "Channel_Tools_User_Guide.docx": "channel_tools",
         "Metadata_Scrubber_User_Guide.docx": "metadata_scrubber",
-        "Mood_Analysis_Batch_Tagger_User_Guide.docx": "mood_analysis_batch_tagger",
         "Mood_Analyzer_User_Guide.docx": "mood_analyzer",
         "Music_Format_Converter_User_Guide.docx": "music_format_converter",
         "ReplayGain_Analyzer_User_Guide.docx": "replaygain_analyzer",

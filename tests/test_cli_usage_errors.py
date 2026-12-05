@@ -50,6 +50,8 @@ Changed in 2.7.0: the usage-error table gains `licences`, which takes no input
 and so declares the two invocation-shape errors `doctor` does.
 
 Changed in 2.8.0: the usage table loses the ``denoise`` rows.
+
+Changed in 3.2.0: the retired command's usage case leaves (REC-5).
 """
 
 from __future__ import annotations
@@ -115,7 +117,6 @@ _USAGE_CASES: dict[str, dict[str, list[str]]] = {
     # reachable usage errors are the invocation itself, as ``doctor``'s are.
     "licences": {"missing": ["--no-such-option"], "invalid": ["stray-argument"]},
     "lyrics": {"missing": [], "invalid": [MISSING_PATH]},
-    "mood-analysis-batch": {"missing": [], "invalid": [MISSING_PATH]},
     "mood-analyzer": {"missing": [], "invalid": [MISSING_PATH]},
     # ``pitchtime`` refuses a run that names neither mode, and it refuses it
     # before a file is opened: a usage error, not a failed run.

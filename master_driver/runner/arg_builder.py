@@ -346,9 +346,6 @@ def _build_utility_tool_args(
         "cd_ripper": lambda: _build_cd_ripper_args(
             state, mode_flag, start_flag, end_flag
         ),
-        "mood_analysis_batch": lambda: _build_mood_analysis_batch_args(
-            path, mode_flag, start_flag, end_flag, state
-        ),
         "library_stats": lambda: (
             [path, mode_flag, start_flag, end_flag]
             + (
@@ -1013,28 +1010,6 @@ def _build_stem_separator_args(
     if state.stem_separator_mix.get():
         args.append("--mix")
     args.append("--recursive" if state.stem_recursive.get() else "--no-recursive")
-    return args
-
-
-def _build_mood_analysis_batch_args(
-    path: str,
-    mode_flag: str,
-    start_flag: str,
-    end_flag: str,
-    state: AppState,
-) -> list[str]:
-    args = _base_tokens(path, mode_flag, start_flag, end_flag)
-    args.extend(
-        [
-            "--duration",
-            state.mood_analysis_batch_duration.get(),
-        ]
-    )
-    if state.mood_analysis_batch_parallel.get():
-        args.append("--parallel")
-    else:
-        args.append("--no-parallel")
-    args.extend(["--workers", state.mood_analysis_batch_workers.get()])
     return args
 
 

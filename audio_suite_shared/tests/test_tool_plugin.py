@@ -32,6 +32,8 @@ alphabetical inside a block.  ENRICH keeps its dependency-vetted order inside a
 group instead, which the lock asserts by forbidding a reorder
 (PLAN_2026-11-08_util_card_grouping.md, PLAN_2026-11-08_enrich_card_grouping.md).
 Changed in 2.7.0: the registry locks count 33 tools and 21 utilities (F-S4).
+
+Changed in 3.2.0: the frozen counts and id sets drop the retired manifest (REC-5).
 """
 
 from pathlib import Path
@@ -201,7 +203,7 @@ class TestDefaultRegistry:
     def test_registry_is_populated(self):
         r = get_registry()
         assert len(r) >= 16  # all first-party tools
-        assert len(r.first_party) == 33  # 11 enrich + 21 utility + 1 refinery
+        assert len(r.first_party) == 32  # 11 enrich + 20 utility + 1 refinery
         # A plugin adds a registry entry, never a first-party one.
         assert len(r) == len(r.first_party) + len(r.plugins)
         assert r.plugins, "the shipped example plugin did not register"
@@ -252,7 +254,6 @@ class TestDefaultRegistry:
             "album_art_normalizer",
             "artwork",
             "cd_ripper",
-            "mood_analysis_batch",
             "library_stats",
             "track_splitter",
             "audio_joiner",
@@ -299,7 +300,6 @@ class TestDefaultRegistry:
             "asx-extract",
             "artnormalize",
             "cd-rip",
-            "mood-analysis-batch",
             "tag-update",
             "tag-edit",
             "lyrics",
@@ -321,7 +321,6 @@ class TestDefaultRegistry:
         standalone = {m.id for m in r.first_party if m.standalone}
         expected = {
             "cd_ripper",
-            "mood_analysis_batch",
             "library_stats",
             "track_splitter",
             "audio_joiner",
@@ -422,12 +421,12 @@ class TestRemovedStandaloneTools:
             assert r.get(tool_id) is None, tool_id
 
     def test_the_utilities_tab_loses_them_with_the_registry(self):
-        """21 first-party utilities, and the tab offers every one."""
+        """20 first-party utilities, and the tab offers every one."""
         r = get_registry()
         utilities = [m.id for m in r.by_category("utility") if not m.plugin]
         cards = [m.id for m in r.driver_by_category("utility") if not m.plugin]
 
-        assert len(utilities) == 21, utilities
+        assert len(utilities) == 20, utilities
         assert sorted(cards) == sorted(utilities)
 
     def test_no_launcher_and_no_command_survive(self):

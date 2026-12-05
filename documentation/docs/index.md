@@ -59,7 +59,6 @@ tool entry in the manifest.
 | Tag Field Updater | `Tag_Field_Updater.pyw` | [Markdown](../user_guides/individual_programs/tag_field_updater/Tag_Field_Updater_User_Guide.md) |
 | Undo Tag Edits | `Undo_Tag_Edits.pyw` | [Markdown](../user_guides/individual_programs/undo_tag_edits/Undo_Tag_Edits_User_Guide.md) |
 | Library Statistics Dashboard | `Library_Stats.pyw` | [Markdown](../user_guides/individual_programs/library_stats/Library_Stats_User_Guide.md) |
-| Mood Analysis Batch Tagger | `Mood_Analysis_Batch_Tagger.pyw` | [Markdown](../user_guides/individual_programs/mood_analysis_batch_tagger/Mood_Analysis_Batch_Tagger_User_Guide.md) |
 | Spectral Viewer | `Spectral_Viewer.pyw` | [Markdown](../user_guides/individual_programs/spectral_viewer/Spectral_Viewer_User_Guide.md) |
 | Channel Tools | `Channel_Tools.pyw` | [Markdown](../user_guides/individual_programs/channel_tools/Channel_Tools_User_Guide.md) |
 | Duplicate Finder | `Duplicate_Finder.pyw` | [Markdown](../user_guides/individual_programs/duplicate_finder/Duplicate_Finder_User_Guide.md) |
@@ -75,7 +74,7 @@ tool entry in the manifest.
 
 ## Suite-wide guides
 
-* {doc}`user/suite-overview` — how the 33 tools are grouped, what
+* {doc}`user/suite-overview` — how the 32 tools are grouped, what
   each Master Driver tab runs, and how a batch is ordered.
 * {doc}`user/security` — encrypted API keys and how
   to recover them, safe file selection, and what each security message means.

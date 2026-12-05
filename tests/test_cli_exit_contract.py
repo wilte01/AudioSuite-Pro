@@ -19,7 +19,7 @@ The exemption table is checked in both directions, so it cannot rot: a stale ent
 (the command gained a status path) fails, and an unlisted command with no status
 path fails.  The commands this item changed are also proven behaviourally in their
 own suites - ``tag_field_updater/tests/test_cli.py``,
-``mood_analysis_batch_tagger/tests/test_cli.py``, ``music_format_converter/
+``music_format_converter/
 tests/test_cli.py`` and ``cd_ripper/tests/test_cli.py`` - so this file is the net,
 not the only evidence.
 
@@ -27,6 +27,8 @@ Changed in 2.1.4: initial version (plan item C1, decision D22).
 
 Changed in 2.3.1: carries this window's change for its module (see
 CHANGELOG.md and TECHNICAL_CHANGELOG.md).
+
+Changed in 3.2.0: the retired command leaves the covered set (REC-5).
 """
 
 from __future__ import annotations
@@ -171,7 +173,6 @@ class TestRegistryIsEnumerated:
         commands = dict(_commands())
 
         assert "tag-update" in commands
-        assert "mood-analysis-batch" in commands
         assert "cd-rip" in commands
         assert "plugins list" in commands
 

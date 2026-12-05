@@ -40,6 +40,8 @@ the window's ``SystemExit`` reaches the interpreter is decided by Tk's own
 callback wrapper, not by the window, so a stub root cannot prove it: the test
 launches ``Tempo_Analyzer.pyw`` with the Master Driver's argv against a held
 folder and reads the status the process really exits with.
+
+Changed in 3.2.0: the tag-writing window census drops the retired window (REC-5).
 """
 
 from __future__ import annotations
@@ -854,7 +856,6 @@ _TAG_WRITING_WINDOWS: tuple[tuple[str, str], ...] = (
     ("key_detector/app.py", "key"),
     ("lyrics_manager/app.py", "lyrics"),
     ("metadata_scrubber/app.py", "scrub"),
-    ("mood_analysis_batch_tagger/app.py", "mood-analysis-batch"),
     ("mood_analyzer/app.py", "mood-analyzer"),
     ("replaygain_analyzer/app.py", "replaygain"),
     ("tag_field_updater/ui/app.py", "tag-update"),
@@ -885,7 +886,7 @@ class TestEveryTagWritingWindowClaimsItsFolder:
                 f"{relative_path} records a command other than {command!r}"
             )
 
-        assert len(_TAG_WRITING_WINDOWS) == 14
+        assert len(_TAG_WRITING_WINDOWS) == 13
         assert not unguarded, (
             f"GUI tag writers that do not claim their folder: {unguarded}"
         )

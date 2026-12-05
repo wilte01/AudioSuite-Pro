@@ -609,30 +609,6 @@ audiosuite cd-rip D: --output-dir /output/flac --verify accuraterip
 audiosuite cd-rip D: --detect-read-offset
 ```
 
-### Mood Analysis Batch Tagger
-
-Recursively analyse and tag mood from the audio signal itself, for a whole
-library tree rather than one album. The same analysis as Mood Analyzer, with
-the recursion and batch reporting the batch tools share.
-
-```bash
-audiosuite mood-analysis-batch <directory> [--duration SEC] [OPTIONS]
-```
-
-**Options:**
-
-- `--duration SEC` — seconds of audio analysed per file (default: 90)
-
-Omitting `--duration` uses the duration the window last saved; 90 seconds is the
-fallback when nothing has been saved.
-
-**Examples:**
-
-```bash
-audiosuite mood-analysis-batch "D:\Music" --dry --json
-audiosuite mood-analysis-batch "D:\Music" --parallel --workers 8
-```
-
 ### Restoration (Declip)
 
 Reconstruct the flat-topped peaks a clipped recording lost, remove impulse
@@ -1296,7 +1272,6 @@ at all. Each tool's own section above documents its flags.
 | `key` | Key Detector | Enrich |
 | `licences` | Third-party licences | Suite |
 | `lyrics` | Lyrics Manager | Enrich |
-| `mood-analysis-batch` | Mood Analysis Batch Tagger | Util |
 | `mood-analyzer` | Mood Analyzer | Enrich |
 | `plugins disable` | Plugin manager | Suite |
 | `plugins enable` | Plugin manager | Suite |
@@ -1501,8 +1476,7 @@ GUI and CLI differ only in what starts them:
 ### Undo Batch
 
 List, inspect, and revert the undo batches written by batch tools
-(BPM Analyzer, Tempo Analyzer, Mood Analysis Batch Tagger, Tag Field Updater,
-File Reorganizer). A batch collects every file a single run touched; `undo`
+(BPM Analyzer, Tempo Analyzer, Tag Field Updater, File Reorganizer). A batch collects every file a single run touched; `undo`
 restores the pre-run tags or reverses file copies/moves.
 
 ```bash

@@ -75,6 +75,7 @@ from pptx.util import Inches, Pt
 from audio_suite_shared.tool_plugin import get_registry
 
 # Changed in 2.5.0: the per-tool table gains Channel Tools (F-E6).
+# Changed in 3.2.0: the retired mood batch tagger's card leaves slide 6 (REC-5).
 OUTPUT = Path(__file__).resolve().parent / "AudioSuite-Pro_New_User_Presentation.pptx"
 
 #: How many tools the deck says the suite has.  Read from the tool manifest
@@ -1524,37 +1525,6 @@ def slide_mood_chain(prs: Presentation, number: int) -> None:
             ),
             Line(
                 "Processes one directory (no subfolders)",
-                marker="\u2022",
-            ),
-        ],
-        ENRICH,
-        ENRICH_LIGHT,
-        title_size=15,
-        body_size=12,
-    )
-    add_card(
-        slide,
-        6.75,
-        1.35,
-        6.0,
-        3.85,
-        "Mood Analysis Batch Tagger",
-        [
-            Line(
-                "The same signal mood engine - the same track produces "
-                "the same values in both tools",
-                marker="\u2022",
-            ),
-            Line(
-                "Walks an entire directory tree recursively in one pass",
-                marker="\u2022",
-            ),
-            Line(
-                "Use for first-time tagging of a whole library, or a full re-tag",
-                marker="\u2022",
-            ),
-            Line(
-                "Leave Dry Run selected for the first pass",
                 marker="\u2022",
             ),
         ],

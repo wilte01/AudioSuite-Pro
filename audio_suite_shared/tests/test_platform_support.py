@@ -1,5 +1,8 @@
 """Tests for the declared platform support matrix (plan G1, audit #20).
 
+Changed in 3.2.0: the retired mood batch tagger leaves the tool and CLI
+censuses (REC-5).
+
 Changed in 2.9.0: the end-to-end ``stats`` test loads soundfile before it
 mocks ``sys.platform``, so its verdict no longer depends on an earlier module
 having imported the native library.
@@ -402,7 +405,7 @@ class TestToolTiers:
         # 32 since 2.8.0: the denoiser is retired.  The five DSP tools REFINE
         # runs as stages stopped shipping their own launcher and command (U-04).
         # Changed in 3.0.0: 33, with Spectral Repair (F-M2 order #5).
-        assert len(tools) == 33
+        assert len(tools) == 32
         for manifest in tools:
             assert tool_tier(manifest.id) in TIERS
 
@@ -562,9 +565,9 @@ class TestPortableCoreCLI:
             "undo_tag_edits",
         ]
         # Changed in 3.0.0: 30 commands, 29 portable-core (Spectral Repair).
-        assert len(with_cli) == 30
+        assert len(with_cli) == 29
         # 29 of the 30 are portable-core; cd-rip is the Windows-only one.
-        assert len(self._portable_commands()) == 29
+        assert len(self._portable_commands()) == 28
 
     @pytest.mark.parametrize("command", _portable_commands())
     def test_portable_tool_help_resolves_under_a_non_windows_platform(
