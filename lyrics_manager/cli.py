@@ -16,6 +16,9 @@ the others refused before they read a file (exit 1, no writes).
 Changed in 3.1.0: an omitted ``--provider``, ``--request-timeout``, ``--skip-existing``
 or ``--plain-fallback`` uses the value the window last saved; the documented default
 applies only when nothing is saved.
+
+Changed in 3.2.0: the command takes the shared ``--recursive`` /
+``--no-recursive`` pair; omitting it uses the scope the window last saved.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from audio_suite_shared.cli_base import (
     finish_run,
     folder_run_lock,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 from .core.providers import get_provider_names
 from .utils import config as prefs
@@ -86,6 +90,15 @@ from .utils import config as prefs
         "the flag uses the saved setting; this value is the fallback."
     ),
 )
+@click.option(
+    "--recursive/--no-recursive",
+    "recursive",
+    default=DEFAULT_RECURSIVE_SCAN,
+    help=(
+        "Also read the selected folder's sub-folders. Omitting the flag "
+        "uses the saved setting; this value is the fallback."
+    ),
+)
 @folder_run_lock
 def lyrics(
     directory: str,
@@ -97,6 +110,7 @@ def lyrics(
     plain_fallback: bool,
     parallel: bool,
     workers: int,
+    recursive: bool,
 ) -> None:
     """Fetch and embed lyrics for audio files in DIRECTORY.
 
@@ -120,6 +134,8 @@ def lyrics(
         skip_existing = prefs.load_skip_existing()
     if ctx.get_parameter_source("plain_fallback") is ParameterSource.DEFAULT:
         plain_fallback = prefs.load_plain_fallback()
+    if ctx.get_parameter_source("recursive") is ParameterSource.DEFAULT:
+        recursive = prefs.load_recursive()
 
     try:
         get_provider(provider)
@@ -141,6 +157,7 @@ def lyrics(
             plain_fallback=plain_fallback,
             parallel_mode=parallel,
             max_workers=workers,
+            recursive=recursive,
         )
     if json:
         _echo(

@@ -2,6 +2,9 @@
 setup_tab.py
 Builds the Setup tab widgets for Lyrics Manager.
 Receives parent frame and tk variables; returns a dict of widgets.
+
+Changed in 3.2.0: the tab offers the *Include subfolders* switch when the
+window passes its own variable (REC-2).
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ def build(
     on_preset_selected: Callable[[str], None] | None = None,
     on_save_preset: Callable[[str], None] | None = None,
     on_delete_preset: Callable[[str], None] | None = None,
+    recursive: tk.BooleanVar | None = None,
 ) -> dict[str, Any]:
     """
     Populate the Setup tab.
@@ -64,6 +68,8 @@ def build(
         on_preset_selected: Name-taking callback for preset selection.
         on_save_preset:    Name-taking callback for Save Preset button.
         on_delete_preset:  Name-taking callback for Delete Preset button.
+        recursive:         The window's *Include subfolders* variable;
+                           ``None`` leaves the switch out.
 
     Returns:
         Dict with keys: start_btn (tk.Button), preset_combo (ttk.Combobox),
@@ -86,6 +92,7 @@ def build(
         on_preset_selected=on_preset_selected,
         on_save_preset=on_save_preset,
         on_delete_preset=on_delete_preset,
+        recursive=recursive,
         provider=provider,
         request_timeout=request_timeout,
         skip_existing=skip_existing,
@@ -109,6 +116,7 @@ class _SetupFrame(BaseSetupFrame):
         plain_fallback: tk.BooleanVar,
         parallel_mode: tk.BooleanVar | None = None,
         max_workers: tk.IntVar | None = None,
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         # Tool-specific option state must be bound before super().__init__,
@@ -119,6 +127,7 @@ class _SetupFrame(BaseSetupFrame):
         self._plain_fallback = plain_fallback
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
+        self._recursive = recursive
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
@@ -215,3 +224,6 @@ class _SetupFrame(BaseSetupFrame):
                 self._max_workers,
                 "(ThreadPoolExecutor for concurrent network lookups)",
             )
+
+        if self._recursive is not None:
+            self.add_recursive_row(self._recursive)

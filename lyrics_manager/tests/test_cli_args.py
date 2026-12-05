@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan handshake (REC-2).
 """
 tests/test_cli_args.py — pytest suite for lyrics_manager.utils.cli_args.
 
@@ -289,3 +290,33 @@ class TestDriverDisplayFlags:
         assert args.parallel_mode is True
         assert args.max_workers == 6
         assert args.parallel_run is True
+
+
+class TestRecursiveHandshake:
+    """The driver's scope pair reaches the record the window mirrors (REC-2)."""
+
+    def test_it_defaults_to_the_shared_constant(self):
+        from audio_suite_shared.cli_dataclasses import LyricsArgs
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert LyricsArgs().recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_token_turns_it_on(self, tmp_path):
+        args = parse(
+            ["prog", str(tmp_path), "0", "--live", "--start", "--end", "--recursive"]
+        )
+        assert args.recursive is True
+
+    def test_the_negative_token_turns_it_off(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "0",
+                "--live",
+                "--start",
+                "--end",
+                "--no-recursive",
+            ]
+        )
+        assert args.recursive is False

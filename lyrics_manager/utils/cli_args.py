@@ -2,6 +2,9 @@
 cli_args.py
 Parses sys.argv for Lyrics Manager and returns a plain dataclass.
 No tkinter imports — pure argument extraction.
+
+Changed in 3.2.0: the record carries the driver's ``--recursive`` /
+``--no-recursive`` choice, so the window mirrors the batch's scan scope.
 """
 
 from __future__ import annotations
@@ -30,6 +33,8 @@ ACCEPTED_HANDSHAKE = frozenset(
         "--no-clear-logs",
         "--parallel-run",
         "--no-parallel-run",
+        "--recursive",
+        "--no-recursive",
     }
 )
 

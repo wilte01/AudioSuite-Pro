@@ -793,6 +793,7 @@ def _build_lyrics_args(
     else:
         args.append("--no-parallel")
     args.extend(["--workers", state.lyrics_workers.get()])
+    args.append("--recursive" if state.lyrics_recursive.get() else "--no-recursive")
     return args
 
 

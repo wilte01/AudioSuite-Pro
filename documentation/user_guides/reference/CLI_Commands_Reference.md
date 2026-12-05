@@ -295,7 +295,8 @@ whose tags are missing or contain "Unknown" are skipped.
 ```bash
 audiosuite lyrics <directory> [--provider NAME] [--request-timeout SEC]
                    [--skip-existing/--no-skip-existing]
-                   [--plain-fallback/--no-plain-fallback] [OPTIONS]
+                   [--plain-fallback/--no-plain-fallback]
+                   [--recursive/--no-recursive] [OPTIONS]
 ```
 
 **Options:**
@@ -304,6 +305,8 @@ audiosuite lyrics <directory> [--provider NAME] [--request-timeout SEC]
 - `--request-timeout SEC` — per-request timeout in seconds (default: 10.0)
 - `--skip-existing` / `--no-skip-existing` — Skip files that already contain lyrics (default: skip-existing)
 - `--plain-fallback` / `--no-plain-fallback` — Store unsynced lyrics when no synced lyrics are available (default: plain-fallback)
+- `--recursive` / `--no-recursive` — also read the selected folder's
+  sub-folders, or scan that folder only
 
 An omitted option uses the value the Lyrics Manager window last saved, so a
 headless run and a window run make the same choices; the stated default is the

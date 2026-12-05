@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scope's snapshot and report line (REC-2).
 """
 tests/test_app.py — unit tests for LyricsManagerApp (GUI orchestrator).
 
@@ -40,6 +41,7 @@ def _make_shell_app():
     app.request_timeout = MagicMock()
     app.skip_existing = MagicMock()
     app.plain_fallback = MagicMock()
+    app.recursive = MagicMock()
     app.parallel_mode = MagicMock()
     app.max_workers = MagicMock()
     app.auto_start_var = MagicMock()
@@ -909,3 +911,76 @@ class TestCompletionSeam:
 
         assert field in str(caught.value)
         assert not (tmp_path / "lyrics_dry_run_log.txt").exists()
+
+
+class TestRecursiveScope:
+    """The scope is saved, snapshotted and stated in the report (REC-2)."""
+
+    def _app(self, tmp_path: Path):
+        (tmp_path / "track.mp3").touch()
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        app.run_mode.get.return_value = "Dry Run"
+        app.provider.get.return_value = "lrclib"
+        app.request_timeout.get.return_value = "10"
+        app.skip_existing.get.return_value = True
+        app.plain_fallback.get.return_value = True
+        app.parallel_mode.get.return_value = False
+        app.max_workers.get.return_value = 4
+        app.recursive.get.return_value = True
+        return app
+
+    def test_the_choice_is_saved_and_handed_to_the_worker(self, tmp_path: Path) -> None:
+        from contextlib import ExitStack
+
+        app = self._app(tmp_path)
+        with ExitStack() as stack:
+            stack.enter_context(
+                patch("lyrics_manager.app.is_supported_format", return_value=True)
+            )
+            stack.enter_context(patch("lyrics_manager.app.get_provider"))
+            save = stack.enter_context(
+                patch("lyrics_manager.app._suite_config.save_value")
+            )
+            thread_cls = stack.enter_context(
+                patch("lyrics_manager.app.threading.Thread")
+            )
+            stack.enter_context(patch("lyrics_manager.app.logger"))
+            app.start_processing()
+        save.assert_any_call("lyrics_recursive", True)
+        assert thread_cls.call_args.kwargs["args"][8] is True
+
+    @pytest.mark.parametrize(
+        ("recursive", "line"),
+        [(True, "Sub-folders: yes"), (False, "Sub-folders: no")],
+    )
+    def test_the_report_states_the_scope(
+        self, tmp_path: Path, recursive: bool, line: str
+    ) -> None:
+        app = _make_shell_app()
+
+        def _fake_run(**kwargs: Any) -> None:
+            kwargs["on_complete"](
+                total=0,
+                processed=0,
+                skipped=0,
+                errors=0,
+                duration_secs=0.0,
+                log_entries=[],
+            )
+
+        with (
+            patch("lyrics_manager.app.file_processor.run_fetch", side_effect=_fake_run),
+            patch("lyrics_manager.app.active_batch"),
+        ):
+            app._run_fetch(
+                dir_path=str(tmp_path),
+                is_dry_run=True,
+                provider_name="lrclib",
+                request_timeout=10.0,
+                skip_existing=True,
+                plain_fallback=True,
+                recursive=recursive,
+            )
+        report = Path(app._log_path).read_text(encoding="utf-8")
+        assert line in report

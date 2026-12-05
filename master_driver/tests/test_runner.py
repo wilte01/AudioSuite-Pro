@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the Lyrics Manager entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer entry's sub-folder pair (REC-2).
 # Changed in 2.7.0: the EQ rack, flags and driver emission are locked (F-S1).
 # Changed in 3.2.0: the Mood Analyzer entry's sub-folder pair (REC-2).
@@ -2390,4 +2391,22 @@ class TestAlbumArtNormalizerRecursive:
     def test_the_scope_is_negative_when_off(self):
         state = _make_state()
         state.art_normalizer_recursive = _bool_var(False)
+        assert "--no-recursive" in self._args(state)
+
+
+class TestLyricsManagerRecursive:
+    """The Lyrics Manager batch step carries the scope pair (REC-2)."""
+
+    @staticmethod
+    def _args(state):
+        return next(e for e in build_enrich_args(state) if "Lyrics" in e[1].name)[2]
+
+    def test_the_scope_is_positive_when_on(self):
+        state = _make_state()
+        state.lyrics_recursive = _bool_var(True)
+        assert "--recursive" in self._args(state)
+
+    def test_the_scope_is_negative_when_off(self):
+        state = _make_state()
+        state.lyrics_recursive = _bool_var(False)
         assert "--no-recursive" in self._args(state)

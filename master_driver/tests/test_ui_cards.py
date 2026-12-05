@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the Lyrics Manager card's sub-folder switch (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer card's sub-folder switch (REC-2).
 """
 Tests for master_driver.ui.cards.*
@@ -148,6 +149,7 @@ def _make_state(root_widget):
     state.lyrics_plain_fallback = tk.BooleanVar(root_widget, value=True)
     state.lyrics_parallel = tk.BooleanVar(root_widget, value=False)
     state.lyrics_workers = tk.StringVar(root_widget, value="4")
+    state.lyrics_recursive = tk.BooleanVar(root_widget)
 
     state.converter_toggle = tk.BooleanVar(root_widget, value=False)
     state.converter_output_format = tk.StringVar(root_widget, value="mp3")
@@ -1069,6 +1071,12 @@ class TestLyricsManagerCard:
         entries = _find_entries(parent)
         var_names = [str(e.cget("textvariable")) for e in entries]
         assert any(str(state.lyrics_workers) in v for v in var_names)
+
+    def test_recursive_checkbutton_wired_to_state(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
+        assert any(str(state.lyrics_recursive) in v for v in variables)
 
     def test_build_idempotent(self, root, _import):
         state = _make_state(root)

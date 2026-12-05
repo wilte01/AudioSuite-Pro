@@ -1,5 +1,8 @@
 """Lyrics Manager card for Master Driver UI.
 
+Changed in 3.2.0: the card carries the batch's *Include subfolders* switch
+(REC-2), built from the shared default.
+
 Changed in 2.3.1: the card's three option Checkbuttons carry the full palette
 (``fg``/``activeforeground``/``selectcolor``/``disabledforeground``), not just a
 themed background, so their text follows a Dark or System(Dark) theme instead
@@ -89,6 +92,19 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             body,
             variable=state.lyrics_plain_fallback,
             text="Store plain lyrics when no synced lyrics are available",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+        ).pack(anchor="w", pady=1)
+
+        tk.Checkbutton(
+            body,
+            variable=state.lyrics_recursive,
+            text="Include subfolders",
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,

@@ -283,30 +283,36 @@ def run_fetch(
     on_error: Callable[[str], None],
     parallel_mode: bool = False,
     max_workers: int | None = None,
+    recursive: bool | None = None,
 ) -> None:
     """Run the batch lyric lookup using shared BaseFileProcessor infrastructure.
 
-    *slot_queue* is accepted for API compatibility but is managed internally
-    by BaseFileProcessor.  Tag snapshots are recorded against the active undo
-    batch when the caller (the Master Driver) opened one.
+        *slot_queue* is accepted for API compatibility but is managed internally
+        by BaseFileProcessor.  Tag snapshots are recorded against the active undo
+        batch when the caller (the Master Driver) opened one.
 
-    Args:
-        dir_path: Directory of audio files to process.
-        is_dry_run: When True, fetch only — do not write tags.
-        provider_name: Registered lyric provider identifier (e.g. ``'lrclib'``).
-        request_timeout: Per-request timeout in seconds.
-        skip_existing: When True, skip files that already carry lyrics.
-        plain_fallback: When True, store unsynced lyrics when the source has
-            no synced text.
-        slot_vars: List of tk.StringVar for worker-slot status labels.
-        slot_queue: Accepted for interface compatibility; not used directly.
-        on_progress: UI progress callback forwarded to BaseFileProcessor.
-        on_complete: Completion callback forwarded to BaseFileProcessor.
-        on_error: Error callback forwarded to BaseFileProcessor.
-        parallel_mode: When True, use the configured worker count; when False
-            process serially.
-        max_workers: Number of parallel workers.  Defaults to
-            ``default_max_workers()``.
+        Args:
+            dir_path: Directory of audio files to process.
+            is_dry_run: When True, fetch only — do not write tags.
+            provider_name: Registered lyric provider identifier (e.g. ``'lrclib'``).
+            request_timeout: Per-request timeout in seconds.
+            skip_existing: When True, skip files that already carry lyrics.
+            plain_fallback: When True, store unsynced lyrics when the source has
+                no synced text.
+            slot_vars: List of tk.StringVar for worker-slot status labels.
+            slot_queue: Accepted for interface compatibility; not used directly.
+            on_progress: UI progress callback forwarded to BaseFileProcessor.
+            on_complete: Completion callback forwarded to BaseFileProcessor.
+            on_error: Error callback forwarded to BaseFileProcessor.
+            parallel_mode: When True, use the configured worker count; when False
+                process serially.
+            max_workers: Number of parallel workers.  Defaults to
+                ``default_max_workers()``.
+            recursive: When True, discovery also reads the selected folder's
+                sub-folders; ``None`` uses the shared default.
+
+    Changed in 3.2.0: discovery honours the caller's ``recursive`` scope, so a
+    batch can fetch lyrics for a library's sub-folders.
     """
     logger.info(
         "run_fetch: dir=%s dry_run=%s provider=%s timeout=%s "
@@ -365,4 +371,5 @@ def run_fetch(
         on_complete=on_complete,
         on_error=on_error,
         extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
     )

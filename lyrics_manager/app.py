@@ -28,6 +28,10 @@ so this window keeps only its own settings mapping (D58).
 Changed in 3.1.0: the four Setup-tab preferences resolve through ``utils/config.py``,
 the module ``audiosuite lyrics`` reads, so the window and a headless run start from one
 saved value.
+
+Changed in 3.2.0: the window offers *Include subfolders*, saves the choice
+through ``utils/config.py`` and states the scope its run used in the report
+header (REC-2).
 """
 
 from __future__ import annotations
@@ -116,6 +120,7 @@ class LyricsManagerApp(SuiteApp):
         self.plain_fallback: tk.BooleanVar = tk.BooleanVar(
             value=prefs.load_plain_fallback()
         )
+        self.recursive: tk.BooleanVar = tk.BooleanVar(value=prefs.load_recursive())
         saved_parallel: bool = cast(
             bool, _suite_config.load_value("lyrics_parallel_mode", False)
         )
@@ -142,6 +147,8 @@ class LyricsManagerApp(SuiteApp):
         self.auto_end: bool = False
         # The run's mode, snapshotted by start_processing on the Tk thread.
         self._run_mode: str = ""
+        # The run's scan scope, snapshotted by start_processing with the mode.
+        self._run_recursive: bool = True
 
         # ── Worker slot pool ─────────────────────────────────────────────────
         # Built before super().__init__: the shell renders the grid from it.
@@ -181,6 +188,7 @@ class LyricsManagerApp(SuiteApp):
             request_timeout=self.request_timeout,
             skip_existing=self.skip_existing,
             plain_fallback=self.plain_fallback,
+            recursive=self.recursive,
             auto_start_var=self.auto_start_var,
             auto_end_var=self.auto_end_var,
             clear_logs_var=self.clear_logs_var,
@@ -216,6 +224,7 @@ class LyricsManagerApp(SuiteApp):
         self.request_timeout.set(str(parsed.request_timeout))
         self.skip_existing.set(parsed.skip_existing)
         self.plain_fallback.set(parsed.plain_fallback)
+        self.recursive.set(parsed.recursive)
 
         if not parsed.folder_path:
             return
@@ -349,6 +358,7 @@ class LyricsManagerApp(SuiteApp):
             )
             _suite_config.save_value("lyrics_parallel_mode", self.parallel_mode.get())
             _suite_config.save_value("lyrics_max_workers", workers)
+            _suite_config.save_value(prefs.RECURSIVE_KEY, self.recursive.get())
 
             # All validations passed — start processing.  The run writes lyrics
             # tags in place, so it claims the album before its worker starts.
@@ -361,6 +371,7 @@ class LyricsManagerApp(SuiteApp):
             self.overall_status.set("Looking up lyrics...")
             is_dry_run: bool = self.run_mode.get() == "Dry Run"
             parallel: bool = self.parallel_mode.get()
+            self._run_recursive = bool(self.recursive.get())
             # Snapshot the mode on the main thread: the completion renders from
             # it, and the worker must not call .get() (see _run_fetch).
             self._run_mode = "Dry Run" if is_dry_run else "Live Update"
@@ -388,6 +399,7 @@ class LyricsManagerApp(SuiteApp):
                     self.plain_fallback.get(),
                     parallel,
                     workers,
+                    self._run_recursive,
                 ),
                 daemon=True,
             ).start()
@@ -419,6 +431,7 @@ class LyricsManagerApp(SuiteApp):
         plain_fallback: bool,
         parallel_mode: bool = False,
         max_workers: int | None = None,
+        recursive: bool = True,
     ) -> None:
         """Background thread: delegate to file_processor.run_fetch."""
         self._dir_path = dir_path
@@ -443,6 +456,7 @@ class LyricsManagerApp(SuiteApp):
             f"Store Unsynced Lyrics: {'Yes' if plain_fallback else 'No'}\n",
             f"Parallel: {'Yes' if parallel_mode else 'No'}\n",
             f"Workers: {effective_workers}\n",
+            f"Sub-folders: {'yes' if recursive else 'no'}\n",
             "=" * 60 + "\n",
         ]
 
@@ -461,6 +475,7 @@ class LyricsManagerApp(SuiteApp):
                 on_error=self._on_error,
                 parallel_mode=parallel_mode,
                 max_workers=effective_workers,
+                recursive=recursive,
             )
 
     # ── Callbacks (called from worker threads — all UI via root.after) ────────

@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the *Include subfolders* switch (REC-2).
 """tests/test_setup_tab.py — Lyrics Manager Setup tab wiring under a hidden Tk root.
 
 Changed in 2.9.0: ``parent`` is the test's own container on the shared root
@@ -12,6 +13,24 @@ import tkinter as tk
 from unittest.mock import MagicMock
 
 from lyrics_manager.ui.setup_tab import build
+
+
+def _checkbutton_variables(widget: tk.Widget) -> list[str]:
+    found: list[str] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Checkbutton):
+            found.append(str(child.cget("variable")))
+        found.extend(_checkbutton_variables(child))
+    return found
+
+
+def _descendant_texts(widget: tk.Widget) -> list[str]:
+    texts: list[str] = []
+    for child in widget.winfo_children():
+        if isinstance(child, (tk.Label, tk.Button, tk.Checkbutton, tk.LabelFrame)):
+            texts.append(str(child.cget("text")))
+        texts.extend(_descendant_texts(child))
+    return texts
 
 
 def _build_tab(parent: tk.Frame, **override: object) -> dict[str, object]:
@@ -33,6 +52,7 @@ def _build_tab(parent: tk.Frame, **override: object) -> dict[str, object]:
         max_workers=tk.IntVar(value=4),
         on_save_preset=MagicMock(),
         on_delete_preset=MagicMock(),
+        recursive=tk.BooleanVar(),
     )
     kwargs.update(override)
     return build(parent, **kwargs)  # type: ignore[arg-type]
@@ -90,3 +110,20 @@ class TestPresetRow:
         assert callable(refresh)
         refresh(["A", "B"])
         assert list(widgets["preset_combo"]["values"]) == ["A", "B"]
+
+
+class TestIncludeSubfolders:
+    """The tab offers the scope switch bound to the window's variable."""
+
+    def test_the_switch_is_bound_to_the_variable(self, parent: tk.Frame) -> None:
+        var = tk.BooleanVar()
+        _build_tab(parent, recursive=var)
+        assert str(var) in _checkbutton_variables(parent)
+
+    def test_the_switch_is_captioned(self, parent: tk.Frame) -> None:
+        _build_tab(parent)
+        assert "Include subfolders" in _descendant_texts(parent)
+
+    def test_no_switch_without_a_variable(self, parent: tk.Frame) -> None:
+        _build_tab(parent, recursive=None)
+        assert "Include subfolders" not in _descendant_texts(parent)

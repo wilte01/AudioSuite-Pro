@@ -159,9 +159,12 @@ class ReplayGainArgs(BaseCLIArgs):
 
 
 @dataclass
+# Changed in 3.2.0: the scan scope the Lyrics Manager window and its command
+# read, so a driver launch mirrors the batch (REC-2).
 class LyricsArgs(BaseCLIArgs):
     """Lyrics Manager specific arguments extending base."""
 
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     provider: str = "lrclib"
     request_timeout: float = 10.0
     skip_existing: bool = True

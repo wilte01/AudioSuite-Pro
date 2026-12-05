@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan pair (REC-2).
 """
 tests/test_cli.py — tests for the ``audiosuite lyrics`` command registered by
 lyrics_manager/cli.py.
@@ -507,3 +508,65 @@ class TestUndoBatchIsolation:
         with BatchUndoLog() as opened:
             records = opened.get_batch_records(target[0].batch_id)
         assert [str(r.file_path) for r in records] == [str(audio)]
+
+
+class TestRecursiveScanOption:
+    """``--recursive`` is this tool's own, and it reaches the run (REC-2)."""
+
+    @pytest.fixture(autouse=True)
+    def isolated_config(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        import audio_suite_shared.suite_config as suite_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        suite_config._invalidate_cache()
+        yield config_file
+        suite_config._invalidate_cache()
+
+    @staticmethod
+    def _delivered(runner: CliRunner, music: Path, *extra: str) -> dict[str, Any]:
+        calls: list[dict[str, Any]] = []
+
+        def _fake_run(**kwargs: Any) -> None:
+            calls.append(kwargs)
+            kwargs["on_complete"](
+                total=0,
+                processed=0,
+                skipped=0,
+                errors=0,
+                duration_secs=0.0,
+                log_entries=[],
+            )
+
+        with patch(
+            "lyrics_manager.core.file_processor.run_fetch", side_effect=_fake_run
+        ):
+            result = runner.invoke(cli, ["lyrics", str(music), "--dry", *extra])
+        assert result.exit_code == 0, result.output
+        return calls[0]
+
+    def test_the_default_is_the_shared_constant(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert self._delivered(runner, tmp_path)["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_flag_reaches_the_run(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        assert self._delivered(runner, tmp_path, "--recursive")["recursive"] is True
+
+    def test_the_negative_flag_reaches_the_run(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        assert self._delivered(runner, tmp_path, "--no-recursive")["recursive"] is False
+
+    def test_the_saved_choice_is_the_default(
+        self, runner: CliRunner, tmp_path: Path, isolated_config: Path
+    ) -> None:
+        from audio_suite_shared import suite_config
+
+        suite_config.save_value("lyrics_recursive", True)
+        suite_config._invalidate_cache()
+        assert self._delivered(runner, tmp_path)["recursive"] is True

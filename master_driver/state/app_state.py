@@ -297,6 +297,9 @@ class AppState:
         self.art_normalizer_recursive = tk.BooleanVar(
             master, value=DEFAULT_RECURSIVE_SCAN
         )
+        # Changed in 3.2.0: the Lyrics Manager's card reads the same
+        # default (REC-2).
+        self.lyrics_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.

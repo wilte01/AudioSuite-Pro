@@ -40,6 +40,7 @@ Setup reads top to bottom in the order a run needs it: the Run Controls strip, t
 - **Request Timeout (seconds): **Seconds to wait per lookup before the file is counted as an error. The default is 10.0 seconds.
 - **Skip files that already have lyrics: **On by default, with the caption **"(Most tracks already contain lyrics; untick to overwrite)"**. Re-runs that leave it ticked are fast and idempotent; untick it to refresh lyrics.
 - **Store unsynced lyrics when no synced lyrics are available: **On by default. The caption names where the plain text goes - **USLT / LYRICS / ©lyr** - and notes that M4A/MP4 cannot hold synced LRC text.
+- **Include subfolders: **Also reads the selected folder's sub-folders. Off (the default) scans the selected folder only. The choice is saved with the other Setup preferences, and the run report header states `Sub-folders: yes` or `Sub-folders: no`.
 - **Parallel Processing / Workers: **Tick Parallel Processing to look up several files concurrently with a thread pool (network-bound lookups benefit, unlike CPU-bound BPM analysis); **Workers:** sets the maximum number of concurrent files. Parallel is off by default, and the worker count defaults to one per logical CPU, capped at 8.
 - **BEGIN LYRIC LOOKUP: **Starts the run with the options currently shown.
 

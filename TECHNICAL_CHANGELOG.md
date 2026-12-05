@@ -55,6 +55,13 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
+- **Lyrics Manager can scan sub-folders on request.** Its processor forwards
+  `recursive` to the shared parallel pipeline, the `lyrics` command takes
+  the `--recursive`/`--no-recursive` pair (omitting it uses the saved
+  setting), and the window offers *Include subfolders*, saves the choice
+  under `lyrics_recursive` and writes `Sub-folders: yes|no` into its run
+  report header. The driver's card owns the switch and appends the pair
+  after `--workers`. (REC-2.)
 - **Album Art Normalizer can scan sub-folders on request.** Its processor
   forwards `recursive` to the shared parallel pipeline, the `artnormalize`
   command takes the `--recursive`/`--no-recursive` pair, and the window

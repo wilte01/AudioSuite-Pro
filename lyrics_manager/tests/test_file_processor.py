@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan cases (REC-2).
 """
 tests/test_file_processor.py — pytest suite for the batch lyric processor.
 
@@ -442,3 +443,58 @@ class TestRegisteredLrclibWithMockedNetwork:
             result = provider.search("Artist", "Title")
         assert result is not None
         assert result.has_lyrics
+
+
+class TestRecursiveScan:
+    """The scope reaches discovery, and a nested file keeps its path."""
+
+    @staticmethod
+    @pytest.fixture()
+    def registered_fake():
+        class _Fake(LyricProvider):
+            name = "fake_recursive_provider"
+
+            def search(self, artist, title, *, timeout=10.0):
+                return None
+
+        snapshot = dict(_registry)
+        _registry.clear()
+        _registry.update(snapshot)
+        register_provider(_Fake)
+        try:
+            yield _Fake
+        finally:
+            _registry.clear()
+            _registry.update(snapshot)
+
+    @staticmethod
+    def _tree(tmp_path):
+        for name in ("top.mp3", "album/deep.mp3"):
+            path = tmp_path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            AudioSegment.silent(duration=100).export(str(path), format="mp3")
+            _tag_artist_title(str(path), "Artist", "Not in db")
+        return tmp_path
+
+    def _run(self, directory, recursive):
+        counts: dict = {}
+        run_fetch(
+            dir_path=str(directory),
+            is_dry_run=True,
+            provider_name="fake_recursive_provider",
+            request_timeout=5.0,
+            skip_existing=True,
+            plain_fallback=True,
+            slot_vars=_slot_vars(),
+            slot_queue=Queue(),
+            on_progress=lambda **kw: None,
+            on_complete=lambda **kw: counts.update(kw),
+            on_error=lambda msg: None,
+            recursive=recursive,
+        )
+        return counts
+
+    def test_a_tree_is_scanned_only_when_asked(self, tmp_path, registered_fake):
+        tree = self._tree(tmp_path)
+        assert self._run(tree, False)["total"] == 1
+        assert self._run(tree, True)["total"] == 2
