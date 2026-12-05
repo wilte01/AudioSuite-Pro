@@ -37,6 +37,9 @@ their cards; the toggles follow ``driver_manifests``, so they go too.
 Changed in 2.7.0: the Pitch / Time card's controls (F-S4).
 
 Changed in 2.8.0: the denoiser's amount variable is gone.
+
+Changed in 3.2.0: the Audio Refinery's scan scope joins the tool option
+variables, built from ``DEFAULT_RECURSIVE_SCAN`` and never persisted (REC-3).
 """
 
 from __future__ import annotations
@@ -306,6 +309,10 @@ class AppState:
         self.channel_tools_recursive = tk.BooleanVar(
             master, value=DEFAULT_RECURSIVE_SCAN
         )
+        # Changed in 3.2.0: the Refinery's scan scope (REC-3).  The Refine tab
+        # embeds the tool's own Setup tab, so this is the one checkbox both
+        # windows show; it is never persisted, like every other card's.
+        self.refinery_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.

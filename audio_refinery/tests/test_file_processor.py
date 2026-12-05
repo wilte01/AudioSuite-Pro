@@ -14,11 +14,15 @@ Changed in 2.7.0: the run writes the album table and records the caveat (F-S5).
 Changed in 2.9.0: the run writes the Best Audio decisions table - one row
 per file and stage, only when Auto was requested, and including the files
 the run skipped because they print no stage lines.
+Changed in 3.2.0: the scan scope reaches discovery, an out-of-place recursive
+run keeps each file's relative path, and album mode is refused beside the scope
+until per-folder plans land (REC-3).
 """
 
 from __future__ import annotations
 
 import csv
+import os
 from dataclasses import replace
 from pathlib import Path
 from queue import Queue
@@ -88,11 +92,15 @@ def _run(
     config: StageConfig,
     *,
     builder: Any = None,
+    recursive: bool = False,
+    names: tuple[str, ...] = NAMES,
+    output_dir: Path | None = None,
 ) -> tuple[dict[str, Any], MagicMock]:
-    """Run one batch over three placeholder files and capture the seams."""
+    """Run one batch over placeholder files and capture the seams."""
     files: list[Path] = []
-    for name in NAMES:
+    for name in names:
         path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"placeholder audio bytes")
         files.append(path)
 
@@ -102,6 +110,8 @@ def _run(
         "paths": None,
         "errors": [],
         "completes": [],
+        "dispatched": [],
+        "outputs": [],
     }
 
     def _default_builder(paths: list[str], **kwargs: Any) -> AlbumPlan:
@@ -111,6 +121,8 @@ def _run(
 
     def _process(**kwargs: Any) -> FileResult:
         captured["plans"].append(kwargs.get("album_plan"))
+        captured["dispatched"].append(kwargs["source_path"])
+        captured["outputs"].append(kwargs["output_path"])
         return FileResult(path=kwargs["source_path"], status=FileStatus.SKIPPED)
 
     registry = CompletionRegistry(tmp_path)
@@ -128,7 +140,7 @@ def _run(
     ):
         run_pipeline(
             source_dir=tmp_path,
-            output_dir=tmp_path,
+            output_dir=output_dir or tmp_path,
             config=config,
             registry=registry,
             slot_vars=slot_vars,
@@ -136,6 +148,7 @@ def _run(
             on_progress=lambda **kwargs: None,
             on_complete=lambda **kwargs: captured["completes"].append(kwargs),
             on_error=lambda message: captured["errors"].append(message),
+            recursive=recursive,
         )
     return captured, build_mock
 
@@ -236,6 +249,81 @@ def test_the_results_table_is_published_with_the_run(tmp_path: Path) -> None:
         "limited": "no",
         "deviation_lu": "0.00",
     }
+
+
+class TestRecursiveScan:
+    """The scope reaches the scan and nothing else (REC-3)."""
+
+    NAMES = ("root.flac", "album_a/01.flac", "album_b/02.flac")
+
+    def test_a_flat_scan_sees_only_the_roots_own_files(self, tmp_path: Path) -> None:
+        captured, _ = _run(tmp_path, _config(album_mode=False), names=self.NAMES)
+
+        assert [Path(path).name for path in captured["dispatched"]] == ["root.flac"]
+
+    def test_the_scope_reaches_files_in_sub_folders(self, tmp_path: Path) -> None:
+        captured, _ = _run(
+            tmp_path, _config(album_mode=False), names=self.NAMES, recursive=True
+        )
+
+        assert len(captured["dispatched"]) == 3
+
+    def test_the_report_line_names_the_relative_path(self, tmp_path: Path) -> None:
+        captured, _ = _run(
+            tmp_path,
+            _config(album_mode=False),
+            names=("album_a/01.flac",),
+            recursive=True,
+        )
+
+        written = "".join(captured["completes"][-1]["log_entries"])
+        assert os.path.join("album_a", "01.flac") in written
+
+
+class TestRelativeOutputPaths:
+    """An out-of-place recursive run writes the same tree it read (REC-3)."""
+
+    def test_same_named_tracks_do_not_collide(self, tmp_path: Path) -> None:
+        out = tmp_path / "out"
+        out.mkdir()
+        captured, _ = _run(
+            tmp_path,
+            _config(album_mode=False),
+            names=("album_a/01.flac", "album_b/01.flac"),
+            recursive=True,
+            output_dir=out,
+        )
+
+        written = sorted(
+            Path(path).relative_to(out).as_posix() for path in captured["outputs"]
+        )
+        assert written == ["album_a/01.flac", "album_b/01.flac"]
+        # The parent has to exist before the pipeline stages its temp file.
+        assert (out / "album_a").is_dir()
+        assert (out / "album_b").is_dir()
+
+    def test_an_in_place_run_keeps_the_source_path(self, tmp_path: Path) -> None:
+        captured, _ = _run(
+            tmp_path,
+            _config(album_mode=False),
+            names=("album_a/01.flac",),
+            recursive=True,
+        )
+
+        assert captured["outputs"] == [tmp_path / "album_a" / "01.flac"]
+
+
+class TestAlbumModeWithRecursionIsRefused:
+    """One plan measured across a tree would mis-normalise it (REC-3)."""
+
+    def test_the_run_refuses_before_measuring_anything(self, tmp_path: Path) -> None:
+        captured, build_mock = _run(tmp_path, _config(album_mode=True), recursive=True)
+
+        assert captured["errors"], "the combination must be refused, not run"
+        assert "sub-folder" in captured["errors"][0].lower()
+        build_mock.assert_not_called()
+        assert captured["dispatched"] == []
+        assert captured["completes"] == []
 
 
 def test_a_per_file_run_publishes_no_album_rows(tmp_path: Path) -> None:

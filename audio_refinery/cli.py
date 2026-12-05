@@ -32,6 +32,9 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 3.2.0: ``--recursive``/``--no-recursive`` give the run the suite's
+optional sub-folder scope and forward the resolved value to ``run_pipeline``
+(REC-3).
 """
 
 from __future__ import annotations
@@ -54,6 +57,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -417,6 +421,7 @@ def _validate_trim_range(
         "names it in the batch report (default 3)."
     ),
 )
+@_opt_recursive
 @click.option(
     "--normalise-mode",
     type=click.Choice(NORMALISATION_MODES),
@@ -510,6 +515,7 @@ def refine(
     lra: float,
     album_mode: bool,
     album_deviation_lu: float,
+    recursive: bool,
     normalise_mode: str,
     target_mode: str,
     target_peak: float,
@@ -710,6 +716,7 @@ def refine(
             output_dir=out_dir,
             config=config,
             registry=registry,
+            recursive=recursive,
         )
     if json:
         _echo(

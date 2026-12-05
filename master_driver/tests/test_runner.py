@@ -2,6 +2,7 @@
 # Changed in 3.2.0: the Restoration entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Lyrics Manager entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer entry's sub-folder pair (REC-2).
+# Changed in 3.2.0: the Refinery entry's scope pair (REC-3).
 # Changed in 2.7.0: the EQ rack, flags and driver emission are locked (F-S1).
 # Changed in 3.2.0: the Mood Analyzer entry's sub-folder pair (REC-2).
 """
@@ -2464,3 +2465,25 @@ class TestChannelToolsRecursive:
         state = _make_state()
         state.channel_tools_recursive = _bool_var(False)
         assert "--no-recursive" in self._args(state)
+
+
+class TestRefineryRecursive:
+    """The Refine step tells the child which scan scope it is about (REC-3)."""
+
+    @staticmethod
+    def _args(state: Any) -> list[str]:
+        return build_refinery_args(state, _make_refinery_config())[0][2]
+
+    def test_off_emits_the_negative_spelling(self):
+        state = _make_state()
+        state.refinery_recursive = _bool_var(False)
+
+        assert "--no-recursive" in self._args(state)
+        assert "--recursive" not in self._args(state)
+
+    def test_on_emits_the_positive_spelling(self):
+        state = _make_state()
+        state.refinery_recursive = _bool_var(True)
+
+        assert "--recursive" in self._args(state)
+        assert "--no-recursive" not in self._args(state)

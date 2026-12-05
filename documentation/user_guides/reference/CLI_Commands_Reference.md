@@ -401,6 +401,7 @@ audiosuite refine <directory> [--stages LIST] [OPTIONS]
 - `--target-peak DBTP` — True-peak target for `--target-mode peak`, -6 to 0; it cannot be combined with `--album-mode` (default: -1.0)
 - `--album-mode` / `--no-album-mode` — Measure the folder once as one album and move every track by that single gain; a track that would break the true-peak ceiling is limited on its own (default: no-album-mode)
 - `--album-deviation-lu LU` — How far a track may end from the album target before the run names it in the batch report; the per-track table (`refinery_album.csv`) is written beside the run's log either way, 0.1–20 (default: 3.0)
+- `--recursive` / `--no-recursive` — Scan sub-folders beneath the chosen folder as well as the folder itself. Each file keeps its path relative to that folder, so an output folder receives the same tree and two albums with same-named tracks cannot overwrite each other; the run report states `Sub-folders: yes` (default: off). Album mode cannot be combined with it yet
 
 **Examples:**
 
@@ -416,6 +417,7 @@ audiosuite refine "D:\Music" --stages declick,trim --plugin "<VST3 folder>\Vendo
 audiosuite refine "D:\Music" --plugin-state "<your home>\.audiosuite\refinery_chain.json"
 audiosuite refine "D:\Music" --stages declick,trim,reduce_noise,eq,enhance --best-audio --dry
 audiosuite refine "D:\Music" --stages trim,reduce_noise --auto-stage trim --auto-stage reduce_noise
+audiosuite refine "D:\Music" --recursive --stages normalise --output "D:\Refined"
 ```
 
 ## UTIL commands

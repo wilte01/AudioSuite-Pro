@@ -23,6 +23,7 @@ surface this file fails, and the entry has to be deleted deliberately.
 
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
+Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
 """
 
 from __future__ import annotations
@@ -333,12 +334,26 @@ class TestEverySurfaceFollowsIt:
             "lyrics_recursive",
             "restoration_recursive",
             "channel_tools_recursive",
+            "refinery_recursive",
         ):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
             assert "DEFAULT_RECURSIVE_SCAN" in statement, (
                 f"AppState.{name} is a literal again: {statement.strip()}"
             )
+
+    def test_the_refinery_window_and_tab_both_read_it(self) -> None:
+        from audio_refinery.app import AudioRefineryApp
+        from audio_refinery.ui import setup_tab
+
+        window_source = inspect.getsource(AudioRefineryApp.__init__)
+        assert "refinery_recursive" in window_source
+        assert "DEFAULT_RECURSIVE_SCAN" in window_source
+        tab_source = inspect.getsource(setup_tab.build)
+        assert "value=DEFAULT_RECURSIVE_SCAN" in tab_source, (
+            "the Refinery Setup tab invents its own scope fallback instead of "
+            "reading the shared default"
+        )
 
     def test_the_asx_setup_frame_falls_back_to_it(self) -> None:
         module = importlib.import_module("asx_extractor.ui.setup_tab")
@@ -370,6 +385,7 @@ class TestEverySurfaceFollowsIt:
             ("tempo_analyzer.cli", "tempo"),
             ("genre_sync.cli", "genre_sync"),
             ("stem_separator.cli", "stems"),
+            ("audio_refinery.cli", "refine"),
         ],
     )
     def test_the_other_analysis_commands_apply_it(

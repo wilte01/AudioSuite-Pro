@@ -28,12 +28,17 @@ callbacks queue their payload for the shell's poller instead of calling
 marker the suite's report lock reads.
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window keeps only its own settings mapping (D58).
+
+Changed in 3.2.0: the window carries the scan scope (REC-3).  Its choice is a
+per-machine preference (``refinery_recursive``), snapshotted before the worker
+starts, checked against what the scan will actually read, and stated in the
+report as ``Sub-folders: yes``.  Play Result follows the first file's relative
+path into the output folder.
 """
 
 from __future__ import annotations
 
 import logging
-import os
 import tkinter as tk
 from pathlib import Path
 from queue import Queue
@@ -49,7 +54,7 @@ from audio_suite_shared import (
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -102,6 +107,13 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         self.source_path = tk.StringVar()
         self.output_path = tk.StringVar()
         self.run_mode: tk.StringVar = tk.StringVar(value="Dry Run")
+        # Changed in 3.2.0: the scan scope is a per-machine preference; the
+        # constant supplies the first-run value, never a literal.
+        self.recursive: tk.BooleanVar = tk.BooleanVar(
+            value=bool(
+                suite_config.load_value("refinery_recursive", DEFAULT_RECURSIVE_SCAN)
+            )
+        )
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
         self.auto_start_var: tk.BooleanVar = tk.BooleanVar(value=False)
@@ -122,6 +134,7 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         self._out_dir: str = ""
         self._in_place: bool = False
         self._run_was_dry_run: bool = False
+        self._run_recursive: bool = False
 
         self._preset_combo: ttk.Combobox | None = None
         self._refresh_preset_list: Any = None
@@ -176,6 +189,7 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             on_delete_preset=self.remove_preset,
             on_preset_selected=self.use_preset,
             mode_var=self.run_mode,
+            recursive_var=self.recursive,
         )
         self.start_btn = cast(tk.Button, setup_widgets["start_btn"])
         self.reset_btn = cast(tk.Button, setup_widgets["reset_btn"])
@@ -213,6 +227,19 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             path_variable=self.output_path,
             save_last_dir=False,
         )
+
+    @staticmethod
+    def _relative_result(original: Path, source_dir: Path) -> Path:
+        """Return *original*'s path beneath *source_dir*, for the output folder.
+
+        A recursive run's first file can live in a sub-folder; joining its bare
+        name onto the output folder would point Play Result at a path the run
+        never writes.
+        """
+        try:
+            return original.relative_to(source_dir)
+        except ValueError:
+            return Path(original.name)
 
     def _on_source_changed(self, *_: Any) -> None:
         src = self.source_path.get().strip()
@@ -648,25 +675,31 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
                 )
                 return
 
-            # Check for audio files in source
+            # Check the folder the scan will actually read.  With sub-folders
+            # on, a root that holds only album folders has audio even though
+            # its own listing is empty, so a flat `os.listdir` here refused a
+            # run the scan would have completed (REC-3).
+            scope = bool(self.recursive.get())
             try:
-                has_audio = any(
-                    f.lower().endswith(ext)
-                    for f in os.listdir(src)
-                    for ext in [".mp3", ".flac", ".ogg", ".m4a", ".opus", ".wav"]
+                available = self.discover_audio_files(
+                    src, SUPPORTED_EXTENSIONS, recursive=scope
                 )
-
-                if not has_audio:
-                    messagebox.showerror(
-                        "No Audio Files",
-                        f"No supported audio files found in:\n{src}\n\n"
-                        "Supported formats: MP3, FLAC, OGG, M4A, Opus, WAV",
-                    )
-                    return
-            except PermissionError as exc:
+            # A scan failure at this boundary becomes one dialog, never a
+            # traceback out of the Start button.
+            except Exception as exc:  # noqa: BLE001 - the Start button owns the dialog
+                mapped = map_to_audio_error(exc)
                 messagebox.showerror(
                     "Access Denied",
-                    f"Cannot access source directory:\n{src}\n\n{str(exc)}",
+                    f"Cannot access source directory:\n{src}\n\n"
+                    f"{user_message_for(mapped)}",
+                )
+                return
+            if not available:
+                where = "this folder or its sub-folders" if scope else "this folder"
+                messagebox.showerror(
+                    "No Audio Files",
+                    f"No supported audio files found in {where}:\n{src}\n\n"
+                    "Supported formats: MP3, FLAC, OGG, M4A, Opus, WAV",
                 )
                 return
 
@@ -719,6 +752,11 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
 
             self._out_dir = str(output_dir)
             self._log_path = str(output_dir / "refinery_log.txt")
+            # Changed in 3.2.0: the scope is saved before the worker starts and
+            # snapshotted on the Tk thread, so the run uses what the window
+            # showed rather than whatever the variable says later.
+            self._run_recursive = scope
+            suite_config.save_value("refinery_recursive", scope)
 
             # In-place runs overwrite the source files, so snapshot the first
             # one now to give the A/B buttons a "before" file to play later.
@@ -743,7 +781,8 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
                     self.prepare_in_place_audition(
                         source_dir,
                         SUPPORTED_EXTENSIONS,
-                        result_path=output_dir / original.name,
+                        result_path=output_dir
+                        / self._relative_result(original, source_dir),
                     )
 
             suite_config.save_last_directory(str(source_dir))
@@ -784,6 +823,7 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
                 on_progress=self._on_progress,
                 on_complete=self._on_complete,
                 on_error=self._on_error,
+                recursive=self._run_recursive,
             )
 
     # ── Callbacks (worker thread: queue only, no widget writes) ──────────────
@@ -836,6 +876,11 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             with open(self._log_path, "w", encoding="utf-8") as fh:
                 fh.write("Audio Refinery — Processing Log\n")
                 fh.write("=" * 50 + "\n")
+                # Changed in 3.2.0: the report says which scope ran, so the
+                # file list is attributable without the CSV.  A flat run writes
+                # exactly the report 3.1.0 wrote.
+                if self._run_recursive:
+                    fh.write("Sub-folders: yes\n")
                 # Changed in 2.9.0: one line, only when Auto was asked for, so
                 # a run without it writes exactly the report it always did.
                 auto_stages = getattr(getattr(self, "config", None), "auto_stages", ())
@@ -1070,6 +1115,12 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         self.auto_end_var.set(args.auto_end)
         self.clear_logs_var.set(args.clear_logs)
         self.parallel_var.set(args.parallel_run)
+        # Changed in 3.2.0: a Driver launch names the scope it will run, so its
+        # value wins.  A standalone launch has no scope in argv, and a parser
+        # default would overwrite the choice this window saved, so it is left
+        # alone (REC-3).
+        if self._launched_from_driver:
+            self.recursive.set(args.recursive)
 
         # Universal CLI handling
         cli_handler = UniversalCLIHandler(self)

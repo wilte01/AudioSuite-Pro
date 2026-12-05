@@ -24,6 +24,8 @@ c50e533; the per-file note lock names that window 2.9.0, and the 2.9.1 note
 below records what changed.
 Changed in 2.9.1: the permitted-target cases assert the empty folder's
 reported abort, status 1 rather than a clean zero.
+Changed in 3.2.0: the scope pair is locked to the shared default and to the
+value the run receives (REC-3).
 """
 
 from __future__ import annotations
@@ -312,3 +314,44 @@ class TestBestAudioFlags:
         )
 
         assert config.auto_stages == ("eq",)
+
+
+class TestRecursiveScopeOption:
+    """The refine command takes the shared scope pair and forwards it (REC-3)."""
+
+    def test_the_option_reads_the_shared_default(self) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        param = next(
+            option
+            for option in refine.params
+            if getattr(option, "name", None) == "recursive"
+        )
+
+        assert param.default is DEFAULT_RECURSIVE_SCAN
+        assert param.secondary_opts == ["--no-recursive"], (
+            "a single --recursive could never be turned off on a machine whose "
+            "default is on"
+        )
+
+    def test_both_spellings_reach_the_run(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        param = next(
+            option
+            for option in refine.params
+            if getattr(option, "name", None) == "recursive"
+        )
+
+        with patch("audio_refinery.cli._run_tool") as run_tool:
+            runner.invoke(
+                refine, [str(tmp_path), param.opts[0], "--stages", "normalise"]
+            )
+        assert run_tool.call_args.kwargs["recursive"] is True
+
+        with patch("audio_refinery.cli._run_tool") as run_tool:
+            runner.invoke(
+                refine,
+                [str(tmp_path), param.secondary_opts[0], "--stages", "normalise"],
+            )
+        assert run_tool.call_args.kwargs["recursive"] is False

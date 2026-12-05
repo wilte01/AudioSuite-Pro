@@ -50,6 +50,9 @@ with their cards, and with them the one tool-specific display-flag exception.
 
 Changed in 3.2.0: Genre Sync receives the scope pair after its display
 flags, because its parser reads a fixed positional block first.
+
+Changed in 3.2.0: the Refinery entry emits ``--recursive``/``--no-recursive``
+from the Refine tab's variable (REC-3).
 """
 
 from __future__ import annotations
@@ -561,6 +564,11 @@ def build_refinery_args(
     args: list[str] = [
         "--source",
         source,
+        # Changed in 3.2.0: the Refine tab's Include subfolders choice reaches
+        # the child (REC-3).  It is emitted as the named pair, like every other
+        # card's scope, so the child is told the mode either way rather than
+        # inheriting whatever its own default happens to be.
+        "--recursive" if state.refinery_recursive.get() else "--no-recursive",
         "--stages",
         active_stages,
         "--preset",

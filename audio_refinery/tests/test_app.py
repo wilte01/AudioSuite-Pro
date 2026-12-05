@@ -1,5 +1,7 @@
 # Changed in 2.7.0: the EQ rack's preset seam is locked (F-S1).
 """Tests for audio_refinery.app — driver-mirror variable presence and audition.
+Changed in 3.2.0: the window's scan scope is locked - saved, snapshotted, the
+pre-check reads it, and the report states it (REC-3).
 Changed in 1.1.0: added effect-field settings collect/apply coverage.
 Changed in 2.0.0: adds the ``TestCompletionSeam`` cases driving
 ``run_pipeline`` into the completion handler (PLAN D117).
@@ -160,6 +162,7 @@ class TestAuditionOnComplete:
         app.overall_status = MagicMock()
         app.auto_end_var = tk.BooleanVar(value=False)
         app._run_was_dry_run = False
+        app._run_recursive = False
         app._audition_original = None
         app._audition_result = None
         return app
@@ -221,6 +224,8 @@ class TestStartProcessingStageValidation:
         app.notebook = MagicMock()
         app.processing_frame = MagicMock()
         app.overall_status = MagicMock()
+        app.recursive = tk.BooleanVar()
+        app._run_recursive = False
         return app
 
     @staticmethod
@@ -235,6 +240,7 @@ class TestStartProcessingStageValidation:
             patch("audio_refinery.app.messagebox") as mb,
             patch("audio_refinery.app.save_settings"),
             patch("audio_refinery.app.suite_config.save_last_directory"),
+            patch("audio_refinery.app.suite_config.save_value"),
             patch.object(AudioRefineryApp, "prepare_in_place_audition"),
             patch.object(AudioRefineryApp, "_start_worker") as start_worker,
         ):
@@ -633,6 +639,9 @@ class TestStartGuardsD3:
         app._registry = None
         app._last_source_dir = ""
         app._in_place = False
+        app.recursive = MagicMock()
+        app.recursive.get.return_value = False
+        app._run_recursive = False
         return app
 
     def test_missing_source_shows_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -666,6 +675,7 @@ class TestStartGuardsD3:
         monkeypatch.setattr(
             "audio_refinery.app.suite_config.save_last_directory", MagicMock()
         )
+        monkeypatch.setattr("audio_refinery.app.suite_config.save_value", MagicMock())
         monkeypatch.setattr("audio_refinery.app.save_settings", MagicMock())
         monkeypatch.setattr(
             "audio_refinery.app.audio_playback.peek_first_audio", lambda *_a: None
@@ -769,6 +779,7 @@ class TestStartGuardsD3:
         monkeypatch.setattr(
             "audio_refinery.app.suite_config.save_last_directory", MagicMock()
         )
+        monkeypatch.setattr("audio_refinery.app.suite_config.save_value", MagicMock())
         monkeypatch.setattr("audio_refinery.app.save_settings", MagicMock())
         monkeypatch.setattr(
             "audio_refinery.app.audio_playback.peek_first_audio",
@@ -824,6 +835,7 @@ class TestRunThreadD3:
         app.config = MagicMock()
         app._safe_slot_vars = [MagicMock()]
         app.slot_queue = MagicMock()
+        app._run_recursive = False
 
         app._run(tmp_path, tmp_path)
 
@@ -831,6 +843,7 @@ class TestRunThreadD3:
         assert calls["output_dir"] == tmp_path
         assert calls["registry"] is registry
         assert calls["config"] is app.config
+        assert calls["recursive"] is False
 
 
 class TestProgressD3:
@@ -865,6 +878,7 @@ def _completion_shell(tmp_path: Path) -> Any:
     app._log_path = str(tmp_path / "refinery_log.txt")
     app._out_dir = str(tmp_path)
     app._run_was_dry_run = True
+    app._run_recursive = False
     app._audition_original = None
     app._audition_result = None
     app.completion_label = MagicMock()
@@ -1415,3 +1429,128 @@ class TestAnalyseNoise:
         app._analyse_noise()
 
         assert "No supported audio files" in self._report(app)
+
+
+class TestRecursiveScope:
+    """The window's scan scope is saved, snapshotted and reported (REC-3)."""
+
+    @staticmethod
+    def _shell(recursive: bool) -> Any:
+        app = object.__new__(AudioRefineryApp)
+        app.root = MagicMock()
+        app.source_path = MagicMock()
+        app.output_path = MagicMock()
+        app.run_mode = MagicMock()
+        app.overall_status = MagicMock()
+        app.notebook = MagicMock()
+        app.start_btn = MagicMock()
+        app.processing_frame = MagicMock()
+        app.file_listbox = MagicMock()
+        app.progress = MagicMock()
+        app.recursive = MagicMock()
+        app.recursive.get.return_value = recursive
+        app._registry = None
+        app._last_source_dir = ""
+        app._in_place = False
+        app._run_recursive = False
+        return app
+
+    @staticmethod
+    def _start_ready_app(
+        monkeypatch: pytest.MonkeyPatch, app: Any, source: Path
+    ) -> MagicMock:
+        """Make start_processing reach the scan with one real audio file."""
+        from audio_refinery.core.registry import CompletionRegistry
+
+        dialogs = MagicMock()
+        monkeypatch.setattr("audio_refinery.app.messagebox", dialogs)
+        monkeypatch.setattr(AudioRefineryApp, "_start_worker", MagicMock())
+        monkeypatch.setattr(
+            "audio_refinery.app.suite_config.save_last_directory", MagicMock()
+        )
+        monkeypatch.setattr("audio_refinery.app.suite_config.save_value", MagicMock())
+        monkeypatch.setattr("audio_refinery.app.save_settings", MagicMock())
+        monkeypatch.setattr(
+            "audio_refinery.app.audio_playback.peek_first_audio", lambda *_a: None
+        )
+        app.clear_audition = MagicMock()
+        app.prepare_in_place_audition = MagicMock()
+        app.source_path.get.return_value = str(source)
+        app.output_path.get.return_value = ""
+        app.run_mode.get.return_value = "Dry Run"
+        app.config = StageConfig(
+            declick=True, trim=False, enhance=False, normalise=False
+        )
+        app._registry = CompletionRegistry(source)
+        app._last_source_dir = str(source)
+        return dialogs
+
+    def test_a_root_of_album_folders_is_accepted_when_the_scope_is_on(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """A flat os.listdir refused a run the scan would have completed."""
+        album = tmp_path / "Album A"
+        album.mkdir()
+        (album / "a.wav").write_bytes(b"\x00" * 8)
+        app = self._shell(True)
+        dialogs = self._start_ready_app(monkeypatch, app, tmp_path)
+
+        app.start_processing()
+
+        dialogs.showerror.assert_not_called()
+        assert app._run_recursive is True
+
+    def test_the_saved_choice_and_the_snapshot_agree(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        (tmp_path / "a.wav").write_bytes(b"\x00" * 8)
+        app = self._shell(True)
+        self._start_ready_app(monkeypatch, app, tmp_path)
+
+        app.start_processing()
+
+        from audio_refinery import app as app_module
+
+        app_module.suite_config.save_value.assert_called_once_with(
+            "refinery_recursive", True
+        )
+
+    def test_the_flat_pre_check_still_refuses_a_folder_with_no_audio_of_its_own(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        album = tmp_path / "Album A"
+        album.mkdir()
+        (album / "a.wav").write_bytes(b"\x00" * 8)
+        app = self._shell(False)
+        dialogs = self._start_ready_app(monkeypatch, app, tmp_path)
+
+        app.start_processing()
+
+        dialogs.showerror.assert_called_once()
+        _title, message = dialogs.showerror.call_args.args
+        assert "this folder:" in message
+
+    def test_the_report_states_the_scope_only_when_it_is_on(
+        self, tmp_path: Path
+    ) -> None:
+        for recursive in (True, False):
+            app = object.__new__(AudioRefineryApp)
+            app._log_path = str(tmp_path / f"report_{recursive}.txt")
+            app._run_recursive = recursive
+            app._run_was_dry_run = False
+            app.config = StageConfig()
+            app._ui_updates = MagicMock()
+
+            app._on_complete(
+                total=0,
+                processed=0,
+                succeeded=0,
+                skipped=0,
+                errors=0,
+                duration_secs=0.1,
+                log_entries=[],
+                album_rows=(),
+            )
+
+            text = Path(app._log_path).read_text(encoding="utf-8")
+            assert ("Sub-folders: yes" in text) is recursive

@@ -4,6 +4,10 @@
 Changed in 2.5.0: album mode is a flag on this surface too, and defaults off
 (F-E1).
 
+Changed in 3.2.0: the launch parser reads the shared scope default and names
+both spellings; the window applies it only to a Driver launch, so a standalone
+run keeps the choice it saved (REC-3).
+
 Changed in 2.5.0: an exact trim range is configured here too, and a range flag
 without ``--trim-mode exact`` is refused rather than ignored (F-E3).
 
@@ -19,6 +23,7 @@ from __future__ import annotations
 import pytest
 
 from audio_refinery.utils.cli_args import RefineryArgs, parse
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 # ── WasLaunchedFromDriver ─────────────────────────────────────────────────
 
@@ -451,3 +456,16 @@ class TestNoiseEngineArgs:
         args = parse(["prog", "--broadband-engine", "neural", "--allow-16bit-output"])
 
         assert args.allow_16bit_output is True
+
+
+class TestRecursiveScope:
+    """The launcher reads the shared default and names either spelling (REC-3)."""
+
+    def test_a_launch_without_the_flag_reads_the_shared_default(self) -> None:
+        assert parse([]).recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_recursive_turns_the_scope_on(self) -> None:
+        assert parse(["--recursive"]).recursive is True
+
+    def test_no_recursive_turns_it_off(self) -> None:
+        assert parse(["--no-recursive"]).recursive is False

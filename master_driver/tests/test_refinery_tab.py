@@ -1,4 +1,5 @@
 # Changed in 2.7.0: select-all reads the model's stage list.
+# Changed in 3.2.0: the embedded tab's scope switch is the Driver's var (REC-3).
 """Tests for master_driver.ui.refinery_tab (REFINE tab single-strip layout).
 
 The REFINE tab must show exactly one control bar: the shared
@@ -628,3 +629,10 @@ def test_select_all_reads_the_model_stage_list(parent: tk.Frame) -> None:
 
     assert set(stage_vars) == {name for _field, name in REFINERY_STAGES}
     assert not hasattr(refinery_tab, "_REFINERY_STAGES")
+
+
+def test_the_scope_switch_is_the_drivers_own_variable(parent: tk.Frame) -> None:
+    """The embedded Setup tab binds the Driver's var, not a private copy (REC-3)."""
+    _parent, state, result = _build(parent)
+
+    assert result[2]["recursive"] is state.refinery_recursive

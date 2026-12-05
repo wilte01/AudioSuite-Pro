@@ -2,6 +2,9 @@
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
 
+Changed in 3.2.0: the Refinery's scope variable reads the shared constant
+(REC-3).
+
 Strategy — real tkinter, shared session root (see conftest.py)
 -------------------------------------------------------------------------------
 conftest.py creates one hidden Tk() root for the whole pytest session before
@@ -897,6 +900,16 @@ class TestSuiteConfigCrossOp:
         assert data["api_key"] == "secret123"
         assert data["last_directory"] == "/preserve"
         assert data["palette"] == "Red"
+
+
+class TestRefineryRecursive:
+    """The Refine tab's scope reads the shared constant (REC-3)."""
+
+    def test_it_exists_and_starts_at_the_constant(self, state) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert hasattr(state, "refinery_recursive")
+        assert state.refinery_recursive.get() is DEFAULT_RECURSIVE_SCAN
 
 
 # Changed in 2.6.0: key_duration reads the shared analysis window (D140).

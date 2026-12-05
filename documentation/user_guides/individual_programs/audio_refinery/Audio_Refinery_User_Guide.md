@@ -53,7 +53,15 @@ The Presets row saves, loads, and deletes the complete stage configuration, incl
 
 ### Output Folder
 
-Optional. Blank means in-place replacement; a selected existing directory receives results with the source filenames. The directory must already exist.
+Optional. Blank means in-place replacement; a selected existing directory receives results with the source filenames, under the same sub-folder they came from when **Include subfolders** is ticked. The directory must already exist.
+
+### Include Subfolders
+
+Off by default. Ticked, the run scans every folder beneath the source folder as well as the folder itself, and each file keeps the path it was found under: `Album A/01 - Track.flac` is written to `<output folder>/Album A/01 - Track.flac`, so two albums holding tracks of the same name never overwrite each other. An in-place run needs no path handling - each file is processed where it is.
+
+The choice is remembered for this machine, and the run report states `Sub-folders: yes` when the scan went below the source folder. The Master Driver's Refine tab shows the same switch and passes it to the run it launches.
+
+Album mode and the sub-folder scope cannot be combined yet: album mode measures one folder as one album, so a tree-wide run would move every album by the same gain. The run refuses the pair with that explanation instead of measuring.
 
 ### Stage Controls
 
@@ -464,8 +472,9 @@ python -m audio_suite_shared.cli_app refine <folder> --stages eq --eq-band "peak
 python -m audio_suite_shared.cli_app refine <folder> --stages dynamics,normalise --comp-threshold -20 --comp-ratio 4 --limiter-ceiling -1
 python -m audio_suite_shared.cli_app refine <folder> --stages declick,trim --plugin "<VST3 folder>\Vendor\Tape.vst3"
 python -m audio_suite_shared.cli_app refine <folder> --plugin-state "<your home>\.audiosuite\refinery_chain.json" --no-plugins
+python -m audio_suite_shared.cli_app refine <folder> --recursive --stages normalise --output <output>
 
-CLI options cover output directory, dry run, stages, the plugin chain (--plugin, one bundle per flag and repeatable; --plugin-state, a saved chain preset from the Plugins panel; --no-plugins, which cannot be combined with either), declick sensitivity and width, trim threshold and fades, the exact trim range (--trim-mode, --trim-start, --trim-end, --trim-duration, --trim-copy/--no-trim-copy), hum and broadband reduction, enhancement preset, the parametric EQ rack (--eq-band, one "kind,freq,gain,q" band per flag, up to eight; giving one implies the eq stage), the dynamics pair (--comp-threshold, --comp-ratio, --comp-attack, --comp-release, --comp-makeup, --limiter-ceiling, --limiter-lookahead, --limiter-release; giving any of them implies the dynamics stage), the enhancement effect flags (--reverse, --karaoke/--no-karaoke, --karaoke-strength, --phaser, --flanger, --chorus), target LUFS, tolerance, true peak, LRA, the normalise strategy (--normalise-mode), the normalise target (--target-mode lufs|peak with --target-peak in dBTP), album mode (--album-mode/--no-album-mode), the album report's deviation window (--album-deviation-lu), and JSON output. If --output is omitted, results are written in place.
+CLI options cover output directory, dry run, stages, the plugin chain (--plugin, one bundle per flag and repeatable; --plugin-state, a saved chain preset from the Plugins panel; --no-plugins, which cannot be combined with either), declick sensitivity and width, trim threshold and fades, the exact trim range (--trim-mode, --trim-start, --trim-end, --trim-duration, --trim-copy/--no-trim-copy), hum and broadband reduction, enhancement preset, the parametric EQ rack (--eq-band, one "kind,freq,gain,q" band per flag, up to eight; giving one implies the eq stage), the dynamics pair (--comp-threshold, --comp-ratio, --comp-attack, --comp-release, --comp-makeup, --limiter-ceiling, --limiter-lookahead, --limiter-release; giving any of them implies the dynamics stage), the enhancement effect flags (--reverse, --karaoke/--no-karaoke, --karaoke-strength, --phaser, --flanger, --chorus), target LUFS, tolerance, true peak, LRA, the normalise strategy (--normalise-mode), the normalise target (--target-mode lufs|peak with --target-peak in dBTP), album mode (--album-mode/--no-album-mode), the album report's deviation window (--album-deviation-lu), the scan scope (--recursive/--no-recursive), and JSON output. If --output is omitted, results are written in place.
 
 The eq stage runs after noise reduction and before dynamics and enhancement, so the preset's compressor and limiter act on the shaped, compressed signal. The dynamics stage is a compressor followed by a true-peak limiter; a bypassed pair leaves the signal untouched, and an out-of-range value is refused before any file is opened. Its band kinds are lowshelf, highshelf, peaking, highpass and lowpass; a highpass or lowpass band is first-order, so it takes no gain and no Q. A band at or above the file's Nyquist frequency is refused rather than moved, and a rack with no bands or with bypass on leaves the signal untouched.
 

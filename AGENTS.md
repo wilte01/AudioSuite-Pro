@@ -1234,6 +1234,20 @@ sits in — not its wording and not its size:
   `workflow`, `ruff`, `mypy`, `coverage`, `benchmark`, `lint`), and every
   allowlist entry records its reason. A bullet that mixes the two is **split**:
   the user-observable statement stays, its evidence moves.
+- **A front-end change is `CHANGELOG.md`'s, and only `CHANGELOG.md`'s, to
+  record.** A new switch, option, default, message, report line or workflow
+  step is not recorded until the user-facing file carries it; the technical
+  file may then describe the mechanism, but its bullet is never the feature's
+  only record. Drift happens because the implementer already has the internal
+  prose in hand - the REC-2 sub-folder switches and REC-3's scope were written
+  only into `TECHNICAL_CHANGELOG.md` until review caught them - and the
+  mechanical test cannot see a bullet that was never written. Copying one
+  sentence into both files is the other failure: one user bullet, one developer
+  bullet, and the developer one leads with the mechanism.
+- **A released section never describes the next release's work.** An entry
+  found under a tagged version belongs in `[Unreleased]`, folded into whatever
+  bullet now covers the same mechanism; a version that has shipped cannot have
+  gained a feature afterwards, and a reader comparing upgrades is misled.
 - **A user-facing bullet is written for the person who uses the suite.** The
   file is rendered by the in-app *What's New* panel, so its reader may not know
   what a callback, a muxer or a resolution is. Lead with what the user can now

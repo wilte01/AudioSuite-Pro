@@ -22,6 +22,26 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+### Added
+- **Ten tools can scan sub-folders on request.** BPM Analyzer, Tempo Analyzer,
+  Key Detector, Mood Analyzer, Genre Sync, Stem Separator, Album Art Normalizer,
+  Lyrics Manager, Restoration and Channel Tools each gain an *Include subfolders*
+  tick box, a `--recursive` / `--no-recursive` pair on its command, and a switch
+  on its Master Driver step. It is off by default, so a run of one folder
+  behaves exactly as it did; when it is on, a tool's window remembers the tick
+  across restarts, each file is reported by its path inside the scanned folder,
+  and the run report states `Sub-folders: yes` or `no`.
+- **Audio Refinery can scan sub-folders, and an output folder now mirrors the
+  tree.** A recursive run writes `Album A/01 - Track.flac` to
+  `<output folder>/Album A/01 - Track.flac` instead of flattening it, so two
+  albums holding tracks of the same name no longer overwrite each other, and
+  *Play Result* follows the first file into its own sub-folder. A source folder
+  that holds only album folders is no longer refused with "No Audio Files" when
+  the scan goes below it, and the run report states `Sub-folders: yes`.
+  Album mode and sub-folders cannot be combined yet: album mode measures one
+  folder as one album, so a run across a tree would give every album the same
+  gain, and the run says so instead of measuring.
+
 ### Fixed
 - **`audiosuite replaygain --text` names each track and its ReplayGain values.**
   A text run printed only the per-file counter (`[3/12]`) and

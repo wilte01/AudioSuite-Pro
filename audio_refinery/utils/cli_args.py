@@ -28,6 +28,10 @@ refused beside album mode.
 
 Changed in 2.9.0: ``--best-audio`` and ``--auto-stage`` reach the GUI launch
 path, resolved to the one ``auto_stages`` list a run reads.
+
+Changed in 3.2.0: ``--recursive``/``--no-recursive`` reach the same path, and
+``recursive`` defaults to ``None`` so a launch that names no scope keeps the
+choice the window saved instead of a parser default (REC-3).
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ from audio_suite_shared.cli_dataclasses import validate_target_lufs
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.dsp_dynamics import (
     CompressorSettings,
     LimiterSettings,
@@ -69,6 +74,11 @@ class RefineryArgs:
 
     # Processing mode
     dry_run: bool = False
+
+    #: Changed in 3.2.0: the scan scope.  A launch that names no flag reads
+    #: the shared default; the window applies the value only when the Master
+    #: Driver launched it, so a standalone run keeps its saved choice.
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
 
     # Automation (2.9.0): the stages whose parameters Best Audio measures.
     # Empty by default: a run that does not ask for the automation is unchanged.
@@ -601,6 +611,22 @@ def parse(argv: list[str] | None = None) -> RefineryArgs:
         help=argparse.SUPPRESS,
     )
     parser.add_argument(
+        "--recursive",
+        action="store_true",
+        dest="recursive",
+        default=DEFAULT_RECURSIVE_SCAN,
+        help=(
+            "Include audio files in sub-folders (default: the choice this "
+            "window saved)."
+        ),
+    )
+    parser.add_argument(
+        "--no-recursive",
+        action="store_false",
+        dest="recursive",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
         "--target-mode",
         default="lufs",
         choices=list(NORMALISATION_TARGET_MODES),
@@ -752,6 +778,7 @@ def parse(argv: list[str] | None = None) -> RefineryArgs:
         auto_start=args.auto_start,
         auto_end=args.auto_end,
         dry_run=args.dry,
+        recursive=args.recursive,
         auto_stages=auto_stages,
         stages=args.stages,
         sensitivity=args.sensitivity,

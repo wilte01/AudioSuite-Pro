@@ -38,6 +38,13 @@ shared by every worker in a run, so a plugin that failed on one file is skipped
 by the rest, and the run's outcome carries one caveat naming it (F-M1).  The
 album caveat is recorded with it at the end of the run, so the two cannot
 overwrite each other.
+
+Changed in 3.2.0: the scan takes the suite's optional sub-folder scope (REC-3).
+An out-of-place recursive run keeps each file's path relative to the scanned
+root, so ``Album A/01.flac`` and ``Album B/01.flac`` reach two output files
+instead of overwriting one.  Album mode is refused beside the scope until
+per-folder plans land, because one plan measured across a tree would give every
+folder the same gain.
 """
 
 from __future__ import annotations
@@ -60,6 +67,7 @@ from audio_normalizer.core.album import (
 )
 from audio_suite_shared.audio_formats import READ_ONLY_EXTENSIONS
 from audio_suite_shared.batch_undo import get_active_batch_id, use_batch
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.error_recovery import RecoveryAction, get_recovery_action
 from audio_suite_shared.exceptions import (
     AudioConfigurationError,
@@ -105,6 +113,20 @@ class AudioRefineryProcessor(BaseFileProcessor):
         super().__init__(operation_type="audio_refinery")
 
 
+def _relative_name(path: Path, source_dir: Path) -> str:
+    """Return *path*'s name beneath *source_dir* - the name the scan found.
+
+    Changed in 3.2.0: an out-of-place recursive run writes a file back under
+    the sub-folders it came from, and every line the run writes names it that
+    way (REC-3).  Flat mode's answer is the bare name, so its output paths and
+    report lines are the ones 3.1.0 wrote.
+    """
+    try:
+        return str(path.relative_to(source_dir))
+    except ValueError:
+        return path.name
+
+
 def _worker_process(
     path: Path,
     source_dir: Path,
@@ -121,8 +143,9 @@ def _worker_process(
     plugin_state: PluginRunState | None = None,
 ) -> None:
     """Process a single audio file with retry and slot management."""
+    relative_name = _relative_name(path, source_dir)
     slot_idx = slot_queue.get()
-    safe_name = path.name.replace(" ", "_").replace("-", "_")
+    safe_name = relative_name.replace(" ", "_").replace("-", "_")
 
     def _process_one() -> None:
         with use_batch(undo_batch):
@@ -140,7 +163,7 @@ def _worker_process(
                     on_file_done(result)
                 return
 
-            slot_vars[slot_idx].set(f"Hashing: {path.name[:22]}...")
+            slot_vars[slot_idx].set(f"Hashing: {relative_name[:22]}...")
 
             source_hash = registry.hash_file(path)
             if registry.is_done(path, source_hash):
@@ -149,12 +172,17 @@ def _worker_process(
                     on_file_done(result)
                 return
 
-            out_path = path if output_dir == source_dir else output_dir / path.name
+            out_path = path if output_dir == source_dir else output_dir / relative_name
+            # A recursive run's sub-folder may not exist under the output
+            # folder yet, and the pipeline stages its temp file beside the
+            # destination, so the parent is made before the first write.
+            if out_path != path:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
 
             def _progress(stage: str, msg: str) -> None:
-                slot_vars[slot_idx].set(f"{stage}: {path.name[:20]}...")
+                slot_vars[slot_idx].set(f"{stage}: {relative_name[:20]}...")
 
-            slot_vars[slot_idx].set(f"Processing: {path.name[:18]}...")
+            slot_vars[slot_idx].set(f"Processing: {relative_name[:18]}...")
             # Changed in 3.0.0: the stability record is part of a run only when
             # the run has a chain; a plugin-free run calls the pipeline exactly
             # as it did before 3.0.0 (F-M1).
@@ -217,9 +245,13 @@ def run_pipeline(
     on_progress: Callable[..., Any],
     on_complete: Callable[..., Any],
     on_error: Callable[..., Any],
+    recursive: bool = DEFAULT_RECURSIVE_SCAN,
 ) -> None:
     """
     Discover audio files and process them through the pipeline.
+
+    *recursive* is a discovery flag: it reaches the scan and never a per-file
+    worker's keyword arguments (REC-3).
 
     Callbacks (all called from worker threads; marshal to Tk via root.after)
     -------------------------------------------------------------------------
@@ -232,7 +264,7 @@ def run_pipeline(
 
     try:
         file_names = processor.discover_audio_files(
-            str(source_dir), SUPPORTED_EXTENSIONS
+            str(source_dir), SUPPORTED_EXTENSIONS, recursive=recursive
         )
     except AudioSuiteError as exc:
         logger.error("Directory scan failed: %s", exc, exc_info=True)
@@ -253,6 +285,18 @@ def run_pipeline(
     except AudioConfigurationError as exc:
         logger.error("Copy mode refused for this run: %s", exc.message)
         on_error(exc.message)
+        return
+
+    # Album mode measures one folder as one album.  Until per-folder plans
+    # land, a sub-folder scan would measure the whole tree as one album and
+    # move every track by that single gain, which is a mis-normalisation
+    # (REC-3).  Refused before any measurement, so nothing is written.
+    if recursive and config.normalise and config.normalise_params.album_mode:
+        on_error(
+            "Album mode measures one folder as one album, so it cannot be "
+            "combined with a sub-folder scan. Turn off Include subfolders, "
+            "or turn off album mode."
+        )
         return
 
     # The neural engine needs its model before the first file: a missing extra
@@ -323,8 +367,13 @@ def run_pipeline(
     # between two identical runs is not diffable.
     decision_rows_by_path: dict[Path, list[dict[str, str]]] = {}
 
+    # Changed in 3.2.0: every line a run writes about a file names it the way
+    # the scan found it, so a recursive run's entries are attributable.  In
+    # flat mode the relative name is the bare name, so those lines are the
+    # lines 3.1.0 wrote.
     def _on_file_done(result: FileResult) -> None:
         processed[0] += 1
+        rel = _relative_name(result.path, source_dir)
         if result.status == FileStatus.SKIPPED:
             skipped[0] += 1
             reason = result.error or "Already in completion registry"
@@ -332,24 +381,24 @@ def run_pipeline(
             # turned every format name and acronym in it into "mp3", "flac"
             # and "normalise stage" in the progress line while the run report
             # kept the original text.
-            display = f"[SKIP] {result.path.name} -- {reason}"
-            log = f"[SKIP] {result.path.name} | {reason}\n"
+            display = f"[SKIP] {rel} -- {reason}"
+            log = f"[SKIP] {rel} | {reason}\n"
         elif result.status == FileStatus.ERROR:
             errors[0] += 1
             error_msg = result.error[:80] if result.error else "Unknown error"
-            display = f"[ERROR] {result.path.name}: {error_msg}"
-            log = f"[ERROR] {result.path.name} | {result.error}\n"
+            display = f"[ERROR] {rel}: {error_msg}"
+            log = f"[ERROR] {rel} | {result.error}\n"
         else:
             succeeded[0] += 1
-            log_lines = [f"[DONE] {result.path.name}\n"]
+            log_lines = [f"[DONE] {rel}\n"]
             for stage in result.stages:
                 log_lines.append(f"    [{stage.stage}] {stage.message}\n")
             log = "".join(log_lines)
-            display = f"[DONE] {result.path.name}"
+            display = f"[DONE] {rel}"
 
         if result.best_audio is not None:
             decision_rows_by_path[result.path] = decision_rows(
-                result.best_audio, result.path.name, result.status.value
+                result.best_audio, str(rel), result.status.value
             )
             caveats = result.best_audio.caveats
             if caveats:

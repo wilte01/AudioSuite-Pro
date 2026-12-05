@@ -55,65 +55,39 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
-- **Channel Tools can scan sub-folders on request.** `run_channels` gains
-  `recursive` and forwards it to the shared in-place batch; the `channels`
-  command takes the `--recursive`/`--no-recursive` pair, `ChannelToolsArgs`
-  records it (the launcher parser reads the pair through the shared
-  `consume_handshake_token`), the window saves it under
-  `channel_tools_recursive`, the report header states `Sub-folders: yes|no` and
-  the driver card appends the pair after `--invert`.
-- **Restoration can scan sub-folders on request.** All five of its run functions
-  (declip, de-crackle, wow/flutter, de-reverb and the dispatch) forward `recursive`
-  to `run_inplace_dsp_batch`, which already accepted it, so the change is the
-  surface: the `declip` command's `--recursive`/`--no-recursive` pair,
-  `RestorationArgs.recursive`, the Setup checkbox, the saved preference
-  `restoration_recursive`, the `Sub-folders: yes|no` report line and the driver
-  card's pair at the end of the argument list.
-- **Lyrics Manager can scan sub-folders on request.** Its processor forwards
-  `recursive` to the shared parallel pipeline, the `lyrics` command takes
-  the `--recursive`/`--no-recursive` pair (omitting it uses the saved
-  setting), and the window offers *Include subfolders*, saves the choice
-  under `lyrics_recursive` and writes `Sub-folders: yes|no` into its run
-  report header. The driver's card owns the switch and appends the pair
-  after `--workers`. (REC-2.)
-- **Album Art Normalizer can scan sub-folders on request.** Its processor
-  forwards `recursive` to the shared parallel pipeline, the `artnormalize`
-  command takes the `--recursive`/`--no-recursive` pair, and the window
-  offers *Include subfolders*, saves the choice under
-  `art_normalizer_recursive` and states `Sub-folders: yes|no` in its run
-  report. The driver's card owns the switch and appends the pair after
-  `--size`; the worker reads `_run_recursive`, snapshotted on the Tk
-  thread. (REC-2.)
-- **Stem Separator can scan sub-folders on request.** Its processor forwards
-  `recursive` to shared discovery, its command takes the shared
-  `--recursive`/`--no-recursive` pair, its window saves the choice under
-  `stem_recursive`, and its report header carries `Sub-folders:`. The
-  driver's card owns the switch and appends the pair after the builder's own
-  tokens; its `_run_recursive` snapshot is taken on the Tk thread. (REC-2.)
-- **Genre Sync can scan sub-folders on request.** Its processor forwards `recursive`
-  to shared discovery, its command and handshake take the shared `--recursive`/
-  `--no-recursive` pair, and its window, preset and run report carry the scope
-  (`Sub-folders:` in the header). The positional handshake reads the pair after
-  its display flags, so the driver appends it there rather than beside the folder;
-  its `_run_recursive` snapshot is taken on the Tk thread. (REC-2.)
-- **BPM Analyzer, Key Detector and Tempo Analyzer scan sub-folders when
-  asked (3.2.0 REC-2).** The three analysis commands gain the
-  `--recursive/--no-recursive` pair (`DEFAULT_RECURSIVE_SCAN`, off) and
-  forward it to `run_analysis`, which passes it to the one
-  `find_audio_files` walker, so a recursive run reports and tags each
-  subfolder file by its root-relative path. Key Detector reaches the pair
-  through `analysis_command(recursive_scan=True)`; BPM and Tempo build
-  their click commands by hand, so they take `_opt_recursive` directly and
-  read the token in their own handshake parsers (`BPMArgs.recursive`,
-  `TempoAnalyzerArgs.recursive`). Both windows are `BaseSetupFrame`
-  adopters, so the shared frame gained `add_recursive_row` beside the
-  `AnalysisSetupFrame` checkbox Mood already had. Each window holds the
-  switch in `recursive`, reads it into `_recursive`/`_run_recursive` on
-  the Tk thread, saves it (`bpm_recursive`/`key_recursive`/
-  `tempo_recursive`) and writes `Sub-folders: yes|no` into its report
-  header; the preset fields gain `recursive`, and the Master Driver cards
-  read the constant, are never persisted and emit the named pair. REC-6's
-  lock now covers the three window variables and the three commands.
+- **The Refinery keeps each discovered name beside its path (REC-3).**
+  `run_pipeline(recursive=)` forwards the scope to `discover_audio_files`;
+  `_worker_process` takes a `relative_names` map, so `process_batch` still hands
+  each worker one `Path`, the out-of-place join is `output_dir / relative_name`,
+  and the parent is created before `pipeline.process_file` stages its temp file
+  beside the destination. Progress, log, decision and best-audio rows read the
+  map, so a flat run's lines are unchanged. `refine` takes `_opt_recursive`,
+  `RefineryArgs.recursive` defaults to `DEFAULT_RECURSIVE_SCAN`, and the window
+  applies a parsed value only to a Driver launch, because an argparse default
+  would otherwise overwrite the saved choice; `refinery_recursive` is the saved
+  key, `_run_recursive` is the snapshot, and the driver's pair sits after
+  `--source`. Album mode beside the scope is refused before planning by an
+  interlock the per-folder-plan commit replaces.
+- **One scope parameter reaches ten tool surfaces (REC-2, 3.2.0).** Each core
+  forwards `recursive` into the shared seam it already used - `run_analysis`,
+  `run_parallel_processing`, `run_inplace_dsp_batch`, or `discover_audio_files`
+  directly for Genre Sync and Stem Separator - and never into a per-file
+  worker's keyword arguments. Every command takes `_opt_recursive` or reads the
+  two tokens through `consume_handshake_token`, and each hand-built parser's
+  dataclass and accepted-token set gained the field. Each window keeps the
+  choice under its own key (`bpm_recursive`, `key_recursive`, `tempo_recursive`,
+  `mood_recursive`, `genre_sync_recursive`, `stem_recursive`,
+  `art_normalizer_recursive`, `lyrics_recursive`, `restoration_recursive`,
+  `channel_tools_recursive`), snapshots it on the Tk thread where a worker reads
+  no Tk variable, and writes `Sub-folders:` into the report it assembles. Every
+  driver card reads `DEFAULT_RECURSIVE_SCAN`, is never persisted, and emits the
+  named pair where its tool's parser expects it (after `--invert`, `--workers`,
+  `--size`, `--dereverb-rt60`, or Genre Sync's display flags).
+  `AnalysisSetupFrame` renders the switch only when a caller supplies one,
+  `BaseSetupFrame` gained `add_recursive_row` for BPM, Key and Tempo, and
+  `SimpleCardSpec` gained the plain `CardCheckRow` the cards use.
+  `tests/test_recursive_scan_default.py` covers every command and driver
+  variable.
 - **One directory scan for the whole suite.** The new
   `audio_suite_shared.file_discovery.find_audio_files` is the single walker:
   flat mode is the same `os.scandir` of base names it has always been, and
@@ -191,19 +165,6 @@ used once, and every bullet belongs to exactly one of them.
   target's declared channel capacity before starting FFmpeg
   (`_refuse_channel_loss`, which probes only for a target that declares a
   limit).
-- **Mood Analyzer scans sub-folders when asked (3.2.0 REC-2).** The shared
-  analysis command takes an opt-in `recursive_scan`, so the tool's command gains
-  the `--recursive/--no-recursive` pair (default `DEFAULT_RECURSIVE_SCAN`) and
-  forwards the choice to `run_analysis`; a tool that cannot honour the switch,
-  such as Key Detector until its own item, is not offered one at all. The
-  window builds its checkbox from this machine's saved `mood_recursive`, falls
-  back to the constant, mirrors a driver launch, saves the choice with the other
-  run settings, carries it in a preset, and states `Sub-folders: yes|no` in the
-  report header; the Master Driver card has the same switch, reads the constant,
-  is never persisted and emits the named pair. `AnalysisSetupFrame` renders the
-  switch only when a caller supplies one, and `SimpleCardSpec` gained the plain
-  `CardCheckRow` the card uses. REC-6's lock now covers `mood_recursive` and the
-  command's pair, so the default stays one edit.
 
 ### Fixed
 - **`numpy_to_segment` refused to reinterpret a mismatched channel count.** An

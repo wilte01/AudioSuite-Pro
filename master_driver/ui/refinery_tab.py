@@ -15,6 +15,10 @@ strip. The output folder picker is injected between the path rows and
 the stage panels via the after_paths callback.
 
 Settings are shared with the standalone app via refinery_settings.json.
+
+Changed in 3.2.0: the embedded Setup tab is handed the Driver's own scan-scope
+variable, so the one checkbox both windows show is what the emitted pair reads
+(REC-3).
 """
 
 from __future__ import annotations
@@ -117,6 +121,10 @@ def build(
         after_paths=_inject_output_field,
         after_stages=_after_stages,
         mode_var=state.global_mode,
+        # Changed in 3.2.0: the embedded tab's scope switch is the Driver's own
+        # variable, so the checkbox and the emitted pair cannot disagree
+        # (REC-3).
+        recursive_var=state.refinery_recursive,
     )
 
     _inject_select_all(setup_state, state, config)

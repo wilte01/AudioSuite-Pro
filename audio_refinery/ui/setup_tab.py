@@ -23,6 +23,11 @@ Changed in 3.0.0: the Setup tab carries the plugin chain panel (F-M1), built as
 a collapsible card like every other stage so the tab keeps its previous height
 until the chain editor is opened.
 
+Changed in 3.2.0: the tab carries the scan's *Include subfolders* switch on an
+optional ``recursive_var``, so the standalone window's saved choice and the
+Master Driver's per-run default are one variable (REC-3).  A host that passes
+none gets a variable started at ``DEFAULT_RECURSIVE_SCAN``.
+
 Changed in 1.1.0: added the Sprint 1 effect controls to the enhancer
 panel and fixed the Custom-mode sliders so they write back to
 config.enhance_params (D24).
@@ -75,6 +80,7 @@ import pop_click_remover.ui.setup_tab as declick_ui
 import silence_trimmer.ui.setup_tab as trim_ui
 from audio_refinery.core.models import AUTO_STAGES, StageConfig, normalise_auto_stages
 from audio_suite_shared import styles, ui_common
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.dsp_dynamics import CompressorSettings, LimiterSettings
 from audio_suite_shared.dsp_eq import (
     EQ_BAND_KINDS,
@@ -252,6 +258,7 @@ def build(
     parallel_var: "tk.BooleanVar | None" = None,
     driver_locked: bool = False,
     mode_var: "tk.StringVar | None" = None,
+    recursive_var: "tk.BooleanVar | None" = None,
     on_analyse_noise: "Callable[[], None] | None" = None,
     on_preview_best_audio: "Callable[[], None] | None" = None,
 ) -> dict[str, Any]:
@@ -288,6 +295,11 @@ def build(
             for the panel's lifetime. Callers (Master Driver, standalone
             app) should pass their persistent run-mode var so the value
             always displays and reflects the real execution mode.
+        recursive_var: Optional BooleanVar bound to the *Include subfolders*
+            switch. Omitted, the tab builds its own, started at
+            ``DEFAULT_RECURSIVE_SCAN``. Hosts pass theirs so the standalone
+            window's saved choice and the Master Driver's per-run default are
+            the one value this checkbox and the run both read.
 
     Returns:
         Dict with keys: start_btn, reset_btn, controls_panel, state_dict.
@@ -408,6 +420,41 @@ def build(
     # ── Optional injected widgets ──────────────────────────────────────────────
     if after_paths is not None:
         after_paths(frame)
+
+    # ── Scan scope (3.2.0) ────────────────────────────────────────────────────
+    # Changed in 3.2.0: one switch for the scan, bound to the host's variable so
+    # the standalone window (its saved choice) and the Master Driver (its own
+    # per-run default) share one checkbox.  It sits below the path rows because
+    # it describes what is scanned, not how a stage renders.
+    if recursive_var is None:
+        recursive_var = tk.BooleanVar(
+            parent,
+            value=DEFAULT_RECURSIVE_SCAN,
+            name=f"_refinery_scope_{next(_MODE_VAR_IDS)}",
+        )
+        _state["recursive_var"] = recursive_var
+    _state["recursive"] = recursive_var
+    scope_row = tk.Frame(frame, bg=styles.BG_WHITE)
+    scope_row.pack(fill="x", pady=(8, 0))
+    tk.Checkbutton(
+        scope_row,
+        text="Include subfolders",
+        variable=recursive_var,
+        font=styles.FONT_BODY,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        activebackground=styles.BG_WHITE,
+        activeforeground=styles.FG_MAIN,
+        selectcolor=styles.BG_WHITE,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    tk.Label(
+        scope_row,
+        text="scan every folder beneath the chosen one (off = this folder only)",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_SUB,
+    ).pack(side=tk.LEFT, padx=(12, 0))
 
     # ── Best Audio (2.9.0) ────────────────────────────────────────────────────
     # One stored representation: this checkbox and every --auto-stage flag
