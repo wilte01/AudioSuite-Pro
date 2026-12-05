@@ -55,19 +55,25 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
-- **The Refinery keeps each discovered name beside its path (REC-3).**
-  `run_pipeline(recursive=)` forwards the scope to `discover_audio_files`;
-  `_worker_process` takes a `relative_names` map, so `process_batch` still hands
-  each worker one `Path`, the out-of-place join is `output_dir / relative_name`,
-  and the parent is created before `pipeline.process_file` stages its temp file
-  beside the destination. Progress, log, decision and best-audio rows read the
-  map, so a flat run's lines are unchanged. `refine` takes `_opt_recursive`,
+- **The Refinery keeps each discovered name beside its path and plans each
+  folder as its own album (REC-3).** `run_pipeline(recursive=)` forwards the
+  scope to `discover_audio_files`; `_relative_name(path, source_dir)` derives
+  the scan name from the path a worker already holds, so `process_batch` still
+  hands each worker one `Path`, the out-of-place join is
+  `output_dir / relative_name`, and the parent is created before
+  `pipeline.process_file` stages its temp file beside it. Progress, log,
+  decision and best-audio rows read the same helper, so a flat run's lines are
+  unchanged. `_album_folder` groups the discovered files by parent beneath the
+  root (`"."` for loose files), `build_album_plan` runs once per group, and
+  `_worker_process` takes the `album_plans` map and selects only its folder's
+  plan; `album_csv_rows`/`write_album_csv` accept the labelled plans and add
+  `folder` first only when more than one was planned, and the Results tab
+  reconfigures its tree from `album_columns`. `refine` takes `_opt_recursive`,
   `RefineryArgs.recursive` defaults to `DEFAULT_RECURSIVE_SCAN`, and the window
   applies a parsed value only to a Driver launch, because an argparse default
   would otherwise overwrite the saved choice; `refinery_recursive` is the saved
   key, `_run_recursive` is the snapshot, and the driver's pair sits after
-  `--source`. Album mode beside the scope is refused before planning by an
-  interlock the per-folder-plan commit replaces.
+  `--source`.
 - **One scope parameter reaches ten tool surfaces (REC-2, 3.2.0).** Each core
   forwards `recursive` into the shared seam it already used - `run_analysis`,
   `run_parallel_processing`, `run_inplace_dsp_batch`, or `discover_audio_files`

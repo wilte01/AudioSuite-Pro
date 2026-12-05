@@ -39,12 +39,12 @@ by the rest, and the run's outcome carries one caveat naming it (F-M1).  The
 album caveat is recorded with it at the end of the run, so the two cannot
 overwrite each other.
 
-Changed in 3.2.0: the scan takes the suite's optional sub-folder scope (REC-3).
-An out-of-place recursive run keeps each file's path relative to the scanned
-root, so ``Album A/01.flac`` and ``Album B/01.flac`` reach two output files
-instead of overwriting one.  Album mode is refused beside the scope until
-per-folder plans land, because one plan measured across a tree would give every
-folder the same gain.
+Changed in 3.2.0: the scan takes the suite's optional sub-folder scope and
+plans each discovered folder as its own album (REC-3).  An out-of-place
+recursive run keeps each file's path relative to the scanned root, so
+``Album A/01.flac`` and ``Album B/01.flac`` reach two output files instead of
+overwriting one, and album mode measures each folder across its own tracks
+rather than moving a whole tree by one gain.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ import functools
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from queue import Queue
 from typing import Any
@@ -127,6 +127,19 @@ def _relative_name(path: Path, source_dir: Path) -> str:
         return path.name
 
 
+def _album_folder(path: Path, source_dir: Path) -> str:
+    """Return the folder *path* sits in, relative to the scanned root.
+
+    Changed in 3.2.0: this is the key a run plans albums by (REC-3).  Files
+    directly in the root answer ``"."``, the label a loose-file album carries.
+    """
+    try:
+        relative = path.relative_to(source_dir)
+    except ValueError:
+        return "."
+    return relative.parent.as_posix()
+
+
 def _worker_process(
     path: Path,
     source_dir: Path,
@@ -139,11 +152,16 @@ def _worker_process(
     on_file_done: Callable[..., Any],
     processor: AudioRefineryProcessor,
     undo_batch: str | None,
-    album_plan: AlbumPlan | None = None,
+    album_plans: Mapping[str, AlbumPlan] | None = None,
     plugin_state: PluginRunState | None = None,
 ) -> None:
     """Process a single audio file with retry and slot management."""
     relative_name = _relative_name(path, source_dir)
+    album_plan = (
+        None
+        if album_plans is None
+        else album_plans.get(_album_folder(path, source_dir))
+    )
     slot_idx = slot_queue.get()
     safe_name = relative_name.replace(" ", "_").replace("-", "_")
 
@@ -287,18 +305,6 @@ def run_pipeline(
         on_error(exc.message)
         return
 
-    # Album mode measures one folder as one album.  Until per-folder plans
-    # land, a sub-folder scan would measure the whole tree as one album and
-    # move every track by that single gain, which is a mis-normalisation
-    # (REC-3).  Refused before any measurement, so nothing is written.
-    if recursive and config.normalise and config.normalise_params.album_mode:
-        on_error(
-            "Album mode measures one folder as one album, so it cannot be "
-            "combined with a sub-folder scan. Turn off Include subfolders, "
-            "or turn off album mode."
-        )
-        return
-
     # The neural engine needs its model before the first file: a missing extra
     # is a run-level fault, so the run refuses once with the install
     # instruction instead of failing every file with the same error (2.8.0).
@@ -310,10 +316,13 @@ def run_pipeline(
         on_error(neural_reason)
         return
 
-    # Album mode measures the folder once, before any worker starts: album
+    # Album mode measures each folder once, before any worker starts: album
     # loudness is the combined signal's, so a per-worker measurement would cost
     # N concatenated decodes and produce N disagreeing answers (F-E1).
-    album_plan: AlbumPlan | None = None
+    # Changed in 3.2.0: a recursive run plans every discovered folder as its
+    # own album (REC-3); one plan measured across a tree would move every album
+    # by the same gain, which is the mis-normalisation the scope used to refuse.
+    album_plans: dict[str, AlbumPlan] = {}
     # Changed in 3.0.0: the album caveat is composed here but recorded at the
     # end, together with the plugin caveat, because the outcome channel keeps
     # one note per tool and the second write would replace the first (F-M1).
@@ -327,34 +336,46 @@ def run_pipeline(
         and config.normalise_params.album_mode
         and config.normalise_params.target_mode == "lufs"
     ):
-        try:
-            album_plan = build_album_plan(
-                [str(path) for path in files],
-                target_lufs=config.normalise_params.target_lufs,
-                true_peak_ceiling=config.normalise_params.true_peak,
-                tolerance=config.normalise_params.tolerance,
+        folders: dict[str, list[Path]] = {}
+        for path in files:
+            folders.setdefault(_album_folder(path, source_dir), []).append(path)
+        for folder, folder_files in folders.items():
+            try:
+                folder_plan = build_album_plan(
+                    [str(path) for path in folder_files],
+                    target_lufs=config.normalise_params.target_lufs,
+                    true_peak_ceiling=config.normalise_params.true_peak,
+                    tolerance=config.normalise_params.tolerance,
+                )
+            except AudioSuiteError as exc:
+                logger.error("Album measurement failed: %s", exc, exc_info=True)
+                on_error(user_message_for(exc))
+                return
+            album_plans[folder] = folder_plan
+            logger.info(
+                "Album plan for %s: %.1f LUFS across %d track(s), %d limited",
+                folder,
+                folder_plan.album_lufs,
+                len(folder_files),
+                sum(1 for value in folder_plan.limited.values() if value),
             )
-        except AudioSuiteError as exc:
-            logger.error("Album measurement failed: %s", exc, exc_info=True)
-            on_error(user_message_for(exc))
-            return
-        logger.info(
-            "Album plan: %.1f LUFS across %d track(s), %d limited",
-            album_plan.album_lufs,
-            len(files),
-            sum(1 for value in album_plan.limited.values() if value),
-        )
-        # Changed in 2.7.0: the plan's per-track table is written beside the
+        # Changed in 2.7.0: the plans' per-track table is written beside the
         # run's own report, and a track outside the deviation window is named in
         # the batch report through the shared outcome channel (F-S5).  A report
         # write failure is logged, never raised: the audio work has not started.
         try:
-            write_album_csv(album_plan, output_dir / ALBUM_REPORT_NAME)
+            write_album_csv(album_plans, output_dir / ALBUM_REPORT_NAME)
         except OSError as exc:
             logger.warning("Could not write the album report: %s", exc)
-        album_caveat = album_deviation_note(
-            album_plan, config.normalise_params.album_deviation_lu
-        )
+        notes: list[str] = []
+        for folder, folder_plan in album_plans.items():
+            note = album_deviation_note(
+                folder_plan, config.normalise_params.album_deviation_lu
+            )
+            if not note:
+                continue
+            notes.append(f"{folder}: {note}" if len(album_plans) > 1 else note)
+        album_caveat = " ".join(notes)
 
     lock = threading.Lock()
     processed = [0]
@@ -435,7 +456,7 @@ def run_pipeline(
         on_file_done=_on_file_done,
         processor=processor,
         undo_batch=undo_batch,
-        album_plan=album_plan,
+        album_plans=album_plans or None,
         plugin_state=plugin_state,
     )
 
@@ -469,7 +490,7 @@ def run_pipeline(
         # Changed in 2.7.0: the same rows the CSV records, published to the
         # window so the Results tab can tabulate them without re-reading the
         # file the run just wrote (F-S6).
-        album_rows=(() if album_plan is None else tuple(album_csv_rows(album_plan))),
+        album_rows=(() if not album_plans else tuple(album_csv_rows(album_plans))),
     )
 
     cleanup_expired_resources(max_age_hours=1)

@@ -5,6 +5,9 @@ Changed in 2.7.0: the plan carries a per-track report (F-S5) - each track's
 measured loudness and true peak, the gain it was given, and where that leaves it
 against the album target - plus the CSV a run writes beside its report and the
 caveat naming a track outside the deviation window.
+Changed in 3.2.0: a recursive run plans each discovered folder as its own album,
+so the per-track table takes one plan per folder and adds a ``folder`` column
+only when a run planned more than one (REC-3).
 
 Why a plan
 ----------
@@ -39,7 +42,7 @@ from __future__ import annotations
 
 import csv
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -511,22 +514,30 @@ def album_deviation_note(plan: AlbumPlan, window: float = DEVIATION_LU_DEFAULT) 
     )
 
 
-def album_csv_rows(plan: AlbumPlan) -> list[dict[str, str]]:
+def album_csv_rows(plans: Mapping[str, AlbumPlan]) -> list[dict[str, str]]:
     """Return the per-track table as text rows, ready for the CSV.
 
     Two decimal places throughout, because the figures are measurements a user
     compares against a meter rather than values to be re-computed.
 
+    Changed in 3.2.0: a recursive run plans each discovered folder as its own
+    album (REC-3), so *plans* maps a folder label to that folder's plan.  One
+    plan writes exactly the columns 2.7.0 wrote; two or more put ``folder``
+    first, because a bare file name no longer says which album it belongs to.
+
     Args:
-        plan: The album plan, with its per-track rows.
+        plans: The planned folders, in discovery order, keyed by the label the
+            run shows - ``"."`` for files directly in the scanned folder.
 
     Returns:
-        One mapping per track, keyed by :data:`REPORT_COLUMNS`.
+        One mapping per track, keyed by :data:`REPORT_COLUMNS`, plus ``folder``
+        when more than one folder was planned.
     """
     rows: list[dict[str, str]] = []
-    for row in plan.tracks:
-        rows.append(
-            {
+    with_folder = len(plans) > 1
+    for folder, plan in plans.items():
+        for row in plan.tracks:
+            values = {
                 "file": row.file,
                 "album_lufs": f"{plan.album_lufs:.2f}",
                 "track_lufs": "" if row.track_lufs is None else f"{row.track_lufs:.2f}",
@@ -537,18 +548,23 @@ def album_csv_rows(plan: AlbumPlan) -> list[dict[str, str]]:
                     "" if row.deviation_lu is None else f"{row.deviation_lu:.2f}"
                 ),
             }
-        )
+            rows.append({"folder": folder, **values} if with_folder else values)
     return rows
 
 
-def write_album_csv(plan: AlbumPlan, destination: str | os.PathLike[str]) -> Path:
-    """Write the per-track table to *destination*.
+def write_album_csv(
+    plans: Mapping[str, AlbumPlan], destination: str | os.PathLike[str]
+) -> Path:
+    """Write the per-track table for *plans* to *destination*.
 
     The file sits beside the run's own report, so a run's numbers stay in one
     folder whether it was written to the source or to an output directory.
 
+    Changed in 3.2.0: the table covers every folder the run planned, adding the
+    ``folder`` column only when there is more than one (REC-3).
+
     Args:
-        plan: The album plan, with its per-track rows.
+        plans: The planned folders, in discovery order.
         destination: The CSV path to write.
 
     Returns:
@@ -556,10 +572,11 @@ def write_album_csv(plan: AlbumPlan, destination: str | os.PathLike[str]) -> Pat
     """
     path = Path(destination)
     path.parent.mkdir(parents=True, exist_ok=True)
+    fieldnames = ("folder", *REPORT_COLUMNS) if len(plans) > 1 else REPORT_COLUMNS
     with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=REPORT_COLUMNS)
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
-        writer.writerows(album_csv_rows(plan))
+        writer.writerows(album_csv_rows(plans))
     return path
 
 

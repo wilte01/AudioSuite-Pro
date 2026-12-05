@@ -15,8 +15,8 @@ Changed in 2.9.0: the run writes the Best Audio decisions table - one row
 per file and stage, only when Auto was requested, and including the files
 the run skipped because they print no stage lines.
 Changed in 3.2.0: the scan scope reaches discovery, an out-of-place recursive
-run keeps each file's relative path, and album mode is refused beside the scope
-until per-folder plans land (REC-3).
+run keeps each file's relative path, and album mode plans each discovered
+folder as its own album (REC-3).
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from audio_refinery.core.models import (
 from audio_refinery.core.registry import CompletionRegistry
 from audio_suite_shared.exceptions import AudioProcessingError
 from audio_suite_shared.run_outcome import clear_outcome, read_outcome
+from noise_reduction.core.models import NoiseReductionParams
 
 NAMES = ("01.flac", "02.flac", "03.flac")
 
@@ -104,7 +105,6 @@ def _run(
         path.write_bytes(b"placeholder audio bytes")
         files.append(path)
 
-    plan = _album(files)
     captured: dict[str, Any] = {
         "plans": [],
         "paths": None,
@@ -117,7 +117,8 @@ def _run(
     def _default_builder(paths: list[str], **kwargs: Any) -> AlbumPlan:
         captured["paths"] = list(paths)
         captured["kwargs"] = kwargs
-        return plan
+        # One plan per call: a recursive album run calls this once per folder.
+        return _album([Path(path) for path in paths])
 
     def _process(**kwargs: Any) -> FileResult:
         captured["plans"].append(kwargs.get("album_plan"))
@@ -313,17 +314,100 @@ class TestRelativeOutputPaths:
         assert captured["outputs"] == [tmp_path / "album_a" / "01.flac"]
 
 
-class TestAlbumModeWithRecursionIsRefused:
-    """One plan measured across a tree would mis-normalise it (REC-3)."""
+class TestPerFolderAlbumPlans:
+    """A recursive album run plans each discovered folder as its own album."""
 
-    def test_the_run_refuses_before_measuring_anything(self, tmp_path: Path) -> None:
-        captured, build_mock = _run(tmp_path, _config(album_mode=True), recursive=True)
+    NAMES = ("a/01.flac", "a/02.flac", "b/01.flac")
 
-        assert captured["errors"], "the combination must be refused, not run"
-        assert "sub-folder" in captured["errors"][0].lower()
-        build_mock.assert_not_called()
-        assert captured["dispatched"] == []
-        assert captured["completes"] == []
+    def test_each_folder_is_measured_across_its_own_tracks(
+        self, tmp_path: Path
+    ) -> None:
+        captured, build_mock = _run(
+            tmp_path, _config(album_mode=True), recursive=True, names=self.NAMES
+        )
+
+        measured = sorted(
+            tuple(sorted(Path(path).name for path in call.args[0]))
+            for call in build_mock.call_args_list
+        )
+        assert measured == [("01.flac",), ("01.flac", "02.flac")]
+        dispatched = dict(zip(captured["dispatched"], captured["plans"], strict=True))
+        for path, plan in dispatched.items():
+            assert plan is not None
+            assert set(plan.gains) == {
+                plan_key(str(other))
+                for other in dispatched
+                if other.parent == path.parent
+            }
+
+    def test_the_album_table_and_csv_carry_the_folder(self, tmp_path: Path) -> None:
+        captured, _ = _run(
+            tmp_path, _config(album_mode=True), recursive=True, names=self.NAMES
+        )
+
+        with (tmp_path / "refinery_album.csv").open(
+            encoding="utf-8", newline=""
+        ) as handle:
+            rows = list(csv.DictReader(handle))
+        assert list(rows[0])[:2] == ["folder", "file"]
+        assert [row["folder"] for row in rows] == ["a", "a", "b"]
+        album_rows = captured["completes"][-1]["album_rows"]
+        assert [row["folder"] for row in album_rows] == ["a", "a", "b"]
+
+    def test_a_loose_root_file_is_its_own_dot_album(self, tmp_path: Path) -> None:
+        captured, build_mock = _run(
+            tmp_path,
+            _config(album_mode=True),
+            recursive=True,
+            names=("loose.flac", "a/01.flac"),
+        )
+
+        assert build_mock.call_count == 2
+        folders = [row["folder"] for row in captured["completes"][-1]["album_rows"]]
+        assert sorted(folders) == [".", "a"]
+
+    def test_a_flat_run_keeps_the_single_album_table(self, tmp_path: Path) -> None:
+        captured, build_mock = _run(tmp_path, _config(album_mode=True))
+
+        assert build_mock.call_count == 1
+        with (tmp_path / "refinery_album.csv").open(
+            encoding="utf-8", newline=""
+        ) as handle:
+            header = next(csv.reader(handle))
+        assert header == [
+            "file",
+            "album_lufs",
+            "track_lufs",
+            "track_tp",
+            "applied_gain_db",
+            "limited",
+            "deviation_lu",
+        ]
+        assert "folder" not in captured["completes"][-1]["album_rows"][0]
+
+
+class TestNeuralDenoiseWithPerFolderPlans:
+    """D-24: denoising is a Refinery stage, so REC-3's plans cover it."""
+
+    def test_a_neural_album_run_plans_each_folder(self, tmp_path: Path) -> None:
+        config = _config(album_mode=True)
+        config.noise_reduction_params = NoiseReductionParams(neural_amount=0.6)
+
+        with patch(
+            "noise_reduction.core.noise_reducer.neural_dependency_reason",
+            return_value=None,
+        ):
+            captured, build_mock = _run(
+                tmp_path,
+                config,
+                recursive=True,
+                names=("a/01.flac", "b/01.flac"),
+            )
+
+        assert captured["errors"] == []
+        assert build_mock.call_count == 2
+        folders = [row["folder"] for row in captured["completes"][-1]["album_rows"]]
+        assert sorted(folders) == ["a", "b"]
 
 
 def test_a_per_file_run_publishes_no_album_rows(tmp_path: Path) -> None:

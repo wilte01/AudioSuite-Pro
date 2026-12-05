@@ -1328,6 +1328,21 @@ class TestAlbumTable:
         # not managed by any of them.
         assert real_app._album_frame.winfo_manager() == "pack"
 
+    def test_a_multi_album_run_adds_the_folder_column(
+        self, real_app: Any, app_root: tk.Toplevel, tmp_path: Path
+    ) -> None:
+        rows = [
+            {"folder": "a", **self.ROWS[0]},
+            {"folder": "b", **self.ROWS[1]},
+        ]
+        self._complete(real_app, rows, tmp_path)
+        app_root.update()
+
+        tree = real_app._album_tree
+        assert tree["columns"][0] == "folder"
+        shown = [tree.item(item, "values") for item in tree.get_children()]
+        assert [row[0] for row in shown] == ["a", "b"]
+
     def test_a_run_without_album_mode_leaves_the_table_hidden(
         self, real_app: Any, app_root: tk.Toplevel, tmp_path: Path
     ) -> None:

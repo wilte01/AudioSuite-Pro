@@ -935,12 +935,18 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         if not rows:
             self._album_frame.pack_forget()
             return
+        # Changed in 3.2.0: a recursive run's rows name the folder each track
+        # was measured in, and the column appears only when more than one album
+        # was planned (REC-3).
+        with_folder = "folder" in rows[0]
+        results_tab.apply_album_columns(self._album_tree, with_folder)
         for row in rows:
             self._album_tree.insert(
                 "",
                 tk.END,
                 values=[
-                    row.get(key, "") for key, _heading in results_tab.ALBUM_COLUMNS
+                    row.get(key, "")
+                    for key, _heading in results_tab.album_columns(with_folder)
                 ],
             )
         self._album_frame.pack(side=tk.BOTTOM, fill=tk.X)

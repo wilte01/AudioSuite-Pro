@@ -38,9 +38,11 @@ used once, and every bullet belongs to exactly one of them.
   *Play Result* follows the first file into its own sub-folder. A source folder
   that holds only album folders is no longer refused with "No Audio Files" when
   the scan goes below it, and the run report states `Sub-folders: yes`.
-  Album mode and sub-folders cannot be combined yet: album mode measures one
-  folder as one album, so a run across a tree would give every album the same
-  gain, and the run says so instead of measuring.
+  Album mode measures each discovered folder as its own album, so a tree of
+  albums keeps each album's relative levels instead of moving every album by
+  one gain. The album table and `refinery_album.csv` then put a *Folder* column
+  first, which a run that measured one album does not have; files loose in the
+  scanned folder are an album of their own, shown as `.`.
 
 ### Fixed
 - **`audiosuite replaygain --text` names each track and its ReplayGain values.**

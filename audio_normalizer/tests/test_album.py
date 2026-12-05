@@ -2,6 +2,9 @@
 
 Changed in 2.5.0: new file (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E1).
 
+Changed in 3.2.0: the CSV takes one labelled plan per folder and writes the
+``folder`` column only for a multi-album run (REC-3).
+
 Every assertion decodes the file the tool wrote with FFmpeg and measures it.
 Reading back the gain the plan holds would prove only that the plan can repeat
 itself; the promises here are that each track moved by the album's gain (within
@@ -436,7 +439,7 @@ class TestPerTrackReport:
         plan = self._plan(monkeypatch, tmp_path)
         destination = tmp_path / "refinery_album.csv"
 
-        written = write_album_csv(plan, destination)
+        written = write_album_csv({".": plan}, destination)
 
         assert written == destination
         with destination.open(encoding="utf-8", newline="") as handle:
@@ -457,3 +460,16 @@ class TestPerTrackReport:
         assert [row["applied_gain_db"] for row in rows] == ["4.00", "4.00"]
         assert [row["limited"] for row in rows] == ["no", "no"]
         assert [row["deviation_lu"] for row in rows] == ["-1.00", "4.00"]
+
+    def test_a_multi_album_table_puts_the_folder_first(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        plan = self._plan(monkeypatch, tmp_path)
+        destination = tmp_path / "refinery_album.csv"
+
+        write_album_csv({"a": plan, "b": plan}, destination)
+
+        with destination.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        assert list(rows[0])[:2] == ["folder", "file"]
+        assert [row["folder"] for row in rows] == ["a", "a", "b", "b"]
