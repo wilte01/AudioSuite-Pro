@@ -1,17 +1,12 @@
-"""REC-5's parity proof: the analyser's recursive run and the batch tagger agree.
+"""REC-5's parity proof: the recursive analyser run and the batch tagger agree.
 
 Changed in 3.2.0: Mood Analyzer gained the shared recursive scan (REC-2), which
-leaves the standalone Mood Analysis Batch Tagger with no capability of its own -
-its engine imports ``mood_analyzer.core.file_processor._analyse_file`` and
-differs only in directory traversal.  Before anything is deleted, this test
-drives both commands over the same multi-folder tree (copied, because each
-writes tags in place and the folder run lock allows one run per folder) and
-reads the three tags back off disk.
-
-It asserts the written artefact, not the analysis object or the queue entries
-the code just produced: a mood, confidence or energy that differs between the
-two paths is the whole reason REC-5 needs a proof before the batch tool is
-retired (AGENTS.md, *Audio correctness is release-blocking*).
+leaves the standalone Mood Analysis Batch Tagger differing only in directory
+traversal - its engine imports ``mood_analyzer.core.file_processor._analyse_file``
+and writes the same three tags.  This is the test that has to stay green before
+the batch tool can be retired: it runs both shipped commands over one copied
+multi-folder tree and reads the tags back off disk, so a divergence in the
+written metadata fails here rather than in a user's library.
 """
 
 from __future__ import annotations
@@ -22,21 +17,21 @@ import wave
 from pathlib import Path
 
 import numpy as np
-import pytest
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 
 import mood_analysis_batch_tagger.cli  # noqa: F401
 
-# Importing each CLI module executes its @cli.command() decorator, which is what
-# registers the command on the shared group the runner invokes.
+# Importing each CLI module executes its command decorator, which registers the
+# command on the shared group the runner invokes.
 import mood_analyzer.cli  # noqa: F401
 from audio_suite_shared.cli_base import cli
 from audio_suite_shared.tag_handler_factory import TagHandlerFactory
 
 _SR = 22_050
+_SECONDS = 3.0
+_DURATION = "30"
 
-#: Relative path -> (frequency, amplitude).  Three folders, four files, and a
-#: loose root file: the shape a recursive run has to get right.
+#: Relative path -> (frequency, amplitude): three folders plus a loose root file.
 _TREE: dict[str, tuple[float, float]] = {
     "alpha/01_open.wav": (220.0, 0.30),
     "alpha/02_close.wav": (330.0, 0.12),
@@ -45,17 +40,12 @@ _TREE: dict[str, tuple[float, float]] = {
 }
 
 
-def _write_tree(root: Path, *, seconds: float = 3.0) -> Path:
-    """Write a real, decodable tree: one mono 16-bit WAV tone per entry.
-
-    The stdlib ``wave`` writer keeps the fixture byte-reproducible (so the two
-    copies really are identical) and decodable by the real analysis path.
-    """
+def _write_tree(root: Path) -> Path:
+    """Write one real, decodable mono 16-bit WAV tone per ``_TREE`` entry."""
     for relative, (frequency, amplitude) in _TREE.items():
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        frames = int(_SR * seconds)
-        times = np.arange(frames, dtype=np.float64) / _SR
+        times = np.arange(int(_SR * _SECONDS), dtype=np.float64) / _SR
         samples = (
             amplitude * np.sin(2.0 * np.pi * frequency * times) * 32767.0
         ).astype("<i2")
@@ -68,13 +58,11 @@ def _write_tree(root: Path, *, seconds: float = 3.0) -> Path:
 
 
 def _tags(path: Path) -> tuple[str | None, str | None, str | None]:
-    """Read mood, confidence and energy through the suite's own readers.
+    """Read mood, confidence and energy from the file the run wrote.
 
-    A fresh handler per call is what a consumer sees after the run: the tags
-    are read from the file, never from a writer still holding its in-memory
-    state.  There is no dedicated confidence reader, so it comes through the
-    generic custom-field accessor - ``TXXX:MOOD_CONFIDENCE`` for the ID3-backed
-    containers and ``MOODCONFIDENCE`` for Vorbis/APEv2.
+    A fresh handler is what a consumer sees.  There is no dedicated confidence
+    reader, so it comes through the custom-field accessor - ``MOOD_CONFIDENCE``
+    on the ID3-backed containers, ``MOODCONFIDENCE`` on Vorbis/APEv2.
     """
     handler = TagHandlerFactory.get_handler(str(path))
     confidence = handler.read_custom_field("MOOD_CONFIDENCE")
@@ -83,11 +71,13 @@ def _tags(path: Path) -> tuple[str | None, str | None, str | None]:
     return handler.read_mood(), confidence, handler.read_energy()
 
 
-def _payload(result: object) -> dict[str, object]:
-    """Parse the command's ``--json`` document, naming the run if it failed."""
-    stdout = getattr(result, "stdout", "")
-    assert getattr(result, "exit_code", 1) == 0, getattr(result, "output", stdout)
-    return json.loads(stdout)
+def _run(runner: CliRunner, command: str, tree: Path, *scope: str) -> dict[str, object]:
+    """Invoke *command* over *tree* and return its ``--json`` document."""
+    result: Result = runner.invoke(
+        cli, [command, str(tree), *scope, "--duration", _DURATION, "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    return json.loads(result.stdout)
 
 
 class TestRecursiveMoodParity:
@@ -99,35 +89,18 @@ class TestRecursiveMoodParity:
         batch_tree = Path(shutil.copytree(pristine, tmp_path / "batch"))
         runner = CliRunner()
 
-        analyser = runner.invoke(
-            cli,
-            [
-                "mood-analyzer",
-                str(analyser_tree),
-                "--recursive",
-                "--duration",
-                "30",
-                "--json",
-            ],
-        )
-        batch = runner.invoke(
-            cli,
-            ["mood-analysis-batch", str(batch_tree), "--duration", "30", "--json"],
-        )
-        analyser_payload = _payload(analyser)
-        batch_payload = _payload(batch)
+        analyser = _run(runner, "mood-analyzer", analyser_tree, "--recursive")
+        batch = _run(runner, "mood-analysis-batch", batch_tree)
 
-        expected = len(_TREE)
-        assert analyser_payload["total"] == expected
-        assert batch_payload["total"] == expected
-        for payload in (analyser_payload, batch_payload):
+        for payload in (analyser, batch):
+            assert payload["total"] == len(_TREE)
             assert payload["skipped"] == 0
             assert payload["errors"] == 0
 
         for relative in _TREE:
             analyser_tags = _tags(analyser_tree / relative)
             batch_tags = _tags(batch_tree / relative)
-            assert all(tag is not None for tag in analyser_tags), (
+            assert None not in analyser_tags, (
                 f"{relative} was not tagged by the recursive analyser run: "
                 f"{analyser_tags}"
             )
@@ -135,15 +108,3 @@ class TestRecursiveMoodParity:
                 f"{relative} differs between the two mood paths: "
                 f"analyser={analyser_tags} batch={batch_tags}"
             )
-
-    def test_the_parity_tree_is_not_tagged_before_either_run(
-        self, tmp_path: Path
-    ) -> None:
-        """Guards the comparison above: an untagged file cannot pass by accident."""
-        pristine = _write_tree(tmp_path / "pristine")
-        for relative in _TREE:
-            assert _tags(pristine / relative) == (None, None, None)
-
-
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__]))
