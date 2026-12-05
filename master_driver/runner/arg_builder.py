@@ -999,6 +999,7 @@ def _build_stem_separator_args(
     ]
     if state.stem_separator_mix.get():
         args.append("--mix")
+    args.append("--recursive" if state.stem_recursive.get() else "--no-recursive")
     return args
 
 

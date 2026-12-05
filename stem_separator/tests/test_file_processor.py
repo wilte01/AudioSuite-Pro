@@ -13,6 +13,9 @@ note below records what changed.
 
 Changed in 2.9.1: the empty-directory case expects the reported abort
 instead of a completion with zeroes.
+
+Changed in 3.2.0: the scan scope is the caller's, the report states which
+scope ran, and a two-level tree is covered.
 """
 
 from __future__ import annotations
@@ -70,6 +73,7 @@ def _run(
     *,
     patch_model: bool = True,
     patch_require: bool = True,
+    recursive: bool | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
     """Drive the real processor and return completion, progress and errors.
 
@@ -104,6 +108,7 @@ def _run(
             _on_progress,
             _on_complete,
             errors.append,
+            recursive=recursive,
         )
 
     return completions[0], progress, errors
@@ -352,3 +357,31 @@ class TestFatalCases:
         # zero-file run the caller reads as clean.
         assert not completions
         assert errors == ["No supported audio files found in the selected directory."]
+
+
+class TestRecursiveScan:
+    """The scan scope is the run's, and the report states it."""
+
+    def test_a_tree_is_scanned_only_when_asked(self, tmp_path: Path) -> None:
+        _source(tmp_path / "song.wav")
+        _source(tmp_path / "album" / "deep.wav")
+        out = tmp_path / "out"
+
+        top, _progress, _errors = _run(
+            tmp_path,
+            StemSeparationParams(output_dir=str(out), dry_run=True),
+            patch_model=False,
+            patch_require=False,
+        )
+        whole, _progress, _errors = _run(
+            tmp_path,
+            StemSeparationParams(output_dir=str(out), dry_run=True),
+            patch_model=False,
+            patch_require=False,
+            recursive=True,
+        )
+
+        assert top["total"] == 1, "a flat scan reached into a sub-folder"
+        assert whole["total"] == 2
+        assert "Sub-folders: no" in top["log_entries"][1]
+        assert "Sub-folders: yes" in whole["log_entries"][1]

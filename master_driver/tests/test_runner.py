@@ -197,6 +197,7 @@ def _make_state(
     state.stem_separator_model = _str_var("htdemucs")
     state.stem_separator_device = _str_var("auto")
     state.stem_separator_mix = _bool_var(False)
+    state.stem_recursive = _bool_var(False)
     state.stem_separator_vocals = _bool_var(True)
     state.stem_separator_drums = _bool_var(True)
     state.stem_separator_bass = _bool_var(True)
@@ -2346,3 +2347,25 @@ class TestGenreSyncScope:
         args_list = build_enrich_args(state)
         entry = next(e for e in args_list if e[1].name == "Genre Sync")
         assert entry[2][-1] == "--no-recursive"
+
+
+class TestStemSeparatorScope:
+    """Stem Separator asks for the whole tree only when the card says so."""
+
+    def test_the_scope_is_asked_for_when_on(self):
+        state = _make_state()
+        state.stem_separator_output_dir = _str_var("D:/stems")
+        state.stem_recursive = _bool_var(True)
+        entry = next(
+            e for e in build_utility_args(state) if "Stem Separator" in e[1].name
+        )
+        assert "--recursive" in entry[2]
+
+    def test_the_scope_is_negative_when_off(self):
+        state = _make_state()
+        state.stem_separator_output_dir = _str_var("D:/stems")
+        state.stem_recursive = _bool_var(False)
+        entry = next(
+            e for e in build_utility_args(state) if "Stem Separator" in e[1].name
+        )
+        assert "--no-recursive" in entry[2]

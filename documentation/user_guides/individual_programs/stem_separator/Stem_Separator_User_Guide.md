@@ -44,6 +44,7 @@ The PyPI torch wheel for Windows is a CPU build. A machine with a NVIDIA card th
 Setup contains the source and output directory pickers, the stem selection, the model and device controls, the run mode and the shared run controls.
 
 - **Stem output folder: **Required. Each track gets its own subfolder inside it. The folder is remembered between runs.
+- **Include subfolders: **Off by default. When ticked, every supported audio file below the source folder is separated too, each keyed by its own track name. The choice is remembered.
 - **Stems: **Vocals, drums, bass and other. At least one must be ticked; only ticked stems are separated, which shortens a run that needs one part.
 - **Also write mix.wav: **Writes the sum of the ticked stems next to them. A mix of all four reconstructs the original track as closely as the model can.
 - **Demucs model: **htdemucs is the default. htdemucs_ft is the fine-tuned variant: better stems, roughly four times slower because it runs one model per stem.
@@ -52,7 +53,7 @@ Setup contains the source and output directory pickers, the stem selection, the 
 
 ## How Separation Works
 
-1. Discover the supported audio files in the selected directory.
+1. Discover the supported audio files in the selected directory, and in its subfolders when Include subfolders is ticked.
 1. Decode the next file once, resampling it to 44.1 kHz stereo.
 1. Run the Demucs model on it to produce the four stems.
 1. Keep the stems you selected and write each one as a 16-bit WAV.
@@ -97,18 +98,19 @@ audiosuite stems <folder> --output-dir <stems> --dry\
 audiosuite stems <folder> --output-dir <stems> --stems vocals,bass\
 audiosuite stems <folder> --output-dir <stems> --model htdemucs_ft --mix\
 audiosuite stems <folder> --output-dir <stems> --device cpu --live --json
+audiosuite stems <folder> --output-dir <stems> --recursive
 
-Options include --output-dir (required), --model htdemucs|htdemucs_ft, --stems (comma-separated), --mix/--no-mix, --device auto|cpu|cuda, the shared --dry/--live option and --json. A live run without the 'ml' extra exits non-zero with a message naming the missing dependency.
+Options include --output-dir (required), --model htdemucs|htdemucs_ft, --stems (comma-separated), --mix/--no-mix, --device auto|cpu|cuda, --recursive/--no-recursive, the shared --dry/--live option and --json. A live run without the 'ml' extra exits non-zero with a message naming the missing dependency.
 
 ## Master Driver Use
 
-From the Master Driver, open UTIL and select Stem Separator. The card takes the output folder, model, device and stem selection. The driver passes the directory, mode, start/end behaviour and those settings through the launch handshake. With no output folder the card shows a required-field hint instead of launching a run that could not write anything.
+From the Master Driver, open UTIL and select Stem Separator. The card takes the output folder, model, device, stem selection and the Include subfolders switch. The driver passes the directory, mode, start/end behaviour and those settings through the launch handshake. With no output folder the card shows a required-field hint instead of launching a run that could not write anything.
 
 ## Troubleshooting
 
 - **A dialog about installing Demucs: **The first live run offers the one-time download. Accept it and the run continues once the install verifies; a failed download says why, and a dry run works without it.
 - **Device says CPU on a machine with a GPU: **The installed torch is a CPU build. Install a CUDA build of torch; the reason line names which case applies.
-- **No files found: **Select a directory containing supported audio files; subfolders are not scanned.
+- **No files found: **Select a directory containing supported audio files; subfolders are scanned only when Include subfolders (or --recursive) is on.
 - **A file errors: **Check codec support, file permissions, free temporary disk space and the per-file log line.
 - **The first run pauses: **Demucs is downloading its model weights. Later runs use the cache.
 - **A track was skipped as a duplicate: **Another source with the same name already produced that output folder in the same run. Separate them in separate runs.

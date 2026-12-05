@@ -18,6 +18,9 @@ Changed in 2.9.0: the progress tick is the shared mixin helper (C1).
 Changed in 2.9.0: the window is a ``SuiteApp`` (C1 stage 2), so the shell
 owns the Help bar and the Processing and Results tabs; the report now ends
 with the SUMMARY block the shell's contract reads.
+
+Changed in 3.2.0: the window holds the *Include subfolders* switch, snapshots
+it on the Tk thread and mirrors a driver launch's own choice.
 """
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
@@ -34,7 +37,10 @@ from typing import Any, cast
 
 from audio_suite_shared import optional_deps, suite_config, ui_common
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import (
+    DEFAULT_MAX_WORKERS,
+    DEFAULT_RECURSIVE_SCAN,
+)
 from audio_suite_shared.exceptions import failure_reason
 from audio_suite_shared.gpu_utils import resolve_device
 from audio_suite_shared.suite_app import SuiteApp
@@ -56,6 +62,7 @@ TOOL_ID = "stem_separator"
 
 #: Persisted between runs so a repeat separation reuses the same destination.
 LAST_OUTPUT_KEY = "stem_separator_output_dir"
+RECURSIVE_KEY = "stem_recursive"
 
 
 class StemSeparatorApp(SuiteApp):
@@ -88,6 +95,9 @@ class StemSeparatorApp(SuiteApp):
         self.auto_end_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.clear_logs_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.parallel_var: tk.BooleanVar = tk.BooleanVar(value=False)
+        self.recursive: tk.BooleanVar = tk.BooleanVar(
+            value=bool(suite_config.load_value(RECURSIVE_KEY, DEFAULT_RECURSIVE_SCAN))
+        )
         self._launched_from_driver = cli_args.was_launched_from_driver()
 
         # The shell renders the worker grid from these before the tabs exist,
@@ -101,6 +111,7 @@ class StemSeparatorApp(SuiteApp):
         self.cli_handler = UniversalCLIHandler(self)
 
         self._log_entries: list[str] = []
+        self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
 
         super().__init__(root)
         self._refresh_device_status()
@@ -133,6 +144,7 @@ class StemSeparatorApp(SuiteApp):
             auto_end_var=self.auto_end_var,
             clear_logs_var=self.clear_logs_var,
             parallel_var=self.parallel_var,
+            recursive=self.recursive,
             driver_locked=self._launched_from_driver,
         )
         self.start_btn: tk.Button = cast(tk.Button, widgets["start_btn"])
@@ -169,6 +181,8 @@ class StemSeparatorApp(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
+        # A driver launch mirrors the batch's own scan scope.
+        self.recursive.set(bool(parsed.recursive))
 
         should_auto_start: bool = self.cli_handler.apply_cli_args(
             parsed,
@@ -269,6 +283,10 @@ class StemSeparatorApp(SuiteApp):
         folder = self.folder_path.get().strip()
         output = self.output_dir.get().strip()
         suite_config.save_value(LAST_OUTPUT_KEY, output)
+        # Read on the Tk thread and saved, so the next run on this machine
+        # starts where this one left off.
+        self._run_recursive = bool(self.recursive.get())
+        suite_config.save_value(RECURSIVE_KEY, self._run_recursive)
 
         params = StemSeparationParams(
             output_dir=output,
@@ -297,11 +315,13 @@ class StemSeparatorApp(SuiteApp):
 
         threading.Thread(
             target=self._run_separation,
-            args=(folder, params),
+            args=(folder, params, self._run_recursive),
             daemon=True,
         ).start()
 
-    def _run_separation(self, directory: str, params: StemSeparationParams) -> None:
+    def _run_separation(
+        self, directory: str, params: StemSeparationParams, recursive: bool
+    ) -> None:
         """Background thread: run the processor and route fatal errors to the UI.
 
         Per-file failures are already reported by the processor through
@@ -323,6 +343,7 @@ class StemSeparatorApp(SuiteApp):
                 on_progress=self._on_progress,
                 on_complete=self._on_complete,
                 on_error=self._on_error,
+                recursive=recursive,
             )
         except Exception as exc:
             logger.error("Stem separation run failed", exc_info=True)

@@ -11,6 +11,9 @@ Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
 
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to
+the window's own variable so the choice is restored and mirrored.
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ def build(
     auto_end_var: tk.BooleanVar,
     clear_logs_var: tk.BooleanVar | None = None,
     parallel_var: tk.BooleanVar | None = None,
+    recursive: tk.BooleanVar | None = None,
     driver_locked: bool = False,
 ) -> dict[str, Any]:
     """Populate the Setup tab and return widget references."""
@@ -57,6 +61,7 @@ def build(
         auto_end_var=auto_end_var,
         clear_logs_var=clear_logs_var,
         parallel_var=parallel_var,
+        recursive=recursive,
         on_browse=on_browse,
         driver_locked=driver_locked,
         output_dir=output_dir,
@@ -85,6 +90,7 @@ class _SetupFrame(BaseSetupFrame):
         device_status: tk.StringVar,
         on_browse_output: Callable[[], None],
         on_refresh_device: Callable[[], None],
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         self._output_dir = output_dir
@@ -95,6 +101,7 @@ class _SetupFrame(BaseSetupFrame):
         self._device_status = device_status
         self._on_browse_output = on_browse_output
         self._on_refresh_device = on_refresh_device
+        self._recursive = recursive
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
@@ -199,3 +206,6 @@ class _SetupFrame(BaseSetupFrame):
             wraplength=720,
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(6, 0))
+
+        if self._recursive is not None:
+            self.add_recursive_row(self._recursive)

@@ -41,6 +41,9 @@ print them.
 Changed in 2.9.1: a folder with no supported audio file is reported
 through ``on_error`` instead of completing with zeroes, so `stems`
 exits 1 and its ``--json`` document carries the reason.
+
+Changed in 3.2.0: discovery honours the caller's ``recursive`` scope, and
+the report states which scope ran.
 """
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
@@ -56,7 +59,10 @@ from pathlib import Path
 from queue import Queue
 from typing import Any
 
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import (
+    DEFAULT_MAX_WORKERS,
+    DEFAULT_RECURSIVE_SCAN,
+)
 from audio_suite_shared.exceptions import failure_reason, handle_audio_errors
 from audio_suite_shared.file_processor_base import BaseFileProcessor
 from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
@@ -241,6 +247,7 @@ def run_stem_separation(
     on_progress: Callable[..., None],
     on_complete: Callable[..., None],
     on_error: Callable[[str], None],
+    recursive: bool | None = None,
 ) -> None:
     """Separate every audio file in *dir_path* into stems under ``output_dir``.
 
@@ -290,7 +297,9 @@ def run_stem_separation(
     processor = _build_processor()
 
     try:
-        files = processor.discover_audio_files(dir_path, SUPPORTED_EXTENSIONS)
+        files = processor.discover_audio_files(
+            dir_path, SUPPORTED_EXTENSIONS, recursive=recursive
+        )
     except Exception as exc:  # noqa: BLE001 - re-raised as a fatal error
         on_error(failure_reason(exc))
         raise
@@ -359,6 +368,8 @@ def run_stem_separation(
         f"{'Dry Run' if params.dry_run else 'Live Update'} - "
         f"{demucs_engine.describe_device(device)} ===\n",
     )
+    scope = DEFAULT_RECURSIVE_SCAN if recursive is None else recursive
+    log_entries.insert(1, f"Sub-folders: {'yes' if scope else 'no'}\n")
     completion = {
         "total": len(files),
         "processed": separated[0] + skipped[0] + errors[0],

@@ -19,6 +19,9 @@ the error path at all (PLAN_feature_expansion D11).
 Changed in 2.9.0: the window is a ``SuiteApp`` (C1 stage 2); the completion stub
 supplies the shell's results frame, and the report write moved into
 ``_on_complete`` so the seam that publishes the payload is the one that writes.
+
+Changed in 3.2.0: the scan scope is snapshotted on the Tk thread, saved for
+the next run and passed to the worker.
 """
 
 from __future__ import annotations
@@ -245,6 +248,7 @@ class TestStartupMode:
         app.auto_end_var = _Var(False)
         app.clear_logs_var = _Var(False)
         app.parallel_var = _Var(False)
+        app.recursive = _Var(False)
         app.cli_handler = UniversalCLIHandler(app)
         return app
 
@@ -502,7 +506,54 @@ class TestFatalRun:
             app._run_separation(
                 str(tmp_path),
                 StemSeparationParams(output_dir=str(tmp_path / "out"), device="cpu"),
+                False,
             )
 
         assert app._on_error.call_count == 1
         assert "not installed" in str(app._on_error.call_args.args[0])
+
+
+class TestRecursiveScope:
+    """The scan scope is read on the Tk thread, saved, and passed on."""
+
+    @staticmethod
+    def _shell(recursive: bool) -> StemSeparatorApp:
+        app = object.__new__(StemSeparatorApp)
+        app.folder_path = _Var("D:/music")
+        app.output_dir = _Var("D:/stems")
+        app.model = _Var("htdemucs")
+        app.stem_vars = {stem: _Var(True) for stem in STEM_NAMES}
+        app.write_mix = _Var(False)
+        app.device = _Var("auto")
+        app.run_mode = _Var("Dry Run")
+        app.recursive = _Var(recursive)
+        app._run_recursive = False
+        app.start_btn = MagicMock()
+        app.notebook = MagicMock()
+        app.processing_frame = MagicMock()
+        app.overall_status = _Var("")
+        return app
+
+    def test_the_scope_is_saved_and_handed_to_the_worker(self) -> None:
+        app = self._shell(True)
+
+        with (
+            patch("stem_separator.app.suite_config.save_value") as save,
+            patch("stem_separator.app.threading.Thread") as thread,
+        ):
+            app._begin_run()
+
+        assert ("stem_recursive", True) in [call.args for call in save.call_args_list]
+        assert app._run_recursive is True
+        assert thread.call_args.kwargs["args"][2] is True
+
+    def test_a_flat_scan_is_saved_as_off(self) -> None:
+        app = self._shell(False)
+
+        with (
+            patch("stem_separator.app.suite_config.save_value") as save,
+            patch("stem_separator.app.threading.Thread"),
+        ):
+            app._begin_run()
+
+        assert ("stem_recursive", False) in [call.args for call in save.call_args_list]

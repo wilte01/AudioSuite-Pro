@@ -817,12 +817,13 @@ Separate audio files into vocals, drums, bass and other stems with Demucs, an
 optional extra installed by `uv sync --extra ml`.
 
 ```bash
-audiosuite stems <directory> --output-dir DIR [--model NAME] [--stems LIST] [OPTIONS]
+audiosuite stems <directory> --output-dir DIR [--model NAME] [--stems LIST] [--recursive | --no-recursive] [OPTIONS]
 ```
 
 **Options:**
 
 - `--dry` / `--live` — List the stems that would be written, or run the separation (default: live)
+- `--recursive` / `--no-recursive` — also separate supported audio files in subfolders, keyed by their own track name
 - `--output-dir DIR` — directory the per-track stem folders are written into
 - `--model [htdemucs|htdemucs_ft]` — Demucs model (default: htdemucs)
 - `--stems LIST` — comma-separated stems to export (default: vocals,drums,bass,other)
@@ -834,6 +835,7 @@ audiosuite stems <directory> --output-dir DIR [--model NAME] [--stems LIST] [OPT
 ```bash
 audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --dry
 audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --model htdemucs_ft --mix
+audiosuite stems "D:\Music" --output-dir "D:\Music\Stems" --recursive --dry
 ```
 
 ### Library Statistics Dashboard

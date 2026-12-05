@@ -11,6 +11,9 @@ Changed in 2.1.0: the Output Folder row gains a Browse button, so the
 
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.2.0: the card carries the batch's *Include subfolders*
+switch (REC-2), built from the shared default.
 """
 
 import os
@@ -133,6 +136,18 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             body,
             text="Also write mix.wav",
             variable=state.stem_separator_mix,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(anchor="w", pady=(4, 0))
+
+        tk.Checkbutton(
+            body,
+            text="Include subfolders",
+            variable=state.stem_recursive,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,

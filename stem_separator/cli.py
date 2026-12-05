@@ -6,6 +6,9 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+
+Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
+pair, so a whole tree is separated in one pass.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -47,6 +51,7 @@ def _parse_stems(
 @_opt_dir
 @_opt_dry_run
 @_opt_json
+@_opt_recursive
 @click.option(
     "--output-dir",
     required=True,
@@ -89,6 +94,7 @@ def stems(
     stems: tuple[str, ...],
     mix: bool,
     device: str,
+    recursive: bool,
 ) -> None:
     """Separate audio files into vocals, drums, bass and other stems."""
     from stem_separator.core.file_processor import run_stem_separation
@@ -107,6 +113,7 @@ def stems(
         run_stem_separation,
         dir_path=directory,
         params=params,
+        recursive=recursive,
     )
     if json:
         _echo(

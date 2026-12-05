@@ -289,6 +289,9 @@ class AppState:
         # (REC-6); they are never persisted, so their default is whatever the
         # constant says at launch (PLAN_2026-11-11_3.2.0 §4.2).
         self.artwork_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 3.2.0: the Stem Separator's card reads the same default
+        # (REC-2); it is never persisted, so a flip moves every card.
+        self.stem_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.

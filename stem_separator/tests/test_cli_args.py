@@ -5,6 +5,9 @@ must match the tool's own (`htdemucs`, every stem, auto device) and an invalid
 stem or model must fail at launch rather than in the middle of a run.
 
 Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
+
+Changed in 3.2.0: the driver's ``--recursive`` / ``--no-recursive`` pair
+reaches the parsed namespace.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from stem_separator.core.models import DEFAULT_MODEL, STEM_NAMES
 from stem_separator.utils import cli_args
 
@@ -40,6 +44,7 @@ class TestDefaults:
         assert args.device == "auto"
         assert args.auto_start is False
         assert args.auto_end is False
+        assert args.recursive is DEFAULT_RECURSIVE_SCAN
 
 
 class TestToolOptions:
@@ -117,3 +122,15 @@ class TestValidation:
     def test_missing_folder_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         with pytest.raises(SystemExit):
             _parse(monkeypatch, ["/definitely/not/here"])
+
+
+class TestRecursiveHandshake:
+    """The scan pair the driver appends reaches the window's variable."""
+
+    @pytest.mark.parametrize("flag", ["--recursive", "--no-recursive"])
+    def test_the_pair_sets_the_scope(
+        self, monkeypatch: pytest.MonkeyPatch, flag: str
+    ) -> None:
+        args = _parse(monkeypatch, [flag])
+
+        assert args.recursive is (flag == "--recursive")

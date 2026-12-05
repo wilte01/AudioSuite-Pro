@@ -6,6 +6,9 @@ Uses ``parse_known_args()`` so that extra arguments injected by GUI launchers
 or test harnesses are silently discarded.
 
 Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
+
+Changed in 3.2.0: the parser reads the driver's ``--recursive`` /
+``--no-recursive`` pair, so the window mirrors the batch's scan scope.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from audio_suite_shared.cli_dataclasses import validate_folder_path
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from stem_separator.core.models import DEFAULT_MODEL, MODEL_CHOICES, STEM_NAMES
 
 
@@ -36,7 +40,7 @@ def parse() -> argparse.Namespace:
     Returns:
         A Namespace with attributes ``folder_path``, ``live_mode``,
         ``auto_start``, ``auto_end``, ``output_dir``, ``model``, ``stems``,
-        ``mix``, ``device``, ``clear_logs`` and ``parallel_run``.
+        ``mix``, ``device``, ``recursive``, ``clear_logs`` and ``parallel_run``.
 
     Raises:
         SystemExit: A value or the folder path is invalid.
@@ -128,6 +132,19 @@ def parse() -> argparse.Namespace:
         "--no-clear-logs",
         action="store_false",
         dest="clear_logs",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--recursive",
+        action="store_true",
+        dest="recursive",
+        default=DEFAULT_RECURSIVE_SCAN,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--no-recursive",
+        action="store_false",
+        dest="recursive",
         help=argparse.SUPPRESS,
     )
     parser.add_argument(
