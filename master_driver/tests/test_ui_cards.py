@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the Channel Tools card's sub-folder switch (REC-2).
 # Changed in 3.2.0: the Restoration card's sub-folder switch (REC-2).
 # Changed in 3.2.0: the Lyrics Manager card's sub-folder switch (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer card's sub-folder switch (REC-2).
@@ -1218,6 +1219,35 @@ class TestPaletteCard:
 # ---------------------------------------------------------------------------
 # typography_card
 # ---------------------------------------------------------------------------
+
+
+class TestChannelToolsCardExecuted:
+    @staticmethod
+    @pytest.fixture()
+    def _import():
+        from master_driver.ui.cards import channel_tools_card
+
+        return channel_tools_card
+
+    @staticmethod
+    def _state(root):
+        state = _make_state(root)
+        state.module_toggles["channel_tools"] = tk.BooleanVar(root, value=False)
+        state.channel_tools_operation = tk.StringVar(root, value="mono_mean")
+        state.channel_tools_width = tk.StringVar(root, value="100")
+        state.channel_tools_source_channel = tk.StringVar(root, value="left")
+        state.channel_tools_invert = tk.StringVar(root, value="both")
+        state.channel_tools_recursive = tk.BooleanVar(root)
+        return state
+
+    def test_build_does_not_raise(self, parent, root, _import):
+        _import.build(parent, self._state(root))
+
+    def test_recursive_checkbutton_wired_to_state(self, parent, root, _import):
+        state = self._state(root)
+        _import.build(parent, state)
+        variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
+        assert any(str(state.channel_tools_recursive) in v for v in variables)
 
 
 class TestTypographyCard:

@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan cases (REC-2).
 """The channel batch, measured on the files it writes.
 
 Every assertion reads the audio back from disk (or the source's own bytes): a
@@ -183,3 +184,39 @@ class TestLiveRun:
         )
         assert source.read_bytes() == before
         assert payload["skipped"] == 1
+
+
+class TestRecursiveScan:
+    """The scope reaches the shared batch and the report states it."""
+
+    @staticmethod
+    def _run(tmp_path: Path, recursive: bool) -> tuple[Any, str]:
+        from audio_suite_shared.file_processor_base import BaseFileProcessor
+
+        seen: dict[str, Any] = {}
+
+        def fake_batch(self, directory, **kwargs):
+            seen["recursive"] = kwargs.get("recursive")
+            kwargs["on_complete"](
+                total=0, processed=0, skipped=0, errors=0, duration_secs=0.0
+            )
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(BaseFileProcessor, "run_inplace_dsp_batch", fake_batch)
+            run_channels(str(tmp_path), recursive=recursive)
+
+        assert seen, "the batch never ran"
+        report = (tmp_path / REPORT_NAMES[False]).read_text(encoding="utf-8")
+        return seen["recursive"], report
+
+    def test_the_flag_and_the_report_line_follow_the_scope(
+        self, tmp_path: Path
+    ) -> None:
+        recursive, report = self._run(tmp_path, True)
+        assert recursive is True
+        assert "Sub-folders: yes" in report
+
+    def test_the_negative_scope_says_so(self, tmp_path: Path) -> None:
+        recursive, report = self._run(tmp_path, False)
+        assert recursive is False
+        assert "Sub-folders: no" in report

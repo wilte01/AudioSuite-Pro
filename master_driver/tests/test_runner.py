@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the Channel Tools entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Restoration entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Lyrics Manager entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer entry's sub-folder pair (REC-2).
@@ -42,6 +43,7 @@ pinned.
 import os
 import subprocess
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -75,6 +77,15 @@ def _str_var(value: str) -> MagicMock:
     m = MagicMock()
     m.get.return_value = value
     return m
+
+
+def _add_channel_tools_state(state: Any) -> None:
+    """Give the Channel Tools card its own settings and scope (REC-2)."""
+    state.channel_tools_operation = _str_var("mono_mean")
+    state.channel_tools_width = _str_var("100")
+    state.channel_tools_source_channel = _str_var("left")
+    state.channel_tools_invert = _str_var("both")
+    state.channel_tools_recursive = _bool_var(False)
 
 
 def _make_state(
@@ -203,6 +214,7 @@ def _make_state(
     state.stem_separator_mix = _bool_var(False)
     state.stem_recursive = _bool_var(False)
     state.restoration_recursive = _bool_var(False)
+    _add_channel_tools_state(state)
     state.stem_separator_vocals = _bool_var(True)
     state.stem_separator_drums = _bool_var(True)
     state.stem_separator_bass = _bool_var(True)
@@ -2431,4 +2443,24 @@ class TestRestorationRecursive:
     def test_the_scope_is_negative_when_off(self):
         state = _make_state()
         state.restoration_recursive = _bool_var(False)
+        assert "--no-recursive" in self._args(state)
+
+
+class TestChannelToolsRecursive:
+    """The Channel Tools batch step carries the scope pair (REC-2)."""
+
+    @staticmethod
+    def _args(state):
+        return next(
+            e for e in build_utility_args(state) if "Channel Tools" in e[1].name
+        )[2]
+
+    def test_the_scope_is_positive_when_on(self):
+        state = _make_state()
+        state.channel_tools_recursive = _bool_var(True)
+        assert "--recursive" in self._args(state)
+
+    def test_the_scope_is_negative_when_off(self):
+        state = _make_state()
+        state.channel_tools_recursive = _bool_var(False)
         assert "--no-recursive" in self._args(state)

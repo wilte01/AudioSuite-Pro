@@ -55,6 +55,7 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
+- **Channel Tools can scan sub-folders on request.** `run_channels` gains `recursive` and forwards it to the shared in-place batch; the `channels` command takes the `--recursive`/`--no-recursive` pair, `ChannelToolsArgs` records it (the launcher parser reads the pair through the shared `consume_handshake_token`), the window saves it under `channel_tools_recursive`, the report header states `Sub-folders: yes|no` and the driver card appends the pair after `--invert`.
 - **Restoration can scan sub-folders on request.** All five of its run functions (declip, de-crackle, wow/flutter, de-reverb and the dispatch) forward `recursive` to `run_inplace_dsp_batch`, which already accepted it, so the change is the surface: the `declip` command's `--recursive`/`--no-recursive` pair, `RestorationArgs.recursive`, the Setup checkbox, the saved preference `restoration_recursive`, the `Sub-folders: yes|no` report line and the driver card's pair at the end of the argument list.
 - **Lyrics Manager can scan sub-folders on request.** Its processor forwards
   `recursive` to the shared parallel pipeline, the `lyrics` command takes

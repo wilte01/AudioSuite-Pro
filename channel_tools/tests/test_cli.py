@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan pair (REC-2).
 """``audiosuite channels``, driven through the real click group.
 
 Changed in 2.5.0: new file (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
@@ -116,3 +117,37 @@ class TestSavedOperationPreference:
         from pydub import AudioSegment
 
         assert AudioSegment.from_file(str(source)).channels == 1
+
+
+class TestRecursiveScanOption:
+    """The scope is the command's own, and the report shows it (REC-2)."""
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        _stereo_wav(tmp_path / "top.wav")
+        (tmp_path / "album").mkdir()
+        _stereo_wav(tmp_path / "album" / "deep.wav")
+        return tmp_path
+
+    @staticmethod
+    def _report(tmp_path: Path, *extra: str) -> str:
+        from channel_tools.core.processor import REPORT_NAMES
+
+        result = CliRunner().invoke(cli, ["channels", str(tmp_path), "--dry", *extra])
+        assert result.exit_code == 0, result.output
+        return (tmp_path / REPORT_NAMES[True]).read_text(encoding="utf-8")
+
+    def test_the_default_scans_one_level(self, tmp_path: Path) -> None:
+        report = self._report(self._tree(tmp_path))
+        assert "Sub-folders: no" in report
+        assert "deep.wav" not in report
+
+    def test_the_positive_flag_reads_the_tree(self, tmp_path: Path) -> None:
+        report = self._report(self._tree(tmp_path), "--recursive")
+        assert "Sub-folders: yes" in report
+        assert "deep.wav" in report
+
+    def test_the_negative_flag_keeps_one_level(self, tmp_path: Path) -> None:
+        report = self._report(self._tree(tmp_path), "--no-recursive")
+        assert "Sub-folders: no" in report
+        assert "deep.wav" not in report

@@ -914,6 +914,7 @@ def _build_channel_tools_args(
         state.channel_tools_source_channel.get() or "left",
         "--invert",
         state.channel_tools_invert.get() or "both",
+        ("--recursive" if state.channel_tools_recursive.get() else "--no-recursive"),
     ]
 
 

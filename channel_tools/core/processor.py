@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan flag and the report line (REC-2).
 """core/processor.py — the channel batch on the shared in-place workflow.
 
 The discover / temp-file / write / undo / cleanup sequence is
@@ -33,6 +34,7 @@ from audio_suite_shared.audio_conversion import numpy_to_segment, segment_to_num
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.channel_ops import apply_operation
 from audio_suite_shared.cli_base import _make_slot_queue, _make_slot_vars
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.file_processor_base import BaseFileProcessor, InplaceDspResult
 from audio_suite_shared.run_report import summary_lines
 
@@ -98,13 +100,16 @@ def _report_lines(
     *,
     dry_run: bool,
     elapsed: float,
+    recursive: bool | None = None,
 ) -> list[str]:
     """Build the run report's lines, in the suite's documented shape."""
+    scope = DEFAULT_RECURSIVE_SCAN if recursive is None else recursive
     header = [
         "CHANNEL TOOLS REPORT\n",
         f"Mode: {'DRY RUN' if dry_run else 'LIVE UPDATE'}\n",
         f"Folder: {folder}\n",
         f"Operation: {settings.rule}\n",
+        f"Sub-folders: {'yes' if scope else 'no'}\n",
         "=" * 60 + "\n",
     ]
     body = [str(line) for line in payload.get("log_entries", [])]
@@ -132,6 +137,7 @@ def run_channels(
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
+    recursive: bool | None = None,
     **_ignored: Any,
 ) -> None:
     """Apply one channel operation to every supported file in *directory*.
@@ -148,6 +154,8 @@ def run_channels(
         on_progress: Called per finished file with the shared progress payload.
         on_complete: Called once with the shared counters plus the report path.
         on_error: Called with one message when the batch cannot start.
+        recursive: Read sub-folders when true, the selected folder only when
+            false, and the shared default when omitted.
 
     The report is written beside the scanned files and a failed write is
     logged, never raised: by then the audio work has already happened.
@@ -178,7 +186,12 @@ def run_channels(
             report_path.write_text(
                 "".join(
                     _report_lines(
-                        folder, active, payload, dry_run=dry_run, elapsed=elapsed
+                        folder,
+                        active,
+                        payload,
+                        dry_run=dry_run,
+                        elapsed=elapsed,
+                        recursive=recursive,
                     )
                 ),
                 encoding="utf-8",
@@ -216,4 +229,5 @@ def run_channels(
         on_complete=finish,
         on_error=error,
         extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
     )

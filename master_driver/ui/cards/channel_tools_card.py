@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the card's sub-folder switch (REC-2).
 """channel_tools_card.py — Channel Tools module card.
 
 Changed in 2.5.0: Channel Tools' Master Driver card (F-E6).
@@ -90,6 +91,18 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=8,
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT, padx=4)
+
+    tk.Checkbutton(
+        parent,
+        text="Include subfolders",
+        variable=state.channel_tools_recursive,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        activeforeground=styles.FG_MAIN,
+        activebackground=styles.BG_WHITE,
+        selectcolor=styles.BG_WHITE,
+    ).pack(anchor="w", pady=1)
 
     build_card_shell(
         parent,

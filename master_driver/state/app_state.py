@@ -303,6 +303,9 @@ class AppState:
         # Changed in 3.2.0: the Restoration card reads the same default
         # (REC-2).
         self.restoration_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        self.channel_tools_recursive = tk.BooleanVar(
+            master, value=DEFAULT_RECURSIVE_SCAN
+        )
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.

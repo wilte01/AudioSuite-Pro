@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scope's save and worker hand-off (REC-2).
 # Changed in 2.7.0: a driver launch runs only when Auto Start asked (F-E6).
 """The window's non-display half: settings, and the three callback seams.
 
@@ -43,6 +44,7 @@ def _app(
     app.channel_label = _var(channel)
     app.invert_label = _var(invert)
     app._events = queue.SimpleQueue()
+    app.recursive = _var(False)
     return app
 
 
@@ -238,3 +240,51 @@ class TestAutoStartHandshake:
         kwargs = self._main_kwargs(monkeypatch, tmp_path, "--start")
 
         assert kwargs["auto_start"] is True
+
+
+class TestRecursiveScope:
+    """The scope is saved and handed to the worker thread (REC-2)."""
+
+    def test_the_worker_forwards_the_scope(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import channel_tools.app as module
+
+        app = _app()
+        seen: dict[str, Any] = {}
+        monkeypatch.setattr(
+            module,
+            "run_channels",
+            lambda folder, **kwargs: seen.update(kwargs),
+        )
+        from channel_tools.core.models import ChannelSettings
+
+        app._worker(str(tmp_path), ChannelSettings(), True, False)
+        assert seen["recursive"] is False
+
+    def test_the_choice_is_saved_before_the_worker_starts(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import channel_tools.app as module
+
+        app = _app()
+        app.folder_path = _var(str(tmp_path))
+        app.run_mode = _var("Live Update")
+        app.recursive = _var(True)
+        app.start_btn = MagicMock()
+        app.progress = MagicMock()
+        app.stats_label = MagicMock()
+        app._thread = None
+        app._settings = MagicMock(return_value=ChannelSettings())
+        app._refresh_rule = MagicMock()
+        app._poll_events = MagicMock()
+        saved = MagicMock()
+        monkeypatch.setattr(module.config, "save_operation", MagicMock())
+        monkeypatch.setattr(module.config, "save_recursive", saved)
+        thread = MagicMock()
+        monkeypatch.setattr(module.threading, "Thread", thread)
+
+        app._start_channels()
+
+        saved.assert_called_once_with(True)
+        assert thread.call_args.kwargs["args"][-1] is True

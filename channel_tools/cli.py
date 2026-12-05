@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the `--recursive`/`--no-recursive` scan pair (REC-2).
 """cli.py — ``audiosuite channels``: apply a channel operation in place.
 
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
@@ -27,6 +28,7 @@ from audio_suite_shared.cli_base import (
     cli,
     finish_run,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 from .core.processor import UNDO_OPERATION, run_channels
 
@@ -70,6 +72,13 @@ from .core.processor import UNDO_OPERATION, run_channels
     show_default=True,
     help="Side the invert-phase operation negates.",
 )
+@click.option(
+    "--recursive/--no-recursive",
+    "recursive",
+    default=DEFAULT_RECURSIVE_SCAN,
+    show_default=True,
+    help="Read sub-folders as well as the selected folder.",
+)
 def channels(
     directory: str,
     dry_run: bool,
@@ -78,6 +87,7 @@ def channels(
     width_percent: float,
     source_channel: str,
     invert_target: str,
+    recursive: bool,
 ) -> None:
     """Apply a channel operation to every audio file in DIRECTORY, in place.
 
@@ -116,6 +126,7 @@ def channels(
             directory=directory,
             settings=settings,
             dry_run=dry_run,
+            recursive=recursive,
         )
     if json:
         _echo(

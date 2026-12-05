@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan handshake tokens (REC-2).
 """utils/cli_args.py — launcher argument parsing for Channel Tools.
 
 Master Driver handshake layout::
@@ -12,6 +13,7 @@ Master Driver handshake layout::
     named flags:               --live|--dry, --start|--no-start, --end|--no-end,
     display-only:              --clear-logs|--no-clear-logs,
                                --parallel-run|--no-parallel-run
+    scope:                     --recursive|--no-recursive
 
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
 
@@ -28,6 +30,7 @@ from audio_suite_shared import channel_ops
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs, validate_folder_path
 from audio_suite_shared.cli_helpers import (
     apply_str_options,
+    consume_handshake_token,
     parse_driver_handshake,
     print_tool_usage_error,
     scan_value_options,
@@ -35,6 +38,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -48,6 +52,8 @@ ACCEPTED_HANDSHAKE = frozenset(
         "--no-clear-logs",
         "--parallel-run",
         "--no-parallel-run",
+        "--recursive",
+        "--no-recursive",
     }
 )
 
@@ -68,6 +74,7 @@ class ChannelToolsArgs(BaseCLIArgs):
     width: str = ""
     source_channel: str = "left"
     invert_target: str = "both"
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -116,6 +123,8 @@ def parse(argv: list[str] | None = None) -> ChannelToolsArgs:
     args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
     values, _ = scan_value_options(argv[1:], _VALUE_OPTIONS)
     apply_str_options(args, values, _VALUE_OPTIONS)
+    for token in argv[1:]:
+        consume_handshake_token(token, args, ACCEPTED_HANDSHAKE)
 
     try:
         channel_ops.validate_operation(

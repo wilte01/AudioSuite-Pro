@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the saved sub-folder scope and its worker hand-off (REC-2).
 """app.py — the Channel Tools window.
 
 The shell (Help bar, notebook, Processing and Results tabs) comes from
@@ -80,6 +81,7 @@ class ChannelToolsApp(SuiteApp):
         invert_target: str = "",
         dry_run: bool = False,
         auto_start: bool = False,
+        recursive: bool | None = None,
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
         self.run_mode = tk.StringVar(value=LIVE_MODE)
@@ -96,6 +98,10 @@ class ChannelToolsApp(SuiteApp):
         self.channel_label = tk.StringVar(value="Left")
         self.invert_label = tk.StringVar(value="Both sides")
         self.rule_label: tk.Label | None = None
+        self.recursive = tk.BooleanVar(
+            value=config.load_recursive() if recursive is None else recursive
+        )
+        self._run_recursive = self.recursive.get()
 
         self.controls_panel: DriverControlsPanel | None = None
         self._launched_from_driver = was_launched_from_driver()
@@ -112,6 +118,7 @@ class ChannelToolsApp(SuiteApp):
             source_channel=source_channel,
             invert_target=invert_target,
             dry_run=dry_run,
+            recursive=recursive,
         )
         super().__init__(root)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -147,6 +154,7 @@ class ChannelToolsApp(SuiteApp):
         source_channel: str,
         invert_target: str,
         dry_run: bool,
+        recursive: bool | None,
     ) -> None:
         """Pre-fill the window from the Master Driver / launcher arguments.
 
@@ -168,6 +176,8 @@ class ChannelToolsApp(SuiteApp):
                     var.set(label)
         if dry_run:
             self.run_mode.set(DRY_MODE)
+        if recursive is not None:
+            self.recursive.set(recursive)
 
     # ── Setup tab ─────────────────────────────────────────────────────────────
 
@@ -201,6 +211,20 @@ class ChannelToolsApp(SuiteApp):
 
         self._build_operation_row(frame)
         self._build_parameter_rows(frame)
+
+        scope_row = tk.Frame(parent, bg=styles.BG_WHITE)
+        scope_row.pack(fill="x", pady=2)
+        tk.Checkbutton(
+            scope_row,
+            text="Include subfolders",
+            variable=self.recursive,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+        ).pack(anchor="w")
 
         self.rule_label = tk.Label(
             frame,
@@ -362,28 +386,37 @@ class ChannelToolsApp(SuiteApp):
         if self._thread is not None and self._thread.is_alive():
             return
         dry_run = self.run_mode.get() == DRY_MODE
+        self._run_recursive = self.recursive.get()
         self._refresh_rule()
         self._log_path = str(Path(folder) / REPORT_NAMES[dry_run])
         config.save_operation(settings.operation)
+        config.save_recursive(self._run_recursive)
         self.start_btn.config(state="disabled", text="Processing...")
         self.progress["mode"] = "determinate"
         self.progress["value"] = 0
         self.stats_label.config(text="Processing channels...")
         self._thread = threading.Thread(
             target=self._worker,
-            args=(folder, settings, dry_run),
+            args=(folder, settings, dry_run, self._run_recursive),
             daemon=True,
         )
         self._thread.start()
         self._poll_events()
 
-    def _worker(self, folder: str, settings: ChannelSettings, dry_run: bool) -> None:
+    def _worker(
+        self,
+        folder: str,
+        settings: ChannelSettings,
+        dry_run: bool,
+        recursive: bool,
+    ) -> None:
         """Run the batch off the Tk thread; never touch a widget here."""
         try:
             run_channels(
                 folder,
                 settings=settings,
                 dry_run=dry_run,
+                recursive=recursive,
                 on_progress=self._on_progress,
                 on_complete=self._on_complete,
                 on_error=self._on_error,
@@ -522,5 +555,6 @@ def main() -> None:
         # Changed in 2.7.0: the launch runs only when --start says so,
         # instead of any driver launch applying the folder (F-E6 follow-up).
         auto_start=getattr(args, "auto_start", False),
+        recursive=getattr(args, "recursive", None),
     )
     root.mainloop()

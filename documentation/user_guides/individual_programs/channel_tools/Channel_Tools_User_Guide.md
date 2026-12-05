@@ -33,12 +33,15 @@ A Dry Run reports every file the way a live run would and writes no audio, so it
 
 ![The Setup tab: the source folder, run mode, the operation list with its parameters, the rule line and Apply Channels](images/setup.png)
 
-- **Source Music Directory: **The folder to scan. Subfolders are not scanned. The last folder used is restored on the next launch, and **Browse...** picks a new one.
+- **Source Music Directory: **The folder to scan. The last folder used is restored on the next launch, and **Browse...** picks a new one.
 - **Mode: **Dry Run reports what would change and writes nothing; Live Update writes the audio back. The tool opens in Live Update and remembers nothing about the mode between launches.
 - **Operation: **One of the eight rules listed under **The Rules**. The tool starts on the operation the last run used.
 - **Width (percent): **Read by the *Stereo width* operation only. `100` leaves the image alone, `0` collapses it to mono, `200` doubles the side signal.
 - **Dual-mono source: **Read by the *Dual mono* operation only: which channel is copied to both sides.
 - **Invert target: **Read by the *Phase inversion* operation only: which side is negated.
+- **Include subfolders: **Also reads the selected folder's sub-folders. Off (the
+  default) scans the selected folder only. The choice is saved for the next run,
+  and the run report states `Sub-folders: yes` or `Sub-folders: no`.
 - **Auto Start, Auto End, Clear Logs, Parallel: **Shown for a Master Driver launch and labelled *(driver only)*. A standalone launch leaves them unused.
 - **Apply Channels: **Starts the run. It reads the folder, the operation and its parameter, then hands the batch to a worker so the window stays responsive.
 - **The rule line: **Under the controls, the line restates the rule the current widgets describe, or says what is wrong with them. It is the sentence the run report and every per-file line will carry.
@@ -128,7 +131,8 @@ Every run writes a report beside the files it scanned:
 - `channel_tools_dry_run_log.txt` for a Dry Run;
 - `channel_tools_sync_log.txt` for a live run.
 
-The report opens with `CHANNEL TOOLS REPORT`, names the mode, the folder and the operation, and draws a `=` rule. One line per file follows, in the same shape the Processing tab shows, then a `SUMMARY:` block with the files, changed, unchanged and error counts and the run time.
+The report opens with `CHANNEL TOOLS REPORT`, names the mode, the folder, the operation and the sub-folder scope, and draws a
+`=` rule. One line per file follows, in the same shape the Processing tab shows, then a `SUMMARY:` block with the files, changed, unchanged and error counts and the run time.
 
 **View Log** opens this report, not the program's diagnostic log. That one is written under `logs/` and records the frame count, export parameters and errors for support, so the two files have different audiences.
 
@@ -151,6 +155,8 @@ python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operatio
 - `--width` takes 0 to 400 and is read by `width` only.
 - `--source-channel` takes `left` or `right` and is read by `dual_mono` only.
 - `--invert` takes `left`, `right` or `both` and is read by `invert_phase` only.
+- `--recursive` / `--no-recursive` selects the scan scope; omitting it uses the
+  saved choice.
 - `--dry` / `--live` selects the mode; the default is a live run, the opposite of the window's.
 - `--json` / `--text` selects the output shape. The JSON payload carries the tool and command names, the mode, `total`, `processed`, `succeeded`, `skipped`, `errors` and the per-file log lines.
 
@@ -158,7 +164,7 @@ Text mode prints one summary line and the rule, and the command exits 1 when any
 
 ## Master Driver Use
 
-From the Master Driver, open the utilities list and select Channel Tools. The driver passes the folder, the run mode, the start and end flags and the operation with its parameters through `Channel_Tools.pyw`, so the child window opens on the rule the driver's card showed. A driven launch can start the run on its own, and the driver's step fails when the child reports an error.
+From the Master Driver, open the utilities list and select Channel Tools. The driver passes the folder, the run mode, the start and end flags and the operation with its parameters and the sub-folder scope through `Channel_Tools.pyw`, so the child window opens on the rule the driver's card showed. A driven launch can start the run on its own, and the driver's step fails when the child reports an error.
 
 ## Troubleshooting
 

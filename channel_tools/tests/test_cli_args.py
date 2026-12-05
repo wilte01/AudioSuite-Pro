@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan handshake (REC-2).
 """The launcher handshake parser.
 
 Changed in 2.5.0: new file (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
@@ -83,3 +84,22 @@ class TestRefusals:
             cli_args.parse(["Channel_Tools.pyw", str(missing)])
         assert exit_info.value.code == 1
         assert "does not exist" in capsys.readouterr().err
+
+
+class TestRecursiveHandshake:
+    """The driver's scope pair reaches the record the window mirrors (REC-2)."""
+
+    def test_it_defaults_to_the_shared_constant(self) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert cli_args.parse(["Channel_Tools.pyw"]).recursive is (
+            DEFAULT_RECURSIVE_SCAN
+        )
+
+    def test_the_positive_token_turns_it_on(self, tmp_path: Path) -> None:
+        args = cli_args.parse(["Channel_Tools.pyw", str(tmp_path), "--recursive"])
+        assert args.recursive is True
+
+    def test_the_negative_token_turns_it_off(self, tmp_path: Path) -> None:
+        args = cli_args.parse(["Channel_Tools.pyw", str(tmp_path), "--no-recursive"])
+        assert args.recursive is False
