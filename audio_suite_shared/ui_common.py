@@ -375,13 +375,14 @@ class BaseSetupFrame(tk.Frame):
     def add_recursive_row(
         self,
         recursive_var: tk.BooleanVar,
-        caption: str = "(off scans the selected folder only)",
+        caption: str | None = "(off scans the selected folder only)",
     ) -> None:
         """Add the standard *Include subfolders* switch.
 
         Args:
             recursive_var: BooleanVar holding the run's scan scope.
-            caption:       Explanatory caption shown to the right.
+            caption:       Explanatory caption shown to the right; ``None``
+                renders the switch alone.
         """
         row = tk.Frame(self, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=(10, 0))
@@ -396,13 +397,14 @@ class BaseSetupFrame(tk.Frame):
             activebackground=styles.BG_WHITE,
             selectcolor=styles.BG_WHITE,
         ).pack(side=tk.LEFT)
-        tk.Label(
-            row,
-            text=caption,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-        ).pack(side=tk.LEFT, padx=10)
+        if caption is not None:
+            tk.Label(
+                row,
+                text=caption,
+                font=styles.FONT_CAPTION,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_SUB,
+            ).pack(side=tk.LEFT, padx=10)
 
     # ── Public API ─────────────────────────────────────────────────────────
 
@@ -536,17 +538,7 @@ class AnalysisSetupFrame(BaseSetupFrame):
         self._add_analysis_duration()
 
         if self._recursive_var is not None:
-            tk.Checkbutton(
-                self,
-                text="Include subfolders",
-                variable=self._recursive_var,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-            ).pack(anchor="w", pady=(10, 0))
+            self.add_recursive_row(self._recursive_var, caption=None)
 
         if self._parallel_mode is not None and self._max_workers is not None:
             self.add_parallel_row(
