@@ -55,6 +55,14 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_git_hooks.py` drives all four behaviours, the real lock included.
 
 ### Changed
+- **Album Art Normalizer can scan sub-folders on request.** Its processor
+  forwards `recursive` to the shared parallel pipeline, the `artnormalize`
+  command takes the `--recursive`/`--no-recursive` pair, and the window
+  offers *Include subfolders*, saves the choice under
+  `art_normalizer_recursive` and states `Sub-folders: yes|no` in its run
+  report. The driver's card owns the switch and appends the pair after
+  `--size`; the worker reads `_run_recursive`, snapshotted on the Tk
+  thread. (REC-2.)
 - **Stem Separator can scan sub-folders on request.** Its processor forwards
   `recursive` to shared discovery, its command takes the shared
   `--recursive`/`--no-recursive` pair, its window saves the choice under

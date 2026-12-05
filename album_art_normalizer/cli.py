@@ -13,6 +13,9 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.2.0: the command offers the shared ``--recursive`` /
+``--no-recursive`` pair, so a batch can normalise a library's sub-folders.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from audio_suite_shared.cli_base import (
     finish_run,
     folder_run_lock,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 
 @cli.command()
@@ -41,8 +45,16 @@ from audio_suite_shared.cli_base import (
 @click.option(
     "--size", default=800, type=int, help="Embedded image size in pixels (default 800)."
 )
+@click.option(
+    "--recursive/--no-recursive",
+    "recursive",
+    default=DEFAULT_RECURSIVE_SCAN,
+    help="Also read sub-folders of the selected directory.",
+)
 @folder_run_lock
-def artnormalize(directory: str, dry_run: bool, json: bool, size: int) -> None:
+def artnormalize(
+    directory: str, dry_run: bool, json: bool, size: int, recursive: bool
+) -> None:
     """Normalise embedded album artwork in MP3, FLAC, OGG, Opus, M4A, MP4, WAV,
     AIFF and AIF files."""
     from album_art_normalizer.core.file_processor import run_normalization
@@ -56,6 +68,7 @@ def artnormalize(directory: str, dry_run: bool, json: bool, size: int) -> None:
             dir_path=directory,
             target_size=target_size,
             is_dry_run=dry_run,
+            recursive=recursive,
         )
     if json:
         _echo(

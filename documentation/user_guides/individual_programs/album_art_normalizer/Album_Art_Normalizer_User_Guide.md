@@ -37,6 +37,7 @@ Setup contains the folder picker, the **Embedded Image Resolution:** selector, r
 - **Auto Start: **Starts processing automatically when inherited from the Master Driver.
 - **Auto End: **Closes the application about two seconds after completion when enabled.
 - **Clear Logs and Parallel: **Mirror Master Driver state and are display-only for this tool's standalone processing path.
+- **Include subfolders: **Also reads the selected folder's sub-folders, writing each file's artwork to that file. Off (the default) scans the selected folder only. The choice is saved for the next run, and the run report's header states `Sub-folders: yes` or `Sub-folders: no`.
 
 ### Processing
 
@@ -70,7 +71,7 @@ python -m audio_suite_shared.cli_app artnormalize <folder>\
 python -m audio_suite_shared.cli_app artnormalize <folder> --size 1000\
 python -m audio_suite_shared.cli_app artnormalize <folder> --size 1200 --json
 
-The --size option is an integer square dimension and defaults to 800. The --json option prints the result as formatted JSON; otherwise the command prints processed, skipped, error, and elapsed-time values.
+The --size option is an integer square dimension and defaults to 800. `--recursive` also reads sub-folders; `--no-recursive` scans the selected folder only. The --json option prints the result as formatted JSON; otherwise the command prints processed, skipped, error, and elapsed-time values.
 
 ## Master Driver
 

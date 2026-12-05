@@ -2,6 +2,9 @@
 setup_tab.py — Setup tab for Album Art Normalizer.
 
 Builds the directory picker, resolution selector, and DriverControlsPanel.
+
+Changed in 3.2.0: the tab offers the *Include subfolders* switch when the
+window passes its own variable (REC-2).
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ def build(
     auto_end_var: tk.BooleanVar,
     clear_logs_var: tk.BooleanVar,
     parallel_var: tk.BooleanVar,
+    recursive: tk.BooleanVar | None = None,
     driver_locked: bool = False,
 ) -> dict[str, Any]:
     """Populate the Setup tab.
@@ -49,6 +53,8 @@ def build(
         auto_end_var: Mirrors the driver's Auto End.
         clear_logs_var: Mirrors the driver's Clear Logs (display only).
         parallel_var: Mirrors the driver's Parallel option (display only).
+        recursive: The window's *Include subfolders* variable; ``None``
+            leaves the switch out.
         driver_locked: True after a Master Driver launch — locks the
             Run Controls panel to the inherited values.
 
@@ -68,6 +74,7 @@ def build(
         parallel_var=parallel_var,
         on_browse=on_browse,
         driver_locked=driver_locked,
+        recursive=recursive,
         resolution=resolution,
     )
     return frame.get_widgets()
@@ -80,9 +87,11 @@ class _SetupFrame(BaseSetupFrame):
         self,
         parent: tk.Frame,
         resolution: tk.StringVar,
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         self._resolution = resolution
+        self._recursive = recursive
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
@@ -126,3 +135,6 @@ class _SetupFrame(BaseSetupFrame):
             fg=styles.FG_SUB,
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 30))
+
+        if self._recursive is not None:
+            self.add_recursive_row(self._recursive)

@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scope's snapshot and report line (REC-2).
 """Tests for album_art_normalizer.app.
 
 Changed in 1.0.1: adds ``--size``-to-resolution pre-fill tests.
@@ -79,6 +80,8 @@ class TestStartProcessingD3:
         app.notebook = MagicMock()
         app.start_btn = MagicMock()
         app.processing_frame = MagicMock()
+        app.recursive = MagicMock()
+        app.recursive.get.return_value = False
         return app
 
     def test_missing_folder_warns(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -114,6 +117,8 @@ class TestStartProcessingD3:
         fake_threading = MagicMock()
         monkeypatch.setattr(app_mod, "threading", fake_threading)
         monkeypatch.setattr("album_art_normalizer.app.messagebox", MagicMock())
+        # The start now saves the scan scope; never write the real config.
+        monkeypatch.setattr(app_mod.suite_config, "save_value", MagicMock())
         app.folder_path.get.return_value = str(tmp_path)
         app.resolution.get.return_value = next(iter(RESOLUTION_MAP))
         app.run_mode.get.return_value = "Dry Run"
@@ -126,6 +131,7 @@ class TestStartProcessingD3:
         assert args[0] == str(tmp_path)
         assert args[1] == RESOLUTION_MAP[next(iter(RESOLUTION_MAP))]
         assert args[2] is True  # dry run flag reached the worker
+        assert args[3] is False  # the scan scope reached the worker too
 
 
 class TestRunNormalizationD3:
@@ -157,14 +163,16 @@ class TestRunNormalizationD3:
             fake_run_normalization,
         )
 
-        app._run_normalization(str(tmp_path), (800, 800), False)
+        app._run_normalization(str(tmp_path), (800, 800), False, False)
 
         assert folder_jpg_calls[0] == (tmp_path, False)
         assert calls["dir_path"] == str(tmp_path)
         assert calls["is_dry_run"] is False
         assert calls["target_size"] == (800, 800)
+        assert calls["recursive"] is False
         assert app._log_entries, "the live session opened its log"
-        assert "Embedded target: 800x800" in app._log_entries[3]
+        assert "Sub-folders: no" in app._log_entries
+        assert "Embedded target: 800x800" in app._log_entries[4]
 
 
 # ── G2.5: --size pre-fills resolution ─────────────────────────────────────
@@ -344,3 +352,78 @@ class TestCompletionSeam:
 
         assert field in str(caught.value)
         assert not (tmp_path / "art_normalize_log.txt").exists()
+
+
+class TestRecursiveScope:
+    """The scope is saved, snapshotted and stated in the report (REC-2)."""
+
+    def _start(self, tmp_path: Path, recursive: bool):
+        from album_art_normalizer import RESOLUTION_MAP
+        from album_art_normalizer import app as app_mod
+
+        app = object.__new__(ArtNormalizerApp)
+        app.root = MagicMock()
+        app.folder_path = MagicMock(**{"get.return_value": str(tmp_path)})
+        app.resolution = MagicMock()
+        app.resolution.get.return_value = next(
+            k for k, v in RESOLUTION_MAP.items() if v == (800, 800)
+        )
+        app.run_mode = MagicMock(**{"get.return_value": "Dry Run"})
+        app.recursive = MagicMock(**{"get.return_value": recursive})
+        app.overall_status = MagicMock()
+        app.notebook = MagicMock()
+        app.start_btn = MagicMock()
+        app.processing_frame = MagicMock()
+        app.claim_folder_run = MagicMock(return_value=True)
+        app._run_normalization = MagicMock()
+
+        with (
+            patch.object(app_mod.messagebox, "showerror") as showerror,
+            patch("os.path.exists", return_value=True),
+            patch("os.path.isdir", return_value=True),
+            patch.object(app_mod.suite_config, "save_value") as save,
+            patch.object(app_mod, "threading") as threading,
+        ):
+            app_mod.ArtNormalizerApp.start_processing(app)
+        showerror.assert_not_called()
+        return threading.Thread.call_args.kwargs["args"], save
+
+    def test_the_choice_is_saved_and_handed_to_the_worker(self, tmp_path: Path) -> None:
+        args, save = self._start(tmp_path, True)
+        assert args[2] is True, "the dry-run flag keeps its slot"
+        assert args[3] is True
+        assert ("art_normalizer_recursive", True) in [
+            call.args for call in save.call_args_list
+        ]
+
+    @pytest.mark.parametrize(
+        ("recursive", "line"),
+        [(True, "Sub-folders: yes"), (False, "Sub-folders: no")],
+    )
+    def test_the_report_states_the_scope(
+        self, tmp_path: Path, recursive: bool, line: str
+    ) -> None:
+        from album_art_normalizer.core import file_processor
+
+        app = _completion_shell(tmp_path)
+        app.release_folder_run = MagicMock()
+
+        def _complete(**kwargs: Any) -> None:
+            kwargs["on_complete"](
+                total=0,
+                processed=0,
+                skipped=0,
+                errors=0,
+                duration_secs=0.0,
+                log_entries=[],
+            )
+
+        with patch.object(
+            file_processor, "run_normalization", side_effect=_complete
+        ) as fake:
+            app._run_normalization(str(tmp_path), (800, 800), True, recursive)
+        _flush(app)
+
+        assert fake.call_args.kwargs["recursive"] is recursive
+        report = (tmp_path / "art_normalize_log.txt").read_text(encoding="utf-8")
+        assert line in report

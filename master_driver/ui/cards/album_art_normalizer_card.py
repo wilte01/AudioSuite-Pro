@@ -1,5 +1,8 @@
 """
 master_driver/ui/cards/album_art_normalizer_card.py
+
+Changed in 3.2.0: the card carries the batch's *Include subfolders*
+switch (REC-2), built from the shared default.
 """
 
 import tkinter as tk
@@ -10,6 +13,7 @@ if TYPE_CHECKING:
 
 from master_driver.ui.cards._card_base import (
     CardCaption,
+    CardCheckRow,
     CardComboRow,
     SimpleCardSpec,
     build_simple_card,
@@ -37,6 +41,7 @@ _ALBUM_ART_NORM_SPEC = SimpleCardSpec(
             amber=True,
             pady=(8, 0),
         ),
+        CardCheckRow(text="Include subfolders", var_attr="art_normalizer_recursive"),
     ),
 )
 

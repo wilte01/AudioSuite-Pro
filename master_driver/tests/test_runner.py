@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the Album Art Normalizer entry's sub-folder pair (REC-2).
 # Changed in 2.7.0: the EQ rack, flags and driver emission are locked (F-S1).
 # Changed in 3.2.0: the Mood Analyzer entry's sub-folder pair (REC-2).
 """
@@ -159,6 +160,7 @@ def _make_state(
     state.converter_normalize_mp3 = _bool_var(False)
     state.converter_target_lufs = _str_var("-16.0")
     state.art_normalizer_size = _str_var("800")
+    state.art_normalizer_recursive = _bool_var(False)
     state.library_stats_incremental = _str_var("full")
     state.library_stats_refresh = _bool_var(False)
     state.library_stats_export_csv = _str_var("")
@@ -2369,3 +2371,23 @@ class TestStemSeparatorScope:
             e for e in build_utility_args(state) if "Stem Separator" in e[1].name
         )
         assert "--no-recursive" in entry[2]
+
+
+class TestAlbumArtNormalizerRecursive:
+    """The Album Art Normalizer batch step carries the scope pair (REC-2)."""
+
+    @staticmethod
+    def _args(state):
+        return next(
+            e for e in build_utility_args(state) if "Album Art Normalizer" in e[1].name
+        )[2]
+
+    def test_the_scope_is_positive_when_on(self):
+        state = _make_state()
+        state.art_normalizer_recursive = _bool_var(True)
+        assert "--recursive" in self._args(state)
+
+    def test_the_scope_is_negative_when_off(self):
+        state = _make_state()
+        state.art_normalizer_recursive = _bool_var(False)
+        assert "--no-recursive" in self._args(state)

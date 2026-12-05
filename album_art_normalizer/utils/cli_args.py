@@ -15,6 +15,9 @@ Positional + named-flag layout:
 BaseCLIArgs provides: folder_path, live_mode, auto_start, auto_end.
 
 Changed in 1.0.1: parses and exposes the driver's ``--size`` argument.
+
+Changed in 3.2.0: the record carries the driver's ``--recursive`` /
+``--no-recursive`` choice, so the window mirrors the batch's scan scope.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -43,6 +47,8 @@ ACCEPTED_HANDSHAKE = frozenset(
         "--no-clear-logs",
         "--parallel-run",
         "--no-parallel-run",
+        "--recursive",
+        "--no-recursive",
     }
 )
 
@@ -52,6 +58,7 @@ class AlbumArtNormalizerArgs(BaseCLIArgs):
     """CLI arguments for Album Art Normalizer."""
 
     size: str = ""  # --size <pixel-dim> from the Master Driver
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
 

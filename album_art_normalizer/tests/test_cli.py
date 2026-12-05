@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the scope pair reaches ``run_normalization`` (REC-2).
 """Tests for album_art_normalizer/cli.py — the ``audiosuite artnormalize`` command.
 
 Changed in 1.0.1: fixed os.path patch in TestGuiRunModeIsHonoured._start() to use
@@ -235,6 +236,8 @@ class TestGuiRunModeIsHonoured:
         app = object.__new__(type("App", (), {}))
         app.run_mode = MagicMock()
         app.resolution = MagicMock()
+        app.recursive = MagicMock()
+        app.recursive.get.return_value = False
         # Derived from the real map: its keys use U+00D7 (×), not "x", and
         # start_processing() rejects any key it does not contain.
         app.resolution.get.return_value = next(
@@ -266,6 +269,7 @@ class TestGuiRunModeIsHonoured:
             patch("os.path.exists", return_value=True),
             patch("os.path.isdir", return_value=True),
             patch.object(app_mod, "threading") as threading,
+            patch.object(app_mod.suite_config, "save_value"),
         ):
             threading.Thread.return_value.start = MagicMock()
             app_mod.ArtNormalizerApp.start_processing(app)
@@ -280,3 +284,32 @@ class TestGuiRunModeIsHonoured:
 
     def test_live_update_mode_reaches_the_thread_as_false(self) -> None:
         assert self._start("Live Update") is False
+
+
+class TestRecursiveScanOption:
+    """``--recursive`` is this tool's own, and it reaches the run (REC-2)."""
+
+    @staticmethod
+    def _delivered(runner: CliRunner, music: Path, *extra: str) -> dict[str, object]:
+        with patch.object(file_processor, "run_normalization") as mock_run:
+            result = runner.invoke(cli, ["artnormalize", str(music), *extra])
+        assert result.exit_code == 0, result.output
+        assert mock_run.call_count == 1, result.output
+        return mock_run.call_args.kwargs
+
+    def test_the_default_is_the_shared_constant(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert self._delivered(runner, tmp_path)["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_flag_reaches_the_core(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        assert self._delivered(runner, tmp_path, "--recursive")["recursive"] is True
+
+    def test_the_negative_flag_reaches_the_core(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        assert self._delivered(runner, tmp_path, "--no-recursive")["recursive"] is False

@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan handshake (REC-2).
 """
 Tests for album_art_normalizer.utils.cli_args
 Covers: parse(), AlbumArtNormalizerArgs dataclass,
@@ -188,3 +189,24 @@ class TestParseSize:
     def test_size_without_value_is_ignored(self, tmp_path):
         args = parse(["prog", str(tmp_path), "--size"])
         assert args.size == ""
+
+
+class TestRecursiveHandshake:
+    """The driver's scope pair reaches the record the window mirrors (REC-2)."""
+
+    def test_it_defaults_to_the_shared_constant(self):
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert AlbumArtNormalizerArgs().recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_the_positive_token_turns_it_on(self, tmp_path):
+        args = parse(
+            ["prog", str(tmp_path), "0", "--live", "--size", "800", "--recursive"]
+        )
+        assert args.recursive is True
+
+    def test_the_negative_token_turns_it_off(self, tmp_path):
+        args = parse(
+            ["prog", str(tmp_path), "0", "--live", "--size", "800", "--no-recursive"]
+        )
+        assert args.recursive is False

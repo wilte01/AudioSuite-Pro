@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the recursive scan cases (REC-2).
 # Changed in 2.9.0: the processor result these tests quote is ASCII (``800x800``).
 """
 tests/test_file_processor.py
@@ -325,3 +326,48 @@ class TestUndoBatchRecording:
             )
 
         assert list_recent_batches(limit=10, db_path=undo_db) == []
+
+
+class TestRecursiveScan:
+    """The scope reaches discovery, and a sub-folder file keeps its path."""
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        (tmp_path / "top.mp3").write_bytes(b"x")
+        (tmp_path / "album").mkdir()
+        (tmp_path / "album" / "deep.mp3").write_bytes(b"x")
+        return tmp_path
+
+    def _run(self, directory: Path, recursive: bool):
+        complete: dict[str, Any] = {}
+        progress: list[dict] = []
+        processor = MagicMock(return_value="resized and saved")
+        with (
+            patch.object(fp, "process_mp3_artwork", processor),
+            patch.object(fp, "process_flac_artwork", processor),
+        ):
+            fp.run_normalization(
+                dir_path=str(directory),
+                target_size=(800, 800),
+                slot_vars=[_FakeVar() for _ in range(4)],
+                on_progress=lambda **kw: progress.append(kw),
+                on_complete=lambda **kw: complete.update(kw),
+                on_error=lambda msg: None,
+                recursive=recursive,
+            )
+        return complete, progress
+
+    def test_a_tree_is_scanned_only_when_asked(self, tmp_path: Path) -> None:
+        tree = self._tree(tmp_path)
+        flat, _ = self._run(tree, False)
+        whole, _ = self._run(tree, True)
+        assert flat["total"] == 1, "a flat scan reached into a sub-folder"
+        assert whole["total"] == 2
+
+    def test_a_sub_folder_file_is_processed_under_its_relative_path(
+        self, tmp_path: Path
+    ) -> None:
+        tree = self._tree(tmp_path)
+        _, progress = self._run(tree, True)
+        displayed = " ".join(item["display_text"] for item in progress)
+        assert "deep.mp3" in displayed

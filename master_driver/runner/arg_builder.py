@@ -337,6 +337,7 @@ def _build_utility_tool_args(
             end_flag,
             "--size",
             state.art_normalizer_size.get(),
+            "--recursive" if state.art_normalizer_recursive.get() else "--no-recursive",
         ],
         "cd_ripper": lambda: _build_cd_ripper_args(
             state, mode_flag, start_flag, end_flag

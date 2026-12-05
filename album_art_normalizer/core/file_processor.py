@@ -10,6 +10,9 @@ Changed in 2.9.0: the per-file display line uses ``->`` instead of a
 Unicode arrow, which a cp1252 console prints as a literal ``\u2192``, and the
 error log line separates the name from the exception with ``|`` where it wrote
 an em dash, so the run report is ASCII as well.
+
+Changed in 3.2.0: discovery honours the caller's ``recursive`` scope, so a
+batch can normalise a library's sub-folders instead of one folder.
 """
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
@@ -161,6 +164,7 @@ def run_normalization(
     on_error: Optional[Callable[[str], None]] = None,
     max_workers: int | None = None,
     is_dry_run: bool = False,
+    recursive: bool | None = None,
 ) -> None:
     """Run parallel album artwork normalisation using BaseFileProcessor.
 
@@ -184,6 +188,8 @@ def run_normalization(
         is_dry_run: When True, each file's artwork is decoded, measured and
             re-encoded but nothing is embedded, so neither the file nor an
             undo snapshot is written.
+        recursive: When True, discovery also reads the selected folder's
+            sub-folders; ``None`` uses the shared default.
     """
     logger.info(
         "run_normalization: dir=%s target=%dx%d workers=%d dry_run=%s",
@@ -232,4 +238,5 @@ def run_normalization(
         on_complete=complete_cb,
         on_error=error_cb,
         extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
     )

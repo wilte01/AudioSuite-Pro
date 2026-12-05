@@ -486,12 +486,15 @@ Normalise embedded album artwork - resize it to one consistent dimension - in
 MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF and AIF files.
 
 ```bash
-audiosuite artnormalize <directory> [--size N] [--dry] [--json]
+audiosuite artnormalize <directory> [--size N] [--recursive | --no-recursive]
+                       [--dry] [--json]
 ```
 
 **Options:**
 
 - `--size N` — embedded image size in pixels (default: 800)
+- `--recursive` / `--no-recursive` — also read the selected folder's
+  sub-folders, or scan that folder only
 
 **Examples:**
 

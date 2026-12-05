@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the *Include subfolders* switch (REC-2).
 """
 Tests for album_art_normalizer.ui.setup_tab — Setup tab construction.
 
@@ -25,6 +26,7 @@ def _make_vars(parent: tk.Frame) -> dict[str, tk.Variable]:
         "auto_end": tk.BooleanVar(master=parent, value=False),
         "clear_logs": tk.BooleanVar(master=parent, value=False),
         "parallel": tk.BooleanVar(master=parent, value=False),
+        "recursive": tk.BooleanVar(master=parent, value=False),
     }
 
 
@@ -39,6 +41,7 @@ def _build(parent: tk.Frame, **overrides):
         "auto_end_var": vars_["auto_end"],
         "clear_logs_var": vars_["clear_logs"],
         "parallel_var": vars_["parallel"],
+        "recursive": vars_["recursive"],
         "on_browse": MagicMock(),
         "on_start": MagicMock(),
         "driver_locked": False,
@@ -46,6 +49,15 @@ def _build(parent: tk.Frame, **overrides):
     kwargs.update(overrides)
     widgets = setup_tab.build(parent, **kwargs)
     return kwargs, widgets
+
+
+def _checkbutton_variables(widget: tk.Widget) -> list[str]:
+    found: list[str] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Checkbutton):
+            found.append(str(child.cget("variable")))
+        found.extend(_checkbutton_variables(child))
+    return found
 
 
 def _descendant_texts(widget: tk.Widget) -> list[str]:
@@ -152,3 +164,20 @@ class TestLegacyRowsRemoved:
         texts = _descendant_texts(parent)
         assert texts.count("Source Music Directory:") == 1
         assert "Music Directory:" not in texts or texts.count("Music Directory:") == 0
+
+
+class TestIncludeSubfolders:
+    """The tab offers the scope switch bound to the window's variable."""
+
+    def test_the_switch_is_bound_to_the_window_variable(self, parent: tk.Frame) -> None:
+        vars_ = _make_vars(parent)
+        _build(parent, recursive=vars_["recursive"])
+        assert str(vars_["recursive"]) in _checkbutton_variables(parent)
+
+    def test_the_switch_is_captioned(self, parent: tk.Frame) -> None:
+        _build(parent)
+        assert "Include subfolders" in _descendant_texts(parent)
+
+    def test_no_switch_without_a_variable(self, parent: tk.Frame) -> None:
+        _build(parent, recursive=None)
+        assert "Include subfolders" not in _descendant_texts(parent)

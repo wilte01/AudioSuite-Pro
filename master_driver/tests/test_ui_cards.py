@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the Album Art Normalizer card's sub-folder switch (REC-2).
 """
 Tests for master_driver.ui.cards.*
 
@@ -138,6 +139,7 @@ def _make_state(root_widget):
     state.mood_analysis_batch_parallel = tk.BooleanVar(root_widget, value=False)
     state.mood_analysis_batch_workers = tk.StringVar(root_widget, value="4")
     state.art_normalizer_size = tk.StringVar(root_widget, value="800")
+    state.art_normalizer_recursive = tk.BooleanVar(root_widget)
     state.art_res = tk.StringVar(root_widget, value="800")
     state.art_purge = tk.BooleanVar(root_widget, value=True)
     state.lyrics_provider = tk.StringVar(root_widget, value="lrclib")
@@ -1391,6 +1393,12 @@ class TestAlbumArtNormalizerCardExecuted:
         assert any(
             str(state.module_toggles["album_art_normalizer"]) in v for v in variables
         )
+
+    def test_recursive_checkbutton_wired_to_state(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
+        assert any(str(state.art_normalizer_recursive) in v for v in variables)
 
     def test_size_combobox_wired_to_state(self, parent, root, _import):
         from tkinter import ttk

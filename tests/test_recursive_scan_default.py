@@ -329,6 +329,7 @@ class TestEverySurfaceFollowsIt:
             "tempo_recursive",
             "genre_sync_recursive",
             "stem_recursive",
+            "art_normalizer_recursive",
         ):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
