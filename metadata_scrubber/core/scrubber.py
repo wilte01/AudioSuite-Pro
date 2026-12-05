@@ -60,6 +60,7 @@ from audio_suite_shared.batch_undo import (
 )
 from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
+    AudioSuiteError,
     handle_audio_errors,
     map_to_audio_error,
     user_message_for,
@@ -583,10 +584,9 @@ def run_scrubbing(
         files = processor.discover_audio_files(
             dir_path, tuple(SUPPORTED_EXTENSIONS), recursive=recursive
         )
-    except Exception as exc:  # noqa: BLE001 - one dialog message, then a clean stop
-        mapped = map_to_audio_error(exc)
-        logger.error("Directory scan failed: %s", mapped, exc_info=True)
-        on_error(user_message_for(mapped))
+    except AudioSuiteError as exc:
+        logger.error("Directory scan failed: %s", exc, exc_info=True)
+        on_error(user_message_for(exc))
         return
 
     if not files:

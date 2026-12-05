@@ -190,11 +190,11 @@ class MetadataScrubberApp(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-        # A driver launch shows the scope it was sent; a standalone launch keeps
-        # the preference loaded from the shared config, which parse() would
-        # otherwise overwrite with the bare default (REC-4).
-        if cli_args.was_launched_from_driver():
-            self.recursive.set(bool(parsed.recursive))
+        # A Driver launch names the scope it will run, so its value wins.  A
+        # standalone launch has no scope in argv, and a parser default would
+        # overwrite the choice this window saved, so it is left alone (REC-4).
+        if self._launched_from_driver:
+            self.recursive.set(parsed.recursive)
 
         if not parsed.folder_path:
             return

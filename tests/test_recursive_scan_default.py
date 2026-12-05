@@ -75,18 +75,19 @@ _RECURSIVE_TOKENS = frozenset({"--recursive", "--no-recursive"})
 #: Tools whose folder *is* one album, so a recursive scan would apply one
 #: album's genre or cover across a whole library.  Reasons are the plan's:
 #: ``cue_sheet`` refuses recursion by design (2.6.0 D-18), and the two album
-#: tools are waiting on Q-2 before they gain an album-per-subfolder mode.
+#: tools are album-scoped until album grouping ships as its own item (Q-2
+#: answered 2026-12-05, `PLAN_2026-11-11_3.2.0_recursive_scanning.md` D-30).
 ALBUM_SCOPED_TOOLS: dict[str, str] = {
     "cue_sheet": (
         "a sub-folder is a different cue sheet, so recursion is refused (2.6.0 D-18)"
     ),
     "album_genre_tagger": (
-        "the chosen folder is the album; widening it would apply one genre "
-        "across the library (Q-2 decides whether it gains a mode)"
+        "the chosen folder is the album; album grouping is a later item, so "
+        "widening it would apply one genre across the library (Q-2, D-30)"
     ),
     "album_art_sync": (
-        "the chosen folder is the album; widening it would write one cover "
-        "across the library (Q-2 decides whether it gains a mode)"
+        "the chosen folder is the album; album grouping is a later item, so "
+        "widening it would write one cover across the library (Q-2, D-30)"
     ),
 }
 

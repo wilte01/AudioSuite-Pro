@@ -27,12 +27,18 @@ from typing import Any
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs
 from audio_suite_shared.cli_helpers import (
     apply_handshake_membership,
+    consume_handshake_token,
     print_tool_usage_error,
 )
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+#: The scan-scope pair, named as the subset this parser accepts.  The tokens
+#: themselves belong to the shared handshake table, so they are never compared
+#: or renamed here; the display flags keep their membership semantics.
+_SCOPE_TOKENS = frozenset({"--recursive", "--no-recursive"})
 
 
 @dataclass
@@ -83,13 +89,10 @@ def parse(argv: list[str] | None = None) -> ScrubberArgs:
         args.preserve_embedded_art = False
     # --preserve-embedded-art is default True; explicit flag accepted as no-op
 
-    # Scan scope: the driver emits one spelling, and the last one wins so the
-    # pair means the same thing here as on the command line.
+    # Scan scope: consumed through the shared table, and the last spelling wins
+    # so the pair means the same thing here as on the command line.
     for token in argv:
-        if token == "--recursive":
-            args.recursive = True
-        elif token == "--no-recursive":
-            args.recursive = False
+        consume_handshake_token(token, args, _SCOPE_TOKENS)
 
     errors = validate_args(args)
     if errors:

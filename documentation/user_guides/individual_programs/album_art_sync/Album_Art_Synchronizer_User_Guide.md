@@ -7,7 +7,7 @@ subtitle: Based on the current Album Art Sync implementation
 
 Album Art Sync finds album artwork online from the album and artist metadata already present in a music directory, lets you review or automatically select a candidate, and embeds the selected image into every supported audio file in that directory. In Live Update mode it also writes a folder.jpg copy.
 
-The tool is designed for album-level synchronisation: it reads artist, album, and Album Artist metadata from the first supported file and uses that lookup identity for the directory. Make sure the first file has accurate tags before starting a search.
+The tool is designed for album-level synchronisation: it reads artist, album, and Album Artist metadata from the first supported file and uses that lookup identity for the directory. Make sure the first file has accurate tags before starting a search. The selected folder is the album: sub-folders are not scanned, so one album's cover can never be written across a library.
 
 ## Source Lookup Order
 

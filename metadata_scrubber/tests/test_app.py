@@ -75,6 +75,7 @@ def _make_app() -> MetadataScrubberApp:
     app.clear_logs_var = MagicMock(spec=tk.BooleanVar)
     app.parallel_var = MagicMock(spec=tk.BooleanVar)
     app.recursive = MagicMock(spec=tk.BooleanVar)
+    app._launched_from_driver = False
     app.cli_handler = MagicMock()
     app.cli_handler.apply_cli_args.return_value = False
     return app
@@ -94,6 +95,7 @@ class TestApplyCliArgsDriven:
             parallel_run=True,
             recursive=True,
         )
+        app._launched_from_driver = True
         with (
             patch("metadata_scrubber.utils.cli_args.parse", return_value=parsed),
             patch(

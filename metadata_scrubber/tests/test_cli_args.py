@@ -208,9 +208,6 @@ class TestDriverDisplayFlags:
 class TestRecursiveScope:
     """The scan scope pair, and the shared default when it is absent."""
 
-    def test_default_is_the_shared_constant(self):
-        assert ScrubberArgs().recursive is DEFAULT_RECURSIVE_SCAN
-
     def test_positive_token_turns_it_on(self, tmp_path):
         args = parse(["prog", str(tmp_path), "--recursive"])
         assert args.recursive is True
