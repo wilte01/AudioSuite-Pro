@@ -7,7 +7,7 @@ Tests for master_driver.ui.cards.*
 
 Changed in 3.2.0: the Mood Analyzer card's *Include subfolders* switch (REC-2).
 Changed in 3.2.0: the Channel Tools card builds its sub-folder switch inside
-its body; a lock refuses a card that builds into the grid cell beside it.
+its frame, locked by ``test_the_switch_is_built_inside_the_card``.
 
 Strategy
 --------
@@ -1256,16 +1256,13 @@ class TestChannelToolsCardExecuted:
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.channel_tools_recursive) in v for v in variables)
 
-    def test_no_widget_is_built_beside_the_card(self, parent, root, _import):
-        """A card builds into its own body, never into the grid cell.
+    def test_the_switch_is_built_inside_the_card(self, parent, root, _import):
+        """A card builds into its own frame, never into the grid cell.
 
-        The sub-folder switch was built on ``parent`` - the Utilities tab's
-        grid cell - so it packed above the card: an unlabelled *Include
-        subfolders* tick box sat under the REPAIR & PROCESSING caption, flush
-        with the tab edge while the card below was inset, and it stayed visible
-        while the card was collapsed.  The wiring test above could not see it,
-        because it searches every descendant of the cell; this one pins where
-        the widgets live.
+        Built on ``parent`` - the Utilities grid cell - the sub-folder switch
+        packed above the card, under the REPAIR & PROCESSING caption, and the
+        wiring test above could not see it: that one searches every descendant
+        of the cell. This one pins where the widget lives.
         """
         state = self._state(root)
         _import.build(parent, state)
@@ -1277,14 +1274,12 @@ class TestChannelToolsCardExecuted:
             "the card built widgets into its grid cell instead of its body: "
             + ", ".join(widget.winfo_class() for widget in strays)
         )
-        wired = [
-            variable
-            for variable in (
-                str(button.cget("variable")) for button in _find_checkbuttons(direct[0])
-            )
-            if variable == str(state.channel_tools_recursive)
+        variables = [
+            str(button.cget("variable")) for button in _find_checkbuttons(direct[0])
         ]
-        assert wired, "the card's own body does not carry the sub-folder switch"
+        assert str(state.channel_tools_recursive) in variables, (
+            "the card's own frame does not carry the sub-folder switch"
+        )
 
 
 class TestTypographyCard:
