@@ -154,6 +154,7 @@ def _make_state(
         setattr(state, name, _bool_var(value))
     state.rg_lufs = _str_var("-16.0")
     state.album_genre_coverage = _str_var("50")
+    state.album_genre_recursive = _bool_var(False)
     state.bpm_range_min = _str_var("40")
     state.bpm_range_max = _str_var("220")
     state.bpm_duration = _str_var("30")
@@ -425,6 +426,21 @@ class TestBuildEnrichArgs:
         ag_entry = next(e for e in args_list if "Album Genre" in e[1].name)
         assert "--coverage" in ag_entry[2]
         assert "75" in ag_entry[2]
+
+    def test_album_genre_includes_the_scope_pair(self):
+        state = _make_state()
+        state.album_genre_recursive = _bool_var(True)
+        args_list = build_enrich_args(state)
+        ag_entry = next(e for e in args_list if "Album Genre" in e[1].name)
+        assert "--recursive" in ag_entry[2]
+        assert "--no-recursive" not in ag_entry[2]
+
+    def test_album_genre_negative_pair_when_scope_is_off(self):
+        state = _make_state()
+        args_list = build_enrich_args(state)
+        ag_entry = next(e for e in args_list if "Album Genre" in e[1].name)
+        assert "--no-recursive" in ag_entry[2]
+        assert "--recursive" not in ag_entry[2]
 
     def test_lyrics_includes_all_tool_options(self):
         state = _make_state()

@@ -1,3 +1,4 @@
+# Changed in 3.2.0: locks the Setup tab's sub-folder switch.
 """
 Tests for album_genre_tagger.ui.setup_tab — Setup tab construction.
 
@@ -187,3 +188,37 @@ class TestInfoBoxFormatAware:
         assert "TXXX:TITLEGENRE" in info
         assert "Vorbis TITLEGENRE" in info
         assert "iTunes freeform TITLEGENRE" in info
+
+
+def _checkbuttons(widget: tk.Widget) -> list[tk.Checkbutton]:
+    found: list[tk.Checkbutton] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Checkbutton):
+            found.append(child)
+        found.extend(_checkbuttons(child))
+    return found
+
+
+class TestIncludeSubfolders:
+    def test_switch_rendered_and_bound_when_a_variable_is_supplied(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        scope_var = tk.BooleanVar(master=parent, value=DEFAULT_RECURSIVE_SCAN)
+
+        _build(parent, recursive=scope_var)
+
+        switches = [
+            box
+            for box in _checkbuttons(parent)
+            if str(box.cget("text")) == "Include subfolders"
+        ]
+        assert len(switches) == 1
+        assert str(switches[0].cget("variable")) == str(scope_var)
+
+    def test_no_switch_without_a_variable(self, parent: tk.Frame) -> None:
+        _build(parent)
+
+        texts = [str(box.cget("text")) for box in _checkbuttons(parent)]
+        assert "Include subfolders" not in texts

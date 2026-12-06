@@ -1,3 +1,4 @@
+# Changed in 3.2.0: locks the sub-folder pair in the named-pair tail.
 """
 Tests for album_genre_tagger.utils.cli_args
 Covers parse() argument mapping and validate_args() error detection.
@@ -361,3 +362,36 @@ class TestDriverDisplayFlags:
         )
         assert args.clear_logs is False
         assert args.parallel_run is False
+
+
+class TestParseRecursive:
+    def test_default_is_the_shared_constant(self):
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert parse(["prog"]).recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_recursive_token_turns_it_on(self, tmp_path):
+        args = parse(
+            ["prog", str(tmp_path), "--dry", "--start", "--end", "--recursive"]
+        )
+        assert args.recursive is True
+
+    def test_no_recursive_token_turns_it_off(self, tmp_path):
+        args = parse(
+            ["prog", str(tmp_path), "--dry", "--start", "--end", "--no-recursive"]
+        )
+        assert args.recursive is False
+
+    def test_last_spelling_wins(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--dry",
+                "--start",
+                "--end",
+                "--recursive",
+                "--no-recursive",
+            ]
+        )
+        assert args.recursive is False

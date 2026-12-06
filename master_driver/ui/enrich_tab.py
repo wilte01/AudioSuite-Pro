@@ -16,6 +16,9 @@ Cleanup, Identification, Loudness & Genre, Analysis, Artwork & Lyrics - and the
 groups are contiguous runs of the existing enrich order, so the run a
 sequential batch performs is unchanged
 (PLAN_2026-11-08_enrich_card_grouping.md).
+Changed in 3.2.0: one *Include subfolders* switch above the cards sets every
+enrich card's own scope, the way SELECT ALL sets their module toggles
+(Q-2 follow-up).
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from __future__ import annotations
 import importlib
 import logging
 import tkinter as tk
-from typing import Callable
+from typing import Callable, cast
 
 from audio_suite_shared import styles
 from audio_suite_shared.plugin_system import get_plugins
@@ -34,12 +37,72 @@ from .group_caption import GroupCaption
 
 _log = logging.getLogger(__name__)
 
+#: The ENRICH cards that own an *Include subfolders* switch, in tab order.
+#: Album Art Sync treats the chosen folder as one album and has none; a utility
+#: card's scope is not the ENRICH batch's to change.  `test_enrich_tab.py`
+#: derives this map from the card sources, so a new scope row cannot be missed.
+RECURSIVE_CARD_VARS: tuple[str, ...] = (
+    "scrubber_recursive",
+    "fingerprinter_recursive",
+    "rg_recursive",
+    "album_genre_recursive",
+    "genre_sync_recursive",
+    "bpm_recursive",
+    "tempo_recursive",
+    "key_recursive",
+    "mood_recursive",
+    "lyrics_recursive",
+)
+
+
+def _toggle_recursive_cards(state: AppState, value: bool) -> None:
+    """Set every ENRICH card's *Include subfolders* switch to *value*.
+
+    The global switch is a command, like SELECT ALL: it writes only a card
+    variable whose value differs, so a repeat click cannot re-trigger dependent
+    state, and the cards remain the run's source of truth.
+
+    Args:
+        state: The Master Driver state holding the card variables.
+        value: The value the global switch now shows.
+    """
+    for attr in RECURSIVE_CARD_VARS:
+        var = cast(tk.BooleanVar, getattr(state, attr))
+        if var.get() != value:
+            var.set(value)
+
 
 def build(parent: tk.Frame, state: AppState, on_run: "Callable[[], None]") -> tk.Button:
     """
     Build the Enrich tab content into parent.
     Returns the LAUNCH button so app.py can disable/enable it.
     """
+    # ── Global scan scope ────────────────────────────────────────────────────
+    # One switch above the cards, so a library sweep does not need ten ticks.
+    # It mirrors SELECT ALL: the command writes every card's own variable, and
+    # the cards stay what the arg builders read.
+    scope_bar = tk.Frame(parent, bg=styles.BG_APP)
+    scope_bar.pack(side="top", fill="x", padx=20, pady=(6, 0))
+    tk.Checkbutton(
+        scope_bar,
+        text="Include subfolders",
+        variable=state.enrich_recursive,
+        command=lambda: _toggle_recursive_cards(state, state.enrich_recursive.get()),
+        font=styles.FONT_BODY_B,
+        bg=styles.BG_APP,
+        fg=styles.FG_MAIN,
+        activeforeground=styles.FG_MAIN,
+        activebackground=styles.BG_APP,
+        selectcolor=styles.BG_APP,
+    ).pack(side=tk.LEFT)
+    tk.Label(
+        scope_bar,
+        text="applies to every card below",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_APP,
+        fg=styles.FG_SUB,
+    ).pack(side=tk.LEFT, padx=(10, 0))
+
     canvas = tk.Canvas(parent, bg=styles.BG_APP, highlightthickness=0)
     scrollbar = tk.Scrollbar(parent, orient="vertical", command=canvas.yview)
     scroll_frame = tk.Frame(canvas, bg=styles.BG_APP)

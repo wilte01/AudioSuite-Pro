@@ -5,6 +5,9 @@ Setup tab for Album Genre Tagger.
 Builds the shared Run Controls panel (mirroring the Master Driver),
 preset management, coverage option, info box, and Start button.
 No business logic — purely view.
+
+Changed in 3.2.0: renders the shared *Include subfolders* switch below the
+coverage field, off by default (Q-2's album-grouping follow-up).
 """
 
 import tkinter as tk
@@ -30,6 +33,7 @@ def build(
     on_save_preset: Callable[[str], None] | None = None,
     on_delete_preset: Callable[[str], None] | None = None,
     on_preset_selected: Callable[[str], None] | None = None,
+    recursive: tk.BooleanVar | None = None,
 ) -> dict[str, Any]:
     """
     Populate the Setup tab widgets.
@@ -39,6 +43,8 @@ def build(
         folder_path:       Tk variable bound to the directory entry field.
         run_mode:          Tk variable bound to the mode combobox.
         min_coverage:      Tk variable bound to the coverage entry.
+        recursive:         Optional Tk variable bound to the *Include
+                           subfolders* switch (``None`` renders none).
         auto_start_var:    Tk variable bound to the Auto Start checkbox.
         auto_end_var:      Tk variable bound to the Auto End checkbox.
         clear_logs_var:    Tk variable mirroring the driver's Clear Logs
@@ -76,6 +82,7 @@ def build(
         on_delete_preset=on_delete_preset,
         on_preset_selected=on_preset_selected,
         min_coverage=min_coverage,
+        recursive=recursive,
     )
     return frame.get_widgets()
 
@@ -87,9 +94,11 @@ class _SetupFrame(BaseSetupFrame):
         self,
         parent: tk.Frame,
         min_coverage: tk.IntVar,
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         self._min_coverage = min_coverage
+        self._recursive_var = recursive
         super().__init__(parent, **kwargs)
 
     def _build_options(self) -> None:
@@ -117,6 +126,9 @@ class _SetupFrame(BaseSetupFrame):
             fg=styles.FG_SUB,
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
+
+        if self._recursive_var is not None:
+            self.add_recursive_row(self._recursive_var)
 
         # Info box
         info_frame = tk.Frame(self, bg=styles.BG_LIGHT, relief=tk.RIDGE, borderwidth=1)

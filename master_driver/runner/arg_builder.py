@@ -1,6 +1,7 @@
 # Changed in 2.4.1: every utility builder emits the shared run-mode and
 # start/end handshake; four of them emitted none (F-WP4-1).
 # Changed in 3.2.0: the Mood Analyzer entry emits its sub-folder pair (REC-2).
+# Changed in 3.2.0: the Album Genre Tagger entry emits its sub-folder pair.
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
 """
 arg_builder.py — Constructs the CLI argument list for each child module.
@@ -189,6 +190,7 @@ def _build_enrich_tool_args(
             end_flag,
             "--coverage",
             state.album_genre_coverage.get(),
+            "--recursive" if state.album_genre_recursive.get() else "--no-recursive",
         ],
         "genre_sync": lambda: [
             path,

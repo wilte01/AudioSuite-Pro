@@ -22,7 +22,16 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.2.0] - 2026-12-06
+
 ### Added
+- **The Master Driver's ENRICH tab has one Include subfolders switch for
+  every card.** Ticking it ticks every ENRICH card's own *Include subfolders*
+  option and clearing it clears them all, in the same way SELECT ALL works. It
+  changes only the ENRICH cards: a utility's or the Refinery's scope keeps its
+  own setting. Off is the default.
 - **Audio Fingerprinter and ReplayGain Analyzer can scan sub-folders on
   request.** Both ENRICH tools gain an *Include subfolders* tick box, the shared
   `--recursive` / `--no-recursive` pair on their commands, and a switch on their
@@ -59,6 +68,15 @@ used once, and every bullet belongs to exactly one of them.
   the run report states `Sub-folders: yes`, and the tick is remembered across
   restarts and saved with a preset.
 
+- **Album Genre Tagger can scan sub-folders, one album at a time.** Its Setup
+  tab gains an *Include subfolders* tick box, its command a `--recursive` /
+  `--no-recursive` pair, and its Master Driver step a matching switch. Off is
+  the default, so a run still treats the folder you chose as one album; when it
+  is on, every folder below it that holds audio is read, gated and written as
+  its own album, so a sub-folder's genre never reaches its parent's or its
+  neighbour's files. A folder that fails the coverage gate is skipped while the
+  others are written, the run report states `Sub-folders: yes` or `no`, and the
+  tick is remembered across restarts.
 ### Removed
 - **Mood Analysis Batch Tagger has retired.** Mood Analyzer's *Include
   subfolders* switch does everything it did — one run over a whole tree, the

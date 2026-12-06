@@ -129,12 +129,13 @@ Consolidate album-level genre tags from the file's custom-field hierarchy,
 writing `ALBUMGENRE` only once the album's tracks agree.
 
 ```bash
-audiosuite album-genre <directory> [--dry] [--json] [--coverage N]
+audiosuite album-genre <directory> [--dry] [--json] [--coverage N] [--recursive]
 ```
 
 **Options:**
 
 - `--coverage N` — Minimum coverage percentage 0–100 before writing (default: 50)
+- `--recursive` / `--no-recursive` — Also scan sub-folders, each kept as its own album (default: off)
 
 **Examples:**
 
@@ -142,6 +143,7 @@ audiosuite album-genre <directory> [--dry] [--json] [--coverage N]
 audiosuite album-genre "D:\Music\Various" --dry
 audiosuite album-genre "D:\Music\Various" --json
 audiosuite album-genre "D:\Music\Various" --coverage 75
+audiosuite album-genre "D:\Music" --recursive
 ```
 
 ### Genre Sync

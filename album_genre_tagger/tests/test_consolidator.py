@@ -6,6 +6,9 @@ Gap G-28: run_analysis() — two-phase consolidation, coverage gate,
 Changed in 2.9.0: locks TestUnreadableContainers - a .wma or .aac file, which
 has no tag handler, is skipped as one unreadable file instead of aborting the
 whole album run, and is left out of the coverage denominator.
+
+Changed in 3.2.0: locks the recursive scope, where each folder is its own
+album and one folder's genres never reach another folder's files.
 """
 
 import pytest
@@ -30,7 +33,7 @@ def _make_mp3(tmp_path, name, titlegenre=None):
     return str(path)
 
 
-def _run(tmp_path, is_dry_run=False, min_coverage=50):
+def _run(tmp_path, is_dry_run=False, min_coverage=50, recursive=None):
     """Run run_analysis and collect all callback results."""
     p1, coverage, p2, complete, errors = [], [], [], [], []
 
@@ -38,6 +41,7 @@ def _run(tmp_path, is_dry_run=False, min_coverage=50):
         dir_path=str(tmp_path),
         is_dry_run=is_dry_run,
         min_coverage=min_coverage,
+        recursive=recursive,
         on_phase1_progress=lambda **kw: p1.append(kw),
         on_coverage_fail=lambda **kw: coverage.append(kw),
         on_phase2_progress=lambda **kw: p2.append(kw),
@@ -341,10 +345,9 @@ class TestPhase2WriteErrors:
 # Directory-scan error path — previously untested exception branch
 # ═════════════════════════════════════════════════════════════════════════════
 #
-# test_nonexistent_directory_calls_on_error covers os.listdir() raising
-# FileNotFoundError, but the broader "except Exception" around the scan
-# (e.g. PermissionError on a locked/unreadable directory) was never
-# triggered. This documents that any os.listdir() failure — not just a
+# test_nonexistent_directory_calls_on_error covers a missing root, but the
+# broader failure branch (e.g. PermissionError on a locked directory) was
+# never triggered. This documents that any discovery failure — not just a
 # missing path — is caught and reported via on_error rather than propagating
 # as an unhandled traceback.
 
@@ -353,10 +356,12 @@ class TestDirectoryScanErrors:
     def test_permission_error_on_scan_calls_on_error(self, tmp_path, monkeypatch):
         import album_genre_tagger.core.consolidator as consolidator_mod
 
-        def raise_permission_error(_path):
+        def raise_permission_error(*_args, **_kwargs):
             raise PermissionError("Access is denied")
 
-        monkeypatch.setattr(consolidator_mod.os, "listdir", raise_permission_error)
+        monkeypatch.setattr(
+            consolidator_mod, "discover_by_folder", raise_permission_error
+        )
 
         _, _, _, complete, errors = _run(tmp_path)
 
@@ -493,3 +498,90 @@ class TestGenreValueNormalization:
         _make_mp3(tmp_path, "b.mp3", " Rock")
         _, _, _, complete, _ = _run(tmp_path)
         assert set(complete[0]["unique_genres"]) == {"Rock", " Rock"}
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Recursive scope - every folder is its own album
+# ═════════════════════════════════════════════════════════════════════════════
+
+
+def _make_tree(tmp_path):
+    """A root file plus two album sub-folders, each with its own genre."""
+    album_a = tmp_path / "Album A"
+    album_b = tmp_path / "Album B"
+    album_a.mkdir()
+    album_b.mkdir()
+    _make_mp3(tmp_path, "root.mp3", "Ambient")
+    _make_mp3(album_a, "a.mp3", "Rock")
+    _make_mp3(album_b, "b.mp3", "Jazz")
+    return album_a / "a.mp3", album_b / "b.mp3"
+
+
+def _album_genre(path):
+    audio = MP3(str(path), ID3=ID3)
+    frame = audio.tags.get("TXXX:ALBUMGENRE")
+    return None if frame is None else frame.text[0]
+
+
+class TestRecursiveScope:
+    def test_flat_run_ignores_subfolders(self, tmp_path):
+        a_path, b_path = _make_tree(tmp_path)
+
+        _, _, _, complete, _ = _run(tmp_path, is_dry_run=False)
+
+        assert complete[0]["total"] == 1
+        assert complete[0]["write_count"] == 1
+        assert _album_genre(tmp_path / "root.mp3") == "Ambient"
+        assert _album_genre(a_path) is None
+        assert _album_genre(b_path) is None
+
+    def test_recursive_run_writes_each_folder_its_own_genre(self, tmp_path):
+        a_path, b_path = _make_tree(tmp_path)
+
+        _, _, _, complete, _ = _run(tmp_path, is_dry_run=False, recursive=True)
+
+        assert complete[0]["total"] == 3
+        assert complete[0]["write_count"] == 3
+        assert complete[0]["unique_genres"] == ["Ambient", "Jazz", "Rock"]
+        # Each folder's album tag is its own: no genre crosses folders.
+        assert _album_genre(tmp_path / "root.mp3") == "Ambient"
+        assert _album_genre(a_path) == "Rock"
+        assert _album_genre(b_path) == "Jazz"
+        assert complete[0]["album_genre_string"] == (
+            ".: Ambient\nAlbum A: Rock\nAlbum B: Jazz"
+        )
+
+    def test_recursive_report_states_the_scope(self, tmp_path):
+        _make_tree(tmp_path)
+
+        _, _, _, complete, _ = _run(tmp_path, recursive=True)
+
+        log_text = "".join(complete[0]["log_entries"])
+        assert "Sub-folders: yes" in log_text
+        assert "FOLDER: Album A" in log_text
+
+    def test_flat_report_states_flat_scope(self, tmp_path):
+        _make_tree(tmp_path)
+
+        _, _, _, complete, _ = _run(tmp_path, recursive=False)
+
+        log_text = "".join(complete[0]["log_entries"])
+        assert "Sub-folders: no" in log_text
+        assert "FOLDER:" not in log_text
+
+    def test_recursive_gate_failure_skips_only_that_folder(self, tmp_path):
+        a_path, b_path = _make_tree(tmp_path)
+        _make_mp3(tmp_path / "Album B", "untagged.mp3")
+
+        _, coverage, _, complete, _ = _run(
+            tmp_path, is_dry_run=False, min_coverage=100, recursive=True
+        )
+
+        # The root and Album A are fully tagged; Album B is not and is skipped.
+        assert coverage == []
+        assert complete[0]["write_count"] == 2
+        assert _album_genre(tmp_path / "root.mp3") == "Ambient"
+        assert _album_genre(a_path) == "Rock"
+        assert _album_genre(b_path) is None
+        log_text = "".join(complete[0]["log_entries"])
+        assert "COVERAGE CHECK FAILED: Album B" in log_text

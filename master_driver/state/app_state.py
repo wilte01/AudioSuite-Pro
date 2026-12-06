@@ -42,6 +42,9 @@ Changed in 2.8.0: the denoiser's amount variable is gone.
 
 Changed in 3.2.0: the Audio Refinery's scan scope joins the tool option
 variables, built from ``DEFAULT_RECURSIVE_SCAN`` and never persisted (REC-3).
+Changed in 3.2.0: the ENRICH tab's global *Include subfolders* switch, which
+drives every enrich card's own scope variable like SELECT ALL drives their
+module toggles (Q-2 follow-up).
 """
 
 from __future__ import annotations
@@ -98,6 +101,10 @@ class AppState:
         self.auto_start = tk.BooleanVar(master, value=False)
         self.auto_end = tk.BooleanVar(master, value=False)
         self.select_all_var = tk.BooleanVar(master, value=False)
+        # Changed in 3.2.0: one master scope switch for the ENRICH tab.  It
+        # writes the cards' own variables and is never persisted, so it starts
+        # at the shared default like every card's scope (Q-2 follow-up).
+        self.enrich_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         self.clear_logs_var = tk.BooleanVar(master, value=False)
         self.parallel_var = tk.BooleanVar(master, value=False)
 
@@ -318,6 +325,10 @@ class AppState:
         # embeds the tool's own Setup tab, so this is the one checkbox both
         # windows show; it is never persisted, like every other card's.
         self.refinery_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 3.2.0: the Album Genre Tagger's scope (Q-2 follow-up);
+        # each visited folder stays its own album, and the card is never
+        # persisted, so a flip of the constant moves it like the rest.
+        self.album_genre_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.

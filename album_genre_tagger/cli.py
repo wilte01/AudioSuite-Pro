@@ -20,6 +20,10 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.2.0: offers the shared ``--recursive/--no-recursive`` pair, off by
+default, so the run tags the selected folder unless sub-folders are asked for.
+Each visited folder stays its own album (Q-2's album-grouping follow-up).
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -55,6 +60,7 @@ def run_cli_analysis(
     dir_path: str,
     is_dry_run: bool = False,
     min_coverage: int = 50,
+    recursive: bool | None = None,
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
@@ -136,6 +142,7 @@ def run_cli_analysis(
         dir_path=dir_path,
         is_dry_run=is_dry_run,
         min_coverage=min_coverage,
+        recursive=recursive,
         on_phase1_progress=on_phase1_progress,
         on_coverage_fail=on_coverage_fail,
         on_phase2_progress=on_phase2_progress,
@@ -148,6 +155,7 @@ def run_cli_analysis(
 @_opt_dir
 @_opt_dry_run
 @_opt_json
+@_opt_recursive
 @click.option(
     "--coverage",
     default=50,
@@ -155,7 +163,9 @@ def run_cli_analysis(
     help="Minimum coverage percentage (0-100) before writing.",
 )
 @folder_run_lock
-def album_genre(directory: str, dry_run: bool, json: bool, coverage: int) -> None:
+def album_genre(
+    directory: str, dry_run: bool, json: bool, recursive: bool, coverage: int
+) -> None:
     """Consolidate album-level genre tags from custom field hierarchy."""
     failures: list[str] = []
 
@@ -171,6 +181,7 @@ def album_genre(directory: str, dry_run: bool, json: bool, coverage: int) -> Non
             dir_path=directory,
             is_dry_run=dry_run,
             min_coverage=coverage,
+            recursive=recursive,
             on_error=_on_error,
         )
     # A run that stopped before measuring a file - an empty folder, or one

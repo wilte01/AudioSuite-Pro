@@ -123,6 +123,7 @@ def _make_state(root_widget):
     state.scrubber_preserve_embedded_art = tk.BooleanVar(root_widget, value=True)
     state.scrubber_recursive = tk.BooleanVar(root_widget)
     state.album_genre_coverage = tk.StringVar(root_widget, value="50")
+    state.album_genre_recursive = tk.BooleanVar(root_widget)
     state.rg_lufs = tk.StringVar(root_widget, value="-16.0")
     state.rg_recursive = tk.BooleanVar(root_widget)
     state.bpm_range_min = tk.StringVar(root_widget, value="75")
@@ -379,6 +380,12 @@ class TestAlbumGenreCard:
         variables = [str(b.cget("variable")) for b in btns]
         toggle_name = str(state.module_toggles["album_genre"])
         assert any(toggle_name in v for v in variables)
+
+    def test_switch_uses_album_genre_recursive(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
+        assert any(str(state.album_genre_recursive) in v for v in variables)
 
     def test_coverage_entry_wired_to_state(self, parent, root, _import):
         state = _make_state(root)

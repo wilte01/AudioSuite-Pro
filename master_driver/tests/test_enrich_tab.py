@@ -10,17 +10,22 @@ Changed in 2.6.0: initial version, with the Enrich tab's grouping
 (PLAN_2026-11-08_enrich_card_grouping.md).
 Changed in 3.2.0: the stack holds captions and card frames only, so a card
 that builds a control beside itself fails the suite (plan D-33).
+Changed in 3.2.0: the tab's global *Include subfolders* switch, and the lock
+that every enrich card's own switch is in its list (Q-2 follow-up).
 """
 
 from __future__ import annotations
 
+import ast
 import tkinter as tk
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.tool_plugin import get_registry
 from master_driver.state.app_state import AppState
 from master_driver.ui import enrich_tab
@@ -51,6 +56,22 @@ EXPECTED_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Analysis", ("bpm", "tempo", "key", "mood_analyzer")),
     ("Artwork & Lyrics", ("art", "lyrics_manager")),
 )
+
+#: The card that owns each *Include subfolders* switch, frozen.  Album Art Sync
+#: is album-scoped by design and has none; the global switch writes these
+#: cards only, never a Utility or Refinery scope.
+EXPECTED_RECURSIVE_CARD_VARS: dict[str, str] = {
+    "scrubber": "scrubber_recursive",
+    "fingerprinter": "fingerprinter_recursive",
+    "replaygain": "rg_recursive",
+    "album_genre": "album_genre_recursive",
+    "genre_sync": "genre_sync_recursive",
+    "bpm": "bpm_recursive",
+    "tempo": "tempo_recursive",
+    "key": "key_recursive",
+    "mood_analyzer": "mood_recursive",
+    "lyrics_manager": "lyrics_recursive",
+}
 
 
 @dataclass
@@ -272,3 +293,119 @@ class TestCardsLiveInTheStack:
             stray.destroy()
 
         assert strays == ["Frame"]
+
+
+class TestGlobalSubfolderSwitch:
+    """One switch on the tab drives every card's own scope, like SELECT ALL."""
+
+    @staticmethod
+    def _global_switch(tab: _Tab) -> tk.Checkbutton:
+        """The one *Include subfolders* switch built above the scroll area."""
+        switches = [
+            child
+            for bar in tab.frame.winfo_children()
+            if isinstance(bar, tk.Frame)
+            for child in bar.winfo_children()
+            if isinstance(child, tk.Checkbutton)
+            and str(child.cget("text")) == "Include subfolders"
+        ]
+        assert len(switches) == 1, (
+            f"expected exactly one global Include subfolders, got {len(switches)}"
+        )
+        return switches[0]
+
+    def test_it_starts_at_the_shared_default(self, tab: _Tab) -> None:
+        assert tab.state.enrich_recursive.get() is DEFAULT_RECURSIVE_SCAN
+        assert str(self._global_switch(tab).cget("variable")) == str(
+            tab.state.enrich_recursive
+        )
+
+    def test_checking_it_checks_every_card_switch(self, tab: _Tab) -> None:
+        self._global_switch(tab).invoke()
+
+        for attr in enrich_tab.RECURSIVE_CARD_VARS:
+            assert getattr(tab.state, attr).get() is True, attr
+
+    def test_clearing_it_clears_every_card_switch(self, tab: _Tab) -> None:
+        switch = self._global_switch(tab)
+        switch.invoke()
+        switch.invoke()
+
+        for attr in enrich_tab.RECURSIVE_CARD_VARS:
+            assert getattr(tab.state, attr).get() is False, attr
+
+    def test_a_partly_ticked_tab_is_cleared_by_the_global_switch(
+        self, tab: _Tab
+    ) -> None:
+        for attr in enrich_tab.RECURSIVE_CARD_VARS:
+            getattr(tab.state, attr).set(True)
+        tab.state.rg_recursive.set(False)
+
+        self._global_switch(tab).invoke()
+
+        for attr in enrich_tab.RECURSIVE_CARD_VARS:
+            assert getattr(tab.state, attr).get() is True, attr
+
+        self._global_switch(tab).invoke()
+        assert tab.state.rg_recursive.get() is False
+
+    def test_it_leaves_non_enrich_scopes_alone(self, tab: _Tab) -> None:
+        others = (
+            "artwork_recursive",
+            "stem_recursive",
+            "art_normalizer_recursive",
+            "restoration_recursive",
+            "channel_tools_recursive",
+            "asx_recursive",
+            "refinery_recursive",
+        )
+        for attr in others:
+            getattr(tab.state, attr).set(False)
+
+        self._global_switch(tab).invoke()
+
+        for attr in others:
+            assert getattr(tab.state, attr).get() is False, attr
+
+
+class TestEveryCardScopeIsInTheGlobalSwitch:
+    """A card cannot gain a scope row that the global switch does not write."""
+
+    @staticmethod
+    def _scope_vars(source: str) -> set[str]:
+        """The state attributes a card's *Include subfolders* controls bind."""
+        found: set[str] = set()
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.Call):
+                continue
+            keywords = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+            text = keywords.get("text")
+            if not (
+                isinstance(text, ast.Constant) and text.value == "Include subfolders"
+            ):
+                continue
+            var_attr = keywords.get("var_attr")
+            if isinstance(var_attr, ast.Constant) and isinstance(var_attr.value, str):
+                found.add(var_attr.value)
+            variable = keywords.get("variable")
+            if isinstance(variable, ast.Attribute):
+                found.add(variable.attr)
+        return found
+
+    def test_the_card_sources_name_exactly_the_frozen_map(self) -> None:
+        cards = Path(enrich_tab.__file__).parent / "cards"
+        found = {
+            tool_id: self._scope_vars(
+                (cards / f"{tool_id}_card.py").read_text(encoding="utf-8")
+            )
+            for tool_id in EXPECTED_ENRICH_ORDER
+        }
+        found = {tool_id: names for tool_id, names in found.items() if names}
+
+        assert found == {
+            tool_id: {var_attr}
+            for tool_id, var_attr in EXPECTED_RECURSIVE_CARD_VARS.items()
+        }
+        assert set(enrich_tab.RECURSIVE_CARD_VARS) == set(
+            EXPECTED_RECURSIVE_CARD_VARS.values()
+        )

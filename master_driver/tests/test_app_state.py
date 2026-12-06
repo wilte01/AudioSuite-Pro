@@ -4,6 +4,7 @@ Tests for master_driver.state.app_state (AppState) and
 
 Changed in 3.2.0: the Refinery's scope variable reads the shared constant
 (REC-3).
+Changed in 3.2.0: the ENRICH tab's global scope variable (Q-2 follow-up).
 
 Strategy — real tkinter, shared session root (see conftest.py)
 -------------------------------------------------------------------------------
@@ -141,6 +142,9 @@ class TestAppStateAttributeExistence:
 
     def test_album_genre_coverage_exists(self, state):
         assert hasattr(state, "album_genre_coverage")
+
+    def test_album_genre_recursive_exists(self, state):
+        assert hasattr(state, "album_genre_recursive")
 
     def test_rg_lufs_exists(self, state):
         assert hasattr(state, "rg_lufs")
@@ -382,6 +386,11 @@ class TestAppStateDefaults:
 
     def test_album_genre_coverage_default(self, state):
         assert state.album_genre_coverage.get() == "50"
+
+    def test_album_genre_recursive_default(self, state):
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert state.album_genre_recursive.get() is DEFAULT_RECURSIVE_SCAN
 
     def test_rg_lufs_default(self, state):
         assert state.rg_lufs.get() == "-16.0"
@@ -899,6 +908,16 @@ class TestSuiteConfigCrossOp:
         assert data["api_key"] == "secret123"
         assert data["last_directory"] == "/preserve"
         assert data["palette"] == "Red"
+
+
+class TestEnrichRecursive:
+    """The ENRICH tab's global scope reads the shared constant (Q-2 follow-up)."""
+
+    def test_it_exists_and_starts_at_the_constant(self, state) -> None:
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert hasattr(state, "enrich_recursive")
+        assert state.enrich_recursive.get() is DEFAULT_RECURSIVE_SCAN
 
 
 class TestRefineryRecursive:

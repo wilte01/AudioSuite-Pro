@@ -1,3 +1,4 @@
+# Changed in 3.2.0: the shell carries the sub-folder scope and its save.
 """
 Tests for album_genre_tagger.app — GenreConsolidatorApp orchestrator.
 
@@ -36,6 +37,12 @@ from audio_suite_shared import suite_app
 PHASE1_HEADER = "=== PHASE 1: READING TITLEGENRE TAGS ==="
 
 
+@pytest.fixture(autouse=True)
+def _keep_the_scope_off_disk(monkeypatch):
+    """start_processing saves the scope; never into the developer config."""
+    monkeypatch.setattr("album_genre_tagger.app.suite_config.save_value", MagicMock())
+
+
 def _make_shell_app(parsed):
     """Build a GenreConsolidatorApp shell with mock attributes."""
     from album_genre_tagger.app import GenreConsolidatorApp
@@ -50,6 +57,8 @@ def _make_shell_app(parsed):
     app.auto_end_var.get.return_value = False
     app.clear_logs_var = MagicMock()
     app.parallel_var = MagicMock()
+    app.recursive = MagicMock()
+    app.recursive.get.return_value = False
     # Widgets touched by result callbacks
     app.progress = MagicMock()
     app.file_listbox = MagicMock()
@@ -116,8 +125,10 @@ class TestApplyCliArgsDriven:
             auto_end=True,
             clear_logs=True,
             parallel_run=True,
+            recursive=True,
         )
         app, _, handler_cls = _make_shell_app(parsed)
+        app._launched_from_driver = True
         _run_apply(app, handler_cls)
 
         app.run_mode.set.assert_called_once_with("Live Update")
@@ -125,6 +136,7 @@ class TestApplyCliArgsDriven:
         app.auto_end_var.set.assert_called_once_with(True)
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
+        app.recursive.set.assert_called_once_with(True)
 
     def test_handler_invoked_with_folder(self, tmp_path):
         from album_genre_tagger.utils.cli_args import GenreTaggerArgs
@@ -164,6 +176,7 @@ class TestApplyCliArgsStandalone:
         app.auto_end_var.set.assert_called_once_with(False)
         app.clear_logs_var.set.assert_called_once_with(False)
         app.parallel_var.set.assert_called_once_with(False)
+        app.recursive.set.assert_not_called()
 
     def test_no_handler_or_scheduling_without_folder(self):
         from album_genre_tagger.utils.cli_args import GenreTaggerArgs
@@ -223,6 +236,7 @@ class TestRunOpensUndoBatch:
         app._dir_path = str(tmp_path)
         app._is_dry_run = True
         app._min_coverage = 50
+        app._run_recursive = False
 
         mock_active_batch = MagicMock()
         with (
@@ -236,6 +250,7 @@ class TestRunOpensUndoBatch:
         assert mock_run.call_args.kwargs["dir_path"] == str(tmp_path)
         assert mock_run.call_args.kwargs["min_coverage"] == 50
         assert mock_run.call_args.kwargs["is_dry_run"] is True
+        assert mock_run.call_args.kwargs["recursive"] is False
 
 
 class TestQueuedMarshalling:
@@ -251,13 +266,17 @@ class TestQueuedMarshalling:
         app.folder_path.get.return_value = str(tmp_path)
         app.run_mode.get.return_value = "Live Update"
         app.min_coverage.get.return_value = 72
+        app.recursive.get.return_value = True
         app._start_worker = MagicMock()
 
-        app.start_processing()
+        with patch("album_genre_tagger.app.suite_config.save_value") as save:
+            app.start_processing()
 
         assert app._dir_path == str(tmp_path)
         assert app._is_dry_run is False
         assert app._min_coverage == 72
+        assert app._run_recursive is True
+        save.assert_called_once_with("album_genre_recursive", True)
         assert app._log_path == str(tmp_path / "AlbumGenre_Tagger_Log.txt")
         app._start_worker.assert_called_once_with(app._run, ())
 

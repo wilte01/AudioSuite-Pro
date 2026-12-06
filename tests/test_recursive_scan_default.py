@@ -73,17 +73,14 @@ _NOT_SURFACES = frozenset(
 _RECURSIVE_TOKENS = frozenset({"--recursive", "--no-recursive"})
 
 #: Tools whose folder *is* one album, so a recursive scan would apply one
-#: album's genre or cover across a whole library.  Reasons are the plan's:
-#: ``cue_sheet`` refuses recursion by design (2.6.0 D-18), and the two album
-#: tools are album-scoped until album grouping ships as its own item (Q-2
-#: answered 2026-12-05, `PLAN_2026-11-11_3.2.0_recursive_scanning.md` D-30).
+#: album's cover across a whole library.  Reasons are the plan's:
+#: ``cue_sheet`` refuses recursion by design (2.6.0 D-18), and Album Art Sync
+#: is album-scoped until its own album-grouping item ships (Q-2 answered
+#: 2026-12-05, `PLAN_2026-11-11_3.2.0_recursive_scanning.md` D-30).  Album
+#: Genre Tagger left this set when its grouping item landed.
 ALBUM_SCOPED_TOOLS: dict[str, str] = {
     "cue_sheet": (
         "a sub-folder is a different cue sheet, so recursion is refused (2.6.0 D-18)"
-    ),
-    "album_genre_tagger": (
-        "the chosen folder is the album; album grouping is a later item, so "
-        "widening it would apply one genre across the library (Q-2, D-30)"
     ),
     "album_art_sync": (
         "the chosen folder is the album; album grouping is a later item, so "
@@ -338,6 +335,7 @@ class TestEverySurfaceFollowsIt:
             "channel_tools_recursive",
             "refinery_recursive",
             "scrubber_recursive",
+            "album_genre_recursive",
         ):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
@@ -390,6 +388,7 @@ class TestEverySurfaceFollowsIt:
             ("stem_separator.cli", "stems"),
             ("audio_refinery.cli", "refine"),
             ("metadata_scrubber.cli", "scrub"),
+            ("album_genre_tagger.cli", "album_genre"),
         ],
     )
     def test_the_other_analysis_commands_apply_it(

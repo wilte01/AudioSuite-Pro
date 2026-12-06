@@ -1,4 +1,8 @@
-"""Album Genre Tagger card for Master Driver UI."""
+"""Album Genre Tagger card for Master Driver UI.
+
+Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
+built from the shared default (Q-2's album-grouping follow-up).
+"""
 
 import tkinter as tk
 from typing import TYPE_CHECKING
@@ -47,6 +51,21 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             fg=styles.FG_SUB,
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(4, 0))
+
+        scope = tk.Frame(body, bg=styles.BG_WHITE)
+        scope.pack(fill="x", pady=(4, 0))
+        tk.Checkbutton(
+            scope,
+            text="Include subfolders",
+            variable=state.album_genre_recursive,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+        ).pack(side=tk.LEFT)
 
     build_card_shell(
         parent,

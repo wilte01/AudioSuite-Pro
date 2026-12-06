@@ -16,7 +16,18 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.2.0] - 2026-12-06
+
 ### Added
+- **One master scope switch on the ENRICH tab.** `AppState.enrich_recursive`
+  (the shared default, never persisted) writes
+  `enrich_tab.RECURSIVE_CARD_VARS` through one command, so the tab's ten card
+  switches follow the same write-the-card-variable pattern as SELECT ALL. A
+  source scan in `test_enrich_tab.py` derives the card-to-variable map from the
+  card modules, so a new ENRICH card with a scope row cannot be omitted
+  silently.
 - **One folder-grouped scan for the album-level tools.**
   `file_discovery.discover_by_folder` returns `(folder, names)` pairs for the
   scope it is given, so Audio Fingerprinter's album cluster and ReplayGain's
@@ -84,6 +95,16 @@ used once, and every bullet belongs to exactly one of them.
   would otherwise overwrite the saved choice; `refinery_recursive` is the saved
   key, `_run_recursive` is the snapshot, and the driver's pair sits after
   `--source`.
+
+- **Album Genre Tagger's scope is per-folder album grouping.**
+  `consolidator.run_analysis` scans through `discover_by_folder`, so a
+  recursive run reads, gates and writes each folder separately while flat mode
+  still returns the root's names in its own listing order. The window
+  loads/saves `album_genre_recursive`, snapshots it before the worker, the
+  command takes `_opt_recursive`, the argv dataclass reads the pair through
+  `consume_handshake_token`, and the driver card emits the named pair. The
+  report adds `Sub-folders:` and one `folder: genres` line per album, and
+  REC-6's album-scoped set drops the tool.
 
 ### Removed
 - **Mood Analysis Batch Tagger retires after its parity proof (REC-5).** Its

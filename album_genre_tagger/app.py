@@ -26,6 +26,11 @@ Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
 Changed in 2.9.0: Auto End is the shell's marker, status sentence and close,
 armed by either the driver's flag or the Setup tab's checkbox (D60).
+
+Changed in 3.2.0: the Setup tab carries the batch's *Include subfolders*
+switch, off by default and remembered in the suite config.  A recursive run
+keeps each folder as its own album, so the switch is album grouping as much as
+scan scope (Q-2's follow-up); the run report states the scope.
 """
 
 from __future__ import annotations
@@ -38,6 +43,7 @@ from typing import Any
 from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -104,6 +110,11 @@ class GenreConsolidatorApp(SuiteApp):
         self.auto_end_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.clear_logs_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.parallel_var: tk.BooleanVar = tk.BooleanVar(value=False)
+        self.recursive: tk.BooleanVar = tk.BooleanVar(
+            value=bool(
+                suite_config.load_value("album_genre_recursive", DEFAULT_RECURSIVE_SCAN)
+            )
+        )
 
         # Master Driver handshake: any CLI argument means driver-launched,
         # in which case the Run Controls panel is locked to inherited values.
@@ -116,6 +127,7 @@ class GenreConsolidatorApp(SuiteApp):
         # these, never the Tk vars.
         self._is_dry_run: bool = True
         self._min_coverage: int = 50
+        self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
         super().__init__(root)
 
         self._apply_cli_args()
@@ -134,6 +146,7 @@ class GenreConsolidatorApp(SuiteApp):
             folder_path=self.folder_path,
             run_mode=self.run_mode,
             min_coverage=self.min_coverage,
+            recursive=self.recursive,
             auto_start_var=self.auto_start_var,
             auto_end_var=self.auto_end_var,
             clear_logs_var=self.clear_logs_var,
@@ -168,6 +181,8 @@ class GenreConsolidatorApp(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
+        if self._launched_from_driver:
+            self.recursive.set(bool(parsed.recursive))
 
         if not parsed.folder_path:
             return
@@ -223,6 +238,8 @@ class GenreConsolidatorApp(SuiteApp):
         self._dir_path = folder
         self._is_dry_run = self.run_mode.get() == DRY_RUN
         self._min_coverage = coverage
+        self._run_recursive = self.recursive.get()
+        suite_config.save_value("album_genre_recursive", self._run_recursive)
         self._log_path = os.path.join(self._dir_path, LOG_NAME)
 
         self._start_worker(self._run, ())
@@ -236,15 +253,17 @@ class GenreConsolidatorApp(SuiteApp):
 
         Thread safety: this runs off the Tk thread, so it must not touch a
         widget or call ``.get()`` on a Tk variable.  The inputs
-        (``_dir_path``, ``_is_dry_run``, ``_min_coverage``) and the log path
-        are snapshotted by ``start_processing``, and every callback below
-        queues its payload for the shell's poller instead of writing a widget.
+        (``_dir_path``, ``_is_dry_run``, ``_min_coverage``, ``_run_recursive``)
+        and the log path are snapshotted by ``start_processing``, and every
+        callback below queues its payload for the shell's poller instead of
+        writing a widget.
         """
         with active_batch("album_genre_tagger", "tag_edit"):
             consolidator.run_analysis(
                 dir_path=self._dir_path,
                 is_dry_run=self._is_dry_run,
                 min_coverage=self._min_coverage,
+                recursive=self._run_recursive,
                 on_phase1_progress=self._on_phase1_progress,
                 on_coverage_fail=self._on_coverage_fail,
                 on_phase2_progress=self._on_phase2_progress,

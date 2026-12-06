@@ -44,7 +44,7 @@ ENRICH displays the registered tag and metadata tools as cards in a scrollable l
 - **Analysis** — BPM Analyzer, Tempo Analyzer, Key Detector, Mood Analyzer.
 - **Artwork & Lyrics** — Album Art Sync, Lyrics Manager.
 
-Check a card to include it, expand Settings when a card has options, and click LAUNCH ENRICH PROCESS. The order on screen is the order a sequential batch runs its steps in, and the captions never change that order: Tempo Analyzer runs after BPM Analyzer because it reads the BPM tag, and the artwork tools run last so a later tag rewrite cannot disturb the artwork. The shared directory bar supplies the folder to process. Tools that open their own window are launched separately from the batch subprocesses.
+Check a card to include it, expand Settings when a card has options, and click LAUNCH ENRICH PROCESS. The order on screen is the order a sequential batch runs its steps in, and the captions never change that order: Tempo Analyzer runs after BPM Analyzer because it reads the BPM tag, and the artwork tools run last so a later tag rewrite cannot disturb the artwork. The shared directory bar supplies the folder to process. Tools that open their own window are launched separately from the batch subprocesses. Above the cards, **Include subfolders** is one switch for the whole tab: ticking it ticks every ENRICH card's own Include subfolders option, and clearing it clears them all, in the same way SELECT ALL works. It changes only the ENRICH cards - a utility's or the Refinery's scope keeps its own setting - and it starts off.
 
 ### UTIL
 

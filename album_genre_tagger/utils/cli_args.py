@@ -10,6 +10,10 @@ Master Driver handshake layout:
                (--clear-logs/--no-clear-logs, --parallel-run/--no-parallel-run)
 
 BaseCLIArgs provides: folder_path, live_mode, auto_start, auto_end.
+
+Changed in 3.2.0: parses '--recursive' | '--no-recursive' in the named-pair
+tail into ``GenreTaggerArgs.recursive``, the batch's *Include subfolders*
+choice.  Each visited folder stays its own album.
 """
 
 import logging
@@ -26,6 +30,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +42,8 @@ ACCEPTED_HANDSHAKE = frozenset(
         "--no-clear-logs",
         "--parallel-run",
         "--no-parallel-run",
+        "--recursive",
+        "--no-recursive",
     }
 )
 
@@ -46,6 +53,7 @@ class GenreTaggerArgs(BaseCLIArgs):
     """CLI arguments for Album Genre Tagger."""
 
     min_coverage: int = 50
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False
     parallel_run: bool = False
 

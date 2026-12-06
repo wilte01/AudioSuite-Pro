@@ -1,3 +1,4 @@
+# Changed in 3.2.0: locks the sub-folder option and its forwarding.
 """Tests for album_genre_tagger CLI commands.
 
 Changed in 2.9.0: this file's first change in the window that opened at
@@ -43,6 +44,8 @@ class TestAlbumGenreHelp:
         assert "--dry" in result.output
         assert "--json" in result.output
         assert "--coverage" in result.output
+        assert "--recursive" in result.output
+        assert "--no-recursive" in result.output
 
 
 class TestAlbumGenreValidation:
@@ -152,3 +155,48 @@ class TestAlbumGenreAbortedRun:
         payload = json.loads(result.stdout)
         assert payload["errors"] == 1
         assert "No file could be read in the selected directory" in payload["error"]
+
+
+class TestAlbumGenreRecursiveScope:
+    """The command hands the sub-folder choice to the run it starts."""
+
+    def test_default_is_the_shared_constant(
+        self, runner: CliRunner, audio_dir: Path, monkeypatch
+    ):
+        calls = {}
+
+        def fake_run(**kwargs):
+            calls.update(kwargs)
+
+        monkeypatch.setattr("album_genre_tagger.cli.run_cli_analysis", fake_run)
+        runner.invoke(cli, ["album-genre", str(audio_dir)])
+
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert calls["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_recursive_flag_reaches_the_run(
+        self, runner: CliRunner, audio_dir: Path, monkeypatch
+    ):
+        calls = {}
+
+        def fake_run(**kwargs):
+            calls.update(kwargs)
+
+        monkeypatch.setattr("album_genre_tagger.cli.run_cli_analysis", fake_run)
+        runner.invoke(cli, ["album-genre", str(audio_dir), "--recursive"])
+
+        assert calls["recursive"] is True
+
+    def test_no_recursive_flag_reaches_the_run(
+        self, runner: CliRunner, audio_dir: Path, monkeypatch
+    ):
+        calls = {}
+
+        def fake_run(**kwargs):
+            calls.update(kwargs)
+
+        monkeypatch.setattr("album_genre_tagger.cli.run_cli_analysis", fake_run)
+        runner.invoke(cli, ["album-genre", str(audio_dir), "--no-recursive"])
+
+        assert calls["recursive"] is False
