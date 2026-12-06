@@ -125,7 +125,8 @@ starting point the guide describes.
 
 Changed in 2.8.0: the capture list loses the denoiser's figures.
 
-Changed in 3.2.0: the retired tool leaves the capture plan and sample run (REC-5).
+Changed in 3.2.0: the retired tool leaves the capture plan and sample run (REC-5)
+along with the ``_proc``/``_res`` widget-lookup fallback only it needed.
 """
 
 from __future__ import annotations
@@ -891,8 +892,7 @@ def _find_widget(app: Any, *names: str) -> Any:
     """Return the first of *names* the application holds.
 
     A tool may keep the shell's widget as ``file_listbox`` or ``_file_listbox``,
-    and the mood batch tagger keeps its widgets in a ``_proc`` dict, so a figure
-    filler cannot assume one spelling.
+    so a figure filler cannot assume one spelling.
 
     Args:
         app: The live application.
@@ -905,13 +905,6 @@ def _find_widget(app: Any, *names: str) -> Any:
         widget = getattr(app, name, None)
         if widget is not None:
             return widget
-    for group_name in ("_proc", "_res"):
-        group = getattr(app, group_name, None)
-        if isinstance(group, Mapping):
-            for name in names:
-                widget = group.get(name)
-                if widget is not None:
-                    return widget
     return None
 
 

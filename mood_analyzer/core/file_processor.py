@@ -124,8 +124,7 @@ def _analyse_file(file_path: str, analysis_duration: int) -> MoodAnalysis:
     # the file's own rate: beat tracking's hop is a frame count and the key vote
     # runs through chroma_cqt, so both features this engine thresholds were
     # calibrated on that grid (PLAN D138).  The rate is deliberately not passed
-    # here — the loader's default is the one place it is declared, and Mood
-    # Analysis Batch Tagger analyses through this same function.
+    # here — the loader's default is the one place it is declared.
     y, sr = load_analysis_audio(file_path, max_duration=analysis_duration)
     return analyze_mood(y, int(sr))
 

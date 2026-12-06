@@ -75,7 +75,9 @@ from pptx.util import Inches, Pt
 from audio_suite_shared.tool_plugin import get_registry
 
 # Changed in 2.5.0: the per-tool table gains Channel Tools (F-E6).
-# Changed in 3.2.0: the retired mood batch tagger's card leaves slide 6 (REC-5).
+# Changed in 3.2.0: the retired mood batch tagger leaves the format table and
+# the task chooser, and Mood Analyzer's subfolder switch is the whole-library
+# answer (REC-5).
 OUTPUT = Path(__file__).resolve().parent / "AudioSuite-Pro_New_User_Presentation.pptx"
 
 #: How many tools the deck says the suite has.  Read from the tool manifest
@@ -467,8 +469,15 @@ FORMAT_ROWS: list[list[str]] = [
         "Plus WAV, AIFF/AIF - format-aware genre tags",
     ],
     ["Genre Sync", YES, YES, YES, YES, YES, "Plus WAV, AIFF/AIF"],
-    ["Mood Analyzer", YES, YES, YES, YES, YES, "Plus MP4, WAV, AIFF - signal-based"],
-    ["Mood Batch Tagger", YES, YES, YES, YES, YES, "Same scope as Mood Analyzer"],
+    [
+        "Mood Analyzer",
+        YES,
+        YES,
+        YES,
+        YES,
+        YES,
+        "Plus MP4, WAV, AIFF - signal-based; Include subfolders covers a library tree",
+    ],
     ["Album Art Synchronizer", YES, YES, YES, YES, YES, "Plus WAV, AIFF"],
     [
         "Album Art Normalizer",
@@ -689,7 +698,7 @@ CHOOSER_ROWS: list[list[str]] = [
     ],
     [
         "Get mood tags for playlist building",
-        "Mood Analyzer - or Mood Batch Tagger for a whole library tree",
+        "Mood Analyzer - with Include subfolders on, for a whole library tree",
     ],
     [
         "Every player sees a consistent Genre field",
