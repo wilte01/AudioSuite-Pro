@@ -51,6 +51,10 @@ window supplies only ``_dispatch_ui_message`` (D31).
 Changed in 3.1.0: the saved release region is read and written through
 ``utils/prefs.py``, the module ``audiosuite fingerprint`` reads as well, so one
 preference sets the region both entry points use.
+
+Changed in 3.2.0: the Setup tab carries the batch's *Include subfolders*
+switch, off by default and remembered in the suite config, and the run report
+names the scan scope (REC-2).
 """
 
 from __future__ import annotations
@@ -66,7 +70,7 @@ from typing import Any
 from audio_suite_shared import styles, suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -163,6 +167,11 @@ class FingerprinterApp(SuiteApp):
         self.write_isrc = tk.BooleanVar(value=False)
         self.submit_isrc = tk.BooleanVar(value=False)
         self.album_mode = tk.BooleanVar(value=False)
+        self.recursive = tk.BooleanVar(
+            value=bool(
+                suite_config.load_value("fingerprint_recursive", DEFAULT_RECURSIVE_SCAN)
+            )
+        )
         self.threshold = tk.StringVar(value=_DEFAULT_THRESHOLD)
         self.max_length = tk.StringVar(value=str(DEFAULT_MAX_LENGTH))
         self.fpcalc_path = tk.StringVar()
@@ -223,6 +232,7 @@ class FingerprinterApp(SuiteApp):
             write_isrc=self.write_isrc,
             submit_isrc=self.submit_isrc,
             album_mode=self.album_mode,
+            recursive=self.recursive,
             threshold=self.threshold,
             max_length=self.max_length,
             fpcalc_path=self.fpcalc_path,
@@ -381,6 +391,7 @@ class FingerprinterApp(SuiteApp):
         )
 
         self.lookup_enabled.set(parsed.lookup_enabled)
+        self.recursive.set(bool(parsed.recursive))
         self.write_tags.set(parsed.write_tags)
         self.write_mbids.set(parsed.write_mbids)
         self.musicbrainz.set(parsed.musicbrainz)
@@ -489,6 +500,8 @@ class FingerprinterApp(SuiteApp):
 
             threshold = self._parse_threshold()
             max_length = self._parse_max_length()
+            recursive = self.recursive.get()
+            suite_config.save_value("fingerprint_recursive", recursive)
             self._persist_mbid_region()
 
             # The run writes fingerprint tags in place, so it claims the folder
@@ -515,7 +528,7 @@ class FingerprinterApp(SuiteApp):
                 write_isrc=self.write_isrc.get(),
                 submit_isrc=self.submit_isrc.get(),
             )
-            self._start_worker(self._run, (params,))
+            self._start_worker(self._run, (params, recursive))
 
         except Exception as exc:
             mapped = map_to_audio_error(exc)
@@ -529,7 +542,7 @@ class FingerprinterApp(SuiteApp):
 
     @handle_audio_errors(reraise=False, context="fingerprinter_app_run")
     @releases_folder_run
-    def _run(self, params: FingerprintParams) -> None:
+    def _run(self, params: FingerprintParams, recursive: bool) -> None:
         input_dir = self.folder_path.get()
         api_key = self._resolve_run_api_key()
         is_dry_run = params.is_dry_run
@@ -542,6 +555,7 @@ class FingerprinterApp(SuiteApp):
         header: list[str] = [
             "AUDIO FINGERPRINTING REPORT\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
+            f"Sub-folders: {'yes' if recursive else 'no'}\n",
             f"Lookup: {'ON' if params.lookup_enabled else 'OFF'}\n",
             f"Write Tags: {'ON' if params.write_tags else 'OFF'}\n",
             f"Write MBIDs: {'ON' if params.write_mbids else 'OFF'}\n",
@@ -568,6 +582,7 @@ class FingerprinterApp(SuiteApp):
                 on_error=self._on_error,
                 on_slot_update=self._on_slot_update,
                 mb_auth=(mb_token_store.build_auth() if params.submit_isrc else None),
+                recursive=recursive,
             )
 
     # ── Callbacks (queued from the run's threads — no widget writes) ─────────

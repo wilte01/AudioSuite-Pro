@@ -180,6 +180,7 @@ def _build_enrich_tool_args(
             mode_flag,
             start_flag,
             end_flag,
+            "--recursive" if state.rg_recursive.get() else "--no-recursive",
         ],
         "album_genre": lambda: [
             path,
@@ -227,6 +228,9 @@ def _build_enrich_tool_args(
                 state.fingerprinter_threshold.get(),
                 "--max-length",
                 state.fingerprinter_max_length.get(),
+                "--recursive"
+                if state.fingerprinter_recursive.get()
+                else "--no-recursive",
             ]
             + (
                 ["--fpcalc", state.fingerprinter_fpcalc.get()]

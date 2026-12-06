@@ -124,6 +124,7 @@ def _make_state(root_widget):
     state.scrubber_recursive = tk.BooleanVar(root_widget)
     state.album_genre_coverage = tk.StringVar(root_widget, value="50")
     state.rg_lufs = tk.StringVar(root_widget, value="-16.0")
+    state.rg_recursive = tk.BooleanVar(root_widget)
     state.bpm_range_min = tk.StringVar(root_widget, value="75")
     state.bpm_range_max = tk.StringVar(root_widget, value="175")
     state.bpm_duration = tk.StringVar(root_widget, value="90")
@@ -168,6 +169,7 @@ def _make_state(root_widget):
     state.fingerprinter_mbid_region = tk.StringVar(root_widget, value="")
     state.fingerprinter_musicbrainz = tk.BooleanVar(root_widget, value=False)
     state.fingerprinter_write_isrc = tk.BooleanVar(root_widget, value=False)
+    state.fingerprinter_recursive = tk.BooleanVar(root_widget)
     state.fingerprinter_threshold = tk.StringVar(root_widget, value="0.5")
     state.fingerprinter_max_length = tk.StringVar(root_widget, value="120")
     state.fingerprinter_fpcalc = tk.StringVar(root_widget, value="")
@@ -453,6 +455,16 @@ class TestReplayGainCard:
         cmd = scale.cget("command")
         scale.tk.call(cmd, "4")
         assert state.rg_lufs.get() == "-23.0"
+
+    def test_include_subfolders_checkbutton_bound(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        btns = _find_checkbuttons(parent)
+        assert any(
+            "Include subfolders" == str(b.cget("text"))
+            and str(state.rg_recursive) == str(b.cget("variable"))
+            for b in btns
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1384,6 +1396,16 @@ class TestFingerprinterCardExecuted:
         entries = _find_entries(parent)
         var_names = [str(e.cget("textvariable")) for e in entries]
         assert any(str(state.fingerprinter_threshold) in v for v in var_names)
+
+    def test_include_subfolders_checkbutton_bound(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        btns = _find_checkbuttons(parent)
+        assert any(
+            "Include subfolders" == str(b.cget("text"))
+            and str(state.fingerprinter_recursive) == str(b.cget("variable"))
+            for b in btns
+        )
 
 
 class TestFileReorganizerCardExecuted:

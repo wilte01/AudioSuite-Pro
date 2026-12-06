@@ -2,6 +2,7 @@
 
 Changed in 1.2.0: covers the ``--submit-isrc`` / ``--mb-auth`` / ``--mb-user``
 argv parsing (Sprint 2 Item 2.3).
+Changed in 3.2.0: covers ``--recursive`` / ``--no-recursive``.
 """
 
 from __future__ import annotations
@@ -221,3 +222,22 @@ class TestFingerprintArgs:
     def test_to_params_threads_submission(self):
         params = FingerprintArgs(submit_isrc=True).to_params()
         assert params.submit_isrc is True
+
+
+class TestRecursiveArgs:
+    """The window's own argv carries the driver's scan scope (REC-2)."""
+
+    def test_off_by_default(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+
+        assert args.recursive is False
+
+    def test_recursive_flag(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--recursive"])
+
+        assert args.recursive is True
+
+    def test_no_recursive_flag(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--recursive", "--no-recursive"])
+
+        assert args.recursive is False

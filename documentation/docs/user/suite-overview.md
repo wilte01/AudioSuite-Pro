@@ -62,12 +62,12 @@ selected, and ticking the switch reads every sub-folder beneath it as well.
   Refinery's album mode is the exception that proves the rule - each folder in a
   sub-folder scan is measured as its own album.
 
-The analysis and tagging tools whose Setup tab offers the switch are Mood
-Analyzer, BPM Analyzer, Key Detector, Tempo Analyzer, Genre Sync, Stem Separator,
-Album Art Normalizer, Lyrics Manager and Restoration, plus Channel Tools. Tools
-that walk their own tree say so in their own guide: Music Format Converter,
-Audio Fingerprinter, Artwork Extractor, ASX Playlist Extractor, the Metadata
-Scrubber and the Audio Refinery.
+The analysis and tagging tools whose Setup tab offers the switch are Audio
+Fingerprinter, ReplayGain Analyzer, Mood Analyzer, BPM Analyzer, Key Detector,
+Tempo Analyzer, Genre Sync, Stem Separator, Album Art Normalizer, Lyrics
+Manager, Restoration, plus Channel Tools. Tools that walk their own tree say so
+in their own guide: Music Format Converter, Artwork Extractor, ASX Playlist
+Extractor, the Metadata Scrubber and the Audio Refinery.
 
 ## Where to go next
 

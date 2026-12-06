@@ -36,6 +36,11 @@ Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
 Changed in 2.9.0: Auto End is the shell's marker, status sentence and close,
 armed by either the driver's flag or the Setup tab's checkbox (D60).
+
+Changed in 3.2.0: the Setup tab carries the batch's *Include subfolders*
+switch, off by default and remembered in the suite config.  The pre-flight
+"has audio" check honours it, so a tree whose audio lives in its sub-folders
+is no longer refused as empty; the run report names the scan scope (REC-2).
 """
 
 import argparse
@@ -52,12 +57,13 @@ from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_dataclasses import validate_target_lufs
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.file_discovery import find_audio_files
 from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
@@ -99,6 +105,11 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
         self.apply_lossless_gain_var = tk.BooleanVar(value=False)
+        self.recursive = tk.BooleanVar(
+            value=bool(
+                suite_config.load_value("replaygain_recursive", DEFAULT_RECURSIVE_SCAN)
+            )
+        )
 
         # Master Driver handshake: any CLI argument means driver-launched,
         # in which case the Run Controls panel is locked to inherited values.
@@ -112,6 +123,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self._run_mode: str = ""
         self._run_target_lufs: float = 0.0
         self._run_apply_lossless_gain: bool = False
+        self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
 
         # ── Worker slot pool ──────────────────────────────────────────────────
         # Built before super().__init__: the shell renders the grid from it.
@@ -148,6 +160,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
             clear_logs_var=self.clear_logs_var,
             parallel_var=self.parallel_var,
             apply_lossless_gain_var=self.apply_lossless_gain_var,
+            recursive=self.recursive,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             driver_locked=self._launched_from_driver,
@@ -174,6 +187,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
         self.apply_lossless_gain_var.set(parsed.apply_lossless_gain)
+        self.recursive.set(bool(parsed.recursive))
 
         if not parsed.folder_path:
             return
@@ -231,8 +245,9 @@ class ReplayGainAnalyzerApp(SuiteApp):
                 )
                 return
 
-            has_audio = any(
-                f.lower().endswith(SUPPORTED_EXTENSIONS) for f in os.listdir(folder)
+            recursive = self.recursive.get()
+            has_audio = bool(
+                find_audio_files(folder, SUPPORTED_EXTENSIONS, recursive=recursive)
             )
 
             if not has_audio:
@@ -270,6 +285,8 @@ class ReplayGainAnalyzerApp(SuiteApp):
             self._run_mode = self.run_mode.get()
             self._run_target_lufs = lufs_val
             self._run_apply_lossless_gain = self.apply_lossless_gain_var.get()
+            self._run_recursive = recursive
+            suite_config.save_value("replaygain_recursive", recursive)
 
             threading.Thread(target=self._run, daemon=True).start()
 
@@ -306,6 +323,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
             "REPLAYGAIN ANALYSIS REPORT\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"Target LUFS Level: {target}\n",
+            f"Sub-folders: {'yes' if self._run_recursive else 'no'}\n",
             "=" * 60 + "\n",
         ]
 
@@ -321,6 +339,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
                 on_complete=lambda **kw: self._on_complete(header=header, **kw),
                 on_error=self._on_error,
                 apply_lossless_gain=(not is_dry_run and self._run_apply_lossless_gain),
+                recursive=self._run_recursive,
             )
 
     # ── Callbacks (called from background threads — all UI via root.after) ────

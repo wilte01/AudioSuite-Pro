@@ -7,6 +7,10 @@ Covers:
       carries the target LUFS value)
     - parse: invalid folder path exits with errors printed to stderr
       (regression — previously exited silently with no message anywhere)
+    - parse: the driver's --recursive / --no-recursive scan scope (3.2.0 REC-2)
+
+Changed in 3.2.0: the scan-scope cases pin last-wins parsing of
+--recursive/--no-recursive (REC-2).
 """
 
 import pytest
@@ -214,3 +218,22 @@ class TestApplyGainFlag:
             ]
         )
         assert args.apply_lossless_gain is True
+
+
+class TestRecursiveArgs:
+    """The window's own argv carries the driver's scan scope (REC-2)."""
+
+    def test_off_by_default(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+
+        assert args.recursive is False
+
+    def test_recursive_flag(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--recursive"])
+
+        assert args.recursive is True
+
+    def test_no_recursive_flag(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--recursive", "--no-recursive"])
+
+        assert args.recursive is False

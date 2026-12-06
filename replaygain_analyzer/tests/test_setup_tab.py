@@ -11,6 +11,7 @@ Validates the Run Controls panel integration:
 Changed in 2.9.0: ``parent`` is the test's own container on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
+Changed in 3.2.0: covers the shared *Include subfolders* switch.
 """
 
 import tkinter as tk
@@ -39,6 +40,7 @@ def _make_vars(parent):
         "clear_logs_var": tk.BooleanVar(master=parent, value=False),
         "parallel_var": tk.BooleanVar(master=parent, value=False),
         "apply_lossless_gain_var": tk.BooleanVar(master=parent, value=False),
+        "recursive": tk.BooleanVar(master=parent, value=False),
     }
 
 
@@ -58,11 +60,19 @@ def _build(parent, **overrides):
         clear_logs_var=kwargs["clear_logs_var"],
         parallel_var=kwargs["parallel_var"],
         apply_lossless_gain_var=kwargs["apply_lossless_gain_var"],
+        recursive=kwargs["recursive"],
         on_browse=lambda: callbacks["on_browse_calls"].append(True),
         on_start=lambda: callbacks["on_start_calls"].append(True),
         **overrides,
     )
     return kwargs, controls, callbacks
+
+
+def _walk(widget):
+    """Yield every descendant widget, parents before children."""
+    for child in widget.winfo_children():
+        yield child
+        yield from _walk(child)
 
 
 def _descendant_texts(widget):
@@ -222,3 +232,22 @@ class TestDriverOnlyMirrorState:
         assert parent.tk.eval(str(panel.parallel_btn) + " cget -variable") == str(
             kwargs["parallel_var"]
         )
+
+
+class TestRecursiveSwitch:
+    """The *Include subfolders* switch binds the run's scan scope (REC-2)."""
+
+    def test_switch_is_shown_and_bound(self, parent) -> None:
+        kwargs, controls, _callbacks = _build(parent)
+        texts = _descendant_texts(controls["controls_panel"].master)
+        frame = controls["controls_panel"].master
+
+        buttons = [
+            child
+            for child in _walk(frame)
+            if isinstance(child, tk.Checkbutton)
+            and str(child.cget("text")) == "Include subfolders"
+        ]
+        assert len(buttons) == 1
+        assert str(buttons[0].cget("variable")) == str(kwargs["recursive"])
+        assert "Include subfolders" in texts

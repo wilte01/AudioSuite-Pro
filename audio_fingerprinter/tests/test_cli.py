@@ -13,6 +13,7 @@ attribute (PLAN D92).
 Changed in 3.1.0: covers the saved release region: an omitted ``--mbid-region`` takes
 the window's value, an explicit flag still wins, and nothing saved leaves the tie-break
 empty.
+Changed in 3.2.0: covers the shared ``--recursive`` / ``--no-recursive`` pair.
 """
 
 from __future__ import annotations
@@ -841,3 +842,45 @@ class TestSubmitIsrcFailuresThroughTheCli:
         assert len(stub.posts_to_musicbrainz()) == 1
         assert "Summary: 1 files" in result.output
         self._assert_untouched(path, before)
+
+
+class TestRecursiveFlag:
+    """``--recursive`` reaches the run, and off is the default (REC-2)."""
+
+    @staticmethod
+    def _invoke(tmp_path, *flags):
+        runner = CliRunner()
+        tool_result = MagicMock(
+            processed=0,
+            errors=0,
+            duration_secs=0.0,
+            extra={"counts": {}},
+            fatal=False,
+        )
+        with (
+            patch("audio_fingerprinter.utils.api_key.load_api_key", return_value="k"),
+            patch(
+                "audio_fingerprinter.cli._run_tool", return_value=tool_result
+            ) as mock_tool,
+            patch("audio_fingerprinter.cli.active_batch"),
+        ):
+            result = runner.invoke(fingerprint, [str(tmp_path), *flags])
+        return result, mock_tool
+
+    def test_scans_the_selected_folder_by_default(self, tmp_path):
+        result, mock_tool = self._invoke(tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert mock_tool.call_args.kwargs["recursive"] is False
+
+    def test_recursive_flag_reaches_the_run(self, tmp_path):
+        result, mock_tool = self._invoke(tmp_path, "--recursive")
+
+        assert result.exit_code == 0, result.output
+        assert mock_tool.call_args.kwargs["recursive"] is True
+
+    def test_no_recursive_flag_reaches_the_run(self, tmp_path):
+        result, mock_tool = self._invoke(tmp_path, "--recursive", "--no-recursive")
+
+        assert result.exit_code == 0, result.output
+        assert mock_tool.call_args.kwargs["recursive"] is False

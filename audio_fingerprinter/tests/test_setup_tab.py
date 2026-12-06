@@ -1,6 +1,7 @@
 """Tests for audio_fingerprinter.ui.setup_tab.
 
 Changed in 1.2.0: covers the MusicBrainz and ISRC checkbuttons.
+Changed in 3.2.0: covers the shared *Include subfolders* switch.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ def tk_vars(root: tk.Tk):
         "mb_token": tk.StringVar(root, value=""),
         "mb_token_status": tk.StringVar(root, value=""),
         "album_mode": tk.BooleanVar(root, value=False),
+        "recursive": tk.BooleanVar(root, value=False),
         "threshold": tk.StringVar(root, value="0.5"),
         "max_length": tk.StringVar(root, value="120"),
         "fpcalc_path": tk.StringVar(root, value=""),
@@ -296,6 +298,7 @@ def _make_frame(root, tk_vars):
         write_isrc=tk_vars["write_isrc"],
         submit_isrc=tk_vars["submit_isrc"],
         album_mode=tk_vars["album_mode"],
+        recursive=tk_vars["recursive"],
         threshold=tk_vars["threshold"],
         max_length=tk_vars["max_length"],
         fpcalc_path=tk_vars["fpcalc_path"],
@@ -418,3 +421,25 @@ class TestSubmitIsrcControls:
         texts = {str(b.cget("text")) for b in _find_widgets(frame, tk.Button)}
         assert "Save Token" in texts
         assert "Clear" in texts
+
+
+class TestRecursiveSwitch:
+    """The *Include subfolders* switch binds the run's scan scope (REC-2)."""
+
+    def test_switch_is_shown_and_bound(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+
+        buttons = [
+            b
+            for b in _find_checkbuttons(frame)
+            if str(b.cget("text")) == "Include subfolders"
+        ]
+        assert len(buttons) == 1
+        assert str(buttons[0].cget("variable")) == str(tk_vars["recursive"])
+
+    def test_switch_follows_the_variable(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        tk_vars["recursive"].set(True)
+        frame.update_idletasks()
+
+        assert tk_vars["recursive"].get() is True

@@ -27,6 +27,10 @@ Changed in 1.2.0: parses ``--musicbrainz`` / ``--write-isrc`` into
 
 The submission token itself is not accepted here: it resolves from
 ``MUSICBRAINZ_TOKEN`` or the encrypted store, never from argv.
+
+Changed in 3.2.0: parses ``--recursive`` / ``--no-recursive`` into
+``FingerprintArgs.recursive``, the Master Driver's *Include subfolders* choice
+(REC-2).
 """
 
 import os
@@ -42,6 +46,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 from ..core.models import FingerprintParams
 from ..core.musicbrainz_client import MBAAuthMethod
@@ -69,6 +74,7 @@ class FingerprintArgs(BaseCLIArgs):
     """CLI arguments for Audio Fingerprinter."""
 
     lookup_enabled: bool = True
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     write_tags: bool = False
     threshold: float = 0.5
     max_length: int = 120
@@ -144,7 +150,13 @@ def parse(argv: list[str] | None = None) -> FingerprintArgs:
     i = 2
     while i < len(argv):
         arg = argv[i]
-        if arg == "--lookup":
+        if arg == "--recursive":
+            args.recursive = True
+            i += 1
+        elif arg == "--no-recursive":
+            args.recursive = False
+            i += 1
+        elif arg == "--lookup":
             args.lookup_enabled = True
             i += 1
         elif arg == "--no-lookup":

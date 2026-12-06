@@ -21,6 +21,8 @@ it drifts:
 
 Changed in 3.2.0: initial version (PLAN_2026-11-11_3.2.0_recursive_scanning.md
 REC-1).
+Changed in 3.2.0: covers ``discover_by_folder``, the folder-grouped scan the
+ENRICH batch tools use for their album-level work.
 """
 
 from __future__ import annotations
@@ -34,7 +36,11 @@ import pytest
 from audio_suite_shared import file_discovery
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.exceptions import AudioDirectoryError, AudioPermissionError
-from audio_suite_shared.file_discovery import FileDiscoveryMixin, find_audio_files
+from audio_suite_shared.file_discovery import (
+    FileDiscoveryMixin,
+    discover_by_folder,
+    find_audio_files,
+)
 
 
 def _legacy_flat_scan(
@@ -226,3 +232,44 @@ class TestMixinDelegates:
         monkeypatch.setattr(file_discovery.os, "scandir", _broken)
         with pytest.raises(AudioDirectoryError):
             FileDiscoveryMixin().discover_audio_files(str(tmp_path), recursive=True)
+
+
+class TestDiscoverByFolder:
+    """The folder-grouped scan the ENRICH batch tools build their work from."""
+
+    def test_flat_mode_returns_the_root_alone(self, flat_tree: Path) -> None:
+        groups = discover_by_folder(str(flat_tree))
+
+        assert [folder for folder, _files in groups] == [str(flat_tree)]
+        assert sorted(groups[0][1]) == ["a.wav", "b.mp3"]
+
+    def test_recursive_mode_keeps_each_folder_separate(self, flat_tree: Path) -> None:
+        groups = discover_by_folder(str(flat_tree), recursive=True)
+        by_name = {os.path.basename(folder): files for folder, files in groups}
+
+        assert set(by_name) == {flat_tree.name, "sub"}
+        assert by_name["sub"] == ["c.flac"]
+        assert sorted(by_name[flat_tree.name]) == ["a.wav", "b.mp3"], (
+            "the sub-folder's file must not leak into the root's group"
+        )
+
+    def test_a_folder_without_audio_is_left_out(self, tmp_path: Path) -> None:
+        (tmp_path / "empty").mkdir()
+        (tmp_path / "album").mkdir()
+        (tmp_path / "album" / "track.flac").write_bytes(b"x")
+
+        groups = discover_by_folder(str(tmp_path), recursive=True)
+
+        assert [os.path.basename(folder) for folder, _files in groups] == ["album"]
+
+    def test_the_default_is_read_from_the_constant(
+        self, flat_tree: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(file_discovery, "DEFAULT_RECURSIVE_SCAN", True)
+
+        groups = discover_by_folder(str(flat_tree))
+
+        assert {os.path.basename(folder) for folder, _files in groups} == {
+            flat_tree.name,
+            "sub",
+        }

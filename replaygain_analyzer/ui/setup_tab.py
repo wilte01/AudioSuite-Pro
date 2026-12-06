@@ -7,6 +7,9 @@ LUFS target picker, preset management, and the primary Start button.
 No business logic — purely view.
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.2.0: renders the shared *Include subfolders* switch below the LUFS
+target, off by default (REC-2).
 """
 
 import tkinter as tk
@@ -33,6 +36,7 @@ def build(
     on_browse: Callable[[], None],
     on_start: Callable[[], None],
     apply_lossless_gain_var: tk.BooleanVar | None = None,
+    recursive: tk.BooleanVar | None = None,
     driver_locked: bool = False,
     presets: list[str] | None = None,
     on_preset_selected: Callable[[str], None] | None = None,
@@ -57,6 +61,8 @@ def build(
         on_start:          Callback invoked when Start button is clicked.
         apply_lossless_gain_var: Optional Tk variable bound to the "apply
                            gain losslessly" toggle shown under the LUFS target.
+        recursive:         Optional Tk variable bound to the *Include
+                           subfolders* switch (``None`` renders none).
         driver_locked:     True when launched via the Master Driver; locks
                            the Run Controls panel to inherited values.
         presets:           List of saved preset names.
@@ -89,6 +95,7 @@ def build(
         on_preset_selected=on_preset_selected,
         target_lufs=target_lufs,
         apply_lossless_gain_var=apply_lossless_gain_var,
+        recursive=recursive,
     )
     frame.refresh_preset_list(presets)
     return frame.get_widgets()
@@ -102,10 +109,12 @@ class _SetupFrame(BaseSetupFrame):
         parent: tk.Frame,
         target_lufs: tk.StringVar,
         apply_lossless_gain_var: tk.BooleanVar | None = None,
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         self._target_lufs = target_lufs
         self._apply_lossless_gain_var = apply_lossless_gain_var
+        self._recursive_var = recursive
         super().__init__(parent, **kwargs)
 
     def refresh_preset_list(self, names: list[str] | None = None) -> None:
@@ -153,3 +162,6 @@ class _SetupFrame(BaseSetupFrame):
                 disabledforeground=styles.FG_SUB,
                 variable=self._apply_lossless_gain_var,
             ).pack(anchor="w", pady=(10, 0))
+
+        if self._recursive_var is not None:
+            self.add_recursive_row(self._recursive_var)

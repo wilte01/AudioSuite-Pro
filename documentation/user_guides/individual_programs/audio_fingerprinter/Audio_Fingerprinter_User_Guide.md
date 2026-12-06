@@ -5,7 +5,7 @@ subtitle: Based on the current Audio Fingerprinter implementation
 
 ## Overview
 
-Audio Fingerprinter generates Chromaprint fingerprints with the external fpcalc utility and can identify tracks through AcoustID. It can run as a fingerprint-only analysis, identify likely recordings, or write AcoustID metadata to matched files. The selected directory is scanned recursively for supported audio files using one worker slot per logical CPU (at most eight).
+Audio Fingerprinter generates Chromaprint fingerprints with the external fpcalc utility and can identify tracks through AcoustID. It can run as a fingerprint-only analysis, identify likely recordings, or write AcoustID metadata to matched files. The selected directory is scanned for supported audio files using one worker slot per logical CPU (at most eight); tick **Include subfolders** to walk its sub-folders too, which is off by default so a run reads only the folder you chose.
 
 ## Prerequisites
 
@@ -31,6 +31,7 @@ Setup contains the directory picker, fpcalc path, API key controls, lookup and t
 
 - **fpcalc Binary: **Leave blank for FPCALC/PATH resolution or browse to an executable. The status line reports the resolved path.
 - **AcoustID API Key: **Enter a key and Save Key to encrypt it into suite configuration, or Clear to remove the stored key.
+- **Include subfolders: **Walks the selected directory's sub-folders, keeping each folder separate for Album Match. Off by default: a run scans only the selected folder unless this is ticked.
 - **Look up tracks: **Queries AcoustID after fingerprint generation; enabled by default and requires a key.
 - **Write AcoustID tags: **Writes match metadata only for a match in Live Update mode; disabled by default.
 - **Write MusicBrainz identifiers: **Adds MUSICBRAINZ_TRACKID, MUSICBRAINZ_ARTISTID and (when one release is unambiguous) MUSICBRAINZ_ALBUMID to the AcoustID tags. Needs the option above and Live Update; disabled by default. The album id is never guessed - a recording is typically released many times, and the id is written only when exactly one release survives the selection criteria below.
@@ -114,6 +115,7 @@ The outcome is reported wherever you are looking: the Results tab shows ISRC sub
 The registered command is fingerprint. Examples:
 
 python -m audio_suite_shared.cli_app fingerprint <folder> --no-lookup\
+python -m audio_suite_shared.cli_app fingerprint <folder> --recursive --dry\
 python -m audio_suite_shared.cli_app fingerprint <folder> --threshold 0.7 --max-length 120\
 python -m audio_suite_shared.cli_app fingerprint <folder> --write-tags --live --api-key <key>\
 python -m audio_suite_shared.cli_app fingerprint <folder> --album-mode --album-min 3 --write-tags --live\
@@ -124,11 +126,11 @@ python -m audio_suite_shared.cli_app fingerprint <folder> --musicbrainz --submit
 python -m audio_suite_shared.cli_app fingerprint <folder> --musicbrainz --submit-isrc --live\
 python -m audio_suite_shared.cli_app fingerprint <folder> --fpcalc <path> --json
 
-Options include --lookup/--no-lookup, --write-tags/--no-write-tags, --write-mbids/--no-write-mbids (needs --write-tags), --mbid-region (two-letter release country tie-break; omitting it uses the region the window last saved, if any), --musicbrainz/--no-musicbrainz (enrich matches from the MusicBrainz database), --write-isrc/--no-write-isrc (needs --musicbrainz and --write-tags), --submit-isrc/--no-submit-isrc (needs --musicbrainz; previews the payload in Dry Run, posts in Live Update), --mb-auth (oauth or app-token) and --mb-user (needed only by app-token), --threshold, --max-length, --fpcalc, --api-key, --album-mode/--no-album-mode (cluster each folder by release group; tag only decided albums), --album-min (minimum voting files per release group, default 3, at least 1), --dry, and --json. Lookup requires an API key. Text output reports files, identified matches, tagged files, errors, and elapsed time.
+Options include --recursive/--no-recursive (walk sub-folders; off by default), --lookup/--no-lookup, --write-tags/--no-write-tags, --write-mbids/--no-write-mbids (needs --write-tags), --mbid-region (two-letter release country tie-break; omitting it uses the region the window last saved, if any), --musicbrainz/--no-musicbrainz (enrich matches from the MusicBrainz database), --write-isrc/--no-write-isrc (needs --musicbrainz and --write-tags), --submit-isrc/--no-submit-isrc (needs --musicbrainz; previews the payload in Dry Run, posts in Live Update), --mb-auth (oauth or app-token) and --mb-user (needed only by app-token), --threshold, --max-length, --fpcalc, --api-key, --album-mode/--no-album-mode (cluster each folder by release group; tag only decided albums), --album-min (minimum voting files per release group, default 3, at least 1), --dry, and --json. Lookup requires an API key. Text output reports files, identified matches, tagged files, errors, and elapsed time.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Audio Fingerprinter. The driver passes the directory, mode, start/end behaviour, and fingerprint options through the launch handshake. A driven launch can auto-start and displays inherited controls.
+From the Master Driver, open ENRICH and select Audio Fingerprinter. The driver passes the directory, mode, the card's **Include subfolders** switch, start/end behaviour, and fingerprint options through the launch handshake. A driven launch can auto-start and displays inherited controls.
 
 ## Troubleshooting
 

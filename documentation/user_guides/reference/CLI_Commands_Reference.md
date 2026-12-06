@@ -70,7 +70,7 @@ audiosuite fingerprint <directory> [--lookup/--no-lookup]
     [--musicbrainz/--no-musicbrainz] [--write-mbids/--no-write-mbids]
     [--write-isrc/--no-write-isrc] [--submit-isrc/--no-submit-isrc]
     [--mb-auth oauth|app-token] [--mb-user USER] [--fpcalc PATH]
-    [--api-key KEY] [--json] [--dry]
+    [--recursive/--no-recursive] [--api-key KEY] [--json] [--dry]
 ```
 
 - `--lookup` (default: on) — query AcoustID for each fingerprint. Without an API key the command exits instead of silently fingerprinting only.
@@ -88,6 +88,7 @@ audiosuite fingerprint <directory> [--lookup/--no-lookup]
 - `--submit-isrc` (default: off) — submit the ISRCs the files' own tags carry to MusicBrainz for their matched recording, skipping codes already registered. Requires `--musicbrainz` (the recording lookup is what identifies the known codes). In dry mode the exact XML payload is printed and nothing is posted; live mode needs a token from `MUSICBRAINZ_TOKEN` or the encrypted store. The token is never accepted as a flag: argv is visible in process listings and shell history.
 - `--mb-auth oauth|app-token` (default: `oauth`) — how the submission is authenticated. `oauth` sends the token as a bearer token (scope `submit_isrc`); `app-token` uses a legacy application token over HTTP Digest, which MusicBrainz has deprecated.
 - `--mb-user USER` — MusicBrainz account name, required only by `--mb-auth app-token` (digest sends both a username and the token).
+- `--recursive` / `--no-recursive` — also scan sub-folders, keeping each folder's album cluster separate (default: off).
 
 **Examples:**
 
@@ -106,13 +107,14 @@ measurement is metadata only and reversible by deleting the tags; `--apply-gain`
 is the one mode that changes the audio, and only for MP3.
 
 ```bash
-audiosuite replaygain <directory> [--target-lufs LUFS] [--apply-gain/--no-apply-gain] [OPTIONS]
+audiosuite replaygain <directory> [--target-lufs LUFS] [--apply-gain/--no-apply-gain] [--recursive | --no-recursive] [OPTIONS]
 ```
 
 **Options:**
 
 - `--target-lufs LUFS` — reference loudness the gain is measured against; one of `-12`, `-14`, `-16`, `-18`, `-23` (default: -16)
 - `--apply-gain` / `--no-apply-gain` — after tagging, bake the track gain into MP3 files losslessly by adjusting the global-gain header (default: off)
+- `--recursive` / `--no-recursive` — also scan sub-folders, keeping each folder's album gain separate (default: off)
 
 **Examples:**
 

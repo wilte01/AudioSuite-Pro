@@ -664,30 +664,54 @@ class TestCardsLiveInsideTheirCell:
             if not isinstance(child, tk.Frame)
         ]
 
+    @classmethod
+    def _offenders(cls, cells: list[tk.Frame]) -> list[str]:
+        """Describe every cell that holds anything but its one card frame."""
+        found: list[str] = []
+        for cell in cells:
+            count = len(cell.winfo_children())
+            strays = cls._strays(cell)
+            if count == 1 and not strays:
+                continue
+            info = cell.grid_info()
+            found.append(
+                f"row {info.get('row')}, column {info.get('column')}: "
+                f"{count} child(ren), strays {strays}"
+            )
+        return found
+
     def test_every_cell_holds_its_card_and_nothing_else(self, tab: _Tab) -> None:
         cells = _cells(tab)
         assert len(cells) >= 15, (
             f"the tab built only {len(cells)} cells - this scan would pass vacuously"
         )
 
-        offenders = [
-            f"row {cell.grid_info().get('row')}, column "
-            f"{cell.grid_info().get('column')}: {len(cell.winfo_children())} "
-            f"child(ren), strays {self._strays(cell)}"
-            for cell in cells
-            if self._strays(cell) or len(cell.winfo_children()) != 1
-        ]
+        offenders = self._offenders(cells)
         assert not offenders, (
             "these grid cells hold widgets beside their card frame:\n  "
             + "\n  ".join(offenders)
         )
 
-    def test_the_scan_reports_a_widget_built_in_the_cell(self, root: tk.Misc) -> None:
+    def test_the_scan_reports_a_control_built_in_the_cell(self, tab: _Tab) -> None:
         """The check bites: a control in a cell is reported, not tolerated."""
-        scratch = tk.Frame(root)
+        cells = _cells(tab)
+        stray = tk.Checkbutton(cells[0], text="stray")
+        stray.pack()
         try:
-            tk.Checkbutton(scratch, text="stray").pack()
-
-            assert self._strays(scratch) == ["Checkbutton"]
+            offenders = self._offenders(cells)
         finally:
-            scratch.destroy()
+            stray.destroy()
+
+        assert offenders, "a control built in a cell must be reported"
+
+    def test_the_scan_reports_a_frame_built_in_the_cell(self, tab: _Tab) -> None:
+        """A second Frame is still a widget beside the card, and is reported."""
+        cells = _cells(tab)
+        stray = tk.Frame(cells[0])
+        stray.pack()
+        try:
+            offenders = self._offenders(cells)
+        finally:
+            stray.destroy()
+
+        assert offenders, "a stray frame is a second child of the cell"

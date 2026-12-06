@@ -12,10 +12,11 @@ Changed in 3.2.0: ``find_audio_files`` is the suite's one directory scan
 (REC-1). Flat mode is the same ``os.scandir`` of base names it has always been;
 recursive mode walks the tree and returns paths **relative to the scanned
 root**, so every per-file worker's ``os.path.join(dir_path, name)`` keeps
-working unchanged. The root's failure is re-raised as the operating system's
-own error (the walker's contract) and translated into the typed errors by
-``FileDiscoveryMixin`` (the processor's contract); a nested unreadable
-directory is logged and skipped.
+working unchanged.  ``discover_by_folder`` is the same scan for callers that
+work one folder at a time (REC-2's folder-grouped tools).  The root's failure
+is re-raised as the operating system's own error (the walker's contract) and
+translated into the typed errors by ``FileDiscoveryMixin`` (the processor's
+contract); a nested unreadable directory is logged and skipped.
 """
 
 from __future__ import annotations
@@ -116,6 +117,84 @@ def _walk_relative(dir_path: str, extensions: tuple[str, ...]) -> list[str]:
         pending.extend(sorted(subdirs))
 
     return files
+
+
+def discover_by_folder(
+    dir_path: str,
+    extensions: tuple[str, ...] | None = None,
+    *,
+    recursive: bool | None = None,
+) -> list[tuple[str, list[str]]]:
+    """Group the audio files under *dir_path* by the folder holding them.
+
+    Tools that work a folder at a time - ReplayGain's album gain, the
+    Fingerprinter's album cluster - need the folders themselves, not one flat
+    list, so their scan scope decides which folders are visited rather than
+    how one list is assembled.
+
+    Args:
+        dir_path: Root directory to scan.
+        extensions: Extensions to accept; ``None`` uses the suite default.
+        recursive: Whether sub-folders join the scan.  ``None`` follows
+            :data:`DEFAULT_RECURSIVE_SCAN`.
+
+    Returns:
+        One ``(folder, file names)`` pair per folder that holds audio, in
+        name order; a folder with no audio is left out, so flat mode returns
+        the root alone.
+
+    Raises:
+        PermissionError: The scanned root could not be read.
+        OSError: The scanned root failed for any other reason.
+    """
+    if recursive is None:
+        recursive = DEFAULT_RECURSIVE_SCAN
+    folder_paths = [dir_path]
+    if recursive:
+        folder_paths.extend(_subfolders(dir_path))
+    groups: list[tuple[str, list[str]]] = []
+    root = os.path.abspath(dir_path)
+    for folder in folder_paths:
+        try:
+            files = find_audio_files(folder, extensions, recursive=False)
+        except OSError as exc:
+            if os.path.abspath(folder) == root:
+                raise
+            logger.warning(
+                "Skipping unreadable directory %s during scan: %s", folder, exc
+            )
+            continue
+        if files:
+            groups.append((folder, files))
+    return groups
+
+
+def _subfolders(dir_path: str) -> list[str]:
+    """Return every directory under *dir_path*, name-ordered, root excluded."""
+    root = os.path.abspath(dir_path)
+    found: list[str] = []
+    pending: list[str] = [dir_path]
+    while pending:
+        current = pending.pop(0)
+        try:
+            with os.scandir(current) as entries:
+                children = sorted(entries, key=lambda entry: entry.name)
+        except OSError as exc:
+            if os.path.abspath(current) == root:
+                raise
+            logger.warning(
+                "Skipping unreadable directory %s during scan: %s", current, exc
+            )
+            continue
+        for entry in children:
+            try:
+                is_dir = entry.is_dir(follow_symlinks=False)
+            except OSError:
+                is_dir = False
+            if is_dir:
+                found.append(entry.path)
+                pending.append(entry.path)
+    return found
 
 
 class FileDiscoveryMixin:

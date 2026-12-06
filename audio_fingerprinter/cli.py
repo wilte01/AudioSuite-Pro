@@ -29,6 +29,10 @@ run it guards still queries the same service and can write the same tags.
 Changed in 3.1.0: omitting ``--mbid-region`` uses the region the window saved, read
 through ``utils/prefs.py``, so a headless run breaks the same release ties with the same
 preference instead of an empty one.
+
+Changed in 3.2.0: offers the shared ``--recursive/--no-recursive`` pair, off by
+default, so the run scans the selected folder unless sub-folders are asked for
+(REC-2).
 """
 
 from __future__ import annotations
@@ -44,6 +48,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -57,6 +62,7 @@ from .core.models import FingerprintParams, isrc_submission_note
 @_opt_dir
 @_opt_dry_run
 @_opt_json
+@_opt_recursive
 @click.option(
     "--lookup/--no-lookup",
     default=True,
@@ -170,6 +176,7 @@ def fingerprint(
     directory: str,
     dry_run: bool,
     json: bool,
+    recursive: bool,
     lookup: bool,
     write_tags: bool,
     threshold: float,
@@ -267,6 +274,7 @@ def fingerprint(
             api_key=key,
             params=params,
             mb_auth=auth,
+            recursive=recursive,
         )
 
     counts = result.extra.get("counts") or {}

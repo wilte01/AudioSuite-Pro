@@ -1,5 +1,8 @@
 """Tests for audio_fingerprinter.app.
 
+Changed in 3.2.0: the shells carry the *Include subfolders* variable, and the
+run-thread cases assert the scope reaches ``run_fingerprinting`` (REC-2).
+
 Changed in 1.2.0: covers the MusicBrainz / ISRC toggles reaching
 ``FingerprintParams``.
 Changed in 1.2.0: covers the ISRC submission outcome on the Results tab and
@@ -136,6 +139,8 @@ class TestStartGuardsD3:
         app.mb_token = MagicMock()
         app.mb_token_status = MagicMock()
         app.album_mode = MagicMock()
+        app.recursive = MagicMock()
+        app.recursive.get.return_value = False
         app.api_key = MagicMock()
         app.overall_status = MagicMock()
         app.notebook = MagicMock()
@@ -343,11 +348,12 @@ class TestRunThreadD3:
         params.max_length = 120
         params.submit_isrc = False
 
-        app._run(params)
+        app._run(params, False)
 
         assert calls["dir_path"] == str(tmp_path)
         assert calls["api_key"] == "stored-key"
         assert calls["params"] is params
+        assert calls["recursive"] is False
         # No submission, so no credential is built or handed over.
         assert calls["mb_auth"] is None
 
@@ -386,9 +392,10 @@ class TestRunThreadD3:
         params.threshold = 0.5
         params.max_length = 120
 
-        app._run(params)
+        app._run(params, True)
 
         assert calls["mb_auth"].token == "tok"
+        assert calls["recursive"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -512,6 +519,8 @@ class TestStartProcessingAlbumMode:
         app.mb_token = MagicMock()
         app.mb_token_status = MagicMock()
         app.album_mode = MagicMock()
+        app.recursive = MagicMock()
+        app.recursive.get.return_value = False
         app.threshold = MagicMock()
         app.threshold.get.return_value = "0.5"
         app.max_length = MagicMock()

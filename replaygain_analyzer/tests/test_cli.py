@@ -16,13 +16,14 @@ Changed in 3.2.0: ``TestTextOutput`` locks the text output a user actually
 reads - each folder's album gain and peak, then one line per file, in filename
 order, with its name, loudness, track gain, track peak and status. A run used
 to print ``[n/total]`` and ``Folder done: <path>`` and nothing else.
+Changed in 3.2.0: covers the shared ``--recursive`` / ``--no-recursive`` pair.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
@@ -223,3 +224,42 @@ class TestTextOutput:
         second = result.stderr.index("02 - Second.mp3")
         tenth = result.stderr.index("10 - Tenth.mp3")
         assert first < second < tenth, result.stderr
+
+
+class TestRecursiveFlag:
+    """``--recursive`` reaches the run, and off is the default (REC-2)."""
+
+    @staticmethod
+    def _invoke(tmp_path, *flags):
+        runner = CliRunner()
+        tool_result = MagicMock(
+            processed=0,
+            errors=0,
+            duration_secs=0.0,
+            extra={},
+            fatal=False,
+        )
+        with (
+            patch("replaygain_analyzer.cli._run_tool", return_value=tool_result) as run,
+            patch("replaygain_analyzer.cli.active_batch"),
+        ):
+            result = runner.invoke(replaygain, [str(tmp_path), *flags])
+        return result, run
+
+    def test_scans_the_selected_folder_by_default(self, tmp_path):
+        result, run = self._invoke(tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert run.call_args.kwargs["recursive"] is False
+
+    def test_recursive_flag_reaches_the_run(self, tmp_path):
+        result, run = self._invoke(tmp_path, "--recursive")
+
+        assert result.exit_code == 0, result.output
+        assert run.call_args.kwargs["recursive"] is True
+
+    def test_no_recursive_flag_reaches_the_run(self, tmp_path):
+        result, run = self._invoke(tmp_path, "--recursive", "--no-recursive")
+
+        assert result.exit_code == 0, result.output
+        assert run.call_args.kwargs["recursive"] is False

@@ -5,6 +5,9 @@ toggles.
 
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
+built from the shared default (REC-2).
 """
 
 import tkinter as tk
@@ -33,6 +36,21 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         r0.pack(fill="x", pady=1)
         tk.Checkbutton(
             r0,
+            text="Include subfolders",
+            variable=state.fingerprinter_recursive,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+        ).pack(side=tk.LEFT)
+
+        r0b = tk.Frame(body, bg=styles.BG_WHITE)
+        r0b.pack(fill="x", pady=1)
+        tk.Checkbutton(
+            r0b,
             text="Lookup matches via AcoustID",
             variable=state.fingerprinter_lookup,
             font=styles.FONT_CAPTION,

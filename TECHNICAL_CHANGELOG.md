@@ -17,6 +17,16 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **One folder-grouped scan for the album-level tools.**
+  `file_discovery.discover_by_folder` returns `(folder, names)` pairs for the
+  scope it is given, so Audio Fingerprinter's album cluster and ReplayGain's
+  album gain no longer carry private `os.walk` loops that could disagree about
+  recursion; both now take the shared `recursive` parameter, CLI pair and
+  window switch. The two Master Driver sweep tests from `d1aa845` were
+  strengthened in review: a stray *frame* beside a card is now reported too (it
+  used to pass as "not a control"), and both scans plant a real second child in
+  a built cell/stack rather than in a scratch frame, so the assertion they
+  exercise is the one that runs.
 - **A local lock for the floor leg's numpy stubs.** `tests/test_numpy_annotations.py`
   fails a bare `np.ndarray`/`np.floating` in an annotation, and a bare generic in
   a `cast()` target or a string forward reference - the forms the 3.11 leg's

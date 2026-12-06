@@ -37,6 +37,7 @@ from typing import Any
 
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.batch_undo import get_active_batch_id, use_batch
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     AudioFormatError,
     AudioSuiteError,
@@ -44,6 +45,7 @@ from audio_suite_shared.exceptions import (
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.file_discovery import discover_by_folder
 from audio_suite_shared.file_processor_base import BaseFileProcessor
 from audio_suite_shared.lossless_gain import apply_track_gain, is_mp3_file
 
@@ -303,10 +305,12 @@ def run_analysis(
     on_error: Callable[[str], None],
     on_slot_update: Callable[[int, str], None] | None = None,
     apply_lossless_gain: bool = False,
+    recursive: bool | None = None,
 ) -> None:
     """
-    Walk the directory tree, process files with a parallel measure phase
-    via process_batch, then apply ReplayGain tags folder by folder.
+    Scan the selected folder (or its tree), process files with a parallel
+    measure phase via process_batch, then apply ReplayGain tags folder by
+    folder.
 
     Args:
         dir_path:           Root directory to scan for audio files.
@@ -322,15 +326,18 @@ def run_analysis(
                             Replaces the old tk.StringVar-based slot_vars pattern.
         apply_lossless_gain: When True (and not a dry run), bake the track
                             gain into MP3 files losslessly after tagging.
+        recursive:          Whether sub-folders join the scan, each kept as its
+                            own album for album gain.  ``None`` follows
+                            :data:`DEFAULT_RECURSIVE_SCAN`.
     """
     processor = ReplayGainProcessor()
 
-    all_work: list[tuple[str, list[str]]] = []
     try:
-        for root, _, _ in os.walk(dir_path):
-            files = processor.discover_audio_files(root, SUPPORTED_EXTENSIONS)
-            if files:
-                all_work.append((root, files))
+        all_work = discover_by_folder(
+            dir_path,
+            SUPPORTED_EXTENSIONS,
+            recursive=DEFAULT_RECURSIVE_SCAN if recursive is None else recursive,
+        )
     except AudioSuiteError as exc:
         logger.error("Directory scan failed: %s", exc, exc_info=True)
         on_error(user_message_for(exc))

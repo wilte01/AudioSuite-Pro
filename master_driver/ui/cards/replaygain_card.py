@@ -1,4 +1,8 @@
-"""ReplayGain Analyzer card for Master Driver UI."""
+"""ReplayGain Analyzer card for Master Driver UI.
+
+Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
+built from the shared default (REC-2).
+"""
 
 import tkinter as tk
 from typing import TYPE_CHECKING
@@ -75,6 +79,21 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=6,
             anchor="w",
         ).pack(side=tk.LEFT, padx=(6, 0))
+
+        row2 = tk.Frame(body, bg=styles.BG_WHITE)
+        row2.pack(fill="x", pady=1)
+        tk.Checkbutton(
+            row2,
+            text="Include subfolders",
+            variable=state.rg_recursive,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+        ).pack(side=tk.LEFT)
 
     build_card_shell(
         parent,

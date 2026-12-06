@@ -20,6 +20,10 @@ Changed in 3.2.0: text mode prints each folder's album gain and peak, then one
 line per file, in filename order, with its loudness, the track gain and peak it
 received and its status.  The run printed only ``[n/total]`` and ``Folder
 done: <path>``, so a finished album referenced no track, gain or peak.
+
+Changed in 3.2.0: offers the shared ``--recursive/--no-recursive`` pair, off by
+default, so the run scans the selected folder unless sub-folders are asked for
+(REC-2).
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -73,6 +78,7 @@ def _format_tag_result(result: Any) -> str:
 @_opt_dir
 @_opt_dry_run
 @_opt_json
+@_opt_recursive
 @click.option(
     "--target-lufs",
     default=-16.0,
@@ -90,6 +96,7 @@ def replaygain(
     directory: str,
     dry_run: bool,
     json: bool,
+    recursive: bool,
     target_lufs: float,
     apply_gain: bool,
 ) -> None:
@@ -131,6 +138,7 @@ def replaygain(
             target_lufs=target_lufs,
             is_dry_run=dry_run,
             apply_lossless_gain=apply_gain,
+            recursive=recursive,
             on_folder_complete=on_folder_complete,
         )
     if json:

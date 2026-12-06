@@ -363,6 +363,7 @@ def _stub_replaygain_analyzer_edges(monkeypatch: pytest.MonkeyPatch) -> None:
             parallel_run=False,
             target_lufs=-16.0,
             apply_lossless_gain=False,
+            recursive=False,
         ),
     )
 
@@ -730,7 +731,7 @@ def _complete_fingerprinter_run(app: FingerprinterApp, tmp_path: Path) -> None:
         patch.object(fingerprint_processor, "resolve_fpcalc", return_value="fpcalc"),
         patch.object(fingerprint_processor, "_fingerprint_worker", _fake_worker),
     ):
-        app._run(params)
+        app._run(params, False)
     # The completion is queued for the Tk poller; drain it now.
     app._poll_ui_updates()
 

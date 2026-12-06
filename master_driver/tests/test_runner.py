@@ -2507,3 +2507,47 @@ class TestRefineryRecursive:
 
         assert "--recursive" in self._args(state)
         assert "--no-recursive" not in self._args(state)
+
+
+class TestEnrichRecursiveScope:
+    """The ENRICH cards' scan scope reaches the child's argv (REC-2)."""
+
+    @staticmethod
+    def _args(state, tool_id: str) -> list[str]:
+        return next(
+            args
+            for _toggle, manifest, args in build_enrich_args(state)
+            if manifest.id == tool_id
+        )
+
+    def test_fingerprinter_is_off_by_default(self):
+        state = _make_state()
+        state.fingerprinter_recursive = _bool_var(False)
+
+        args = self._args(state, "fingerprinter")
+        assert "--no-recursive" in args
+        assert "--recursive" not in args
+
+    def test_fingerprinter_on_is_passed(self):
+        state = _make_state()
+        state.fingerprinter_recursive = _bool_var(True)
+
+        args = self._args(state, "fingerprinter")
+        assert "--recursive" in args
+        assert "--no-recursive" not in args
+
+    def test_replaygain_is_off_by_default(self):
+        state = _make_state()
+        state.rg_recursive = _bool_var(False)
+
+        args = self._args(state, "replaygain")
+        assert "--no-recursive" in args
+        assert "--recursive" not in args
+
+    def test_replaygain_on_is_passed(self):
+        state = _make_state()
+        state.rg_recursive = _bool_var(True)
+
+        args = self._args(state, "replaygain")
+        assert "--recursive" in args
+        assert "--no-recursive" not in args

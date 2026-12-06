@@ -9,6 +9,9 @@ threshold, fpcalc max-length, and the fpcalc binary path.
 Changed in 1.2.0: adds the MusicBrainz enrichment and ISRC tag-write toggles
 (Sprint 2 Item 2.1) and the ISRC submission toggle with its encrypted OAuth
 token (Sprint 2 Item 2.3).
+
+Changed in 3.2.0: renders the shared *Include subfolders* switch below the
+options, off by default (REC-2).
 """
 
 import tkinter as tk
@@ -49,6 +52,7 @@ def build(
     on_clear_mb_token: Callable[[], None] | None,
     on_start: Callable[..., Any],
     driver_locked: bool = False,
+    recursive: tk.BooleanVar | None = None,
 ) -> dict[str, Any]:
     """Populate the Setup tab.
 
@@ -80,6 +84,7 @@ def build(
         write_isrc=write_isrc,
         submit_isrc=submit_isrc,
         album_mode=album_mode,
+        recursive=recursive,
         threshold=threshold,
         max_length=max_length,
         fpcalc_path=fpcalc_path,
@@ -127,8 +132,10 @@ class _SetupFrame(BaseSetupFrame):
         mb_token_status: tk.StringVar,
         on_save_mb_token: Callable[[], None] | None,
         on_clear_mb_token: Callable[[], None] | None,
+        recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
+        self._recursive_var = recursive
         self._lookup_enabled_var = lookup_enabled
         self._write_tags_var = write_tags
         self._write_mbids_var = write_mbids
@@ -481,3 +488,6 @@ class _SetupFrame(BaseSetupFrame):
 
         self.update_fpcalc_status = update_fpcalc_status
         self.fpcalc_status_label = self._fpcalc_status
+
+        if self._recursive_var is not None:
+            self.add_recursive_row(self._recursive_var)

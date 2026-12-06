@@ -13,6 +13,10 @@ Master Driver handshake layout (unique: argv[2] carries target LUFS):
 
     Standalone-only flag (never sent by the driver):
     any argv position  - '--apply-gain' | '--no-apply-gain'
+
+Changed in 3.2.0: parses '--recursive' | '--no-recursive' anywhere in argv into
+``ReplayGainArgs.recursive``, the Master Driver's *Include subfolders* choice
+(REC-2).  The last occurrence wins, like the gain flag.
 """
 
 import sys
@@ -31,6 +35,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 
 @dataclass
@@ -38,6 +43,7 @@ class ReplayGainArgs(BaseCLIArgs):
     """CLI arguments specific to the ReplayGain Analyzer tool."""
 
     target_lufs: float = -16.0
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False
     parallel_run: bool = False
     apply_lossless_gain: bool = False
@@ -100,6 +106,10 @@ def parse(argv: list[str] | None = None) -> ReplayGainArgs:
             args.apply_lossless_gain = True
         elif token == "--no-apply-gain":
             args.apply_lossless_gain = False
+        elif token == "--recursive":
+            args.recursive = True
+        elif token == "--no-recursive":
+            args.recursive = False
 
     errors = validate_args(args)
     if errors:

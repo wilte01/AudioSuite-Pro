@@ -1,6 +1,10 @@
 """
 Tests for replaygain_analyzer.app — ReplayGainAnalyzerApp orchestrator.
 
+Changed in 3.2.0: the shells carry the *Include subfolders* variable, the
+pre-flight audio check is stubbed at ``find_audio_files`` (it scans the run's
+scope now) and the snapshot case asserts the scope is captured (REC-2).
+
 Validates that callback signatures between app.py and
 core/file_processor.py match, preventing kwarg mismatch bugs.
 
@@ -389,6 +393,7 @@ def _make_shell_app() -> ReplayGainAnalyzerApp:
     app.clear_logs_var = MagicMock()
     app.parallel_var = MagicMock()
     app.apply_lossless_gain_var = MagicMock()
+    app.recursive = MagicMock()
     return app
 
 
@@ -434,6 +439,7 @@ class TestApplyCliArgsDriven:
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
         app.apply_lossless_gain_var.set.assert_called_once_with(True)
+        app.recursive.set.assert_called_once_with(False)
 
     def test_handler_invoked_with_folder(self):
         from replaygain_analyzer.utils.cli_args import ReplayGainArgs
@@ -542,6 +548,8 @@ def _make_processing_app() -> ReplayGainAnalyzerApp:
     app.target_lufs.get.return_value = "-16.0"
     app.apply_lossless_gain_var = MagicMock()
     app.apply_lossless_gain_var.get.return_value = False
+    app.recursive = MagicMock()
+    app.recursive.get.return_value = False
     return app
 
 
@@ -600,7 +608,7 @@ class TestStartProcessingValidation:
         with (
             patch("replaygain_analyzer.app.os.path.exists", return_value=True),
             patch("replaygain_analyzer.app.os.path.isdir", return_value=True),
-            patch("replaygain_analyzer.app.os.listdir", return_value=["readme.txt"]),
+            patch("replaygain_analyzer.app.find_audio_files", return_value=[]),
             patch("replaygain_analyzer.app.messagebox") as mock_mb,
         ):
             app.start_processing()
@@ -614,7 +622,7 @@ class TestStartProcessingValidation:
         with (
             patch("replaygain_analyzer.app.os.path.exists", return_value=True),
             patch("replaygain_analyzer.app.os.path.isdir", return_value=True),
-            patch("replaygain_analyzer.app.os.listdir", return_value=["a.mp3"]),
+            patch("replaygain_analyzer.app.find_audio_files", return_value=["a.mp3"]),
             patch("replaygain_analyzer.app.messagebox") as mock_mb,
         ):
             app.start_processing()
@@ -631,7 +639,8 @@ class TestStartProcessingValidation:
         with (
             patch("replaygain_analyzer.app.os.path.exists", return_value=True),
             patch("replaygain_analyzer.app.os.path.isdir", return_value=True),
-            patch("replaygain_analyzer.app.os.listdir", return_value=["a.mp3"]),
+            patch("replaygain_analyzer.app.find_audio_files", return_value=["a.mp3"]),
+            patch("replaygain_analyzer.app.suite_config.save_value"),
             patch("replaygain_analyzer.app.threading.Thread"),
         ):
             app.start_processing()
@@ -640,6 +649,7 @@ class TestStartProcessingValidation:
         assert app._run_mode == "Live Update"
         assert app._run_target_lufs == -14.0
         assert app._run_apply_lossless_gain is True
+        assert app._run_recursive is False
 
     def test_success_resets_the_processing_tab(self) -> None:
         app = _make_processing_app()
@@ -647,7 +657,8 @@ class TestStartProcessingValidation:
         with (
             patch("replaygain_analyzer.app.os.path.exists", return_value=True),
             patch("replaygain_analyzer.app.os.path.isdir", return_value=True),
-            patch("replaygain_analyzer.app.os.listdir", return_value=["a.mp3"]),
+            patch("replaygain_analyzer.app.find_audio_files", return_value=["a.mp3"]),
+            patch("replaygain_analyzer.app.suite_config.save_value"),
             patch("replaygain_analyzer.app.threading.Thread") as mock_thread,
         ):
             app.start_processing()

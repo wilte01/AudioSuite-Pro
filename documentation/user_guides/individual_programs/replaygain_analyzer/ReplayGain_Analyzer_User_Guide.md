@@ -11,7 +11,7 @@ The tool can optionally apply the measured track gain losslessly to MP3 files af
 
 ## Supported Files
 
-The analyser uses the shared Audio Suite supported formats, including MP3, FLAC, OGG, M4A, MP4, Opus, WAV, and AIFF variants. The selected directory is scanned recursively and folders are processed independently.
+The analyser uses the shared Audio Suite supported formats, including MP3, FLAC, OGG, M4A, MP4, Opus, WAV, and AIFF variants. The selected directory is scanned and folders are processed independently; tick **Include subfolders** to walk its sub-folders as well. It is off by default, so a run measures only the folder you chose unless sub-folders are asked for, and each folder still receives its own album gain.
 
 ## System Requirements
 
@@ -25,7 +25,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 1. Open ReplayGain_Analyzer.pyw.
 1. Set **Source Music Directory** to the music folder.
-1. Choose a **Target LUFS Level** with the slider (the window opens on -16.0 LUFS).
+1. Choose a **Target LUFS Level** with the slider (the window opens on -16.0 LUFS). Tick **Include subfolders** when the albums live in sub-folders of the selected folder; off by default, only that folder is measured.
 1. Leave **Mode** on Dry Run for the first pass.
 1. Tick **Apply track gain losslessly to MP3 files (MP3Gain-style)** only when you explicitly want MP3 audio gain adjusted.
 1. Click **BEGIN REPLAYGAIN ANALYSIS** and review the folder/file results.
@@ -44,13 +44,14 @@ The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in th
 - **Presets: **The combobox lists saved presets, **Save** stores the current settings under a name, and **Delete** removes the selected one. A preset stores the target LUFS and the run mode.
 - **Target LUFS Level: **A slider with five stops: -12, -14, -16, -18 and -23 LUFS; the window opens on -16.0. The caption under it reads **"(-23.0 LUFS = broadcast standard, -14.0 LUFS = streaming loudness)"**. Track gain is target LUFS minus measured LUFS. Album gain uses the integrated loudness of the folder's tracks measured as one continuous signal, which is the standard ReplayGain album definition.
 - **Apply track gain losslessly to MP3 files (MP3Gain-style): **Off by default. After tagging, bakes track gain into MP3 files losslessly; it applies only to MP3 files and is not a re-encode.
+- **Include subfolders: **Off by default. When ticked, the run also scans sub-folders and gives each one its own album gain; when unticked, only the selected folder is measured.
 - **BEGIN REPLAYGAIN ANALYSIS: **Starts the run with the target and options currently shown.
 
 ## Two-Phase Processing
 
 ![The Processing tab part-way through a run](images/processing.png)
 
-1. Recursively discover supported audio files and group them by containing folder.
+1. Discover supported audio files (sub-folders only when **Include subfolders** is ticked) and group them by containing folder.
 1. Phase 1 measures each file's integrated LUFS and true peak in parallel, with retry handling.
 1. For each folder, measure its tracks as one continuous signal in a second FFmpeg pass, then calculate album gain as target LUFS minus that combined loudness. This is what a player's album mode expects: passages that fall below the album's relative gate are left out, which a per-file weighted average cannot reproduce. The second pass costs one extra decode of the folder's total length, and the folder's log header names the route that produced the value.
 1. Calculate album peak as the maximum true peak among files in that folder.
@@ -93,13 +94,14 @@ The registered command is replaygain. Examples:
 python -m audio_suite_shared.cli_app replaygain <folder> --dry\
 python -m audio_suite_shared.cli_app replaygain <folder> --target-lufs -16 --live\
 python -m audio_suite_shared.cli_app replaygain <folder> --apply-gain --live\
+python -m audio_suite_shared.cli_app replaygain <folder> --recursive --dry\
 python -m audio_suite_shared.cli_app replaygain <folder> --target-lufs -14 --json
 
-The CLI accepts --target-lufs, --apply-gain/--no-apply-gain, the shared dry-run/live option, and --json. Target LUFS is validated by the shared suite rules. In text mode each folder prints its album gain and peak, followed by one line per file, in filename order, giving the file's name, its loudness, and the track gain, track peak and status that were written; a file that could not be measured prints an error line with its name and the reason. JSON contains the structured result.
+The CLI accepts --recursive/--no-recursive (walk sub-folders; off by default), --target-lufs, --apply-gain/--no-apply-gain, the shared dry-run/live option, and --json. Target LUFS is validated by the shared suite rules. In text mode each folder prints its album gain and peak, followed by one line per file, in filename order, giving the file's name, its loudness, and the track gain, track peak and status that were written; a file that could not be measured prints an error line with its name and the reason. JSON contains the structured result.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select ReplayGain Analyzer. The driver passes the directory, target LUFS, run mode, start/end behaviour, and inherited orchestration controls.
+From the Master Driver, open ENRICH and select ReplayGain Analyzer. The driver passes the directory, target LUFS, run mode, the card's **Include subfolders** switch, start/end behaviour, and inherited orchestration controls.
 
 ## Troubleshooting
 

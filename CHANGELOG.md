@@ -23,6 +23,14 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Audio Fingerprinter and ReplayGain Analyzer can scan sub-folders on
+  request.** Both ENRICH tools gain an *Include subfolders* tick box, the shared
+  `--recursive` / `--no-recursive` pair on their commands, and a switch on their
+  Master Driver step. Off is the default: each run reads only the folder you
+  chose, and turning it on walks the sub-folders, keeping each folder's album
+  gain (ReplayGain) or album cluster (Fingerprinter) separate. The tick is
+  remembered across restarts and the run report states `Sub-folders: yes` or
+  `no`. A tree that used to be scanned whole now needs the switch ticked.
 - **Ten tools can scan sub-folders on request.** BPM Analyzer, Tempo Analyzer,
   Key Detector, Mood Analyzer, Genre Sync, Stem Separator, Album Art Normalizer,
   Lyrics Manager, Restoration and Channel Tools each gain an *Include subfolders*

@@ -9,6 +9,8 @@ Changed in 1.0.1: removes the unused ``library_stats_completeness``/``_detail`` 
 keys.
 
 Changed in 1.2.0: adds the fingerprinter MusicBrainz / ISRC toggles.
+Changed in 3.2.0: adds ``fingerprinter_recursive`` and ``rg_recursive``, the
+ENRICH cards' *Include subfolders* switches, both off by default (REC-2).
 Changed in 1.3.0: adds the Spectral Viewer option variables (PLAN D42).
 Changed in 1.4.0: the five worker-count variables default to
 ``default_max_workers()`` instead of a literal "4" (PLAN D56).
@@ -135,6 +137,7 @@ class AppState:
         self.album_genre_coverage = tk.StringVar(master, value="50")
 
         self.rg_lufs = tk.StringVar(master, value="-16.0")
+        self.rg_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         self.bpm_range_min = tk.StringVar(master, value="75")
         self.bpm_range_max = tk.StringVar(master, value="175")
@@ -211,6 +214,9 @@ class AppState:
         self.fingerprinter_mbid_region = tk.StringVar(master, value="")
         self.fingerprinter_musicbrainz = tk.BooleanVar(master, value=False)
         self.fingerprinter_write_isrc = tk.BooleanVar(master, value=False)
+        self.fingerprinter_recursive = tk.BooleanVar(
+            master, value=DEFAULT_RECURSIVE_SCAN
+        )
         self.fingerprinter_threshold = tk.StringVar(master, value="0.5")
         self.fingerprinter_max_length = tk.StringVar(master, value="120")
         self.fingerprinter_fpcalc = tk.StringVar(master, value="")

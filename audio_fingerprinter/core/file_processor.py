@@ -33,6 +33,11 @@ Changed in 2.4.3: the message formatters (`_result_display`, `_match_message`,
 plus ISRC phases moved to `fingerprint_messages` / `fingerprint_tags` /
 `fingerprint_phases`; every name is re-exported here
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
+
+Changed in 3.2.0: the work list comes from the shared
+``discover_by_folder`` with the batch's ``recursive`` scope (off by
+default), so a folder group is always one album, and the run report
+names the scope (REC-2).
 """
 
 from __future__ import annotations
@@ -48,13 +53,14 @@ from typing import Any
 
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.batch_undo import get_active_batch_id
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     AudioSuiteError,
     handle_audio_errors,
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.file_discovery import discover_by_folder
 from audio_suite_shared.file_processor_base import BaseFileProcessor
 from audio_suite_shared.tag_handler_factory import TagHandlerFactory
 
@@ -432,8 +438,9 @@ def run_fingerprinting(
     on_error: Callable[[str], None],
     on_slot_update: Callable[[int, str], None] | None = None,
     mb_auth: MBAuth | None = None,
+    recursive: bool | None = None,
 ) -> None:
-    """Walk the directory tree and fingerprint every audio file.
+    """Walk the selected folder (or its tree) and fingerprint every file.""
 
     Args:
         dir_path:           Root directory to scan.
@@ -455,10 +462,14 @@ def run_fingerprinting(
                             the params: a token is not part of a run's
                             description, so it cannot leak into a log or a
                             JSON dump from there.
+        recursive:          Whether sub-folders join the scan, each kept as its
+                            own folder for album clustering.  ``None`` follows
+                            :data:`DEFAULT_RECURSIVE_SCAN`.
 
     Returns:
         None.
     """
+    recursive_scan = DEFAULT_RECURSIVE_SCAN if recursive is None else recursive
     fpcalc_path = params.fpcalc_path
     try:
         fpcalc_path = resolve_fpcalc(fpcalc_path or None)
@@ -488,12 +499,10 @@ def run_fingerprinting(
 
     processor = FingerprintProcessor()
 
-    all_work: list[tuple[str, list[str]]] = []
     try:
-        for root, _, _ in os.walk(dir_path):
-            files = processor.discover_audio_files(root, SUPPORTED_EXTENSIONS)
-            if files:
-                all_work.append((root, files))
+        all_work = discover_by_folder(
+            dir_path, SUPPORTED_EXTENSIONS, recursive=recursive_scan
+        )
     except AudioSuiteError as exc:
         logger.error("Directory scan failed: %s", exc, exc_info=True)
         on_error(user_message_for(exc))

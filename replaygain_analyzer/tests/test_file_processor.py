@@ -8,6 +8,9 @@ duration-weighted formula is only an approximation of a gated measurement. The
 benchmark below builds a two-track folder whose quiet track falls below the
 combined signal's relative gate and pins the measured difference, so the
 approximation cannot quietly come back as the primary route.
+
+Changed in 3.2.0: ``TestScanScope`` pins the shared discovery's flat
+default and the per-folder grouping a recursive run reports (REC-2).
 """
 
 from __future__ import annotations
@@ -175,3 +178,46 @@ class TestAlbumGainBenchmark:
         audio = FLAC(paths[0])
         assert audio.tags is not None
         assert audio.tags["REPLAYGAIN_ALBUM_GAIN"] == [weighted_str]
+
+
+class TestScanScope:
+    """The run's scan scope reaches discovery; off is the default (REC-2)."""
+
+    @staticmethod
+    def _run(tmp_path, monkeypatch, **kwargs):
+        from queue import Queue
+
+        from replaygain_analyzer.core import file_processor as fp
+
+        seen: dict[str, object] = {}
+
+        def _discover(dir_path, extensions=None, *, recursive=None):
+            seen["recursive"] = recursive
+            return []
+
+        monkeypatch.setattr(fp, "discover_by_folder", _discover)
+        errors: list[str] = []
+        fp.run_analysis(
+            dir_path=str(tmp_path),
+            target_lufs=-16.0,
+            is_dry_run=True,
+            slot_vars=[],
+            slot_queue=Queue(),
+            on_progress=lambda **payload: None,
+            on_folder_complete=lambda **payload: None,
+            on_complete=lambda **payload: None,
+            on_error=errors.append,
+            **kwargs,
+        )
+        return seen, errors
+
+    def test_off_scans_the_selected_folder_only(self, tmp_path, monkeypatch):
+        seen, errors = self._run(tmp_path, monkeypatch)
+
+        assert seen["recursive"] is False
+        assert errors, "an empty scan must fail loudly, not pass silently"
+
+    def test_on_scans_the_tree(self, tmp_path, monkeypatch):
+        seen, _errors = self._run(tmp_path, monkeypatch, recursive=True)
+
+        assert seen["recursive"] is True

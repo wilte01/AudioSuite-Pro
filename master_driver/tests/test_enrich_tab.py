@@ -201,24 +201,30 @@ class TestCardsLiveInTheStack:
     """
 
     @staticmethod
-    def _strays(container: tk.Misc) -> list[str]:
-        """Return the classes of children that are neither caption nor frame."""
+    def _card_frames(children: list[tk.Misc]) -> list[tk.Frame]:
+        """Return the card shells: ``build_card_shell``'s bordered outer frames."""
         return [
-            child.winfo_class()
-            for child in container.winfo_children()
-            if not isinstance(child, (tk.Frame, GroupCaption))
-        ]
-
-    def test_the_stack_holds_only_captions_and_card_frames(self, tab: _Tab) -> None:
-        scroll = _scroll_frame(tab)
-        children = scroll.winfo_children()
-        cards = [
             child
             for child in children
             if isinstance(child, tk.Frame)
             and str(child.cget("highlightthickness")) == "1"
         ]
+
+    @staticmethod
+    def _strays(container: tk.Misc, allowed: tuple[tk.Misc, ...] = ()) -> list[str]:
+        """Return the classes of children that are not captions or allowed frames."""
+        return [
+            child.winfo_class()
+            for child in container.winfo_children()
+            if not isinstance(child, GroupCaption) and child not in allowed
+        ]
+
+    def test_the_stack_holds_only_captions_and_card_frames(self, tab: _Tab) -> None:
+        scroll = _scroll_frame(tab)
+        children = scroll.winfo_children()
+        cards = self._card_frames(children)
         captions = [child for child in children if isinstance(child, GroupCaption)]
+        button_frame = tab.run_button.master
 
         assert len(cards) == len(EXPECTED_ENRICH_ORDER), (
             f"the stack holds {len(cards)} cards, not {len(EXPECTED_ENRICH_ORDER)}"
@@ -226,18 +232,43 @@ class TestCardsLiveInTheStack:
         assert len(captions) == len(EXPECTED_GROUPS), (
             f"the stack holds {len(captions)} captions, not {len(EXPECTED_GROUPS)}"
         )
-        strays = self._strays(scroll)
+        assert len(children) == len(cards) + len(captions) + 1, (
+            "the stack holds a frame that is neither a card nor the launch row: "
+            f"{len(children)} children for {len(cards)} cards + "
+            f"{len(captions)} captions + 1"
+        )
+        strays = self._strays(scroll, (*cards, button_frame))
         assert not strays, (
             "the Enrich stack holds widgets outside a card or its caption: "
             + ", ".join(strays)
         )
 
-    def test_the_scan_reports_a_widget_built_beside_a_card(self, root: tk.Misc) -> None:
+    def test_the_scan_reports_a_control_built_beside_a_card(self, tab: _Tab) -> None:
         """The check bites: a control beside a card is reported."""
-        scratch = tk.Frame(root)
+        scroll = _scroll_frame(tab)
+        stray = tk.Checkbutton(scroll, text="stray")
+        stray.pack()
         try:
-            tk.Checkbutton(scratch, text="stray").pack()
-
-            assert self._strays(scratch) == ["Checkbutton"]
+            strays = self._strays(
+                scroll,
+                (*self._card_frames(scroll.winfo_children()), tab.run_button.master),
+            )
         finally:
-            scratch.destroy()
+            stray.destroy()
+
+        assert strays == ["Checkbutton"]
+
+    def test_the_scan_reports_a_frame_built_beside_a_card(self, tab: _Tab) -> None:
+        """A frame beside a card is the same defect, and is reported too."""
+        scroll = _scroll_frame(tab)
+        stray = tk.Frame(scroll)
+        stray.pack()
+        try:
+            strays = self._strays(
+                scroll,
+                (*self._card_frames(scroll.winfo_children()), tab.run_button.master),
+            )
+        finally:
+            stray.destroy()
+
+        assert strays == ["Frame"]

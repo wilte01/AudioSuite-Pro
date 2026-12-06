@@ -4,6 +4,10 @@ Tests for replaygain_analyzer.core.ffmpeg_metrics  (G-30a)
          replaygain_analyzer.core.file_processor   (G-30b)
          replaygain_analyzer.utils.cli_args        (new: auto_end wiring)
 
+Changed in 3.2.0: the multi-folder case asks for ``recursive=True`` (off is the
+default now) and the scan-failure case stubs ``discover_by_folder``, the seam
+the run actually calls (REC-2).
+
 Changes vs original:
   - TestApplyReplaygainTags: adds dry-run behaviour tests (#14)
   - TestReplaygainRunAnalysis: adds dry-run propagation test (#14)
@@ -1082,16 +1086,18 @@ class TestReplaygainRunAnalysis:
                 on_folder_complete=lambda **kw: folder_complete.append(kw),
                 on_complete=lambda **kw: complete.append(kw),
                 on_error=errors.append,
+                recursive=True,
             )
         assert len(errors) == 0
         assert len(folder_complete) == 2
         assert complete[0]["total"] == 3
 
-    def test_os_walk_failure_calls_on_error(self, tmp_path) -> None:
+    def test_scan_failure_calls_on_error(self, tmp_path) -> None:
+        """A root the scan cannot read is a fatal error, not an empty run."""
         slot_vars, slot_q = _make_slot_fixtures()
         errors: list = []
         with patch(
-            "replaygain_analyzer.core.file_processor.os.walk",
+            "replaygain_analyzer.core.file_processor.discover_by_folder",
             side_effect=PermissionError("access denied"),
         ):
             run_analysis(
@@ -1106,6 +1112,7 @@ class TestReplaygainRunAnalysis:
                 on_error=errors.append,
             )
         assert len(errors) == 1
+        assert errors[0]
 
     def test_apply_lossless_gain_forwarded_to_write_worker(self, tmp_path) -> None:
         """apply_lossless_gain=True triggers apply_track_gain for MP3 files."""

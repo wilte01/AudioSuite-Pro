@@ -1,6 +1,9 @@
 # Changed in 2.4.3: patch targets and source locks follow the WP-9 #4 split.
 """Tests for audio_fingerprinter.core.file_processor.
 
+Changed in 3.2.0: locks the run's scan scope - the selected folder only
+unless ``recursive=True`` - so off is the default and on reaches discovery.
+
 Changed in 1.2.0: adds the MusicBrainz enrichment / ISRC real-outcome tests
 (Sprint 2 Item 2.1) and the ISRC submission tests, including the lock that a
 dry run's previewed XML is byte-identical to the live POST body
@@ -1874,3 +1877,47 @@ class TestIsrcSubmissionRealOutcome:
         assert any(
             "NO AUTH" in line for line in complete.call_args.kwargs["log_entries"]
         )
+
+
+class TestScanScope:
+    """The run's scan scope reaches discovery; off is the default (REC-2)."""
+
+    @staticmethod
+    def _run(tmp_path, monkeypatch, **kwargs):
+        from queue import Queue
+
+        from audio_fingerprinter.core import file_processor as fp
+        from audio_fingerprinter.core.models import FingerprintParams
+
+        seen: dict[str, object] = {}
+        monkeypatch.setattr(fp, "resolve_fpcalc", lambda path=None: "fpcalc")
+
+        def _discover(dir_path, extensions=None, *, recursive=None):
+            seen["recursive"] = recursive
+            return []
+
+        monkeypatch.setattr(fp, "discover_by_folder", _discover)
+        errors: list[str] = []
+        fp.run_fingerprinting(
+            dir_path=str(tmp_path),
+            api_key="",
+            params=FingerprintParams(lookup_enabled=False, is_dry_run=True),
+            slot_vars=[],
+            slot_queue=Queue(),
+            on_progress=lambda **payload: None,
+            on_complete=lambda **payload: None,
+            on_error=errors.append,
+            **kwargs,
+        )
+        return seen, errors
+
+    def test_off_scans_the_selected_folder_only(self, tmp_path, monkeypatch):
+        seen, errors = self._run(tmp_path, monkeypatch)
+
+        assert seen["recursive"] is False
+        assert errors, "an empty scan must fail loudly, not pass silently"
+
+    def test_on_scans_the_tree(self, tmp_path, monkeypatch):
+        seen, _errors = self._run(tmp_path, monkeypatch, recursive=True)
+
+        assert seen["recursive"] is True
