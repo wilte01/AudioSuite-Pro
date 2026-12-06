@@ -30,6 +30,8 @@ Changed in 2.7.0: the frozen utility order gains ``pitch_time`` (F-S4).
 Changed in 2.8.0: the utility lists follow the 20-card tab.
 
 Changed in 3.2.0: the utility order and group locks drop the retired card (REC-5).
+Changed in 3.2.0: every grid cell must hold exactly its card frame, so a card
+that builds a control into the cell beside itself fails the suite (D-33).
 """
 
 from __future__ import annotations
@@ -640,3 +642,52 @@ class TestPluginCards:
             frame.destroy()
 
         assert any("Plugin card (generic)" in text for text in texts)
+
+
+class TestCardsLiveInsideTheirCell:
+    """A card's widgets belong in its card frame, never in the grid cell.
+
+    Channel Tools' sub-folder switch was built on its cell, so it packed above
+    the card under the group caption, stayed visible while the card was
+    collapsed and pushed that card below its neighbour in the row (3.2.0
+    review, plan D-33).  A cell therefore holds exactly one child - the card's
+    outer frame - and this walks every cell rather than the one card that was
+    wrong, so no other card can do it unnoticed.
+    """
+
+    @staticmethod
+    def _strays(cell: tk.Misc) -> list[str]:
+        """Return the classes of *cell*'s children that are not card frames."""
+        return [
+            child.winfo_class()
+            for child in cell.winfo_children()
+            if not isinstance(child, tk.Frame)
+        ]
+
+    def test_every_cell_holds_its_card_and_nothing_else(self, tab: _Tab) -> None:
+        cells = _cells(tab)
+        assert len(cells) >= 15, (
+            f"the tab built only {len(cells)} cells - this scan would pass vacuously"
+        )
+
+        offenders = [
+            f"row {cell.grid_info().get('row')}, column "
+            f"{cell.grid_info().get('column')}: {len(cell.winfo_children())} "
+            f"child(ren), strays {self._strays(cell)}"
+            for cell in cells
+            if self._strays(cell) or len(cell.winfo_children()) != 1
+        ]
+        assert not offenders, (
+            "these grid cells hold widgets beside their card frame:\n  "
+            + "\n  ".join(offenders)
+        )
+
+    def test_the_scan_reports_a_widget_built_in_the_cell(self, root: tk.Misc) -> None:
+        """The check bites: a control in a cell is reported, not tolerated."""
+        scratch = tk.Frame(root)
+        try:
+            tk.Checkbutton(scratch, text="stray").pack()
+
+            assert self._strays(scratch) == ["Checkbutton"]
+        finally:
+            scratch.destroy()

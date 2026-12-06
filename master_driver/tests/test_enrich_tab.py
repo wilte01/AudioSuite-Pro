@@ -8,6 +8,8 @@ tab's LAUNCH button hands to a sequential batch.
 
 Changed in 2.6.0: initial version, with the Enrich tab's grouping
 (PLAN_2026-11-08_enrich_card_grouping.md).
+Changed in 3.2.0: the stack holds captions and card frames only, so a card
+that builds a control beside itself fails the suite (plan D-33).
 """
 
 from __future__ import annotations
@@ -187,3 +189,55 @@ class TestCaptionDropping:
             ]
         finally:
             frame.destroy()
+
+
+class TestCardsLiveInTheStack:
+    """Captions and card frames are the stack's only children.
+
+    The Enrich tab stacks its cards instead of gridding them, so a card that
+    builds a control on the scroll frame would place it above its own card,
+    under the group caption - the Channel Tools stray (plan D-33) in this
+    tab's layout.  The launch button's own frame is a ``Frame`` and passes.
+    """
+
+    @staticmethod
+    def _strays(container: tk.Misc) -> list[str]:
+        """Return the classes of children that are neither caption nor frame."""
+        return [
+            child.winfo_class()
+            for child in container.winfo_children()
+            if not isinstance(child, (tk.Frame, GroupCaption))
+        ]
+
+    def test_the_stack_holds_only_captions_and_card_frames(self, tab: _Tab) -> None:
+        scroll = _scroll_frame(tab)
+        children = scroll.winfo_children()
+        cards = [
+            child
+            for child in children
+            if isinstance(child, tk.Frame)
+            and str(child.cget("highlightthickness")) == "1"
+        ]
+        captions = [child for child in children if isinstance(child, GroupCaption)]
+
+        assert len(cards) == len(EXPECTED_ENRICH_ORDER), (
+            f"the stack holds {len(cards)} cards, not {len(EXPECTED_ENRICH_ORDER)}"
+        )
+        assert len(captions) == len(EXPECTED_GROUPS), (
+            f"the stack holds {len(captions)} captions, not {len(EXPECTED_GROUPS)}"
+        )
+        strays = self._strays(scroll)
+        assert not strays, (
+            "the Enrich stack holds widgets outside a card or its caption: "
+            + ", ".join(strays)
+        )
+
+    def test_the_scan_reports_a_widget_built_beside_a_card(self, root: tk.Misc) -> None:
+        """The check bites: a control beside a card is reported."""
+        scratch = tk.Frame(root)
+        try:
+            tk.Checkbutton(scratch, text="stray").pack()
+
+            assert self._strays(scratch) == ["Checkbutton"]
+        finally:
+            scratch.destroy()
