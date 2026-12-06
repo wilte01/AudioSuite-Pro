@@ -3,11 +3,11 @@
   "dpi": 120,
   "height": 332,
   "palette": "Purple",
-  "png_bytes": 55148,
-  "png_sha256": "bdc9d29ad62a002c5145c7e49059726228ffd75deba0398cfbb5f945165d002a",
+  "png_bytes": 54886,
+  "png_sha256": "21217e499f0df054ef44d56d542a276434983fdbc07e0acd39a636a3b8fd55ab",
   "shot": "dynamics",
   "tab": "setup",
   "theme": "Light",
   "tool": "audio_refinery",
-  "width": 842
+  "width": 839
 }

@@ -40,6 +40,35 @@ tool appears in the right tab without any UI code being edited.
   its summary: `0` clean (skipped files included), `1` finished with per-file
   errors or stopped fatally, `2` a usage error.
 
+## Scanning sub-folders
+
+Most batch tools read one folder. A library tree is handled by the **Include
+subfolders** switch, and it is **off by default**: a run reads the folder you
+selected, and ticking the switch reads every sub-folder beneath it as well.
+
+- **One switch, two surfaces.** The Setup tab carries *Include subfolders* and
+  saves it with the rest of the run settings. A headless run uses `--recursive`,
+  and `--no-recursive` for the flat scan; neither flag means the default, which
+  is flat.
+- **The report says which scope ran.** A finished run's header states
+  `Sub-folders: yes` or `Sub-folders: no`, so a result can be read back without
+  guessing how the folder was walked.
+- **Results carry the relative path.** Files found below the selected folder
+  are listed by their path relative to it, so two tracks called
+  `01 - Intro.flac` in different album folders stay distinguishable.
+- **A folder that is an album stays one album.** Album Genre Tagger and Album Art
+  Sync never read below the selected folder: the folder *is* the album, and a
+  tree-wide scan would write one album's genre or cover across a library. Audio
+  Refinery's album mode is the exception that proves the rule - each folder in a
+  sub-folder scan is measured as its own album.
+
+The analysis and tagging tools whose Setup tab offers the switch are Mood
+Analyzer, BPM Analyzer, Key Detector, Tempo Analyzer, Genre Sync, Stem Separator,
+Album Art Normalizer, Lyrics Manager and Restoration, plus Channel Tools. Tools
+that walk their own tree say so in their own guide: Music Format Converter,
+Audio Fingerprinter, Artwork Extractor, ASX Playlist Extractor, the Metadata
+Scrubber and the Audio Refinery.
+
 ## Where to go next
 
 | You want | Read |

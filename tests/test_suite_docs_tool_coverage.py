@@ -36,6 +36,14 @@ Changed in 2.1.7: the count-claim walk covers ``documentation/`` as one tree.
 
 
 Changed in 2.8.0: the count scan skips documents a retirement deleted in the worktree.
+
+Changed in 3.2.0: the deck lock gains its negative half.  It could only prove
+every live tool is named; it could not notice a *retired* tool still being
+advertised, which is how the Mood Analysis Batch Tagger outlived its own
+retirement in the format table (REC-5, REC-7).  ``RETIRED_TOOL_NAMES`` is the
+record of those retirements and is checked in both directions - none of the
+names may appear in the deck, and the same helper must report one when it is
+planted, so the new check cannot pass vacuously.
 """
 
 from __future__ import annotations
@@ -369,8 +377,33 @@ class TestCliReferenceCoversEveryTool:
         )
 
 
+#: Tools the suite has retired, in every name the deck used for them.
+#: Nothing can derive these - a retired tool has left the manifest, so the list
+#: is the record.  Its length is asserted, so an entry cannot be dropped
+#: silently, and each name is refused if it is still a live tool's name, so a
+#: tool that comes back cannot be locked out of its own deck.
+RETIRED_TOOL_NAMES: frozenset[str] = frozenset(
+    {
+        "Mood Analysis Batch Tagger",  # retired 3.2.0 (REC-5)
+        "Mood Batch Tagger",  # the short name the format table used
+    }
+)
+
+
+def _retired_names_in(text: str) -> list[str]:
+    """Return the retired tool names *text* still advertises.
+
+    Args:
+        text: A document's or a deck's text.
+
+    Returns:
+        The retired names found, sorted; empty when the text is clean.
+    """
+    return sorted(name for name in RETIRED_TOOL_NAMES if name in text)
+
+
 class TestDeckCoversEveryTool:
-    """The new-user presentation names every tool the suite ships."""
+    """The new-user presentation names every live tool, and no retired one."""
 
     def test_every_tool_is_named_somewhere_in_the_deck(self) -> None:
         text = _deck_text()
@@ -379,6 +412,39 @@ class TestDeckCoversEveryTool:
             tool.name for tool in _first_party_tools() if tool.name not in text
         )
         assert not missing, f"these tools are missing from {DECK.name}: {missing}"
+
+    def test_no_retired_tool_is_still_advertised(self) -> None:
+        """A retired tool's name must be gone from the deck, not just its row.
+
+        The positive half above only ever looks at live manifests, so the
+        format table's ``Mood Batch Tagger`` row survived the tool's retirement
+        and was rebuilt into the committed deck (REC-5's review, D-31).  This
+        half reads the same deck text against the retirement record, and its
+        counter-case plants a retired name so the scan is proven able to fail.
+        """
+        assert len(RETIRED_TOOL_NAMES) == 2, (
+            "the retirement record changed size; add the tool deliberately with "
+            "the release that retired it"
+        )
+        live = {tool.name for tool in _first_party_tools()}
+        resurrected = sorted(RETIRED_TOOL_NAMES & live)
+        assert not resurrected, (
+            f"these names are live tools again, so the deck must be allowed to "
+            f"name them: {resurrected}"
+        )
+
+        advertised = _retired_names_in(_deck_text())
+        assert not advertised, (
+            f"{DECK.name} still advertises retired tools: {advertised}; rebuild "
+            "the deck after removing them from its generator"
+        )
+
+        # The check must bite: a deck text carrying one of the names is reported.
+        planted = f"{_deck_text()}\n{next(iter(RETIRED_TOOL_NAMES))}"
+        assert _retired_names_in(planted), (
+            "planting a retired tool's name in the deck text was not reported, "
+            "so this lock would pass on a deck that still advertises it"
+        )
 
 
 class TestToolCountClaims:

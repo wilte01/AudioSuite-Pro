@@ -49,6 +49,14 @@ Changed in 2.7.0: a tool's setup panel is filled from a declared override table,
 so a regenerated figure shows the defaults the guide documents instead of the
 capturing machine's last saved run.
 
+Changed in 3.2.0: two fillers were left behind by the window that changed
+under them, and both failed the capture instead of shipping a stale figure.
+ASX Playlist Extractor's Processing tab became the shared shell's progress bar
+and per-file list in 2.9.0, so its six-step ``_update_step`` filler is gone and
+the tool uses the shared filler its declared sample run feeds; BPM Analyzer's
+Results renderer takes one ``duration_secs``, not a minute/second pair, so its
+filler passes what the window actually accepts.
+
 Changed in 2.9.0: the Audio Refinery figure is 900x850. The Best Audio row and
 the Dynamics panel each push the following stage down, and at the old 725 px
 frame the seventh panel and the start button fell past the bottom edge.
@@ -860,8 +868,7 @@ def _populate_results(app: Any) -> None:
         tagged=total - 1,
         skipped=1,
         errors=0,
-        minutes=0,
-        seconds=SAMPLE_SECONDS,
+        duration_secs=SAMPLE_SECONDS,
         summary_extras=[("Outside BPM range", f"1 of {total} tracks (band 75-175)")],
     )
 
@@ -1149,31 +1156,6 @@ def _populate_run_results(app: Any, run: SampleRun) -> None:
         button.configure(state="normal")
 
 
-def _populate_asx_processing(app: Any) -> None:
-    """Show the ASX extractor part-way through its six-step run.
-
-    That tab animates six step labels instead of listing files, so the sample
-    run is driven through the tool's own ``_update_step`` callable: three steps
-    done and the fourth active with the file counter its run appends.
-
-    Args:
-        app: The live ASX Playlist Extractor application.
-
-    Raises:
-        RuntimeError: If the window does not publish its step updater, which
-            would leave the figure showing an untouched tab.
-    """
-    update_step = getattr(app, "_update_step", None)
-    if not callable(update_step):
-        raise RuntimeError("the Processing tab does not publish its step updater")
-    reset = getattr(update_step, "reset", None)
-    if callable(reset):
-        reset()
-    for index in range(3):
-        update_step(index, "done")
-    update_step(3, "active", "  - 6 of 9 files")
-
-
 def _populate_audio_joiner_setup(app: Any) -> None:
     """Fill the Setup tab with the sample segments, in join order.
 
@@ -1212,12 +1194,6 @@ def _populate_track_splitter_setup(app: Any) -> None:
     if isinstance(mode, tk.StringVar):
         mode.set("Live Update")
 
-
-#: Figures whose tab is not a list of per-file lines and so needs its own
-#: filler: the extractor animates six step labels instead.
-_PROCESSING_OVERRIDES: Mapping[str, Callable[[Any], None]] = {
-    "asx_extractor": _populate_asx_processing,
-}
 
 #: Tools whose Setup tab opens with more state than a folder and a run mode.
 #: The refinery's stage selection is a saved preference, so without this its
@@ -1265,7 +1241,7 @@ def _fillers(tool_id: str) -> Mapping[str, Callable[[Any], None]]:
 
     return {
         "setup": setup,
-        "processing": _PROCESSING_OVERRIDES.get(tool_id) or processing,
+        "processing": processing,
         "results": results,
     }
 
@@ -1701,6 +1677,10 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         "restoration",
         "restoration.ui.app",
         "RestorationApp",
+        # 684 is the size the window opens at.  The tab's settings continue
+        # below it - at 800 the de-crackle panel merely joins the frame and the
+        # switch and start button are still past the bottom edge - so the figure
+        # shows the top of the tab, which is what the caption claims.
         window=(900, 684),
         populate=GENERIC_POPULATE,
     ),

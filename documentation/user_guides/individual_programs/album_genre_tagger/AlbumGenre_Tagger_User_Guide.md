@@ -9,6 +9,8 @@ Album Genre Tagger consolidates per-track TITLEGENRE metadata into one album-lev
 
 The tool is intentionally guarded by a coverage check. If too few files have TITLEGENRE, it stops before Phase 2 so an incomplete track-level sample does not produce an album-level tag.
 
+The selected folder is the album: sub-folders are not scanned, so one album's consolidated genre can never be written across a library. Point the tool at each album folder in turn, or run it through the Master Driver once per album.
+
 ## Supported Input and Output
 
 - **Input files: **Any of the fourteen suite audio formats whose tags the shared tag layer can read are scanned: .mp3, .flac, .ogg, .m4a, .mp4, .opus, .wav, .aiff, .aif, .wv, .ape, .mpc, .spx, and .dsf. `.wma` and `.aac` have no tag handler, so their tags cannot be read.
