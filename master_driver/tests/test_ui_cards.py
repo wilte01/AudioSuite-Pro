@@ -6,6 +6,8 @@
 Tests for master_driver.ui.cards.*
 
 Changed in 3.2.0: the Mood Analyzer card's *Include subfolders* switch (REC-2).
+Changed in 3.2.0: the Channel Tools card builds its sub-folder switch inside
+its body; a lock refuses a card that builds into the grid cell beside it.
 
 Strategy
 --------
@@ -1253,6 +1255,36 @@ class TestChannelToolsCardExecuted:
         _import.build(parent, state)
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.channel_tools_recursive) in v for v in variables)
+
+    def test_no_widget_is_built_beside_the_card(self, parent, root, _import):
+        """A card builds into its own body, never into the grid cell.
+
+        The sub-folder switch was built on ``parent`` - the Utilities tab's
+        grid cell - so it packed above the card: an unlabelled *Include
+        subfolders* tick box sat under the REPAIR & PROCESSING caption, flush
+        with the tab edge while the card below was inset, and it stayed visible
+        while the card was collapsed.  The wiring test above could not see it,
+        because it searches every descendant of the cell; this one pins where
+        the widgets live.
+        """
+        state = self._state(root)
+        _import.build(parent, state)
+
+        direct = parent.winfo_children()
+        assert direct, "the card built nothing - this check would pass vacuously"
+        strays = [widget for widget in direct if not isinstance(widget, tk.Frame)]
+        assert not strays, (
+            "the card built widgets into its grid cell instead of its body: "
+            + ", ".join(widget.winfo_class() for widget in strays)
+        )
+        wired = [
+            variable
+            for variable in (
+                str(button.cget("variable")) for button in _find_checkbuttons(direct[0])
+            )
+            if variable == str(state.channel_tools_recursive)
+        ]
+        assert wired, "the card's own body does not carry the sub-folder switch"
 
 
 class TestTypographyCard:

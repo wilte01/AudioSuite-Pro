@@ -1,4 +1,7 @@
 # Changed in 3.2.0: the card's sub-folder switch (REC-2).
+# Changed in 3.2.0: the switch moved inside the card body.  Built on the grid
+# cell it rendered above the card, under the group caption and out of line with
+# the grid (found in review, fixed with the utilities-card lock).
 """channel_tools_card.py — Channel Tools module card.
 
 Changed in 2.5.0: Channel Tools' Master Driver card (F-E6).
@@ -92,17 +95,22 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT, padx=4)
 
-    tk.Checkbutton(
-        parent,
-        text="Include subfolders",
-        variable=state.channel_tools_recursive,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        activeforeground=styles.FG_MAIN,
-        activebackground=styles.BG_WHITE,
-        selectcolor=styles.BG_WHITE,
-    ).pack(anchor="w", pady=1)
+        # The switch belongs in the card's own body.  Built on ``parent`` - the
+        # grid cell - it packed *above* the card, so the Utilities tab showed an
+        # unlabelled tick box directly under the group caption, outside the card
+        # it configures and out of line with the two-column grid.
+        tk.Checkbutton(
+            body,
+            text="Include subfolders",
+            variable=state.channel_tools_recursive,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+        ).pack(anchor="w", pady=1)
 
     build_card_shell(
         parent,
