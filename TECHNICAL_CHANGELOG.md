@@ -106,6 +106,12 @@ Nothing yet.
   report adds `Sub-folders:` and one `folder: genres` line per album, and
   REC-6's album-scoped set drops the tool.
 
+- **`filelock` moves to 4.3.0 past a 30-advisory batch.** The locked `4.2.4`
+  carried 30 advisories published on 2026-12-06; `4.2.12` - the first version
+  the audit names as a fix - still trips 29 of them, and `4.3.0` is the first
+  release the exported-lock audit reports clean. The package arrives through
+  the `ml` extra's torch chain, so the default install's graph does not move.
+
 ### Removed
 - **Mood Analysis Batch Tagger retires after its parity proof (REC-5).** Its
   engine imports `mood_analyzer.core.file_processor._analyse_file` and writes the
