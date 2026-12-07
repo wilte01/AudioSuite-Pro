@@ -6,6 +6,13 @@ across most tools, plus shared preset-management helpers. Tools with unique
 requirements (ASX Extractor, ReplayGain, Album Art Sync) keep their own tab
 implementations.
 
+Changed in 3.3.0: ``BaseSetupFrame`` can scroll its options (``scrollable_options``),
+keeping the title, the run controls, the start button and the *Include
+subfolders* switch visible however short the window is; the Restoration, Audio
+Fingerprinter, Music Format Converter, Stem Separator and Duplicate Finder tabs
+opt in.  ``ScrolledBody`` is that column, public so a tab that is not built on
+the skeleton - the Audio Refinery's stage cards - can scroll the same way.
+
 Changed in 3.2.0: ``AnalysisSetupFrame`` renders an optional *Include subfolders*
 switch for a tool that takes the shared scan flag, and no switch at all for a
 tool that does not (REC-2).
@@ -71,6 +78,71 @@ from .ui_tabs import build_results_tab as build_results_tab
 _log = logging.getLogger(f"audio_suite.{__name__}")
 
 
+class ScrolledBody(tk.Frame):
+    """A vertical scrolling column for a Setup tab's own settings.
+
+    The tab's title, run controls, preset row, start button and *Include
+    subfolders* switch stay outside it, so they are visible however short the
+    window is; only the tool's settings scroll.  The scrollbar hides itself
+    while everything fits, so a tall display renders the tab exactly as a flat
+    one.
+    """
+
+    def __init__(self, parent: tk.Misc) -> None:
+        super().__init__(parent, bg=styles.BG_WHITE)
+        self.canvas = tk.Canvas(
+            self, bg=styles.BG_WHITE, highlightthickness=0, borderwidth=0
+        )
+        self.scrollbar = ttk.Scrollbar(
+            self, orient="vertical", command=self.canvas.yview
+        )
+        self.inner = tk.Frame(self.canvas, bg=styles.BG_WHITE)
+        self._window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.canvas.pack(side=tk.LEFT, fill="both", expand=True)
+        self.inner.bind("<Configure>", self._sync_scrollregion)
+        self.canvas.bind("<Configure>", self._fit_width)
+        # The wheel goes to the widget under the pointer, so a binding on the
+        # canvas alone would miss the labels inside it.  The window-level
+        # handler scrolls only while the pointer is inside this column, which
+        # leaves every other tab's wheel behaviour untouched.
+        self.winfo_toplevel().bind("<MouseWheel>", self._on_wheel, add="+")
+
+    def _sync_scrollregion(self, _event: object) -> None:
+        """Keep the scrollable region as tall as the settings it holds."""
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        self._update_scrollbar()
+
+    def _fit_width(self, event: Any) -> None:
+        """Match the inner frame to the canvas width so rows fill it."""
+        self.canvas.itemconfigure(self._window, width=event.width)
+        self._update_scrollbar()
+
+    def _content_overflows(self) -> bool:
+        """True while the settings are taller than the space they have."""
+        region = self.canvas.bbox("all")
+        return region is not None and region[3] > self.canvas.winfo_height()
+
+    def _update_scrollbar(self) -> None:
+        """Show the scrollbar only while there is something to scroll to."""
+        needed = self._content_overflows()
+        mapped = bool(self.scrollbar.winfo_ismapped())
+        if needed and not mapped:
+            self.scrollbar.pack(side=tk.RIGHT, fill="y")
+        elif not needed and mapped:
+            self.scrollbar.pack_forget()
+
+    def _on_wheel(self, event: Any) -> None:
+        """Scroll the settings when the wheel turns over this column."""
+        if not self.winfo_ismapped() or not self._content_overflows():
+            return
+        widget: tk.Misc | None = self.winfo_containing(event.x_root, event.y_root)
+        while widget is not None and widget is not self:
+            widget = getattr(widget, "master", None)
+        if widget is self:
+            self.canvas.yview_scroll(int(-event.delta / 120), "units")
+
+
 class BaseSetupFrame(tk.Frame):
     """Shared skeleton for tool Setup tabs.
 
@@ -109,6 +181,7 @@ class BaseSetupFrame(tk.Frame):
         title_font: Any = styles.FONT_TITLE,
         title_pady: tuple[int, int] = (0, 20),
         start_side: str | None = "bottom",
+        scrollable_options: bool = False,
     ) -> None:
         """Populate the shared Setup-tab skeleton.
 
@@ -145,6 +218,10 @@ class BaseSetupFrame(tk.Frame):
             start_side: Pack side for the start button; "bottom" by default.
                 Pass None to omit the side so the button packs after the
                 preceding widgets (used by asx_extractor).
+            scrollable_options: True to put the tool's settings in a scrolling
+                column, so a tab taller than the window still reaches every
+                setting.  The title, run controls, preset row, start button
+                and *Include subfolders* switch stay fixed outside it.
         """
         super().__init__(parent, padx=padx, pady=pady, bg=styles.BG_WHITE)
 
@@ -171,6 +248,13 @@ class BaseSetupFrame(tk.Frame):
         self._title_font = title_font
         self._title_pady = title_pady
         self._start_side = start_side
+        self._scrollable_options = scrollable_options
+        #: The frame a tool's own settings pack into: this tab unless the
+        #: settings scroll, in which case the column's inner frame.
+        self.options_target: tk.Misc = self
+        #: The scrolling column, when the tab has one; the tests reach its
+        #: canvas through here.
+        self.scrolled_body: ScrolledBody | None = None
 
         # Public handles — populated by the additive build stages below.
         self.start_btn: tk.Button | None = None
@@ -188,8 +272,23 @@ class BaseSetupFrame(tk.Frame):
         if self._include_controls_panel:
             self._add_controls_panel()
         self._add_preset_row()
-        self._build_options()
+        self._add_options_and_start()
+
+    def _add_options_and_start(self) -> None:
+        """Fill the space left under the fixed rows: options, then the button."""
+        if not self._scrollable_options:
+            self._build_options()
+            self._add_start_button()
+            return
+        # Pack allocates in order, so the start strip is reserved before the
+        # expanding column; otherwise the column would claim its space and push
+        # the button off the tab.
         self._add_start_button()
+        body = ScrolledBody(self)
+        body.pack(fill="both", expand=True)
+        self.scrolled_body = body
+        self.options_target = body.inner
+        self._build_options()
 
     def _build_options(self) -> None:
         """Per-tool hook; subclasses emit their tool-specific widgets here."""
@@ -312,7 +411,7 @@ class BaseSetupFrame(tk.Frame):
             The populated LabelFrame.
         """
         group = tk.LabelFrame(
-            self,
+            self.options_target,
             text=f" {text} ",
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
@@ -335,7 +434,7 @@ class BaseSetupFrame(tk.Frame):
             max_workers:   IntVar holding the worker count.
             caption:       Explanatory caption shown to the right.
         """
-        par_frame = tk.Frame(self, bg=styles.BG_WHITE)
+        par_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         par_frame.pack(fill="x", pady=(10, 0))
         tk.Checkbutton(
             par_frame,
@@ -384,6 +483,8 @@ class BaseSetupFrame(tk.Frame):
             caption:       Explanatory caption shown to the right; ``None``
                 renders the switch alone.
         """
+        # The scan scope is a run-level choice, so it stays outside the
+        # scrolling settings column and is always visible (3.3.0).
         row = tk.Frame(self, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=(10, 0))
         tk.Checkbutton(

@@ -36,6 +36,10 @@ the parent a tool adds its own Processing-tab control to (C1 stage 2).
 Changed in 2.9.0: every tab, dialog and row is built into the shared
 ``parent`` fixture, which destroys the frame after each test, so the module no
 longer declares ``clean_shared_root``.
+
+Changed in 3.3.0: covers ``scrollable_options`` — the settings live in the
+scrolling column, the start button and the scope switch stay outside it, and
+the scrollbar appears only while the settings overflow.
 """
 
 from __future__ import annotations
@@ -531,6 +535,15 @@ class _MinimalFrame(BaseSetupFrame):
         pass
 
 
+class _ScrollableFrame(BaseSetupFrame):
+    """Concrete subclass whose settings outgrow the window and scroll."""
+
+    def _build_options(self) -> None:
+        group = self.add_config_group("Tall settings")
+        tk.Label(group, text="filler", height=40).pack()
+        self.add_recursive_row(tk.BooleanVar(master=self))
+
+
 class _PresetsFirstFrame(BaseSetupFrame):
     """Concrete subclass placing the preset row before the run controls."""
 
@@ -653,6 +666,97 @@ class TestBaseSetupFrameLayout:
             parent, on_save_preset=None, include_controls_panel=False
         )
         assert frame.get_widgets() == {"start_btn": frame.start_btn}
+
+
+def _make_scrollable_frame(parent: tk.Misc) -> _ScrollableFrame:
+    """Build a _ScrollableFrame whose options column scrolls."""
+    vars_ = _make_vars(parent)
+    return _ScrollableFrame(
+        parent,
+        title="Test Tool",
+        start_text="BEGIN TEST",
+        on_start=MagicMock(),
+        folder_path=vars_["folder_path"],
+        run_mode=vars_["run_mode"],
+        auto_start_var=vars_["auto_start"],
+        auto_end_var=vars_["auto_end"],
+        scrollable_options=True,
+    )
+
+
+class TestScrollableOptions:
+    """The scrolling settings column a tall Setup tab opts into (3.3.0)."""
+
+    def test_flat_frame_has_no_scrolling_column(self, parent: tk.Frame) -> None:
+        frame = _make_base_frame(parent)
+        assert frame.scrolled_body is None
+        group = frame.add_config_group("Group")
+        assert group.master is frame
+
+    def test_settings_pack_into_the_scrolling_column(self, parent: tk.Frame) -> None:
+        frame = _make_scrollable_frame(parent)
+        body = frame.scrolled_body
+        assert body is not None
+        group = next(
+            child
+            for child in body.inner.winfo_children()
+            if isinstance(child, tk.LabelFrame)
+        )
+        assert group.master is body.inner
+        assert frame.options_target is body.inner
+
+    def test_start_button_packs_before_the_column(self, parent: tk.Frame) -> None:
+        """Pack allocates in order; a later button would be pushed off-screen."""
+        frame = _make_scrollable_frame(parent)
+        body = frame.scrolled_body
+        assert body is not None
+        assert frame.start_btn is not None
+        slaves = frame.pack_slaves()
+        assert slaves.index(frame.start_btn) < slaves.index(body)
+
+    def test_start_button_is_outside_the_column(self, parent: tk.Frame) -> None:
+        frame = _make_scrollable_frame(parent)
+        assert frame.start_btn is not None
+        assert frame.start_btn.master is frame
+
+    def test_scope_switch_is_outside_the_column(self, parent: tk.Frame) -> None:
+        frame = _make_scrollable_frame(parent)
+        body = frame.scrolled_body
+        assert body is not None
+        switches = [
+            child
+            for row in frame.winfo_children()
+            if row is not body
+            for child in row.winfo_children()
+            if isinstance(child, tk.Checkbutton)
+            and str(child.cget("text")) == "Include subfolders"
+        ]
+        assert len(switches) == 1
+        assert switches[0].master.master is frame
+
+    def test_scrollbar_shows_while_the_settings_overflow(
+        self, parent: tk.Frame
+    ) -> None:
+        frame = _make_scrollable_frame(parent)
+        body = frame.scrolled_body
+        assert body is not None
+        with (
+            patch.object(body.canvas, "bbox", return_value=(0, 0, 700, 900)),
+            patch.object(body.canvas, "winfo_height", return_value=500),
+        ):
+            body._update_scrollbar()
+        assert body.scrollbar.winfo_manager() == "pack"
+
+    def test_scrollbar_hides_when_everything_fits(self, parent: tk.Frame) -> None:
+        frame = _make_scrollable_frame(parent)
+        body = frame.scrolled_body
+        assert body is not None
+        with (
+            patch.object(body.canvas, "bbox", return_value=(0, 0, 700, 400)),
+            patch.object(body.canvas, "winfo_height", return_value=900),
+        ):
+            body._update_scrollbar()
+        assert body.scrollbar.winfo_manager() == ""
 
 
 class TestSetDriven:
