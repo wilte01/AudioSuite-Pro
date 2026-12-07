@@ -3,6 +3,15 @@ setup_tab.py — Setup tab for Music Format Converter.
 
 Opens with the shared DriverControlsPanel mirroring the Master Driver's
 source bar and control strip, followed by tool-specific controls.
+
+Changed in 3.3.0: the tab scrolls its settings.  The format, quality, sample
+rate, bit depth and post-conversion controls need 1013 px of a 857 px notebook
+at the shipped 850x950 window, so the start button was clipped off-screen; they
+now pack into the shared scrolling column, and the title, presets and run
+controls stay above it.  The **START CONVERSION** button sits at the bottom of
+the tab, below the column, in the order the controls are read.  The shaded box
+that explained what a conversion does has been removed; that material lives in
+the user guide.
 """
 
 import tkinter as tk
@@ -72,7 +81,6 @@ def build(
         on_preset_selected=on_preset_selected,
         pady=15,
         title_pady=(0, 10),
-        start_side=None,
         output_folder=output_folder,
         output_format=output_format,
         quality_preset=quality_preset,
@@ -132,7 +140,7 @@ class _SetupFrame(BaseSetupFrame):
         self._all_formats = all_formats
         self._on_browse_output = on_browse_output
         self._on_folder_change = on_folder_change
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, scrollable_options=True, **kwargs)
 
     def _layout(self) -> None:
         """Presets sit above the Run Controls panel for this tool."""
@@ -140,8 +148,7 @@ class _SetupFrame(BaseSetupFrame):
         self._add_preset_row()
         if self._include_controls_panel:
             self._add_controls_panel()
-        self._build_options()
-        self._add_start_button()
+        self._add_options_and_start()
 
     def _add_controls_panel(self) -> None:
         if not self._ffmpeg_available:
@@ -176,7 +183,7 @@ class _SetupFrame(BaseSetupFrame):
 
     def _build_options(self) -> None:
         detected_label = tk.Label(
-            self,
+            self.options_target,
             text="",
             font=styles.FONT_BODY_B,
             bg=styles.BG_WHITE,
@@ -186,13 +193,13 @@ class _SetupFrame(BaseSetupFrame):
 
         # ── Output folder ─────────────────────────────────────────────────────
         tk.Label(
-            self,
+            self.options_target,
             text="Output Directory (leave empty for same as input):",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(8, 0))
-        o_frame = tk.Frame(self, bg=styles.BG_WHITE)
+        o_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         o_frame.pack(fill="x", pady=3)
         tk.Entry(
             o_frame,
@@ -213,14 +220,14 @@ class _SetupFrame(BaseSetupFrame):
 
         # ── Output format ─────────────────────────────────────────────────────
         tk.Label(
-            self,
+            self.options_target,
             text="Output Format:",
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
         format_menu = ttk.Combobox(
-            self,
+            self.options_target,
             textvariable=self._output_format_var,
             state="readonly",
             font=styles.FONT_BODY,
@@ -229,7 +236,7 @@ class _SetupFrame(BaseSetupFrame):
         format_menu.pack(fill="x", pady=3)
 
         format_info_label = tk.Label(
-            self,
+            self.options_target,
             text="",
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
@@ -249,14 +256,14 @@ class _SetupFrame(BaseSetupFrame):
 
         # ── Quality preset ────────────────────────────────────────────────────
         tk.Label(
-            self,
+            self.options_target,
             text="Quality Preset:",
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
         quality_menu = ttk.Combobox(
-            self,
+            self.options_target,
             textvariable=self._quality_preset_var,
             state="readonly",
             font=styles.FONT_BODY,
@@ -264,7 +271,7 @@ class _SetupFrame(BaseSetupFrame):
         quality_menu["values"] = ("highest", "high", "medium", "low")
         quality_menu.pack(fill="x", pady=3)
         tk.Label(
-            self,
+            self.options_target,
             text="(Highest = best quality, larger files)",
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
@@ -273,14 +280,14 @@ class _SetupFrame(BaseSetupFrame):
 
         # ── Sample rate ──────────────────────────────────────────────────────
         tk.Label(
-            self,
+            self.options_target,
             text="Sample Rate:",
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
         sr_menu = ttk.Combobox(
-            self,
+            self.options_target,
             textvariable=self._sample_rate_var,
             state="readonly",
             font=styles.FONT_BODY,
@@ -288,7 +295,7 @@ class _SetupFrame(BaseSetupFrame):
         sr_menu["values"] = SAMPLE_RATE_PRESETS
         sr_menu.pack(fill="x", pady=3)
         tk.Label(
-            self,
+            self.options_target,
             text="(source = keep the input's original sample rate)",
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
@@ -297,14 +304,14 @@ class _SetupFrame(BaseSetupFrame):
 
         # ── Bit depth (WAV output only) ───────────────────────────────────────
         tk.Label(
-            self,
+            self.options_target,
             text="Bit Depth:",
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
         bd_menu = ttk.Combobox(
-            self,
+            self.options_target,
             textvariable=self._bit_depth_var,
             state="readonly",
             font=styles.FONT_BODY,
@@ -323,7 +330,7 @@ class _SetupFrame(BaseSetupFrame):
             _sync_bit_depth_state()
 
         hint = tk.Label(
-            self,
+            self.options_target,
             text="(WAV output only; auto = preserve the source depth)",
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
@@ -333,14 +340,14 @@ class _SetupFrame(BaseSetupFrame):
         format_menu.bind("<<ComboboxSelected>>", _on_format_selected)
 
         tk.Label(
-            self,
+            self.options_target,
             text="Post-Conversion Options:",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(8, 0))
         tk.Checkbutton(
-            self,
+            self.options_target,
             text="Delete original files after successful conversion",
             variable=self._delete_originals_var,
             bg=styles.BG_WHITE,
@@ -351,14 +358,14 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=2)
         tk.Label(
-            self,
+            self.options_target,
             text="⚠ Warning: Original files will be permanently deleted!",
             font=styles.FONT_CAPTION,
             fg="#cc0000",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
         tk.Checkbutton(
-            self,
+            self.options_target,
             text="Normalize MP3 output to target loudness (lossless, no re-encode)",
             variable=self._normalize_mp3_var,
             bg=styles.BG_WHITE,
@@ -368,7 +375,7 @@ class _SetupFrame(BaseSetupFrame):
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
-        lufs_frame = tk.Frame(self, bg=styles.BG_WHITE)
+        lufs_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         lufs_frame.pack(anchor="w", fill="x", pady=(2, 0))
         tk.Label(
             lufs_frame,
@@ -394,7 +401,7 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(6, 0))
         tk.Checkbutton(
-            self,
+            self.options_target,
             text="Apply TPDF dither when reducing bit depth (WAV/AIFF)",
             variable=self._dither_var,
             bg=styles.BG_WHITE,
@@ -405,7 +412,7 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
         tk.Label(
-            self,
+            self.options_target,
             text=(
                 "(recommended: prevents distortion when lowering depth; "
                 "clear only if you need bit-identical legacy output)"
@@ -415,29 +422,6 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
             wraplength=700,
         ).pack(anchor="w")
-
-        # ── Info box ──────────────────────────────────────────────────────────
-        info_frame = tk.Frame(self, bg="#e8f4f8", relief=tk.RIDGE, bd=1)
-        info_frame.pack(fill="x", pady=8)
-        tk.Label(
-            info_frame,
-            text=(
-                "ℹ Supported input formats: MP3, AAC, M4A, WAV, FLAC, "
-                "OGG, OPUS, WMA, ALAC, APE, WV\n"
-                "• Subfolders are included in the scan, recursively\n"
-                "• Mixed input formats are supported; each file is "
-                "converted from its own format\n"
-                "• Output format options exclude formats that no input "
-                "can be converted to\n"
-                "• Conversion maintains highest possible quality\n"
-                "• Lossy to lossless conversion is automatically prevented"
-            ),
-            font=styles.FONT_CAPTION,
-            bg="#e8f4f8",
-            fg="#004466",
-            justify=tk.LEFT,
-            wraplength=700,
-        ).pack(padx=10, pady=6)
 
         # ── Injected-callable factories ───────────────────────────────────────
         def update_detected_label(text: str, is_error: bool = False) -> None:

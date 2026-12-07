@@ -10,6 +10,10 @@ pre-fill route on real widgets.
 Changed in 2.9.0: ``parent`` is the test's own frame on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
+Changed in 3.3.0: locks the scrolling settings column - the tab fits the
+850x950 window it opens at, the start button stays outside the column and packs
+to the bottom edge so it renders below the settings, and the removed
+explanation box does not come back.
 """
 
 import tkinter as tk
@@ -18,6 +22,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from music_format_converter.core.formats import ALL_FORMATS
 from music_format_converter.ui import setup_tab
@@ -406,3 +411,49 @@ class TestAlacFormatDescription:
 
         texts = _descendant_texts(parent)
         assert any("ALAC" in text and ".m4a" in text for text in texts), texts
+
+
+class TestSetupScrolls:
+    """The settings scroll so the tab fits the window it opens at (3.3.0)."""
+
+    def test_the_tab_fits_the_default_window_height(self, parent: tk.Frame) -> None:
+        _, widgets = _build(parent)
+        start_btn = widgets["start_btn"]
+        tab = start_btn.master
+        tab.update_idletasks()
+
+        assert tab.winfo_reqheight() <= SuiteApp.window_size[1]
+        assert tab.scrolled_body is not None
+
+    def test_the_start_button_sits_below_the_settings(self, parent: tk.Frame) -> None:
+        """The button packs to the bottom edge, so it renders under the column.
+
+        Pack reserves the bottom strip before the expanding column claims the
+        rest of the cavity, so the button is laid out below the settings; a
+        top-packed strip would render above them, between the settings and the
+        run controls.
+        """
+        _, widgets = _build(parent)
+        start_btn = widgets["start_btn"]
+        body = start_btn.master.scrolled_body
+        assert body is not None
+        assert str(start_btn.pack_info()["side"]) == "bottom"
+        assert str(body.pack_info()["side"]) == "top"
+        assert int(str(body.pack_info()["expand"])) == 1
+
+    def test_the_explanation_box_is_gone(self, parent: tk.Frame) -> None:
+        """The formats/behaviour summary now lives in the user guide."""
+        _, _ = _build(parent)
+        joined = " ".join(_descendant_texts(parent))
+        assert "Supported input formats" not in joined
+        assert "Lossy to lossless conversion" not in joined
+
+    def test_the_start_button_is_outside_the_scrolling_column(
+        self, parent: tk.Frame
+    ) -> None:
+        _, widgets = _build(parent)
+        start_btn = widgets["start_btn"]
+        tab = start_btn.master
+        body = tab.scrolled_body
+        assert body is not None
+        assert tab.pack_slaves().index(start_btn) < tab.pack_slaves().index(body)

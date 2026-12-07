@@ -12,6 +12,13 @@ token (Sprint 2 Item 2.3).
 
 Changed in 3.2.0: renders the shared *Include subfolders* switch below the
 options, off by default (REC-2).
+
+Changed in 3.3.0: the tab scrolls its settings.  The AcoustID and MusicBrainz
+controls need 949 px of a 857 px notebook at the shipped 850x950 window, so the
+start button was clipped off-screen; they now pack into the shared scrolling
+column.  The *Include subfolders* switch stays outside the column, and the
+**START FINGERPRINTING** button sits at the bottom of the tab below both, so
+the page is read top to bottom.
 """
 
 import tkinter as tk
@@ -75,7 +82,6 @@ def build(
         driver_locked=driver_locked,
         pady=15,
         title_pady=(0, 10),
-        start_side=None,
         lookup_enabled=lookup_enabled,
         write_tags=write_tags,
         write_mbids=write_mbids,
@@ -156,18 +162,18 @@ class _SetupFrame(BaseSetupFrame):
         self._mb_token_status_var = mb_token_status
         self._on_save_mb_token = on_save_mb_token
         self._on_clear_mb_token = on_clear_mb_token
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, scrollable_options=True, **kwargs)
 
     def _build_options(self) -> None:
         # ── fpcalc binary ─────────────────────────────────────────────────────
         tk.Label(
-            self,
+            self.options_target,
             text="fpcalc Binary (auto-detected if empty):",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(8, 0))
-        bin_frame = tk.Frame(self, bg=styles.BG_WHITE)
+        bin_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         bin_frame.pack(fill="x", pady=3)
         tk.Entry(
             bin_frame,
@@ -187,7 +193,7 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(side=tk.RIGHT)
 
         self._fpcalc_status = tk.Label(
-            self,
+            self.options_target,
             text="",
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
@@ -198,13 +204,13 @@ class _SetupFrame(BaseSetupFrame):
 
         # ── AcoustID API key ──────────────────────────────────────────────────
         tk.Label(
-            self,
+            self.options_target,
             text="AcoustID API Key:",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(8, 0))
-        key_frame = tk.Frame(self, bg=styles.BG_WHITE)
+        key_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         key_frame.pack(fill="x", pady=3)
         tk.Entry(
             key_frame,
@@ -233,7 +239,7 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(side=tk.RIGHT)
 
         tk.Label(
-            self,
+            self.options_target,
             textvariable=self._api_key_status_var,
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
@@ -241,7 +247,7 @@ class _SetupFrame(BaseSetupFrame):
             wraplength=700,
         ).pack(anchor="w")
         tk.Label(
-            self,
+            self.options_target,
             text=(
                 "Get a free application key by registering an application at "
                 "https://acoustid.org/my-applications (the key shown at "
@@ -258,7 +264,7 @@ class _SetupFrame(BaseSetupFrame):
 
         # ── Lookup + write options ────────────────────────────────────────────
         tk.Checkbutton(
-            self,
+            self.options_target,
             text="Look up tracks in the AcoustID database",
             variable=self._lookup_enabled_var,
             bg=styles.BG_WHITE,
@@ -269,7 +275,7 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
         tk.Checkbutton(
-            self,
+            self.options_target,
             text="Write AcoustID tags to matched files (requires Live Update)",
             variable=self._write_tags_var,
             bg=styles.BG_WHITE,
@@ -280,7 +286,7 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=2)
         tk.Checkbutton(
-            self,
+            self.options_target,
             text=(
                 "Also write MusicBrainz identifiers (track / artist / album) "
                 "on a match — needs the option above and Live Update. The album "
@@ -297,7 +303,7 @@ class _SetupFrame(BaseSetupFrame):
             justify=tk.LEFT,
         ).pack(anchor="w", pady=2)
         tk.Checkbutton(
-            self,
+            self.options_target,
             text=(
                 "Query MusicBrainz directly — retrieve the recording's ISRCs "
                 "and release facts, and let MusicBrainz break an AcoustID "
@@ -315,7 +321,7 @@ class _SetupFrame(BaseSetupFrame):
             justify=tk.LEFT,
         ).pack(anchor="w", pady=2)
         tk.Checkbutton(
-            self,
+            self.options_target,
             text=(
                 "Also write the retrieved ISRCs — needs MusicBrainz lookup and "
                 "tag writing above, and Live Update"
@@ -331,7 +337,7 @@ class _SetupFrame(BaseSetupFrame):
             justify=tk.LEFT,
         ).pack(anchor="w", pady=2)
         tk.Checkbutton(
-            self,
+            self.options_target,
             text=(
                 "Submit the files' own ISRCs to MusicBrainz — needs the "
                 "MusicBrainz lookup above; a Dry Run shows the exact XML "
@@ -350,13 +356,13 @@ class _SetupFrame(BaseSetupFrame):
 
         # ── MusicBrainz submission token ─────────────────────────────────────
         tk.Label(
-            self,
+            self.options_target,
             text="MusicBrainz Token (OAuth, scope submit_isrc):",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(8, 0))
-        token_frame = tk.Frame(self, bg=styles.BG_WHITE)
+        token_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         token_frame.pack(fill="x", pady=3)
         tk.Entry(
             token_frame,
@@ -385,7 +391,7 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(side=tk.RIGHT)
 
         tk.Label(
-            self,
+            self.options_target,
             textvariable=self._mb_token_status_var,
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
@@ -393,7 +399,7 @@ class _SetupFrame(BaseSetupFrame):
             wraplength=700,
         ).pack(anchor="w")
         tk.Label(
-            self,
+            self.options_target,
             text=(
                 "A submission creates a pending edit in your MusicBrainz "
                 "account: new edits stay open for review for 7 days and the "
@@ -410,7 +416,7 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w", pady=(2, 0))
 
         tk.Checkbutton(
-            self,
+            self.options_target,
             text=(
                 "Album Match — cluster each folder's lookups by MusicBrainz "
                 "release group; tag only when the album is decided "
@@ -427,7 +433,7 @@ class _SetupFrame(BaseSetupFrame):
             justify=tk.LEFT,
         ).pack(anchor="w", pady=2)
 
-        row = tk.Frame(self, bg=styles.BG_WHITE)
+        row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=(8, 0))
 
         tk.Label(

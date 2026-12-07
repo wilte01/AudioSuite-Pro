@@ -2,6 +2,12 @@
 
 Changed in 1.2.0: covers the MusicBrainz and ISRC checkbuttons.
 Changed in 3.2.0: covers the shared *Include subfolders* switch.
+Changed in 3.3.0: locks the scrolling settings column - the tab fits the
+850x950 window it opens at, the start button stays outside the column and packs
+to the bottom edge so it renders below the settings and the scope switch.
+``_make_frame`` now goes through ``build()`` rather than constructing
+``_SetupFrame`` itself, because the layout argument under test is one ``build``
+supplies and the direct construction could not see it.
 """
 
 from __future__ import annotations
@@ -12,6 +18,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from audio_fingerprinter.ui.setup_tab import _SetupFrame, build
+from audio_suite_shared.suite_app import SuiteApp
 
 
 @pytest.fixture
@@ -287,9 +294,21 @@ class TestMbidCheckbox:
 
 
 def _make_frame(root, tk_vars):
-    """Build the Setup tab frame with the same wiring the app passes in."""
-    return _SetupFrame(
+    """Build the tab through ``build()``, the entry point the app calls.
+
+    Constructing ``_SetupFrame`` directly skipped the keyword arguments
+    ``build()`` supplies, so a layout argument it passed wrongly (the
+    pre-3.3.0 ``start_side=None``) went unnoticed by every test here; the
+    helper goes through the real seam and returns the frame it created.
+    """
+    widgets = build(
         root,
+        folder_path=tk_vars["folder_path"],
+        run_mode=tk_vars["run_mode"],
+        auto_start_var=tk_vars["auto_start_var"],
+        auto_end_var=tk_vars["auto_end_var"],
+        clear_logs_var=tk_vars["clear_logs_var"],
+        parallel_var=tk_vars["parallel_var"],
         lookup_enabled=tk_vars["lookup_enabled"],
         write_tags=tk_vars["write_tags"],
         write_mbids=tk_vars["write_mbids"],
@@ -304,6 +323,7 @@ def _make_frame(root, tk_vars):
         fpcalc_path=tk_vars["fpcalc_path"],
         api_key=tk_vars["api_key"],
         api_key_status=tk_vars["api_key_status"],
+        on_browse=MagicMock(),
         on_browse_fpcalc=MagicMock(),
         on_save_api_key=MagicMock(),
         on_clear_api_key=MagicMock(),
@@ -311,14 +331,9 @@ def _make_frame(root, tk_vars):
         mb_token_status=tk_vars["mb_token_status"],
         on_save_mb_token=MagicMock(),
         on_clear_mb_token=MagicMock(),
-        title="Audio Fingerprinter",
-        start_text="START FINGERPRINTING",
         on_start=MagicMock(),
-        folder_path=tk_vars["folder_path"],
-        run_mode=tk_vars["run_mode"],
-        auto_start_var=tk_vars["auto_start_var"],
-        auto_end_var=tk_vars["auto_end_var"],
     )
+    return widgets["start_btn"].master
 
 
 class TestMusicBrainzCheckboxes:
@@ -443,3 +458,55 @@ class TestRecursiveSwitch:
         frame.update_idletasks()
 
         assert tk_vars["recursive"].get() is True
+
+
+class TestSetupScrolls:
+    """The settings scroll so the tab fits the window it opens at (3.3.0)."""
+
+    def test_the_tab_fits_the_default_window_height(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        frame.update_idletasks()
+
+        assert frame.winfo_reqheight() <= SuiteApp.window_size[1]
+        assert frame.scrolled_body is not None
+
+    def test_the_start_button_is_outside_the_scrolling_column(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        body = frame.scrolled_body
+        assert body is not None
+        assert frame.start_btn is not None
+        assert frame.start_btn.master is frame
+        assert frame.pack_slaves().index(frame.start_btn) < frame.pack_slaves().index(
+            body
+        )
+
+    def test_the_start_button_sits_below_the_settings(self, root, tk_vars):
+        """The button packs to the bottom edge, so it renders under the column.
+
+        Pack reserves the bottom strip before the expanding column claims the
+        rest of the cavity, so the button is laid out below the settings and
+        the *Include subfolders* row; a top-packed strip would render above
+        them (the pre-3.3.0 ordering this tab used to have).
+        """
+        frame = _make_frame(root, tk_vars)
+        body = frame.scrolled_body
+        assert body is not None
+        assert frame.start_btn is not None
+        assert str(frame.start_btn.pack_info()["side"]) == "bottom"
+        assert str(body.pack_info()["side"]) == "top"
+        assert int(str(body.pack_info()["expand"])) == 1
+
+    def test_the_scope_switch_is_outside_the_scrolling_column(self, root, tk_vars):
+        """The scan scope cannot scroll away, and it sits above the button."""
+        frame = _make_frame(root, tk_vars)
+        scope = [
+            child
+            for child in frame.pack_slaves()
+            if any(
+                str(b.cget("text")) == "Include subfolders"
+                for b in _find_checkbuttons(child)
+            )
+        ]
+        assert len(scope) == 1
+        assert scope[0] is not frame.scrolled_body
+        assert frame.pack_slaves()[-1] is scope[0]
