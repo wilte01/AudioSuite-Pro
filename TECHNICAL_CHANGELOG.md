@@ -93,6 +93,13 @@ used once, and every bullet belongs to exactly one of them.
   on the Reorganizer's and Library Statistics' rows before they were fixed.
   Measured on the Artwork Extractor at its 850x950 shipped size: button side
   `bottom`, bottom edge at 914 of 950, no sibling below it.
+- **Pop & Click Remover and Silence Trimmer end their layout overrides in the
+  shared stage.** Both `_layout` overrides repeated the base tail, calling
+  `_build_options()` and then `_add_start_button()` themselves; each now ends
+  with `_add_options_and_start()`, the stage that owns that pair - and, once a
+  tab sets `scrollable_options`, the start strip's before-the-column pack
+  order. Nothing moves on screen: title, presets, run controls, then the
+  configuration group and the button at the bottom edge.
 
 ### Fixed
 - **`BaseSetupFrame` can scroll its options (`scrollable_options`).** A tab

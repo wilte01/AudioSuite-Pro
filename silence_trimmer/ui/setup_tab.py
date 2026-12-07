@@ -1,4 +1,10 @@
-"""setup_tab.py — Setup tab for Silence Trimmer & Fader."""
+"""setup_tab.py — Setup tab for Silence Trimmer & Fader.
+
+Changed in 3.3.0: the layout override ends with the shared
+``_add_options_and_start`` stage instead of packing the configuration group
+and then the start button itself.  Presets stay above the Run Controls panel
+and the button keeps its place at the bottom of the tab.
+"""
 
 import tkinter as tk
 from tkinter import ttk
@@ -122,8 +128,7 @@ class _SetupFrame(BaseSetupFrame):
         self._add_title()
         self._add_preset_row()
         self._add_controls_panel()
-        self._build_options()
-        self._add_start_button()
+        self._add_options_and_start()
 
     def _build_options(self) -> None:
         cfg_frame = self.add_config_group("Configuration")

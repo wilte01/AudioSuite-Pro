@@ -10,6 +10,11 @@ Changes from original
   in app.py; setup_tab.py can rely on the import having already succeeded.
 * Label alignment is consistent (no more mixed indentation in keyword args).
 
+Changed in 3.3.0: the layout override ends with the shared
+``_add_options_and_start`` stage instead of packing the configuration group
+and then the start button itself.  Presets stay above the Run Controls panel
+and the button keeps its place at the bottom of the tab.
+
 Note on sensitivity semantics
 -----------------------------
 The Click Sensitivity slider runs 0.01–0.40 and maps directly to the
@@ -129,8 +134,7 @@ class _SetupFrame(BaseSetupFrame):
         self._add_preset_row()
         if self._include_controls_panel:
             self._add_controls_panel()
-        self._build_options()
-        self._add_start_button()
+        self._add_options_and_start()
 
     def _build_options(self) -> None:
         # ── Configuration LabelFrame ──────────────────────────────────────────
