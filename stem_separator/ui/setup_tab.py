@@ -14,6 +14,10 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
 Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to
 the window's own variable so the choice is restored and mirrored.
+
+Changed in 3.3.0: the tab scrolls its settings.  The three groups need 822 px
+of a 857 px notebook at the shipped 850x950 window, so a shorter saved window
+clipped the start button; the groups now sit in the shared scrolling column.
 """
 
 from __future__ import annotations
@@ -102,7 +106,7 @@ class _SetupFrame(BaseSetupFrame):
         self._on_browse_output = on_browse_output
         self._on_refresh_device = on_refresh_device
         self._recursive = recursive
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, scrollable_options=True, **kwargs)
 
     def _build_options(self) -> None:
         output_group = self.add_config_group("Output")

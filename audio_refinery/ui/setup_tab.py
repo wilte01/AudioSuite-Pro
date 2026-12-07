@@ -531,8 +531,19 @@ def build(
     )
 
     # ── Stage panels ──────────────────────────────────────────────────────────
-    stages_frame = tk.Frame(frame, bg=styles.BG_WHITE)
-    stages_frame.pack(fill="x", pady=(10, 0))
+    # Changed in 3.3.0: the eight stage cards scroll.  At the shipped 850x950
+    # window they asked for 476 px below 396 px of title, paths, controls and
+    # scope rows, so the BEGIN REFINERY button was packed but never mapped.
+    # The launch row is reserved first and the cards sit in a column of their
+    # own, so a shorter window shrinks the cards rather than hiding the button.
+    btn_frame = tk.Frame(frame, bg=styles.BG_WHITE)
+    btn_frame.pack(side=tk.BOTTOM, fill="x", pady=(12, 0))
+
+    stages_scroller = ui_common.ScrolledBody(frame)
+    stages_scroller.pack(fill="both", expand=True, pady=(10, 0))
+    stages_scroller.canvas.configure(height=300)
+    _state["stages_scroller"] = stages_scroller
+    stages_frame = stages_scroller.inner
 
     # Keep a reference to the enhancer output_gain row so we can show/hide it
 
@@ -604,9 +615,8 @@ def build(
         after_stages(frame)
 
     # ── Bottom buttons ────────────────────────────────────────────────────────
-    btn_frame = tk.Frame(frame, bg=styles.BG_WHITE)
-    btn_frame.pack(side=tk.BOTTOM, fill="x", pady=(12, 0))
-
+    # Changed in 3.3.0: the frame itself is packed above, before the expanding
+    # stage column, so the button keeps its height however short the window is.
     reset_btn = tk.Button(
         btn_frame,
         text="Reset Progress",

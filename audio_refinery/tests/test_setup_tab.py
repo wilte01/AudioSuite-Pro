@@ -18,6 +18,10 @@ and the presets as the user left them.
 Changed in 2.9.0: the tab is built into the shared ``parent`` fixture and the
 editor dialogs it opens are children of that tab, so the fixture destroys them
 with it and the module no longer declares ``clean_shared_root``.
+
+Changed in 3.3.0: locks the scrolling stage column - the eight cards sit in it,
+the launch row is reserved before it so BEGIN REFINERY keeps its height, and
+the tab fits the 850x950 window it opens at.
 """
 
 from __future__ import annotations
@@ -31,6 +35,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from audio_suite_shared import ui_common
+from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 _MODE_VAR_IDS = itertools.count()
@@ -1332,3 +1338,54 @@ class TestBestAudioPanel:
         preview.invoke()
 
         assert calls == [1]
+
+
+class TestStageScrolling:
+    """The stage cards scroll and the launch row keeps its height (3.3.0)."""
+
+    def _build(self, parent: tk.Frame) -> dict[str, Any]:
+        from audio_refinery.core.models import StageConfig
+        from audio_refinery.ui import setup_tab
+
+        return setup_tab.build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=None,
+            config=StageConfig(),
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+        )
+
+    def test_the_stage_cards_sit_in_the_scrolling_column(
+        self, parent: tk.Frame
+    ) -> None:
+        widgets = self._build(parent)
+        scroller = widgets["stages_scroller"]
+
+        assert isinstance(scroller, ui_common.ScrolledBody)
+        labels = [
+            str(widget.cget("text"))
+            for widget in _iter_widgets(scroller.inner)
+            if isinstance(widget, tk.Label)
+        ]
+        assert "Pop & Click Remover" in labels
+
+    def test_the_launch_row_is_reserved_before_the_column(
+        self, parent: tk.Frame
+    ) -> None:
+        widgets = self._build(parent)
+        scroller = widgets["stages_scroller"]
+        launch_row = widgets["start_btn"].master
+        tab = widgets["frame"]
+
+        assert launch_row is not scroller.inner
+        assert tab.pack_slaves().index(launch_row) < tab.pack_slaves().index(scroller)
+
+    def test_the_tab_fits_the_default_window_height(self, parent: tk.Frame) -> None:
+        widgets = self._build(parent)
+        tab = widgets["frame"]
+        tab.update_idletasks()
+
+        assert tab.winfo_reqheight() <= SuiteApp.window_size[1]

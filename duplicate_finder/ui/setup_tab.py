@@ -9,6 +9,11 @@ similarity threshold and the quarantine folder.
 
 Changed in 2.3.0: new duplicate-detection tool (backlog F-02): fingerprint distance,
 clustering, cache and quarantine.
+
+Changed in 3.3.0: the tab scrolls its settings.  The comparison group and the
+trailing caption need 797 px of a 857 px notebook at the shipped 850x950
+window, so a shorter saved window clipped the start button; both now sit in the
+shared scrolling column.
 """
 
 from __future__ import annotations
@@ -127,7 +132,7 @@ class _SetupFrame(BaseSetupFrame):
         self._exact_mode = exact_mode
         self._on_browse_quarantine = on_browse_quarantine
         self._on_disposition_changed = on_disposition_changed
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, scrollable_options=True, **kwargs)
 
     def _build_options(self) -> None:
         """Emit the similarity threshold and the quarantine destination."""
@@ -247,7 +252,7 @@ class _SetupFrame(BaseSetupFrame):
         self._quarantine_browse.pack(side=tk.RIGHT)
 
         tk.Label(
-            self,
+            self.options_target,
             text=(
                 "A dry run reports every duplicate it found and changes nothing. "
                 "Move to quarantine records the move for Undo Tag Edits; delete "
