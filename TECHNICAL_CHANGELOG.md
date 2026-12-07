@@ -35,6 +35,106 @@ used once, and every bullet belongs to exactly one of them.
   the args/CLI/Setup/window/card/argv-pair tests, and the lock's
   driver-variable and command entries.
 
+### Changed
+- **Music Format Converter packs its start button to the bottom edge.** The
+  tab's `_layout` override reserved the start strip before the expanding
+  `ScrolledBody`, but the tab also passed `start_side=None`, so the strip
+  packed at the top of the cavity and the button rendered above the settings.
+  Dropping the override restores the base default (`side="bottom"`): pack
+  reserves the strip from the bottom edge, the column expands above it, and
+  the button is the last thing read. `_build_options` also loses its info
+  frame (supported formats, recursive subfolders, mixed inputs, output
+  exclusions, lossy-to-lossless), whose content
+  `documentation/user_guides/individual_programs/music_format_converter/`
+  already carries. Tests: `TestSetupScrolls` in
+  `music_format_converter/tests/test_setup_tab.py` asserts the button's pack
+  side, that the column is top-packed and expanding, and that no info-box
+  text is rendered.
+- **Audio Fingerprinter packs its start button to the bottom edge.** Same
+  override, same cause: the tab passed `start_side=None`, so the start strip
+  reserved before the expanding `ScrolledBody` took a top parcel and the
+  button rendered above the settings. Dropping the override restores the base
+  default (`side="bottom"`); the *Include subfolders* row, packed on the tab
+  after the column by `add_recursive_row`, is the last slave and sits
+  directly above the button. Tests: `TestSetupScrolls` in
+  `audio_fingerprinter/tests/test_setup_tab.py` asserts the button's pack
+  side, the column's top-packed expanding parcel, and that the scope switch
+  stays outside the column and last in pack order.
+- **Every shipped Setup tab packs its launch button to the bottom.** Three
+  shapes are covered. `BaseSetupFrame` adopters inherit
+  `_add_start_button`'s `side="bottom"`, so the ASX Playlist Extractor's
+  `start_side=None` was removed - it reserved a top parcel and rendered
+  START EXTRACTION above the options. The six single-tab windows that build
+  their own button (`artwork_extractor`, `audio_joiner`, `channel_tools`,
+  `cue_sheet`, `pitch_time`, `track_splitter`) now pass
+  `side=tk.BOTTOM`; the explanation label packed after the button call then
+  renders above it rather than below, and the button pins to the tab's bottom
+  edge. Button rows were checked the same way: `cd_ripper/ui/rip_tab.py`'s
+  row becomes bottom-packed (START RIPPING above the track grid before), while
+  the Audio Refinery's launch row, the Metadata Scrubber's and the Album Art
+  Sync's buttons were already bottom-packed and are unchanged; two more rows
+  grouped launch buttons without naming one `*start_btn` and were top-packed
+  until now - `file_reorganizer`'s Preview / Execute / Stop row and
+  `library_stats`' Scan Library / Refresh / Export row - and both become
+  bottom-packed too, so the frozen `EXPECTED_LAUNCH_ROWS` table covers four
+  rows (Refinery, CD Ripper, Reorganizer, Library Statistics). Tests: new
+  `tests/test_start_button_placement.py` parses (never imports) every shipped
+  module, maps each `*start_btn` assignment to its parent, resolves the pack
+  side of the button or of its bottom-packed parent row, refuses any
+  `start_side` other than `"bottom"`, and asserts it saw all ten hand-built
+  tabs, four launch rows and 20+ adopters so a renamed variable fails instead
+  of passing over nothing. Break-tested: restoring the ASX override and the
+  Track Splitter's unpinned pack fails both rules (exit 1), both files
+  restored byte-identically (sha256 checked), and the launch-row rule failed
+  on the Reorganizer's and Library Statistics' rows before they were fixed.
+  Measured on the Artwork Extractor at its 850x950 shipped size: button side
+  `bottom`, bottom edge at 914 of 950, no sibling below it.
+
+### Fixed
+- **`BaseSetupFrame` can scroll its options (`scrollable_options`).** A tab
+  taller than the window sets the new keyword and the skeleton packs a
+  `ScrolledBody` (canvas, auto-hiding vertical scrollbar, width-matched inner
+  frame) between the preset row and the start button; `add_config_group` and
+  `add_parallel_row` pack into its inner frame through `options_target`, while
+  `add_recursive_row` and the start button stay on the tab itself so the scan
+  scope and the run button cannot scroll away. `_layout` packs the start button
+  before the expanding column because pack allocates in order, otherwise the
+  column claims the space and pushes the button off the tab. One wheel binding
+  sits on the window and scrolls only while the pointer is inside the column,
+  so no other tab's wheel behaviour changes. Restoration opts in
+  (`restoration/ui/setup_tab.py`): its tab's requested height falls from 1331
+  to 668 pixels at this display's 1.33 scale, with 928 pixels of settings
+  scrolling in a 547-pixel canvas at 850x950. Tests: `TestScrollableOptions` in
+  `audio_suite_shared/tests/test_ui_common.py` and the new
+  `restoration/tests/test_setup_tab.py`, whose height lock fails 4/4 on the
+  flat tab and passes after the change (break-tested, file restored
+  byte-identically).
+- **The same scrolling fix reaches the five tabs that were at or over the
+  window.** A probe of all 28 `SuiteApp` windows, each built for real and
+  mapped transparently at its shipped size, measured every Setup tab's
+  requested height against the 857 px the notebook gives a tab at 850x950:
+  Music Format Converter 1013, Audio Refinery 950 and Audio Fingerprinter 949
+  were over (the last two by a single pixel at the bottom edge, which is why
+  the Refinery's BEGIN REFINERY button was packed but never mapped), and Stem
+  Separator 822 and Duplicate Finder 797 were close enough that a shorter
+  saved window clipped theirs. `_ScrolledBody` becomes the public
+  `ScrolledBody` so the Refinery, whose tab is not built on the skeleton, can
+  scroll its eight stage cards in the same column; `BaseSetupFrame` gains the
+  `options_target` frame for a tool that parents a widget directly rather than
+  through `add_config_group` - the Fingerprinter and Music Format Converter
+  pack every option that way, so their `_build_options` now aims at it. The
+  base `_layout` and the Music Format Converter's override both finish through
+  one `_add_options_and_start`, which reserves the start strip before the
+  column. The Refinery packs its Reset Progress / BEGIN REFINERY frame before
+  the expanding column for the same reason, so its launch row keeps its 50 px
+  at 800 px of window height. Measured after the
+  change: 557, 563, 597, 603 and 774 px, all inside 857. Tests: a
+  `TestSetupScrolls` class in each tool's Setup suite plus a new
+  `duplicate_finder/tests/test_setup_tab.py`, and `TestStageScrolling` in
+  `audio_refinery/tests/test_setup_tab.py`; breaking all five back fails 11 of
+  them, and the five source files were restored byte-identically (sha256
+  checked).
+
 ## [3.2.0] - 2026-12-06
 
 ### Added

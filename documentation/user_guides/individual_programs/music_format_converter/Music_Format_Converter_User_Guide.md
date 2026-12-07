@@ -47,7 +47,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup tab with the sample folder selected](images/setup.png)
 
-Setup contains the input directory, output format, quality, sample rate, WAV bit depth, MP3 normalisation, target LUFS, output directory, presets, and run controls. Changing the input folder triggers a scan and updates the detected-format label and output-format choices.
+Setup contains the input directory, output format, quality, sample rate, WAV bit depth, MP3 normalisation, target LUFS, output directory, presets, and run controls. Changing the input folder triggers a scan and updates the detected-format label and output-format choices. The settings scroll in their own column when the window is shorter than they are, so the title, the presets and the run controls stay above them and the **START CONVERSION** button stays at the bottom of the tab, below the settings, at any window size. The conversion rules and supported formats in this guide are the reference for what a job does.
 
 - **Input Directory: **The source folder to scan. The converter processes supported files in that directory.
 - **Output Format: **The selected target extension. The menu excludes the detected input format, invalid lossy-to-lossless targets, and unsupported APE, MPC, and DSF output.

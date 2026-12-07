@@ -41,7 +41,7 @@ The PyPI torch wheel for Windows is a CPU build. A machine with a NVIDIA card th
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the source and output directory pickers, the stem selection, the model and device controls, the run mode and the shared run controls.
+Setup contains the source and output directory pickers, the stem selection, the model and device controls, the run mode and the shared run controls. The settings scroll in their own column when the window is shorter than they are, so the run controls and the **BEGIN STEM SEPARATION** button stay in place at any window size.
 
 - **Stem output folder: **Required. Each track gets its own subfolder inside it. The folder is remembered between runs.
 - **Include subfolders: **Off by default. When ticked, every supported audio file below the source folder is separated too, each keyed by its own track name. The choice is remembered.

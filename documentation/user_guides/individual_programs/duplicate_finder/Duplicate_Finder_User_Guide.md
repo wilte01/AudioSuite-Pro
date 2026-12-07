@@ -33,7 +33,7 @@ This tool needs the Chromaprint fingerprint calculator (`fpcalc`), which ships i
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup opens with the shared Run Controls strip — the source folder, **Browse**, the **Mode** dropdown, the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **SCAN FOR DUPLICATES** button — followed by this tool's own **Comparison** group.
+Setup opens with the shared Run Controls strip — the source folder, **Browse**, the **Mode** dropdown, the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **SCAN FOR DUPLICATES** button — followed by this tool's own **Comparison** group. The settings scroll in their own column when the window is shorter than they are, so the Run Controls strip and the **SCAN FOR DUPLICATES** button stay in place at any window size.
 
 - **Exact matching:** `off` (the default) fingerprints only; `only` groups files whose bytes or decoded samples are identical and never runs the fingerprint calculator; `also` reports both kinds in one run. Hashing decodes every file, so `only` and `also` take longer than a fingerprint scan — but they find the copies a fingerprint threshold can miss, such as two identical files whose tags differ.
 - **Similarity threshold:** the maximum bit-error rate at which two fingerprints count as one recording. Lower is stricter. The default **0.10** was measured, not guessed: on the reference set the same recording at different bitrates scored 0.0000–0.0002 and the closest pair that must stay apart scored 0.1580.

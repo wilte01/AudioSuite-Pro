@@ -35,6 +35,48 @@ used once, and every bullet belongs to exactly one of them.
   the run carries on. The run log and report state `Sub-folders: yes` or
   `Sub-folders: no`, and a tree run adds `Folders: N`.
 
+### Changed
+- **The Music Format Converter's Setup tab reads top to bottom.** The
+  **START CONVERSION** button now sits at the bottom of the tab, below the
+  settings, instead of sitting between the settings and the Run Controls
+  strip. The shaded box that explained what a conversion does has been
+  removed; this guide's *Supported Formats*, *Setup* and *Conversion
+  Behaviour* sections already cover that material.
+- **The Audio Fingerprinter's Setup tab reads top to bottom too.** Its
+  **START FINGERPRINTING** button now sits at the bottom of the tab, below the
+  settings and the *Include subfolders* switch, instead of sitting between
+  them and the Run Controls strip.
+- **Every program's start button now sits at the bottom of its Setup tab.**
+  The ASX Playlist Extractor, Artwork Extractor, Audio Joiner, Channel Tools,
+  CUE Sheet Generator, Pitch / Time and Track Splitter used to place their
+  launch button above the guidance that follows the options; the CD Ripper
+  put START RIPPING above its track grid; and the File Reorganizer's
+  Preview / Execute / Stop row and Library Statistics' Scan Library / Refresh
+  / Export row sat directly under their settings rows. Each is now pinned to
+  the bottom of the tab, below every option and explanation, so the page
+  reads in one direction: source and run controls, options, then the button
+  that starts the run.
+
+### Fixed
+- **Restoration's Setup tab fits the screen again.** The four repair modes,
+  their sliders and their explanations asked for 1331 pixels of height, more
+  than a 1152-pixel-high desktop shows, so the last mode and even the
+  **BEGIN RESTORATION** button could sit out of reach. The settings now scroll
+  in their own column: the title, the Run Controls strip, the *Include
+  subfolders* switch and the start button stay in place at any window size,
+  and a scrollbar appears only while the settings are taller than the space
+  they have.
+- **Five more Setup tabs fit the screen.** The Music Format Converter, Audio
+  Refinery and Audio Fingerprinter asked for more height than a Setup tab gets
+  at the shipped window size, so their start button sat below the bottom edge
+  - in the Audio Refinery's case the **BEGIN REFINERY** button was not drawn
+  at all. The Stem Separator and Duplicate Finder were close enough that a
+  window saved even slightly shorter clipped theirs. All five now scroll their
+  settings in their own column, as Restoration's does: the title, the run
+  controls, the start button and the *Include subfolders* switch stay in
+  place, and the Audio Refinery's stage cards scroll inside a launch row that
+  keeps its height, so an expanded pipeline can still be started.
+
 ## [3.2.0] - 2026-12-06
 
 ### Added
