@@ -46,6 +46,8 @@ class TestAlbumArtHelp:
         assert "--json" in result.output
         assert "--min-dimension" in result.output
         assert "--match-threshold" in result.output
+        assert "--recursive" in result.output
+        assert "--no-recursive" in result.output
 
 
 class TestAlbumArtValidation:
@@ -96,6 +98,51 @@ class TestAlbumArtRun:
         )
         assert result.exit_code == 1
         assert "Summary: 0 files" in result.output
+
+
+class TestAlbumArtScopeFlags:
+    """Changed in 3.3.0: both spellings reach the run (Q-2)."""
+
+    def test_scope_defaults_to_the_shared_constant(
+        self, runner: CliRunner, audio_dir: Path, monkeypatch
+    ):
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        calls = {}
+
+        def fake_run(*args, **kwargs):
+            calls.update(kwargs)
+
+        monkeypatch.setattr("album_art_sync.cli.run_cli_art_sync", fake_run)
+        runner.invoke(cli, ["album-art", str(audio_dir), "--dry"])
+
+        assert calls["recursive"] is DEFAULT_RECURSIVE_SCAN
+
+    def test_recursive_flag_reaches_the_run(
+        self, runner: CliRunner, audio_dir: Path, monkeypatch
+    ):
+        calls = {}
+
+        def fake_run(*args, **kwargs):
+            calls.update(kwargs)
+
+        monkeypatch.setattr("album_art_sync.cli.run_cli_art_sync", fake_run)
+        runner.invoke(cli, ["album-art", str(audio_dir), "--dry", "--recursive"])
+
+        assert calls["recursive"] is True
+
+    def test_no_recursive_flag_reaches_the_run(
+        self, runner: CliRunner, audio_dir: Path, monkeypatch
+    ):
+        calls = {}
+
+        def fake_run(*args, **kwargs):
+            calls.update(kwargs)
+
+        monkeypatch.setattr("album_art_sync.cli.run_cli_art_sync", fake_run)
+        runner.invoke(cli, ["album-art", str(audio_dir), "--dry", "--no-recursive"])
+
+        assert calls["recursive"] is False
 
 
 class TestAlbumArtUndoBatch:

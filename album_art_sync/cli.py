@@ -13,6 +13,10 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.3.0: offers the shared ``--recursive/--no-recursive`` pair, off by
+default (Q-2's album-grouping item). With it on, every folder holding audio is
+resolved and written as its own album.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
+    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
@@ -46,6 +51,7 @@ def run_cli_art_sync(
     purge: bool = True,
     min_dimension: int = 500,
     match_threshold: float = 0.85,
+    recursive: bool | None = None,
     on_progress: Callable[..., Any] | None = None,
     on_complete: Callable[..., Any] | None = None,
     on_error: Callable[..., Any] | None = None,
@@ -92,6 +98,7 @@ def run_cli_art_sync(
             dry_run=is_dry_run,
             min_art_dimension=min_dimension,
             album_match_threshold=match_threshold,
+            recursive=recursive,
             progress_callback=on_progress,
             log_callback=_log,
         )
@@ -128,6 +135,7 @@ def run_cli_art_sync(
 )
 @_opt_dry_run
 @_opt_json
+@_opt_recursive
 @folder_run_lock
 def album_art(
     directory: str,
@@ -137,6 +145,7 @@ def album_art(
     match_threshold: float,
     dry_run: bool,
     json: bool,
+    recursive: bool,
 ) -> None:
     """Fetch and embed album artwork from multiple sources.
 
@@ -153,6 +162,7 @@ def album_art(
         purge=purge,
         min_dimension=min_dimension,
         match_threshold=match_threshold,
+        recursive=recursive,
     )
     if json:
         _echo(

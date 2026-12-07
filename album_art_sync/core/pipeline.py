@@ -18,6 +18,14 @@ handler table (WP-2).
 Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
+Changed in 3.3.0: one album lookup per folder, through the shared
+``discover_by_folder``. With *Include subfolders* off the root is resolved
+exactly as before; with it on, every folder holding audio is read, resolved and
+written as its own album, so one album's cover can never be stamped across a
+tree. A folder whose identity cannot be read or whose lookup fails is reported
+and skipped while the others run, and a flat run keeps its whole-call failure
+contract.
+
 """
 
 from __future__ import annotations
@@ -30,11 +38,13 @@ from typing import Any, Callable
 
 import requests
 
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     AudioConfigurationError,
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.file_discovery import discover_by_folder
 from audio_suite_shared.tag_handler_factory import TagHandlerFactory
 from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
@@ -59,6 +69,8 @@ class ArtSyncReport:
     duration_secs: float
     log_entries: list[str] = field(default_factory=list)
     selection_audit: str | None = None
+    #: How many folders the scan produced; one for a flat run.
+    folders: int = 1
 
 
 def _no_op(**kwargs: Any) -> None:
@@ -87,6 +99,12 @@ def _auto_select_pick(
     return _download_image(best.url)
 
 
+def _label(root: str, folder: str) -> str:
+    """Return *folder*'s path inside *root*, or ``"."`` for the root itself."""
+    relative = os.path.relpath(folder, root)
+    return "." if relative == os.curdir else relative
+
+
 def _download_image(url: str) -> bytes | None:
     """Download full image bytes from *url*."""
     from album_art_sync.api.session import http
@@ -109,6 +127,7 @@ def resolve_and_apply(
     dry_run: bool = False,
     min_art_dimension: int = 500,
     album_match_threshold: float = 0.85,
+    recursive: bool | None = None,
     progress_callback: Callable[..., Any] | None = None,
     log_callback: Callable[..., Any] | None = None,
 ) -> ArtSyncReport:
@@ -130,6 +149,10 @@ def resolve_and_apply(
         Minimum image dimension in pixels; smaller candidates are rejected.
     album_match_threshold:
         Fuzzy-match threshold (0.0–1.0) for album name verification.
+    recursive:
+        Whether sub-folders join the scan, each kept as its own album.
+        ``None`` follows :data:`DEFAULT_RECURSIVE_SCAN`, so a caller with no
+        opinion inherits the product default.
     progress_callback:
         Called with keyword arguments (processed=, total=, display_text=)
         matching the convention used by other AudioSuite CLI tools.
@@ -175,12 +198,10 @@ def resolve_and_apply(
                 log_entries=log_entries,
             )
 
-        files = [
-            f
-            for f in os.listdir(path)
-            if f.lower().endswith(tuple(SUPPORTED_EXTENSIONS))
-        ]
-        if not files:
+        if recursive is None:
+            recursive = DEFAULT_RECURSIVE_SCAN
+        groups = discover_by_folder(path, SUPPORTED_EXTENSIONS, recursive=recursive)
+        if not groups:
             _log("Error: no supported audio files found in directory")
             return ArtSyncReport(
                 success=False,
@@ -193,40 +214,6 @@ def resolve_and_apply(
                 log_entries=log_entries,
             )
 
-        first_file = os.path.join(path, files[0])
-        try:
-            handler = TagHandlerFactory.get_handler(first_file)
-            artist, album = handler.read_artist_album()
-            album_artist = handler.read_album_artist()
-        # Changed in 2.4.1: BLE001 triage (WP-7 of
-        # PLAN_2026-11-03_2.4.1_stop_the_drift.md, D-31).
-        # BLE001 boundary: an unreadable source reports a failure
-        except Exception as exc:  # noqa: BLE001
-            mapped = map_to_audio_error(exc)
-            _log(f"Error reading file metadata: {user_message_for(mapped)}")
-            return ArtSyncReport(
-                success=False,
-                source=None,
-                total_files=len(files),
-                processed=0,
-                skipped=0,
-                errors=1,
-                duration_secs=time.monotonic() - start,
-                log_entries=log_entries,
-            )
-
-        lookup_artist = album_artist if album_artist else artist
-        album_mbid = handler.read_custom_field("MUSICBRAINZ_ALBUMID") or ""
-        _audit(f'Artist: "{lookup_artist}"  Album: "{album}"')
-        _audit(
-            "Sources queried: Cover Art Archive → MusicBrainz → "
-            "Fanart.tv → Deezer → iTunes"
-        )
-        if album_mbid:
-            _audit(f'MusicBrainz release ID from tags: "{album_mbid}"')
-        _audit("")
-        _log(f"Files: {len(files)} audio file(s)")
-
         app_config = load_config()
         on_pick: Callable[..., Any]
         if auto_select:
@@ -237,62 +224,138 @@ def resolve_and_apply(
                 "use source_resolver.resolve() directly for interactive use."
             )
 
-        img_raw, source_used = source_resolver.resolve(
-            artist=lookup_artist,
-            album=album,
-            fanart_config=app_config.get("fanart", {}),
-            log=_log,
-            cancel_flag=lambda: False,
-            on_pick=on_pick,
-            min_art_dimension=min_art_dimension,
-            album_match_threshold=album_match_threshold,
-            album_mbid=album_mbid,
-        )
+        multi = len(groups) > 1
+        total_files = sum(len(names) for _, names in groups)
+        _log(f"Sub-folders: {'yes' if recursive else 'no'}")
+        _log(f"Files: {total_files} audio file(s)")
 
-        if img_raw and source_used:
-            _audit(f"✓ Selected from {source_used}")
-            _log("")
+        processed = 0
+        skipped = 0
+        errors = 0
+        examined = 0
+        sources: list[str] = []
 
-            if dry_run:
-                _log(f"[Dry Run] Would apply artwork from {source_used}")
-                _log(f"[Dry Run] Would embed at {embed_size}×{embed_size}")
-                _log(f"[Dry Run] Purge={'yes' if purge else 'no'}")
-                processed = len(files)
-            else:
-                _log(f"Artwork retrieved from {source_used}")
-                mode = "Update Artwork"
-                success_flag = apply_artwork(
-                    path=path,
-                    files=files,
-                    img_raw=img_raw,
-                    mode=mode,
-                    embed_size=embed_size,
-                    purge=purge,
+        for folder, names in groups:
+            label = _label(path, folder)
+            if multi:
+                _audit(f"FOLDER: {label}")
+
+            first_file = os.path.join(folder, names[0])
+            try:
+                handler = TagHandlerFactory.get_handler(first_file)
+                artist, album = handler.read_artist_album()
+                album_artist = handler.read_album_artist()
+                album_mbid = handler.read_custom_field("MUSICBRAINZ_ALBUMID") or ""
+            # Changed in 2.4.1: BLE001 triage (WP-7 of
+            # PLAN_2026-11-03_2.4.1_stop_the_drift.md, D-31).
+            # BLE001 boundary: an unreadable album is reported, never raised.
+            except Exception as exc:  # noqa: BLE001
+                mapped = map_to_audio_error(exc)
+                if not multi:
+                    _log(f"Error reading file metadata: {user_message_for(mapped)}")
+                    return ArtSyncReport(
+                        success=False,
+                        source=None,
+                        total_files=total_files,
+                        processed=0,
+                        skipped=0,
+                        errors=1,
+                        duration_secs=time.monotonic() - start,
+                        log_entries=log_entries,
+                        folders=len(groups),
+                    )
+                _log(f"[SKIP FOLDER] {label}: {user_message_for(mapped)}")
+                errors += 1
+                skipped += len(names)
+                examined += len(names)
+                continue
+
+            lookup_artist = album_artist if album_artist else artist
+            _audit(f'Artist: "{lookup_artist}"  Album: "{album}"')
+            _audit(
+                "Sources queried: Cover Art Archive → MusicBrainz → "
+                "Fanart.tv → Deezer → iTunes"
+            )
+            if album_mbid:
+                _audit(f'MusicBrainz release ID from tags: "{album_mbid}"')
+            _audit("")
+
+            try:
+                img_raw, source_used = source_resolver.resolve(
+                    artist=lookup_artist,
+                    album=album,
+                    fanart_config=app_config.get("fanart", {}),
                     log=_log,
                     cancel_flag=lambda: False,
-                    on_file_progress=lambda i: progress_callback(
-                        processed=i,
-                        total=len(files),
-                        display_text=f"Processed {i}/{len(files)} files",
-                    ),
+                    on_pick=on_pick,
+                    min_art_dimension=min_art_dimension,
+                    album_match_threshold=album_match_threshold,
+                    album_mbid=album_mbid,
                 )
-                processed = len(files) if success_flag else 0
-        else:
-            source_used = None
-            _audit("✗ No artwork found from any source")
-            processed = 0
+
+                if img_raw and source_used:
+                    _audit(f"✓ Selected from {source_used}")
+                    _log("")
+
+                    if dry_run:
+                        _log(f"[Dry Run] Would apply artwork from {source_used}")
+                        _log(f"[Dry Run] Would embed at {embed_size}×{embed_size}")
+                        _log(f"[Dry Run] Purge={'yes' if purge else 'no'}")
+                        processed += len(names)
+                    else:
+                        _log(f"Artwork retrieved from {source_used}")
+
+                        def _on_progress(i: int) -> None:
+                            progress_callback(
+                                processed=examined + i,
+                                total=total_files,
+                                display_text=(
+                                    f"Processed {examined + i}/{total_files} files"
+                                ),
+                            )
+
+                        success_flag = apply_artwork(
+                            path=folder,
+                            files=names,
+                            img_raw=img_raw,
+                            mode="Update Artwork",
+                            embed_size=embed_size,
+                            purge=purge,
+                            log=_log,
+                            cancel_flag=lambda: False,
+                            on_file_progress=_on_progress,
+                        )
+                        processed += len(names) if success_flag else 0
+                    sources.append(source_used)
+                else:
+                    _audit("✗ No artwork found from any source")
+                    if multi:
+                        skipped += len(names)
+            except Exception as exc:  # noqa: BLE001 - per-folder boundary
+                if not multi:
+                    # A flat run keeps its whole-call failure contract: the
+                    # caller sees one failure report, not a partial one.
+                    raise
+                mapped = map_to_audio_error(
+                    exc, context={"operation": "art_sync_folder"}
+                )
+                _log(f"[SKIP FOLDER] {label}: {user_message_for(mapped)}")
+                errors += 1
+                skipped += len(names)
+            examined += len(names)
 
         elapsed = time.monotonic() - start
         return ArtSyncReport(
-            success=img_raw is not None,
-            source=source_used,
-            total_files=len(files),
+            success=bool(sources),
+            source=", ".join(dict.fromkeys(sources)) if sources else None,
+            total_files=total_files,
             processed=processed,
-            skipped=0,
-            errors=0,
+            skipped=skipped,
+            errors=errors,
             duration_secs=elapsed,
             log_entries=log_entries,
             selection_audit="\n".join(selection_audit_lines),
+            folders=len(groups),
         )
     except Exception as exc:  # noqa: BLE001 - boundary returns a report
         mapped = map_to_audio_error(

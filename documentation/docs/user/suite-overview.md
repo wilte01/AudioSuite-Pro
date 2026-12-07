@@ -57,15 +57,16 @@ selected, and ticking the switch reads every sub-folder beneath it as well.
   are listed by their path relative to it, so two tracks called
   `01 - Intro.flac` in different album folders stay distinguishable.
 - **A folder that is an album stays one album.** Album Genre Tagger and Album Art
-  Sync never read below the selected folder: the folder *is* the album, and a
-  tree-wide scan would write one album's genre or cover across a library. Audio
-  Refinery's album mode is the exception that proves the rule - each folder in a
-  sub-folder scan is measured as its own album.
+  Sync keep every folder its own album even with the switch on: each folder's
+  identity is read, looked up and written separately, so one album's genre or
+  cover never reaches another's files. Audio Refinery's album mode works the
+  same way - each folder in a sub-folder scan is measured as its own album.
 
 The analysis and tagging tools whose Setup tab offers the switch are Audio
 Fingerprinter, ReplayGain Analyzer, Mood Analyzer, BPM Analyzer, Key Detector,
 Tempo Analyzer, Genre Sync, Stem Separator, Album Art Normalizer, Lyrics
-Manager, Restoration, plus Channel Tools. Tools that walk their own tree say so
+Manager, Restoration, Album Genre Tagger and Album Art Sync, plus Channel
+Tools. Tools that walk their own tree say so
 in their own guide: Music Format Converter, Artwork Extractor, ASX Playlist
 Extractor, the Metadata Scrubber and the Audio Refinery.
 

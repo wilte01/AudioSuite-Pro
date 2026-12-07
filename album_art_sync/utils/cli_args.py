@@ -20,6 +20,10 @@ BaseCLIArgs provides: folder_path, live_mode, auto_start, auto_end.
 Changed in 2.4.1: reads the driver argv through the shared
 ``scan_value_options`` / ``parse_driver_handshake`` grammar instead of
 its own scanner (WP-4, C-M8).
+
+Changed in 3.3.0: parses ``--recursive`` | ``--no-recursive`` anywhere in
+argv into ``ArtArgs.recursive``, the Master Driver's *Include subfolders*
+choice. The last occurrence wins, like the purge pair.
 """
 
 import os
@@ -35,6 +39,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 from ..config.settings import ALBUM_MATCH_THRESHOLD, MIN_ART_DIMENSION
 
@@ -62,6 +67,7 @@ class ArtArgs(BaseCLIArgs):
     purge: bool = True
     min_art_dimension: int = MIN_ART_DIMENSION
     album_match_threshold: float = ALBUM_MATCH_THRESHOLD
+    recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
 
@@ -138,6 +144,11 @@ def parse(argv: list[str] | None = None) -> ArtArgs:
     args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
     values, _ = scan_value_options(argv[1:], _VALUE_OPTIONS)
     args.purge = "--no-purge" not in argv
+    for token in argv[1:]:
+        if token == "--recursive":
+            args.recursive = True
+        elif token == "--no-recursive":
+            args.recursive = False
     embed_size = values.get("--embed-size")
     if embed_size is not None:
         args.embed_size = embed_size

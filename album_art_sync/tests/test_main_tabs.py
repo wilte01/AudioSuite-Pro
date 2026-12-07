@@ -99,6 +99,27 @@ class TestWiredWidgets:
         assert "Embedded Res:" in texts
         assert "Purge Hidden System Art" in texts
 
+    def test_scope_checkbox_renders_when_a_variable_is_passed(
+        self, parent: tk.Frame
+    ) -> None:
+        """Changed in 3.3.0: *Include subfolders* sits with Purge (Q-2)."""
+        scope = tk.BooleanVar(master=parent, value=False)
+        _, _ = _build(parent, recursive_var=scope)
+
+        variables: list[str] = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                try:
+                    variables.append(str(child.cget("variable")))
+                except tk.TclError:
+                    pass
+                _walk(child)
+
+        _walk(parent)
+        assert "Include subfolders" in _descendant_texts(parent)
+        assert any(str(scope) in v for v in variables)
+
 
 class TestStandaloneMode:
     """Standalone launch: Source/Mode editable, Auto Start greyed out."""

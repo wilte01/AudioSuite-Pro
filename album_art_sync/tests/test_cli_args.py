@@ -6,6 +6,9 @@ Covers:
     - parse: happy path argument assignment (order-independent flags)
     - parse: invalid folder path exits with errors printed to stderr
       (regression — previously exited silently with no message anywhere)
+
+Changed in 3.3.0: locks the ``--recursive`` | ``--no-recursive`` pair and its
+shared default (Q-2's album-grouping item).
 """
 
 import pytest
@@ -191,6 +194,30 @@ class TestParseHappyPath:
         assert args.embed_size == "1200"
         assert args.purge is False
         assert args.auto_start is True
+
+
+# ── parse — recursive scope (3.3.0) ──────────────────────────────────────────
+
+
+class TestParseRecursive:
+    def test_default_is_the_shared_constant(self):
+        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+        assert parse(["prog"]).recursive is DEFAULT_RECURSIVE_SCAN
+
+    def test_recursive_token_turns_it_on(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--dry", "--recursive"])
+        assert args.recursive is True
+
+    def test_no_recursive_token_turns_it_off(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--dry", "--no-recursive"])
+        assert args.recursive is False
+
+    def test_last_spelling_wins(self, tmp_path):
+        args = parse(
+            ["prog", str(tmp_path), "--recursive", "--no-recursive", "--recursive"]
+        )
+        assert args.recursive is True
 
 
 # ── parse — invalid folder path (regression) ──────────────────────────────────

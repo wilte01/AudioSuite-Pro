@@ -19,6 +19,9 @@ sequential batch performs is unchanged
 Changed in 3.2.0: one *Include subfolders* switch above the cards sets every
 enrich card's own scope, the way SELECT ALL sets their module toggles
 (Q-2 follow-up).
+Changed in 3.3.0: Album Art Sync gains its scope card, so
+``art_sync_recursive`` joins the set the global switch writes
+(``PLAN_2026-12-06_3.3.0_album_grouping.md``).
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ RECURSIVE_CARD_VARS: tuple[str, ...] = (
     "fingerprinter_recursive",
     "rg_recursive",
     "album_genre_recursive",
+    "art_sync_recursive",
     "genre_sync_recursive",
     "bpm_recursive",
     "tempo_recursive",

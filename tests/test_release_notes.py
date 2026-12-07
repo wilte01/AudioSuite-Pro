@@ -274,6 +274,14 @@ own history and the new numpy-annotation lock carries the release that will
 ship it. The asserted non-empty exception category stays the narrative
 ``.md`` documents: this re-baseline lands with the technical changelog entry
 for that lock, so the scan cannot be vacuous here.
+
+Changed in 3.3.0: re-baselined the lock for the post-3.2.0 window.
+BASE_COMMIT is now ab4387a -- the commit ``v3.2.0`` points at -- and
+NOTE_MARKER is ``Changed in 3.3.0``, so 3.2.0's notes stay as each file's
+own history and Album Art Sync's album-grouping work carries the release that
+will ship it. The asserted non-empty exception category stays the narrative
+``.md`` documents: this re-baseline lands with the technical changelog entry
+for that work, so the scan cannot be vacuous here.
 """
 
 from __future__ import annotations
@@ -305,10 +313,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Changed in 3.0.0: re-baselined to 5006c50 (the dedup wave's tip, after the
 # v2.9.0 tag) with the 3.0.0 marker, because a brand-new 3.0.0 module has no
 # 2.9.0 note to inherit and the release-notes lock demanded one.
-BASE_COMMIT = "6c642f9"
+# Changed in 3.3.0: re-baselined to ab4387a (the commit ``v3.2.0`` points at)
+# with the 3.3.0 marker, so the album-grouping work carries the release that
+# will include it instead of the released 3.2.0.
+BASE_COMMIT = "ab4387a"
 
 #: The exact marker D14 requires in each annotated file.
-NOTE_MARKER = "Changed in 3.2.0"
+NOTE_MARKER = "Changed in 3.3.0"
 
 #: First-party code/config formats that carry the note.
 CODE_SUFFIXES: tuple[str, ...] = (

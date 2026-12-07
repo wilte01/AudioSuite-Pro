@@ -1,5 +1,7 @@
 # Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 # Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+# Changed in 3.3.0: the card carries *Include subfolders*, bound to
+# ``AppState.art_sync_recursive`` and appended to the card's argv as a pair.
 """Album Art Sync card for Master Driver UI."""
 
 import tkinter as tk
@@ -47,6 +49,21 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             r1,
             text="Purge existing artwork first",
             variable=state.art_purge,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT)
+
+        # -- Scope row (Q-2's album grouping) --
+        rs = tk.Frame(body, bg=styles.BG_WHITE)
+        rs.pack(fill="x", pady=1)
+        tk.Checkbutton(
+            rs,
+            text="Include subfolders",
+            variable=state.art_sync_recursive,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,

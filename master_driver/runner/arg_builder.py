@@ -260,6 +260,9 @@ def _build_enrich_tool_args(
             state.art_min_dim.get(),
             "--match-threshold",
             state.art_match_threshold.get(),
+            # Changed in 3.3.0: the scope pair, read by the tool's parser
+            # wherever it appears.
+            "--recursive" if state.art_sync_recursive.get() else "--no-recursive",
         ],
     }
     builder = builders.get(tool_id)

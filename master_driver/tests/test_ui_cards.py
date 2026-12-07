@@ -146,6 +146,9 @@ def _make_state(root_widget):
     state.art_normalizer_recursive = tk.BooleanVar(root_widget)
     state.art_res = tk.StringVar(root_widget, value="800")
     state.art_purge = tk.BooleanVar(root_widget, value=True)
+    from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+    state.art_sync_recursive = tk.BooleanVar(root_widget, value=DEFAULT_RECURSIVE_SCAN)
     state.lyrics_provider = tk.StringVar(root_widget, value="lrclib")
     state.lyrics_request_timeout = tk.StringVar(root_widget, value="10.0")
     state.lyrics_skip_existing = tk.BooleanVar(root_widget, value=True)
@@ -557,6 +560,13 @@ class TestArtCard:
         btns = _find_checkbuttons(parent)
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.art_purge) in v for v in variables)
+
+    def test_scope_checkbutton_wired_to_art_sync_recursive(self, parent, root, _import):
+        """Changed in 3.3.0: the card's *Include subfolders* switch (Q-2)."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
+        assert any(str(state.art_sync_recursive) in v for v in variables)
 
     def test_resolution_combobox_wired_to_art_res(self, parent, root, _import):
         from tkinter import ttk

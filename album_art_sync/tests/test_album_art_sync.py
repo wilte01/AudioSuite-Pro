@@ -2833,6 +2833,11 @@ class TestAppRunLogic:
         app._run_mode = app.run_mode.get()
         app._run_embed_size = int(app.size_var.get())
         app._run_purge = app.purge_var.get()
+        # Changed in 3.3.0: the scope is snapshotted like the other Tk inputs;
+        # this shell stays flat unless a test asks for the tree.
+        app._run_recursive = False
+        app.recursive = Mock()
+        app.recursive.get = Mock(return_value=False)
         app._run_auto_end = app.auto_end_requested()
         return app
 
@@ -3336,11 +3341,18 @@ class TestAppRunLogic:
         app.purge_var.get = Mock(return_value=False)
         app.auto_end_var = Mock(**{"get.return_value": True})
 
-        with patch("audio_suite_shared.suite_app.threading.Thread") as mock_thread:
+        with (
+            patch("audio_suite_shared.suite_app.threading.Thread") as mock_thread,
+            patch("album_art_sync.app.suite_config.save_value") as mock_save,
+        ):
             app.start_thread()
 
         assert app._run_path == str(tmp_path)
         assert app._run_auto_end is True
+        # Changed in 3.3.0: the scope is snapshotted and saved on the main
+        # thread before the worker reads it.
+        assert app._run_recursive is False
+        mock_save.assert_called_once_with("album_art_sync_recursive", False)
         assert app._run_mode == "Update Artwork"
         assert app._run_embed_size == 1200
         assert app._run_purge is False

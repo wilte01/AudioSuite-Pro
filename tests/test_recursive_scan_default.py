@@ -8,6 +8,10 @@ moment the drift starts to matter: the surface left behind keeps scanning one
 level, and a single-spelling ``--recursive`` flag built from a ``True`` default
 cannot be turned off at all.
 
+Changed in 3.3.0: the set shrinks to ``cue_sheet`` - Album Art Sync gained its
+own album grouping (Q-2's follow-up, ``PLAN_2026-12-06_3.3.0_album_grouping.md``)
+and joins the driver-variable and command-parameter lists.
+
 Three layers, the shape ``tests/test_analysis_duration.py`` already uses for the
 key/mood window (D139/D140):
 
@@ -73,18 +77,13 @@ _NOT_SURFACES = frozenset(
 _RECURSIVE_TOKENS = frozenset({"--recursive", "--no-recursive"})
 
 #: Tools whose folder *is* one album, so a recursive scan would apply one
-#: album's cover across a whole library.  Reasons are the plan's:
-#: ``cue_sheet`` refuses recursion by design (2.6.0 D-18), and Album Art Sync
-#: is album-scoped until its own album-grouping item ships (Q-2 answered
-#: 2026-12-05, `PLAN_2026-11-11_3.2.0_recursive_scanning.md` D-30).  Album
-#: Genre Tagger left this set when its grouping item landed.
+#: album's cover across a whole library.  ``cue_sheet`` refuses recursion by
+#: design (2.6.0 D-18).  Album Genre Tagger and Album Art Sync both left this
+#: set when their own grouping items landed: the second is Q-2's follow-up,
+#: `PLAN_2026-12-06_3.3.0_album_grouping.md` (3.3.0).
 ALBUM_SCOPED_TOOLS: dict[str, str] = {
     "cue_sheet": (
         "a sub-folder is a different cue sheet, so recursion is refused (2.6.0 D-18)"
-    ),
-    "album_art_sync": (
-        "the chosen folder is the album; album grouping is a later item, so "
-        "widening it would write one cover across the library (Q-2, D-30)"
     ),
 }
 
@@ -336,6 +335,7 @@ class TestEverySurfaceFollowsIt:
             "refinery_recursive",
             "scrubber_recursive",
             "album_genre_recursive",
+            "art_sync_recursive",
         ):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
@@ -389,6 +389,7 @@ class TestEverySurfaceFollowsIt:
             ("audio_refinery.cli", "refine"),
             ("metadata_scrubber.cli", "scrub"),
             ("album_genre_tagger.cli", "album_genre"),
+            ("album_art_sync.cli", "album_art"),
         ],
     )
     def test_the_other_analysis_commands_apply_it(

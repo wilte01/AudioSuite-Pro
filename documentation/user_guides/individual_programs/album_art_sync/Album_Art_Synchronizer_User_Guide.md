@@ -7,7 +7,7 @@ subtitle: Based on the current Album Art Sync implementation
 
 Album Art Sync finds album artwork online from the album and artist metadata already present in a music directory, lets you review or automatically select a candidate, and embeds the selected image into every supported audio file in that directory. In Live Update mode it also writes a folder.jpg copy.
 
-The tool is designed for album-level synchronisation: it reads artist, album, and Album Artist metadata from the first supported file and uses that lookup identity for the directory. Make sure the first file has accurate tags before starting a search. The selected folder is the album: sub-folders are not scanned, so one album's cover can never be written across a library.
+The tool works one album at a time: it reads artist, album, and Album Artist metadata from the first supported file and uses that lookup identity for that folder. Make sure the first file has accurate tags before starting a search. By default the selected folder is the album and sub-folders are not read. Turning on **Include subfolders** treats every folder beneath the selected one as its own album: each folder's first file supplies its own identity, each album is looked up once, and the selected cover is written to that folder's files only, so one album's cover never reaches another's.
 
 ## Source Lookup Order
 
@@ -36,6 +36,7 @@ The search logs the sources queried and records the source ultimately selected. 
 1. Choose Dry Run for a preview or Live Update to write tags.
 1. Choose an embedded resolution: 600, 800, 1000, or 1200 pixels.
 1. Decide whether to purge hidden system artwork files.
+1. Tick Include subfolders if the selected folder is a library tree: each sub-folder is then treated as its own album, with its own lookup and cover.
 1. Click BEGIN ALBUM ART SYNCH.
 1. In interactive mode, review candidates with the previous and next buttons, then ACCEPT or REJECT.
 1. Review the Results tab and art_sync_log.txt after completion.
@@ -68,7 +69,7 @@ Results reports completion, cancellation, no artwork found, or partial success. 
 
 ## Logs and Recovery
 
-The GUI writes art_sync_log.txt in the source directory after a non-cancelled run. Logs include the lookup identity, queried sources, candidate audit, selected source, purge activity, embedding progress, warnings, and final status. Use the suite's Undo Tag Edits workflow for available tag snapshots, and maintain an independent backup for reliable recovery.
+The GUI writes art_sync_log.txt in the source directory after a non-cancelled run. Logs include the lookup identity, queried sources, candidate audit, selected source, purge activity, embedding progress, warnings, and final status. With **Include subfolders** on, the log and the report's summary name the scope (`Sub-folders: yes`) and how many folders were read (`Folders: N`); a folder whose tags cannot be read, or whose lookup or write fails, is logged as `[SKIP FOLDER]` and the rest of the run continues. Use the suite's Undo Tag Edits workflow for available tag snapshots, and maintain an independent backup for reliable recovery.
 
 ## Interactive Artwork Picker
 

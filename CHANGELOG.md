@@ -22,7 +22,18 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **Album Art Sync can scan a library tree, one album per folder.** The tool
+  gains an *Include subfolders* tick box, the shared
+  `--recursive` / `--no-recursive` pair on its command, and a switch on its
+  Master Driver card. Off is the default: a run reads only the folder you
+  chose. With it on, every folder holding audio is treated as its own album -
+  its first file supplies the artist and album, that album is looked up once,
+  and the selected cover is written to that folder's files only, so one
+  album's cover never reaches another's. A folder whose tags cannot be read,
+  or whose lookup or write fails, is logged as `[SKIP FOLDER]` and the rest of
+  the run carries on. The run log and report state `Sub-folders: yes` or
+  `Sub-folders: no`, and a tree run adds `Folders: N`.
 
 ## [3.2.0] - 2026-12-06
 

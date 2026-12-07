@@ -39,6 +39,12 @@ Changed in 2.9.0: the worker's UI bridge is the shell's queue and poller, so
 ``_run_logic`` and the picker bridge never call ``root.after`` off the Tk
 thread: the ``_set_*``/``_show_*`` helpers only queue a message, and
 ``_dispatch_ui_message`` renders it - the Auto End close included (D63).
+
+Changed in 3.3.0: one album per folder. ``recursive`` is a saved preference
+(``album_art_sync_recursive``), mirrored from the driver only on a driver
+launch and snapshotted before the worker; with it on, ``_run_logic`` resolves
+and writes every folder holding audio as its own album, and the report states
+``Sub-folders:``. The root's own flat path is unchanged.
 """
 
 import json
@@ -54,11 +60,13 @@ from typing import Any, Optional
 from audio_suite_shared import styles, suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.file_discovery import discover_by_folder
 from audio_suite_shared.suite_app import (
     AUTO_END_CLOSE_MS,
     SuiteApp,
@@ -117,6 +125,16 @@ class AudioSuiteV6(SuiteApp):
         self.size_var = tk.StringVar(value="800")
         self.run_mode = tk.StringVar(value="Dry Run")
         self.purge_var = tk.BooleanVar(value=True)
+        # Changed in 3.3.0: the scope is a saved preference, so a window opened
+        # after a tree run still shows the choice; the driver's value is
+        # applied only on a driver launch (``_apply_cli_args``).
+        self.recursive = tk.BooleanVar(
+            value=bool(
+                suite_config.load_value(
+                    "album_art_sync_recursive", DEFAULT_RECURSIVE_SCAN
+                )
+            )
+        )
 
         # CLI argument attributes for UniversalCLIHandler
         self.embed_size = self.size_var
@@ -165,6 +183,7 @@ class AudioSuiteV6(SuiteApp):
             run_mode=self.run_mode,
             size_var=self.size_var,
             purge_var=self.purge_var,
+            recursive_var=self.recursive,
             auto_start_var=self.auto_start_var,
             auto_end_var=self.auto_end_var,
             clear_logs_var=self.clear_logs_var,
@@ -213,6 +232,8 @@ class AudioSuiteV6(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
+        if self._launched_from_driver:
+            self.recursive.set(bool(parsed.recursive))
 
         # Universal CLI handling
         cli_handler = UniversalCLIHandler(self)
@@ -314,6 +335,10 @@ class AudioSuiteV6(SuiteApp):
         self._run_mode = self.run_mode.get()
         self._run_embed_size = int(self.size_var.get())
         self._run_purge = self.purge_var.get()
+        # Changed in 3.3.0: the scope is snapshotted with the other Tk inputs and
+        # saved before the worker reads it (the Refinery's rule, D-25 C).
+        self._run_recursive = self.recursive.get()
+        suite_config.save_value("album_art_sync_recursive", self._run_recursive)
         # Auto End's arming is a Tk read like the four above: _maybe_auto_end
         # runs on the worker, which may not call .get() on the checkbox.
         self._run_auto_end = self.auto_end_requested()
@@ -476,111 +501,236 @@ class AudioSuiteV6(SuiteApp):
             self._restore_controls()
             return
 
-        files = [
-            f for f in os.listdir(path) if f.lower().endswith(SUPPORTED_EXTENSIONS)
-        ]
-        if not files:
+        try:
+            groups = discover_by_folder(
+                path, SUPPORTED_EXTENSIONS, recursive=self._run_recursive
+            )
+        except OSError as exc:
+            mapped = map_to_audio_error(exc)
+            logger.error("[%s] %s", type(mapped).__name__, mapped, exc_info=True)
+            self._add_log(f"Error: {user_message_for(mapped)}")
+            self._running = False
+            self._restore_controls()
+            return
+        if not groups:
             self._add_log("Error: No supported audio files found in directory")
             self._running = False
             self._restore_controls()
             return
 
+        multi = len(groups) > 1
+        total_files = sum(len(names) for _, names in groups)
+        self._add_log(f"Sub-folders: {'yes' if self._run_recursive else 'no'}")
         # The stats line counts this run from the moment the folder is read, so
         # it shows the file total through the artwork search as well.  A dry run
         # writes nothing, so its line counts files examined, not processed.
-        self._set_stats(0, len(files), dry_run=mode == "Dry Run")
+        self._set_stats(0, total_files, dry_run=mode == "Dry Run")
 
-        # Read artist/album from first file.
-        try:
-            first_file = os.path.join(path, files[0])
-            artist, album = read_artist_album(first_file)
-            album_artist = read_album_artist(first_file)
-            lookup_artist = album_artist if album_artist else artist
-        except Exception as exc:
-            mapped = map_to_audio_error(exc)
-            logger.error("[%s] %s", type(mapped).__name__, mapped, exc_info=True)
-            self._add_log(
-                f"Error reading file metadata:"
-                f" {user_message_for(map_to_audio_error(exc))}"
-            )
-            self._running = False
-            self._restore_controls()
-            return
+        # Use the Master Driver's per-run tuning values when launched via the
+        # .pyw handshake; otherwise fall back to the suite defaults.
+        parsed = getattr(self, "_pre_parsed_cli", None)
+        min_dim = parsed.min_art_dimension if parsed is not None else MIN_ART_DIMENSION
+        match_threshold = (
+            parsed.album_match_threshold
+            if parsed is not None
+            else ALBUM_MATCH_THRESHOLD
+        )
 
-        self._add_log(f"Album: {lookup_artist} - {album}")
-        # Never raises: an unreadable/untagged file yields an empty dict.
-        album_mbid = read_musicbrainz_ids(first_file).get("MUSICBRAINZ_ALBUMID", "")
-        if album_mbid:
-            self._add_log(f"MusicBrainz release ID: {album_mbid}")
-        self._add_log(f"Files: {len(files)} audio file(s)")
-        self._add_log("")
+        processed = 0
+        skipped = 0
+        examined = 0
+        warnings = 0
+        found_any = False
+        sources: list[str] = []
+        cancelled = False
 
-        source_used: str | None = None
-        try:
-            self._set_status("Searching for artwork...")
-            # Use the Master Driver's per-run tuning values when launched via
-            # the .pyw handshake; otherwise fall back to the suite defaults.
-            parsed = getattr(self, "_pre_parsed_cli", None)
-            min_dim = (
-                parsed.min_art_dimension if parsed is not None else MIN_ART_DIMENSION
+        for folder, names in groups:
+            label = (
+                "."
+                if os.path.abspath(folder) == os.path.abspath(path)
+                else os.path.relpath(folder, path)
             )
-            match_threshold = (
-                parsed.album_match_threshold
-                if parsed is not None
-                else ALBUM_MATCH_THRESHOLD
-            )
-            img_raw, source_used = source_resolver.resolve(
-                artist=lookup_artist,
-                album=album,
-                fanart_config=self._app_config.get("fanart", {}),
-                min_art_dimension=min_dim,
-                album_match_threshold=match_threshold,
-                log=self._add_log,
-                cancel_flag=lambda: self._cancel_requested,
-                on_pick=self._on_pick,
-                album_mbid=album_mbid,
-            )
-        except Exception as exc:
-            mapped = map_to_audio_error(exc)
-            logger.error("[%s] %s", type(mapped).__name__, mapped, exc_info=True)
-            self._add_log("\nCRITICAL ERROR: " + user_message_for(mapped))
-            self._show_result(
-                "Error - See Log",
-                files=len(files),
-                source=source_used or "",
+            if multi:
+                self._add_log(f"\nAlbum folder: {label}")
+
+            # Read artist/album from this folder's first file.
+            first_file = os.path.join(folder, names[0])
+            try:
+                artist, album = read_artist_album(first_file)
+                album_artist = read_album_artist(first_file)
+                lookup_artist = album_artist if album_artist else artist
+            except Exception as exc:
+                mapped = map_to_audio_error(exc)
+                logger.error("[%s] %s", type(mapped).__name__, mapped, exc_info=True)
+                if not multi:
+                    self._add_log(
+                        f"Error reading file metadata:"
+                        f" {user_message_for(map_to_audio_error(exc))}"
+                    )
+                    self._running = False
+                    self._restore_controls()
+                    return
+                self._add_log(f"[SKIP FOLDER] {label}: {user_message_for(mapped)}")
+                skipped += len(names)
+                examined += len(names)
+                continue
+
+            self._add_log(f"Album: {lookup_artist} - {album}")
+            # Never raises: an unreadable/untagged file yields an empty dict.
+            album_mbid = read_musicbrainz_ids(first_file).get("MUSICBRAINZ_ALBUMID", "")
+            if album_mbid:
+                self._add_log(f"MusicBrainz release ID: {album_mbid}")
+            if not multi:
+                self._add_log(f"Files: {len(names)} audio file(s)")
+            self._add_log("")
+
+            try:
+                img_raw, source_used = self._resolve_album(
+                    lookup_artist, album, album_mbid, min_dim, match_threshold
+                )
+            except Exception as exc:
+                mapped = map_to_audio_error(exc)
+                logger.error("[%s] %s", type(mapped).__name__, mapped, exc_info=True)
+                if not multi:
+                    self._add_log("\nCRITICAL ERROR: " + user_message_for(mapped))
+                    self._show_result(
+                        "Error - See Log",
+                        files=total_files,
+                        source="",
+                        duration_secs=time.monotonic() - start,
+                    )
+                    self._maybe_auto_end(delay_ms=3000)
+                    self._running = False
+                    self._restore_controls()
+                    return
+                self._add_log(f"[SKIP FOLDER] {label}: {user_message_for(mapped)}")
+                skipped += len(names)
+                examined += len(names)
+                continue
+
+            if self._cancel_requested:
+                cancelled = True
+                self._add_log("\n--- CANCELLED BY USER ---")
+                break
+
+            if img_raw:
+                found_any = True
+                success = self._apply_folder(
+                    folder, names, img_raw, source_used, mode, examined, total_files
+                )
+                if success:
+                    processed += len(names)
+                    sources.append(source_used or "")
+                else:
+                    warnings += 1
+            else:
+                self._add_log("\n✗ No artwork was found or selected")
+                if multi:
+                    skipped += len(names)
+            examined += len(names)
+
+        joined = ", ".join(dict.fromkeys(source for source in sources if source))
+        outcome = self._run_outcome(
+            cancelled=cancelled,
+            warnings=warnings,
+            skipped=skipped,
+            found_any=found_any,
+            sources=sources,
+        )
+        if outcome.startswith("Sync Complete"):
+            self._add_log("\n✓ Artwork sync completed successfully")
+        elif outcome == "Partial Success - Check Log":
+            self._add_log("\n⚠ Artwork sync completed with warnings")
+
+        self._show_result(
+            outcome,
+            files=total_files,
+            source=joined,
+            duration_secs=time.monotonic() - start,
+        )
+
+        if not cancelled and not self._cancel_requested:
+            self._write_run_report(
+                folder=path,
+                files=total_files,
+                source=joined,
+                outcome=outcome,
                 duration_secs=time.monotonic() - start,
+                subfolders=self._run_recursive,
+                folders=len(groups),
             )
-            self._maybe_auto_end(delay_ms=3000)
-            self._running = False
-            self._restore_controls()
-            return
+            self._add_log(f"\n✓ Log saved: {self._log_path}")
+        self._maybe_auto_end()
 
-        outcome = ""
-        if self._cancel_requested:
-            outcome = "Operation Cancelled"
-            self._add_log("\n--- CANCELLED BY USER ---")
-            self._show_result(
-                outcome,
-                files=len(files),
-                source=source_used or "",
-                duration_secs=time.monotonic() - start,
-            )
-            self._maybe_auto_end()
-        elif img_raw:
-            self._add_log(f"\n✓ Artwork retrieved from {source_used}")
-            self._set_status("Applying artwork...")
-            applier_mode = "Dry Run" if mode == "Dry Run" else "Update Artwork"
-            self._set_progress(0, len(files))
+        self._running = False
+        self._restore_controls()
 
-            def _on_file_progress(i: int) -> None:
-                self._set_progress(i)
-                self._set_stats(i, len(files))
+    @staticmethod
+    def _run_outcome(
+        *,
+        cancelled: bool,
+        warnings: int,
+        skipped: int,
+        found_any: bool,
+        sources: list[str],
+    ) -> str:
+        """Name one run's result from what its folders did."""
+        if cancelled:
+            return "Operation Cancelled"
+        if warnings or skipped or (found_any and not sources):
+            return "Partial Success - Check Log"
+        if sources:
+            named = dict.fromkeys(source for source in sources if source)
+            return f"Sync Complete via {', '.join(named)}"
+        return "No Artwork Found"
 
-            success = False
-            with active_batch("album_art_sync", "tag_edit"):
-                success = apply_artwork(
-                    path=path,
-                    files=files,
+    def _resolve_album(
+        self,
+        artist: str,
+        album: str,
+        album_mbid: str,
+        min_dim: int,
+        threshold: float,
+    ) -> tuple[bytes | None, str | None]:
+        """Look one folder's album up; the caller reports a raised failure."""
+        self._set_status("Searching for artwork...")
+        return source_resolver.resolve(
+            artist=artist,
+            album=album,
+            fanart_config=self._app_config.get("fanart", {}),
+            min_art_dimension=min_dim,
+            album_match_threshold=threshold,
+            log=self._add_log,
+            cancel_flag=lambda: self._cancel_requested,
+            on_pick=self._on_pick,
+            album_mbid=album_mbid,
+        )
+
+    def _apply_folder(
+        self,
+        folder: str,
+        names: list[str],
+        img_raw: bytes,
+        source_used: str | None,
+        mode: str,
+        examined: int,
+        total_files: int,
+    ) -> bool:
+        """Write one folder's artwork and report whether the write succeeded."""
+        self._add_log(f"\n✓ Artwork retrieved from {source_used}")
+        self._set_status("Applying artwork...")
+        applier_mode = "Dry Run" if mode == "Dry Run" else "Update Artwork"
+        self._set_progress(examined, total_files)
+
+        def _on_file_progress(i: int) -> None:
+            self._set_progress(examined + i, total_files)
+            self._set_stats(examined + i, total_files)
+
+        with active_batch("album_art_sync", "tag_edit"):
+            success = bool(
+                apply_artwork(
+                    path=folder,
+                    files=names,
                     img_raw=img_raw,
                     mode=applier_mode,
                     embed_size=self._run_embed_size,
@@ -589,48 +739,14 @@ class AudioSuiteV6(SuiteApp):
                     cancel_flag=lambda: self._cancel_requested,
                     on_file_progress=_on_file_progress,
                 )
-
-            if applier_mode == "Dry Run":
-                # A dry run writes nothing, so the applier reports no per-file
-                # ticks; it still examined the whole list, and the line says so
-                # rather than freezing at the starting count.
-                self._set_stats(len(files), len(files), dry_run=True)
-
-            if success:
-                outcome = f"Sync Complete via {source_used}"
-                self._add_log("\n✓ Artwork sync completed successfully")
-            else:
-                outcome = "Partial Success - Check Log"
-                self._add_log("\n⚠ Artwork sync completed with warnings")
-            self._show_result(
-                outcome,
-                files=len(files),
-                source=source_used or "",
-                duration_secs=time.monotonic() - start,
             )
-        else:
-            outcome = "No Artwork Found"
-            self._show_result(
-                outcome,
-                files=len(files),
-                source=source_used or "",
-                duration_secs=time.monotonic() - start,
-            )
-            self._add_log("\n✗ No artwork was found or selected")
 
-        if not self._cancel_requested:
-            self._write_run_report(
-                folder=path,
-                files=len(files),
-                source=source_used or "",
-                outcome=outcome,
-                duration_secs=time.monotonic() - start,
-            )
-            self._add_log(f"\n✓ Log saved: {self._log_path}")
-            self._maybe_auto_end()
-
-        self._running = False
-        self._restore_controls()
+        if applier_mode == "Dry Run":
+            # A dry run writes nothing, so the applier reports no per-file
+            # ticks; it still examined the whole list, and the line says so
+            # rather than freezing at the start.
+            self._set_stats(examined + len(names), total_files, dry_run=True)
+        return success
 
     def _write_run_report(
         self,
@@ -640,6 +756,8 @@ class AudioSuiteV6(SuiteApp):
         source: str,
         outcome: str,
         duration_secs: float,
+        subfolders: bool = False,
+        folders: int = 1,
     ) -> None:
         """Serialise the run report View Log opens; a failed write is logged."""
         minutes = int(duration_secs // 60)
@@ -649,6 +767,8 @@ class AudioSuiteV6(SuiteApp):
             "=" * 60,
             "SUMMARY:",
             f"Directory: {folder}",
+            f"Sub-folders: {'yes' if subfolders else 'no'}",
+            *([f"Folders: {folders}"] if folders > 1 else []),
             f"Files examined: {files}",
             f"Artwork source: {source or 'none'}",
             f"Outcome: {outcome or 'none'}",

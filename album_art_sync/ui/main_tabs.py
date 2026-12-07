@@ -6,6 +6,10 @@ this module owns only the tool's own settings panel.
 
 Changed in 2.9.0: the Processing and Results builders moved to the shell (C1
 stage 2), and the Setup panel now shows the tool's title.
+
+Changed in 3.3.0: renders *Include subfolders* only when the window passes a
+variable, beside *Purge Hidden System Art* - the same conditional shape the
+analysis Setup frames use.
 """
 
 import tkinter as tk
@@ -34,6 +38,7 @@ def build_setup_tab(
     on_delete_preset: Optional[Callable[[], None]] = None,
     on_preset_selected: Optional[Callable[[str], None]] = None,
     title: str = "",
+    recursive_var: Optional[tk.BooleanVar] = None,
 ) -> dict[str, Any]:
     """
     Returns:
@@ -111,6 +116,21 @@ def build_setup_tab(
         activeforeground=styles.FG_MAIN,
         variable=purge_var,
     ).pack(side=tk.LEFT)
+
+    if recursive_var is not None:
+        s_f = tk.Frame(cfg, bg=styles.BG_WHITE)
+        s_f.pack(fill="x", pady=5)
+        tk.Checkbutton(
+            s_f,
+            text="Include subfolders",
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            variable=recursive_var,
+        ).pack(side=tk.LEFT)
 
     # ── Presets ─────────────────────────────────────────────────────
     preset_frame = tk.LabelFrame(

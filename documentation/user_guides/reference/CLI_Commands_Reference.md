@@ -275,7 +275,8 @@ interaction.
 
 ```bash
 audiosuite album-art <directory> [--embed-size N] [--min-dimension N]
-    [--match-threshold F] [--purge/--no-purge] [OPTIONS]
+    [--match-threshold F] [--purge/--no-purge] [--recursive/--no-recursive]
+    [OPTIONS]
 ```
 
 **Options:**
@@ -284,12 +285,14 @@ audiosuite album-art <directory> [--embed-size N] [--min-dimension N]
 - `--min-dimension N` — smallest acceptable candidate dimension in pixels; smaller images are rejected (default: 500)
 - `--match-threshold F` — album-name fuzzy-match threshold, 0.0–1.0 (default: 0.85)
 - `--purge` / `--no-purge` — Purge hidden thumbnail files (default: purge)
+- `--recursive` / `--no-recursive` — Read sub-folders, each as its own album (default: off)
 
 **Examples:**
 
 ```bash
 audiosuite album-art "D:\Music\Beatles" --embed-size 1200 --no-purge
 audiosuite album-art "D:\Music\Beatles" --dry
+audiosuite album-art "D:\Music" --recursive --dry
 ```
 
 ### Lyrics Manager

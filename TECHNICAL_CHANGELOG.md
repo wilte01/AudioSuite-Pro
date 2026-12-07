@@ -16,7 +16,24 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **Album Art Sync's per-folder album grouping (Q-2's follow-up).**
+  `resolve_and_apply` takes `recursive` (defaulting to
+  `DEFAULT_RECURSIVE_SCAN`), scans through `discover_by_folder`, and reads each
+  folder's identity, resolves and applies that folder's own album;
+  `ArtSyncReport` gains `folders`, and `source` joins the distinct sources of a
+  tree run. In a multi-folder run an unreadable identity or a failed
+  lookup/apply is a `[SKIP FOLDER]` - files counted skipped, one error, the run
+  continues - while a single-folder run keeps the whole-call failure contract
+  its error tests pin. The window persists `album_art_sync_recursive`
+  (Level B), snapshots `_run_recursive` before the worker, `utils/cli_args.py`
+  parses the pair last-wins, the command takes `_opt_recursive`, the driver
+  card appends the named pair, and `ALBUM_SCOPED_TOOLS` in
+  `tests/test_recursive_scan_default.py` drops the tool. Tests:
+  `TestPerFolderGrouping` in `test_pipeline.py` (per-folder resolve/apply, the
+  flat root-only run, per-folder identity and lookup skips, joined sources),
+  the args/CLI/Setup/window/card/argv-pair tests, and the lock's
+  driver-variable and command entries.
 
 ## [3.2.0] - 2026-12-06
 

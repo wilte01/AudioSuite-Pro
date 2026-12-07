@@ -12,6 +12,8 @@ Changed in 3.2.0: the stack holds captions and card frames only, so a card
 that builds a control beside itself fails the suite (plan D-33).
 Changed in 3.2.0: the tab's global *Include subfolders* switch, and the lock
 that every enrich card's own switch is in its list (Q-2 follow-up).
+Changed in 3.3.0: Album Art Sync's card joins the frozen map when its own album
+grouping item landed (PLAN_2026-12-06_3.3.0_album_grouping.md).
 """
 
 from __future__ import annotations
@@ -58,13 +60,15 @@ EXPECTED_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 #: The card that owns each *Include subfolders* switch, frozen.  Album Art Sync
-#: is album-scoped by design and has none; the global switch writes these
-#: cards only, never a Utility or Refinery scope.
+#: is in here since its own grouping item landed (see the module docstring), so
+#: the global switch writes these cards only, never a Utility or Refinery
+#: scope.
 EXPECTED_RECURSIVE_CARD_VARS: dict[str, str] = {
     "scrubber": "scrubber_recursive",
     "fingerprinter": "fingerprinter_recursive",
     "replaygain": "rg_recursive",
     "album_genre": "album_genre_recursive",
+    "art": "art_sync_recursive",
     "genre_sync": "genre_sync_recursive",
     "bpm": "bpm_recursive",
     "tempo": "tempo_recursive",

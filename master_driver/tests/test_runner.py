@@ -38,6 +38,9 @@ argument-shape tests with their builders; the remaining entries' handshakes stay
 
 Changed in 2.4.3: a failed step's dialog also names why the launcher
 refused to start, not only its exit code (D-22).
+
+Changed in 3.3.0: pins Album Art Sync's scope pair on the ENRICH card's argv
+(``art_sync_recursive``).
 pinned.
 """
 
@@ -162,6 +165,7 @@ def _make_state(
     state.key_duration = _str_var("30")
     state.art_res = _str_var("1000")
     state.art_purge = _bool_var(False)
+    state.art_sync_recursive = _bool_var(False)
     state.lyrics_provider = _str_var("lrclib")
     state.lyrics_request_timeout = _str_var("10.0")
     state.lyrics_skip_existing = _bool_var(True)
@@ -434,6 +438,20 @@ class TestBuildEnrichArgs:
         ag_entry = next(e for e in args_list if "Album Genre" in e[1].name)
         assert "--recursive" in ag_entry[2]
         assert "--no-recursive" not in ag_entry[2]
+
+    def test_album_art_includes_the_scope_pair(self):
+        state = _make_state()
+        state.art_sync_recursive = _bool_var(True)
+        args_list = build_enrich_args(state)
+        art_entry = next(e for e in args_list if "Album Art" in e[1].name)
+        assert "--recursive" in art_entry[2]
+        assert "--no-recursive" not in art_entry[2]
+
+    def test_album_art_negative_pair_when_scope_is_off(self):
+        state = _make_state()
+        args_list = build_enrich_args(state)
+        art_entry = next(e for e in args_list if "Album Art" in e[1].name)
+        assert "--no-recursive" in art_entry[2]
 
     def test_album_genre_negative_pair_when_scope_is_off(self):
         state = _make_state()

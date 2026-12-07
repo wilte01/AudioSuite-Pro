@@ -329,6 +329,10 @@ class AppState:
         # each visited folder stays its own album, and the card is never
         # persisted, so a flip of the constant moves it like the rest.
         self.album_genre_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 3.3.0: Album Art Sync's scope on the ENRICH card (Q-2's
+        # album-grouping item); read from the shared default and never
+        # persisted, so a flip of the constant moves it like the rest.
+        self.art_sync_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.
