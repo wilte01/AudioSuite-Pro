@@ -8,6 +8,9 @@ replaces it instead of appending a duplicate) and ``re_rip`` re-runs only the
 flagged track numbers through a fresh session (PLAN_feature_expansion.md D30).
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+Changed in 3.3.0: the button row packs to the bottom of the tab
+(`side=tk.BOTTOM`), so START RIPPING comes after the track grid and the overall
+progress row instead of above them.
 """
 
 import os
@@ -120,8 +123,10 @@ class RipTab:
         self._summary_lbl.pack(anchor="w", pady=(0, 6))
 
         # Button row
+        # Changed in 3.3.0: packed to the bottom, so the launch buttons come
+        # after the track grid and the overall progress row.
         btn_row = tk.Frame(outer, bg=styles.BG_WHITE)
-        btn_row.pack(fill="x", pady=(0, 8))
+        btn_row.pack(side=tk.BOTTOM, fill="x", pady=(0, 8))
 
         self._start_btn = tk.Button(
             btn_row,

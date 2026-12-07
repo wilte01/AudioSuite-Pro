@@ -10,6 +10,10 @@ the window waiting for a result that never arrives.
 Changed in 2.6.0: new module (PLAN_2026-11-03_2.6.0_feature_wave_2.md F-E8).
 
 Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
+
+Changed in 3.3.0: the start button packs to the bottom of the Setup tab
+(``side=tk.BOTTOM``), below every option and the sheet explanation, instead of
+above it.
 """
 
 from __future__ import annotations
@@ -205,7 +209,9 @@ class CueSheetApp(SuiteApp):
             relief="flat",
             padx=12,
         )
-        self.start_btn.pack(anchor="w", pady=(4, 8))
+        # Changed in 3.3.0: bottom-packed, so the launch button comes after
+        # every option and the explanation below it.
+        self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(4, 8))
 
         tk.Label(
             frame,

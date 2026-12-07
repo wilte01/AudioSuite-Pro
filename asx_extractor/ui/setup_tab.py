@@ -1,4 +1,6 @@
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
+# Changed in 3.3.0: the start button packs to the bottom (`start_side` left at
+# its "bottom" default) rather than after the options with a top parcel.
 """setup_tab.py — Setup tab for ASX Playlist Extractor."""
 
 import tkinter as tk
@@ -77,7 +79,6 @@ def build(
         padx=40,
         title_font=styles.FONT_TITLE_L,
         title_pady=(0, 25),
-        start_side=None,
         modes=_MODES,
     )
     return frame.get_widgets()

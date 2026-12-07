@@ -47,6 +47,10 @@ scan writes ``<scanned folder>/library_stats_scan_log.txt``, the report View Log
 opens, with the suite's header/SUMMARY shape.
 
 Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
+
+Changed in 3.3.0: the action row (Scan Library / Refresh / Export and the
+Camelot tick) packs to the bottom of the Setup tab (``side=tk.BOTTOM``), below
+every setting and the read-only note.
 """
 
 from __future__ import annotations
@@ -295,8 +299,11 @@ class LibraryStatsApp(SuiteApp):
         panel.set_driven(self._launched_from_driver)
         self.controls_panel = panel
 
+        # Changed in 3.3.0: bottom-packed, so Scan Library / Refresh / Export
+        # and their options come at the bottom of the tab, below every setting
+        # and the read-only note.
         actions = tk.Frame(frame, bg=styles.BG_WHITE)
-        actions.pack(fill="x", pady=(0, 10))
+        actions.pack(side=tk.BOTTOM, fill="x", pady=(0, 10))
 
         self._scan_btn = tk.Button(
             actions,

@@ -1,4 +1,6 @@
 # Changed in 3.2.0: the saved sub-folder scope and its worker hand-off (REC-2).
+# Changed in 3.3.0: the start button packs to the bottom of the Setup tab
+# (`side=tk.BOTTOM`), below every option and the operation explanation.
 """app.py — the Channel Tools window.
 
 The shell (Help bar, notebook, Processing and Results tabs) comes from
@@ -248,7 +250,9 @@ class ChannelToolsApp(SuiteApp):
             relief="flat",
             padx=12,
         )
-        self.start_btn.pack(anchor="w", pady=(2, 10))
+        # Changed in 3.3.0: bottom-packed, so the launch button comes after
+        # every option and the explanation below it.
+        self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(2, 10))
 
         tk.Label(
             frame,

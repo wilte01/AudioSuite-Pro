@@ -6,6 +6,9 @@ Scans a source tree, evaluates the two path templates against each file's
 tags, and previews (dry run) or performs the copy/move into the resolved
 destination hierarchy.
 
+Changed in 3.3.0: the Preview / Execute / Stop row packs to the bottom of the
+Setup tab (``side=tk.BOTTOM``), below every option.
+
 The window is built by ``audio_suite_shared.suite_app.SuiteApp``: the Help bar,
 the Setup / Processing / Results notebook and the Processing and Results tabs
 come from the shell.  This module supplies the Setup tab (run-controls strip,
@@ -344,8 +347,10 @@ class FileReorganizerApp(SuiteApp):
         self.various_text = self._build_pattern_editor(various_frame, DEFAULT_VARIOUS)
 
         # ── Buttons ───────────────────────────────────────────────────────────
+        # Changed in 3.3.0: bottom-packed, so Preview / Execute / Stop come
+        # after every option instead of directly under the folder rows.
         btn_row = tk.Frame(frame, bg=styles.BG_WHITE)
-        btn_row.pack(fill="x", pady=(0, 5))
+        btn_row.pack(side=tk.BOTTOM, fill="x", pady=(0, 5))
 
         self.preview_btn = tk.Button(
             btn_row,

@@ -16,6 +16,10 @@ through the same shared artwork helpers ``audiosuite artwork extract`` uses.
 Changed in 2.6.0: new module — the Artwork Extractor's window.
 
 Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
+
+Changed in 3.3.0: the start button packs to the bottom of the Setup tab
+(``side=tk.BOTTOM``), below every option and the run explanation, instead of
+above the explanation it used to precede.
 """
 
 from __future__ import annotations
@@ -239,7 +243,9 @@ class ArtworkExtractorApp(SuiteApp):
             relief="flat",
             padx=12,
         )
-        self.start_btn.pack(anchor="w", pady=(8, 8))
+        # Changed in 3.3.0: bottom-packed, so the launch button comes after
+        # every option and the explanation below it.
+        self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(8, 8))
 
         tk.Label(
             frame,
