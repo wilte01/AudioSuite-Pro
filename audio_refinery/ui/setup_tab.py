@@ -411,21 +411,11 @@ def build(
 
     _state["controls_panel"] = controls_panel
 
-    # Output path (only add if provided)
-    if output_path is not None:
-        ui_common.path_row(
-            frame, "Output folder (blank = in-place):", output_path, on_browse_out
-        )
-
-    # ── Optional injected widgets ──────────────────────────────────────────────
-    if after_paths is not None:
-        after_paths(frame)
-
     # ── Scan scope (3.2.0) ────────────────────────────────────────────────────
-    # Changed in 3.2.0: one switch for the scan, bound to the host's variable so
+    # Changed in 3.3.0: one switch for the scan, bound to the host's variable so
     # the standalone window (its saved choice) and the Master Driver (its own
-    # per-run default) share one checkbox.  It sits below the path rows because
-    # it describes what is scanned, not how a stage renders.
+    # per-run default) share one checkbox.  It is a run-wide option, so it packs
+    # directly under the control strip, above the path rows and stage cards.
     if recursive_var is None:
         recursive_var = tk.BooleanVar(
             parent,
@@ -455,6 +445,16 @@ def build(
         bg=styles.BG_WHITE,
         fg=styles.FG_SUB,
     ).pack(side=tk.LEFT, padx=(12, 0))
+
+    # Output path (only add if provided)
+    if output_path is not None:
+        ui_common.path_row(
+            frame, "Output folder (blank = in-place):", output_path, on_browse_out
+        )
+
+    # ── Optional injected widgets ──────────────────────────────────────────────
+    if after_paths is not None:
+        after_paths(frame)
 
     # ── Best Audio (2.9.0) ────────────────────────────────────────────────────
     # One stored representation: this checkbox and every --auto-stage flag

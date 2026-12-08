@@ -36,6 +36,14 @@ used once, and every bullet belongs to exactly one of them.
   `Sub-folders: no`, and a tree run adds `Folders: N`.
 
 ### Changed
+- **Every Setup tab reads in the same order.** A program's tab now shows its
+  Run Controls strip, then the options every program shares - *Include
+  subfolders* and *Presets* - then its own settings, then the button. The
+  *Include subfolders* switch used to sit at the end of each program's own
+  options, the preset row came above the Run Controls strip in the Music
+  Format Converter, Pop & Click Remover and Silence Trimmer, and Album Art
+  Sync and Channel Tools placed the switch among their own controls. Nothing
+  about what the options do has changed; only where they appear.
 - **The Music Format Converter's Setup tab reads top to bottom.** The
   **START CONVERSION** button now sits at the bottom of the tab, below the
   settings, instead of sitting between the settings and the Run Controls

@@ -8,8 +8,11 @@ No business logic — purely view.
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
-Changed in 3.2.0: renders the shared *Include subfolders* switch below the LUFS
-target, off by default (REC-2).
+Changed in 3.2.0: renders the shared *Include subfolders* switch, off by
+default (REC-2).
+
+Changed in 3.3.0: the switch packs above the LUFS target, in the shared
+global-options stage every Setup tab opens with.
 """
 
 import tkinter as tk
@@ -114,8 +117,7 @@ class _SetupFrame(BaseSetupFrame):
     ) -> None:
         self._target_lufs = target_lufs
         self._apply_lossless_gain_var = apply_lossless_gain_var
-        self._recursive_var = recursive
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, recursive_var=recursive, **kwargs)
 
     def refresh_preset_list(self, names: list[str] | None = None) -> None:
         """Reload the preset combobox, selecting the first entry if any."""
@@ -162,6 +164,3 @@ class _SetupFrame(BaseSetupFrame):
                 disabledforeground=styles.FG_SUB,
                 variable=self._apply_lossless_gain_var,
             ).pack(anchor="w", pady=(10, 0))
-
-        if self._recursive_var is not None:
-            self.add_recursive_row(self._recursive_var)

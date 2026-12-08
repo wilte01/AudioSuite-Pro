@@ -5,6 +5,9 @@ Receives parent frame and tk variables; returns a dict of widgets.
 
 Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
 window's own variable so the choice is restored, preset and mirrored (REC-2).
+
+Changed in 3.3.0: the switch packs above the BPM range and duration settings,
+in the shared global-options stage every Setup tab opens with.
 """
 
 from __future__ import annotations
@@ -119,8 +122,7 @@ class _SetupFrame(BaseSetupFrame):
         self._analysis_duration = analysis_duration
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
-        self._recursive = recursive
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, recursive_var=recursive, **kwargs)
 
     def _build_options(self) -> None:
         # --- BPM Range ---
@@ -198,7 +200,3 @@ class _SetupFrame(BaseSetupFrame):
                 self._max_workers,
                 "(ProcessPoolExecutor bypasses GIL for CPU-bound FFT)",
             )
-
-        # --- Sub-folder scope (REC-2) ---
-        if self._recursive is not None:
-            self.add_recursive_row(self._recursive)

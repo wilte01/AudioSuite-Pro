@@ -5,6 +5,9 @@ Setup heading cannot drift apart (C1 stage 2).
 
 Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
 window's own variable so the choice is restored, preset and mirrored.
+
+Changed in 3.3.0: the switch packs above the priority-rules text, in the shared
+global-options stage every Setup tab opens with.
 """
 
 import tkinter as tk
@@ -89,8 +92,7 @@ class _SetupFrame(BaseSetupFrame):
     """Genre Sync Setup tab built on the shared BaseSetupFrame."""
 
     def __init__(self, parent: tk.Frame, **kwargs: Any) -> None:
-        self._recursive = kwargs.pop("recursive", None)
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, recursive_var=kwargs.pop("recursive", None), **kwargs)
 
     def _build_options(self) -> None:
         # Description / rules
@@ -111,6 +113,3 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
         ).pack(pady=(0, 20), anchor="w")
-
-        if self._recursive is not None:
-            self.add_recursive_row(self._recursive)

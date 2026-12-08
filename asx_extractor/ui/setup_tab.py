@@ -1,6 +1,8 @@
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
 # Changed in 3.3.0: the start button packs to the bottom (`start_side` left at
-# its "bottom" default) rather than after the options with a top parcel.
+# its "bottom" default) rather than after the options with a top parcel, and
+# the *Include subfolders* switch is the shared global-options row above the
+# preset row rather than a "Scope" group below it.
 """setup_tab.py — Setup tab for ASX Playlist Extractor."""
 
 import tkinter as tk
@@ -100,20 +102,9 @@ class _SetupFrame(BaseSetupFrame):
             if recursive_var is not None
             else tk.BooleanVar(value=DEFAULT_RECURSIVE_SCAN)
         )
-        super().__init__(parent, **kwargs)
-
-    def _build_options(self) -> None:
-        """Offer the library-wide discovery switch beside the run controls."""
-        group = self.add_config_group("Scope")
-        tk.Checkbutton(
-            group,
-            text="Include subfolders (find .asx playlists in sub-folders)",
-            variable=self._recursive_var,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            anchor="w",
-        ).pack(fill="x", pady=2)
+        super().__init__(
+            parent,
+            recursive_var=self._recursive_var,
+            recursive_caption="find .asx playlists in sub-folders",
+            **kwargs,
+        )

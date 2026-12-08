@@ -7,9 +7,10 @@ source bar and control strip, followed by tool-specific controls.
 Changed in 3.3.0: the tab scrolls its settings.  The format, quality, sample
 rate, bit depth and post-conversion controls need 1013 px of a 857 px notebook
 at the shipped 850x950 window, so the start button was clipped off-screen; they
-now pack into the shared scrolling column, and the title, presets and run
-controls stay above it.  The **START CONVERSION** button sits at the bottom of
-the tab, below the column, in the order the controls are read.  The shaded box
+now pack into the shared scrolling column, and the title, run controls and
+presets stay above it.  The **START CONVERSION** button sits at the bottom of
+the tab, below the column, and the preset row now follows the control strip, so
+the page reads control strip, presets, settings, button.  The shaded box
 that explained what a conversion does has been removed; that material lives in
 the user guide.
 """
@@ -141,14 +142,6 @@ class _SetupFrame(BaseSetupFrame):
         self._on_browse_output = on_browse_output
         self._on_folder_change = on_folder_change
         super().__init__(parent, scrollable_options=True, **kwargs)
-
-    def _layout(self) -> None:
-        """Presets sit above the Run Controls panel for this tool."""
-        self._add_title()
-        self._add_preset_row()
-        if self._include_controls_panel:
-            self._add_controls_panel()
-        self._add_options_and_start()
 
     def _add_controls_panel(self) -> None:
         if not self._ffmpeg_available:

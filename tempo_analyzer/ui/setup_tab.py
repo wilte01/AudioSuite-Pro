@@ -9,6 +9,9 @@ app layer.
 
 Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
 window's own variable so the choice is restored, preset and mirrored (REC-2).
+
+Changed in 3.3.0: the switch packs above the tempo-scheme selector, in the
+shared global-options stage every Setup tab opens with.
 """
 
 import tkinter as tk
@@ -102,8 +105,7 @@ class _SetupFrame(BaseSetupFrame):
         self._tempo_scheme = tempo_scheme
         self._scheme_names = scheme_names
         self._on_scheme_change = on_scheme_change
-        self._recursive = recursive
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, recursive_var=recursive, **kwargs)
 
     def refresh_preset_list(self, names: list[str] | None = None) -> None:
         """Reload the preset combobox, selecting the first entry if any."""
@@ -128,10 +130,6 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 15))
-
-        # Sub-folder scope (REC-2)
-        if self._recursive is not None:
-            self.add_recursive_row(self._recursive)
 
         # Scheme selector
         scheme_frame = tk.Frame(self, bg=styles.BG_WHITE)

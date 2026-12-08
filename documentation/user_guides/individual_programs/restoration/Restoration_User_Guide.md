@@ -42,7 +42,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown (Dry Run or Live Update), the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **BEGIN RESTORATION** button — followed by this tool's **Repair mode** selector and each mode's settings. The settings scroll in their own column when the window is shorter than they are, so the Run Controls strip, the **BEGIN RESTORATION** button and the *Include subfolders* switch stay in place at any window size.
+Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown (Dry Run or Live Update), the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **BEGIN RESTORATION** button — followed by the *Include subfolders* switch, the Presets row and this tool's **Repair mode** selector and each mode's settings. The settings scroll in their own column when the window is shorter than they are, so the Run Controls strip, the **BEGIN RESTORATION** button and the *Include subfolders* switch stay in place at any window size.
 
 - **Repair mode:** `declip`, `decrackle`, `wowflutter` or `dereverb`. The settings of the mode not chosen are ignored, so a preset that carries every set still runs what it says.
 

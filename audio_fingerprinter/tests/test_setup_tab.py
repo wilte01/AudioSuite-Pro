@@ -497,8 +497,10 @@ class TestSetupScrolls:
         assert int(str(body.pack_info()["expand"])) == 1
 
     def test_the_scope_switch_is_outside_the_scrolling_column(self, root, tk_vars):
-        """The scan scope cannot scroll away, and it sits above the button."""
+        """The scan scope cannot scroll away, and it sits above the column."""
         frame = _make_frame(root, tk_vars)
+        body = frame.scrolled_body
+        assert body is not None
         scope = [
             child
             for child in frame.pack_slaves()
@@ -508,5 +510,6 @@ class TestSetupScrolls:
             )
         ]
         assert len(scope) == 1
-        assert scope[0] is not frame.scrolled_body
-        assert frame.pack_slaves()[-1] is scope[0]
+        assert scope[0] is not body
+        slaves = frame.pack_slaves()
+        assert slaves.index(scope[0]) < slaves.index(body)

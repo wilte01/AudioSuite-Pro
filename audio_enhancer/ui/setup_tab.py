@@ -48,6 +48,9 @@ box locks this row, and Tk's default ``SystemDisabledText`` is the
 operating system's grey - 1.13:1 on the accent fill. The colour is dormant
 in this window, where the button is never disabled, and correct wherever a
 host locks the row (PLAN_2026-11-18_2.9.0_best_audio.md D-24).
+
+Changed in 3.3.0: the preset row comes from the shared global-options stage, so
+the tab keeps the suite's order: control strip, presets, settings, button.
 """
 
 from __future__ import annotations
@@ -588,7 +591,7 @@ class _SetupFrame(BaseSetupFrame):
         self._add_start_button()
         if self._include_controls_panel:
             self._add_controls_panel()
-        self._add_preset_row()
+        self._add_global_options()
         self._build_options()
 
     def _build_options(self) -> None:

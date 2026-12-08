@@ -35,7 +35,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in the order a run needs it: the Run Controls strip, the Presets row, the loudness target, the optional MP3 gain switch, then BEGIN REPLAYGAIN ANALYSIS. The application validates the directory and target before starting.
+The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in the order a run needs it: the Run Controls strip, the Include subfolders switch, the Presets row, the loudness target, the optional MP3 gain switch, then BEGIN REPLAYGAIN ANALYSIS. The application validates the directory and target before starting.
 
 - **Source Music Directory: **The folder to scan, in the Run Controls strip; **Browse** opens the folder dialog.
 - **Mode: **Dry Run measures and previews values without tag writes; Live Update writes ReplayGain tags.

@@ -5,6 +5,9 @@ Builds the directory picker, resolution selector, and DriverControlsPanel.
 
 Changed in 3.2.0: the tab offers the *Include subfolders* switch when the
 window passes its own variable (REC-2).
+
+Changed in 3.3.0: the switch packs above the resolution selector, in the
+shared global-options stage every Setup tab opens with.
 """
 
 from __future__ import annotations
@@ -91,8 +94,7 @@ class _SetupFrame(BaseSetupFrame):
         **kwargs: Any,
     ) -> None:
         self._resolution = resolution
-        self._recursive = recursive
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, recursive_var=recursive, **kwargs)
 
     def _build_options(self) -> None:
         tk.Label(
@@ -135,6 +137,3 @@ class _SetupFrame(BaseSetupFrame):
             fg=styles.FG_SUB,
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 30))
-
-        if self._recursive is not None:
-            self.add_recursive_row(self._recursive)

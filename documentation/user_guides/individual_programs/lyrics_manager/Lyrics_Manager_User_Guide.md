@@ -29,7 +29,7 @@ The window has three tabs mirroring the other batch tools in the suite.
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup reads top to bottom in the order a run needs it: the Run Controls strip, the Presets row, the tool's own lookup options, then BEGIN LYRIC LOOKUP. The last directory and every option below are saved in the shared suite configuration and restored next launch.
+Setup reads top to bottom in the order a run needs it: the Run Controls strip, the Include subfolders switch, the Presets row, the tool's own lookup options, then BEGIN LYRIC LOOKUP. The last directory and every option below are saved in the shared suite configuration and restored next launch.
 
 - **Source Music Directory: **The folder to scan, in the Run Controls strip; **Browse...** opens the folder dialog. Audio Suite's supported formats are scanned (MP3, FLAC, OGG, M4A, Opus, WAV, AIFF and variants).
 - **Mode: **Dry Run or Live Update.

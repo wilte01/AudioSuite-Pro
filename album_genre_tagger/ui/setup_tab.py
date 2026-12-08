@@ -6,8 +6,11 @@ Builds the shared Run Controls panel (mirroring the Master Driver),
 preset management, coverage option, info box, and Start button.
 No business logic — purely view.
 
-Changed in 3.2.0: renders the shared *Include subfolders* switch below the
-coverage field, off by default (Q-2's album-grouping follow-up).
+Changed in 3.2.0: renders the shared *Include subfolders* switch, off by
+default (Q-2's album-grouping follow-up).
+
+Changed in 3.3.0: the switch packs above the coverage field, in the shared
+global-options stage every Setup tab opens with.
 """
 
 import tkinter as tk
@@ -98,8 +101,7 @@ class _SetupFrame(BaseSetupFrame):
         **kwargs: Any,
     ) -> None:
         self._min_coverage = min_coverage
-        self._recursive_var = recursive
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, recursive_var=recursive, **kwargs)
 
     def _build_options(self) -> None:
         # Minimum coverage
@@ -126,9 +128,6 @@ class _SetupFrame(BaseSetupFrame):
             fg=styles.FG_SUB,
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
-
-        if self._recursive_var is not None:
-            self.add_recursive_row(self._recursive_var)
 
         # Info box
         info_frame = tk.Frame(self, bg=styles.BG_LIGHT, relief=tk.RIDGE, borderwidth=1)

@@ -1,7 +1,7 @@
 # Changed in 3.2.0: the saved sub-folder scope and its worker hand-off (REC-2).
-# Changed in 3.3.0: the start button packs to the bottom of the Setup tab
-# (`side=tk.BOTTOM`), below every option, the *Include subfolders* switch and
-# the operation explanation.
+# Changed in 3.3.0: the Setup tab reads control strip, the run-wide
+# *Include subfolders* switch, the operation rows, the explanation and the
+# start button, which packs to the bottom (`side=tk.BOTTOM`).
 """app.py — the Channel Tools window.
 
 The shell (Help bar, notebook, Processing and Results tabs) comes from
@@ -227,6 +227,23 @@ class ChannelToolsApp(SuiteApp):
         panel.set_driven(self._launched_from_driver)
         self.controls_panel = panel
 
+        # Changed in 3.3.0: the scope switch is a run-wide option, so it packs
+        # above the tool's own rows, directly under the control strip, and the
+        # bottom-packed button below it.
+        scope_row = tk.Frame(frame, bg=styles.BG_WHITE)
+        scope_row.pack(fill="x", pady=2)
+        tk.Checkbutton(
+            scope_row,
+            text="Include subfolders",
+            variable=self.recursive,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activeforeground=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+        ).pack(anchor="w")
+
         self._build_operation_row(frame)
         self._build_parameter_rows(frame)
 
@@ -241,24 +258,6 @@ class ChannelToolsApp(SuiteApp):
             wraplength=760,
         )
         self.rule_label.pack(fill="x", pady=(6, 8))
-
-        # Changed in 3.3.0: the scope switch packs inside this frame, above the
-        # bottom-packed start button.  Packed on the tab instead, it took the
-        # parcel below the button and left the button above a widget it is
-        # meant to follow.
-        scope_row = tk.Frame(frame, bg=styles.BG_WHITE)
-        scope_row.pack(fill="x", pady=2)
-        tk.Checkbutton(
-            scope_row,
-            text="Include subfolders",
-            variable=self.recursive,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activeforeground=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-        ).pack(anchor="w")
 
         tk.Label(
             frame,

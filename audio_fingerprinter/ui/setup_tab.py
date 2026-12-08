@@ -16,9 +16,9 @@ options, off by default (REC-2).
 Changed in 3.3.0: the tab scrolls its settings.  The AcoustID and MusicBrainz
 controls need 949 px of a 857 px notebook at the shipped 850x950 window, so the
 start button was clipped off-screen; they now pack into the shared scrolling
-column.  The *Include subfolders* switch stays outside the column, and the
-**START FINGERPRINTING** button sits at the bottom of the tab below both, so
-the page is read top to bottom.
+column.  The preset row and the *Include subfolders* switch stay outside it,
+above it, so the page reads control strip, global options, local options,
+then the **START FINGERPRINTING** button at the bottom.
 """
 
 import tkinter as tk
@@ -162,7 +162,9 @@ class _SetupFrame(BaseSetupFrame):
         self._mb_token_status_var = mb_token_status
         self._on_save_mb_token = on_save_mb_token
         self._on_clear_mb_token = on_clear_mb_token
-        super().__init__(parent, scrollable_options=True, **kwargs)
+        super().__init__(
+            parent, recursive_var=self._recursive_var, scrollable_options=True, **kwargs
+        )
 
     def _build_options(self) -> None:
         # ── fpcalc binary ─────────────────────────────────────────────────────
@@ -494,6 +496,3 @@ class _SetupFrame(BaseSetupFrame):
 
         self.update_fpcalc_status = update_fpcalc_status
         self.fpcalc_status_label = self._fpcalc_status
-
-        if self._recursive_var is not None:
-            self.add_recursive_row(self._recursive_var)

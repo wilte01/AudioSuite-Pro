@@ -27,7 +27,7 @@ Audio Fingerprinter generates Chromaprint fingerprints with the external fpcalc 
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the directory picker, fpcalc path, API key controls, lookup and tag-writing switches, score threshold, analysis length, and shared run controls. The last-used directory is restored from suite configuration. The settings scroll in their own column when the window is shorter than they are, so the run controls stay above them, the **Include subfolders** switch stays below them, and the **START FINGERPRINTING** button stays at the bottom of the tab at any window size.
+Setup contains the directory picker, fpcalc path, API key controls, lookup and tag-writing switches, score threshold, analysis length, and shared run controls. The last-used directory is restored from suite configuration. The settings scroll in their own column when the window is shorter than they are, so the run controls and the **Include subfolders** switch stay above them, and the **START FINGERPRINTING** button stays at the bottom of the tab at any window size.
 
 - **fpcalc Binary: **Leave blank for FPCALC/PATH resolution or browse to an executable. The status line reports the resolved path.
 - **AcoustID API Key: **Enter a key and Save Key to encrypt it into suite configuration, or Clear to remove the stored key.

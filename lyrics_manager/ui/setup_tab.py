@@ -5,6 +5,9 @@ Receives parent frame and tk variables; returns a dict of widgets.
 
 Changed in 3.2.0: the tab offers the *Include subfolders* switch when the
 window passes its own variable (REC-2).
+
+Changed in 3.3.0: the switch packs above the lyric-source settings, in the
+shared global-options stage every Setup tab opens with.
 """
 
 from __future__ import annotations
@@ -127,8 +130,7 @@ class _SetupFrame(BaseSetupFrame):
         self._plain_fallback = plain_fallback
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
-        self._recursive = recursive
-        super().__init__(parent, **kwargs)
+        super().__init__(parent, recursive_var=recursive, **kwargs)
 
     def _build_options(self) -> None:
         # --- Lyric source (provider) ---
@@ -224,6 +226,3 @@ class _SetupFrame(BaseSetupFrame):
                 self._max_workers,
                 "(ThreadPoolExecutor for concurrent network lookups)",
             )
-
-        if self._recursive is not None:
-            self.add_recursive_row(self._recursive)

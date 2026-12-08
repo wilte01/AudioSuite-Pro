@@ -36,6 +36,23 @@ used once, and every bullet belongs to exactly one of them.
   driver-variable and command entries.
 
 ### Changed
+- **Setup tabs render their shared options through one stage.**
+  `BaseSetupFrame` gains `recursive_var` / `recursive_caption` and
+  `_add_global_options()`, which packs the scope row and the preset row between
+  the run controls and `_build_options()`. The eleven `_SetupFrame`s that
+  rendered the switch themselves (Album Art Normalizer, Album Genre Tagger,
+  Audio Fingerprinter, BPM Analyzer, Genre Sync, Lyrics Manager, Restoration,
+  ReplayGain Analyzer, Stem Separator, Tempo Analyzer, and
+  `AnalysisSetupFrame`) hand
+  it to the skeleton instead; the Music Format Converter, Pop & Click Remover
+  and Silence Trimmer `_layout` overrides - each only lifting the presets above
+  the controls - are gone. The hand-built tabs follow the same order: Channel
+  Tools, Metadata Scrubber, Audio Refinery and Album Art Sync pack the scope row
+  under the control strip, and the ASX Playlist Extractor renders it through
+  the shared row with its .asx caption. Locked by
+  `tests/test_setup_tab_order.py`: the skeleton's pack order, plus a sweep that
+  rejects an `add_recursive_row` call outside `ui_common.py` and a `_layout`
+  that packs presets or globals before the run controls.
 - **Music Format Converter packs its start button to the bottom edge.** The
   tab's `_layout` override reserved the start strip before the expanding
   `ScrolledBody`, but the tab also passed `start_side=None`, so the strip

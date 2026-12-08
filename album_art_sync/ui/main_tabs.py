@@ -8,8 +8,8 @@ Changed in 2.9.0: the Processing and Results builders moved to the shell (C1
 stage 2), and the Setup panel now shows the tool's title.
 
 Changed in 3.3.0: renders *Include subfolders* only when the window passes a
-variable, beside *Purge Hidden System Art* - the same conditional shape the
-analysis Setup frames use.
+variable, above the Configuration group and the Presets, so the tab reads
+control strip, global options, local options, start button.
 """
 
 import tkinter as tk
@@ -75,6 +75,24 @@ def build_setup_tab(
     controls_panel.pack(fill="x", pady=(0, 15))
     controls_panel.set_driven(driver_locked)
 
+    # Changed in 3.3.0: the run-wide options pack under the control strip and
+    # above the tool's own Configuration group, so the tab reads the same as
+    # every other Setup tab.
+    if recursive_var is not None:
+        s_f = tk.Frame(setup_frame, bg=styles.BG_WHITE)
+        s_f.pack(fill="x", pady=(0, 10))
+        tk.Checkbutton(
+            s_f,
+            text="Include subfolders",
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            variable=recursive_var,
+        ).pack(side=tk.LEFT)
+
     cfg = tk.LabelFrame(
         setup_frame,
         text=" Configuration ",
@@ -83,7 +101,6 @@ def build_setup_tab(
         padx=15,
         pady=15,
     )
-    cfg.pack(fill="x", pady=20)
 
     r_f = tk.Frame(cfg, bg=styles.BG_WHITE)
     r_f.pack(fill="x", pady=5)
@@ -117,21 +134,6 @@ def build_setup_tab(
         variable=purge_var,
     ).pack(side=tk.LEFT)
 
-    if recursive_var is not None:
-        s_f = tk.Frame(cfg, bg=styles.BG_WHITE)
-        s_f.pack(fill="x", pady=5)
-        tk.Checkbutton(
-            s_f,
-            text="Include subfolders",
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            variable=recursive_var,
-        ).pack(side=tk.LEFT)
-
     # ── Presets ─────────────────────────────────────────────────────
     preset_frame = tk.LabelFrame(
         setup_frame,
@@ -142,6 +144,9 @@ def build_setup_tab(
         pady=15,
     )
     preset_frame.pack(fill="x", pady=(0, 20))
+
+    # The tool's own settings come after the run-wide ones (3.3.0).
+    cfg.pack(fill="x", pady=20)
 
     preset_sel_frame = tk.Frame(preset_frame, bg=styles.BG_WHITE)
     preset_sel_frame.pack(fill="x", pady=5)

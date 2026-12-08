@@ -17,7 +17,8 @@ the window's own variable so the choice is restored and mirrored.
 
 Changed in 3.3.0: the tab scrolls its settings.  The three groups need 822 px
 of a 857 px notebook at the shipped 850x950 window, so a shorter saved window
-clipped the start button; the groups now sit in the shared scrolling column.
+clipped the start button; the groups now sit in the shared scrolling column,
+under the scope switch and above the button.
 """
 
 from __future__ import annotations
@@ -105,8 +106,9 @@ class _SetupFrame(BaseSetupFrame):
         self._device_status = device_status
         self._on_browse_output = on_browse_output
         self._on_refresh_device = on_refresh_device
-        self._recursive = recursive
-        super().__init__(parent, scrollable_options=True, **kwargs)
+        super().__init__(
+            parent, recursive_var=recursive, scrollable_options=True, **kwargs
+        )
 
     def _build_options(self) -> None:
         output_group = self.add_config_group("Output")
@@ -210,6 +212,3 @@ class _SetupFrame(BaseSetupFrame):
             wraplength=720,
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(6, 0))
-
-        if self._recursive is not None:
-            self.add_recursive_row(self._recursive)

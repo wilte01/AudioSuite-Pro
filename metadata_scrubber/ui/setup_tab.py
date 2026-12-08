@@ -8,6 +8,9 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
 Changed in 3.2.0: an optional *Include subfolders* switch, rendered only when
 the window passes its scope variable (REC-4).
+
+Changed in 3.3.0: the switch packs directly under the control strip, above the
+preset row and the preservation toggles.
 """
 
 import tkinter as tk
@@ -72,6 +75,21 @@ class SetupTab:
         )
         self.controls_panel.pack(fill="x", pady=(0, 10))
         self.controls_panel.set_driven(driver_locked)
+
+        # Changed in 3.3.0: the scan scope is a run-wide option, so it packs
+        # above the presets and the preservation toggles that follow it.
+        if recursive_var is not None:
+            tk.Checkbutton(
+                frame,
+                text="Include subfolders",
+                variable=recursive_var,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                selectcolor=styles.BG_WHITE,
+                activebackground=styles.BG_WHITE,
+                activeforeground=styles.FG_MAIN,
+                font=styles.FONT_BODY_B,
+            ).pack(anchor="w", pady=(10, 0))
 
         # ── Presets ────────────────────────────────────────────────────────────
         if on_save_preset is not None:
@@ -151,19 +169,6 @@ class SetupTab:
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY_B,
         ).pack(anchor="w", pady=(4, 0))
-
-        if recursive_var is not None:
-            tk.Checkbutton(
-                frame,
-                text="Include subfolders",
-                variable=recursive_var,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-                font=styles.FONT_BODY_B,
-            ).pack(anchor="w", pady=(4, 0))
 
         # Dynamic tag checkbox panel
         tag_header_frame = tk.Frame(frame, bg=styles.BG_WHITE)

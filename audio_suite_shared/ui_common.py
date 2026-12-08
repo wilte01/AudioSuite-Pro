@@ -6,7 +6,10 @@ across most tools, plus shared preset-management helpers. Tools with unique
 requirements (ASX Extractor, ReplayGain, Album Art Sync) keep their own tab
 implementations.
 
-Changed in 3.3.0: ``BaseSetupFrame`` can scroll its options (``scrollable_options``),
+Changed in 3.3.0: ``BaseSetupFrame`` packs the options every tab shares - the
+*Include subfolders* switch and the preset row - above a tab's own settings,
+so every Setup tab reads control strip, global options, local options, start
+button.  It can also scroll its options (``scrollable_options``),
 keeping the title, the run controls, the start button and the *Include
 subfolders* switch visible however short the window is; the Restoration, Audio
 Fingerprinter, Music Format Converter, Stem Separator and Duplicate Finder tabs
@@ -146,10 +149,11 @@ class ScrolledBody(tk.Frame):
 class BaseSetupFrame(tk.Frame):
     """Shared skeleton for tool Setup tabs.
 
-    Renders the standard order — title, run-controls panel, preset row,
-    tool-specific options, and start button — then packs itself to fill the
-    parent. Subclasses implement ``_build_options()`` to emit tool-specific
-    widgets and may override ``_layout()`` to reorder the additive stages.
+    Renders the standard order — title, run-controls panel, the options every
+    tab shares (the scope switch, then the preset row), tool-specific options,
+    and start button — then packs itself to fill the parent. Subclasses
+    implement ``_build_options()`` to emit tool-specific widgets and may
+    override ``_layout()`` to reorder the additive stages.
     """
 
     def __init__(
@@ -173,6 +177,8 @@ class BaseSetupFrame(tk.Frame):
         on_delete_preset: Callable[[str], None] | None = None,
         on_preset_selected: Callable[[str], None] | None = None,
         preset_row_always: bool = False,
+        recursive_var: tk.BooleanVar | None = None,
+        recursive_caption: str | None = "(off scans the selected folder only)",
         browse_text: str = "Browse...",
         modes: tuple[str, ...] | None = None,
         include_controls_panel: bool = True,
@@ -207,6 +213,11 @@ class BaseSetupFrame(tk.Frame):
             on_preset_selected: Callback when a preset is picked.
             preset_row_always: Render the preset row even when on_save_preset
                 is None (replaygain_analyzer renders it unconditionally).
+            recursive_var: The run's *Include subfolders* variable; the switch
+                renders above the tool's own settings when supplied, and no
+                switch renders when None.
+            recursive_caption: Caption beside the scope switch; None renders
+                the switch alone.
             browse_text: Text for the Browse button.
             modes: Custom mode labels for the run-controls panel; None keeps
                 the panel's default ("Dry Run", "Live Update").
@@ -242,6 +253,8 @@ class BaseSetupFrame(tk.Frame):
         self._on_delete_preset = on_delete_preset
         self._on_preset_selected = on_preset_selected
         self._preset_row_always = preset_row_always
+        self._recursive_var = recursive_var
+        self._recursive_caption = recursive_caption
         self._browse_text = browse_text
         self._modes = modes
         self._include_controls_panel = include_controls_panel
@@ -271,8 +284,19 @@ class BaseSetupFrame(tk.Frame):
         self._add_title()
         if self._include_controls_panel:
             self._add_controls_panel()
-        self._add_preset_row()
+        self._add_global_options()
         self._add_options_and_start()
+
+    def _add_global_options(self) -> None:
+        """Pack the options every tab shares above the tool's own settings.
+
+        The scan scope and the preset row are run-wide: a preset carries the
+        scope, and the tool's settings sit below both, so every Setup tab reads
+        the same way down the page.
+        """
+        if self._recursive_var is not None:
+            self.add_recursive_row(self._recursive_var, self._recursive_caption)
+        self._add_preset_row()
 
     def _add_options_and_start(self) -> None:
         """Fill the space left under the fixed rows: options, then the button."""
@@ -553,9 +577,9 @@ class BaseSetupFrame(tk.Frame):
 class AnalysisSetupFrame(BaseSetupFrame):
     """Setup tab for the analyse-and-tag tools.
 
-    Builds the shared analysis-duration widget block, the optional
-    *Include subfolders* switch, the optional Parallel Processing / Workers
-    row with a tool caption, and an optional explanatory help block. Only the
+    Builds the shared *Include subfolders* switch above the tab's settings, the
+    shared analysis-duration widget block, the optional Parallel Processing /
+    Workers row with a tool caption, and an optional explanatory help block. Only the
     labels, ranges, defaults and help text differ per tool — the geometry
     lives here once
     (iteration-7 B3: third shared-seam customer after noise/pop and
@@ -599,14 +623,18 @@ class AnalysisSetupFrame(BaseSetupFrame):
             **kwargs: Forwarded to :class:`BaseSetupFrame`.
         """
         self._analysis_duration = analysis_duration
-        self._recursive_var = recursive_var
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
         self._parallel_caption = parallel_caption
         self._help_heading = help_heading
         self._help_text = help_text
         self._help_wraplength = help_wraplength
-        super().__init__(parent, **kwargs)
+        super().__init__(
+            parent,
+            recursive_var=recursive_var,
+            recursive_caption=None,
+            **kwargs,
+        )
 
     def _add_analysis_duration(self) -> None:
         """The standard Analysis Duration label / entry / caption block."""
@@ -635,11 +663,8 @@ class AnalysisSetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
     def _build_options(self) -> None:
-        """Duration block, optional scope switch, parallel row, help block."""
+        """Duration block, optional parallel row, help block."""
         self._add_analysis_duration()
-
-        if self._recursive_var is not None:
-            self.add_recursive_row(self._recursive_var, caption=None)
 
         if self._parallel_mode is not None and self._max_workers is not None:
             self.add_parallel_row(

@@ -10,7 +10,8 @@ in-place workflow.
 Changed in 3.3.0: the tab scrolls its settings.  Four mode groups, each with
 its sliders and its explanation, need 1331 pixels at a 1.33 display scale, more
 than a 1152-pixel desktop can show, so the settings sit in the skeleton's
-scrolling column and the start button and scope switch stay visible.
+scrolling column; the start button stays at the bottom and the scope switch
+sits above the column, in the shared global-options stage.
 
 Changed in 3.2.0: the tab offers *Include subfolders* when the window passes
 its own variable (REC-2).
@@ -153,8 +154,9 @@ class _SetupFrame(BaseSetupFrame):
         self._crackle_max = crackle_max
         self._wow_drift = wow_drift
         self._dereverb_rt60 = dereverb_rt60
-        self._recursive = recursive
-        super().__init__(parent, scrollable_options=True, **kwargs)
+        super().__init__(
+            parent, recursive_var=recursive, scrollable_options=True, **kwargs
+        )
 
     def _build_options(self) -> None:
         """Emit the mode selector and each mode's settings."""
@@ -301,6 +303,3 @@ class _SetupFrame(BaseSetupFrame):
             anchor="w",
             wraplength=760,
         ).pack(fill="x", pady=(6, 4))
-
-        if self._recursive is not None:
-            self.add_recursive_row(self._recursive)
