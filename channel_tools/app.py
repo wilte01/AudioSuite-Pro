@@ -189,6 +189,21 @@ class ChannelToolsApp(SuiteApp):
         frame = tk.Frame(parent, padx=30, pady=16, bg=styles.BG_WHITE)
         frame.pack(expand=True, fill="both")
 
+        # Changed in 3.3.0: the launch button reserves the bottom strip before
+        # any option claims space, so a short window clips an option rather
+        # than losing the button.
+        self.start_btn = tk.Button(
+            frame,
+            text="Apply Channels",
+            command=self._start_channels,
+            font=styles.FONT_BUTTON,
+            bg=styles.get_main(),
+            fg="white",
+            relief="flat",
+            padx=12,
+        )
+        self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(2, 10))
+
         tk.Label(
             frame,
             text=self.title,
@@ -244,20 +259,6 @@ class ChannelToolsApp(SuiteApp):
             activebackground=styles.BG_WHITE,
             selectcolor=styles.BG_WHITE,
         ).pack(anchor="w")
-
-        self.start_btn = tk.Button(
-            frame,
-            text="Apply Channels",
-            command=self._start_channels,
-            font=styles.FONT_BUTTON,
-            bg=styles.get_main(),
-            fg="white",
-            relief="flat",
-            padx=12,
-        )
-        # Changed in 3.3.0: bottom-packed, so the launch button comes after
-        # every option and the explanation below it.
-        self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(2, 10))
 
         tk.Label(
             frame,

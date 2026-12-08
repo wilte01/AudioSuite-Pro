@@ -72,8 +72,10 @@ used once, and every bullet belongs to exactly one of them.
   edge. Channel Tools' *Include subfolders* switch was packed on the tab after
   the options frame, so it took the parcel below the button and the button
   still had a widget underneath it; the switch moves into the frame above the
-  explanation, leaving the button the last thing on the tab. Button rows were
-  checked the same way: `cd_ripper/ui/rip_tab.py`'s
+  explanation, leaving the button the last thing on the tab. Its bottom strip
+  is reserved before the options pack, so a short window clips an option
+  rather than the button. Button rows were checked the same way:
+  `cd_ripper/ui/rip_tab.py`'s
   row becomes bottom-packed (START RIPPING above the track grid before), while
   the Audio Refinery's launch row, the Metadata Scrubber's and the Album Art
   Sync's buttons were already bottom-packed and are unchanged; two more rows
