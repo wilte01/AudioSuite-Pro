@@ -22,6 +22,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.3.0] - 2026-12-09
+
 ### Added
 - **Album Art Sync can scan a library tree, one album per folder.** The tool
   gains an *Include subfolders* tick box, the shared

@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.3.0] - 2026-12-09
+
 ### Added
 - **Album Art Sync's per-folder album grouping (Q-2's follow-up).**
   `resolve_and_apply` takes `recursive` (defaulting to
