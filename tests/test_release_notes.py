@@ -275,6 +275,13 @@ ship it. The asserted non-empty exception category stays the narrative
 ``.md`` documents: this re-baseline lands with the technical changelog entry
 for that lock, so the scan cannot be vacuous here.
 
+Changed in 3.3.1: re-baselined the lock for the post-3.3.0 window. 3.3.0 is
+released (``v3.3.0``) and the teardown lock landed after it, so BASE_COMMIT is
+now ``da9e2ae`` -- the commit ``v3.3.0`` points at -- and NOTE_MARKER names
+the 3.3.1 release. The window holds the lock and the helper change it covers,
+both annotated with that marker; the technical changelog entry for that lock
+records it, so the scan cannot be vacuous here.
+
 Changed in 3.3.0: re-baselined the lock for the post-3.2.0 window.
 BASE_COMMIT is now ab4387a -- the commit ``v3.2.0`` points at -- and
 NOTE_MARKER is ``Changed in 3.3.0``, so 3.2.0's notes stay as each file's
@@ -316,10 +323,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Changed in 3.3.0: re-baselined to ab4387a (the commit ``v3.2.0`` points at)
 # with the 3.3.0 marker, so the album-grouping work carries the release that
 # will include it instead of the released 3.2.0.
-BASE_COMMIT = "ab4387a"
+# Changed in 3.3.1: re-baselined to da9e2ae (the commit ``v3.3.0`` points at)
+# with the 3.3.1 marker, so the teardown lock and the detach it covers carry
+# the release that will include them instead of the released 3.3.0.
+BASE_COMMIT = "da9e2ae"
 
 #: The exact marker D14 requires in each annotated file.
-NOTE_MARKER = "Changed in 3.3.0"
+NOTE_MARKER = "Changed in 3.3.1"
 
 #: First-party code/config formats that carry the note.
 CODE_SUFFIXES: tuple[str, ...] = (

@@ -16,7 +16,21 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **A lock now holds the teardown's detach, after the 3.3.0 tag.** 3.3.0's
+  `destroy_tk_tree` cleared each freed widget's Tcl-command list, which is what
+  ended the run that exited 1 while every test passed, but its detach looked
+  the parent's `children` entry up by the widget's path - a key tkinter never
+  uses - so it removed nothing. The helper's detach is now the one line
+  `tkinter.BaseWidget.destroy` writes, `master.children.pop(widget._name,
+  None)`, with behaviour otherwise unchanged. `tests/test_tk_cleanup.py` locks
+  both halves: the freed window leaves the shared root's tree with its
+  binding's Tcl command gone from the interpreter, and destroying its container
+  never visits it, with the second test recording every
+  `Misc.destroy` call so "not visited" is measured rather than inferred. Both
+  tests fail on the helper `v3.3.0` shipped. The per-file note lock is
+  re-baselined to `da9e2ae` with the `Changed in 3.3.1` marker, and the
+  changed-in budget records the new notes.
 
 ## [3.3.0] - 2026-12-09
 
@@ -47,9 +61,10 @@ Nothing yet.
   time tearing windows down than running its tests. `tests/tk_cleanup.py`
   (`destroy_tk_tree`) empties the Python bookkeeping, frees the whole tree with
   Tk's own `destroy`, removes every Tcl callback command the old tree
-  registered in one `eval`, and detaches the freed window from its parent so a
-  later `destroy()` of the shared root cannot walk into the dead subtree. The
-  window fixtures in 18 test modules use it, and the measured pair
+  registered in one `eval`, and empties each freed widget's Tcl-command list so
+  a later `destroy()` of the shared root cannot ask Tk to delete a command the
+  helper has already removed. The window fixtures in 18 test modules use it,
+  and the measured pair
   `test_app.py` + `test_utilities_window.py` fell from 102 s to 63 s (teardown
   67.6 s to 23.3 s) with every assertion unchanged. The root conftest's Tk
   garbage seam also collects the young generations after each display test and

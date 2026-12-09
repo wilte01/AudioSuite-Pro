@@ -15,8 +15,15 @@ binding) are registered as interpreter-level Tcl commands, and Tk's destroy
 does not remove those.  ``Misc.destroy`` removes them one ``deletecommand`` at
 a time; this module collects the names from the tree first and removes them all
 in one ``eval`` call, so nothing is left behind in the interpreter.  The
-destroyed widget is also taken out of its parent's Python ``children`` map, so
-a later ``destroy()`` of a shared root cannot walk into the dead subtree.
+destroyed widget is also taken out of its parent's Python ``children`` map, as
+tkinter's own ``BaseWidget.destroy`` does, so a later ``destroy()`` of a shared
+root cannot walk into the dead subtree.
+``tests/test_tk_cleanup.py`` locks both halves of that.
+
+Changed in 3.3.1: the detach is the one line ``tkinter.BaseWidget.destroy``
+writes - ``master.children.pop(widget._name, None)`` - in place of the
+identity loop that looked the entry up by the widget's path, which tkinter
+never uses as a key.  Behaviour is unchanged; the lock lands with this edit.
 """
 
 from __future__ import annotations
@@ -39,14 +46,13 @@ def destroy_tk_tree(widget: tk.Misc) -> None:
         widget: The window or frame to destroy.  Anything still packed inside
             it goes with it.
     """
-    # The parent is taken out of the Python tree first.  Tk's destroy command
-    # frees the whole subtree in C, so the parent would otherwise keep a dead
-    # child in ``children`` and a later ``destroy()`` of the parent would walk
-    # into it, look for the Tcl commands this helper has removed, and raise
-    # ``TclError: can't delete Tcl command``.
+    # tkinter's own ``BaseWidget.destroy`` takes the widget out of this map,
+    # keyed by the child's name ("!toplevel") - not by its path
+    # (".!toplevel"); Tk's ``destroy`` command does not, so the entry is
+    # removed here or the parent keeps a dead child in its walk.
     master = widget.master
-    if master is not None and master.children.get(str(widget)) is widget:
-        del master.children[str(widget)]
+    if master is not None:
+        master.children.pop(widget._name, None)
     if not widget.winfo_exists():
         return
     root_widget = widget._root()
@@ -55,8 +61,8 @@ def destroy_tk_tree(widget: tk.Misc) -> None:
     for node in _walk(widget):
         if node._tclCommands:
             names.extend(node._tclCommands)
-            # Cleared with the rename below, so a stale reference to a dead
-            # widget cannot try to delete the same command twice.
+            # Cleared with the rename below, so a later ``destroy()`` of the
+            # freed widget cannot ask Tk to delete a command that is gone.
             node._tclCommands = []
         node.children.clear()
     # The Python side no longer lists any child, so this single Tcl command
