@@ -14,6 +14,8 @@ Changed in 3.2.0: the tab's global *Include subfolders* switch, and the lock
 that every enrich card's own switch is in its list (Q-2 follow-up).
 Changed in 3.3.0: Album Art Sync's card joins the frozen map when its own album
 grouping item landed (PLAN_2026-12-06_3.3.0_album_grouping.md).
+Changed in 3.3.0: the scope lock reads all three declarations a card can use -
+``add_scope_row``, ``SimpleCardSpec.scope_attr`` and a literal Checkbutton.
 """
 
 from __future__ import annotations
@@ -377,12 +379,40 @@ class TestEveryCardScopeIsInTheGlobalSwitch:
 
     @staticmethod
     def _scope_vars(source: str) -> set[str]:
-        """The state attributes a card's *Include subfolders* controls bind."""
+        """The state attributes a card's *Include subfolders* controls bind.
+
+        Three shapes name a card's scope, and all three are read here: the
+        shared ``add_scope_row(body, state, "var")`` call the hand-built cards
+        use, the ``scope_attr="var"`` field on a ``SimpleCardSpec``, and a
+        literal Checkbutton whose text is *Include subfolders*.
+        """
         found: set[str] = set()
         for node in ast.walk(ast.parse(source)):
             if not isinstance(node, ast.Call):
                 continue
             keywords = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+            func = node.func
+            name = (
+                func.attr
+                if isinstance(func, ast.Attribute)
+                else func.id
+                if isinstance(func, ast.Name)
+                else ""
+            )
+            if name == "add_scope_row":
+                if len(node.args) >= 3:
+                    var_arg = node.args[2]
+                    if isinstance(var_arg, ast.Constant) and isinstance(
+                        var_arg.value, str
+                    ):
+                        found.add(var_arg.value)
+                continue
+            scope_attr = keywords.get("scope_attr")
+            if isinstance(scope_attr, ast.Constant) and isinstance(
+                scope_attr.value, str
+            ):
+                found.add(scope_attr.value)
+                continue
             text = keywords.get("text")
             if not (
                 isinstance(text, ast.Constant) and text.value == "Include subfolders"

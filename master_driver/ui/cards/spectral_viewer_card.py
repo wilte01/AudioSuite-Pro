@@ -1,6 +1,10 @@
-"""Spectral Viewer card for the Master Driver UI.
+"""Spectral Viewer card for Master Driver UI.
 
 Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1).
+
+Changed in 3.3.0: the export folder offers the shared Browse button, and the
+FFT size and colour range are sliders bounded by the viewer's own accepted
+ranges.
 """
 
 import tkinter as tk
@@ -10,7 +14,17 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_folder_row,
+    add_slider_row,
+    build_card_shell,
+)
+
+#: ``spectral_viewer.utils.cli_args`` refuses values outside these bounds.
+_MIN_N_FFT = 256
+_MAX_N_FFT = 16384
+_MIN_DB_RANGE = 10
+_MAX_DB_RANGE = 140
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -33,68 +47,31 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
-        r0 = tk.Frame(body, bg=styles.BG_WHITE)
-        r0.pack(fill="x", pady=1)
-        tk.Label(
-            r0,
-            text="Export folder (optional):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r0,
-            textvariable=state.spectral_output_dir,
-            width=24,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=1)
-        tk.Label(
-            r1,
-            text="FFT size (samples):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r1,
-            textvariable=state.spectral_n_fft,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        r2 = tk.Frame(body, bg=styles.BG_WHITE)
-        r2.pack(fill="x", pady=1)
-        tk.Label(
-            r2,
-            text="Colour range (dB):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r2,
-            textvariable=state.spectral_db_range,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_folder_row(
+            body,
+            state,
+            "Export folder (optional):",
+            "spectral_output_dir",
+            title="Select Spectrogram Export Folder",
+        )
+        add_slider_row(
+            body,
+            state,
+            "FFT size (samples):",
+            "spectral_n_fft",
+            from_=_MIN_N_FFT,
+            to=_MAX_N_FFT,
+            resolution=256,
+        )
+        add_slider_row(
+            body,
+            state,
+            "Colour range (dB):",
+            "spectral_db_range",
+            from_=_MIN_DB_RANGE,
+            to=_MAX_DB_RANGE,
+            resolution=5,
+        )
 
     build_card_shell(
         parent,

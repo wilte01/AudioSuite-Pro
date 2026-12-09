@@ -14,18 +14,24 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
 Changed in 3.2.0: the card carries the batch's *Include subfolders*
 switch (REC-2), built from the shared default.
+
+Changed in 3.3.0: the scope switch leads the body, and the Output Folder row is
+the shared folder control so every card picks a destination the same way.
 """
 
-import os
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import ttk
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_folder_row,
+    add_scope_row,
+    build_card_shell,
+)
 
 
 def _row(body: tk.Frame, label: str) -> tk.Frame:
@@ -46,38 +52,16 @@ def _row(body: tk.Frame, label: str) -> tk.Frame:
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        def _browse_output() -> None:
-            """Pick the stem output folder, starting from the current value.
+        add_scope_row(body, state, "stem_recursive")
 
-            The entry accepts typed text, so the current value is only used as
-            the dialog's starting directory when it really is one — a stale or
-            mistyped path would otherwise hand Tk an unusable ``initialdir``.
-            """
-            current = state.stem_separator_output_dir.get().strip()
-            folder = filedialog.askdirectory(
-                title="Select Stem Output Directory",
-                initialdir=(current if current and os.path.isdir(current) else ""),
-            )
-            if folder:
-                state.stem_separator_output_dir.set(folder)
-
-        out_row = _row(body, "Output Folder")
-        tk.Entry(
-            out_row,
-            textvariable=state.stem_separator_output_dir,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, fill="x", expand=True, padx=6)
-        tk.Button(
-            out_row,
-            text="Browse",
-            command=_browse_output,
-            font=styles.FONT_BUTTON,
-            bg=styles.get_main(),
-            fg="white",
-        ).pack(side=tk.LEFT)
+        add_folder_row(
+            body,
+            state,
+            "Output Folder:",
+            "stem_separator_output_dir",
+            title="Select Stem Output Directory",
+            label_width=16,
+        )
 
         tk.Label(
             body,
@@ -136,18 +120,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             body,
             text="Also write mix.wav",
             variable=state.stem_separator_mix,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=(4, 0))
-
-        tk.Checkbutton(
-            body,
-            text="Include subfolders",
-            variable=state.stem_recursive,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,

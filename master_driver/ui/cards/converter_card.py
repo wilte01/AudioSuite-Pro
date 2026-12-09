@@ -6,6 +6,8 @@ copy of it, so its open Settings can span both Utilities columns
 
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+Changed in 3.3.0: the MP3 loudness target is a slider instead of a typed
+field.
 """
 
 import tkinter as tk
@@ -14,7 +16,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 
 from audio_suite_shared import styles
 
-from ._card_base import build_card_shell
+from ._card_base import add_slider_row, build_card_shell
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
@@ -145,26 +147,15 @@ def _build_rows(
         values=("auto", "16", "24", "32"),
     ).pack(side=tk.LEFT, padx=6)
 
-    r4 = tk.Frame(body, bg=styles.BG_WHITE)
-    r4.pack(fill="x", pady=1)
-    tk.Label(
-        r4,
-        text="Target LUFS:",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=26,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    tk.Entry(
-        r4,
-        textvariable=state.converter_target_lufs,
-        width=8,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        insertbackground=styles.FG_MAIN,
-    ).pack(side=tk.LEFT, padx=6)
+    add_slider_row(
+        body,
+        state,
+        "Target LUFS:",
+        "converter_target_lufs",
+        from_=-40.0,
+        to=-5.0,
+        resolution=0.5,
+    )
 
     r5 = tk.Frame(body, bg=styles.BG_WHITE)
     r5.pack(fill="x", pady=(6, 1))

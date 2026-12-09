@@ -1,6 +1,9 @@
 """Track Splitter card for the Master Driver UI.
 
 Changed in 2.5.0: new tool (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E4).
+
+Changed in 3.3.0: the gap settings are sliders, and the optional output folder
+offers the shared Browse button.
 """
 
 import tkinter as tk
@@ -11,7 +14,11 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_folder_row,
+    add_slider_row,
+    build_card_shell,
+)
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -28,31 +35,36 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
-        for label, variable in (
-            ("Minimum silence (ms):", state.track_splitter_min_silence),
-            ("Silence threshold (dBFS):", state.track_splitter_silence_db),
-            ("Minimum track (ms):", state.track_splitter_min_track),
-        ):
-            row = tk.Frame(body, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=1)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                width=24,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=variable,
-                width=10,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                insertbackground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=6)
+        add_slider_row(
+            body,
+            state,
+            "Minimum silence (ms):",
+            "track_splitter_min_silence",
+            from_=50,
+            to=5000,
+            resolution=50,
+            label_width=24,
+        )
+        add_slider_row(
+            body,
+            state,
+            "Silence threshold (dBFS):",
+            "track_splitter_silence_db",
+            from_=-120,
+            to=-1,
+            resolution=1,
+            label_width=24,
+        )
+        add_slider_row(
+            body,
+            state,
+            "Minimum track (ms):",
+            "track_splitter_min_track",
+            from_=500,
+            to=60000,
+            resolution=500,
+            label_width=24,
+        )
 
         row = tk.Frame(body, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=1)
@@ -74,26 +86,14 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             values=("midpoint", "start", "end"),
         ).pack(side=tk.LEFT, padx=6)
 
-        row = tk.Frame(body, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=1)
-        tk.Label(
-            row,
-            text="Output folder (optional):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=24,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            row,
-            textvariable=state.track_splitter_output_dir,
-            width=22,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_folder_row(
+            body,
+            state,
+            "Output folder (optional):",
+            "track_splitter_output_dir",
+            title="Select Track Splitter Output Folder",
+            label_width=24,
+        )
 
         tk.Checkbutton(
             body,

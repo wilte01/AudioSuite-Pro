@@ -1,4 +1,8 @@
-"""Tag-Based File Reorganizer card for Master Driver UI."""
+"""Tag-Based File Reorganizer card for Master Driver UI.
+
+Changed in 3.3.0: the output directory gains the shared Browse button, so the
+destination is picked rather than typed.
+"""
 
 import tkinter as tk
 from tkinter import ttk
@@ -8,7 +12,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import add_folder_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -23,26 +27,13 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
-        r0 = tk.Frame(body, bg=styles.BG_WHITE)
-        r0.pack(fill="x", pady=1)
-        tk.Label(
-            r0,
-            text="Output Directory:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r0,
-            textvariable=state.file_reorg_output_dir,
-            width=24,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_folder_row(
+            body,
+            state,
+            "Output Directory:",
+            "file_reorg_output_dir",
+            title="Select File Reorganizer Output Directory",
+        )
 
         r1 = tk.Frame(body, bg=styles.BG_WHITE)
         r1.pack(fill="x", pady=1)

@@ -4,6 +4,9 @@ Changed in 1.0.1: removes the dead completeness/detail widgets from the card.
 
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.3.0: each optional export path offers the shared Browse button, so
+the user picks the file instead of typing it, and the two fields stay optional.
 """
 
 import tkinter as tk
@@ -14,7 +17,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import add_file_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -63,47 +66,24 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activeforeground=styles.FG_MAIN,
         ).pack(side=tk.LEFT)
 
-        r4 = tk.Frame(body, bg=styles.BG_WHITE)
-        r4.pack(fill="x", pady=1)
-        tk.Label(
-            r4,
-            text="Export CSV (optional):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r4,
-            textvariable=state.library_stats_export_csv,
-            width=24,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        r5 = tk.Frame(body, bg=styles.BG_WHITE)
-        r5.pack(fill="x", pady=1)
-        tk.Label(
-            r5,
-            text="Export JSON (optional):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r5,
-            textvariable=state.library_stats_export_json,
-            width=24,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_file_row(
+            body,
+            state,
+            "Export CSV (optional):",
+            "library_stats_export_csv",
+            title="Export Library Statistics as CSV",
+            defaultextension=".csv",
+            filetypes=[("CSV files", "*.csv")],
+        )
+        add_file_row(
+            body,
+            state,
+            "Export JSON (optional):",
+            "library_stats_export_json",
+            title="Export Library Statistics as JSON",
+            defaultextension=".json",
+            filetypes=[("JSON files", "*.json")],
+        )
 
     build_card_shell(
         parent,

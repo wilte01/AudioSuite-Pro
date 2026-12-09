@@ -2,6 +2,9 @@
 """channel_tools_card.py — Channel Tools module card.
 
 Changed in 2.5.0: Channel Tools' Master Driver card (F-E6).
+
+Changed in 3.3.0: the scope switch leads the body, and the stereo width is a
+slider bounded by the percentage range the shared operation validator accepts.
 """
 
 import tkinter as tk
@@ -12,7 +15,11 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import channel_ops, styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_scope_row,
+    add_slider_row,
+    build_card_shell,
+)
 
 #: Display label -> shared operation id.  The card lists the ids the CLI
 #: accepts, so a value it writes can never be one the child would refuse.
@@ -23,6 +30,8 @@ _OPERATION_LABELS: dict[str, str] = {
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
+        add_scope_row(body, state, "channel_tools_recursive")
+
         r0 = tk.Frame(body, bg=styles.BG_WHITE)
         r0.pack(fill="x", pady=1)
         tk.Label(
@@ -43,26 +52,16 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT, padx=6)
 
-        r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=1)
-        tk.Label(
-            r1,
-            text="Width % (stereo width):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=18,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r1,
-            textvariable=state.channel_tools_width,
-            width=6,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_slider_row(
+            body,
+            state,
+            "Width % (stereo width):",
+            "channel_tools_width",
+            from_=channel_ops.MIN_WIDTH_PERCENT,
+            to=channel_ops.MAX_WIDTH_PERCENT,
+            resolution=5,
+            label_width=18,
+        )
 
         r2 = tk.Frame(body, bg=styles.BG_WHITE)
         r2.pack(fill="x", pady=1)
@@ -91,20 +90,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=8,
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT, padx=4)
-
-        # Into the body: built on ``parent`` (the Utilities grid cell) the
-        # switch packed above the card, under the group caption.
-        tk.Checkbutton(
-            body,
-            text="Include subfolders",
-            variable=state.channel_tools_recursive,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activeforeground=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-        ).pack(anchor="w", pady=1)
 
     build_card_shell(
         parent,

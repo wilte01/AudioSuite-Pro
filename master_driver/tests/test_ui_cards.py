@@ -45,6 +45,13 @@ folder, and a cancelled dialog leaves the entry alone.
 Changed in 2.3.1: locks the effective text contrast of the BPM Analyzer and
 Lyrics Manager cards in all four theme states, so a themed background with no
 foreground cannot ship again (PLAN_restoration_2026-10-31.md T-01).
+
+Changed in 3.3.0: every card's *Include subfolders* switch must be the body's
+first line, every numeric setting must be a slider bound to its state variable
+with its value above the track and its range beside it, every numeric drop-down
+must be a slider over the same stops, every output-directory field must offer a
+Browse button, and so must every optional export file.  The
+``TestCardLayoutContract`` classes hold all five rules in one place.
 """
 
 import sys
@@ -106,6 +113,15 @@ def _make_state(root_widget):
             "file_reorganizer",
             "album_art_normalizer",
             "stem_separator",
+            "restoration",
+            "artwork",
+            "duplicate_finder",
+            "spectral_viewer",
+            "spectral_repair",
+            "audio_joiner",
+            "pitch_time",
+            "track_splitter",
+            "channel_tools",
         )
     }
 
@@ -165,7 +181,12 @@ def _make_state(root_widget):
     state.converter_output_dir = tk.StringVar(root_widget, value="")
 
     state.asx_extractor_toggle = tk.BooleanVar(root_widget, value=False)
+    state.asx_recursive = tk.BooleanVar(root_widget)
     state.cd_ripper_toggle = tk.BooleanVar(root_widget, value=False)
+    state.cd_ripper_output_dir = tk.StringVar(root_widget, value="")
+    state.cd_ripper_format = tk.StringVar(root_widget, value="flac")
+    state.cd_ripper_tracks = tk.StringVar(root_widget, value="")
+    state.cd_ripper_cue = tk.BooleanVar(root_widget, value=False)
 
     state.fingerprinter_lookup = tk.BooleanVar(root_widget, value=True)
     state.fingerprinter_write_tags = tk.BooleanVar(root_widget, value=False)
@@ -189,6 +210,70 @@ def _make_state(root_widget):
     state.file_reorg_action = tk.StringVar(root_widget, value="move")
     state.file_reorg_specific_pattern = tk.StringVar(root_widget, value="")
     state.file_reorg_various_pattern = tk.StringVar(root_widget, value="")
+
+    _add_card_state(state, root_widget)
+
+    return state
+
+
+def _add_card_state(state, root_widget) -> None:
+    """The rest of the card variables, kept out of ``_make_state``'s budget.
+
+    Numeric and folder settings, the appearance variables the SETTINGS cards
+    read, and the converter's format lists all live here.
+    """
+    state.bpm_parallel = tk.BooleanVar(root_widget, value=False)
+    state.bpm_workers = tk.StringVar(root_widget, value="4")
+    state.converter_target_lufs = tk.StringVar(root_widget, value="-16.0")
+    state.art_min_dim = tk.StringVar(root_widget, value="500")
+    state.art_match_threshold = tk.StringVar(root_widget, value="0.85")
+
+    state.artwork_sidecar_name = tk.StringVar(root_widget, value="cover")
+    state.artwork_force = tk.BooleanVar(root_widget, value=False)
+    state.artwork_recursive = tk.BooleanVar(root_widget)
+
+    state.restore_mode = tk.StringVar(root_widget, value="declip")
+    state.restore_threshold = tk.StringVar(root_widget, value="0.98")
+    state.restore_max_run = tk.StringVar(root_widget, value="50")
+    state.restore_crackle_ratio = tk.StringVar(root_widget, value="4.0")
+    state.restore_crackle_max_ms = tk.StringVar(root_widget, value="2.0")
+    state.restore_wow_drift = tk.StringVar(root_widget, value="3.0")
+    state.restore_dereverb_rt60 = tk.StringVar(root_widget, value="0.6")
+
+    state.spectral_output_dir = tk.StringVar(root_widget, value="")
+    state.spectral_n_fft = tk.StringVar(root_widget, value="2048")
+    state.spectral_db_range = tk.StringVar(root_widget, value="80")
+    state.spectral_repair_op = tk.StringVar(root_widget, value="attenuate")
+    state.spectral_repair_band = tk.StringVar(root_widget, value="50-60")
+    state.spectral_repair_db = tk.StringVar(root_widget, value="-12")
+
+    state.duplicate_threshold = tk.StringVar(root_widget, value="0.10")
+    state.duplicate_quarantine_dir = tk.StringVar(root_widget, value="")
+    state.duplicate_disposition = tk.StringVar(root_widget, value="quarantine")
+    state.duplicate_exact_mode = tk.StringVar(root_widget, value="off")
+
+    state.track_splitter_min_silence = tk.StringVar(root_widget, value="700")
+    state.track_splitter_silence_db = tk.StringVar(root_widget, value="-45")
+    state.track_splitter_min_track = tk.StringVar(root_widget, value="5000")
+    state.track_splitter_boundary = tk.StringVar(root_widget, value="midpoint")
+    state.track_splitter_output_dir = tk.StringVar(root_widget, value="")
+    state.track_splitter_cue = tk.BooleanVar(root_widget, value=True)
+
+    state.audio_joiner_order = tk.StringVar(root_widget, value="")
+    state.audio_joiner_output = tk.StringVar(root_widget, value="")
+    state.audio_joiner_gap_ms = tk.StringVar(root_widget, value="0")
+    state.audio_joiner_crossfade_ms = tk.StringVar(root_widget, value="0")
+    state.audio_joiner_copy = tk.BooleanVar(root_widget, value=True)
+
+    state.pitch_time_mode = tk.StringVar(root_widget, value="tempo")
+    state.pitch_time_rate = tk.StringVar(root_widget, value="1.0")
+    state.pitch_time_semitones = tk.StringVar(root_widget, value="0.0")
+
+    state.channel_tools_operation = tk.StringVar(root_widget, value="mono_mean")
+    state.channel_tools_width = tk.StringVar(root_widget, value="100")
+    state.channel_tools_source_channel = tk.StringVar(root_widget, value="left")
+    state.channel_tools_invert = tk.StringVar(root_widget, value="both")
+    state.channel_tools_recursive = tk.BooleanVar(root_widget)
 
     state.palette_var = tk.StringVar(root_widget, value="Purple")
     state.theme_mode_var = tk.StringVar(root_widget, value="Light")
@@ -359,6 +444,41 @@ def _find_widgets_by_class(widget, cls) -> list:
     return result
 
 
+def _scale_variables(widget) -> list[str]:
+    """The state-variable names every ``Scale`` under *widget* is bound to."""
+    return [
+        str(scale.cget("variable"))
+        for scale in _find_widgets_by_class(widget, tk.Scale)
+    ]
+
+
+def _slider_value_variables(widget) -> list[str]:
+    """Variables printed above a slider track.
+
+    A choice slider moves over indices, so the user's variable is the label
+    above the track rather than the Scale's own ``variable``.  Naming it here
+    lets the layout contract recognise both slider kinds.
+    """
+    found: list[str] = []
+    for block in _find_widgets_by_class(widget, tk.Frame):
+        children = block.winfo_children()
+        if len(children) < 2 or not isinstance(children[1], tk.Frame):
+            continue
+        track = children[1]
+        if not any(isinstance(child, tk.Scale) for child in track.winfo_children()):
+            continue
+        try:
+            found.append(str(children[0].cget("textvariable")))
+        except tk.TclError:
+            continue
+    return found
+
+
+def _entry_variables(widget) -> list[str]:
+    """The state-variable names every ``Entry`` under *widget* is bound to."""
+    return [str(entry.cget("textvariable")) for entry in _find_entries(widget)]
+
+
 # ---------------------------------------------------------------------------
 # album_genre_card
 # ---------------------------------------------------------------------------
@@ -390,12 +510,13 @@ class TestAlbumGenreCard:
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.album_genre_recursive) in v for v in variables)
 
-    def test_coverage_entry_wired_to_state(self, parent, root, _import):
+    def test_coverage_slider_wired_to_state(self, parent, root, _import):
+        """Changed in 3.3.0: the coverage is a slider, not a typed field."""
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.album_genre_coverage) in v for v in var_names)
+        assert any(
+            str(state.album_genre_coverage) in v for v in _scale_variables(parent)
+        )
 
     def test_expand_button_present(self, parent, root, _import):
         state = _make_state(root)
@@ -501,33 +622,42 @@ class TestBpmCard:
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.module_toggles["bpm"]) in v for v in variables)
 
-    def test_range_entries_present(self, parent, root, _import):
+    def test_min_slider_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        # Min, max, duration = 3 entries expected
-        assert len(entries) >= 3
+        assert any(str(state.bpm_range_min) in v for v in _scale_variables(parent))
 
-    def test_min_entry_wired_to_state(self, parent, root, _import):
+    def test_max_slider_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.bpm_range_min) in v for v in var_names)
+        assert any(str(state.bpm_range_max) in v for v in _scale_variables(parent))
 
-    def test_max_entry_wired_to_state(self, parent, root, _import):
+    def test_duration_slider_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.bpm_range_max) in v for v in var_names)
+        assert any(str(state.bpm_duration) in v for v in _scale_variables(parent))
 
-    def test_duration_entry_wired_to_state(self, parent, root, _import):
+    def test_workers_slider_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.bpm_duration) in v for v in var_names)
+        assert any(str(state.bpm_workers) in v for v in _scale_variables(parent))
+
+    def test_the_range_thumbs_cannot_cross(self, parent, root, _import):
+        """Dragging one end past the other carries it, never inverts the pair."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        state.bpm_range_min.set("180")
+        state.bpm_range_max.set("175")
+        low = next(
+            s
+            for s in _find_widgets_by_class(parent, tk.Scale)
+            if str(s.cget("variable")) == str(state.bpm_range_min)
+        )
+        # Tk calls the scale's command with the new value after a drag; calling
+        # it the same way exercises the guard the user's drag would.
+        state.bpm_range_min.set("200")
+        low.tk.call(str(low.cget("command")), "200")
+        assert float(state.bpm_range_max.get()) >= float(state.bpm_range_min.get())
 
 
 # ---------------------------------------------------------------------------
@@ -568,22 +698,27 @@ class TestArtCard:
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.art_sync_recursive) in v for v in variables)
 
-    def test_resolution_combobox_wired_to_art_res(self, parent, root, _import):
+    def test_numeric_options_are_sliders_over_the_same_stops(
+        self, parent, root, _import
+    ):
+        """Changed in 3.3.0: the three numeric drop-downs became sliders."""
         from tkinter import ttk
 
         state = _make_state(root)
         _import.build(parent, state)
-        combos = []
+        scales = _find_widgets_by_class(parent, tk.Scale)
+        assert len(scales) == 3
+        combos = _find_widgets_by_class(parent, ttk.Combobox)
+        assert combos == []
 
-        def _collect(w):
-            if isinstance(w, ttk.Combobox):
-                combos.append(w)
-            for child in w.winfo_children():
-                _collect(child)
-
-        _collect(parent)
-        combo_var_names = [str(c.cget("textvariable")) for c in combos]
-        assert any(str(state.art_res) in v for v in combo_var_names)
+        parent.tk.call(scales[0].cget("command"), "3")
+        assert state.art_res.get() == "1200"
+        parent.tk.call(scales[1].cget("command"), "6")
+        assert state.art_min_dim.get() == "1000"
+        parent.tk.call(scales[1].cget("command"), "0")
+        assert state.art_min_dim.get() == "200"
+        parent.tk.call(scales[2].cget("command"), "0")
+        assert state.art_match_threshold.get() == "0.50"
 
 
 # ---------------------------------------------------------------------------
@@ -643,12 +778,15 @@ class TestKeyCard:
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.module_toggles["key"]) in v for v in variables)
 
-    def test_duration_entry_wired_to_state(self, parent, root, _import):
+    def test_duration_slider_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.key_duration) in v for v in var_names)
+        assert any(str(state.key_duration) in v for v in _scale_variables(parent))
+
+    def test_workers_slider_wired_to_state(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        assert any(str(state.key_workers) in v for v in _scale_variables(parent))
 
 
 # ---------------------------------------------------------------------------
@@ -675,10 +813,10 @@ class TestMoodAnalyzerCard:
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.module_toggles["mood_analyzer"]) in v for v in variables)
 
-    def test_duration_and_workers_wired_to_state(self, parent, root, _import):
+    def test_duration_and_workers_are_sliders(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        var_names = [str(e.cget("textvariable")) for e in _find_entries(parent)]
+        var_names = _scale_variables(parent)
         assert any(str(state.mood_duration) in v for v in var_names)
         assert any(str(state.mood_workers) in v for v in var_names)
 
@@ -1088,12 +1226,12 @@ class TestLyricsManagerCard:
         var_names = [str(e.cget("textvariable")) for e in entries]
         assert any(str(state.lyrics_provider) in v for v in var_names)
 
-    def test_timeout_entry_wired_to_state(self, parent, root, _import):
+    def test_timeout_slider_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.lyrics_request_timeout) in v for v in var_names)
+        assert any(
+            str(state.lyrics_request_timeout) in v for v in _scale_variables(parent)
+        )
 
     def test_checkbuttons_include_lyrics_options(self, parent, root, _import):
         state = _make_state(root)
@@ -1104,12 +1242,10 @@ class TestLyricsManagerCard:
         assert any(str(state.lyrics_plain_fallback) in v for v in variables)
         assert any(str(state.lyrics_parallel) in v for v in variables)
 
-    def test_workers_entry_wired_to_state(self, parent, root, _import):
+    def test_workers_slider_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.lyrics_workers) in v for v in var_names)
+        assert any(str(state.lyrics_workers) in v for v in _scale_variables(parent))
 
     def test_recursive_checkbutton_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
@@ -1410,9 +1546,9 @@ class TestFingerprinterCardExecuted:
         btns = _find_checkbuttons(parent)
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.fingerprinter_lookup) in v for v in variables)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.fingerprinter_threshold) in v for v in var_names)
+        assert any(
+            str(state.fingerprinter_threshold) in v for v in _scale_variables(parent)
+        )
 
     def test_include_subfolders_checkbutton_bound(self, parent, root, _import):
         state = _make_state(root)
@@ -1481,22 +1617,21 @@ class TestAlbumArtNormalizerCardExecuted:
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.art_normalizer_recursive) in v for v in variables)
 
-    def test_size_combobox_wired_to_state(self, parent, root, _import):
-        from tkinter import ttk
-
+    def test_size_is_a_slider_over_the_four_stops(self, parent, root, _import):
+        """Changed in 3.3.0: Target Size is a slider, not a drop-down."""
         state = _make_state(root)
         _import.build(parent, state)
-        combos = []
 
-        def _collect(w):
-            if isinstance(w, ttk.Combobox):
-                combos.append(w)
-            for child in w.winfo_children():
-                _collect(child)
-
-        _collect(parent)
-        combo_var_names = [str(c.cget("textvariable")) for c in combos]
-        assert any(str(state.art_normalizer_size) in v for v in combo_var_names)
+        scale = next(
+            widget
+            for widget in _find_widgets_by_class(parent, tk.Scale)
+            if str(widget.master.master.winfo_children()[0].cget("textvariable"))
+            == str(state.art_normalizer_size)
+        )
+        parent.tk.call(scale.cget("command"), "3")
+        assert state.art_normalizer_size.get() == "1200"
+        parent.tk.call(scale.cget("command"), "0")
+        assert state.art_normalizer_size.get() == "600"
 
 
 class TestRestorationCardExecuted:
@@ -1581,8 +1716,9 @@ class TestStemSeparatorCard:
         _import.build(parent, state)
         chosen = tmp_path / "stems"
         chosen.mkdir()
-        with patch.object(
-            _import.filedialog, "askdirectory", return_value=str(chosen)
+        with patch(
+            "master_driver.ui.cards._card_base.filedialog.askdirectory",
+            return_value=str(chosen),
         ) as ask:
             self._browse_button(parent).invoke()
         assert state.stem_separator_output_dir.get() == str(chosen)
@@ -1595,7 +1731,10 @@ class TestStemSeparatorCard:
         state = _make_state(root)
         state.stem_separator_output_dir.set(str(tmp_path))
         _import.build(parent, state)
-        with patch.object(_import.filedialog, "askdirectory", return_value="") as ask:
+        with patch(
+            "master_driver.ui.cards._card_base.filedialog.askdirectory",
+            return_value="",
+        ) as ask:
             self._browse_button(parent).invoke()
         assert ask.call_args.kwargs["initialdir"] == str(tmp_path)
 
@@ -1606,7 +1745,10 @@ class TestStemSeparatorCard:
         state = _make_state(root)
         state.stem_separator_output_dir.set(str(tmp_path / "not-there-yet"))
         _import.build(parent, state)
-        with patch.object(_import.filedialog, "askdirectory", return_value="") as ask:
+        with patch(
+            "master_driver.ui.cards._card_base.filedialog.askdirectory",
+            return_value="",
+        ) as ask:
             self._browse_button(parent).invoke()
         assert ask.call_args.kwargs["initialdir"] == ""
         assert state.stem_separator_output_dir.get() == str(tmp_path / "not-there-yet")
@@ -1618,7 +1760,10 @@ class TestStemSeparatorCard:
         state = _make_state(root)
         state.stem_separator_output_dir.set(str(tmp_path))
         _import.build(parent, state)
-        with patch.object(_import.filedialog, "askdirectory", return_value=""):
+        with patch(
+            "master_driver.ui.cards._card_base.filedialog.askdirectory",
+            return_value="",
+        ):
             self._browse_button(parent).invoke()
         assert state.stem_separator_output_dir.get() == str(tmp_path)
 
@@ -1819,3 +1964,302 @@ class TestCardTextFollowsTheTheme:
             assert styles.FG_MAIN == "#ffffff"
         finally:
             styles.set_theme_mode(theme_before)
+
+
+# ── Card layout contract (3.3.0) ─────────────────────────────────────────────
+#
+# Three rules hold for every card, and each is frozen here rather than in a
+# per-card test: the scan-scope switch is the body's first line, every numeric
+# setting is a slider bound to its state variable (never a typed field), and
+# every output-directory field offers a Browse button.
+
+#: Card module -> the state variable behind its leading scope switch.
+_SCOPE_CARDS: dict[str, str] = {
+    "album_art_normalizer": "art_normalizer_recursive",
+    "album_genre": "album_genre_recursive",
+    "art": "art_sync_recursive",
+    "artwork": "artwork_recursive",
+    "asx": "asx_recursive",
+    "bpm": "bpm_recursive",
+    "channel_tools": "channel_tools_recursive",
+    "fingerprinter": "fingerprinter_recursive",
+    "genre_sync": "genre_sync_recursive",
+    "key": "key_recursive",
+    "lyrics_manager": "lyrics_recursive",
+    "mood_analyzer": "mood_recursive",
+    "replaygain": "rg_recursive",
+    "restoration": "restoration_recursive",
+    "scrubber": "scrubber_recursive",
+    "stem_separator": "stem_recursive",
+    "tempo": "tempo_recursive",
+}
+
+#: Card module -> every numeric setting it renders, all of which are sliders.
+_SLIDER_CARDS: dict[str, tuple[str, ...]] = {
+    "album_art_normalizer": ("art_normalizer_size",),
+    "album_genre": ("album_genre_coverage",),
+    "art": ("art_res", "art_min_dim", "art_match_threshold"),
+    "audio_joiner": ("audio_joiner_gap_ms", "audio_joiner_crossfade_ms"),
+    "bpm": ("bpm_range_min", "bpm_range_max", "bpm_duration", "bpm_workers"),
+    "channel_tools": ("channel_tools_width",),
+    "converter": ("converter_target_lufs",),
+    "duplicate_finder": ("duplicate_threshold",),
+    "fingerprinter": ("fingerprinter_threshold", "fingerprinter_max_length"),
+    "key": ("key_duration", "key_workers"),
+    "lyrics_manager": ("lyrics_request_timeout", "lyrics_workers"),
+    "mood_analyzer": ("mood_duration", "mood_workers"),
+    "pitch_time": ("pitch_time_rate", "pitch_time_semitones"),
+    "restoration": (
+        "restore_threshold",
+        "restore_max_run",
+        "restore_crackle_ratio",
+        "restore_crackle_max_ms",
+        "restore_wow_drift",
+        "restore_dereverb_rt60",
+    ),
+    "spectral_repair": ("spectral_repair_db",),
+    "spectral_viewer": ("spectral_n_fft", "spectral_db_range"),
+    "track_splitter": (
+        "track_splitter_min_silence",
+        "track_splitter_silence_db",
+        "track_splitter_min_track",
+    ),
+}
+
+#: Card module -> the optional output-file fields it lets the user browse.
+_EXPORT_CARDS: dict[str, tuple[str, ...]] = {
+    "library_stats": ("library_stats_export_csv", "library_stats_export_json"),
+}
+
+#: Card module -> the output-directory state variable it lets the user browse.
+_FOLDER_CARDS: dict[str, str] = {
+    "cd_ripper": "cd_ripper_output_dir",
+    "duplicate_finder": "duplicate_quarantine_dir",
+    "file_reorganizer": "file_reorg_output_dir",
+    "spectral_viewer": "spectral_output_dir",
+    "stem_separator": "stem_separator_output_dir",
+    "track_splitter": "track_splitter_output_dir",
+}
+
+
+def _build_card(card_name: str, parent: tk.Frame, state) -> None:
+    """Build *card_name* through its real entry point.
+
+    Only the converter takes an extra argument (the folder-browse callback its
+    host window owns), so it is the single special case here.
+    """
+    import importlib
+
+    card = importlib.import_module(f"master_driver.ui.cards.{card_name}_card")
+    if card_name == "converter":
+        card.build(parent, state, on_browse_output=lambda: None)
+        return
+    card.build(parent, state)
+
+
+class TestCardLayoutContract:
+    """The three layout rules hold for every shipped card."""
+
+    @pytest.mark.parametrize(
+        ("card_name", "var_attr"),
+        sorted(_SCOPE_CARDS.items()),
+        ids=sorted(_SCOPE_CARDS),
+    )
+    def test_the_scope_switch_is_the_bodys_first_line(
+        self, parent, root, card_name: str, var_attr: str
+    ) -> None:
+        """A description or option never sits above *Include subfolders*.
+
+        Asserting the pack order rather than the source order is what the user
+        sees: the body's first packed child is the switch, so no caption, entry
+        or slider can precede it however the card is written.
+        """
+        state = _make_state(root)
+        _build_card(card_name, parent, state)
+        scope = next(
+            button
+            for button in _find_checkbuttons(parent)
+            if str(button.cget("text")) == "Include subfolders"
+            and str(button.cget("variable")) == str(getattr(state, var_attr))
+        )
+        assert scope.master.winfo_children()[0] is scope, (
+            f"{card_name}: {scope.master.winfo_children()[0].winfo_class()} is "
+            "packed above the scope switch"
+        )
+
+    def test_a_slider_prints_its_value_above_and_its_range_beside(
+        self, parent, root
+    ) -> None:
+        """The current value sits above the track; the accepted span to its right."""
+        state = _make_state(root)
+        _build_card("bpm", parent, state)
+        scale = next(
+            widget
+            for widget in _find_widgets_by_class(parent, tk.Scale)
+            if str(widget.cget("variable")) == str(state.bpm_duration)
+        )
+
+        track = scale.master
+        block = track.master
+        value = block.winfo_children()[0]
+        assert isinstance(value, tk.Label)
+        assert str(value.cget("textvariable")) == str(state.bpm_duration)
+
+        beside = [
+            str(child.cget("text"))
+            for child in track.winfo_children()
+            if isinstance(child, tk.Label)
+        ]
+        assert beside == ["10 to 300"]
+
+    def test_bpm_range_uses_the_bounds_the_tool_validates(self, parent, root) -> None:
+        """Each BPM thumb carries the standalone window's own validator bound."""
+        from audio_suite_shared.constants import (
+            BPM_DURATION_CEILING,
+            BPM_MAX_CEILING,
+            BPM_MAX_FLOOR,
+            BPM_MIN_CEILING,
+            BPM_MIN_FLOOR,
+        )
+
+        state = _make_state(root)
+        _build_card("bpm", parent, state)
+        scales = {
+            str(widget.cget("variable")): widget
+            for widget in _find_widgets_by_class(parent, tk.Scale)
+        }
+        low = scales[str(state.bpm_range_min)]
+        high = scales[str(state.bpm_range_max)]
+        assert float(low.cget("from")) == BPM_MIN_FLOOR
+        assert float(low.cget("to")) == BPM_MIN_CEILING
+        assert float(high.cget("from")) == BPM_MAX_FLOOR
+        assert float(high.cget("to")) == BPM_MAX_CEILING
+        duration = scales[str(state.bpm_duration)]
+        assert float(duration.cget("to")) == BPM_DURATION_CEILING
+
+    @pytest.mark.parametrize("card_name", sorted(_SLIDER_CARDS))
+    def test_every_card_slider_is_the_same_width(
+        self, parent, root, card_name: str
+    ) -> None:
+        """One track width, so a card's sliders line up with its neighbours'.
+
+        Changed in 3.3.0: the ReplayGain card's LUFS slider was 220 px because
+        it called the shared row directly while every other card slider was
+        150 px; the card now goes through the card helper and every card
+        slider, the workers rows and the two-thumb range pair included, reads
+        the one constant.
+        """
+        from master_driver.ui.cards._card_base import _SLIDER_LENGTH
+
+        state = _make_state(root)
+        _build_card(card_name, parent, state)
+        widths = {
+            int(scale.cget("length"))
+            for scale in _find_widgets_by_class(parent, tk.Scale)
+        }
+        assert widths == {_SLIDER_LENGTH}, (
+            f"{card_name}: slider widths {sorted(widths)}, expected {_SLIDER_LENGTH}"
+        )
+
+    @pytest.mark.parametrize(
+        ("card_name", "var_attr"),
+        sorted(
+            (card, var)
+            for card, variables in _SLIDER_CARDS.items()
+            for var in variables
+        ),
+    )
+    def test_every_numeric_setting_is_a_slider(
+        self, parent, root, card_name: str, var_attr: str
+    ) -> None:
+        """A numeric setting is a Scale bound to its variable, not an Entry."""
+        state = _make_state(root)
+        _build_card(card_name, parent, state)
+        expected = str(getattr(state, var_attr))
+        assert expected in _scale_variables(parent) or expected in (
+            _slider_value_variables(parent)
+        ), f"{card_name}: {var_attr} is not bound to a slider"
+        assert expected not in _entry_variables(parent), (
+            f"{card_name}: {var_attr} still has a typed entry"
+        )
+
+    @pytest.mark.parametrize(
+        ("card_name", "var_attr"),
+        sorted(_FOLDER_CARDS.items()),
+        ids=sorted(_FOLDER_CARDS),
+    )
+    def test_every_output_directory_can_be_browsed(
+        self, parent, root, tmp_path, card_name: str, var_attr: str
+    ) -> None:
+        """Browse writes the chosen folder into the card's state variable."""
+        state = _make_state(root)
+        _build_card(card_name, parent, state)
+        chosen = tmp_path / f"{card_name}-out"
+        chosen.mkdir()
+        browse = next(
+            button
+            for button in _find_widgets_by_class(parent, tk.Button)
+            if str(button.cget("text")) == "Browse"
+        )
+        with patch(
+            "master_driver.ui.cards._card_base.filedialog.askdirectory",
+            return_value=str(chosen),
+        ) as ask:
+            browse.invoke()
+        assert getattr(state, var_attr).get() == str(chosen)
+        assert str(ask.call_args.kwargs["title"]).startswith("Select")
+
+    @pytest.mark.parametrize(
+        ("card_name", "var_attr"),
+        sorted(
+            (card, var)
+            for card, variables in _EXPORT_CARDS.items()
+            for var in variables
+        ),
+    )
+    def test_every_export_file_can_be_browsed(
+        self, parent, root, tmp_path, card_name: str, var_attr: str
+    ) -> None:
+        """Browse opens a save dialog and writes the chosen path into the field."""
+        state = _make_state(root)
+        _build_card(card_name, parent, state)
+        chosen = tmp_path / f"{var_attr}.out"
+        entry = next(
+            widget
+            for widget in _find_widgets_by_class(parent, tk.Entry)
+            if str(widget.cget("textvariable")) == str(getattr(state, var_attr))
+        )
+        browse = next(
+            child
+            for child in entry.master.winfo_children()
+            if isinstance(child, tk.Button) and str(child.cget("text")) == "Browse"
+        )
+        with patch(
+            "master_driver.ui.cards._card_base.filedialog.asksaveasfilename",
+            return_value=str(chosen),
+        ) as ask:
+            browse.invoke()
+        assert getattr(state, var_attr).get() == str(chosen)
+        assert str(ask.call_args.kwargs["title"]).startswith("Export")
+
+    def test_the_converter_browse_button_calls_its_host_callback(
+        self, parent, root
+    ) -> None:
+        """The converter's dialog belongs to its window; the card wires it."""
+        import importlib
+
+        state = _make_state(root)
+        clicked = {"count": 0}
+        card = importlib.import_module("master_driver.ui.cards.converter_card")
+        card.build(
+            parent,
+            state,
+            on_browse_output=lambda: clicked.__setitem__("count", clicked["count"] + 1),
+        )
+        browse = next(
+            button
+            for button in _find_widgets_by_class(parent, tk.Button)
+            if str(button.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        assert clicked["count"] == 1

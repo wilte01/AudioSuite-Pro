@@ -10,6 +10,9 @@ Changed in 3.2.0: the card carries the batch's *Include subfolders* switch
 (REC-2).
 
 Changed in 2.3.0: Restoration (Declip)'s Master Driver card (F-08a).
+
+Changed in 3.3.0: the scope switch leads the body, and every numeric setting is
+a slider bounded by the range the tool's own parser accepts.
 """
 
 import tkinter as tk
@@ -20,11 +23,17 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_scope_row,
+    add_slider_row,
+    build_card_shell,
+)
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
+        add_scope_row(body, state, "restoration_recursive")
+
         r0 = tk.Frame(body, bg=styles.BG_WHITE)
         r0.pack(fill="x", pady=1)
         tk.Label(
@@ -45,147 +54,66 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT, padx=6)
 
-        r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=1)
-        tk.Label(
-            r1,
-            text="Clipping Threshold (0.01\u20131.00):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r1,
-            textvariable=state.restore_threshold,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        r2 = tk.Frame(body, bg=styles.BG_WHITE)
-        r2.pack(fill="x", pady=1)
-        tk.Label(
-            r2,
-            text="Max Plateau Width (ms):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r2,
-            textvariable=state.restore_max_run,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_slider_row(
+            body,
+            state,
+            "Clipping Threshold (0.01\u20131.00):",
+            "restore_threshold",
+            from_=0.01,
+            to=1.0,
+            resolution=0.01,
+        )
+        add_slider_row(
+            body,
+            state,
+            "Max Plateau Width (ms):",
+            "restore_max_run",
+            from_=1,
+            to=500,
+            resolution=1,
+        )
 
         # Changed in 3.0.0: the de-crackle settings (F-M4 order #6).
-        r3 = tk.Frame(body, bg=styles.BG_WHITE)
-        r3.pack(fill="x", pady=1)
-        tk.Label(
-            r3,
-            text="Click Ratio over Median (> 1):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r3,
-            textvariable=state.restore_crackle_ratio,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        r4 = tk.Frame(body, bg=styles.BG_WHITE)
-        r4.pack(fill="x", pady=1)
-        tk.Label(
-            r4,
-            text="Max Click Width (ms):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r4,
-            textvariable=state.restore_crackle_max_ms,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_slider_row(
+            body,
+            state,
+            "Click Ratio over Median (> 1):",
+            "restore_crackle_ratio",
+            from_=1.5,
+            to=20.0,
+            resolution=0.5,
+        )
+        add_slider_row(
+            body,
+            state,
+            "Max Click Width (ms):",
+            "restore_crackle_max_ms",
+            from_=0.5,
+            to=50.0,
+            resolution=0.5,
+        )
 
         # Changed in 3.0.0: the wow/flutter threshold (F-M4 order #7).
-        r5 = tk.Frame(body, bg=styles.BG_WHITE)
-        r5.pack(fill="x", pady=1)
-        tk.Label(
-            r5,
-            text="Min Pitch Drift (cents):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r5,
-            textvariable=state.restore_wow_drift,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_slider_row(
+            body,
+            state,
+            "Min Pitch Drift (cents):",
+            "restore_wow_drift",
+            from_=1.0,
+            to=50.0,
+            resolution=1.0,
+        )
 
         # Changed in 3.0.0: the de-reverb's reverb time (F-M4 order #8).
-        r6 = tk.Frame(body, bg=styles.BG_WHITE)
-        r6.pack(fill="x", pady=1)
-        tk.Label(
-            r6,
-            text="Reverb Time (s):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r6,
-            textvariable=state.restore_dereverb_rt60,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        tk.Checkbutton(
+        add_slider_row(
             body,
-            text="Include subfolders",
-            variable=state.restoration_recursive,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activeforeground=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-            disabledforeground=styles.FG_SUB,
-        ).pack(anchor="w", pady=1)
+            state,
+            "Reverb Time (s):",
+            "restore_dereverb_rt60",
+            from_=0.1,
+            to=5.0,
+            resolution=0.1,
+        )
 
     build_card_shell(
         parent,

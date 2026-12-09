@@ -7,6 +7,9 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
 Changed in 3.2.0: the card carries the batch's *Include subfolders* switch
 (REC-4).
+
+Changed in 3.3.0: the scope switch leads the body, above the preservation
+choices.
 """
 
 import tkinter as tk
@@ -16,11 +19,13 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import add_scope_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
+        add_scope_row(body, state, "scrubber_recursive")
+
         tk.Checkbutton(
             body,
             text="Preserve all USLT lyrics (recommended)",
@@ -49,18 +54,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             body,
             text="Preserve Embedded Art (APIC)",
             variable=state.scrubber_preserve_embedded_art,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w")
-
-        tk.Checkbutton(
-            body,
-            text="Include subfolders",
-            variable=state.scrubber_recursive,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,

@@ -6,6 +6,8 @@ sets two modes at once, so the choice here is the choice the run makes.
 Changed in 2.7.0: new tool (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S4).
 Changed in 2.7.0: the Tempo / Pitch row is labelled "Change:", the same name
 the window uses and the one the driver's run-mode row does not already take.
+Changed in 3.3.0: the rate and pitch shift are sliders over the shared DSP
+limits, so neither can be dragged outside what the tool accepts.
 """
 
 import tkinter as tk
@@ -15,7 +17,13 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from audio_suite_shared.dsp_time_pitch import (
+    MAX_RATE,
+    MAX_SEMITONES,
+    MIN_RATE,
+    MIN_SEMITONES,
+)
+from master_driver.ui.cards._card_base import add_slider_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -32,30 +40,26 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
-        for label, variable in (
-            ("Tempo rate (factor):", state.pitch_time_rate),
-            ("Pitch shift (semitones):", state.pitch_time_semitones),
-        ):
-            row = tk.Frame(body, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=1)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                width=24,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=variable,
-                width=22,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                insertbackground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=6)
+        add_slider_row(
+            body,
+            state,
+            "Tempo rate (factor):",
+            "pitch_time_rate",
+            from_=MIN_RATE,
+            to=MAX_RATE,
+            resolution=0.05,
+            label_width=24,
+        )
+        add_slider_row(
+            body,
+            state,
+            "Pitch shift (semitones):",
+            "pitch_time_semitones",
+            from_=MIN_SEMITONES,
+            to=MAX_SEMITONES,
+            resolution=1,
+            label_width=24,
+        )
 
         row = tk.Frame(body, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=(4, 0))

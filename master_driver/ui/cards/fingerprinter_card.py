@@ -8,6 +8,10 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
 Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
 built from the shared default (REC-2).
+
+Changed in 3.3.0: the scope switch leads the body, above the description, and
+the score threshold and analysis window are sliders bounded by the parser's own
+accepted ranges.
 """
 
 import tkinter as tk
@@ -17,11 +21,17 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_scope_row,
+    add_slider_row,
+    build_card_shell,
+)
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
+        add_scope_row(body, state, "fingerprinter_recursive")
+
         tk.Label(
             body,
             text="Generates Chromaprint fingerprints with the fpcalc binary and\n"
@@ -31,21 +41,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             fg=styles.FG_SUB,
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
-
-        r0 = tk.Frame(body, bg=styles.BG_WHITE)
-        r0.pack(fill="x", pady=1)
-        tk.Checkbutton(
-            r0,
-            text="Include subfolders",
-            variable=state.fingerprinter_recursive,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activeforeground=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-            disabledforeground=styles.FG_SUB,
-        ).pack(side=tk.LEFT)
 
         r0b = tk.Frame(body, bg=styles.BG_WHITE)
         r0b.pack(fill="x", pady=1)
@@ -103,47 +98,24 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activeforeground=styles.FG_MAIN,
         ).pack(side=tk.LEFT)
 
-        r2 = tk.Frame(body, bg=styles.BG_WHITE)
-        r2.pack(fill="x", pady=1)
-        tk.Label(
-            r2,
-            text="Score Threshold:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r2,
-            textvariable=state.fingerprinter_threshold,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        r3 = tk.Frame(body, bg=styles.BG_WHITE)
-        r3.pack(fill="x", pady=1)
-        tk.Label(
-            r3,
-            text="Max Analysis Length (s):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r3,
-            textvariable=state.fingerprinter_max_length,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_slider_row(
+            body,
+            state,
+            "Score Threshold:",
+            "fingerprinter_threshold",
+            from_=0.0,
+            to=1.0,
+            resolution=0.05,
+        )
+        add_slider_row(
+            body,
+            state,
+            "Max Analysis Length (s):",
+            "fingerprinter_max_length",
+            from_=1,
+            to=600,
+            resolution=5,
+        )
 
         r4 = tk.Frame(body, bg=styles.BG_WHITE)
         r4.pack(fill="x", pady=1)

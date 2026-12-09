@@ -1,8 +1,10 @@
-"""
-master_driver/ui/cards/cd_ripper_card.py
+"""master_driver/ui/cards/cd_ripper_card.py
 
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.3.0: the output directory gains the shared Browse button, so the
+destination is picked rather than typed.
 """
 
 import tkinter as tk
@@ -13,7 +15,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import add_folder_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -26,26 +28,13 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             fg=styles.FG_SUB,
         ).pack(anchor="w", pady=(0, 6))
 
-        r0 = tk.Frame(body, bg=styles.BG_WHITE)
-        r0.pack(fill="x", pady=1)
-        tk.Label(
-            r0,
-            text="Output Directory:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r0,
-            textvariable=state.cd_ripper_output_dir,
-            width=24,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_folder_row(
+            body,
+            state,
+            "Output Directory:",
+            "cd_ripper_output_dir",
+            title="Select CD Ripper Output Directory",
+        )
 
         r1 = tk.Frame(body, bg=styles.BG_WHITE)
         r1.pack(fill="x", pady=1)

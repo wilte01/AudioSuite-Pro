@@ -2,6 +2,9 @@
 
 Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
 built from the shared default (REC-2).
+
+Changed in 3.3.0: the scope switch leads the body, and the analysis duration
+and worker count are sliders drawn from the shared card controls.
 """
 
 import tkinter as tk
@@ -11,9 +14,8 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from master_driver.ui.cards._card_base import (
-    CardCheckEntryRow,
-    CardCheckRow,
-    CardEntryRow,
+    CardCheckSliderRow,
+    CardSliderRow,
     SimpleCardSpec,
     build_simple_card,
 )
@@ -21,12 +23,17 @@ from master_driver.ui.cards._card_base import (
 _KEY_SPEC = SimpleCardSpec(
     toggle="module_toggles:key",
     title="Key Detector",
+    scope_attr="key_recursive",
     rows=(
-        CardEntryRow(
-            label="Analysis Duration (s):", var_attr="key_duration", label_width=26
+        CardSliderRow(
+            label="Analysis Duration (s):",
+            var_attr="key_duration",
+            from_=10,
+            to=600,
+            resolution=10,
+            label_width=26,
         ),
-        CardCheckRow(text="Include subfolders", var_attr="key_recursive"),
-        CardCheckEntryRow(check_attr="key_parallel", var_attr="key_workers"),
+        CardCheckSliderRow(check_attr="key_parallel", var_attr="key_workers"),
     ),
 )
 

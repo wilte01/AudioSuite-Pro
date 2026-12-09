@@ -6,6 +6,9 @@ sub-folders are read. The extraction itself has no other setting, so the body
 stays a caption plus those controls.
 
 Changed in 2.6.0: new card — the Artwork Extractor's batch step.
+
+Changed in 3.3.0: the scope switch leads the body, above the sidecar name and
+the description.
 """
 
 import tkinter as tk
@@ -15,7 +18,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import add_scope_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -27,6 +30,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     """
 
     def _body(body: tk.Frame) -> None:
+        add_scope_row(body, state, "artwork_recursive")
+
         row = tk.Frame(body, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=2)
         tk.Label(
@@ -48,21 +53,17 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=6)
 
-        for text, variable in (
-            ("Replace existing sidecar", state.artwork_force),
-            ("Include sub-folders", state.artwork_recursive),
-        ):
-            tk.Checkbutton(
-                body,
-                text=text,
-                variable=variable,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-            ).pack(anchor="w")
+        tk.Checkbutton(
+            body,
+            text="Replace existing sidecar",
+            variable=state.artwork_force,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(anchor="w")
 
         tk.Label(
             body,
