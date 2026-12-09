@@ -19,6 +19,11 @@ every entry point (D140).
 Changed in 3.2.0: adds ``DEFAULT_RECURSIVE_SCAN``, the one value every
 "Include sub-folders" surface reads, so turning the product default on is one
 edit rather than a twelve-site sweep (REC-1/REC-6).
+Changed in 3.3.0: adds the BPM range and analysis-window bounds the window
+validates, the standalone sliders and the Master Driver card draw from, so the
+three cannot offer different limits.  Also adds the artwork size, minimum
+dimension and match-threshold stops the Album Art tools' tabs and their Master
+Driver cards share, so a card cannot offer a value its tool refuses.
 """
 
 from __future__ import annotations
@@ -63,6 +68,25 @@ comb dilutes on real music (two library tracks fell from 0.159/0.222 at 20 s to
 0.094/0.071 at 90 s) and refused 10% of that sample, which is why the window,
 not the floor, moved (PLAN D139).
 """
+
+
+BPM_MIN_FLOOR: int = 40
+"""Lowest minimum BPM a run accepts."""
+
+BPM_MIN_CEILING: int = 300
+"""Highest minimum BPM a run accepts."""
+
+BPM_MAX_FLOOR: int = 60
+"""Lowest maximum BPM a run accepts."""
+
+BPM_MAX_CEILING: int = 400
+"""Highest maximum BPM a run accepts."""
+
+BPM_DURATION_FLOOR: int = 10
+"""Shortest BPM analysis window, in seconds, a run accepts."""
+
+BPM_DURATION_CEILING: int = 300
+"""Longest BPM analysis window, in seconds, a run accepts."""
 
 
 DEFAULT_ANALYSIS_SECONDS: int = 90
@@ -147,6 +171,45 @@ CPU_WORKER_TIMEOUT_SECS: int = 600
 # ── Image / artwork ─────────────────────────────────────────────────────────
 JPEG_QUALITY: int = 92
 """JPEG encoding quality used when embedding album artwork."""
+
+ART_EMBED_SIZE_CHOICES: tuple[int, ...] = (600, 800, 1000, 1200)
+"""Pixel sizes every artwork surface offers for the embedded image.
+
+Album Art Sync's ``--embed-size``, Album Art Normalizer's resolution list and
+both Master Driver cards read this one tuple, so a window and its card cannot
+offer different sets.  Each surface shows it as a slider that snaps to these
+stops, because the tool validates the value against the same set.
+"""
+
+ART_EMBED_SIZE_TEXT: tuple[str, ...] = tuple(
+    str(size) for size in ART_EMBED_SIZE_CHOICES
+)
+"""The same stops as text, which is what the argument builders pass."""
+
+ART_RESOLUTION_LABELS: tuple[str, ...] = tuple(
+    f"{size}\u00d7{size}" for size in ART_EMBED_SIZE_CHOICES
+)
+"""Album Art Normalizer's labels (``"800\u00d7800"``), derived from the stops."""
+
+ART_MIN_DIMENSION_CHOICES: tuple[int, ...] = (200, 300, 400, 500, 600, 800, 1000)
+"""Candidate pixel sizes an artwork search accepts, in slider order.
+
+The stops are not evenly spaced: 600 to 800 is one step.  The list is what the
+Album Art Sync window and its card offer, and the run rejects a candidate
+smaller than the chosen value.
+"""
+
+ART_MATCH_THRESHOLD_CHOICES: tuple[float, ...] = (
+    0.50,
+    0.60,
+    0.70,
+    0.80,
+    0.85,
+    0.90,
+    0.95,
+    1.00,
+)
+"""Album fuzzy-match thresholds the Album Art Sync window and card offer."""
 
 # ── Config / history ────────────────────────────────────────────────────────
 MAX_DURATION_HISTORY: int = 10

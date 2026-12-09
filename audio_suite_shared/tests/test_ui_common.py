@@ -22,6 +22,12 @@ Covers:
     • save_preset_dialog / delete_preset_action: preset IO helpers
     • cap_typed_workers: a typed count above the slot grid
 
+Changed in 3.3.0: locks the shared slider layout - the current value above the
+track and the allowed range to its right, for the continuous, discrete, choice
+and ordered-pair rows - including the choice row's snapping and trace removal
+and the pair's separate end bounds, its thumbs' printed values and its single
+span caption.
+
 Changed in 1.4.0: adds the `cap_typed_workers` coverage (D66).
 Changed in 2.1.0: covers `install_optional_dependency` — consent, the install
 running off the Tk thread, and a run only resuming once the install verified.
@@ -272,6 +278,55 @@ class TestSliderRow:
         var = tk.DoubleVar(value=0.5)
         slider_row(parent, "Gain", var, from_=0.0, to=1.0, resolution=0.01)
 
+    def test_value_sits_above_the_track_and_range_beside_it(
+        self, parent: tk.Frame
+    ) -> None:
+        """The current value is above the slider; the span is to its right."""
+        from audio_suite_shared.ui_common import slider_row
+
+        parent = tk.Frame(parent)
+        var = tk.DoubleVar(value=0.5)
+        scale = slider_row(parent, "Gain", var, from_=0.0, to=1.0, resolution=0.01)
+
+        track = scale.master
+        block = track.master
+        value = block.winfo_children()[0]
+        assert isinstance(value, tk.Label)
+        assert str(value.cget("textvariable")) == str(var)
+        assert str(value.cget("text")) == "0.5"
+
+        beside = [
+            str(child.cget("text"))
+            for child in track.winfo_children()
+            if isinstance(child, tk.Label)
+        ]
+        assert beside == ["0 to 1"]
+
+
+def _labels_under(widget: tk.Misc) -> list[tk.Label]:
+    """Return every Label at or under *widget*, in tree order."""
+    found: list[tk.Label] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Label):
+            found.append(child)
+        found.extend(_labels_under(child))
+    return found
+
+
+def _first_scale(widget: tk.Misc) -> tk.Scale | None:
+    """Return the first Scale at or under *widget*.
+
+    A slider's track sits under the block that prints its value above it and
+    its range beside it, so it is a grandchild of the row rather than a child.
+    """
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Scale):
+            return child
+        found = _first_scale(child)
+        if found is not None:
+            return found
+    return None
+
 
 @requires_display
 class TestDiscreteSliderRow:
@@ -342,6 +397,33 @@ class TestDiscreteSliderRow:
         ]
         assert ":" not in label_texts
 
+    def test_value_sits_above_the_track_and_range_beside_it(
+        self, parent: tk.Frame
+    ) -> None:
+        """A discrete slider reads like every other one."""
+        from audio_suite_shared.ui_common import discrete_slider_row
+
+        parent = tk.Frame(parent)
+        var = tk.StringVar(value="-16.0")
+        discrete_slider_row(
+            parent, "Target LUFS", var, values=[-12.0, -14.0, -16.0, -18.0, -23.0]
+        )
+
+        scale = _first_scale(parent.winfo_children()[0])
+        assert scale is not None, "the row built no slider"
+        track = scale.master
+        block = track.master
+        value = block.winfo_children()[0]
+        assert isinstance(value, tk.Label)
+        assert str(value.cget("textvariable")) == str(var)
+
+        beside = [
+            str(child.cget("text"))
+            for child in track.winfo_children()
+            if isinstance(child, tk.Label)
+        ]
+        assert beside == ["-23 to -12"]
+
     def test_slider_position_updates_when_var_set_externally_after_build(
         self, parent: tk.Frame
     ) -> None:
@@ -358,7 +440,8 @@ class TestDiscreteSliderRow:
             parent, "Target LUFS", var, values=[-12.0, -14.0, -16.0, -18.0, -23.0]
         )
         row = parent.winfo_children()[0]
-        scale = [w for w in row.winfo_children() if isinstance(w, tk.Scale)][0]
+        scale = _first_scale(row)
+        assert scale is not None, "the row built no slider"
         try:
             assert scale.get() == 2  # -16.0
         except AssertionError:
@@ -384,7 +467,8 @@ class TestDiscreteSliderRow:
             parent, "Target LUFS", var, values=[-12.0, -14.0, -16.0, -18.0, -23.0]
         )
         row = parent.winfo_children()[0]
-        scale = [w for w in row.winfo_children() if isinstance(w, tk.Scale)][0]
+        scale = _first_scale(row)
+        assert scale is not None, "the row built no slider"
         index_var_name = str(scale.cget("variable"))
 
         def scale_index() -> int:
@@ -415,7 +499,8 @@ class TestDiscreteSliderRow:
         var = tk.StringVar(value="")
         discrete_slider_row(parent, "Target LUFS", var, values=[-12.0, -14.0, -16.0])
         row = parent.winfo_children()[0]
-        scale = [w for w in row.winfo_children() if isinstance(w, tk.Scale)][0]
+        scale = _first_scale(row)
+        assert scale is not None, "the row built no slider"
         index_var_name = str(scale.cget("variable"))
 
         def scale_index() -> int:
@@ -437,13 +522,169 @@ class TestDiscreteSliderRow:
             parent, "Target LUFS", var, values=[-12.0, -14.0, -16.0, -18.0, -23.0]
         )
         row = parent.winfo_children()[0]
-        scale = [w for w in row.winfo_children() if isinstance(w, tk.Scale)][0]
+        scale = _first_scale(row)
+        assert scale is not None, "the row built no slider"
 
         # Invoke the Tk command the Scale is wired to (the _on_move closure)
         # just as a user drag would, then flush pending Tcl callbacks.
         parent.tk.call(scale.cget("command"), "4")
         parent.update()
         assert var.get() == "-23.0"
+
+
+@requires_display
+class TestChoiceSliderRow:
+    """Tests for the choice_slider_row layout helper."""
+
+    def test_initial_label_is_preserved(self, parent: tk.Frame) -> None:
+        from audio_suite_shared.ui_common import choice_slider_row
+
+        parent = tk.Frame(parent)
+        var = tk.StringVar(value="800")
+        choice_slider_row(parent, "Embedded Res", var, ("600", "800", "1000", "1200"))
+        assert var.get() == "800"
+
+    def test_nonpreset_number_snaps_to_nearest_choice(self, parent: tk.Frame) -> None:
+        from audio_suite_shared.ui_common import choice_slider_row
+
+        parent = tk.Frame(parent)
+        var = tk.StringVar(value="1050")
+        choice_slider_row(parent, "Embedded Res", var, ("600", "800", "1000", "1200"))
+        assert var.get() == "1000"
+
+    def test_track_writes_only_the_offered_labels(self, parent: tk.Frame) -> None:
+        from audio_suite_shared.ui_common import choice_slider_row
+
+        parent = tk.Frame(parent)
+        var = tk.StringVar(value="600")
+        choice_slider_row(parent, "Embedded Res", var, ("600", "800", "1000", "1200"))
+        row = parent.winfo_children()[0]
+        scale = _first_scale(row)
+        assert scale is not None, "the row built no slider"
+
+        parent.tk.call(scale.cget("command"), "3")
+        parent.update()
+        assert var.get() == "1200"
+        parent.tk.call(scale.cget("command"), "0")
+        parent.update()
+        assert var.get() == "600"
+
+    def test_unparseable_value_leaves_a_moved_thumb_alone(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_suite_shared.ui_common import choice_slider_row
+
+        parent = tk.Frame(parent)
+        var = tk.StringVar(value="600")
+        scale = choice_slider_row(
+            parent, "Embedded Res", var, ("600", "800", "1000", "1200")
+        )
+        parent.tk.call(scale.cget("command"), "3")
+        parent.update()
+        assert var.get() == "1200"
+
+        var.set("not-a-size")
+        parent.update()
+        assert int(parent.tk.getvar(str(scale.cget("variable")))) == 3
+
+    def test_range_caption_sits_beside_the_track(self, parent: tk.Frame) -> None:
+        from audio_suite_shared.ui_common import choice_slider_row
+
+        parent = tk.Frame(parent)
+        var = tk.StringVar(value="600")
+        choice_slider_row(
+            parent,
+            "Embedded Res",
+            var,
+            ("600", "800", "1000", "1200"),
+            range_text="600 to 1200 px",
+        )
+        row = parent.winfo_children()[0]
+        scale = _first_scale(row)
+        assert scale is not None
+        track = scale.master
+        captions = [
+            str(child.cget("text"))
+            for child in track.winfo_children()
+            if isinstance(child, tk.Label)
+        ]
+        assert captions == ["600 to 1200 px"]
+
+    def test_rebuilding_the_slider_drops_its_write_trace(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_suite_shared.ui_common import choice_slider_row
+
+        parent = tk.Frame(parent)
+        var = tk.StringVar(value="600")
+        scale = choice_slider_row(
+            parent, "Embedded Res", var, ("600", "800", "1000", "1200")
+        )
+        assert var.trace_info()
+        scale.destroy()
+        parent.update()
+        assert not var.trace_info()
+
+
+@requires_display
+class TestSliderPairRow:
+    """Tests for the ordered slider_pair_row helper."""
+
+    def test_each_end_carries_its_own_bound(self, parent: tk.Frame) -> None:
+        from audio_suite_shared.ui_common import slider_pair_row
+
+        parent = tk.Frame(parent)
+        low = tk.IntVar(value=75)
+        high = tk.IntVar(value=175)
+        low_scale, high_scale = slider_pair_row(
+            parent, "BPM Range", low, high, 40, 400, 1, low_to=300, high_from=60
+        )
+        assert float(low_scale.cget("from")) == 40
+        assert float(low_scale.cget("to")) == 300
+        assert float(high_scale.cget("from")) == 60
+        assert float(high_scale.cget("to")) == 400
+
+    def test_dragging_the_low_end_carries_the_high_end(self, parent: tk.Frame) -> None:
+        from audio_suite_shared.ui_common import slider_pair_row
+
+        parent = tk.Frame(parent)
+        low = tk.IntVar(value=75)
+        high = tk.IntVar(value=175)
+        low_scale, _high_scale = slider_pair_row(
+            parent, "BPM Range", low, high, 40, 400, 1, low_to=300, high_from=60
+        )
+        low.set(250)
+        parent.update()
+        parent.tk.call(low_scale.cget("command"), "250")
+        parent.update()
+        assert low.get() == 250
+        assert high.get() == 250
+
+    def test_each_thumb_prints_its_value_above_its_track(
+        self, parent: tk.Frame
+    ) -> None:
+        """Both ends read like every other slider: value above, span beside."""
+        from audio_suite_shared.ui_common import slider_pair_row
+
+        parent = tk.Frame(parent)
+        low = tk.IntVar(value=75)
+        high = tk.IntVar(value=175)
+        low_scale, high_scale = slider_pair_row(
+            parent, "BPM Range", low, high, 40, 400, 1, low_to=300, high_from=60
+        )
+
+        for scale, expected in ((low_scale, "75"), (high_scale, "175")):
+            track = scale.master
+            block = track.master
+            value = block.winfo_children()[0]
+            assert isinstance(value, tk.Label)
+            assert str(value.cget("text")) == expected
+            children = block.winfo_children()
+            assert children.index(value) < children.index(track)
+
+        # One span for the pair, not a caption repeated under both tracks.
+        captions = [str(widget.cget("text")) for widget in _labels_under(parent)]
+        assert captions.count("40 to 400") == 1
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

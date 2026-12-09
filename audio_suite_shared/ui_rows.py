@@ -5,10 +5,25 @@ re-exports each name, so existing importers are unchanged.
 
 Changed in 2.4.3: split out of ``audio_suite_shared.ui_common``
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
+
+Changed in 3.3.0: every slider row reads the same way - the current value above
+the track and the allowed range to its right - through ``slider_block``, which
+``slider_row`` and ``choice_slider_row`` both build on; ``discrete_slider_row``
+formats its presets, takes the same track length, and delegates to the choice
+row, so one implementation serves an index slider.  ``slider_pair_row`` adds
+an ordered two-ended range
+whose thumbs each print their own value above their track with one span at the
+row's right, and ``choice_slider_row`` snaps only to a fixed list of choices,
+which is what a numeric drop-down becomes; a rebuilt choice slider drops its
+variable trace when its widget is destroyed.  ``level_label`` packs a caption
+level with the tracks and ``ordered_pair_command`` is the drag handler that
+keeps a pair's ends from crossing, so the Master Driver's cards build their
+two-ended range from the same pieces as the standalone tools.
 """
 
 import tkinter as tk
-from typing import Callable, cast
+from collections.abc import Sequence
+from typing import Any, Callable, cast
 
 from . import styles
 from .exceptions import AudioConfigurationError
@@ -48,6 +63,86 @@ def path_row(
     ).pack(side=tk.RIGHT)
 
 
+def _range_text(low: float, high: float) -> str:
+    """Return a slider's allowed span as ``"low to high"``."""
+    return f"{low:g} to {high:g}"
+
+
+def slider_block(
+    parent: tk.Misc,
+    var: tk.Variable,
+    from_: float,
+    to: float,
+    resolution: float,
+    *,
+    length: int = 220,
+    value_var: tk.Variable | None = None,
+    range_text: str | None = None,
+    caption: bool = True,
+) -> tk.Scale:
+    """Pack a slider with its value above the track and its range to the right.
+
+    Every slider in the suite reads the same way: the value it currently holds
+    is a label directly above the thumb, so moving the thumb visibly changes a
+    number without hiding any of the track, and the span the tool accepts is a
+    caption to the right of the track rather than text the user has to guess.
+    The value label is bound to the same variable as the scale, so a preset, a
+    restored settings file or a CLI launch moves both together.
+
+    Args:
+        parent: Container frame; the block packs itself to the left.
+        var: The variable the scale writes and the value label reads.
+        from_: Lowest selectable value.
+        to: Highest selectable value.
+        resolution: Step between selectable values.
+        length: Track length in pixels.
+        value_var: Variable printed above the track, when it differs from the
+            one the scale writes (a log-mapped frequency, say).
+        range_text: Range caption, when the scale's own units are not the
+            units the user reads (a log scale in Hz).
+        caption: Whether to print the range caption beside the track. A pair
+            of thumbs that share one span passes ``False`` and prints that
+            span once at the row's right.
+
+    Returns:
+        The Scale, for a test that reads its binding back.
+    """
+    block = tk.Frame(parent, bg=styles.BG_WHITE)
+    block.pack(side=tk.LEFT)
+
+    tk.Label(
+        block,
+        textvariable=var if value_var is None else value_var,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        anchor="w",
+    ).pack(anchor="w")
+
+    track = tk.Frame(block, bg=styles.BG_WHITE)
+    track.pack(anchor="w")
+
+    scale = tk.Scale(
+        track,
+        **_scale_kwargs(var, from_, to),
+        resolution=resolution,
+        length=length,
+    )
+    scale.pack(side=tk.LEFT)
+
+    if caption:
+        tk.Label(
+            track,
+            text=_range_text(from_, to) if range_text is None else range_text,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+            anchor="w",
+        ).pack(side=tk.LEFT, padx=(6, 0))
+
+    return scale
+
+
 def slider_row(
     parent: tk.Misc,
     label: str,
@@ -56,8 +151,33 @@ def slider_row(
     to: float,
     resolution: float,
     label_width: int = 28,
-) -> None:
-    """Standard label + slider + value readout row."""
+    length: int = 220,
+    value_var: tk.Variable | None = None,
+    range_text: str | None = None,
+) -> tk.Scale:
+    """Standard label + slider row, in the suite's value-above layout.
+
+    The scale is built by :func:`slider_block`, so the current value sits above
+    the track and the accepted range beside it on every tab that shares this
+    builder.
+
+    Args:
+        parent: Container frame.
+        label: Row label text (colon appended automatically).
+        var: Numeric variable the slider writes and the value label reads.
+        from_: Lowest selectable value.
+        to: Highest selectable value.
+        resolution: Step between selectable values.
+        label_width: Character width reserved for the label.
+        length: Track length in pixels.
+        value_var: Variable printed above the track, when it differs from the
+            one the scale writes.
+        range_text: Range caption, when the scale's units differ from the
+            units the user reads.
+
+    Returns:
+        The Scale, so a caller can enable or disable it with its row.
+    """
     row = tk.Frame(parent, bg=styles.BG_WHITE)
     row.pack(fill="x", pady=1)
 
@@ -69,31 +189,299 @@ def slider_row(
         fg=styles.FG_MAIN,
         width=label_width,
         anchor="w",
-    ).pack(side=tk.LEFT)
+    ).pack(side=tk.LEFT, anchor="n")
 
-    tk.Scale(
+    return slider_block(
         row,
-        from_=from_,
-        to=to,
-        resolution=resolution,
-        orient=tk.HORIZONTAL,
-        variable=cast("tk.DoubleVar", var),
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        troughcolor=styles.BG_LIGHT,
-        highlightthickness=0,
-        font=styles.FONT_CAPTION,
-        length=220,
-    ).pack(side=tk.LEFT, padx=6)
+        var,
+        from_,
+        to,
+        resolution,
+        length=length,
+        value_var=value_var,
+        range_text=range_text,
+    )
+
+
+def ordered_pair_command(
+    low_var: tk.Variable, high_var: tk.Variable
+) -> Callable[..., None]:
+    """Return the drag handler that keeps a two-ended range in order.
+
+    The tool refuses a range whose minimum is not below its maximum, so the
+    pair keeps itself ordered while the user drags: when the low thumb reaches
+    the high one, the high variable follows instead of the pair inverting.
+
+    Args:
+        low_var: The low end's variable.
+        high_var: The high end's variable, which follows the low one.
+
+    Returns:
+        A ``tk.Scale`` command suitable for both thumbs of the pair.
+    """
+    guard = [False]
+
+    def _keep_ordered(*_args: object) -> None:
+        """Carry the high end when the low end reaches it."""
+        if guard[0]:
+            return
+        try:
+            low = float(low_var.get())
+            high = float(high_var.get())
+        except (TypeError, ValueError, tk.TclError):
+            return
+        if low <= high:
+            return
+        guard[0] = True
+        try:
+            high_var.set(f"{low:g}")
+        finally:
+            guard[0] = False
+
+    return _keep_ordered
+
+
+def slider_pair_row(
+    parent: tk.Misc,
+    label: str,
+    low_var: tk.Variable,
+    high_var: tk.Variable,
+    from_: float,
+    to: float,
+    resolution: float,
+    label_width: int = 28,
+    length: int = 110,
+    low_to: float | None = None,
+    high_from: float | None = None,
+) -> tuple[tk.Scale, tk.Scale]:
+    """Pack a two-ended numeric range as two sliders that cannot cross.
+
+    Each thumb prints its own value above its track, the pair shares one range
+    caption at the row's right, and dragging the low thumb up to the high one
+    carries the high end along so the pair stays ordered.
+
+    Args:
+        parent: Container frame.
+        label: Row label text (colon appended automatically).
+        low_var: The low end's variable.
+        high_var: The high end's variable.
+        from_: Lowest selectable value on the low thumb.
+        to: Highest selectable value on the high thumb.
+        resolution: Step between selectable values.
+        label_width: Character width reserved for the label.
+        length: Track length of each slider in pixels.
+        low_to: Highest value the low thumb may take, when the two ends have
+            different limits (defaults to *to*).
+        high_from: Lowest value the high thumb may take (defaults to *from_*).
+
+    Returns:
+        The ``(low, high)`` Scale pair.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=1)
 
     tk.Label(
         row,
-        textvariable=var,
+        text=f"{label}:",
         font=styles.FONT_CAPTION,
         bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-        width=6,
-    ).pack(side=tk.LEFT)
+        fg=styles.FG_MAIN,
+        width=label_width,
+        anchor="w",
+    ).pack(side=tk.LEFT, anchor="n")
+
+    # Each thumb is a slider block of its own, so its value sits above its
+    # track like every other slider; the pair prints one span at the row's
+    # right instead of repeating it under both tracks.
+    keep_ordered = ordered_pair_command(low_var, high_var)
+    low = slider_block(
+        row,
+        low_var,
+        from_,
+        to if low_to is None else low_to,
+        resolution,
+        length=length,
+        caption=False,
+    )
+    low.configure(command=keep_ordered)
+    level_label(row, "to", fg=styles.FG_MAIN)
+    high = slider_block(
+        row,
+        high_var,
+        from_ if high_from is None else high_from,
+        to,
+        resolution,
+        length=length,
+        caption=False,
+    )
+    high.configure(command=keep_ordered)
+    level_label(row, _range_text(from_, to), padx=(8, 0))
+    return low, high
+
+
+def _scale_kwargs(var: tk.Variable, from_: float, to: float) -> dict[str, Any]:
+    """Return the Scale keywords shared by every row helper."""
+    return {
+        "from_": from_,
+        "to": to,
+        "orient": tk.HORIZONTAL,
+        "variable": cast("tk.DoubleVar", var),
+        "showvalue": False,
+        "bg": styles.BG_WHITE,
+        "fg": styles.FG_MAIN,
+        "troughcolor": styles.BG_LIGHT,
+        "highlightthickness": 0,
+        "font": styles.FONT_CAPTION,
+    }
+
+
+def level_label(
+    parent: tk.Misc,
+    text: str,
+    *,
+    fg: str | None = None,
+    padx: int | tuple[int, int] = 6,
+) -> None:
+    """Pack a caption level with a slider track, under the value line.
+
+    A row whose tracks carry no caption of their own - the two-ended pair -
+    still needs text (``"to"``, the shared span) level with the tracks rather
+    than the value line, so this packs an empty line above it.
+
+    Args:
+        parent: The row the column packs into.
+        text: The caption to print level with the track.
+        fg: Text colour; the subdued caption colour when omitted.
+        padx: Pack padding either side of the column.
+    """
+    column = tk.Frame(parent, bg=styles.BG_WHITE)
+    column.pack(side=tk.LEFT, padx=padx)
+    tk.Label(
+        column,
+        text=" ",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+    ).pack(anchor="w")
+    tk.Label(
+        column,
+        text=text,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_SUB if fg is None else fg,
+        anchor="w",
+    ).pack(anchor="w")
+
+
+def choice_slider_row(
+    parent: tk.Misc,
+    label: str,
+    var: tk.StringVar,
+    choices: Sequence[str],
+    *,
+    range_text: str = "",
+    label_width: int = 28,
+    length: int = 220,
+) -> tk.Scale:
+    """Pack a slider that snaps only to the values a drop-down offered.
+
+    A numeric drop-down becomes a slider without changing what the setting can
+    be: the scale moves over choice *indices*, and the variable keeps receiving
+    one of the original label strings, so every reader of the variable is
+    unchanged. The value is printed above the track and the span beside it.
+
+    Args:
+        parent: Container frame.
+        label: Row label text (colon appended automatically).
+        var: String variable that receives the chosen label.
+        choices: The exact values the drop-down offered, in display order.
+        range_text: Caption for the span, when the labels themselves do not
+            name it (``"600 to 1200 px"``).
+        label_width: Character width reserved for the label.
+        length: Track length in pixels.
+
+    Returns:
+        The Scale.
+
+    Raises:
+        ValueError: If *choices* is empty.
+    """
+    if not choices:
+        raise ValueError("choice_slider_row: choices must not be empty")
+
+    def _match(value: str) -> int | None:
+        """Return the index closest to *value*, or ``None`` if it is text."""
+        text = value.strip()
+        if text in choices:
+            return list(choices).index(text)
+        try:
+            number = float(text)
+        except (TypeError, ValueError):
+            return None
+        numeric: list[tuple[int, float]] = []
+        for index, choice in enumerate(choices):
+            try:
+                numeric.append((index, abs(float(choice) - number)))
+            except (TypeError, ValueError):
+                continue
+        if not numeric:
+            return None
+        return min(numeric, key=lambda pair: pair[1])[0]
+
+    matched = _match(var.get())
+    initial = 0 if matched is None else matched
+    var.set(choices[initial])
+    index_var = tk.IntVar(value=initial)
+
+    def _from_var(*_trace: object) -> None:
+        """Move the thumb when the variable changes from elsewhere."""
+        index = _match(var.get())
+        if index is not None and index != index_var.get():
+            index_var.set(index)
+
+    trace_id = var.trace_add("write", _from_var)
+
+    def _on_move(raw_index: str) -> None:
+        index = max(0, min(int(round(float(raw_index))), len(choices) - 1))
+        if var.get() != choices[index]:
+            var.set(choices[index])
+
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=1)
+
+    if label:
+        tk.Label(
+            row,
+            text=f"{label}:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=label_width,
+            anchor="w",
+        ).pack(side=tk.LEFT, anchor="n")
+
+    # The block prints the selected label above a track that moves over indices.
+    scale = slider_block(
+        row,
+        index_var,
+        0,
+        len(choices) - 1,
+        1,
+        length=length,
+        value_var=var,
+        range_text=range_text or f"{choices[0]} to {choices[-1]}",
+    )
+    scale.configure(command=_on_move)
+
+    def _drop_trace(_event: object = None) -> None:
+        """Remove the write trace when the slider is rebuilt away."""
+        try:
+            var.trace_remove("write", trace_id)
+        except tk.TclError:
+            pass
+
+    scale.bind("<Destroy>", _drop_trace, add="+")
+
+    return scale
 
 
 def discrete_slider_row(
@@ -103,15 +491,17 @@ def discrete_slider_row(
     values: list[float],
     label_width: int = 28,
     value_format: str = "{:.1f}",
+    length: int = 220,
 ) -> None:
-    """Standard label + discrete-stop slider + value readout row.
+    """Standard label + discrete-stop slider, value above and range right.
 
     Unlike slider_row(), which sweeps a continuous range at a fixed
     resolution, this snaps to an explicit list of allowed values that
     need not be evenly spaced (e.g. LUFS presets: -12, -14, -16, -18,
-    -23). The underlying tk.Scale operates on stop indices
-    (0..len(values) - 1); var is kept in sync with the formatted value
-    string at the selected stop, so callers that already read var as a
+    -23). It formats the values and hands the row to
+    :func:`choice_slider_row`, so a preset stop and a drop-down value share
+    one index-based implementation. var is kept in sync with the formatted
+    value string at the selected stop, so callers that already read var as a
     plain numeric string (e.g. float(var.get())) require no changes.
 
     Args:
@@ -130,6 +520,7 @@ def discrete_slider_row(
         label_width: Character width reserved for the label.
         value_format: Format spec applied to each value, both for
             display and for the string written back into var.
+        length: Track length in pixels.
 
     Raises:
         AudioConfigurationError: If values is empty.
@@ -137,78 +528,12 @@ def discrete_slider_row(
     if not values:
         raise AudioConfigurationError("discrete_slider_row: values must not be empty")
 
-    formatted = [value_format.format(v) for v in values]
-
-    initial_index = 0
-    try:
-        current = float(var.get())
-        initial_index = min(range(len(values)), key=lambda i: abs(values[i] - current))
-    except (TypeError, ValueError):
-        pass
-    var.set(formatted[initial_index])
-
-    index_var = tk.IntVar(value=initial_index)
-
-    def _sync_index_from_var(*_: object) -> None:
-        """Re-sync the Scale position when var is set externally.
-
-        var can be changed after this row is built — e.g. CLI arguments
-        applied post-UI-build via UniversalCLIHandler — and the Scale
-        must follow, not just the text readout bound to var directly.
-        This also fires (harmlessly, to the same index) when _on_move
-        writes var in response to a drag.
-        """
-        try:
-            current = float(var.get())
-        except (TypeError, ValueError):
-            return
-        idx = min(range(len(values)), key=lambda i: abs(values[i] - current))
-        if idx != index_var.get():
-            index_var.set(idx)
-
-    var.trace_add("write", _sync_index_from_var)
-
-    row = tk.Frame(parent, bg=styles.BG_WHITE)
-    row.pack(fill="x", pady=1)
-
-    if label:
-        tk.Label(
-            row,
-            text=f"{label}:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=label_width,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-
-    def _on_move(raw_index: str) -> None:
-        idx = int(round(float(raw_index)))
-        idx = max(0, min(idx, len(formatted) - 1))
-        var.set(formatted[idx])
-
-    tk.Scale(
-        row,
-        from_=0,
-        to=len(values) - 1,
-        resolution=1,
-        orient=tk.HORIZONTAL,
-        variable=index_var,
-        showvalue=False,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        troughcolor=styles.BG_LIGHT,
-        highlightthickness=0,
-        font=styles.FONT_CAPTION,
-        length=220,
-        command=_on_move,
-    ).pack(side=tk.LEFT, padx=6)
-
-    tk.Label(
-        row,
-        textvariable=var,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-        width=6,
-    ).pack(side=tk.LEFT)
+    choice_slider_row(
+        parent,
+        label,
+        var,
+        [value_format.format(value) for value in values],
+        range_text=_range_text(min(values), max(values)),
+        label_width=label_width,
+        length=length,
+    )

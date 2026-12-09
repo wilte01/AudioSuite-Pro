@@ -71,8 +71,10 @@ from .ui_driver_controls import DriverControlsPanel
 from .ui_presets import delete_preset_action as delete_preset_action
 from .ui_presets import load_preset_names as load_preset_names
 from .ui_presets import save_preset_dialog as save_preset_dialog
+from .ui_rows import choice_slider_row as choice_slider_row
 from .ui_rows import discrete_slider_row as discrete_slider_row
 from .ui_rows import path_row as path_row
+from .ui_rows import slider_pair_row as slider_pair_row
 from .ui_rows import slider_row as slider_row
 from .ui_tabs import _default_open_log as _default_open_log
 from .ui_tabs import build_processing_tab as build_processing_tab
