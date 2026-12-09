@@ -36,6 +36,57 @@ used once, and every bullet belongs to exactly one of them.
   `Sub-folders: no`, and a tree run adds `Folders: N`.
 
 ### Changed
+- **Album Art Sync and Album Art Normalizer use sliders throughout.** The
+  Album Art Sync card's Max Resolution, Min Image Dimension and Album Match
+  Threshold are sliders over the values the command accepts, and its Setup
+  tab now shows the minimum dimension and the match threshold as well, so the
+  card offers nothing the window does not. Album Art Normalizer's card shows
+  Target Size as a slider over the same four sizes its window offers.
+- **Library Statistics' export paths offer a Browse button.** The Setup tab
+  gains an *Export (optional)* group with a CSV field and a JSON field; Browse
+  picks the file, and a set field is written when a scan finishes. A name with
+  no folder is written beside the scanned folder, and the extension is added
+  when it is missing. The Master Driver card's two export fields get the same
+  button, so a batch scan writes the same files from the same choices.
+- **Every slider now shows its value and the range it accepts.** The
+  Audio Refinery's Dynamics controls - threshold, ratio, attack, release,
+  makeup, ceiling, lookahead and the limiter's release - are sliders instead
+  of typed boxes, bounded by the ranges the stage itself enforces; so are the
+  normalise stage's true-peak target and the Parametric EQ band's frequency,
+  gain and Q, the frequency on a logarithmic track so the low end stays
+  usable. A slider prints the value it currently holds above the track and
+  the span it accepts to the right of it, wherever it appears, so no number
+  has to be typed to find out what is allowed.
+- **The Master Driver's cards read the same way, top to bottom.** Every card
+  that scans a folder now shows *Include subfolders* as its first option,
+  above the card's description and its own settings, so the same choice is
+  always in the same place. Numeric settings are sliders instead of typed
+  fields - BPM range and analysis length, worker counts, restoration
+  thresholds, splitter gaps, spectrogram FFT size, stereo width, tempo and
+  pitch shift, and the rest - and a range's two ends cannot be dragged past
+  each other. Any card that writes to a folder offers a Browse button, so the
+  destination is picked rather than typed: CD Ripper, Track Splitter,
+  Tag-Based File Reorganizer, Spectral Viewer and Duplicate Finder's
+  quarantine folder join Music Format Converter and Stem Separator.
+- **Every Master Driver card slider is the same width.** The Reference LUFS
+  track on the ReplayGain Analyzer card was wider than the slider on every
+  other card; all card sliders - including the worker counts and a range's two
+  ends - now draw the same track, so the Settings rows line up.
+- **Every program's settings are sliders too.** The individual windows now
+  match the Master Driver: BPM range and analysis length, the fingerprinter's
+  match score and length limit, genre coverage, the lyrics request timeout,
+  joiner gap and crossfade, stereo width, tempo and pitch shift, splitter
+  thresholds, spectral repair's attenuation and FFT size, spectrogram colour
+  range and FFT size, converter target loudness, and the Silence Trimmer's
+  worker count are sliders instead of typed boxes. Drop-downs that offered a
+  numeric range are sliders that still offer only those values: album-art
+  sizes, embedded-art resolutions, the converter's sample-rate and bit-depth
+  presets, and the CD Ripper's per-format quality levels. Every slider prints
+  its current value above the track and its accepted span to the right.
+- **The Master Driver's BPM card matches the BPM Analyzer window.** Its
+  minimum, maximum and analysis-duration sliders now span 40-300 BPM,
+  60-400 BPM and 10-300 seconds, the limits the standalone window validates,
+  so a range the card offers is one the run accepts.
 - **Every Setup tab reads in the same order.** A program's tab now shows its
   Run Controls strip, then the options every program shares - *Include
   subfolders* and *Presets* - then its own settings, then the button. The

@@ -17,7 +17,7 @@ The analyser uses the shared Audio Suite supported-format list, including MP3, F
 
 1. Open BPM_Analyzer.pyw.
 1. Select the music directory.
-1. Set the BPM minimum and maximum and choose an analysis duration.
+1. Drag the BPM minimum and maximum sliders and choose an analysis duration.
 1. Leave Dry Run selected for the first pass.
 1. Click BEGIN BPM ANALYSIS.
 1. Review the detected values and errors in Processing and Results.
@@ -29,8 +29,8 @@ Setup contains the directory picker, mode, BPM range, analysis duration, subfold
 
 ![The Setup tab: source directory, Dry Run mode, BPM range, analysis duration, worker settings and presets](images/setup.png)
 
-- **BPM Range: **The GUI requires minimum BPM from 40 through 300 and maximum BPM from 60 through 400, with minimum less than maximum. Defaults are 75 to 175.
-- **Analysis Duration: **Defaults to 30 seconds in the GUI, the Master Driver and the command line, because 30 seconds is the window the beat-detection floor was calibrated on. Values from 10 to 300 are accepted. A longer window analyses more of a track but lowers the periodicity score on music that changes feel, and can refuse a track that has a real beat.
+- **BPM Range: **Two sliders on one row, with the minimum and maximum shown above their tracks and the span at the row's right. The minimum spans 40 to 300 BPM and the maximum 60 to 400, the same limits the run enforces. The ends cannot be dragged past each other. Defaults are 75 to 175.
+- **Analysis Duration: **A slider from 10 to 300 seconds in 10-second steps, with the chosen length above its track and the span at its right. It defaults to 30 seconds in the GUI, the Master Driver and the command line, because 30 seconds is the window the beat-detection floor was calibrated on. A longer window analyses more of a track but lowers the periodicity score on music that changes feel, and can refuse a track that has a real beat.
 - **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is analysed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
 - **Parallel Processing: **When enabled, CPU-bound detection uses ProcessPoolExecutor to bypass the GIL. When disabled, the shared thread-based processing path is used.
 - **Workers: **Controls the maximum worker count and must be at least 1. The default is one worker per logical CPU, capped at 8.
@@ -93,8 +93,8 @@ From the Master Driver, open ENRICH and select BPM Analyzer. The driver passes t
 ## Troubleshooting
 
 - **No audio files found: **Select a directory containing supported audio files.
-- **Invalid BPM range: **Ensure minimum is below maximum, minimum is 40-300, and maximum is 60-400 in the GUI.
-- **Invalid duration: **Use 10-300 seconds in the GUI; shorter windows trade accuracy for speed.
+- **The run refuses the BPM range: **The minimum must be below the maximum. The two sliders cannot cross, but they can be left equal, which the run refuses; move one of them.
+- **The run refuses the duration: **Use 10-300 seconds, the whole span of the slider. Shorter windows trade accuracy for speed.
 - **Results seem too high or low: **The tool reports the metrical level it measures; a consistent doubling or halving across a folder is a range question, so widen the range and increase analysis duration for more context.
 - **Detection error: **Check whether the file is readable and decodable; review the per-file error and log.
 - **Tags did not change: **Confirm Live Update was selected. Dry Run never writes BPM metadata.

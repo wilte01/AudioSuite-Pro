@@ -62,7 +62,10 @@ Test C2 Reliability reads a small region twice and compares the results. The dia
 
 ## Output Formats and Quality
 
-The format panel supports FLAC, MP3, OGG, M4A, WAV, and Opus. Quality choices are format-specific:
+The format panel supports FLAC, MP3, OGG, M4A, WAV, and Opus. Quality is a
+slider under the format menu: it snaps only to the choices the selected format
+offers and is rebuilt when the format changes, so its value above the track is
+always one of that format's own options. The choices are format-specific:
 
 - **FLAC: **Level 8 max compression, Level 5 balanced, or Level 0 fastest.
 - **MP3: **VBR V0, VBR V2, or CBR 320, 256, or 192 kbps.

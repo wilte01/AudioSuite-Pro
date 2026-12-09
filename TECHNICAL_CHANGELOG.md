@@ -36,6 +36,80 @@ used once, and every bullet belongs to exactly one of them.
   driver-variable and command entries.
 
 ### Changed
+- **The last numeric drop-downs are choice sliders, and export fields browse.**
+  `constants.py` owns `ART_EMBED_SIZE_CHOICES`, `ART_EMBED_SIZE_TEXT`,
+  `ART_RESOLUTION_LABELS`, `ART_MIN_DIMENSION_CHOICES` and
+  `ART_MATCH_THRESHOLD_CHOICES`; Album Art Sync's `VALID_EMBED_SIZES` derives
+  from them, its tab gains `min_dim_var` / `threshold_var` sliders snapshotted
+  in `start_thread`, and `_run_logic` reads the snapshot instead of the parsed
+  argv. `_card_base` gains `add_choice_slider_row`,
+  `add_discrete_slider_row`, `add_file_row` and the declarative
+  `CardChoiceSliderRow`; `discrete_slider_row` takes `length`, and
+  `add_folder_row` / `add_file_row` now build one `_add_browse_row` that takes
+  the dialog as a callback. The cards for Album Art Normalizer and Album Art
+  Sync use the sliders; the Library Stats card and its Setup tab use
+  `add_file_row`'s Browse (`export_csv_var` / `export_json_var`, prefilled from
+  argv), and `_write_exports` writes a relative name beside the scanned folder
+  with the missing extension added. Locks: `_SLIDER_CARDS` and `_EXPORT_CARDS`
+  in `test_ui_cards.py`, the Album Art Sync tab's three sliders and argv
+  prefill, and library_stats' `TestSetupExportOptions`.
+- **One slider layout, and no typed number left where a slider fits.**
+  `ui_rows.slider_block` renders the value label above the track and the range
+  caption beside it; `slider_row` and `discrete_slider_row` build on it, and
+  `slider_row` now returns its `tk.Scale` so a caller can disable it.
+  `_card_base.add_slider_row` uses the block, `add_slider_pair` prints both
+  values above their tracks with one span at the row's right, and the new
+  `add_check_slider_row` carries the switch-plus-slider row the BPM, Lyrics
+  Manager and every `CardCheckSliderRow` card now share. ReplayGain's
+  hand-rolled preset slider moves onto `discrete_slider_row`. The Refinery's
+  Dynamics panel swaps its eight `tk.Entry` rows for sliders over parallel
+  `DoubleVar`s kept in step with the `StringVar`s the panel still validates
+  and the app re-syncs, and the normalise peak target and EQ band Hz/dB/Q
+  become sliders, the frequency log-mapped through a guarded pair of traces;
+  shelf and pass bands disable the gain and Q sliders where they used to
+  disable entries. Tests: the shared layout in `test_ui_common.py`, the eight
+  Dynamics and three EQ bindings with no typed field in `test_setup_tab.py`,
+  and the card layout contract's value/range check. Every card slider reads the
+  one `_SLIDER_LENGTH` (150 px) - `_SHORT_SLIDER_LENGTH` is gone - so the
+  ReplayGain card's LUFS row no longer takes the shared row's 220 px default,
+  and the contract's width check fails on any card slider using another width.
+- **The standalone programs' numeric fields use the shared sliders.**
+  `ui_rows.choice_slider_row` snaps a Scale over the indices of a fixed label
+  list and writes the chosen string back to the same `StringVar`, dropping
+  its write trace when the widget is rebuilt (the CD Ripper's per-format
+  quality row rebuilds on every format change); `slider_pair_row` gains
+  optional `low_to`/`high_from` so each end can carry its own validator bound.
+  BPM Analyzer, Audio Fingerprinter, Album Genre Tagger, Lyrics Manager,
+  Audio Joiner, Channel Tools, Pitch / Time, Track Splitter, Spectral Repair,
+  Spectral Viewer, Music Format Converter, Silence Trimmer,
+  Album Art Normalizer, Album Art Sync and CD Ripper swap their numeric
+  entries and numeric drop-downs. Spectral repair's band pair and absolute
+  time window, and the viewer's file-dependent window edges and max frequency,
+  and the viewer's file-dependent window edges and max frequency, stay typed
+  because no fixed span describes them. Tests cover each binding; the shared
+  helpers are covered in `test_ui_common.py`. `choice_slider_row` now builds
+  its block through `slider_block`, and `discrete_slider_row` is a thin
+  formatter in front of it, so the suite has one index-slider implementation.
+- **BPM bounds live in one place, and the card reads them.**
+  `audio_suite_shared.constants` gains the minimum/maximum/analysis-window
+  bounds; the window's validation, its Setup sliders and the Master Driver
+  card all read them, and `add_slider_pair` gains `low_to`/`high_from` for a
+  pair whose ends have different limits. `test_ui_cards.py` locks the card's
+  two thumb bounds and its duration ceiling to those constants.
+- **Master Driver cards share one scope, slider and folder control.**
+  `_card_base.py` gains `SCOPE_TEXT`, `add_scope_row`, `scale_kwargs`,
+  `add_slider_row`, `add_slider_pair` and `add_folder_row`, plus
+  `CardSliderRow`, `CardCheckSliderRow` and a `SimpleCardSpec.scope_attr`
+  rendered before the description. Every card binds its scope switch first and
+  each numeric setting to a `tk.Scale` on the state `StringVar` (Tk accepts
+  that; the type stubs do not, so `scale_kwargs` returns `dict[str, Any]`).
+  The BPM range pair keeps its thumbs ordered through a re-entrancy guard.
+  Stem Separator's hand-rolled dialog moves onto `add_folder_row`, so the five
+  new Browse rows and its own are one implementation. The converter's
+  dialogs stay host-owned. Tests:
+  `test_ui_cards.py::TestCardLayoutContract` freezes 17 scope positions, 24
+  slider bindings and six browsable folders, and `test_enrich_tab.py` reads
+  all three ways a card can declare a scope.
 - **Setup tabs render their shared options through one stage.**
   `BaseSetupFrame` gains `recursive_var` / `recursive_caption` and
   `_add_global_options()`, which packs the scope row and the preset row between

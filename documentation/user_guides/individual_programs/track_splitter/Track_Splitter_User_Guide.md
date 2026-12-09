@@ -48,10 +48,12 @@ is the way to check the settings before a long run.
 
 The gaps come from FFmpeg's own `silencedetect` filter, so the two levels are
 measured on the decoded audio rather than guessed from the waveform display.
+All three settings are sliders: each shows the value it currently holds above
+the track and the range it accepts to the right.
 
-- **Minimum silence (700 ms): **The shortest run of silence treated as a boundary. A shorter dip - a breath between phrases, a quiet bar - is part of the track and never cuts it. Lower it for recordings with short gaps, raise it when a quiet passage is being mistaken for a break.
-- **Silence level (-45 dBFS): **The level at or below which audio counts as silence, relative to full scale. A hissy cassette rip may need a higher threshold (-40 or -35); a recording with a quiet outro may need a lower one.
-- **Minimum track (5000 ms): **The shortest track kept. A fragment shorter than this is merged into its neighbour rather than written on its own, so a stray silence in the middle of a song cannot produce a two-second file. It is never dropped: every second of the source ends up in some track.
+- **Minimum silence (700 ms): **The shortest run of silence treated as a boundary, from 50 to 5000 ms. A shorter dip - a breath between phrases, a quiet bar - is part of the track and never cuts it. Lower it for recordings with short gaps, raise it when a quiet passage is being mistaken for a break.
+- **Silence level (-45 dBFS): **The level at or below which audio counts as silence, relative to full scale, from -120 to -1 dBFS. A hissy cassette rip may need a higher threshold (-40 or -35); a recording with a quiet outro may need a lower one.
+- **Minimum track (5000 ms): **The shortest track kept, from 500 to 60000 ms. A fragment shorter than this is merged into its neighbour rather than written on its own, so a stray silence in the middle of a song cannot produce a two-second file. It is never dropped: every second of the source ends up in some track.
 
 The source's own leading and trailing silence is discarded rather than written as
 a track, so track one starts with music instead of half a second of room tone.

@@ -31,12 +31,16 @@ The tool has two front ends over one implementation: this window, and the headle
 
 ## Settings
 
+Colour range and FFT size are sliders; the current value sits above the track
+and the range it accepts to the right. The time window and max frequency stay
+typed because they depend on the file being viewed.
+
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Time window (start/end) | 0 / 0 | Seconds. 0 for end means the whole file, capped at 600 s. |
 | Max frequency | 0 | Highest displayed frequency in Hz; 0 keeps the full Nyquist range. |
-| Colour range | 80 | Floor in dB below the peak. |
-| FFT size | 2048 | Samples per FFT window: larger resolves pitch better, smaller resolves time better. 256-16384. |
+| Colour range | 80 | Floor in dB below the peak; 10-140 dB on its slider. |
+| FFT size | 2048 | Samples per FFT window: larger resolves pitch better, smaller resolves time better. 256-16384 on its slider. |
 | Colour map | magma | magma, inferno, viridis, plasma or `gray`. |
 
 ## Zoom and Pan

@@ -34,7 +34,8 @@ The search logs the sources queried and records the source ultimately selected. 
 1. Open Album_Art_Synch.pyw from the AudioSuite-Pro folder.
 1. On Setup, select the directory containing the album's MP3, FLAC, OGG, M4A, MP4, or Opus files.
 1. Choose Dry Run for a preview or Live Update to write tags.
-1. Choose an embedded resolution: 600, 800, 1000, or 1200 pixels.
+1. Move the **Embedded Res** slider to 600, 800, 1000, or 1200 pixels; it snaps to those four sizes.
+1. Set **Min Image Dimension (px)** and **Album Match Threshold** with their sliders; each snaps to the values the command accepts.
 1. Decide whether to purge hidden system artwork files.
 1. Tick Include subfolders if the selected folder is a library tree: each sub-folder is then treated as its own album, with its own lookup and cover.
 1. Click BEGIN ALBUM ART SYNCH.
@@ -47,9 +48,11 @@ The search logs the sources queried and records the source ultimately selected. 
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the directory control, run mode, embedded resolution, purge option, presets, and the start button. The application validates that the directory exists and contains supported audio files before searching. The last directory can be restored through shared suite configuration.
+Setup contains the directory control, run mode, the three search settings, the purge option, presets, and the start button. The application validates that the directory exists and contains supported audio files before searching. The last directory can be restored through shared suite configuration.
 
-- **Embedded Res: **Select 600, 800, 1000, or 1200 pixels. The default is 800.
+- **Embedded Res: **A slider that snaps to 600, 800, 1000, or 1200 pixels, with the current size above its track and the span at its right. The default is 800.
+- **Min Image Dimension (px): **A slider that snaps to 200, 300, 400, 500, 600, 800, or 1000 pixels. A candidate smaller than this on either axis is rejected. The default is 500.
+- **Album Match Threshold: **A slider that snaps to 0.50 through 1.00 in steps of 0.05. A Deezer or iTunes candidate below it is rejected. The default is 0.85.
 - **Purge Hidden System Art: **When enabled, removes albumartsmall.jpg, folder.jpg, cover.jpg, and files beginning with albumart_ before writing artwork.
 - **Presets: **Save execution mode, embedded resolution, and purge choice under a name, load a saved preset, or delete a preset.
 - **Auto Start / Auto End: **Auto Start begins a driven launch automatically. Auto End closes the window after successful completion, cancellation, or an error after a short delay.

@@ -38,7 +38,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 1. Open Music_Format_Converter.pyw.
 1. Select an input directory containing one audio format.
 1. Select an output format from the formats allowed for that input.
-1. Choose quality, sample rate, bit depth where applicable, and an output folder.
+1. Choose quality from its menu, set sample rate and bit depth on their sliders where applicable, and choose an output folder.
 1. Leave Delete Originals disabled and review the Dry Run preview first.
 1. Click the conversion start button and monitor Processing.
 1. Review Results and the conversion log before using deletion or a large batch.
@@ -52,13 +52,13 @@ Setup contains the input directory, output format, quality, sample rate, WAV bit
 - **Input Directory: **The source folder to scan. The converter processes supported files in that directory.
 - **Output Format: **The selected target extension. The menu excludes the detected input format, invalid lossy-to-lossless targets, and unsupported APE, MPC, and DSF output.
 - **Quality: **Format-specific codec quality or bitrate selection.
-- **Sample Rate: **Keep source or choose a supported rate such as 44100, 48000, 88200, 96000, 176400, or 192000 Hz.
-- **Bit Depth: **Relevant to WAV output: Auto, 16, 24, 32, or float, with source-preserving behaviour where supported. Selecting WAV as the output for a WAV folder re-renders at the chosen depth (or keeps the source depth when Auto is left in place).
+- **Sample Rate: **A slider that snaps to Keep source or one of the supported rates: 44100, 48000, 88200, 96000, 176400, or 192000 Hz. The rate it currently holds is shown above the track and the accepted rates to its right.
+- **Bit Depth: **A slider that snaps to Auto, 16, 24, 32, or float, with source-preserving behaviour where supported. It is disabled unless WAV is the output format. Selecting WAV as the output for a WAV folder re-renders at the chosen depth (or keeps the source depth when Auto is left in place).
 - **Dither (TPDF): **On by default. Applies triangular-PDF dither whenever the output depth is lower than the source, for WAV and AIFF alike. This removes the tonal quantization distortion that a bare depth reduction produces; leave it on unless you specifically need bit-identical legacy output.
 - **Resampling: **Whenever a sample rate other than Source is chosen, the conversion uses the SoX resampler for a steep, alias-free anti-alias filter.
 - **Output Directory: **Optional separate destination. If blank, output defaults to the input directory.
 - **Delete Originals: **Deletes the source only after a successful converted output exists, with confirmation in the GUI.
-- **Normalise MP3: **Optionally measures the converted MP3 and applies lossless track gain toward the target LUFS, default -16 LUFS.
+- **Normalise MP3: **Optionally measures the converted MP3 and applies lossless track gain toward the target LUFS, default -16 LUFS. The target is a slider from -40 to -5 LUFS, with its current value above the track and the accepted range to the right.
 
 ## Quality Options
 

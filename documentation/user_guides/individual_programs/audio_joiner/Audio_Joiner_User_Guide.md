@@ -26,7 +26,7 @@ output folder.
 1. Open Audio_Joiner.pyw.
 1. On the Setup tab, select the folder holding the segments, or use the restored last folder.
 1. Check the segment list: it lists the folder's audio files in join order. Use Move up and Move down to reorder, and Reload after adding files.
-1. Leave Gap and Crossfade at 0 for a straight join, or set one of them. They describe the same boundary two ways, so a run uses one or the other.
+1. Leave the Gap and Crossfade sliders at 0 for a straight join, or raise one of them. They describe the same boundary two ways, so a run uses one or the other.
 1. Name the output file in Join into, or leave it empty to write the first segment's name with `_joined` beside the originals.
 1. Click **Join Segments**.
 1. View the Results tab for the segment count, the joined length and the writer (stream copy or re-encode), then open the folder to check the file.
@@ -41,8 +41,8 @@ way to check the order and the settings before a long join.
 - **Source folder:** The folder holding the segments. It is read for the supported audio extensions, and the list shows each file with its measured length.
 - **Segment list:** The join order, top to bottom. Move up and Move down reorder the selected entry; Reload re-reads the folder and keeps the order you chose.
 - **Join into:** The file the join is written to. Empty writes the first segment's stem with `_joined` beside it, so no segment is ever replaced. A name the filesystem accepts is used as typed, including commas, apostrophes and brackets; only characters no filesystem can hold are refused, with the offending name in the message.
-- **Gap (ms):** Silence inserted at every boundary.
-- **Crossfade (ms):** Equal-power overlap at every boundary. The outgoing tail and the incoming head are faded by a cosine and a sine over the same quarter turn, so correlated audio keeps its level instead of dipping.
+- **Gap (ms):** A slider from 0 to 10,000 ms in 100 ms steps, showing the chosen gap above its track and the span at its right. It inserts silence at every boundary.
+- **Crossfade (ms):** A slider from 0 to 10,000 ms in 100 ms steps, showing the chosen overlap above its track and the span at its right. It applies an equal-power overlap at every boundary. The outgoing tail and the incoming head are faded by a cosine and a sine over the same quarter turn, so correlated audio keeps its level instead of dipping.
 - **Stream-copy when every segment already matches:** On by default. It lets a straight join run without re-encoding; turning it off re-encodes anyway.
 - **Dry Run / Live:** Live writes the joined file; Dry Run plans it and writes nothing.
 

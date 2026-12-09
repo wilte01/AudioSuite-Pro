@@ -7,7 +7,7 @@ subtitle: Based on the current Library Statistics implementation
 
 Library Statistics Dashboard scans a music library and aggregates metadata that is already present in audio tags. It is read-only: it does not analyse audio, detect new values, or write tags. The dashboard shows summary counts, charts, missing-data lists, and tag completeness results.
 
-The window has eight tabs: Setup holds the folder, the scan mode and the actions; Processing shows the scan's progress and status; Results appears when a scan finishes, with the counters, the run report and the scanned folder; and Summary, Charts, Missing Data, Completeness and Artwork Gaps hold the dashboard itself.
+The window has eight tabs: Setup holds the folder, the scan mode, the two optional export paths and the actions; Processing shows the scan's progress and status; Results appears when a scan finishes, with the counters, the run report and the scanned folder; and Summary, Charts, Missing Data, Completeness and Artwork Gaps hold the dashboard itself.
 
 ## Quick Start
 
@@ -18,6 +18,7 @@ The window has eight tabs: Setup holds the folder, the scan mode and the actions
 1. Open the Results tab to see the counters, then review Summary, Charts, Missing Data, Completeness and Artwork Gaps.
 1. View Log opens this scan's report; Open Folder opens the scanned folder.
 1. Use Export, Save CSV, or Save JSON when you need a report outside the dashboard.
+1. To write a CSV or JSON file at the end of every scan, set **Export CSV** or **Export JSON** on Setup; Browse picks the file, and an empty field writes nothing.
 
 ## Scanning
 
@@ -42,6 +43,10 @@ The run-controls strip's Mode is the one control for this choice; the Master Dri
 - **Direct Scan: **Reads the library directly, without using the SQLite cache at all.
 
 The strip also carries Auto Start and Auto End, which mirror the Master Driver's orchestration options. Auto Start is driver-only, and a launch from the driver locks the strip so the inherited values stay visible but cannot be changed inside the tool. When Auto End is set, the window closes shortly after a scan finishes.
+
+## Export Paths
+
+The Setup tab's **Export (optional)** group has one row for a CSV file and one for a JSON file. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when the scan finishes, and an empty field writes nothing. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. The Master Driver passes the same two paths, so a batch scan can write both files without opening the window.
 
 ## Results Tab
 

@@ -21,7 +21,7 @@ A 24-bit source stays 24-bit: the in-place writer pins the source's own PCM dept
 
 1. Open Channel_Tools.pyw.
 1. On the Setup tab, select the folder to scan, or use the restored last folder.
-1. Choose the operation from the list and set the parameter it reads, if it has one; the rule line under the controls says exactly what will run.
+1. Choose the operation from the list and move the slider or choose the channel it reads, if it has a parameter; the rule line under the controls says exactly what will run.
 1. Leave the mode on Dry Run for the first pass.
 1. Click **Apply Channels**.
 1. Watch the Processing tab while the run works through the folder.
@@ -36,7 +36,7 @@ A Dry Run reports every file the way a live run would and writes no audio, so it
 - **Source Music Directory: **The folder to scan. The last folder used is restored on the next launch, and **Browse...** picks a new one.
 - **Mode: **Dry Run reports what would change and writes nothing; Live Update writes the audio back. The tool opens in Live Update and remembers nothing about the mode between launches.
 - **Operation: **One of the eight rules listed under **The Rules**. The tool starts on the operation the last run used.
-- **Width (percent): **Read by the *Stereo width* operation only. `100` leaves the image alone, `0` collapses it to mono, `200` doubles the side signal.
+- **Width (percent): **A slider from 0 to 400 in steps of 5, showing the chosen width above its track and the span at its right. Read by the *Stereo width* operation only. `100` leaves the image alone, `0` collapses it to mono, `200` doubles the side signal.
 - **Dual-mono source: **Read by the *Dual mono* operation only: which channel is copied to both sides.
 - **Invert target: **Read by the *Phase inversion* operation only: which side is negated.
 - **Include subfolders: **Also reads the selected folder's sub-folders. Off (the
@@ -171,7 +171,7 @@ From the Master Driver, open the utilities list and select Channel Tools. The dr
 - **Every file was skipped as unchanged:** the chosen mono rule has nothing to do to a one-channel file, or the width is `100`. Both are skips, not errors.
 - **A stereo rule refused the folder:** *Dual mono*, *phase inversion*, *mid/side* and *width* need two channels. A mono file is refused with `this rule needs a stereo file`; use a mono rule, or convert the layout first.
 - **A surround file was refused:** only *Surround downmix* accepts one. Choose `downmix_bs775`, or use a rule that matches the file's layout; the line names the channel count it found.
-- **The width field is not a number:** the rule line says so and the run will not start. Clear the field for `100`, or type a percentage from 0 to 400.
+- **The width slider stops at 400:** that is the run's maximum side gain, four times the side signal. Widen in stages, or normalise afterwards, if you need more.
 - **The widened file sounds clipped:** that is what happened. The side signal pushed peaks past full scale and they were clamped, and the file's line says `clamped to full scale`. Use a smaller width, or normalise afterwards.
 - **A 24-bit file came back at a different depth:** it should not, because the writer pins the source's PCM codec. Check the file's report line and the diagnostic log under `logs/` for the export parameters.
 - **The file is read-only:** `.ape`, `.mpc` and `.dsf` cannot be rewritten in place and are skipped with that reason.

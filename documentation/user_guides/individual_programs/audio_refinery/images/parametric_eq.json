@@ -1,10 +1,10 @@
 {
   "captured_by": "utilities/capture_guide_shots.py",
   "dpi": 120,
-  "height": 453,
+  "height": 566,
   "palette": "Purple",
-  "png_bytes": 56841,
-  "png_sha256": "7f1d3b27039683e97de94357d365d280e6f1c000563405f7d8f1c693e9521492",
+  "png_bytes": 66349,
+  "png_sha256": "8054fc513c61b67f4627549679f746738129a6a32cfca4f35fb6bbadca5c56bd",
   "shot": "parametric_eq",
   "tab": "setup",
   "theme": "Light",

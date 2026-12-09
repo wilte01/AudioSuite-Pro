@@ -65,11 +65,16 @@ analysis.
 
 | Operation | What it does | When to use it |
 | --- | --- | --- |
-| Attenuate | Lowers the selected cells' level by the dB you enter, keeping their phase. | Hum, whistle, a steady resonance, a nearby conversation bleeding in. |
+| Attenuate | Lowers the selected cells' level by the dB set on the Attenuation slider, keeping their phase. | Hum, whistle, a steady resonance, a nearby conversation bleeding in. |
 | Heal | Fills the selected cells from the material around them. `interpolate` reads across time; `spectral` reads across frequency. | Clicks, coughs, a short burst of noise, a dropped sample. |
 
 An attenuation must be 0 dB or less: a boost in a band is a different
 operation with a different risk (clipping), and this tool does not offer it.
+
+The panel's Attenuation and FFT size are sliders: each prints its current value
+above the track and the range it accepts to its right (-60 to -1 dB, and 256 to
+16384 samples). The band (`LOW-HIGH`) and the time window stay typed, because
+they name a region of the file rather than choose from a fixed set of values.
 
 The batch command also offers `replace`, which copies the selection from a
 donor file of the same length and sample rate (`--source`). The window does not

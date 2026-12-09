@@ -26,7 +26,7 @@ finishes, with the counters, the run report and the folder it wrote to.
 1. Open Pitch_Time.pyw.
 1. On the Setup tab, select the folder holding the files, or use the restored last folder.
 1. Choose **Tempo** or **Pitch**.
-1. Type the value: a rate such as `1.25` for Tempo, or a shift such as `-2` for Pitch.
+1. Set the value with its slider: a rate such as `1.25` for Tempo, or a shift such as `-2` for Pitch.
 1. Click **Process Files**.
 1. View the Results tab for the files written and the ones skipped, then open the folder to check the results.
 
@@ -36,15 +36,15 @@ before a long run.
 
 ## Setup Tab
 
-![The Setup tab: the Change row chooses Tempo or Pitch, the two value fields, the setting line and the Process Files button](images/setup.png)
+![The Setup tab: the Change row chooses Tempo or Pitch, the two value sliders, the setting line and the Process Files button](images/setup.png)
 
 - **Source folder:** The folder holding the files. Every supported audio file directly inside it is processed; subfolders are not searched.
 - **Change:** Tempo changes the length at the same pitch; Pitch changes the pitch at the same length. The mode and the value together are the setting, and a run uses exactly one of them.
-- **Tempo rate (factor):** How many times faster the result plays. `1.25` plays a `1.000 s` file in `0.800 s`; `0.8` plays it in `1.250 s`. The accepted range is `0.25` to `4.0`.
-- **Pitch shift (semitones):** How far the pitch moves. `12` is an octave up and `-12` an octave down; fractions such as `0.5` are accepted. The accepted range is `-24` to `24`.
+- **Tempo rate (factor):** How many times faster the result plays. `1.25` plays a `1.000 s` file in `0.800 s`; `0.8` plays it in `1.250 s`. Set it on the slider, which shows the current value above the track and the accepted range, `0.25` to `4.0`, to its right.
+- **Pitch shift (semitones):** How far the pitch moves. `12` is an octave up and `-12` an octave down; fractions such as `0.5` are accepted. Set it on the slider, which shows the current value above the track and the accepted range, `-24` to `24`, to its right.
 - **Dry Run / Live:** Live writes the results; Dry Run reads, measures and reports without writing.
 
-The setting line under the fields shows the setting the run would use, and says
+The setting line under the sliders shows the setting the run would use, and says
 so when it asks for no change. A neutral setting (rate `1.0`, or `0` semitones)
 is not an error: the run completes and reports every file as skipped, because
 re-encoding a file to produce the same audio would cost a generation of quality

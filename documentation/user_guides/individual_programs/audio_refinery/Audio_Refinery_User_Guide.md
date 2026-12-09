@@ -171,7 +171,7 @@ A practical reading of that: Q 0.3-0.7 shapes a whole region (the low end, overa
 
 Q on a shelf is not "width" in the way it is on a bell. At the default 0.707 the shelf is smooth. Raising it makes the shelf resonant: a 100 Hz lowshelf with +6 dB and Q 0.707 measures +5.6 dB at 50 Hz, +3.0 dB at the 100 Hz corner and +0.4 dB at 200 Hz, while the same shelf at Q 1.5 measures +7.2 dB at 50 Hz and -1.2 dB at 200 Hz. Leave shelves at 0.707 unless that resonant lift is what you want.
 
-High-pass and low-pass are first-order filters, so their gain and Q boxes are disabled while one is selected: a control that cannot apply is not offered. Their slope is gentle - a 40 Hz high-pass measures -7.0 dB at 20 Hz, -3.0 dB at 40 Hz and -1.0 dB at 80 Hz, which is 6 dB per octave. Two identical high-pass bands stack to 12 dB per octave (the same 40 Hz pair measures -14.0 dB at 20 Hz and -6.0 dB at 40 Hz), which is useful when one band does not remove enough rumble.
+High-pass and low-pass are first-order filters, so their gain and Q sliders are disabled while one is selected: a control that cannot apply is not offered. Their slope is gentle - a 40 Hz high-pass measures -7.0 dB at 20 Hz, -3.0 dB at 40 Hz and -1.0 dB at 80 Hz, which is 6 dB per octave. Two identical high-pass bands stack to 12 dB per octave (the same 40 Hz pair measures -14.0 dB at 20 Hz and -6.0 dB at 40 Hz), which is useful when one band does not remove enough rumble.
 
 **Adding, editing and removing a band**
 
@@ -179,7 +179,7 @@ Tick **Parametric EQ** and open its **Settings**:
 
 ![The Parametric EQ panel opened to Settings, with the guide's four-band example rack and its response curve](images/parametric_eq.png)
 
-- **Kind, Hz, dB and Q:** type the values and press **Add / Update**.
+- **Kind, Hz, dB and Q:** choose the kind, set the other three with their sliders, then press **Add / Update**. Each slider prints the value it holds above the track and the range it accepts to its right; the frequency slider is logarithmic, so the low end of the spectrum is not squeezed into the first few pixels.
 - **Editing a band:** selecting a row loads it back into those fields, so Add / Update replaces that band rather than adding a second copy of it, and **Remove** deletes the selected one.
 - **The curve:** drawn under the table from the same filters the run applies, by measuring their impulse response, so it shows the shape the file will have. The panel writes each edit straight into the run's configuration, which is why the curve and the audio cannot disagree.
 - **Bypass:** keeps the bands in the panel and in a saved preset while leaving the signal untouched, and an empty rack does the same.
@@ -213,7 +213,7 @@ A band outside 20 Hz to 20 kHz, a gain past +/-24 dB, a Q outside 0.1 to 18, or 
 
 #### Dynamics
 
-Off by default. Tick the stage and open its Settings to set the compressor and limiter, or enable it from the command line (--stages dynamics, or any dynamics flag), a saved preset, or a Master Driver launch. It is a compressor followed by a true-peak limiter, and the run reports what it measured rather than what you asked for. Dynamics does not set the final loudness: the Audio Normaliser does that later when it is enabled.
+Off by default. Tick the stage and open its Settings to set the compressor and limiter, or enable it from the command line (--stages dynamics, or any dynamics flag), a saved preset, or a Master Driver launch. Every control is a slider: its current value sits above the track and the range the stage accepts sits to its right, so a setting can never be typed outside its limits. It is a compressor followed by a true-peak limiter, and the run reports what it measured rather than what you asked for. Dynamics does not set the final loudness: the Audio Normaliser does that later when it is enabled.
 
 ![The Dynamics panel opened to Settings, with the compressor and limiter set to the control-a-spiky-mix starting point](images/dynamics.png)
 

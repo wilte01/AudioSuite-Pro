@@ -34,7 +34,7 @@ A file without tags, without TITLEGENRE, or with an unreadable tag is counted as
 
 1. Open AlbumGenre_Tagger.pyw from the AudioSuite-Pro folder.
 1. On Setup, select the directory containing the album's audio files.
-1. Set Minimum Coverage to the percentage of files that must have TITLEGENRE.
+1. Move the Minimum Coverage slider to the percentage of files that must have TITLEGENRE.
 1. Leave Dry Run selected for the first pass.
 1. Click BEGIN GENRE CONSOLIDATION.
 1. Review the Phase 1 coverage result and the proposed consolidated genre.
@@ -46,9 +46,9 @@ A file without tags, without TITLEGENRE, or with an unreadable tag is counted as
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the directory picker, run mode, Minimum Coverage field, shared run controls, presets, and the start button. The selected path must exist and be a directory. The last-used directory is restored from shared suite configuration when no path is supplied.
+Setup contains the directory picker, run mode, the Minimum Coverage slider, shared run controls, presets, and the start button. The selected path must exist and be a directory. The last-used directory is restored from shared suite configuration when no path is supplied.
 
-- **Minimum Coverage (%): **An integer from 0 through 100. The default is 50, meaning at least half of the audio files must have TITLEGENRE.
+- **Minimum Coverage (%): **A slider over the integers from 0 through 100, showing the chosen percentage above its track and the span at its right. The default is 50, meaning at least half of the audio files must have TITLEGENRE.
 - **Include subfolders: **Off by default. When ticked, each folder below the selected one is processed as its own album: Phase 1, the coverage gate and the Phase 2 write all apply per folder, and a folder that fails the gate is skipped while the others continue. The choice is remembered for the next run.
 - **Dry Run: **Reads and consolidates the data and reports what would be written without changing tags.
 - **Live Update: **Writes ALBUMGENRE and ALBUMDERIVED to the supported audio files after the coverage gate passes.
