@@ -10,6 +10,10 @@ run's overall skip count go unmeasured.
 Changed in 2.7.0: initial version.  The 2.6.0 floor leg's eleven skips included
 six ``importorskip("setuptools")`` skips that nothing had recorded, and a green
 run reported them as green.
+Changed in 3.3.0: the ``broken Tcl/Tk environment`` reason is gone.  The LUFS
+slider test that produced it now builds on the shared test root, where Tk drives
+the scale widget, so nothing can report that skip and the budget no longer
+admits one.
 """
 
 from __future__ import annotations
@@ -25,7 +29,6 @@ BUDGET = Path(__file__).resolve().parent / "data" / "skip_budget.json"
 #: Reasons the suite is known to produce on some host.  Each must stay in the
 #: budget: dropping one turns the next run on that host red for no reason.
 KNOWN_REASONS = (
-    "broken Tcl/Tk environment",
     "Symlink creation unavailable",
     "Unix-only permission check",
     "built without libsoxr",
@@ -62,11 +65,11 @@ class TestTheCommittedBudget:
             )
 
     def test_the_total_admits_the_widest_host(self) -> None:
-        """CI reports the Tk, Unix-only and three libsoxr skips together."""
+        """CI reports the Unix-only and three libsoxr skips together."""
         entries, total = skip_budget.load_budget(BUDGET)
 
-        assert total >= 5, (
-            f"a total of {total} cannot admit the five skips the floor leg "
+        assert total >= 4, (
+            f"a total of {total} cannot admit the four skips the floor leg "
             "reports, so CI would fail on arrival"
         )
         assert total >= max(entry.max_skips for entry in entries)
