@@ -7,26 +7,21 @@ Changed in 3.2.0: the tab offers the *Include subfolders* switch when the
 window passes its own variable (REC-2).
 
 Changed in 3.3.0: the switch packs above the resolution selector, in the
-shared global-options stage every Setup tab opens with.
+shared global-options stage every Setup tab opens with.  The resolution
+selector is a slider that snaps to the same four sizes the drop-down offered,
+read from the processor's own list rather than a second copy.
 """
 
 from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from tkinter import ttk
 from typing import Any
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, choice_slider_row
 
-RESOLUTION_LABELS = ("600×600", "800×800", "1000×1000", "1200×1200")
-RESOLUTION_MAP: dict[str, tuple[int, int]] = {
-    "600×600": (600, 600),
-    "800×800": (800, 800),
-    "1000×1000": (1000, 1000),
-    "1200×1200": (1200, 1200),
-}
+from ..core.art_processor import RESOLUTION_LABELS
 
 
 def build(
@@ -108,23 +103,17 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 20))
 
-        tk.Label(
+        # The four sizes are a range, so the selector is a slider that can
+        # only land on one of them; the variable still holds the label the
+        # normaliser reads.
+        choice_slider_row(
             self,
-            text="Embedded Image Resolution:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(10, 4))
-
-        res_combo = ttk.Combobox(
-            self,
-            textvariable=self._resolution,
-            values=list(RESOLUTION_LABELS),
-            state="readonly",
-            font=styles.FONT_BODY,
-            width=18,
+            "Embedded Image Resolution",
+            self._resolution,
+            list(RESOLUTION_LABELS),
+            range_text="600 to 1200 px",
+            length=160,
         )
-        res_combo.pack(anchor="w", pady=(0, 4))
 
         tk.Label(
             self,

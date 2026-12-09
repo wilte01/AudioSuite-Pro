@@ -8,6 +8,8 @@ Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1).
 
 Changed in 2.1.7: the Help guide resolves under ``documentation/user_guides/``.
 
+Changed in 3.3.0: the colour range and FFT size are locked to sliders, and the
+bad-number render test drives the still-typed start window.
 """
 
 from __future__ import annotations
@@ -227,7 +229,9 @@ class TestRenderingSettings:
         app.path_var.set(str(music_dir))
         app._scan_path()
         previous = app._figure
-        app.db_range_var.set("loud")
+        # The start window is still a typed entry, so it is the remaining route
+        # a non-number can take now that the colour range is a slider.
+        app.start_var.set("later")
 
         app._render_selected()
 
@@ -244,6 +248,23 @@ class TestRenderingSettings:
         app._render_selected()
 
         messagebox.showwarning.assert_called_once()
+
+    def test_bounded_settings_are_sliders(
+        self, app: app_module.SpectralViewerApp
+    ) -> None:
+        """Colour range and FFT size slide; the file-dependent fields do not."""
+        scales = []
+
+        def walk(widget: tkinter.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, tkinter.Scale):
+                    scales.append(child)
+                walk(child)
+
+        walk(app._controls.path_entry.master.master)
+        bound = {str(scale.cget("variable")) for scale in scales}
+        assert str(app.db_range_var) in bound
+        assert str(app.n_fft_var) in bound
 
     def test_number_helper_names_the_field(
         self, app: app_module.SpectralViewerApp

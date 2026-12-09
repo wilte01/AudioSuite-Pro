@@ -8,6 +8,8 @@ DriverControlsPanel builds genuine widgets.
 Changed in 2.9.0: ``parent`` is the test's own frame on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
+
+Changed in 3.3.0: the coverage gate is locked to a slider, not a typed field.
 """
 
 import tkinter as tk
@@ -222,3 +224,48 @@ class TestIncludeSubfolders:
 
         texts = [str(box.cget("text")) for box in _checkbuttons(parent)]
         assert "Include subfolders" not in texts
+
+
+def _find_scales(widget: tk.Widget) -> list[tk.Scale]:
+    found: list[tk.Scale] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Scale):
+            found.append(child)
+        found.extend(_find_scales(child))
+    return found
+
+
+def _find_entries(widget: tk.Widget) -> list[tk.Entry]:
+    found: list[tk.Entry] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Entry):
+            found.append(child)
+        found.extend(_find_entries(child))
+    return found
+
+
+class TestCoverageSlider:
+    """The coverage gate is a slider over the 0-100 range the command accepts."""
+
+    def test_the_coverage_binds_to_a_slider(self, parent: tk.Frame) -> None:
+        kwargs, _ = _build(parent)
+        var = kwargs["min_coverage"]
+        bound = {str(scale.cget("variable")) for scale in _find_scales(parent)}
+        assert str(var) in bound
+
+    def test_the_coverage_has_no_typed_entry(self, parent: tk.Frame) -> None:
+        kwargs, _ = _build(parent)
+        var = kwargs["min_coverage"]
+        typed = {str(entry.cget("textvariable")) for entry in _find_entries(parent)}
+        assert str(var) not in typed
+
+    def test_the_slider_spans_zero_to_one_hundred(self, parent: tk.Frame) -> None:
+        kwargs, _ = _build(parent)
+        var = kwargs["min_coverage"]
+        scale = next(
+            widget
+            for widget in _find_scales(parent)
+            if str(widget.cget("variable")) == str(var)
+        )
+        assert int(float(scale.cget("from"))) == 0
+        assert int(float(scale.cget("to"))) == 100

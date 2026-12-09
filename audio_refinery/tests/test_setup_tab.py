@@ -21,7 +21,8 @@ with it and the module no longer declares ``clean_shared_root``.
 
 Changed in 3.3.0: locks the scrolling stage column - the eight cards sit in it,
 the launch row is reserved before it so BEGIN REFINERY keeps its height, and
-the tab fits the 850x950 window it opens at.
+the tab fits the 850x950 window it opens at.  The Dynamics and EQ cards are
+locked to sliders for every bounded number, with no typed field left behind.
 """
 
 from __future__ import annotations
@@ -858,6 +859,28 @@ class TestEqPanel:
         assert config.eq_params.bands == (EqBand("highshelf", 8000.0, -3.5, 0.8),)
         assert len(state["eq_tree"].get_children()) == 1
 
+    def test_the_band_numbers_are_sliders_not_typed_fields(
+        self, parent: tk.Frame
+    ) -> None:
+        """Hz, dB and Q slide; none of them is typed into a band row."""
+        from audio_refinery.core.models import StageConfig
+
+        config = StageConfig(eq=True)
+        state = self._build(parent, config)
+        widgets = _walk_widgets(parent)
+        typed = {
+            str(widget.cget("textvariable"))
+            for widget in widgets
+            if isinstance(widget, tk.Entry)
+        }
+        scales = [widget for widget in widgets if isinstance(widget, tk.Scale)]
+
+        assert len(scales) >= 3, "the band row built fewer than three sliders"
+        for key in ("freq", "gain", "q"):
+            assert str(state["eq_entries"][key]) not in typed, (
+                f"{key} still has a typed entry"
+            )
+
     def test_an_invalid_band_is_refused_without_touching_the_rack(
         self, parent: tk.Frame
     ) -> None:
@@ -883,6 +906,15 @@ def _walk_labels(widget: Any) -> list[tk.Label]:
     return found
 
 
+def _walk_widgets(widget: Any) -> list[Any]:
+    """Return every widget under *widget*, depth first."""
+    found: list[Any] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_walk_widgets(child))
+    return found
+
+
 class TestDynamicsPanel:
     """The eight controls write the settings object the stage renders (F-S2)."""
 
@@ -899,6 +931,32 @@ class TestDynamicsPanel:
             on_start=lambda: None,
             on_reset=lambda: None,
         )
+
+    def test_the_eight_controls_are_sliders_not_typed_fields(
+        self, parent: tk.Frame
+    ) -> None:
+        """Every bounded number in the panel is a slider, with no typed entry."""
+        from audio_refinery.core.models import StageConfig
+
+        config = StageConfig(dynamics=True)
+        state = self._build(parent, config)
+        widgets = _walk_widgets(parent)
+        bound = {
+            str(widget.cget("variable"))
+            for widget in widgets
+            if isinstance(widget, tk.Scale)
+        }
+        typed = {
+            str(widget.cget("textvariable"))
+            for widget in widgets
+            if isinstance(widget, tk.Entry)
+        }
+
+        for name, slider_var in state["dynamics_sliders"].items():
+            assert str(slider_var) in bound, f"{name} is not bound to a slider"
+            assert str(state["dynamics_entries"][name]) not in typed, (
+                f"{name} still has a typed entry"
+            )
 
     def test_the_stage_joins_select_all_with_all_eight_controls(
         self, parent: tk.Frame

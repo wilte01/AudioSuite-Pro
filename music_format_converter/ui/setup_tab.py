@@ -13,13 +13,18 @@ the tab, below the column, and the preset row now follows the control strip, so
 the page reads control strip, presets, settings, button.  The shaded box
 that explained what a conversion does has been removed; that material lives in
 the user guide.
+
+Changed in 3.3.0: the target loudness, sample rate and bit depth are sliders.
+The two preset lists keep every value they offered (including ``source`` and
+``auto``), and the bit-depth slider is disabled for non-WAV output exactly as
+its drop-down was.
 """
 
 import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable
 
-from audio_suite_shared import styles
+from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
 from ..core.ffmpeg_params import BIT_DEPTH_PRESETS, SAMPLE_RATE_PRESETS
@@ -272,21 +277,15 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
         # ── Sample rate ──────────────────────────────────────────────────────
-        tk.Label(
+        ui_common.choice_slider_row(
             self.options_target,
-            text="Sample Rate:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=(8, 0))
-        sr_menu = ttk.Combobox(
-            self.options_target,
-            textvariable=self._sample_rate_var,
-            state="readonly",
-            font=styles.FONT_BODY,
+            "Sample Rate",
+            self._sample_rate_var,
+            SAMPLE_RATE_PRESETS,
+            range_text="source, 44100 to 192000 Hz",
+            label_width=20,
+            length=200,
         )
-        sr_menu["values"] = SAMPLE_RATE_PRESETS
-        sr_menu.pack(fill="x", pady=3)
         tk.Label(
             self.options_target,
             text="(source = keep the input's original sample rate)",
@@ -296,25 +295,19 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
         # ── Bit depth (WAV output only) ───────────────────────────────────────
-        tk.Label(
+        self._bit_depth_scale = ui_common.choice_slider_row(
             self.options_target,
-            text="Bit Depth:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=(8, 0))
-        bd_menu = ttk.Combobox(
-            self.options_target,
-            textvariable=self._bit_depth_var,
-            state="readonly",
-            font=styles.FONT_BODY,
+            "Bit Depth",
+            self._bit_depth_var,
+            BIT_DEPTH_PRESETS,
+            range_text="auto, 16 to 32-bit float",
+            label_width=20,
+            length=200,
         )
-        bd_menu["values"] = BIT_DEPTH_PRESETS
-        bd_menu.pack(fill="x", pady=3)
 
         def _sync_bit_depth_state() -> None:
             enabled = self._output_format_var.get() == "wav"
-            bd_menu.config(state="readonly" if enabled else "disabled")
+            self._bit_depth_scale.config(state="normal" if enabled else "disabled")
             if not enabled and self._bit_depth_var.get() != "auto":
                 self._bit_depth_var.set("auto")
 
@@ -368,31 +361,23 @@ class _SetupFrame(BaseSetupFrame):
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
-        lufs_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        lufs_frame.pack(anchor="w", fill="x", pady=(2, 0))
+        ui_common.slider_row(
+            self.options_target,
+            "Target Loudness (LUFS)",
+            self._target_lufs_var,
+            -40.0,
+            -5.0,
+            0.5,
+            label_width=24,
+            length=200,
+        )
         tk.Label(
-            lufs_frame,
-            text="Target Loudness (LUFS):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            lufs_frame,
-            textvariable=self._target_lufs_var,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=(6, 0))
-        tk.Label(
-            lufs_frame,
-            text="(e.g. -16.0; MP3 output only)",
+            self.options_target,
+            text="(MP3 output only)",
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
             bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(6, 0))
+        ).pack(anchor="w")
         tk.Checkbutton(
             self.options_target,
             text="Apply TPDF dither when reducing bit depth (WAV/AIFF)",

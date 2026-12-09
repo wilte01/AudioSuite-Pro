@@ -18,6 +18,10 @@ Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
 Changed in 3.1.0: the operation list gains the documented ITU-R BS.775 surround
 fold (``downmix_bs775``), so a 5.1 source is folded by a rule the user chose
 rather than refused outright (F-M3 phase 1).
+
+Changed in 3.3.0: the stereo width is a slider showing its value above the
+track and its accepted 0-400 percent range to the right, instead of a typed
+field.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
-from audio_suite_shared import channel_ops, styles, suite_config
+from audio_suite_shared import channel_ops, styles, suite_config, ui_common
 from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
@@ -301,8 +305,16 @@ class ChannelToolsApp(SuiteApp):
 
     def _build_parameter_rows(self, parent: tk.Frame) -> None:
         """Emit the width, source-channel and invert controls."""
+        ui_common.slider_row(
+            parent,
+            "Width (percent)",
+            self.width_percent,
+            0,
+            400,
+            5,
+            label_width=22,
+        )
         for label, var, values in (
-            ("Width (percent):", self.width_percent, None),
             ("Dual-mono source:", self.channel_label, tuple(CHANNEL_LABELS)),
             ("Invert target:", self.invert_label, tuple(INVERT_LABELS)),
         ):
@@ -317,25 +329,14 @@ class ChannelToolsApp(SuiteApp):
                 width=22,
                 anchor="w",
             ).pack(side=tk.LEFT)
-            if values is None:
-                tk.Entry(
-                    row,
-                    textvariable=var,
-                    width=10,
-                    font=styles.FONT_BODY,
-                    bg=styles.BG_WHITE,
-                    fg=styles.FG_MAIN,
-                    insertbackground=styles.FG_MAIN,
-                ).pack(side=tk.LEFT, padx=6)
-            else:
-                ttk.Combobox(
-                    row,
-                    textvariable=var,
-                    state="readonly",
-                    width=16,
-                    font=styles.FONT_BODY,
-                    values=values,
-                ).pack(side=tk.LEFT, padx=6)
+            ttk.Combobox(
+                row,
+                textvariable=var,
+                state="readonly",
+                width=16,
+                font=styles.FONT_BODY,
+                values=values,
+            ).pack(side=tk.LEFT, padx=6)
 
     # ── Actions ───────────────────────────────────────────────────────────────
 

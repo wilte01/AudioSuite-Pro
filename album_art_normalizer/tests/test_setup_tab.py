@@ -8,6 +8,9 @@ DriverControlsPanel builds genuine widgets.
 Changed in 2.9.0: ``parent`` is the test's own frame on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
+
+Changed in 3.3.0: the resolution selector is locked as a slider over the same
+four sizes the drop-down offered.
 """
 
 import tkinter as tk
@@ -69,6 +72,15 @@ def _descendant_texts(widget: tk.Widget) -> list[str]:
     return texts
 
 
+def _scales(widget: tk.Widget) -> list[tk.Scale]:
+    found: list[tk.Scale] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Scale):
+            found.append(child)
+        found.extend(_scales(child))
+    return found
+
+
 class TestWiredWidgets:
     """build() returns every callable/widget the app needs."""
 
@@ -99,6 +111,18 @@ class TestWiredWidgets:
         texts = _descendant_texts(parent)
         assert "BEGIN ARTWORK NORMALIZATION" in texts
         assert "Embedded Image Resolution:" in texts
+
+    def test_resolution_is_a_slider_over_the_four_sizes(self, parent: tk.Frame) -> None:
+        """The selector can only land on a size the drop-down offered."""
+        kwargs, _ = _build(parent)
+        scales = _scales(parent)
+        assert len(scales) == 1
+
+        parent.tk.call(scales[0].cget("command"), "3")
+        assert kwargs["resolution"].get() == "1200×1200"
+
+        parent.tk.call(scales[0].cget("command"), "0")
+        assert kwargs["resolution"].get() == "600×600"
 
 
 class TestStandaloneMode:

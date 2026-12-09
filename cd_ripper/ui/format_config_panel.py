@@ -2,6 +2,10 @@
 cd_ripper/ui/format_config_panel.py — Output format/quality configuration.
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.3.0: the quality selector is a slider that snaps only to the
+current format's own options, rebuilt when the output format changes; the
+variable still carries the same option label the ripper reads.
 """
 
 import os
@@ -10,6 +14,7 @@ from tkinter import filedialog, ttk
 from typing import Any
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import choice_slider_row
 from cd_ripper.core.cd_ripper_config import get_output_dir, set_output_dir
 
 
@@ -76,22 +81,13 @@ class FormatConfigPanel:
         fmt_combo.pack(side="left", padx=(5, 20))
         fmt_combo.bind("<<ComboboxSelected>>", self.on_fmt_changed)
 
-        tk.Label(
-            fmt_row,
-            text="Quality:",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side="left")
+        # The quality options are a range of levels that changes with the
+        # format, so they get their own row and a slider rebuilt from the
+        # current format's list.
         self.quality_var = tk.StringVar()
-        self.quality_combo = ttk.Combobox(
-            fmt_row,
-            textvariable=self.quality_var,
-            font=styles.FONT_BODY,
-            state="readonly",
-            width=28,
-        )
-        self.quality_combo.pack(side="left", padx=(5, 0))
+        self._quality_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
+        self._quality_row.pack(fill="x", pady=(4, 0))
+        self.quality_slider: tk.Scale | None = None
         self.update_quality_combo()
 
         # Verification mode
@@ -157,12 +153,22 @@ class FormatConfigPanel:
         self.update_quality_combo()
 
     def update_quality_combo(self) -> None:
+        """Rebuild the quality slider from the current format's own options."""
         from cd_ripper.core.ripper import get_quality_options
 
         opts = get_quality_options(self.fmt_var.get())
-        if opts:
-            self.quality_combo["values"] = list(opts.keys())
-            self.quality_combo.current(0)
-        else:
-            self.quality_combo["values"] = ["Default"]
-            self.quality_combo.current(0)
+        choices = list(opts.keys()) if opts else ["Default"]
+
+        for child in self._quality_row.winfo_children():
+            child.destroy()
+
+        self.quality_var.set(choices[0])
+        self.quality_slider = choice_slider_row(
+            self._quality_row,
+            "Quality",
+            self.quality_var,
+            choices,
+            range_text=f"{len(choices)} quality option"
+            + ("s" if len(choices) != 1 else ""),
+            length=180,
+        )

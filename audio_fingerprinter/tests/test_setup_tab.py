@@ -8,6 +8,8 @@ to the bottom edge so it renders below the settings and the scope switch.
 ``_make_frame`` now goes through ``build()`` rather than constructing
 ``_SetupFrame`` itself, because the layout argument under test is one ``build``
 supplies and the direct construction could not see it.
+
+Changed in 3.3.0: the match score and audio length are locked to sliders.
 """
 
 from __future__ import annotations
@@ -436,6 +438,32 @@ class TestSubmitIsrcControls:
         texts = {str(b.cget("text")) for b in _find_widgets(frame, tk.Button)}
         assert "Save Token" in texts
         assert "Clear" in texts
+
+
+class TestNumericSliders:
+    """The match score and audio length are sliders, not typed fields."""
+
+    def test_the_score_and_length_bind_to_scales(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        bound = {str(w.cget("variable")) for w in _find_widgets(frame, tk.Scale)}
+        assert str(tk_vars["threshold"]) in bound
+        assert str(tk_vars["max_length"]) in bound
+
+    def test_no_typed_entry_is_left_for_them(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        typed = {str(w.cget("textvariable")) for w in _find_widgets(frame, tk.Entry)}
+        assert str(tk_vars["threshold"]) not in typed
+        assert str(tk_vars["max_length"]) not in typed
+
+    def test_the_sliders_span_the_accepted_ranges(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        scales = {str(w.cget("variable")): w for w in _find_widgets(frame, tk.Scale)}
+        threshold = scales[str(tk_vars["threshold"])]
+        max_length = scales[str(tk_vars["max_length"])]
+        assert float(threshold.cget("from")) == 0.0
+        assert float(threshold.cget("to")) == 1.0
+        assert float(max_length.cget("from")) == 1
+        assert float(max_length.cget("to")) == 600
 
 
 class TestRecursiveSwitch:

@@ -17,7 +17,8 @@ Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
 
 Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 (``side=tk.BOTTOM``), below every option and the operation explanation, instead
-of above it.
+of above it.  The tempo rate and pitch shift are sliders, each printing its
+current value above the track and its accepted range to the right.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 from typing import Any
 
-from audio_suite_shared import styles, suite_config
+from audio_suite_shared import styles, suite_config, ui_common
 from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
@@ -231,31 +232,25 @@ class PitchTimeApp(SuiteApp):
             ).pack(side=tk.LEFT, padx=(0, 12))
 
     def _build_value_rows(self, parent: tk.Frame) -> None:
-        """Emit the rate and semitone fields."""
-        for label, var in (
-            ("Tempo rate (factor):", self.rate_var),
-            ("Pitch shift (semitones):", self.semitones_var),
-        ):
-            row = tk.Frame(parent, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=2)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                width=22,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=var,
-                width=10,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                insertbackground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=6)
+        """Emit the rate and semitone sliders."""
+        ui_common.slider_row(
+            parent,
+            "Tempo rate (factor)",
+            self.rate_var,
+            0.25,
+            4.0,
+            0.05,
+            label_width=22,
+        )
+        ui_common.slider_row(
+            parent,
+            "Pitch shift (semitones)",
+            self.semitones_var,
+            -24,
+            24,
+            0.1,
+            label_width=22,
+        )
 
     # ── Actions ───────────────────────────────────────────────────────────────
 

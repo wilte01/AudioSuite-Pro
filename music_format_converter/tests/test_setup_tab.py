@@ -13,7 +13,8 @@ and the fixture destroys it after each test, so the module no longer declares
 Changed in 3.3.0: locks the scrolling settings column - the tab fits the
 850x950 window it opens at, the start button stays outside the column and packs
 to the bottom edge so it renders below the settings, and the removed
-explanation box does not come back.
+explanation box does not come back.  The target loudness, sample rate and bit
+depth are locked to sliders; the two preset lists keep every value they had.
 """
 
 import tkinter as tk
@@ -24,6 +25,10 @@ import pytest
 
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
+from music_format_converter.core.ffmpeg_params import (
+    BIT_DEPTH_PRESETS,
+    SAMPLE_RATE_PRESETS,
+)
 from music_format_converter.core.formats import ALL_FORMATS
 from music_format_converter.ui import setup_tab
 
@@ -231,14 +236,16 @@ class TestLosslessGainControl:
         ]
         assert boxes
 
-    def test_target_lufs_entry_bound(self, parent: tk.Frame) -> None:
+    def test_target_lufs_slider_bound(self, parent: tk.Frame) -> None:
         kwargs, _ = _build(parent)
-        entries = [
+        scales = [
             w
-            for w in _all_entries(parent)
-            if str(w.cget("textvariable")) == str(kwargs["target_lufs"])
+            for w in _all_scales(parent)
+            if str(w.cget("variable")) == str(kwargs["target_lufs"])
         ]
-        assert entries
+        assert scales
+        assert float(scales[0].cget("from")) == -40.0
+        assert float(scales[0].cget("to")) == -5.0
 
     def test_default_target_is_minus_sixteen(self, parent: tk.Frame) -> None:
         kwargs, _ = _build(parent)
@@ -263,73 +270,75 @@ def _all_entries(parent: tk.Widget) -> list[tk.Entry]:
     return result
 
 
-def _find_comboboxes(parent: tk.Widget) -> list[ttk.Combobox]:
-    boxes = []
+def _all_scales(parent: tk.Widget) -> list[tk.Scale]:
+    scales = []
     for child in parent.winfo_children():
-        if isinstance(child, ttk.Combobox):
-            boxes.append(child)
-        boxes.extend(_find_comboboxes(child))
-    return boxes
+        if isinstance(child, tk.Scale):
+            scales.append(child)
+        scales.extend(_all_scales(child))
+    return scales
+
+
+def _choice_scale(parent: tk.Widget, var: tk.Variable) -> tk.Scale:
+    """Return the choice slider whose printed value is bound to *var*."""
+    target = str(var)
+    for scale in _all_scales(parent):
+        block = scale.master.master
+        if any(
+            str(child.cget("textvariable")) == target
+            for child in block.winfo_children()
+            if isinstance(child, tk.Label)
+        ):
+            return scale
+    raise AssertionError(f"No choice slider bound to {target}")
+
+
+def _walk_choice(scale: tk.Scale, var: tk.Variable, count: int) -> list[str]:
+    """Drive the slider to every stop and collect the values it writes."""
+    seen: list[str] = []
+    command = str(scale.cget("command"))
+    for index in range(count):
+        scale.tk.call(command, str(index))
+        seen.append(str(var.get()))
+    return seen
 
 
 class TestSampleRateControl:
-    def test_sample_rate_var_bound_and_values(self, parent: tk.Frame) -> None:
+    def test_sample_rate_slider_offers_the_same_presets(self, parent: tk.Frame) -> None:
         kwargs, _ = _build(parent)
-        boxes = _find_comboboxes(parent)
-        labels = [str(b.cget("textvariable")) for b in boxes]
-        assert str(kwargs["sample_rate"]) in labels
-        sr_box = next(
-            b
-            for b in boxes
-            if str(b.cget("textvariable")) == str(kwargs["sample_rate"])
-        )
-        values = list(sr_box.cget("values"))
-        assert "source" in values
-        assert "44100" in values
-        assert "48000" in values
-        assert "88200" in values
-        assert "96000" in values
-        assert "176400" in values
-        assert "192000" in values
+        scale = _choice_scale(parent, kwargs["sample_rate"])
 
-    def test_sample_rate_ui_preset_order(self, parent: tk.Frame) -> None:
+        assert _walk_choice(
+            scale, kwargs["sample_rate"], len(SAMPLE_RATE_PRESETS)
+        ) == list(SAMPLE_RATE_PRESETS)
+
+    def test_sample_rate_starts_on_source(self, parent: tk.Frame) -> None:
         """Presets must list source first (the default passthrough)."""
         kwargs, _ = _build(parent)
-        sr_box = _find_sr_box(parent, kwargs)
-        assert sr_box.cget("values")[0] == "source"
-
-
-def _find_sr_box(parent: tk.Widget, kwargs: dict, var_key: str = "sample_rate"):
-    target = str(kwargs[var_key])
-    for b in _find_comboboxes(parent):
-        if str(b.cget("textvariable")) == target:
-            return b
-    raise AssertionError(f"No combobox bound to {var_key}")
+        assert kwargs["sample_rate"].get() == "source"
 
 
 class TestBitDepthControl:
-    def test_bit_depth_var_bound_and_values(self, parent: tk.Frame) -> None:
+    def test_bit_depth_slider_offers_the_same_presets(self, parent: tk.Frame) -> None:
         kwargs, _ = _build(parent)
-        bd_box = _find_sr_box(parent, kwargs, "bit_depth")
-        values = list(bd_box.cget("values"))
-        assert "auto" in values
-        assert "16" in values
-        assert "24" in values
-        assert "32" in values
-        assert "float" in values
+        scale = _choice_scale(parent, kwargs["bit_depth"])
+
+        assert _walk_choice(scale, kwargs["bit_depth"], len(BIT_DEPTH_PRESETS)) == list(
+            BIT_DEPTH_PRESETS
+        )
 
     def test_bit_depth_disabled_for_non_wav(self, parent: tk.Frame) -> None:
         """mp3 selected by default → bit depth control is inert."""
         kwargs, _ = _build(parent)
-        bd_box = _find_sr_box(parent, kwargs, "bit_depth")
-        assert str(bd_box.cget("state")) == "disabled"
+        bd_scale = _choice_scale(parent, kwargs["bit_depth"])
+        assert str(bd_scale.cget("state")) == "disabled"
 
     def test_bit_depth_enabled_for_wav_output(self, parent: tk.Frame) -> None:
         """Selecting WAV via the app's scan seam re-enables the control."""
         kwargs, widgets = _build(parent)
         widgets["update_format_menu"](["flac", "wav"], "wav")
-        bd_box = _find_sr_box(parent, kwargs, "bit_depth")
-        assert str(bd_box.cget("state")) == "readonly"
+        bd_scale = _choice_scale(parent, kwargs["bit_depth"])
+        assert str(bd_scale.cget("state")) == "normal"
 
     def test_bit_depth_resets_to_auto_on_format_switch(self, parent: tk.Frame) -> None:
         """Selecting a non-WAV format clears a stale explicit depth."""

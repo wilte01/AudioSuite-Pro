@@ -6,6 +6,9 @@ Returns the Start button so the app can enable/disable it.
 Changed in 2.1.7: adds the true-peak (dBTP) and loudness-range (LU) sliders,
 beside the target LUFS, so the loudnorm delivery targets are adjustable instead
 of hard-coded.
+
+Changed in 3.3.0: the target LUFS preset slider prints its value above the
+track and the accepted preset span to its right, like every shared slider row.
 """
 
 import tkinter as tk
@@ -194,7 +197,10 @@ def build_config_panel(
         fg=styles.FG_MAIN,
         width=28,
         anchor="w",
-    ).pack(side=tk.LEFT)
+    ).pack(side=tk.LEFT, anchor="n")
+
+    lufs_block = tk.Frame(lufs_row, bg=styles.BG_WHITE)
+    lufs_block.pack(side=tk.LEFT)
 
     # IntVar drives the slider position (preset index); the caller's
     # target_lufs DoubleVar is only ever set to one of the five permitted
@@ -215,8 +221,22 @@ def build_config_panel(
     # fires on any change to the index, regardless of source.
     _lufs_index_var.trace_add("write", _on_lufs_index_changed)
 
+    # The value sits above the track and the accepted span to its right, as on
+    # every other slider the suite shows.
+    tk.Label(
+        lufs_block,
+        textvariable=_lufs_readout_var,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        anchor="w",
+    ).pack(anchor="w")
+
+    lufs_track = tk.Frame(lufs_block, bg=styles.BG_WHITE)
+    lufs_track.pack(anchor="w")
+
     tk.Scale(
-        lufs_row,
+        lufs_track,
         from_=0,
         to=len(VALID_TARGET_LUFS_VALUES) - 1,
         resolution=1,
@@ -229,24 +249,19 @@ def build_config_panel(
         highlightthickness=0,
         font=styles.FONT_CAPTION,
         length=220,
-    ).pack(side=tk.LEFT, padx=6)
-
-    tk.Label(
-        lufs_row,
-        textvariable=_lufs_readout_var,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-        width=6,
     ).pack(side=tk.LEFT)
 
     tk.Label(
-        lufs_row,
-        text="LUFS",
+        lufs_track,
+        text=(
+            f"{min(VALID_TARGET_LUFS_VALUES):g} to "
+            f"{max(VALID_TARGET_LUFS_VALUES):g} LUFS"
+        ),
         font=styles.FONT_CAPTION,
-        fg=styles.FG_SUB,
         bg=styles.BG_WHITE,
-    ).pack(side=tk.LEFT)
+        fg=styles.FG_SUB,
+        anchor="w",
+    ).pack(side=tk.LEFT, padx=(6, 0))
 
     # Tolerance
     ui_common.slider_row(parent, "Tolerance (LUFS)", tolerance, 0.1, 2.0, 0.1)

@@ -9,6 +9,10 @@ assert the wiring without a real mainloop.
 Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1).
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.3.0: the colour range and FFT size are sliders bounded by the
+ranges the command validates; the time window and max frequency stay typed
+because they depend on the loaded file.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from tkinter import ttk
 
-from audio_suite_shared import styles
+from audio_suite_shared import styles, ui_common
 
 #: Colour maps offered by the combobox. A short curated list rather than every
 #: registered matplotlib map: a readonly dropdown with 170 entries is a scroll
@@ -199,11 +203,35 @@ def build_controls(
     freq_row = _labelled(settings, "Max frequency (Hz)", 1)
     _entry(freq_row, max_freq_var)
 
-    range_row = _labelled(settings, "Colour range (dB)", 2)
-    _entry(range_row, db_range_var)
+    # The colour floor and the FFT window are bounded, so they slide; the time
+    # window and max frequency stay typed because they follow the loaded file.
+    # The panel lays its rows out with grid, so each slider packs inside its own
+    # grid-managed cell rather than directly into it.
+    range_area = tk.Frame(settings, bg=styles.BG_WHITE)
+    range_area.grid(row=2, column=0, columnspan=2, sticky="ew")
+    ui_common.slider_row(
+        range_area,
+        "Colour range (dB)",
+        db_range_var,
+        10.0,
+        140.0,
+        5.0,
+        label_width=18,
+        length=120,
+    )
 
-    fft_row = _labelled(settings, "FFT size (samples)", 3)
-    _entry(fft_row, n_fft_var, width=10)
+    fft_area = tk.Frame(settings, bg=styles.BG_WHITE)
+    fft_area.grid(row=3, column=0, columnspan=2, sticky="ew")
+    ui_common.slider_row(
+        fft_area,
+        "FFT size (samples)",
+        n_fft_var,
+        256,
+        16384,
+        256,
+        label_width=18,
+        length=120,
+    )
 
     cmap_row = _labelled(settings, "Colour map", 4)
     ttk.Combobox(

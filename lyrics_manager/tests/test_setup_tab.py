@@ -1,4 +1,5 @@
 # Changed in 3.2.0: the *Include subfolders* switch (REC-2).
+# Changed in 3.3.0: the request timeout is a slider (REC-2 follow-up).
 """tests/test_setup_tab.py — Lyrics Manager Setup tab wiring under a hidden Tk root.
 
 Changed in 2.9.0: ``parent`` is the test's own container on the shared root
@@ -127,3 +128,48 @@ class TestIncludeSubfolders:
     def test_no_switch_without_a_variable(self, parent: tk.Frame) -> None:
         _build_tab(parent, recursive=None)
         assert "Include subfolders" not in _descendant_texts(parent)
+
+
+def _find_scales(widget: tk.Widget) -> list[tk.Scale]:
+    found: list[tk.Scale] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Scale):
+            found.append(child)
+        found.extend(_find_scales(child))
+    return found
+
+
+def _find_entries(widget: tk.Widget) -> list[tk.Entry]:
+    found: list[tk.Entry] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Entry):
+            found.append(child)
+        found.extend(_find_entries(child))
+    return found
+
+
+class TestTimeoutSlider:
+    """The request timeout is a slider over the range the tool accepts."""
+
+    def test_the_timeout_binds_to_a_slider(self, parent: tk.Frame) -> None:
+        var = tk.StringVar(value="10.0")
+        _build_tab(parent, request_timeout=var)
+        bound = {str(scale.cget("variable")) for scale in _find_scales(parent)}
+        assert str(var) in bound
+
+    def test_the_timeout_has_no_typed_entry(self, parent: tk.Frame) -> None:
+        var = tk.StringVar(value="10.0")
+        _build_tab(parent, request_timeout=var)
+        typed = {str(entry.cget("textvariable")) for entry in _find_entries(parent)}
+        assert str(var) not in typed
+
+    def test_the_slider_spans_one_to_sixty_seconds(self, parent: tk.Frame) -> None:
+        var = tk.StringVar(value="10.0")
+        _build_tab(parent, request_timeout=var)
+        scale = next(
+            widget
+            for widget in _find_scales(parent)
+            if str(widget.cget("variable")) == str(var)
+        )
+        assert float(scale.cget("from")) == 1
+        assert float(scale.cget("to")) == 60

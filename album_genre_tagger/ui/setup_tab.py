@@ -10,13 +10,15 @@ Changed in 3.2.0: renders the shared *Include subfolders* switch, off by
 default (Q-2's album-grouping follow-up).
 
 Changed in 3.3.0: the switch packs above the coverage field, in the shared
-global-options stage every Setup tab opens with.
+global-options stage every Setup tab opens with.  The coverage gate is a
+slider over the 0-100 percent range the command accepts, showing its value
+above the track and the span to its right.
 """
 
 import tkinter as tk
 from typing import Any, Callable
 
-from audio_suite_shared import styles
+from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
 
@@ -105,22 +107,14 @@ class _SetupFrame(BaseSetupFrame):
 
     def _build_options(self) -> None:
         # Minimum coverage
-        tk.Label(
+        ui_common.slider_row(
             self,
-            text="Minimum Coverage (%):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(15, 0))
-        tk.Entry(
-            self,
-            textvariable=self._min_coverage,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-            width=10,
-        ).pack(anchor="w", pady=5)
+            "Minimum Coverage (%)",
+            self._min_coverage,
+            0,
+            100,
+            1,
+        )
         tk.Label(
             self,
             text="(Minimum percentage of files that must have TITLEGENRE tag)",

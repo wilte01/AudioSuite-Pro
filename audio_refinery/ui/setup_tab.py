@@ -53,6 +53,13 @@ pipeline renders, a refused value stays out of the config and is reported in
 the panel, and ``state["dynamics_entries"]`` lets a preset or CLI launch show
 the pair it restored.
 
+Changed in 3.3.0: the Dynamics panel's eight controls are sliders bounded by
+the ranges ``CompressorSettings`` and ``LimiterSettings`` enforce, each showing
+its current value above the track and its accepted range to the right, and the
+Normaliser's true-peak target is a slider for the same reason.  The EQ band's
+Hz, dB and Q are sliders too, the frequency one on a log track so the low end
+stays usable; a high-pass or low-pass band disables the gain and Q sliders.
+
 Changed in 2.7.0: the Parametric EQ panel is a band table plus a response
 curve (F-S1). The curve is drawn by ``dsp_eq.response_curve``, which measures
 the very filters the pipeline renders, so the shape on screen cannot disagree
@@ -68,6 +75,7 @@ lets a preset or a Driver launch show the engine it restored.
 from __future__ import annotations
 
 import itertools
+import math
 import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable, Literal, cast
@@ -81,11 +89,30 @@ import silence_trimmer.ui.setup_tab as trim_ui
 from audio_refinery.core.models import AUTO_STAGES, StageConfig, normalise_auto_stages
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
-from audio_suite_shared.dsp_dynamics import CompressorSettings, LimiterSettings
+from audio_suite_shared.dsp_dynamics import (
+    COMP_MAX_ATTACK_MS,
+    COMP_MAX_MAKEUP_DB,
+    COMP_MAX_RATIO,
+    COMP_MAX_RELEASE_MS,
+    COMP_MIN_ATTACK_MS,
+    COMP_MIN_RELEASE_MS,
+    LIMIT_MAX_CEILING_DBTP,
+    LIMIT_MAX_LOOKAHEAD_MS,
+    LIMIT_MAX_RELEASE_MS,
+    LIMIT_MIN_CEILING_DBTP,
+    LIMIT_MIN_RELEASE_MS,
+    CompressorSettings,
+    LimiterSettings,
+)
 from audio_suite_shared.dsp_eq import (
     EQ_BAND_KINDS,
     EQ_DEFAULT_Q,
     EQ_FIXED_Q_KINDS,
+    EQ_MAX_FREQ_HZ,
+    EQ_MAX_GAIN_DB,
+    EQ_MAX_Q,
+    EQ_MIN_FREQ_HZ,
+    EQ_MIN_Q,
     MAX_EQ_BANDS,
     EqBand,
     EqSettings,
@@ -1379,8 +1406,15 @@ class _EqEditor:
         self.q_var = tk.StringVar(value=f"{EQ_DEFAULT_Q:g}")
         self.status_var = tk.StringVar(value="")
         self.tree: ttk.Treeview | None = None
-        self.gain_entry: tk.Entry | None = None
-        self.q_entry: tk.Entry | None = None
+        # Frequency is a log axis on the curve, so its slider moves in log10
+        # Hz and prints the resolved Hz above the track; gain and Q slide in
+        # their own units and print the variable they write.
+        self._freq_slider_var = tk.DoubleVar(
+            value=math.log10(float(self.freq_var.get()))
+        )
+        self._freq_guard = [False]
+        self.gain_scale: tk.Scale | None = None
+        self.q_scale: tk.Scale | None = None
         self._figure: Any = None
         self._axes: Any = None
         self._canvas: Any = None
@@ -1433,9 +1467,6 @@ class _EqEditor:
         )
         kind_combo.pack(side=tk.LEFT, padx=(5, 4))
         kind_combo.bind("<<ComboboxSelected>>", self.on_kind_change)
-        self._entry(entry_row, "Hz", self.freq_var, 8)
-        self.gain_entry = self._entry(entry_row, "dB", self.gain_var, 6)
-        self.q_entry = self._entry(entry_row, "Q", self.q_var, 5)
 
         tk.Button(
             entry_row,
@@ -1457,6 +1488,42 @@ class _EqEditor:
             padx=8,
         ).pack(side=tk.LEFT)
 
+        # The band's three numbers are sliders bounded by the ranges EqBand
+        # enforces, so a band cannot be typed outside them; frequency uses a
+        # log axis because a linear 20-20000 Hz track would spend most of its
+        # travel above 2 kHz.
+        ui_common.slider_row(
+            body,
+            "Frequency (Hz)",
+            self._freq_slider_var,
+            math.log10(EQ_MIN_FREQ_HZ),
+            math.log10(EQ_MAX_FREQ_HZ),
+            0.001,
+            label_width=18,
+            value_var=self.freq_var,
+            range_text=f"{EQ_MIN_FREQ_HZ:g} to {EQ_MAX_FREQ_HZ:g} Hz",
+        )
+        self.gain_scale = ui_common.slider_row(
+            body,
+            "Gain (dB)",
+            self.gain_var,
+            -EQ_MAX_GAIN_DB,
+            EQ_MAX_GAIN_DB,
+            0.5,
+            label_width=18,
+        )
+        self.q_scale = ui_common.slider_row(
+            body,
+            "Q",
+            self.q_var,
+            EQ_MIN_Q,
+            EQ_MAX_Q,
+            0.01,
+            label_width=18,
+        )
+        self._freq_slider_var.trace_add("write", self._on_freq_slider)
+        self.freq_var.trace_add("write", self._on_freq_text)
+
         tk.Label(
             body,
             textvariable=self.status_var,
@@ -1467,21 +1534,40 @@ class _EqEditor:
             justify="left",
         ).pack(fill="x", padx=5, pady=(2, 0))
 
-    def _entry(
-        self, parent: tk.Frame, label: str, var: tk.StringVar, width: int
-    ) -> tk.Entry:
-        tk.Label(
-            parent,
-            text=label,
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(4, 1))
-        entry = tk.Entry(
-            parent, textvariable=var, width=width, font=styles.FONT_CAPTION
-        )
-        entry.pack(side=tk.LEFT)
-        return entry
+    def _on_freq_slider(self, *_trace: Any) -> None:
+        """Write the log-slider position back as a Hz value."""
+        if self._freq_guard[0]:
+            return
+        hz = 10.0 ** self._freq_slider_var.get()
+        text = f"{hz:.0f}" if hz >= 100.0 else f"{hz:.1f}"
+        self._freq_guard[0] = True
+        try:
+            self.freq_var.set(text)
+        finally:
+            self._freq_guard[0] = False
+
+    def _on_freq_text(self, *_trace: Any) -> None:
+        """Move the log slider when the Hz value changes from elsewhere.
+
+        A value outside the band range is left to ``EqBand`` to refuse; the
+        thumb stays where it was rather than leaving its own span.
+        """
+        if self._freq_guard[0]:
+            return
+        try:
+            hz = float(self.freq_var.get())
+        except (TypeError, ValueError):
+            return
+        if not EQ_MIN_FREQ_HZ <= hz <= EQ_MAX_FREQ_HZ:
+            return
+        position = math.log10(hz)
+        if abs(self._freq_slider_var.get() - position) < 1e-9:
+            return
+        self._freq_guard[0] = True
+        try:
+            self._freq_slider_var.set(position)
+        finally:
+            self._freq_guard[0] = False
 
     def _build_table(self, body: tk.Frame) -> None:
         self.tree = ttk.Treeview(
@@ -1554,11 +1640,10 @@ class _EqEditor:
         if fixed:
             self.gain_var.set("0")
             self.q_var.set(f"{EQ_DEFAULT_Q:g}")
-        entry_state: Literal["normal", "disabled"] = "disabled" if fixed else "normal"
-        if self.gain_entry is not None:
-            self.gain_entry.configure(state=entry_state)
-        if self.q_entry is not None:
-            self.q_entry.configure(state=entry_state)
+        scale_state: Literal["normal", "disabled"] = "disabled" if fixed else "normal"
+        for scale in (self.gain_scale, self.q_scale):
+            if scale is not None:
+                scale.configure(state=scale_state)
 
     def add_band(self) -> None:
         """Append the typed band, or replace the selected one."""
@@ -1698,8 +1783,51 @@ def _build_dynamics_panel(
         "lookahead_ms": tk.StringVar(value=f"{limit.lookahead_ms:g}"),
         "limiter_release_ms": tk.StringVar(value=f"{limit.release_ms:g}"),
     }
+    # The sliders need a numeric variable, while the entries stay StringVars
+    # so a preset's text and the panel's refused-value report still work. Each
+    # pair is kept in step in both directions.
+    slider_vars: dict[str, tk.DoubleVar] = {}
+
+    def _slider_to_entry(
+        text_var: tk.StringVar, slider_var: tk.DoubleVar
+    ) -> Callable[..., None]:
+        """Return a trace that prints the slider's value as the entry's text."""
+
+        def _sync(*_trace: Any) -> None:
+            text = f"{slider_var.get():g}"
+            if text_var.get() != text:
+                text_var.set(text)
+
+        return _sync
+
+    def _entry_to_slider(
+        text_var: tk.StringVar, slider_var: tk.DoubleVar
+    ) -> Callable[..., None]:
+        """Return a trace that moves the thumb when the entry's text changes."""
+
+        def _sync(*_trace: Any) -> None:
+            try:
+                value = float(text_var.get())
+            except (TypeError, ValueError):
+                return
+            if slider_var.get() != value:
+                slider_var.set(value)
+
+        return _sync
+
+    for name, text_var in entries.items():
+        try:
+            initial = float(text_var.get())
+        except (TypeError, ValueError):
+            initial = 0.0
+        slider_var = tk.DoubleVar(value=initial)
+        slider_vars[name] = slider_var
+        slider_var.trace_add("write", _slider_to_entry(text_var, slider_var))
+        text_var.trace_add("write", _entry_to_slider(text_var, slider_var))
+
     status_var = tk.StringVar(value="")
     state["dynamics_entries"] = entries
+    state["dynamics_sliders"] = slider_vars
     state["dynamics_status"] = status_var
 
     def _write_back(*_trace: Any) -> None:
@@ -1740,43 +1868,66 @@ def _build_dynamics_panel(
                 anchor="w",
             ).pack(fill="x", pady=(6, 0))
 
-        def _row(field: str, label: str, limits: str) -> None:
-            row = tk.Frame(body, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=2)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_SUB,
-                width=26,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=entries[field],
-                width=10,
-                font=styles.FONT_CAPTION,
-            ).pack(side=tk.LEFT, padx=6)
-            tk.Label(
-                row,
-                text=limits,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_SUB,
-                anchor="w",
-            ).pack(side=tk.LEFT)
+        def _row(
+            field: str,
+            label: str,
+            from_: float,
+            to: float,
+            resolution: float,
+        ) -> None:
+            # The shared row prints the value above the track and the accepted
+            # range to the right; the bounds are the ones ``CompressorSettings``
+            # and ``LimiterSettings`` enforce, so the thumb cannot leave them.
+            ui_common.slider_row(
+                body,
+                label,
+                slider_vars[field],
+                from_,
+                to,
+                resolution,
+                label_width=26,
+            )
 
         _heading("Compressor")
-        _row("threshold_db", "Threshold (dBFS):", "-60 to 0")
-        _row("ratio", "Ratio:", "1 to 20")
-        _row("attack_ms", "Attack (ms):", "0.1 to 200")
-        _row("release_ms", "Release (ms):", "1 to 2000")
-        _row("makeup_db", "Makeup gain (dB):", "-24 to 24")
+        _row("threshold_db", "Threshold (dBFS)", -60.0, 0.0, 0.5)
+        _row("ratio", "Ratio", 1.0, COMP_MAX_RATIO, 0.5)
+        _row(
+            "attack_ms",
+            "Attack (ms)",
+            COMP_MIN_ATTACK_MS,
+            COMP_MAX_ATTACK_MS,
+            0.1,
+        )
+        _row(
+            "release_ms",
+            "Release (ms)",
+            COMP_MIN_RELEASE_MS,
+            COMP_MAX_RELEASE_MS,
+            1.0,
+        )
+        _row(
+            "makeup_db",
+            "Makeup gain (dB)",
+            -COMP_MAX_MAKEUP_DB,
+            COMP_MAX_MAKEUP_DB,
+            0.5,
+        )
         _heading("Limiter")
-        _row("ceiling_dbtp", "True-peak ceiling (dBTP):", "-24 to 0")
-        _row("lookahead_ms", "Lookahead (ms):", "0 to 20")
-        _row("limiter_release_ms", "Release (ms):", "1 to 2000")
+        _row(
+            "ceiling_dbtp",
+            "True-peak ceiling (dBTP)",
+            LIMIT_MIN_CEILING_DBTP,
+            LIMIT_MAX_CEILING_DBTP,
+            0.1,
+        )
+        _row("lookahead_ms", "Lookahead (ms)", 0.0, LIMIT_MAX_LOOKAHEAD_MS, 0.5)
+        _row(
+            "limiter_release_ms",
+            "Release (ms)",
+            LIMIT_MIN_RELEASE_MS,
+            LIMIT_MAX_RELEASE_MS,
+            1.0,
+        )
         tk.Label(
             body,
             text=(
@@ -1913,21 +2064,15 @@ def _build_normalise_panel(
         ).pack(side=tk.LEFT, padx=6)
         peak_target_row = tk.Frame(body, bg=styles.BG_WHITE)
         peak_target_row.pack(fill="x", pady=(2, 0))
-        tk.Label(
+        ui_common.slider_row(
             peak_target_row,
-            text="True peak target (dBTP):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            width=28,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            peak_target_row,
-            textvariable=target_peak_var,
-            width=10,
-            font=styles.FONT_CAPTION,
-        ).pack(side=tk.LEFT, padx=6)
+            "True peak target (dBTP)",
+            target_peak_var,
+            LIMIT_MIN_CEILING_DBTP,
+            LIMIT_MAX_CEILING_DBTP,
+            0.1,
+            label_width=28,
+        )
         tk.Label(
             body,
             text=(

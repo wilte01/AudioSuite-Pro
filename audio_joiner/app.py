@@ -14,7 +14,8 @@ Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
 
 Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 (``side=tk.BOTTOM``), below every option and the join explanation, instead of
-above it.
+above it.  The gap and crossfade are sliders, each printing its current value
+above the track and its accepted range to the right.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from audio_joiner.core.join import (
     run_join,
 )
 from audio_joiner.core.models import JoinSettings
-from audio_suite_shared import styles, suite_config
+from audio_suite_shared import styles, suite_config, ui_common
 from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
@@ -290,30 +291,12 @@ class AudioJoinerApp(SuiteApp):
 
     def _build_boundary_rows(self, parent: tk.Frame) -> None:
         """Emit the gap, crossfade and stream-copy controls."""
-        for label, var in (
-            ("Gap (ms):", self.gap_ms),
-            ("Crossfade (ms):", self.crossfade_ms),
-        ):
-            row = tk.Frame(parent, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=2)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                width=22,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=var,
-                width=10,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                insertbackground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=6)
+        ui_common.slider_row(
+            parent, "Gap (ms)", self.gap_ms, 0, 10000, 100, label_width=22
+        )
+        ui_common.slider_row(
+            parent, "Crossfade (ms)", self.crossfade_ms, 0, 10000, 100, label_width=22
+        )
 
         tk.Checkbutton(
             parent,

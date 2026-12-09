@@ -7,7 +7,9 @@ Changed in 3.2.0: the tab offers the *Include subfolders* switch when the
 window passes its own variable (REC-2).
 
 Changed in 3.3.0: the switch packs above the lyric-source settings, in the
-shared global-options stage every Setup tab opens with.
+shared global-options stage every Setup tab opens with.  The request timeout
+is a slider over 1-60 seconds, showing its value above the track and the span
+to its right.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable
 
-from audio_suite_shared import styles
+from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame, load_preset_names
 
 from ..core.providers import get_provider_names
@@ -159,22 +161,14 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
         # --- Request timeout ---
-        tk.Label(
+        ui_common.slider_row(
             self,
-            text="Request Timeout (seconds):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(15, 0))
-        tk.Entry(
-            self,
-            textvariable=self._request_timeout,
-            width=10,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=5)
+            "Request Timeout (s)",
+            self._request_timeout,
+            1,
+            60,
+            1,
+        )
 
         # --- Skip existing lyrics ---
         tk.Checkbutton(

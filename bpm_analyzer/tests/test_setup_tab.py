@@ -10,6 +10,9 @@ and the fixture destroys it after each test, so the module no longer declares
 
 Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable (REC-2).
+
+Changed in 3.3.0: the BPM range and analysis duration are locked to sliders,
+not typed fields.
 """
 
 import tkinter as tk
@@ -220,3 +223,49 @@ class TestIncludeSubfolders:
         _build(parent)
         texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
         assert "Include subfolders" not in texts
+
+
+def _find_scales(widget: tk.Widget) -> list[tk.Scale]:
+    found: list[tk.Scale] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Scale):
+            found.append(child)
+        found.extend(_find_scales(child))
+    return found
+
+
+def _find_entries(widget: tk.Widget) -> list[tk.Entry]:
+    found: list[tk.Entry] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Entry):
+            found.append(child)
+        found.extend(_find_entries(child))
+    return found
+
+
+class TestNumericSliders:
+    """The BPM range and duration are sliders, not typed fields."""
+
+    def test_the_range_and_duration_bind_to_scales(self, parent) -> None:
+        kwargs, _ = _build(parent)
+        bound = {str(scale.cget("variable")) for scale in _find_scales(parent)}
+        for name in ("bpm_range_min", "bpm_range_max", "analysis_duration"):
+            assert str(kwargs[name]) in bound, f"{name} is not on a slider"
+
+    def test_no_typed_entry_is_left_for_them(self, parent) -> None:
+        kwargs, _ = _build(parent)
+        typed = {str(entry.cget("textvariable")) for entry in _find_entries(parent)}
+        for name in ("bpm_range_min", "bpm_range_max", "analysis_duration"):
+            assert str(kwargs[name]) not in typed, f"{name} still has an entry"
+
+    def test_the_range_thumbs_cannot_cross(self, parent) -> None:
+        kwargs, _ = _build(parent)
+        kwargs["bpm_range_min"].set(200)
+        kwargs["bpm_range_max"].set(100)
+        scale = next(
+            widget
+            for widget in _find_scales(parent)
+            if str(widget.cget("variable")) == str(kwargs["bpm_range_max"])
+        )
+        scale.tk.call(scale.cget("command"), "100")
+        assert int(kwargs["bpm_range_max"].get()) >= int(kwargs["bpm_range_min"].get())

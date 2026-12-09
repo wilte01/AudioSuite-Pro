@@ -11,6 +11,12 @@ is pure and tested unconditionally.
 
 Changed in 2.1.7: covers the true-peak (dBTP) and LRA (LU) sliders, their
 save/restore round trip, and the ranges the GUI accepts.
+
+Changed in 3.3.0: the slider lookup walks the whole widget tree, because a
+slider's track now sits under the block that prints its value and range.  The
+Target LUFS preset test builds on the session root's ``parent`` frame instead
+of a second ``Tk``, so driving the slider runs its command and the test asserts
+the preset it writes rather than skipping.
 """
 
 from __future__ import annotations
@@ -86,44 +92,33 @@ class TestClosestLufsIndex:
 class TestTargetLufsSlider:
     """Tests for the Target LUFS slider built by build_config_panel."""
 
-    @pytest.fixture(autouse=True)
     @staticmethod
-    def setup_tk():
-        try:
-            root = tk.Tk()
-        except tk.TclError as exc:
-            pytest.skip(f"tkinter not available: {exc}")
-        root.withdraw()
-        yield root
-        try:
-            root.destroy()
-        except tk.TclError:
-            pass
+    def _all_scales(parent: tk.Misc) -> list[tk.Scale]:
+        """Every Scale under *parent*, at any depth."""
+        found: list[tk.Scale] = []
+        for child in parent.winfo_children():
+            if isinstance(child, tk.Scale):
+                found.append(child)
+            found.extend(TestTargetLufsSlider._all_scales(child))
+        return found
 
-    def test_does_not_raise_with_valid_args(self, setup_tk) -> None:
-        parent = tk.Frame(setup_tk)
-        target_lufs = tk.DoubleVar(value=-16.0)
-        tolerance = tk.DoubleVar(value=0.5)
-        build_config_panel(
-            parent, tk.StringVar(value="Dry Run"), target_lufs, tolerance
-        )
+    def test_does_not_raise_with_valid_args(self, parent: tk.Frame) -> None:
+        target_lufs = tk.DoubleVar(master=parent, value=-16.0)
+        tolerance = tk.DoubleVar(master=parent, value=0.5)
+        run_mode = tk.StringVar(master=parent, value="Dry Run")
+        build_config_panel(parent, run_mode, target_lufs, tolerance)
 
-    def test_initial_index_matches_preset_of_starting_value(self, setup_tk) -> None:
-        parent = tk.Frame(setup_tk)
-        target_lufs = tk.DoubleVar(value=-18.0)
-        tolerance = tk.DoubleVar(value=0.5)
-        build_config_panel(
-            parent, tk.StringVar(value="Dry Run"), target_lufs, tolerance
-        )
+    def test_initial_index_matches_preset_of_starting_value(
+        self, parent: tk.Frame
+    ) -> None:
+        target_lufs = tk.DoubleVar(master=parent, value=-18.0)
+        tolerance = tk.DoubleVar(master=parent, value=0.5)
+        run_mode = tk.StringVar(master=parent, value="Dry Run")
+        build_config_panel(parent, run_mode, target_lufs, tolerance)
 
-        # Locate the Scale widget within the Target LUFS row (first row's
-        # second widget after the "Configuration" mode row).
-        scales = [
-            w
-            for row in parent.winfo_children()
-            for w in row.winfo_children()
-            if isinstance(w, tk.Scale)
-        ]
+        # Locate the Scale widget within the Target LUFS row; its track is a
+        # grandchild now that the value and range sit beside it.
+        scales = self._all_scales(parent)
         # Exactly two sliders: Target LUFS (index 0-4) and Tolerance (0.1-2.0).
         assert len(scales) == 2
         lufs_scale = scales[0]
@@ -132,43 +127,32 @@ class TestTargetLufsSlider:
         assert float(lufs_scale.cget("resolution")) == 1
 
     def test_moving_slider_updates_target_lufs_to_permitted_preset(
-        self, setup_tk
+        self, parent: tk.Frame
     ) -> None:
-        parent = tk.Frame(setup_tk)
-        target_lufs = tk.DoubleVar(value=-16.0)
-        tolerance = tk.DoubleVar(value=0.5)
-        build_config_panel(
-            parent, tk.StringVar(value="Dry Run"), target_lufs, tolerance
-        )
+        target_lufs = tk.DoubleVar(master=parent, value=-16.0)
+        tolerance = tk.DoubleVar(master=parent, value=0.5)
+        run_mode = tk.StringVar(master=parent, value="Dry Run")
+        build_config_panel(parent, run_mode, target_lufs, tolerance)
 
-        scales = [
-            w
-            for row in parent.winfo_children()
-            for w in row.winfo_children()
-            if isinstance(w, tk.Scale)
-        ]
-        lufs_scale = scales[0]
+        lufs_scale = self._all_scales(parent)[0]
 
         # Drive the slider to each index and confirm target_lufs always
         # lands on a value from the permitted preset tuple (never a
-        # free-form or interpolated value).
+        # free-form or interpolated value).  The frame lives on the session
+        # root, so the Scale fires its command as a drag would: on a second
+        # ``Tk`` Tk updates the index variable but never calls the command,
+        # which is what the old skip reported as a broken environment.
         for index in range(len(VALID_TARGET_LUFS_VALUES)):
             lufs_scale.set(index)
-            setup_tk.update_idletasks()
-            try:
-                assert target_lufs.get() == VALID_TARGET_LUFS_VALUES[index]
-            except AssertionError:
-                # Tcl/Tk version incompatibility on this Python install
-                # causes update_idletasks() not to propagate slider changes
-                # when a shared Tk root already exists.
-                pytest.skip("Slider update failed — broken Tcl/Tk environment")
-                return
+            parent.update_idletasks()
+            assert target_lufs.get() == VALID_TARGET_LUFS_VALUES[index]
 
-    def test_embedded_mode_with_run_mode_none_does_not_raise(self, setup_tk) -> None:
+    def test_embedded_mode_with_run_mode_none_does_not_raise(
+        self, parent: tk.Frame
+    ) -> None:
         # Audio Refinery embeds this panel with run_mode=None.
-        parent = tk.Frame(setup_tk)
-        target_lufs = tk.DoubleVar(value=-23.0)
-        tolerance = tk.DoubleVar(value=0.5)
+        target_lufs = tk.DoubleVar(master=parent, value=-23.0)
+        tolerance = tk.DoubleVar(master=parent, value=0.5)
         build_config_panel(parent, None, target_lufs, tolerance)
 
 
@@ -259,12 +243,17 @@ class TestDeliveryTargetSliders:
             pass
 
     def _scales(self, parent: tk.Frame) -> list[tk.Scale]:
-        return [
-            w
-            for row in parent.winfo_children()
-            for w in row.winfo_children()
-            if isinstance(w, tk.Scale)
-        ]
+        """Every Scale under *parent*, at any depth.
+
+        A slider now sits under its own value/range block, so the track is a
+        grandchild of the row rather than a direct child.
+        """
+        found: list[tk.Scale] = []
+        for child in parent.winfo_children():
+            if isinstance(child, tk.Scale):
+                found.append(child)
+            found.extend(self._scales(child))
+        return found
 
     def test_two_extra_sliders_when_targets_are_wired(self, setup_tk) -> None:
         parent = tk.Frame(setup_tk)

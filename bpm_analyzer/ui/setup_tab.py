@@ -7,7 +7,10 @@ Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
 window's own variable so the choice is restored, preset and mirrored (REC-2).
 
 Changed in 3.3.0: the switch packs above the BPM range and duration settings,
-in the shared global-options stage every Setup tab opens with.
+in the shared global-options stage every Setup tab opens with.  The BPM range
+and analysis duration are sliders: the range's two thumbs cannot cross, and
+each slider prints its value above the track and its span to the right.  Their
+bounds come from the shared constants the window validates against.
 """
 
 from __future__ import annotations
@@ -15,7 +18,15 @@ from __future__ import annotations
 import tkinter as tk
 from typing import Any, Callable
 
-from audio_suite_shared import styles
+from audio_suite_shared import styles, ui_common
+from audio_suite_shared.constants import (
+    BPM_DURATION_CEILING,
+    BPM_DURATION_FLOOR,
+    BPM_MAX_CEILING,
+    BPM_MAX_FLOOR,
+    BPM_MIN_CEILING,
+    BPM_MIN_FLOOR,
+)
 from audio_suite_shared.ui_common import BaseSetupFrame, load_preset_names
 
 
@@ -126,40 +137,18 @@ class _SetupFrame(BaseSetupFrame):
 
     def _build_options(self) -> None:
         # --- BPM Range ---
-        tk.Label(
+        ui_common.slider_pair_row(
             self,
-            text="BPM Range (Min - Max):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(15, 0))
-        range_frame = tk.Frame(self, bg=styles.BG_WHITE)
-        range_frame.pack(anchor="w", pady=5)
-        tk.Entry(
-            range_frame,
-            textvariable=self._bpm_range_min,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
-        tk.Label(
-            range_frame,
-            text=" to ",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=5)
-        tk.Entry(
-            range_frame,
-            textvariable=self._bpm_range_max,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
+            "BPM Range (Min - Max)",
+            self._bpm_range_min,
+            self._bpm_range_max,
+            BPM_MIN_FLOOR,
+            BPM_MAX_CEILING,
+            1,
+            label_width=24,
+            low_to=BPM_MIN_CEILING,
+            high_from=BPM_MAX_FLOOR,
+        )
         tk.Label(
             self,
             text="(Detected BPM will be constrained to this range)",
@@ -169,22 +158,15 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
         # --- Analysis duration ---
-        tk.Label(
+        ui_common.slider_row(
             self,
-            text="Analysis Duration (seconds):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(15, 0))
-        tk.Entry(
-            self,
-            textvariable=self._analysis_duration,
-            width=10,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=5)
+            "Analysis Duration (s)",
+            self._analysis_duration,
+            BPM_DURATION_FLOOR,
+            BPM_DURATION_CEILING,
+            10,
+            label_width=24,
+        )
         tk.Label(
             self,
             text="(Lower values = faster processing, less accuracy)",

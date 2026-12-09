@@ -18,13 +18,14 @@ controls need 949 px of a 857 px notebook at the shipped 850x950 window, so the
 start button was clipped off-screen; they now pack into the shared scrolling
 column.  The preset row and the *Include subfolders* switch stay outside it,
 above it, so the page reads control strip, global options, local options,
-then the **START FINGERPRINTING** button at the bottom.
+then the **START FINGERPRINTING** button at the bottom.  The match score and
+audio length are sliders, each bounded by the range the command accepts.
 """
 
 import tkinter as tk
 from typing import Any, Callable, cast
 
-from audio_suite_shared import styles
+from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
 
@@ -435,43 +436,29 @@ class _SetupFrame(BaseSetupFrame):
             justify=tk.LEFT,
         ).pack(anchor="w", pady=2)
 
+        ui_common.slider_row(
+            self.options_target,
+            "Min Score",
+            self._threshold_var,
+            0.0,
+            1.0,
+            0.05,
+            label_width=22,
+        )
+        # Step 1: Tk aligns a scale's stops to its resolution from ``from_``,
+        # so a step of 5 would offer 601 and the command refuses it.
+        ui_common.slider_row(
+            self.options_target,
+            "Max Length (sec)",
+            self._max_length_var,
+            1,
+            600,
+            1,
+            label_width=22,
+        )
+
         row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=(8, 0))
-
-        tk.Label(
-            row,
-            text="Min Score:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(0, 5))
-        tk.Entry(
-            row,
-            textvariable=self._threshold_var,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=(0, 15))
-
-        tk.Label(
-            row,
-            text="Max Length (sec):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(0, 5))
-        tk.Entry(
-            row,
-            textvariable=self._max_length_var,
-            width=8,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=(15, 5))
-
         tk.Label(
             row,
             text="MBID Region:",

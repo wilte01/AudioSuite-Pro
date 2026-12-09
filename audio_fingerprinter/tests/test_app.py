@@ -1,5 +1,8 @@
 """Tests for audio_fingerprinter.app.
 
+Changed in 3.3.0: the score and length are sliders, so the documented
+fallbacks for a non-numeric value are proved against a stub variable.
+
 Changed in 3.2.0: the shells carry the *Include subfolders* variable, and the
 run-thread cases assert the scope reaches ``run_fingerprinting`` (REC-2).
 
@@ -104,14 +107,18 @@ class TestRealAppConstructionD3:
         assert app._parse_threshold() == 1.0
         app.threshold.set("-3")
         assert app._parse_threshold() == 0.0
-        app.threshold.set("not-a-number")
+        # A slider cannot deliver a non-number, so the documented fallbacks
+        # are proved against a stub variable rather than a widget value.
+        app.threshold = MagicMock()
+        app.threshold.get.return_value = "not-a-number"
         assert app._parse_threshold() == 0.5  # the documented default
 
-        app.max_length.set("9999")
+        app.max_length = MagicMock()
+        app.max_length.get.return_value = "9999"
         assert app._parse_max_length() == 600
-        app.max_length.set("0")
+        app.max_length.get.return_value = "0"
         assert app._parse_max_length() == 1
-        app.max_length.set("nope")
+        app.max_length.get.return_value = "nope"
         assert app._parse_max_length() == 120  # DEFAULT_MAX_LENGTH
 
 

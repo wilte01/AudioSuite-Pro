@@ -7,6 +7,10 @@ place.
 
 Changed in 3.0.0: new module — the selection, operation and history controls
 (F-M2 order #5).
+
+Changed in 3.3.0: the attenuation and FFT size are sliders bounded by the
+ranges the command validates, each printing its value above the track and its
+range to the right; the band and the absolute time window stay typed fields.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from tkinter import ttk
 
-from audio_suite_shared import styles
+from audio_suite_shared import styles, ui_common
 
 #: Panel width in pixels, matching the viewer's control column.
 PANEL_WIDTH = 340
@@ -40,9 +44,9 @@ class EditorControls:
         band_entry: The selection's band, ``LOW-HIGH`` hertz.
         start_entry: The selection's start in seconds.
         end_entry: The selection's end in seconds (0 = to the end).
-        db_entry: The attenuation.
+        db_slider: The attenuation.
         method_combo: The fill direction for ``heal``.
-        n_fft_entry: Analysis window size in samples.
+        n_fft_slider: Analysis window size in samples.
         open_button: Opens the path entry's file.
         apply_button: Applies the operation to the selection.
         save_button: Writes the edited audio over the source.
@@ -57,9 +61,9 @@ class EditorControls:
     band_entry: tk.Entry
     start_entry: tk.Entry
     end_entry: tk.Entry
-    db_entry: tk.Entry
+    db_slider: tk.Scale
     method_combo: ttk.Combobox
-    n_fft_entry: tk.Entry
+    n_fft_slider: tk.Scale
     open_button: tk.Button
     apply_button: tk.Button
     save_button: tk.Button
@@ -233,16 +237,18 @@ def build_controls(
     )
     end_entry.pack(side=tk.LEFT, padx=(2, 6))
 
-    db_row = _row(panel, "Attenuation (dB):")
-    db_entry = tk.Entry(
-        db_row,
-        textvariable=db_var,
-        width=12,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
+    # Bounded by the command's zero-or-negative rule; the panel is fixed-width,
+    # so the track is short enough for the value and range to sit beside it.
+    db_slider = ui_common.slider_row(
+        panel,
+        "Attenuation (dB)",
+        db_var,
+        -60.0,
+        -1.0,
+        1.0,
+        label_width=18,
+        length=140,
     )
-    db_entry.pack(side=tk.LEFT)
 
     method_row = _row(panel, "Heal method:")
     method_combo = ttk.Combobox(
@@ -255,16 +261,16 @@ def build_controls(
     )
     method_combo.pack(side=tk.LEFT)
 
-    n_fft_row = _row(panel, "FFT size (samples):")
-    n_fft_entry = tk.Entry(
-        n_fft_row,
-        textvariable=n_fft_var,
-        width=12,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
+    n_fft_slider = ui_common.slider_row(
+        panel,
+        "FFT size (samples)",
+        n_fft_var,
+        256,
+        16384,
+        256,
+        label_width=18,
+        length=140,
     )
-    n_fft_entry.pack(side=tk.LEFT)
 
     actions = tk.Frame(panel, bg=styles.BG_WHITE)
     actions.pack(fill="x", pady=(10, 0))
@@ -307,9 +313,9 @@ def build_controls(
         band_entry=band_entry,
         start_entry=start_entry,
         end_entry=end_entry,
-        db_entry=db_entry,
+        db_slider=db_slider,
         method_combo=method_combo,
-        n_fft_entry=n_fft_entry,
+        n_fft_slider=n_fft_slider,
         open_button=open_button,
         apply_button=apply_button,
         save_button=save_button,

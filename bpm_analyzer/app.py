@@ -34,6 +34,9 @@ so this window keeps only its own settings mapping (D58).
 Changed in 3.2.0: the window holds the *Include subfolders* switch, snapshots
 it on the Tk thread, carries it through a preset and states it in the report
 header, so a batch's scope is visible after the fact (REC-2).
+
+Changed in 3.3.0: the BPM range and duration checks read the shared BPM bounds,
+the same constants the Setup sliders and the Master Driver card draw from.
 """
 
 from __future__ import annotations
@@ -53,6 +56,12 @@ from audio_suite_shared.cli_helpers import (
     UniversalCLIHandler as UniversalCLIHandler,
 )
 from audio_suite_shared.constants import (
+    BPM_DURATION_CEILING,
+    BPM_DURATION_FLOOR,
+    BPM_MAX_CEILING,
+    BPM_MAX_FLOOR,
+    BPM_MIN_CEILING,
+    BPM_MIN_FLOOR,
     DEFAULT_BPM_ANALYSIS_SECONDS,
     DEFAULT_MAX_WORKERS,
     DEFAULT_RECURSIVE_SCAN,
@@ -314,26 +323,28 @@ class BPMAnalyzerApp(SuiteApp):
                 )
                 return
 
-            if not (40 <= min_bpm <= 300):
+            if not (BPM_MIN_FLOOR <= min_bpm <= BPM_MIN_CEILING):
                 messagebox.showerror(
                     "Invalid BPM Range",
-                    f"Minimum BPM must be between 40 and 300 (current: {min_bpm}).",
+                    f"Minimum BPM must be between {BPM_MIN_FLOOR} and "
+                    f"{BPM_MIN_CEILING} (current: {min_bpm}).",
                 )
                 return
 
-            if not (60 <= max_bpm <= 400):
+            if not (BPM_MAX_FLOOR <= max_bpm <= BPM_MAX_CEILING):
                 messagebox.showerror(
                     "Invalid BPM Range",
-                    f"Maximum BPM must be between 60 and 400 (current: {max_bpm}).",
+                    f"Maximum BPM must be between {BPM_MAX_FLOOR} and "
+                    f"{BPM_MAX_CEILING} (current: {max_bpm}).",
                 )
                 return
 
             duration: int = self.analysis_duration.get()
-            if not (10 <= duration <= 300):
+            if not (BPM_DURATION_FLOOR <= duration <= BPM_DURATION_CEILING):
                 messagebox.showerror(
                     "Invalid Duration",
-                    f"Analysis duration must be between 10 and 300 seconds "
-                    f"(current: {duration}).",
+                    f"Analysis duration must be between {BPM_DURATION_FLOOR} and "
+                    f"{BPM_DURATION_CEILING} seconds (current: {duration}).",
                 )
                 return
 

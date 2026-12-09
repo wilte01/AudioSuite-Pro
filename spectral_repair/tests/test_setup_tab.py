@@ -1,6 +1,10 @@
 """Locks for ``ui/setup_tab.py``: the panel exposes the controls the window drives.
 
 Changed in 3.0.0: new locks for the editor's parameter panel (F-M2 order #5).
+
+Changed in 3.3.0: the attenuation and FFT size are locked to sliders bounded
+by the command's ranges, while the band and the absolute time window stay
+entries.
 """
 
 from __future__ import annotations
@@ -56,3 +60,21 @@ class TestPanel:
         assert controls.apply_button["text"] == "Apply"
         assert controls.save_button["text"] == "Save"
         assert controls.toggle_button["text"] == "Before"
+
+    def test_the_bounded_numbers_are_sliders(self, parent) -> None:
+        """Attenuation and FFT size slide over the ranges the command accepts."""
+        controls = _panel(parent)
+
+        assert isinstance(controls.db_slider, tk.Scale)
+        assert float(controls.db_slider.cget("from")) == -60.0
+        assert float(controls.db_slider.cget("to")) == -1.0
+        assert float(controls.n_fft_slider.cget("from")) == 256.0
+        assert float(controls.n_fft_slider.cget("to")) == 16384.0
+
+    def test_the_band_and_time_window_stay_typed(self, parent) -> None:
+        """A ``low-high`` pair and absolute seconds have no fixed range."""
+        controls = _panel(parent)
+
+        assert isinstance(controls.band_entry, tk.Entry)
+        assert isinstance(controls.start_entry, tk.Entry)
+        assert isinstance(controls.end_entry, tk.Entry)

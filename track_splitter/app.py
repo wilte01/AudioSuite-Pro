@@ -13,7 +13,8 @@ Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
 
 Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 (``side=tk.BOTTOM``), below every option and the splitting explanation, instead
-of above it.
+of above it.  The three numeric settings are sliders, each printing its value
+above the track and its accepted range to the right.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
-from audio_suite_shared import styles, suite_config
+from audio_suite_shared import styles, suite_config, ui_common
 from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
@@ -260,31 +261,33 @@ class TrackSplitterApp(SuiteApp):
 
     def _build_settings_row(self, parent: tk.Frame) -> None:
         """Emit the threshold, length, boundary and naming controls."""
-        for label, var, width in (
-            ("Minimum silence (ms):", self.min_silence, 10),
-            ("Silence threshold (dBFS):", self.silence_db, 10),
-            ("Minimum track (ms):", self.min_track, 10),
-        ):
-            row = tk.Frame(parent, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=2)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                width=22,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=var,
-                width=width,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                insertbackground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=6)
+        ui_common.slider_row(
+            parent,
+            "Minimum silence (ms)",
+            self.min_silence,
+            50,
+            5000,
+            10,
+            label_width=22,
+        )
+        ui_common.slider_row(
+            parent,
+            "Silence threshold (dBFS)",
+            self.silence_db,
+            -120,
+            -1,
+            1,
+            label_width=22,
+        )
+        ui_common.slider_row(
+            parent,
+            "Minimum track (ms)",
+            self.min_track,
+            500,
+            60000,
+            100,
+            label_width=22,
+        )
 
         row = tk.Frame(parent, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=2)

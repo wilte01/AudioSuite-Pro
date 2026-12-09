@@ -2,7 +2,9 @@
 
 Changed in 3.3.0: the tab packs through the shared stages - control strip,
 presets, the tool's settings, start button - so the preset row follows the Run
-Controls panel and the button keeps its place at the bottom of the tab.
+Controls panel and the button keeps its place at the bottom of the tab.  The
+worker count is a slider bounded by the suite's worker ceiling instead of a
+typed box.
 """
 
 import tkinter as tk
@@ -10,6 +12,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles, ui_common
+from audio_suite_shared.constants import MAX_WORKERS_CEILING
 from audio_suite_shared.ui_common import BaseSetupFrame
 
 
@@ -218,24 +221,18 @@ def build_config_panel(
         ).pack(side=tk.LEFT)
         tk.Label(
             par_frame,
-            text="Workers:",
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=(12, 2))
-        tk.Entry(
-            par_frame,
-            textvariable=max_workers,
-            width=4,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
-        tk.Label(
-            par_frame,
             text="(I/O-bound trim always threaded; --parallel for CLI consistency)",
             font=styles.FONT_CAPTION,
             fg=styles.FG_SUB,
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=10)
+        ui_common.slider_row(
+            parent,
+            "Workers",
+            max_workers,
+            1,
+            MAX_WORKERS_CEILING,
+            1,
+            label_width=12,
+            length=120,
+        )
