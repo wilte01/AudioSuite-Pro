@@ -9,7 +9,11 @@ stage 2), and the Setup panel now shows the tool's title.
 
 Changed in 3.3.0: renders *Include subfolders* only when the window passes a
 variable, above the Configuration group and the Presets, so the tab reads
-control strip, global options, local options, start button.
+control strip, global options, local options, start button.  The embedded
+resolution is a slider over the command's own valid-size set, rather than a
+second copy of the four values.  The minimum candidate dimension and the album
+match threshold are sliders too, so every option the Master Driver card offers
+is also shown - and editable - here.
 """
 
 import tkinter as tk
@@ -17,7 +21,14 @@ from tkinter import filedialog, ttk
 from typing import Any, Callable, Optional
 
 from audio_suite_shared import styles
+from audio_suite_shared.constants import (
+    ART_MATCH_THRESHOLD_CHOICES,
+    ART_MIN_DIMENSION_CHOICES,
+)
+from audio_suite_shared.ui_common import choice_slider_row, discrete_slider_row
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
+
+from ..utils.cli_args import VALID_EMBED_SIZES
 
 
 def build_setup_tab(
@@ -25,6 +36,8 @@ def build_setup_tab(
     folder_path: tk.StringVar,
     run_mode: tk.StringVar,
     size_var: tk.StringVar,
+    min_dim_var: tk.StringVar,
+    threshold_var: tk.StringVar,
     purge_var: tk.BooleanVar,
     auto_start_var: tk.BooleanVar,
     auto_end_var: tk.BooleanVar,
@@ -104,21 +117,41 @@ def build_setup_tab(
 
     r_f = tk.Frame(cfg, bg=styles.BG_WHITE)
     r_f.pack(fill="x", pady=5)
-    tk.Label(
+    # The four sizes are a range, so they are one slider; the variable keeps
+    # the pixel string the run reads.
+    choice_slider_row(
         r_f,
-        text="Embedded Res:",
-        fg=styles.FG_MAIN,
-        bg=styles.BG_WHITE,
-        font=styles.FONT_BODY,
-    ).pack(side=tk.LEFT)
-    ttk.Combobox(
-        r_f,
-        textvariable=size_var,
-        values=("600", "800", "1000", "1200"),
-        font=styles.FONT_BODY,
-        state="readonly",
-        width=10,
-    ).pack(side=tk.LEFT, padx=10)
+        "Embedded Res",
+        size_var,
+        tuple(str(size) for size in sorted(VALID_EMBED_SIZES)),
+        range_text="600 to 1200 px",
+        length=150,
+    )
+
+    # The candidate floor and the fuzzy-match threshold are the two values the
+    # Master Driver card passes on every run; showing them here keeps the tab
+    # and the card offering the same options (3.3.0).
+    min_f = tk.Frame(cfg, bg=styles.BG_WHITE)
+    min_f.pack(fill="x", pady=5)
+    discrete_slider_row(
+        min_f,
+        "Min Image Dimension (px)",
+        min_dim_var,
+        [float(size) for size in ART_MIN_DIMENSION_CHOICES],
+        value_format="{:.0f}",
+        length=150,
+    )
+
+    thr_f = tk.Frame(cfg, bg=styles.BG_WHITE)
+    thr_f.pack(fill="x", pady=5)
+    discrete_slider_row(
+        thr_f,
+        "Album Match Threshold",
+        threshold_var,
+        list(ART_MATCH_THRESHOLD_CHOICES),
+        value_format="{:.2f}",
+        length=150,
+    )
 
     p_f = tk.Frame(cfg, bg=styles.BG_WHITE)
     p_f.pack(fill="x", pady=5)

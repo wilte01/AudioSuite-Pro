@@ -44,7 +44,10 @@ Changed in 3.3.0: one album per folder. ``recursive`` is a saved preference
 (``album_art_sync_recursive``), mirrored from the driver only on a driver
 launch and snapshotted before the worker; with it on, ``_run_logic`` resolves
 and writes every folder holding audio as its own album, and the report states
-``Sub-folders:``. The root's own flat path is unchanged.
+``Sub-folders:``. The root's own flat path is unchanged.  The minimum candidate
+dimension and the album match threshold are tab sliders bound to window
+variables, prefilled from the driver's argv and snapshotted with the other run
+inputs, so the tab shows every option the card passes.
 """
 
 import json
@@ -125,6 +128,11 @@ class AudioSuiteV6(SuiteApp):
         self.size_var = tk.StringVar(value="800")
         self.run_mode = tk.StringVar(value="Dry Run")
         self.purge_var = tk.BooleanVar(value=True)
+        # Changed in 3.3.0: the two search settings the Master Driver card
+        # passes are window controls here, so a driver launch shows the values
+        # the run will use and a standalone launch can change them.
+        self.min_dim_var = tk.StringVar(value=str(MIN_ART_DIMENSION))
+        self.match_threshold_var = tk.StringVar(value=f"{ALBUM_MATCH_THRESHOLD:.2f}")
         # Changed in 3.3.0: the scope is a saved preference, so a window opened
         # after a tree run still shows the choice; the driver's value is
         # applied only on a driver launch (``_apply_cli_args``).
@@ -182,6 +190,8 @@ class AudioSuiteV6(SuiteApp):
             folder_path=self.folder_path,
             run_mode=self.run_mode,
             size_var=self.size_var,
+            min_dim_var=self.min_dim_var,
+            threshold_var=self.match_threshold_var,
             purge_var=self.purge_var,
             recursive_var=self.recursive,
             auto_start_var=self.auto_start_var,
@@ -234,6 +244,10 @@ class AudioSuiteV6(SuiteApp):
         self.parallel_var.set(parsed.parallel_run)
         if self._launched_from_driver:
             self.recursive.set(bool(parsed.recursive))
+        # Changed in 3.3.0: the card passes both search settings on every run,
+        # so the window holds the values that run will use.
+        self.min_dim_var.set(str(parsed.min_art_dimension))
+        self.match_threshold_var.set(f"{parsed.album_match_threshold:.2f}")
 
         # Universal CLI handling
         cli_handler = UniversalCLIHandler(self)
@@ -335,6 +349,10 @@ class AudioSuiteV6(SuiteApp):
         self._run_mode = self.run_mode.get()
         self._run_embed_size = int(self.size_var.get())
         self._run_purge = self.purge_var.get()
+        # Changed in 3.3.0: the two search settings are snapshotted here too,
+        # because _run_logic may not read a Tk variable off the main thread.
+        self._run_min_dim = int(self.min_dim_var.get())
+        self._run_match_threshold = float(self.match_threshold_var.get())
         # Changed in 3.3.0: the scope is snapshotted with the other Tk inputs and
         # saved before the worker reads it (the Refinery's rule, D-25 C).
         self._run_recursive = self.recursive.get()
@@ -526,15 +544,10 @@ class AudioSuiteV6(SuiteApp):
         # writes nothing, so its line counts files examined, not processed.
         self._set_stats(0, total_files, dry_run=mode == "Dry Run")
 
-        # Use the Master Driver's per-run tuning values when launched via the
-        # .pyw handshake; otherwise fall back to the suite defaults.
-        parsed = getattr(self, "_pre_parsed_cli", None)
-        min_dim = parsed.min_art_dimension if parsed is not None else MIN_ART_DIMENSION
-        match_threshold = (
-            parsed.album_match_threshold
-            if parsed is not None
-            else ALBUM_MATCH_THRESHOLD
-        )
+        # The search settings were snapshotted from the tab's sliders when the
+        # run started, so the worker never reads a Tk variable (3.3.0).
+        min_dim = self._run_min_dim
+        match_threshold = self._run_match_threshold
 
         processed = 0
         skipped = 0

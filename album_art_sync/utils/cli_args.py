@@ -23,7 +23,9 @@ its own scanner (WP-4, C-M8).
 
 Changed in 3.3.0: parses ``--recursive`` | ``--no-recursive`` anywhere in
 argv into ``ArtArgs.recursive``, the Master Driver's *Include subfolders*
-choice. The last occurrence wins, like the purge pair.
+choice. The last occurrence wins, like the purge pair.  Also reads the valid
+embed sizes from the shared choice list every artwork surface offers, instead
+of a second copy of the four values.
 """
 
 import os
@@ -39,16 +41,16 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+from audio_suite_shared.constants import ART_EMBED_SIZE_CHOICES, DEFAULT_RECURSIVE_SCAN
 
 from ..config.settings import ALBUM_MATCH_THRESHOLD, MIN_ART_DIMENSION
 
 # ---------------------------------------------------------------------------
-# Valid embedded artwork pixel dimensions — must match the UI combobox values
-# defined in ui/main_tabs.py.
+# Valid embedded artwork pixel dimensions — the shared stops the window's slider
+# and the Master Driver card both offer, so the three cannot disagree.
 # ---------------------------------------------------------------------------
 
-VALID_EMBED_SIZES: frozenset[int] = frozenset({600, 800, 1000, 1200})
+VALID_EMBED_SIZES: frozenset[int] = frozenset(ART_EMBED_SIZE_CHOICES)
 
 #: The options that consume the token following them, read by the shared
 #: scanner so an option placed before the folder cannot be read as the path.

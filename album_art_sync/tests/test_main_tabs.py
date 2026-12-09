@@ -9,6 +9,11 @@ suite-wide "Live Update" label (both map to live behaviour in app.py).
 Changed in 2.9.0: ``parent`` is the test's own frame on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
+
+Changed in 3.3.0: the embedded resolution is locked as a slider over the same
+four sizes the drop-down offered, and the minimum candidate dimension and the
+album match threshold are sliders over their own valid stops, so the tab shows
+every option the Master Driver card passes.
 """
 
 import tkinter as tk
@@ -26,12 +31,23 @@ def _make_vars(parent: tk.Frame) -> dict[str, tk.Variable]:
         "folder_path": tk.StringVar(master=parent),
         "run_mode": tk.StringVar(master=parent, value="Dry Run"),
         "size": tk.StringVar(master=parent, value="800"),
+        "min_dim": tk.StringVar(master=parent, value="500"),
+        "threshold": tk.StringVar(master=parent, value="0.85"),
         "purge": tk.BooleanVar(master=parent, value=True),
         "auto_start": tk.BooleanVar(master=parent, value=False),
         "auto_end": tk.BooleanVar(master=parent, value=False),
         "clear_logs": tk.BooleanVar(master=parent, value=False),
         "parallel": tk.BooleanVar(master=parent, value=False),
     }
+
+
+def _scales(widget: tk.Widget) -> list[tk.Scale]:
+    found: list[tk.Scale] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Scale):
+            found.append(child)
+        found.extend(_scales(child))
+    return found
 
 
 def _build(parent: tk.Frame, **overrides):
@@ -41,6 +57,8 @@ def _build(parent: tk.Frame, **overrides):
         "folder_path": vars_["folder_path"],
         "run_mode": vars_["run_mode"],
         "size_var": vars_["size"],
+        "min_dim_var": vars_["min_dim"],
+        "threshold_var": vars_["threshold"],
         "purge_var": vars_["purge"],
         "auto_start_var": vars_["auto_start"],
         "auto_end_var": vars_["auto_end"],
@@ -98,6 +116,56 @@ class TestWiredWidgets:
         texts = _descendant_texts(parent)
         assert "Embedded Res:" in texts
         assert "Purge Hidden System Art" in texts
+
+    def test_embedded_resolution_is_a_slider_over_the_four_sizes(
+        self, parent: tk.Frame
+    ) -> None:
+        kwargs, _ = _build(parent)
+        scales = _scales(parent)
+        assert len(scales) == 3
+
+        parent.tk.call(scales[0].cget("command"), "3")
+        assert kwargs["size_var"].get() == "1200"
+
+        parent.tk.call(scales[0].cget("command"), "0")
+        assert kwargs["size_var"].get() == "600"
+
+    def test_min_dimension_is_a_slider_over_its_valid_stops(
+        self, parent: tk.Frame
+    ) -> None:
+        kwargs, _ = _build(parent)
+        scale = _scales(parent)[1]
+
+        parent.tk.call(scale.cget("command"), "6")
+        assert kwargs["min_dim_var"].get() == "1000"
+
+        parent.tk.call(scale.cget("command"), "0")
+        assert kwargs["min_dim_var"].get() == "200"
+
+    def test_match_threshold_is_a_slider_over_its_valid_stops(
+        self, parent: tk.Frame
+    ) -> None:
+        kwargs, _ = _build(parent)
+        scale = _scales(parent)[2]
+
+        parent.tk.call(scale.cget("command"), "0")
+        assert kwargs["threshold_var"].get() == "0.50"
+
+        parent.tk.call(scale.cget("command"), "7")
+        assert kwargs["threshold_var"].get() == "1.00"
+
+    def test_the_card_options_are_all_shown(self, parent: tk.Frame) -> None:
+        """Every option the Master Driver card passes has a control here."""
+        _build(parent, recursive_var=tk.BooleanVar(master=parent, value=False))
+        texts = _descendant_texts(parent)
+        for label in (
+            "Embedded Res:",
+            "Min Image Dimension (px):",
+            "Album Match Threshold:",
+            "Purge Hidden System Art",
+            "Include subfolders",
+        ):
+            assert label in texts
 
     def test_scope_checkbox_renders_when_a_variable_is_passed(
         self, parent: tk.Frame

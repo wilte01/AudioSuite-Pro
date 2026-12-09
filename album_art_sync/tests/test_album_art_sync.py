@@ -2809,6 +2809,12 @@ class TestAppRunLogic:
         app.size_var.get = Mock(return_value="800")
         app.purge_var = Mock()
         app.purge_var.get = Mock(return_value=True)
+        # Changed in 3.3.0: the tab holds the two search settings, and the run
+        # snapshots them with the other Tk inputs.
+        app.min_dim_var = Mock()
+        app.min_dim_var.get = Mock(return_value="500")
+        app.match_threshold_var = Mock()
+        app.match_threshold_var.get = Mock(return_value="0.85")
         app._log_entries = []
         app._ui_updates = queue.SimpleQueue()
         app._cancel_requested = False
@@ -2833,6 +2839,8 @@ class TestAppRunLogic:
         app._run_mode = app.run_mode.get()
         app._run_embed_size = int(app.size_var.get())
         app._run_purge = app.purge_var.get()
+        app._run_min_dim = int(app.min_dim_var.get())
+        app._run_match_threshold = float(app.match_threshold_var.get())
         # Changed in 3.3.0: the scope is snapshotted like the other Tk inputs;
         # this shell stays flat unless a test asks for the tree.
         app._run_recursive = False
@@ -2951,16 +2959,16 @@ class TestAppRunLogic:
         assert mock_resolve.call_args.kwargs["min_art_dimension"] == 500
         assert mock_resolve.call_args.kwargs["album_match_threshold"] == 0.85
 
-    def test_forwards_driver_min_dim_and_threshold_when_pre_parsed(
+    def test_the_snapshotted_search_settings_reach_the_resolver(
         self, tmp_path: Path
     ) -> None:
+        """Changed in 3.3.0: start_thread snapshots the tab's two sliders."""
         AudioSuiteV6 = self._import_app_class()
         (tmp_path / "track01.mp3").write_bytes(b"fake")
-        from album_art_sync.utils.cli_args import ArtArgs
 
-        pre_parsed = ArtArgs(min_art_dimension=400, album_match_threshold=0.70)
         app = self._make_bare_app(AudioSuiteV6, tmp_path)
-        app._pre_parsed_cli = pre_parsed
+        app._run_min_dim = 400
+        app._run_match_threshold = 0.70
         with (
             patch(
                 "album_art_sync.app.read_artist_album",
@@ -3468,6 +3476,8 @@ class TestAppGuiMethods:
         app.size_var = Mock()
         app.size_var.get = Mock(return_value="800")
         app.size_var.set = Mock()
+        app.min_dim_var = Mock()
+        app.match_threshold_var = Mock()
         app.purge_var = Mock()
         app.purge_var.get = Mock(return_value=True)
         app.purge_var.set = Mock()
@@ -3530,6 +3540,8 @@ class TestAppGuiMethods:
         parsed.auto_end = False
         parsed.clear_logs = False
         parsed.parallel_run = False
+        parsed.min_art_dimension = 400
+        parsed.album_match_threshold = 0.70
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
@@ -3550,6 +3562,8 @@ class TestAppGuiMethods:
         parsed.auto_end = False
         parsed.clear_logs = True
         parsed.parallel_run = True
+        parsed.min_art_dimension = 500
+        parsed.album_match_threshold = 0.85
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
@@ -3561,12 +3575,17 @@ class TestAppGuiMethods:
         app.run_mode.set.assert_called_once_with("Dry Run")
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
+        # Changed in 3.3.0: the tab shows the search settings the driver passed.
+        app.min_dim_var.set.assert_called_once_with("500")
+        app.match_threshold_var.set.assert_called_once_with("0.85")
 
     def test_apply_cli_args_returns_early_when_no_folder(self, tmp_path: Path) -> None:
         AudioSuiteV6 = self._import_app_class()
         app = self._make_bare_app(AudioSuiteV6, tmp_path)
         parsed = Mock()
         parsed.folder_path = ""
+        parsed.min_art_dimension = 500
+        parsed.album_match_threshold = 0.85
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
@@ -3588,6 +3607,8 @@ class TestAppGuiMethods:
         parsed.auto_end = False
         parsed.clear_logs = False
         parsed.parallel_run = False
+        parsed.min_art_dimension = 500
+        parsed.album_match_threshold = 0.85
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
@@ -3608,6 +3629,8 @@ class TestAppGuiMethods:
         parsed.auto_end = False
         parsed.clear_logs = False
         parsed.parallel_run = False
+        parsed.min_art_dimension = 500
+        parsed.album_match_threshold = 0.85
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
