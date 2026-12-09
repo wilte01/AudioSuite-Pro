@@ -40,6 +40,9 @@ completion modal is gone (the Results tab shows the summary), the preview list
 is the shared Processing listbox, the four counters are rendered as the shared
 stats line, and the scan thread's widget writes became queued events.  The
 tests assert those seams rather than the deleted widgets.
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -53,6 +56,7 @@ import pytest
 
 from file_reorganizer.app import FileReorganizerApp
 from file_reorganizer.core.engine import ReorganizerStats
+from tests.tk_cleanup import destroy_tk_tree
 
 
 class TestSeedSourceFromLastDirectory:
@@ -273,7 +277,7 @@ def app_root(root):
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 @pytest.fixture()

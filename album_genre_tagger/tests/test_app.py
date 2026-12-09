@@ -20,6 +20,9 @@ the run report writes (D51).
 Changed in 3.0.0: the input-validation cases answer the folder claim.  A
 stubbed worker never reaches the release, so a real claim would hold the
 case's literal folder and refuse the next case in this process.
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 import os
@@ -32,6 +35,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from audio_suite_shared import suite_app
+from tests.tk_cleanup import destroy_tk_tree
 
 #: The Processing tab's first list line, posted before the read phase runs.
 PHASE1_HEADER = "=== PHASE 1: READING TITLEGENRE TAGS ==="
@@ -353,7 +357,7 @@ class TestRealWidgetMarshalling:
             _drain(app)
             assert app.file_listbox.get(0, tk.END) == ("real widget line",)
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
 
 # ---------------------------------------------------------------------------

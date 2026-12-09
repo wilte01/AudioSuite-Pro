@@ -66,6 +66,7 @@ from library_stats.core.completeness import (
 )
 from library_stats.core.file_processor import StatsReport, _FileTags, scan_directory
 from library_stats.library_cache import LibraryCache
+from tests.tk_cleanup import destroy_tk_tree
 
 
 @pytest.fixture()
@@ -76,7 +77,7 @@ def app_root(root: tkinter.Tk) -> Generator[tkinter.Toplevel, None, None]:
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 @pytest.fixture()

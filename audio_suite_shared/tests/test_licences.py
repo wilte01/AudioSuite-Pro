@@ -9,6 +9,9 @@ user it was added for.
 Changed in 2.7.0: new module. The resolver is driven through a synthetic suite
 root rather than the real one, so the test states the rule instead of depending
 on whether this checkout happens to carry the staged folder.
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from audio_suite_shared import licences, ui_helpers
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _write(path: Path, text: str = "text\n") -> Path:
@@ -135,7 +139,7 @@ class TestViewer:
             assert texts, "the viewer has no text pane"
             assert "GNU LESSER GENERAL PUBLIC" in texts[0].get("1.0", "end")
         finally:
-            window.destroy()
+            destroy_tk_tree(window)
 
     def test_an_installation_without_texts_says_so(
         self, fake_root: Path, root: tk.Tk
@@ -147,7 +151,7 @@ class TestViewer:
             assert "No licence texts" in texts[0].get("1.0", "end")
             assert texts[0].cget("state") == "disabled"
         finally:
-            window.destroy()
+            destroy_tk_tree(window)
 
     def test_the_viewer_is_read_only(self, fake_root: Path, root: tk.Tk) -> None:
         _write(fake_root / "licenses" / "LGPL-2.1.md", "GNU LESSER\n")
@@ -156,7 +160,7 @@ class TestViewer:
             texts = [w for w in _walk(window) if isinstance(w, tk.Text)]
             assert texts and texts[0].cget("state") == "disabled"
         finally:
-            window.destroy()
+            destroy_tk_tree(window)
 
 
 class TestTextModeHeader:

@@ -15,6 +15,9 @@ Changed in 2.9.0: covers the shell's Auto End close - the marker it writes,
 the status sentence it shows, and a checkbox-only launch (D60).
 Changed in 3.2.0: covers the sub-folder scope's snapshot, saved preference,
 report line and driver pre-fill (REC-4).
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 import sys
@@ -29,6 +32,7 @@ import pytest
 from audio_suite_shared.run_outcome import read_outcome
 from metadata_scrubber.app import MetadataScrubberApp
 from metadata_scrubber.utils.cli_args import ScrubberArgs
+from tests.tk_cleanup import destroy_tk_tree
 
 
 @pytest.fixture()
@@ -38,7 +42,7 @@ def app_root(root: tk.Tk) -> Any:
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 def _pinned_app(app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch) -> Any:

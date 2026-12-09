@@ -23,6 +23,7 @@ import pytest
 
 import spectral_viewer.app as app_module
 from spectral_viewer.tests.audio_fixtures import write_tone_wav
+from tests.tk_cleanup import destroy_tk_tree
 
 
 @pytest.fixture()
@@ -33,7 +34,7 @@ def app_root(root: tkinter.Tk) -> Generator[tkinter.Toplevel, None, None]:
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 @pytest.fixture()

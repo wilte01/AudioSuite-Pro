@@ -20,6 +20,9 @@ the run's mode is the snapshot ``start_processing`` takes on the main thread.
 
 Changed in 3.2.0: the scope switch is snapshotted, saved, mirrored and
 reported in the run header (REC-2).
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ import pytest
 
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS, is_supported_format
 from audio_suite_shared.run_outcome import read_outcome
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _make_shell_app():
@@ -179,7 +183,7 @@ def app_root(root):
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 def assert_bound(callback: object, name: str, obj: object) -> None:

@@ -19,6 +19,9 @@ genuine widgets, because a mocked root cannot report mapping or geometry.
 Changed in 1.1.0: new suite covering the Setup tab's single preset control
 and the Custom DSP editor window (the release note was omitted when the file
 landed in 536e327, so the release-note lock flagged its absence).
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ import pytest
 
 from audio_enhancer.ui import setup_tab
 from audio_suite_shared.dsp_models import PRESETS, EnhancementParams, PresetName
+from tests.tk_cleanup import destroy_tk_tree
 
 
 class Built(NamedTuple):
@@ -349,7 +353,7 @@ class TestBeginButtonVisibility:
             assert bottom <= window.winfo_rooty() + window.winfo_height()
         finally:
             built.panel.close()
-            window.destroy()
+            destroy_tk_tree(window)
 
     def test_setup_tab_stays_compact_in_custom_mode(self, root: tk.Tk) -> None:
         """The tab must fit the default window with the editor out of the way."""

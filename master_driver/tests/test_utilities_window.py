@@ -32,6 +32,9 @@ Changed in 2.8.0: the utility lists follow the 20-card tab.
 Changed in 3.2.0: the utility order and group locks drop the retired card (REC-5).
 Changed in 3.2.0: every grid cell must hold exactly its card frame, so a card
 that builds a control into the cell beside itself fails the suite (D-33).
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -50,6 +53,7 @@ from audio_suite_shared.tool_plugin import ToolManifest, get_registry
 from master_driver.state.app_state import AppState
 from master_driver.ui import utilities_window
 from master_driver.ui.group_caption import GroupCaption
+from tests.tk_cleanup import destroy_tk_tree
 
 #: The cards the tab renders, in registry order.  It is the driver's utility
 #: population, not every utility manifest: five DSP tools still ship (and are
@@ -154,7 +158,7 @@ def _build_tab(
 def tab(root: tk.Misc) -> Iterator[_Tab]:
     built = _build_tab(root)
     yield built
-    built.frame.destroy()
+    destroy_tk_tree(built.frame)
 
 
 def _find(widget: tk.Misc, kind: type) -> list[Any]:
@@ -460,7 +464,7 @@ class TestPinnedLaunchButton:
         try:
             built.run_button.invoke()
         finally:
-            built.frame.destroy()
+            destroy_tk_tree(built.frame)
 
         assert calls == ["run"]
 
@@ -500,7 +504,7 @@ class TestUndoCard:
             assert len(buttons) == 1
             buttons[0].invoke()
         finally:
-            built.frame.destroy()
+            destroy_tk_tree(built.frame)
 
         assert calls == ["open"]
 
@@ -529,7 +533,7 @@ class TestConverterCard:
             checkbox.invoke()
             checkbox.invoke()
         finally:
-            built.frame.destroy()
+            destroy_tk_tree(built.frame)
 
         # On, then off: only the tick that enables the converter re-scans.
         assert calls == ["scan"]

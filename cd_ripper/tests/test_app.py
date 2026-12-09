@@ -4,6 +4,9 @@ Changed in 1.2.0: covers the Results tab's re-rip callback reaching a real
 re-rip of the flagged tracks (PLAN_feature_expansion.md D30).
 Changed in 1.2.0: covers the run note a finished rip leaves for the Master
 Driver batch report (the tracks that did not rip).
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 import tkinter as tk
@@ -15,6 +18,7 @@ import pytest
 
 from audio_suite_shared.run_outcome import read_outcome
 from cd_ripper.app import DRIVER_TOOL_ID, CDRipperApp
+from tests.tk_cleanup import destroy_tk_tree
 
 
 class TestAppConstructionAndTabFlowD3:
@@ -29,7 +33,7 @@ class TestAppConstructionAndTabFlowD3:
         try:
             yield top
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
     def test_window_builds_with_disabled_rip_and_results(self, app_root) -> None:
         app = CDRipperApp(app_root)
@@ -72,7 +76,7 @@ class TestRunNote:
         try:
             yield top
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
     @staticmethod
     def _results(*successes: bool) -> list[dict[str, Any]]:
@@ -139,7 +143,7 @@ class TestReRipWiring:
         try:
             yield top
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
     def test_state_exposes_the_rerip_callback(self, app_root) -> None:
         app = CDRipperApp(app_root)

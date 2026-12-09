@@ -17,6 +17,9 @@ Changed in 2.9.0: the window composes ``SuiteApp`` (C1 stage 3).  The three
 callbacks queue their payload for the shell's poller, so a run reaches its
 widgets through ``_dispatch_ui_message`` and ``start_processing`` hands the
 work to ``_start_worker``; the Processing and Results widgets are the shell's.
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ import audio_refinery.app as ar_mod
 from audio_refinery.app import AudioRefineryApp
 from audio_refinery.core.models import StageConfig
 from audio_suite_shared.thread_safe_slot_var import ThreadSafeSlotVar
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _make_app_stub() -> object:
@@ -354,7 +358,7 @@ def app_root(root: tk.Tk) -> Any:
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 @pytest.fixture()

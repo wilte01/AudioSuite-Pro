@@ -67,6 +67,16 @@ pre-approves the next leak.
 Changed in 2.9.0: ``parent`` is the suite's container on the shared root -
 a frame the fixture destroys after the test - so a Setup tab or a panel
 builds into it instead of on the root and needs no declaration.
+Changed in 3.3.0: the Tk garbage seam collects the young generations after
+each display test and the whole heap once at the end of a module that built
+Tk objects, instead of the whole heap after every display test.  The full scan
+cost more than the tests themselves in a GUI-heavy module (86 tests spent
+67.6 s in teardown against 10.3 s in their bodies), and a full scan per test
+is what made the floor CI leg cross its 60-minute deadline.  What the seam
+promises is unchanged: a dropped ``Variable`` is finalized on the main thread
+before any later module's worker thread can collect it, and
+``tests/test_conftest.py`` still drives a child session that would warn if it
+were not.
 """
 
 from __future__ import annotations
@@ -719,6 +729,32 @@ def _shared_root_keeps_nothing(
         )
 
 
+#: Test modules that ran at least one display-dependent test this session.
+_DISPLAY_TEST_MODULES: set[str] = set()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _collect_tk_garbage_at_module_end(
+    request: pytest.FixtureRequest,
+) -> Generator[None, None, None]:
+    """Collect once, in full, at the end of a module that built Tk objects.
+
+    The per-test seam below collects only the young generations, which is what
+    finalizes a ``Variable`` the test just dropped without scanning the whole
+    session heap.  A cycle that was promoted to the oldest generation before a
+    later test dropped it needs a full scan, so this fixture runs one per
+    module - on the main thread, before any later module's audio test can
+    collect from a worker - rather than one per test.  In a GUI-heavy module
+    the per-test full scan cost more time than the tests themselves (86 tests
+    spent 67.6 s in teardown against 10.3 s in their bodies); the module-level
+    scan keeps the guarantee and pays for it once.
+    """
+    path = str(request.path)
+    yield
+    if path in _DISPLAY_TEST_MODULES:
+        gc.collect()
+
+
 @pytest.fixture(autouse=True)
 def _collect_tk_garbage_on_main_thread(
     request: pytest.FixtureRequest,
@@ -735,15 +771,19 @@ def _collect_tk_garbage_on_main_thread(
     dropped).
 
     Only display-dependent tests can create such a ``Variable`` (against the
-    shared root or a self-built Tk), so the collection is scoped to them: a full
-    ``gc.collect()`` after *every* test is needlessly expensive once the session
-    heap grows, whereas the UI subset is small.  ``requires_display`` is the same
-    bounded predicate that drives the headless skip, so the two cannot disagree.
+    shared root or a self-built Tk), so the collection is scoped to them, and
+    only to the generations the test's own objects live in: everything the
+    test dropped is still young, so ``gc.collect(1)`` finalizes it on the main
+    thread at a fraction of a full scan's cost.  A cycle older than that is
+    collected by :func:`_collect_tk_garbage_at_module_end`.  ``requires_display``
+    is the same bounded predicate that drives the headless skip, so the two
+    cannot disagree.
     """
     collect_after = requires_display(request.node)
     yield
     if collect_after:
-        gc.collect()
+        _DISPLAY_TEST_MODULES.add(str(request.path))
+        gc.collect(1)
 
 
 @pytest.fixture(scope="session", autouse=True)

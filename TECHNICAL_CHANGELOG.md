@@ -40,6 +40,22 @@ Nothing yet.
   driver-variable and command entries.
 
 ### Changed
+- **Test windows are torn down in one Tcl call, so the suite fits its CI
+  deadline.** `tkinter.Misc.destroy` walks a window's children in Python and
+  pays a Tcl round trip per widget, so the 2,450-widget Master Driver window
+  cost ~2.7 s of teardown per test; the GUI-heavy band of the suite spent more
+  time tearing windows down than running its tests. `tests/tk_cleanup.py`
+  (`destroy_tk_tree`) empties the Python bookkeeping, frees the whole tree with
+  Tk's own `destroy`, removes every Tcl callback command the old tree
+  registered in one `eval`, and detaches the freed window from its parent so a
+  later `destroy()` of the shared root cannot walk into the dead subtree. The
+  window fixtures in 18 test modules use it, and the measured pair
+  `test_app.py` + `test_utilities_window.py` fell from 102 s to 63 s (teardown
+  67.6 s to 23.3 s) with every assertion unchanged. The root conftest's Tk
+  garbage seam also collects the young generations after each display test and
+  the whole heap once per module that built Tk objects, which keeps the
+  main-thread finalizer guarantee at one full scan per module instead of one
+  per test.
 - **The last numeric drop-downs are choice sliders, and export fields browse.**
   `constants.py` owns `ART_EMBED_SIZE_CHOICES`, `ART_EMBED_SIZE_TEXT`,
   `ART_RESOLUTION_LABELS`, `ART_MIN_DIMENSION_CHOICES` and

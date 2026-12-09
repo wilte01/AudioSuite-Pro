@@ -239,6 +239,7 @@ from album_art_sync.api.musicbrainz import escape_lucene  # noqa: E402
 from album_art_sync.core import artwork_applier  # noqa: E402
 from album_art_sync.core.ranker import RankedCandidate  # noqa: E402
 from album_art_sync.utils.cli_args import ArtArgs, parse, validate_args  # noqa: E402
+from tests.tk_cleanup import destroy_tk_tree  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -3418,7 +3419,7 @@ class TestRealWidgetMarshalling:
 
             assert app.file_listbox.get(0, tk.END) == ("queued from a worker",)
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
 
 class TestAppGuiMethods:

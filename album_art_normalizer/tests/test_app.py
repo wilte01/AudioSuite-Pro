@@ -6,6 +6,9 @@ Changed in 2.0.0: adds the ``TestCompletionSeam`` cases driving
 ``run_normalization`` into the completion handler (PLAN D117).
 Changed in 2.9.0: the window is a ``SuiteApp`` (C1 stage 2), so the shell
 owns the Processing and Results frames and the stubs carry those names.
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 # Changed in 2.9.0: the report's SUMMARY footer is the shared
@@ -19,6 +22,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from album_art_normalizer.app import ArtNormalizerApp
+from tests.tk_cleanup import destroy_tk_tree
 
 
 @pytest.fixture()
@@ -28,7 +32,7 @@ def app_root(root: tk.Tk) -> Any:
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 def _pinned_app(app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch) -> Any:

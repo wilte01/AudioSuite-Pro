@@ -41,6 +41,12 @@ exactly one level above ``master_driver/``, so the fix walks one level and
 the launcher must actually exist on disk.
 
 Changed in 3.2.0: the select-all test drops the retired card (REC-5).
+Changed in 3.3.0: ``app_root`` tears its window down through
+``tests.tk_cleanup.destroy_tk_tree``.  ``Toplevel.destroy()`` walked the
+2,450 widgets inside the driver's window and paid a Tcl round trip for each
+(~2.7 s per test), which made teardown the largest cost in the GUI band of the
+suite; the helper frees the same tree in one call and still removes the
+callbacks it registered.
 """
 
 from __future__ import annotations
@@ -58,6 +64,7 @@ from master_driver.app import _ACCENT_POLL_MS, AudioSuiteDriver
 from master_driver.batch_orchestrator import BatchProgress
 from master_driver.runner.arg_builder import build_utility_args
 from master_driver.state.app_state import AppState
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _driver() -> AudioSuiteDriver:
@@ -290,13 +297,18 @@ def assert_bound(callback: object, name: str, obj: object) -> None:
 
 @pytest.fixture()
 def app_root(root):
+    """A hidden window per test, torn down with one Tcl call.
 
+    ``destroy_tk_tree(top)`` issues a Tcl call per widget in the driver's window
+    (~2,450 of them, ~2.7 s); :func:`destroy_tk_tree` frees the same tree in
+    one call and still removes the callbacks it registered.
+    """
     top = tk.Toplevel(root)
     top.withdraw()
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 @pytest.fixture()

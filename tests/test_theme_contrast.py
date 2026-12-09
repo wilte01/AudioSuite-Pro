@@ -28,6 +28,9 @@ and T-03's locked-strip assertions into one repo-wide contract.
 Changed in 2.9.0: ``_driver_window`` pins the Refinery run config to
 ``StageConfig()``, so a saved Best Audio selection can no longer decide
 which disabled controls the theme lock measures.
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from typing import Iterator
 import pytest
 
 from audio_suite_shared import styles
+from tests.tk_cleanup import destroy_tk_tree
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -525,7 +529,7 @@ def _driver_window(
         try:
             yield AudioSuiteDriver(top).root
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
 
 @contextmanager

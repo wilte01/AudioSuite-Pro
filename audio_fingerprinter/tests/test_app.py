@@ -46,6 +46,7 @@ import audio_fingerprinter.app as fp_mod
 from audio_fingerprinter.app import FingerprinterApp
 from audio_suite_shared import suite_app, suite_config
 from audio_suite_shared.event_pump import DEFAULT_POLL_MS
+from tests.tk_cleanup import destroy_tk_tree
 
 
 @pytest.fixture(autouse=True)
@@ -76,7 +77,7 @@ def app_root(root: tk.Tk) -> Any:
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 @pytest.fixture()

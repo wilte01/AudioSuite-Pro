@@ -41,6 +41,9 @@ completion tests drive ``_poll_ui_updates`` instead of reading ``root.after``.
 Changed in 2.9.0: the worker thread is started by ``SuiteApp._start_worker``,
 so the tests patch ``suite_app.threading`` rather than this window's module
 (D31).
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -63,6 +66,7 @@ from audio_suite_shared.run_outcome import read_outcome
 from audio_suite_shared.ui_common import BaseSetupFrame
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from tag_field_updater.core.processor import TagProcessor
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _ui_app_module():
@@ -177,7 +181,7 @@ def app_root(root):
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 @pytest.fixture(autouse=True)

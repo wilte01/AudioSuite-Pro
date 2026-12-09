@@ -5,6 +5,9 @@ Real ``Toplevel`` off the shared hidden root for widget-level behaviour
 (Treeview rows, bbox-driven double-click editor), per the AGENTS Tk-testing
 rules; ``object.__new__`` + ``MagicMock`` for the early-return branches that
 must not touch Tk at all.
+Changed in 3.3.0: the window it builds is torn down through
+``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
+so suite teardown is shorter and nothing a test asserts changes.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from cd_ripper.ui.metadata_config_panel import MetadataConfigPanel
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _track(
@@ -39,7 +43,7 @@ def panel_root(root: tk.Tk) -> Any:
     try:
         yield top
     finally:
-        top.destroy()
+        destroy_tk_tree(top)
 
 
 def _row_values(panel: MetadataConfigPanel, iid: str) -> tuple[str, ...]:
@@ -216,7 +220,7 @@ class TestTrackDoubleClick:
             assert _row_values(panel, "1")[1] == "Renamed"
             assert self._popup_entries(panel) == []
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
     def test_artist_edit_round_trips_into_track_and_row(self, root: tk.Tk) -> None:
         top, panel = self._open_panel(root)
@@ -237,7 +241,7 @@ class TestTrackDoubleClick:
             assert panel._tracks[1]["artist"] == "Gamma"
             assert _row_values(panel, "2")[2] == "Gamma"
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
     def test_escape_discards_the_edit(self, root: tk.Tk) -> None:
         top, panel = self._open_panel(root)
@@ -255,7 +259,7 @@ class TestTrackDoubleClick:
             popup.update_idletasks()
             assert not popup.winfo_exists()
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
     def test_non_editable_column_opens_no_editor(self, root: tk.Tk) -> None:
         top, panel = self._open_panel(root)
@@ -265,7 +269,7 @@ class TestTrackDoubleClick:
                 self._click(panel, "1", col)
                 assert self._popup_entries(panel) == []
         finally:
-            top.destroy()
+            destroy_tk_tree(top)
 
     @staticmethod
     def _shell_panel(tree: MagicMock) -> MetadataConfigPanel:
