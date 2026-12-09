@@ -33,6 +33,9 @@ scan tests drive ``_scan_thread`` + ``_poll_events`` (the worker posts its
 result; it never calls ``root.after``), the tab list is the shell's three plus
 the dashboard's four, and a finished scan is asserted to leave the run report
 View Log opens on disk.
+
+Changed in 3.3.0: the Setup tab's two optional export paths and their Browse
+button are locked, including the argv prefill a Master Driver launch uses.
 """
 
 from __future__ import annotations
@@ -1217,3 +1220,115 @@ class TestChartRendering:
         assert app._chart_canvas is not first
         children = app._charts_frame.winfo_children()
         assert len(children) == 1
+
+
+class TestSetupExportOptions:
+    """Changed in 3.3.0: the card's two export paths are Setup-tab fields."""
+
+    @staticmethod
+    def _texts(widget: tkinter.Misc) -> list[str]:
+        """Collect every visible caption under *widget*."""
+        found: list[str] = []
+        for child in widget.winfo_children():
+            try:
+                found.append(str(child.cget("text")))
+            except tkinter.TclError:
+                pass
+            found.extend(TestSetupExportOptions._texts(child))
+        return found
+
+    @staticmethod
+    def _find(widget: tkinter.Misc, cls: type) -> list[Any]:
+        """Collect every descendant of *cls* under *widget*."""
+        found: list[Any] = []
+        for child in widget.winfo_children():
+            if isinstance(child, cls):
+                found.append(child)
+            found.extend(TestSetupExportOptions._find(child, cls))
+        return found
+
+    def test_the_tab_lists_both_export_paths(
+        self, app: app_module.LibraryStatsApp
+    ) -> None:
+        """Both fields the Master Driver card passes have a row here."""
+        texts = self._texts(app.notebook)
+
+        assert "Export CSV:" in texts
+        assert "Export JSON:" in texts
+
+    def test_driver_paths_prefill_the_fields(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        isolated_cache: LibraryCache,
+    ) -> None:
+        """A driver launch shows the paths it passed on the Setup tab."""
+        made = app_module.LibraryStatsApp(
+            app_root,
+            export_csv="C:/exports/library.csv",
+            export_json="C:/exports/library.json",
+        )
+
+        assert made.export_csv_var.get() == "C:/exports/library.csv"
+        assert made.export_json_var.get() == "C:/exports/library.json"
+
+    def test_browse_writes_the_chosen_path(
+        self,
+        app: app_module.LibraryStatsApp,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """Browse opens a save dialog for that field and keeps the answer."""
+        chosen = tmp_path / "library.csv"
+        monkeypatch.setattr(
+            app_module.filedialog,
+            "asksaveasfilename",
+            MagicMock(return_value=str(chosen)),
+        )
+        entry = next(
+            widget
+            for widget in self._find(app.notebook, tkinter.Entry)
+            if str(widget.cget("textvariable")) == str(app.export_csv_var)
+        )
+        browse = next(
+            child
+            for child in entry.master.winfo_children()
+            if isinstance(child, tkinter.Button) and str(child.cget("text")) == "Browse"
+        )
+
+        browse.invoke()
+
+        assert app.export_csv_var.get() == str(chosen)
+
+    def test_a_relative_name_lands_beside_the_scan(
+        self,
+        app: app_module.LibraryStatsApp,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """A typed name with no folder and no extension is completed for you."""
+        written: list[str] = []
+        monkeypatch.setattr(
+            app_module, "export_csv", lambda report, path: written.append(path)
+        )
+        app.export_csv_var.set("report")
+        app._write_exports(StatsReport(scan_path=str(tmp_path), total_files=1))
+
+        assert written == [str(tmp_path / "report.csv")]
+
+    def test_a_full_path_is_written_as_it_stands(
+        self,
+        app: app_module.LibraryStatsApp,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """A path the user picked keeps its folder and its extension."""
+        written: list[str] = []
+        monkeypatch.setattr(
+            app_module, "export_json", lambda report, path: written.append(path)
+        )
+        target = tmp_path / "library.json"
+        app.export_json_var.set(str(target))
+        app._write_exports(StatsReport(scan_path=str(tmp_path), total_files=1))
+
+        assert written == [str(target)]

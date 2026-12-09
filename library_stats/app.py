@@ -50,7 +50,11 @@ Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
 
 Changed in 3.3.0: the action row (Scan Library / Refresh / Export and the
 Camelot tick) packs to the bottom of the Setup tab (``side=tk.BOTTOM``), below
-every setting and the read-only note.
+every setting and the read-only note.  The two optional export paths the Master
+Driver card passes are fields on the Setup tab with a Browse button, prefilled
+from argv and used at the end of each scan, so the card and the window offer
+the same options.  A typed name with no folder is written beside the scanned
+folder, and the expected extension is added when it is missing.
 """
 
 from __future__ import annotations
@@ -63,6 +67,7 @@ import threading
 import time
 import tkinter as tk
 from dataclasses import replace
+from functools import partial
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, Literal
 
@@ -183,8 +188,9 @@ class LibraryStatsApp(SuiteApp):
         self._launched_from_driver = was_launched_from_driver()
 
         self._cli_refresh = False
-        self._cli_export_csv = ""
-        self._cli_export_json = ""
+        # Changed in 3.3.0: editable on the Setup tab, and prefilled from argv.
+        self.export_csv_var = tk.StringVar(value="")
+        self.export_json_var = tk.StringVar(value="")
 
         self.controls_panel: DriverControlsPanel | None = None
         self._events: queue.SimpleQueue[tuple[str, Any]] = queue.SimpleQueue()
@@ -245,8 +251,8 @@ class LibraryStatsApp(SuiteApp):
         elif incremental:
             self.run_mode.set(INCREMENTAL_SCAN)
         self._cli_refresh = refresh
-        self._cli_export_csv = export_csv
-        self._cli_export_json = export_json
+        self.export_csv_var.set(export_csv)
+        self.export_json_var.set(export_json)
 
     # ── Shell wiring ──────────────────────────────────────────────────────────
 
@@ -298,6 +304,8 @@ class LibraryStatsApp(SuiteApp):
         panel.pack(fill="x", pady=(0, 15))
         panel.set_driven(self._launched_from_driver)
         self.controls_panel = panel
+
+        self._build_export_options(frame)
 
         # Changed in 3.3.0: bottom-packed, so Scan Library / Refresh / Export
         # and their options come at the bottom of the tab, below every setting
@@ -373,6 +381,99 @@ class LibraryStatsApp(SuiteApp):
             wraplength=760,
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(10, 0))
+
+    def _build_export_options(self, frame: tk.Frame) -> None:
+        """Emit the two optional export paths and their Browse buttons.
+
+        These are the same two options the Master Driver card passes on every
+        run: an empty field writes nothing, and a set one is written when the
+        scan finishes.  The user can type a path or pick it with Browse.
+        """
+        export_frame = tk.LabelFrame(
+            frame,
+            text=" Export (optional) ",
+            font=styles.FONT_LABEL_B,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            padx=10,
+            pady=6,
+        )
+        export_frame.pack(fill="x", pady=(0, 10))
+
+        rows = (
+            (
+                "Export CSV:",
+                self.export_csv_var,
+                "Export Library Statistics as CSV",
+                ".csv",
+                [("CSV files", "*.csv")],
+            ),
+            (
+                "Export JSON:",
+                self.export_json_var,
+                "Export Library Statistics as JSON",
+                ".json",
+                [("JSON files", "*.json")],
+            ),
+        )
+        for label, var, title, extension, filetypes in rows:
+            row = tk.Frame(export_frame, bg=styles.BG_WHITE)
+            row.pack(fill="x", pady=2)
+            tk.Label(
+                row,
+                text=label,
+                font=styles.FONT_CAPTION,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                width=24,
+                anchor="w",
+            ).pack(side=tk.LEFT)
+            tk.Entry(
+                row,
+                textvariable=var,
+                font=styles.FONT_BODY,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                insertbackground=styles.FG_MAIN,
+            ).pack(side=tk.LEFT, fill="x", expand=True, padx=6)
+            tk.Button(
+                row,
+                text="Browse",
+                command=partial(self._browse_export, var, title, extension, filetypes),
+                font=styles.FONT_BUTTON,
+                bg=styles.get_main(),
+                fg="white",
+            ).pack(side=tk.LEFT)
+
+    def _browse_export(
+        self,
+        var: tk.StringVar,
+        title: str,
+        defaultextension: str,
+        filetypes: list[tuple[str, str]],
+    ) -> None:
+        """Ask for an output file and write the chosen path into *var*.
+
+        The dialog starts in the current value's folder when that folder exists,
+        and a cancelled dialog leaves the field untouched.
+
+        Args:
+            var: The StringVar holding the export path.
+            title: Title of the save dialog.
+            defaultextension: Extension added to a name without one.
+            filetypes: The dialog's file-type list.
+        """
+        current = var.get().strip()
+        folder = os.path.dirname(current)
+        path = filedialog.asksaveasfilename(
+            title=title,
+            initialdir=folder if folder and os.path.isdir(folder) else "",
+            initialfile=os.path.basename(current) if current else "",
+            defaultextension=defaultextension,
+            filetypes=filetypes,
+        )
+        if path:
+            var.set(path)
 
     # ── Summary tab ──────────────────────────────────────────────────────────
 
@@ -1071,7 +1172,7 @@ class LibraryStatsApp(SuiteApp):
         self._update_charts(report, history)
         self._update_completeness(completeness)
         self._update_artwork_gaps(completeness)
-        self._apply_cli_exports(report)
+        self._write_exports(report)
         self._write_run_log()
         self.render_completion(
             duration_secs=report.duration_secs,
@@ -1096,28 +1197,57 @@ class LibraryStatsApp(SuiteApp):
         self._status_var.set("Scan failed. See error dialog for details.")
         show_error_from_exception(exc, title="Scan Error")
 
-    def _apply_cli_exports(self, report: StatsReport) -> None:
-        """Auto-export to CSV/JSON if CLI flags requested it.
+    @staticmethod
+    def _export_path(raw: str, extension: str, folder: str) -> str:
+        """Resolve a typed export path to the file the scan writes.
+
+        A relative name lands beside the scanned folder rather than in the
+        program's own folder, and a name with no extension gets the one that
+        field's export needs, so the written file matches what Browse produces.
+
+        Args:
+            raw: The text in the export field.
+            extension: The extension this export needs, e.g. ``".csv"``.
+            folder: The scanned folder, used for a relative name.
+
+        Returns:
+            The path to write.
+        """
+        path = raw if os.path.isabs(raw) else os.path.join(folder, raw)
+        if os.path.splitext(path)[1] in ("", "."):
+            return path + extension
+        return path
+
+    def _write_exports(self, report: StatsReport) -> None:
+        """Write the files the Setup tab's two export fields name.
+
+        Either field is optional: an empty one writes nothing. A set one is
+        written when the scan finishes, so the next scan replaces that file.
+        The successful writes share one status line; a failure shows its own
+        dialog.
 
         Args:
             report: The completed statistics report.
         """
-        if self._cli_export_csv:
+        folder = report.scan_path or self.folder_path.get().strip()
+        written: list[str] = []
+        exports = (
+            (self.export_csv_var, ".csv", export_csv),
+            (self.export_json_var, ".json", export_json),
+        )
+        for var, extension, export in exports:
+            raw = var.get().strip()
+            if not raw:
+                continue
+            path = self._export_path(raw, extension, folder)
             try:
-                export_csv(report, self._cli_export_csv)
-                self._status_var.set(
-                    f"Exported CSV to {os.path.basename(self._cli_export_csv)}"
-                )
+                export(report, path)
             except (AudioSuiteError, OSError, ValueError) as exc:
                 show_error_from_exception(exc, title="Export Error")
-        if self._cli_export_json:
-            try:
-                export_json(report, self._cli_export_json)
-                self._status_var.set(
-                    f"Exported JSON to {os.path.basename(self._cli_export_json)}"
-                )
-            except (AudioSuiteError, OSError, ValueError) as exc:
-                show_error_from_exception(exc, title="Export Error")
+            else:
+                written.append(os.path.basename(path))
+        if written:
+            self._status_var.set("Exported: " + ", ".join(written))
 
     def _export(self) -> None:
         report = self._report
