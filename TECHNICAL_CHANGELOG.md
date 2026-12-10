@@ -33,6 +33,20 @@ used once, and every bullet belongs to exactly one of them.
   changed-in budget records the new notes.
 
 ### Changed
+- **The one dialog can show a value it copies.**
+  `audio_suite_shared.ui_dialogs.show_message` gained an optional
+  `copy_text`: with it the action row carries a Copy button beside OK and a
+  one-line confirmation, and the dialog sizes to its content instead of the
+  fixed 400x240 so the value is not cut (it is measured at no more than
+  640x480). Without `copy_text` every existing caller gets exactly the window
+  it had. `master_driver.app._show_about` builds its version line from
+  `audio_suite_shared.project_version.declared_version()`, the source
+  `audiosuite --version` also reports, and `master_driver.app._version_line`
+  reports `Version unknown` rather than raising when the manifest cannot be
+  read. `TestAboutShowsTheVersion` (three cases, one a negative control on the
+  version text) and `TestShowMessage::test_copy_text_is_copied_and_confirmed`
+  lock the behaviour; the latter presses the real Copy button on a real
+  dialog. The `Changed in 3.3.1` note budget is re-recorded.
 - **The shared seams gained one process-wide stop flag, and nothing else.**
   `audio_suite_shared/run_stop.py` publishes `request_stop`, `stop_requested`
   and `clear_stop`; `BaseFileProcessor.process_batch`,

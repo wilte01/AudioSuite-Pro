@@ -30,6 +30,8 @@ Changed in 3.0.0: a refused step has a line of its own in the batch report - a
 ``⊘`` marker, the reason its window recorded (who held the folder), and its own
 count in the overall summary - so a batch that lost a step to the folder guard
 cannot read as one where every step ran (2026-11-29).
+Changed in 3.3.1: About names the running version, read from pyproject.toml,
+and copies it.
 """
 
 import logging
@@ -41,6 +43,7 @@ from typing import cast
 from audio_suite_shared import platform_utils as _shared_platform_utils
 from audio_suite_shared import secure_subprocess, styles, ui_common, whats_new
 from audio_suite_shared import suite_config as _suite_config
+from audio_suite_shared.project_version import declared_version
 from audio_suite_shared.styles import set_active_palette as _set_palette
 from audio_suite_shared.suite_paths import suite_root
 from audio_suite_shared.tool_plugin import get_registry
@@ -61,6 +64,23 @@ from .ui_panels import build_control_strip, build_header, build_sidebar
 logger = logging.getLogger(f"audio_suite.{__name__}")
 
 _ACCENT_POLL_MS = 2000
+
+
+def _version_line() -> str:
+    """Return the About box's version line for the running build.
+
+    A diagnostic on a broken install must never stop About from opening, so an
+    unreadable version reports itself as unknown rather than raising into Tk.
+
+    Returns:
+        ``Version <declared version>``, or ``Version unknown`` when the
+        manifest cannot be read.
+    """
+    try:
+        return f"Version {declared_version()}"
+    except (OSError, RuntimeError, ValueError):
+        logger.warning("Cannot read the suite version", exc_info=True)
+        return "Version unknown"
 
 
 class AudioSuiteDriver(UIHelperMixin):
@@ -579,12 +599,23 @@ class AudioSuiteDriver(UIHelperMixin):
             )
 
     def _show_about(self) -> None:
+        """Show the About box, with the version of the build that is running.
+
+        The version is read from ``pyproject.toml`` through
+        :func:`audio_suite_shared.project_version.declared_version`, the one
+        source ``audiosuite --version`` reports as well, so a release bump is
+        still one edit.  Copy hands the version line over, because a support
+        message asks for it and a dialog cannot be selected from.
+        """
+        version_line = _version_line()
         ui_common.show_message(
             self.root,
             "About",
             "Audio Suite Master Driver\n"
+            f"{version_line}\n"
             "Enhanced with Album Genre Tools\n\n"
             "Streamlined workflow automation for audio processing",
+            copy_text=version_line,
         )
 
     # ── Batch progress UI update ──────────────────────────────────────────────

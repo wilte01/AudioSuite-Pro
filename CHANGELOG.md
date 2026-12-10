@@ -23,6 +23,10 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Help > About names the version you are running, and copies it.** The About
+  box shows the suite version, such as `Version 3.3.1`, and a Copy button puts
+  that line on the clipboard so you can paste it into a message. A short
+  "Copied." under the button says the copy worked.
 - **A slider's value can be typed as well as dragged.** Every numeric slider
   now has an editable box above its track. Type a number and press Enter, or
   leave the box, and the slider moves to it: a value past the end of the range

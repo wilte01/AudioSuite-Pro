@@ -694,6 +694,23 @@ class TestSliderPairRow:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
+def _descendants(widget: tk.Misc, cls: type) -> list[tk.Misc]:
+    """Return every descendant of *widget* that is an instance of *cls*."""
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        if isinstance(child, cls):
+            found.append(child)
+        found.extend(_descendants(child, cls))
+    return found
+
+
+def _visible_text(widget: tk.Misc) -> str:
+    """Return a widget's text, whether it is literal or bound to a variable."""
+    literal = str(widget.cget("text"))
+    variable = str(widget.cget("textvariable"))
+    return literal or (str(widget.getvar(variable)) if variable else "")
+
+
 @requires_display
 class TestShowMessage:
     """Tests for show_message modal dialog."""
@@ -764,6 +781,37 @@ class TestShowMessage:
         with patch.object(parent, "winfo_rootx", side_effect=OSError("no window")):
             parent.after(200, self._close_all_toplevels, parent)
             show_message(parent, "No Geo", "Geometry fallback")
+
+    def test_copy_text_is_copied_and_confirmed(self, parent: tk.Frame) -> None:
+        """Changed in 3.3.1: a dialog given copy_text copies it and says so."""
+        from audio_suite_shared.ui_common import show_message
+
+        seen: dict[str, object] = {}
+
+        def _click_copy() -> None:
+            """Press Copy on the dialog, record what it shows, then close it."""
+            for child in parent.winfo_children():
+                if not isinstance(child, tk.Toplevel):
+                    continue
+                seen["size"] = (child.winfo_reqwidth(), child.winfo_reqheight())
+                button = next(
+                    b
+                    for b in _descendants(child, tk.Button)
+                    if str(b.cget("text")) == "Copy"
+                )
+                button.invoke()
+                seen["labels"] = [
+                    _visible_text(w) for w in _descendants(child, tk.Label)
+                ]
+                child.destroy()
+
+        parent.after(200, _click_copy)
+        show_message(parent, "About", "Version 1.2.3", copy_text="Version 1.2.3")
+
+        assert parent.clipboard_get() == "Version 1.2.3"
+        assert "Copied." in seen["labels"]
+        width, height = seen["size"]
+        assert width <= 640 and height <= 480, "the dialog outgrew the screen floor"
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

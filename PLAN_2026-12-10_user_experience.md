@@ -1,8 +1,8 @@
 # PLAN_2026-12-10 — User experience, whole suite
 
-Status: **Phase 2b done** (Phase 1 pushed as `60c744b`; items J, K, L, M, N, O,
-Q built; the 14 tools with their own run loop now honour Stop). See the decision
-log for C and H, which were already present.
+Status: **Phase 3 done** (Phase 1 pushed as `60c744b`; items J, K, L, M, N, O,
+Q built; the 14 tools with their own run loop now honour Stop; P built). See the
+decision log for C and H, which were already present.
 Owner: Terry. Reviewer: Buffy.
 
 This plan governs the end-user experience review of all 32 tools and the Master
@@ -63,6 +63,20 @@ statement here claims observed runtime behaviour.
 | ID | Where | Problem | Change | Effort |
 |---|---|---|---|---|
 | P | Master Driver → About | No version number. | Show the version and add a Copy button. | Small |
+
+## Phase 3 delivery (2026-12-10)
+
+- **P** Help > About names the running version as `Version 3.3.1`, read from
+  `pyproject.toml` through `project_version.declared_version()`, and a Copy
+  button puts that line on the clipboard with a one-line confirmation.
+  `ui_dialogs.show_message` gained the optional `copy_text` and grows to its
+  content, so the longer body is not cut; it measures within 640x480. Tests:
+  `TestAboutShowsTheVersion`, `test_copy_text_is_copied_and_confirmed`.
+- **P, guide.** The Master Driver guide's About bullet already claimed
+  "version information", which was not true; it now says what the box shows and
+  that Copy hands the line over. The `.docx` was re-rendered and
+  `build_user_guides.py --check` reports 34 artefacts current. No other guide
+  names the About box (`git grep -l About -- documentation/user_guides`).
 
 ## Phase 2 delivery (2026-12-10)
 
@@ -152,6 +166,7 @@ says `folder(s)` there, and `track(s)` for the ripper.
 | 2026-12-10 | Q | The report folder is one shared setting (`report_folder`), applied by the shell's own report writer. A tool with its own writer keeps the music folder. | `SuiteApp._report_path_for_run`. |
 | 2026-12-10 | Defect | The 2b gate found the Refinery's real-window test writing the developer's own `audio_suite_config.json` through the window's `<Configure>` geometry save, which the suite's guard rightly refuses; the exception was raised inside a Tk callback and its storm left a dialog on the shared root. The geometry save now logs any other failure instead of raising into Tk, an `AssertionError` still propagates so the guard keeps failing a test that writes the real config, and the test's fixture stubs the writer. | `platform_utils._save_geometry`, `audio_refinery/tests/test_app.py::real_app`. |
 | 2026-12-10 | 2b | Stop is not a per-tool setting: `stopped_note(remaining, unit)` in `run_stop.py` writes the one report line, and each uncovered loop checks `stop_requested()` as its first statement. Duplicate Finder is the one tool that acts on its scan, so a stop during hashing or fingerprinting skips the action phase and moves nothing. | `run_stop.py`, `duplicate_finder/core/file_processor.py`. |
+| 2026-12-10 | P | The version is not a second constant: the About line calls `declared_version()`, the source `audiosuite --version` and the guides' subtitles use. An unreadable manifest reports `Version unknown` instead of raising into Tk, because About must still open when the install is broken. The Copy button lives in the shared dialog (`show_message(copy_text=...)`) rather than in the driver, so the driver keeps no window code and the guard against hand-built dialogs still holds. | `master_driver/app.py::_version_line`, `audio_suite_shared/ui_dialogs.py::_build_action_row`. |
 | 2026-12-10 | Records | Phase 1 and Phase 2 were committed without their change-history records. Both files and this log were written afterwards, with no code change: the seven user-facing items of each phase went to `CHANGELOG.md` under `[Unreleased]`, and the shared stop flag, the API reference entry and the note baseline to `TECHNICAL_CHANGELOG.md`. Every Python file of both commits already carried its `Changed in 3.3.1` line, so no file needed one added. | `CHANGELOG.md`, `TECHNICAL_CHANGELOG.md`, `[Unreleased]`. |
 
 ## Phase 1 delivery (2026-12-10)

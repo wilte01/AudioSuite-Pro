@@ -5,6 +5,8 @@ re-exports :func:`show_message`, so existing importers are unchanged.
 
 Changed in 2.4.3: split out of ``audio_suite_shared.ui_common``
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
+
+Changed in 3.3.1: ``show_message`` can carry a Copy button for one value.
 """
 
 import logging
@@ -68,22 +70,28 @@ def _build_content(parent: tk.Toplevel, message: str) -> tk.Frame:
     return content
 
 
-def _build_action_row(parent: tk.Toplevel) -> tk.Button:
-    """Build the OK button row of a show_message dialog.
+def _build_action_row(parent: tk.Toplevel, copy_text: str | None = None) -> tk.Button:
+    """Build the button row of a show_message dialog.
 
     Binds hover effects and keyboard shortcuts (Return/Escape) to dismiss
     the dialog.
 
     Args:
         parent: The dialog ``Toplevel``.
+        copy_text: Text the **Copy** button puts on the clipboard.  ``None``
+            builds the plain one-button row the dialog has always had.
 
     Returns:
         The OK ``Button`` (for external binding if needed).
     """
     btn_frame = tk.Frame(parent, bg=styles.BG_WHITE)
     btn_frame.pack(fill="x", pady=(0, 20))
+    holder = btn_frame
+    if copy_text is not None:
+        holder = tk.Frame(btn_frame, bg=styles.BG_WHITE)
+        holder.pack()
     ok_btn = tk.Button(
-        btn_frame,
+        holder,
         text="OK",
         width=15,
         font=styles.FONT_BUTTON,
@@ -93,7 +101,6 @@ def _build_action_row(parent: tk.Toplevel) -> tk.Button:
         relief=tk.FLAT,
         bd=0,
     )
-    ok_btn.pack()
 
     def _on_enter(_e: object) -> None:
         ok_btn["bg"] = styles.get_dark()
@@ -103,6 +110,52 @@ def _build_action_row(parent: tk.Toplevel) -> tk.Button:
 
     ok_btn.bind("<Enter>", _on_enter)
     ok_btn.bind("<Leave>", _on_leave)
+
+    if copy_text is not None:
+        # The user reads this value to someone else (a version in a support
+        # message), so it is copied rather than retyped.  The confirmation is
+        # one plain word: a dialog that closes on OK has no room for more.
+        copied = tk.StringVar(parent, value="")
+        text: str = copy_text
+
+        def _copy() -> None:
+            """Put *text* on the clipboard and say that it worked."""
+            parent.clipboard_clear()
+            parent.clipboard_append(text)
+            copied.set("Copied.")
+
+        copy_btn = tk.Button(
+            holder,
+            text="Copy",
+            width=10,
+            font=styles.FONT_BUTTON,
+            bg=styles.get_main(),
+            fg="white",
+            command=_copy,
+            relief=tk.FLAT,
+            bd=0,
+        )
+
+        def _copy_enter(_e: object) -> None:
+            copy_btn["bg"] = styles.get_dark()
+
+        def _copy_leave(_e: object) -> None:
+            copy_btn["bg"] = styles.get_main()
+
+        copy_btn.bind("<Enter>", _copy_enter)
+        copy_btn.bind("<Leave>", _copy_leave)
+        copy_btn.pack(side="left", padx=(0, 8))
+        ok_btn.pack(side="left")
+        tk.Label(
+            btn_frame,
+            textvariable=copied,
+            font=styles.FONT_LABEL,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+        ).pack(pady=(6, 0))
+    else:
+        ok_btn.pack()
+
     parent.bind("<Return>", lambda _e: parent.destroy())
     parent.bind("<Escape>", lambda _e: parent.destroy())
     return ok_btn
@@ -114,6 +167,7 @@ def show_message(
     message: str,
     icon: str = "\u2139",
     icon_color: str = "#ffffff",
+    copy_text: str | None = None,
 ) -> None:
     """Show a themed modal dialog box with a coloured header.
 
@@ -130,6 +184,11 @@ def show_message(
             (default ``ℹ``).
         icon_color: Foreground colour for the header icon/title
             (default ``#ffffff``).
+        copy_text: Text a **Copy** button puts on the clipboard.  ``None``
+            keeps the plain single-button dialog.  Changed in 3.3.1: a
+            dialog that shows a value worth sending to someone else can
+            hand it over, and it grows to fit its body so the value and the
+            confirmation are not cut.
     """
     if threading.current_thread() is not threading.main_thread():
         _log.warning(
@@ -145,9 +204,19 @@ def show_message(
 
     dialog.grab_set()
 
+    _build_header(dialog, title, icon, icon_color)
+    _build_content(dialog, message)
+    _build_action_row(dialog, copy_text=copy_text)
+
     dialog.update_idletasks()
     w = 400
     h = 240
+    if copy_text is not None:
+        # The body now holds a value line and a confirmation beside two
+        # buttons, and the plain 400x240 would cut it.  It still fits a
+        # 640x480 window.
+        w = max(w, dialog.winfo_reqwidth())
+        h = max(h, dialog.winfo_reqheight())
 
     try:
         px = parent.winfo_rootx()
@@ -160,9 +229,5 @@ def show_message(
     except (OSError, tk.TclError) as _exc:
         _log.debug("Could not centre dialog: %s", _exc)
         dialog.geometry(f"{w}x{h}")
-
-    _build_header(dialog, title, icon, icon_color)
-    _build_content(dialog, message)
-    _build_action_row(dialog)
 
     dialog.wait_window()

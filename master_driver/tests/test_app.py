@@ -47,6 +47,8 @@ Changed in 3.3.0: ``app_root`` tears its window down through
 (~2.7 s per test), which made teardown the largest cost in the GUI band of the
 suite; the helper frees the same tree in one call and still removes the
 callbacks it registered.
+Changed in 3.3.1: locks the About box's version line, which is read from
+``pyproject.toml`` and handed to the dialog for copying.
 """
 
 from __future__ import annotations
@@ -996,6 +998,56 @@ class TestWhatsNew:
         assert calls, "the Help entry did not open the release notes"
         assert calls[0][0] is driver_app.root
         assert calls[0][1]["force"] is True
+
+
+class TestAboutShowsTheVersion:
+    """About names the running build's version and offers it for copying."""
+
+    @staticmethod
+    def _shown(monkeypatch, version: str = "9.9.9") -> MagicMock:
+        """Call ``_show_about`` with a stub version, returning the dialog call."""
+        driver = _driver()
+        shown = MagicMock()
+        monkeypatch.setattr("master_driver.app.ui_common.show_message", shown)
+        monkeypatch.setattr("master_driver.app.declared_version", lambda: version)
+        driver._show_about()
+        assert shown.called, "About opened no dialog"
+        return shown
+
+    def test_about_names_the_running_version(self, monkeypatch) -> None:
+        """The body carries the version line and Copy is given that line."""
+        shown = self._shown(monkeypatch, "9.9.9")
+
+        args, kwargs = shown.call_args
+        assert args[1] == "About"
+        assert "Version 9.9.9" in args[2]
+        assert kwargs["copy_text"] == "Version 9.9.9"
+
+    def test_the_version_follows_the_one_source(self, monkeypatch) -> None:
+        """Negative control: no version number is typed into the dialog."""
+        shown = self._shown(monkeypatch, "1.2.3")
+
+        args, kwargs = shown.call_args
+        assert "Version 1.2.3" in args[2]
+        assert kwargs["copy_text"] == "Version 1.2.3"
+
+    def test_a_missing_version_still_opens_about(self, monkeypatch) -> None:
+        """A broken manifest reports itself as unknown instead of raising."""
+        driver = _driver()
+        shown = MagicMock()
+        monkeypatch.setattr("master_driver.app.ui_common.show_message", shown)
+
+        def _boom() -> str:
+            """Stand in for an unreadable pyproject.toml."""
+            raise RuntimeError("cannot determine the audiosuite-pro version")
+
+        monkeypatch.setattr("master_driver.app.declared_version", _boom)
+
+        driver._show_about()
+
+        args, kwargs = shown.call_args
+        assert "Version unknown" in args[2]
+        assert kwargs["copy_text"] == "Version unknown"
 
 
 class TestFullChangelogMenuEntry:

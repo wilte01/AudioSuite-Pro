@@ -64,7 +64,7 @@ The Help menu opens the documents and notices that ship with the installation:
 - **What's New: **Shows the changes recorded for the installed version.
 - **Full Changelog: **Shows every released version's changes, and reports when the installation carries no changelog to read.
 - **Licences: **Opens a read-only window listing the licence texts this copy ships, so you can read them without browsing the install folder.
-- **About: **Shows the suite's version information.
+- **About: **Shows the version of the copy you run, for example Version 3.3.1. Select Copy to put that line on the clipboard, so you can paste it into a message. A short Copied. under the buttons says the copy worked.
 
 Licences shows the suite's own GPL-3.0 licence and its third-party notices, plus the GNU LGPL 2.1 text, Chromaprint's notice and the provenance record for the two bundled binaries that the LGPL text covers, fpcalc.exe and discid.dll. The list is what the copy actually carries: an installed build reads its licenses folder, and a source checkout reads the same files from the packaging folder, so the entry works before an installer exists. A text that is present but cannot be opened is reported rather than silently skipped, and a build that carries no texts says so instead of opening an empty window. The window itself is read-only. Open in default app hands the selected file to your usual viewer if you want to keep or print it, and the command line can print the same texts with audiosuite licences.
 
