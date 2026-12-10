@@ -23,6 +23,7 @@ Changed in 3.3.0: the stereo width is a slider showing its value above the
 track and its accepted 0-400 percent range to the right, instead of a typed
 field.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -76,6 +77,11 @@ class ChannelToolsApp(SuiteApp):
     program_name = "channel_tools"
     guide_name = "Channel_Tools_User_Guide.docx"
     completion_text = "Channel Edit Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Applies one channel change (swap, mono, left or right) to every file "
+        "in the folder, in place."
+    )
 
     def __init__(
         self,

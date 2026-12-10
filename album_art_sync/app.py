@@ -49,6 +49,7 @@ dimension and the album match threshold are tab sliders bound to window
 variables, prefilled from the driver's argv and snapshotted with the other run
 inputs, so the tab shows every option the card passes.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 import json
 import logging
@@ -108,6 +109,11 @@ class AudioSuiteV6(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Album_Art_Synchronizer_User_Guide.docx"
     completion_text = "Album Art Sync Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Finds album art for each album and embeds it in the files. "
+        "Dry Run only reports; Live Update writes the art."
+    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" Setup ", " Processing ", " Results ")
 

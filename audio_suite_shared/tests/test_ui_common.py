@@ -291,9 +291,10 @@ class TestSliderRow:
         track = scale.master
         block = track.master
         value = block.winfo_children()[0]
-        assert isinstance(value, tk.Label)
-        assert str(value.cget("textvariable")) == str(var)
-        assert str(value.cget("text")) == "0.5"
+        # Changed in 3.3.1: the value above the track is a box the user can type
+        # into; it shows the same number the label showed.
+        assert isinstance(value, tk.Entry)
+        assert value.get() == "0.5"
 
         beside = [
             str(child.cget("text"))
@@ -677,8 +678,9 @@ class TestSliderPairRow:
             track = scale.master
             block = track.master
             value = block.winfo_children()[0]
-            assert isinstance(value, tk.Label)
-            assert str(value.cget("text")) == expected
+            # Changed in 3.3.1: each thumb's value is a box, as on every row.
+            assert isinstance(value, tk.Entry)
+            assert value.get() == expected
             children = block.winfo_children()
             assert children.index(value) < children.index(track)
 
@@ -1227,7 +1229,9 @@ class TestSavePresetDialog:
         dialog = self._find_toplevel(parent)
         try:
             entry = next(w for w in dialog.winfo_children() if isinstance(w, tk.Entry))
-            entry.insert(0, "My Preset")
+            # Changed in 3.3.1: a name already in the list now asks before it is
+            # replaced, so this test types a name that is new.
+            entry.insert(0, "New Preset")
             save_btn = next(
                 w
                 for w in dialog.winfo_children()
@@ -1237,10 +1241,11 @@ class TestSavePresetDialog:
         finally:
             if dialog.winfo_exists():
                 dialog.destroy()
-        on_save.assert_called_once_with("My Preset")
-        assert combo.get() == "My Preset"
+        on_save.assert_called_once_with("New Preset")
+        assert combo.get() == "New Preset"
 
     def test_blank_name_does_not_invoke_on_save(self, parent: tk.Frame) -> None:
+        """Changed in 3.3.1: a blank name now says so and keeps the dialog open."""
         from audio_suite_shared.ui_common import save_preset_dialog
 
         combo = ttk.Combobox(parent, state="readonly")
@@ -1254,6 +1259,13 @@ class TestSavePresetDialog:
                 if isinstance(w, tk.Button) and w.cget("text") == "Save"
             )
             save_btn.invoke()
+            assert dialog.winfo_exists(), "the dialog closed on a blank name"
+            hints = [
+                str(widget.cget("text"))
+                for widget in dialog.winfo_children()
+                if isinstance(widget, tk.Label)
+            ]
+            assert any("Type a name" in hint for hint in hints)
         finally:
             if dialog.winfo_exists():
                 dialog.destroy()

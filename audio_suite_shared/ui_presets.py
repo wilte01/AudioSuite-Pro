@@ -11,6 +11,7 @@ window migrating to ``SuiteApp`` keeps reading the presets the user already
 saved (C1 stage 2).  The base it moved out of is deleted, so this store is the
 suite's only preset path (D38).
 """
+# Changed in 3.3.1: the preset dialog can be cancelled.
 
 import json
 import tkinter as tk
@@ -44,14 +45,22 @@ def save_preset_dialog(
 ) -> None:
     """Open the shared "Save Preset" modal dialog.
 
+    The dialog tells the user what is wrong instead of closing silently: a
+    blank name keeps the dialog open with one sentence, an existing name asks
+    before it is replaced, and Cancel closes it without saving anything.  The
+    names already offered by the combobox are the ones it checks, so every
+    caller gets the confirmation without passing a list.
+
     Args:
         combo:   The preset combobox the saved name is written back to.
         on_save: Callback invoked with the typed name when the user confirms;
             None turns the dialog into a no-op confirmation.
     """
+    from tkinter import messagebox
+
     dialog = tk.Toplevel(combo.winfo_toplevel())
     dialog.title("Save Preset")
-    dialog.geometry("350x150+400+300")
+    dialog.geometry("360x190+400+300")
     dialog.transient(combo.winfo_toplevel())
     dialog.grab_set()
     tk.Label(dialog, text="Preset Name:", font=styles.FONT_BODY).pack(pady=(15, 5))
@@ -59,15 +68,42 @@ def save_preset_dialog(
     entry = tk.Entry(dialog, textvariable=name_var, font=styles.FONT_BODY, width=40)
     entry.pack(padx=20, pady=5)
     entry.focus_set()
+    hint = tk.Label(
+        dialog, text=" ", font=styles.FONT_CAPTION, fg=styles.FG_SUB, anchor="w"
+    )
+    hint.pack(fill="x", padx=20)
 
     def _do_save() -> None:
         name = name_var.get().strip()
-        if name and on_save is not None:
+        if not name:
+            hint.config(text="Type a name, then press Save.")
+            entry.focus_set()
+            return
+        existing = {str(value) for value in combo.cget("values")}
+        if name in existing and not messagebox.askyesno(
+            "Replace Preset",
+            f'A preset named "{name}" already exists. Replace it?',
+        ):
+            return
+        if on_save is not None:
             on_save(name)
-            combo.set(name)
+        combo.set(name)
+        dialog.destroy()
+
+    def _cancel() -> None:
+        """Close without saving anything."""
         dialog.destroy()
 
     entry.bind("<Return>", lambda _event: _do_save())
+    dialog.bind("<Escape>", lambda _event: _cancel())
+    # The two buttons are the dialog's own children, right-aligned under the
+    # hint: Save to the left of Cancel, the order a Windows dialog uses.
+    tk.Button(
+        dialog,
+        text="Cancel",
+        command=_cancel,
+        font=styles.FONT_BUTTON,
+    ).pack(side="right", padx=(0, 14), pady=10)
     tk.Button(
         dialog,
         text="Save",
@@ -75,7 +111,7 @@ def save_preset_dialog(
         bg=styles.get_main(),
         fg="white",
         font=styles.FONT_BUTTON,
-    ).pack(pady=10)
+    ).pack(side="right", padx=(0, 4), pady=10)
 
 
 def delete_preset_action(

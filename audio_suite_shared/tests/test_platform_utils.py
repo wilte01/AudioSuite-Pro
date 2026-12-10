@@ -28,6 +28,7 @@ seam, the guide map and the opener are exercised as one path.
 
 Changed in 3.2.0: the retired guide's resolution test leaves with it (REC-5).
 """
+# Changed in 3.3.1: locks the UX phase 1 change.
 
 from __future__ import annotations
 
@@ -765,6 +766,73 @@ class TestSetupWindowAdditional:
 
 
 # ---------------------------------------------------------------------------
+# A window must fit the screen it opens on (2026-12-10, phase 1)
+# ---------------------------------------------------------------------------
+
+
+class TestWindowFitsTheScreen:
+    """A default window is taller than a small laptop screen; it must be cut."""
+
+    def _run(self, width: int, height: int, saved: str = "") -> MagicMock:
+        from audio_suite_shared import platform_utils
+
+        root = MagicMock()
+        root.winfo_screenwidth.return_value = 1366
+        root.winfo_screenheight.return_value = 768
+        cfg = MagicMock()
+        cfg.load_value.return_value = saved
+        with patch.object(sys, "platform", "linux"):
+            platform_utils.setup_window(root, width, height, cfg, "fit_window")
+        return root
+
+    def test_the_default_height_is_cut_to_a_small_screen(self) -> None:
+        """850x950 on a 1366x768 screen put Start below the desktop."""
+        root = self._run(850, 950)
+
+        geometry = root.geometry.call_args.args[0]
+        height = int(geometry.split("x")[1].split("+")[0])
+        assert height <= 768 - 80
+
+    def test_the_width_is_kept_when_it_fits(self) -> None:
+        root = self._run(850, 950)
+
+        geometry = root.geometry.call_args.args[0]
+        assert int(geometry.split("x")[0]) == 850
+
+    def test_a_large_screen_keeps_the_default_size(self) -> None:
+        from audio_suite_shared import platform_utils
+
+        root = MagicMock()
+        root.winfo_screenwidth.return_value = 1920
+        root.winfo_screenheight.return_value = 1080
+        cfg = MagicMock()
+        cfg.load_value.return_value = ""
+        with patch.object(sys, "platform", "linux"):
+            platform_utils.setup_window(root, 850, 950, cfg, "fit_large")
+
+        assert root.geometry.call_args.args[0].startswith("850x950+")
+
+    def test_a_saved_geometry_from_a_bigger_screen_is_cut(self) -> None:
+        """A window last sized on a 1080-high monitor must fit a laptop."""
+        root = self._run(850, 950, saved="1250x1000+40+40")
+
+        geometry = root.geometry.call_args.args[0]
+        assert geometry.startswith("1250x688+")
+        assert geometry.endswith("+40+40")
+
+    def test_a_saved_geometry_that_fits_is_restored_unchanged(self) -> None:
+        root = self._run(850, 950, saved="=850x600-400+200")
+
+        root.geometry.assert_any_call("=850x600-400+200")
+
+    def test_the_floor_keeps_the_window_usable(self) -> None:
+        """A tiny screen must not shrink the window past its controls."""
+        from audio_suite_shared import platform_utils
+
+        assert platform_utils._fit_to_screen(800, 600, 850, 950) == (760, 520)
+
+
+# ---------------------------------------------------------------------------
 # M3 regression: signed (±X/±Y) window geometry must restore
 # ---------------------------------------------------------------------------
 
@@ -843,6 +911,20 @@ class TestSignedGeometryRestore:
         from audio_suite_shared.platform_utils import _parse_geometry_origin
 
         assert _parse_geometry_origin(saved) == expected
+
+    def test_a_saved_size_bigger_than_the_screen_is_reduced(self) -> None:
+        """Regression (2026-12-10): the saved size was restored whole."""
+        from audio_suite_shared import platform_utils
+
+        root = MagicMock()
+        root.winfo_screenwidth.return_value = 1366
+        root.winfo_screenheight.return_value = 768
+        cfg = MagicMock()
+        cfg.load_value.return_value = "1920x1080+0+0"
+        with patch.object(sys, "platform", "linux"):
+            platform_utils.setup_window(root, 1250, 950, cfg, "saved_too_big")
+
+        assert root.geometry.call_args.args[0].startswith("1326x688+")
 
 
 # Changed in 2.5.0: the three links the Help button depends on - the

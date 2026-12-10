@@ -20,6 +20,7 @@ Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 of above it.  The tempo rate and pitch shift are sliders, each printing its
 current value above the track and its accepted range to the right.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -65,6 +66,11 @@ class PitchTimeApp(SuiteApp):
     program_name = "pitch_time"
     guide_name = "Pitch_Time_User_Guide.docx"
     completion_text = "Pitch / Time Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Changes the speed or the pitch of each file and writes a new copy beside it. "
+        "The original files stay as they are."
+    )
 
     def __init__(
         self,

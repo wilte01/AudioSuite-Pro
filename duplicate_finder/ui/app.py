@@ -50,6 +50,7 @@ completion (D38).
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window keeps only its own settings mapping (D58).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -119,6 +120,11 @@ class DuplicateFinderApp(SuiteApp):
     #: The heading the tab shows before a run; a finished run replaces it with
     #: the wording for its mode, which starts here.
     completion_text: str = DRY_COMPLETE_LABEL
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Finds duplicate files by audio fingerprint and shows the groups. "
+        "Live Update applies the handling you choose below."
+    )
 
     #: Config-key prefix for the shared preset methods.  A ``ClassVar`` on the
     #: old base, so it must stay one here: an instance annotation is an

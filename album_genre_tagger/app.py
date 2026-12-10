@@ -32,6 +32,7 @@ switch, off by default and remembered in the suite config.  A recursive run
 keeps each folder as its own album, so the switch is album grouping as much as
 scan scope (Q-2's follow-up); the run report states the scope.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -79,6 +80,11 @@ class GenreConsolidatorApp(SuiteApp):
     guide_name = HELP_GUIDE
     #: Replaced per run: a dry run analyses, a live run consolidates.
     completion_text = "Analysis Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Reads each album's genres and writes one shared genre in Live Update. "
+        "Dry Run only shows what it would write."
+    )
     processing_stats_text = "Processed: 0 | With Genre: 0 | Errors: 0"
     #: The consolidated genre string the Results tab shows under the summary.
     result_extra_labels = ("genre_label",)

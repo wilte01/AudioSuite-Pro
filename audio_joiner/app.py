@@ -17,6 +17,7 @@ Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 above it.  The gap and crossfade are sliders, each printing its current value
 above the track and its accepted range to the right.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -69,6 +70,11 @@ class AudioJoinerApp(SuiteApp):
     program_name = "audio_joiner"
     guide_name = "Audio_Joiner_User_Guide.docx"
     completion_text = "Join Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Joins the folder's segments, in the order set below, into one file. "
+        "The source files are left alone."
+    )
 
     def __init__(
         self,

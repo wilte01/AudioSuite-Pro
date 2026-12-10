@@ -9,10 +9,13 @@ one window's app tests.
 
 Changed in 2.9.0: the store's own lock (C1 stage 2).
 """
+# Changed in 3.3.1: locks the UX phase 1 change.
 
 from __future__ import annotations
 
 import json
+import tkinter as tk
+from tkinter import ttk
 from typing import Any
 
 import pytest
@@ -122,3 +125,96 @@ class TestTheKeysAreTheLegacyOnes:
         assert store["bpm_preset_Fast"] == json.dumps({"bpm_min": 120})
         assert store["bpm_presets_list"] == json.dumps(["Fast"])
         assert ui_presets.load_tool_preset("bpm", "Fast") == {"bpm_min": 120}
+
+
+class TestSavePresetDialog:
+    """A blank name, an existing name and Cancel each say what happens.
+
+    The dialog used to close on a blank name and overwrite a saved preset with
+    no question (2026-12-10, phase 1).
+    """
+
+    @pytest.fixture(autouse=True)
+    def _no_grab(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A hidden root cannot take a grab; the dialog only needs its buttons."""
+        monkeypatch.setattr(tk.Toplevel, "grab_set", lambda self: None)
+
+    def _combo(self, parent: tk.Frame) -> "ttk.Combobox":
+        return ttk.Combobox(parent, values=["Night Mix"])
+
+    def _dialog_of(self, combo: "ttk.Combobox") -> tk.Toplevel:
+        root = combo.winfo_toplevel()
+        dialogs = [
+            child for child in root.winfo_children() if isinstance(child, tk.Toplevel)
+        ]
+        assert dialogs, "the dialog was not built"
+        return dialogs[-1]
+
+    def _button(self, dialog: tk.Toplevel, text: str) -> tk.Button:
+        pending: list[tk.Misc] = [dialog]
+        while pending:
+            widget = pending.pop(0)
+            if isinstance(widget, tk.Button) and widget.cget("text") == text:
+                return widget
+            pending.extend(widget.winfo_children())
+        raise AssertionError(f"no {text} button")
+
+    def test_a_blank_name_keeps_the_dialog_open(self, parent: tk.Frame) -> None:
+        saved: list[str] = []
+        combo = self._combo(parent)
+
+        ui_presets.save_preset_dialog(combo, saved.append)
+        dialog = self._dialog_of(combo)
+        self._button(dialog, "Save").invoke()
+
+        assert saved == []
+        assert dialog.winfo_exists()
+        dialog.destroy()
+
+    def test_an_existing_name_asks_before_it_is_replaced(
+        self, parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        saved: list[str] = []
+        combo = self._combo(parent)
+        ui_presets.save_preset_dialog(combo, saved.append)
+        dialog = self._dialog_of(combo)
+        entry = next(
+            widget for widget in dialog.winfo_children() if isinstance(widget, tk.Entry)
+        )
+        entry.insert(0, "Night Mix")
+        monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **k: False)
+
+        self._button(dialog, "Save").invoke()
+
+        assert saved == []
+        assert dialog.winfo_exists()
+        dialog.destroy()
+
+    def test_confirming_the_replace_saves_the_preset(
+        self, parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        saved: list[str] = []
+        combo = self._combo(parent)
+        ui_presets.save_preset_dialog(combo, saved.append)
+        dialog = self._dialog_of(combo)
+        entry = next(
+            widget for widget in dialog.winfo_children() if isinstance(widget, tk.Entry)
+        )
+        entry.insert(0, "Night Mix")
+        monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **k: True)
+
+        self._button(dialog, "Save").invoke()
+
+        assert saved == ["Night Mix"]
+        assert combo.get() == "Night Mix"
+
+    def test_cancel_saves_nothing(self, parent: tk.Frame) -> None:
+        saved: list[str] = []
+        combo = self._combo(parent)
+
+        ui_presets.save_preset_dialog(combo, saved.append)
+        dialog = self._dialog_of(combo)
+        self._button(dialog, "Cancel").invoke()
+
+        assert saved == []
+        assert not dialog.winfo_exists()

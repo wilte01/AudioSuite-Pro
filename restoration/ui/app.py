@@ -21,6 +21,7 @@ join the preset and the driver handshake, and the run dispatches through
 ``run_restoration`` (F-M4 order #6).
 Changed in 3.2.0: the saved sub-folder scope and its report line (REC-2).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -71,6 +72,11 @@ class RestorationApp(SuiteApp):
     HELP_GUIDE = "Restoration_User_Guide.docx"
     guide_name = HELP_GUIDE
     completion_text = "Declip Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Repairs clipped peaks and crackle in each file. "
+        "Dry Run only reports; Live Update rewrites the file in place."
+    )
     #: Every file the run visits is attempted and the ones it rewrote are
     #: "repaired"; the report and the stats line both use that word.
     TAGGED_LABEL = "Repaired"

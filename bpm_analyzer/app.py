@@ -38,6 +38,7 @@ header, so a batch's scope is visible after the fact (REC-2).
 Changed in 3.3.0: the BPM range and duration checks read the shared BPM bounds,
 the same constants the Setup sliders and the Master Driver card draw from.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -102,6 +103,11 @@ class BPMAnalyzerApp(SuiteApp):
     HELP_GUIDE: str = "BPM_Analyzer_User_Guide.docx"
     guide_name = HELP_GUIDE
     completion_text: str = "BPM Analysis Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Measures the tempo of each file. Dry Run only writes the report; "
+        "Live Update writes the BPM tag."
+    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" 1. Setup ", " 2. Processing ", " 3. Results ")
 

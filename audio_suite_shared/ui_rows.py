@@ -20,6 +20,7 @@ level with the tracks and ``ordered_pair_command`` is the drag handler that
 keeps a pair's ends from crossing, so the Master Driver's cards build their
 two-ended range from the same pieces as the standalone tools.
 """
+# Changed in 3.3.1: the value above a slider is a box the user can type into.
 
 import tkinter as tk
 from collections.abc import Sequence
@@ -68,6 +69,118 @@ def _range_text(low: float, high: float) -> str:
     return f"{low:g} to {high:g}"
 
 
+def _format_number(value: Any) -> str:
+    """Return a slider value as the short text its box shows."""
+    try:
+        return f"{float(value):g}"
+    except (TypeError, ValueError):
+        return ""
+
+
+def _apply_typed_value(
+    var: tk.Variable,
+    text: tk.StringVar,
+    from_: float,
+    to: float,
+    resolution: float,
+) -> None:
+    """Write a value box's text into its slider variable.
+
+    A typed value is treated like a dragged one: it is clamped to the slider's
+    own span and snapped to its own step, so the run reads a value the track
+    could also have produced.  Text that is not a number puts the slider's
+    current value back in the box and changes nothing.
+
+    Args:
+        var: The variable the slider writes.
+        text: The box's text variable.
+        from_: Lowest value the slider accepts.
+        to: Highest value the slider accepts.
+        resolution: Step between selectable values.
+    """
+    try:
+        value = float(text.get().strip())
+    except (TypeError, ValueError):
+        text.set(_format_number(var.get()))
+        return
+    value = min(to, max(from_, value))
+    if resolution:
+        value = min(to, max(from_, round(value / resolution) * resolution))
+    if isinstance(var, tk.IntVar):
+        var.set(int(round(value)))
+    else:
+        var.set(value)
+    text.set(_format_number(var.get()))
+
+
+def value_entry(
+    parent: tk.Misc,
+    var: tk.Variable,
+    from_: float,
+    to: float,
+    resolution: float,
+) -> tk.Entry:
+    """Pack the value above a slider as a box the user can type into.
+
+    The suite made every number a slider in 3.3.0, so a fine value took many
+    small drags.  The box keeps the same look and the same variable: a typed
+    value is clamped to the slider's own span and snapped to its own step, then
+    written where the track writes it, so presets, restored settings and the
+    run read one value as before.  Dragging still updates the box.
+
+    Args:
+        parent: The slider block; the box packs at its top left.
+        var: The variable the slider writes; the box reads and writes it.
+        from_: Lowest value the slider accepts.
+        to: Highest value the slider accepts.
+        resolution: Step between selectable values.
+
+    Returns:
+        The Entry, for a test that types into it.
+    """
+    text = tk.StringVar(parent, value=_format_number(var.get()))
+    entry = tk.Entry(
+        parent,
+        textvariable=text,
+        width=7,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        insertbackground=styles.FG_MAIN,
+        relief="flat",
+        highlightthickness=1,
+        highlightbackground=styles.BG_LIGHT,
+        highlightcolor=styles.FG_SUB,
+        justify="left",
+    )
+    entry.pack(anchor="w")
+
+    def _from_var(*_args: object) -> None:
+        """Mirror a value the track, a preset or a saved setting wrote."""
+        shown = _format_number(var.get())
+        if text.get() != shown:
+            text.set(shown)
+
+    def _commit(_event: object = None) -> None:
+        """Apply a typed value, clamped and snapped like a drag."""
+        _apply_typed_value(var, text, from_, to, resolution)
+
+    entry.bind("<Return>", _commit)
+    entry.bind("<KP_Enter>", _commit)
+    entry.bind("<FocusOut>", _commit)
+    trace = var.trace_add("write", _from_var)
+
+    def _drop_trace(_event: object = None) -> None:
+        """Remove the write trace when the box is rebuilt away."""
+        try:
+            var.trace_remove("write", trace)
+        except tk.TclError:
+            pass
+
+    entry.bind("<Destroy>", _drop_trace, add="+")
+    return entry
+
+
 def slider_block(
     parent: tk.Misc,
     var: tk.Variable,
@@ -110,14 +223,20 @@ def slider_block(
     block = tk.Frame(parent, bg=styles.BG_WHITE)
     block.pack(side=tk.LEFT)
 
-    tk.Label(
-        block,
-        textvariable=var if value_var is None else value_var,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        anchor="w",
-    ).pack(anchor="w")
+    if value_var is None:
+        # A slider the user can also type into.  A slider over choice indices
+        # prints a label instead (``value_var``): a typed index would name a
+        # choice the tool never offers, so that row keeps its read-only text.
+        value_entry(block, var, from_, to, resolution)
+    else:
+        tk.Label(
+            block,
+            textvariable=value_var,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            anchor="w",
+        ).pack(anchor="w")
 
     track = tk.Frame(block, bg=styles.BG_WHITE)
     track.pack(anchor="w")

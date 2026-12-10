@@ -26,6 +26,8 @@ Changed in 2.1.7: the messages page moved to ``documentation/docs/user/messages.
 
 from __future__ import annotations
 
+# Changed in 3.3.1: ``failure_reason`` names the file a failure is about, so a
+# generic sentence in a folder-wide run says which file failed.
 import errno
 import json
 import logging
@@ -1143,3 +1145,37 @@ class TestUserMessagesDocumentation:
         page = self.PAGE.read_text(encoding="utf-8")
         assert logging_setup._SUITE_LOG_FILENAME in page
         assert logging_setup._LOG_DIR_ENV in page
+
+
+class TestFailureReasonNamesTheFile:
+    """A folder-wide run says which file a generic sentence is about."""
+
+    def test_the_file_in_the_error_context_is_prefix(self) -> None:
+        from audio_suite_shared.exceptions import AudioPermissionError, failure_reason
+
+        exc = AudioPermissionError("denied", path=Path("/music/album/track.mp3"))
+
+        assert failure_reason(exc) == (
+            "track.mp3: Permission denied. Check that AudioSuite has read/write access."
+        )
+
+    def test_the_caller_can_name_the_file(self) -> None:
+        from audio_suite_shared.exceptions import AudioTagError, failure_reason
+
+        reason = failure_reason(AudioTagError("bad tag"), subject="track.mp3")
+
+        assert reason == "track.mp3: Could not read or write the file's metadata tags."
+
+    def test_a_sentence_that_already_names_the_file_is_not_repeated(self) -> None:
+        from audio_suite_shared.exceptions import AudioCodecError, failure_reason
+
+        exc = AudioCodecError("Could not decode 'track.mp3'.", path="track.mp3")
+
+        assert failure_reason(exc) == "Could not decode 'track.mp3'."
+
+    def test_no_file_keeps_the_plain_sentence(self) -> None:
+        from audio_suite_shared.exceptions import AudioDiskFullError, failure_reason
+
+        assert failure_reason(AudioDiskFullError("full")) == (
+            "The disk is full. Free up space and try again."
+        )

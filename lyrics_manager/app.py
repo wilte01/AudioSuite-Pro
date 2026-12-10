@@ -33,6 +33,7 @@ Changed in 3.2.0: the window offers *Include subfolders*, saves the choice
 through ``utils/config.py`` and states the scope its run used in the report
 header (REC-2).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -97,6 +98,11 @@ class LyricsManagerApp(SuiteApp):
     #: The heading the tab shows before a run; a finished run replaces it with
     #: the wording for its mode, which starts here.
     completion_text: str = DRY_COMPLETE_LABEL
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Looks up lyrics for each file and saves them in the tags in Live "
+        "Update. Dry Run only reports what it finds."
+    )
     #: The preset keys this tool has always written (``lyrics_preset_<name>``).
     PRESET_KEY_PREFIX: ClassVar[str] = "lyrics"
 

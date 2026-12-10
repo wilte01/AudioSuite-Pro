@@ -135,6 +135,7 @@ waits for its step's process, so a window left idle behind a dialog stalled the
 whole batch; that exit status is also what reports the step as refused rather
 than completed.
 """
+# Changed in 3.3.1: run_summary and the report path on the Results tab.
 
 from __future__ import annotations
 
@@ -187,6 +188,40 @@ def auto_end_sentence(delay_ms: int = AUTO_END_CLOSE_MS) -> str:
 
 #: Emits one tab's widgets into the frame the shell created for it.
 TabBuilder = Callable[[tk.Frame], Any]
+
+
+def _find_heading(parent: tk.Misc, title: str) -> tk.Label | None:
+    """Return the label in *parent* that shows *title*, depth first.
+
+    A tool draws its Setup heading itself, sometimes inside a panel rather than
+    directly on the tab, so the first label carrying the window title is the
+    one the run sentence belongs under.
+
+    Args:
+        parent: The built tab to search.
+        title: The window title the heading shows.
+
+    Returns:
+        The heading label, or ``None`` when the tab shows no such label.
+    """
+    if not title:
+        return None
+    try:
+        children = parent.winfo_children()
+    except tk.TclError:
+        return None
+    for child in children:
+        if isinstance(child, tk.Label):
+            try:
+                if str(child.cget("text")) == title:
+                    return child
+            except tk.TclError:
+                continue
+        found = _find_heading(child, title)
+        if found is not None:
+            return found
+    return None
+
 
 _F = TypeVar("_F", bound=Callable[..., Any])
 
@@ -273,6 +308,10 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
     guide_name: str = ""
     #: Completion heading the Results tab shows.
     completion_text: str = "Complete!"
+    #: One plain sentence on the Setup tab saying what the run does, shown by
+    #: ``_setup_summary``.  Empty means the tab shows no sentence, so an
+    #: adopter that sets nothing looks exactly as it did before.
+    run_summary: str = ""
     #: Notebook labels, in order.  ``_tab_specs`` supplies one builder each.
     tab_labels: tuple[str, ...] = (" 1. Setup ", " 2. Processing ", " 3. Results ")
     #: The Processing tab's starting stats line, until the run reports its own.
@@ -392,10 +431,14 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         self.notebook.pack(expand=True, fill="both", padx=10, pady=10)
 
         frames: list[tk.Frame] = []
-        for label, builder in self._tab_specs():
+        for index, (label, builder) in enumerate(self._tab_specs()):
             frame = tk.Frame(self.notebook, bg=styles.BG_LIGHT)
             self.notebook.add(frame, text=label)
             builder(frame)
+            if index == 0:
+                # After the tab is built, so the sentence can sit under the
+                # heading wherever the tool drew it.
+                self._setup_summary(frame)
             frames.append(frame)
 
         self.setup_frame = frames[0]
@@ -432,6 +475,45 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             f"{type(self).__name__} must implement _build_setup_tab(parent)"
         )
 
+    def _setup_summary(self, parent: tk.Misc) -> None:
+        """Show :attr:`run_summary` directly under the Setup tab's heading.
+
+        The shell calls this once after the tool has built its Setup tab, so a
+        first-time user reads what the run will do before choosing a folder,
+        and every tool shows the sentence in the same place.  The heading is
+        the label whose text is :attr:`title`; the sentence is packed after it,
+        in that label's own container and colour, so a tab that draws its
+        heading inside a panel keeps the sentence with it.  Nothing is packed
+        when the tool sets no sentence.
+
+        Args:
+            parent: The built Setup tab frame.
+        """
+        if not self.run_summary:
+            return
+        heading = _find_heading(parent, self.title)
+        container = heading.master if heading is not None else parent
+        background = styles.BG_LIGHT
+        if heading is not None:
+            try:
+                background = str(heading.cget("bg"))
+            except tk.TclError:
+                background = styles.BG_LIGHT
+        caption = tk.Label(
+            container,
+            text=self.run_summary,
+            font=styles.FONT_CAPTION,
+            bg=background,
+            fg=styles.FG_SUB,
+            justify=tk.LEFT,
+            anchor="w",
+            wraplength=760,
+        )
+        if heading is not None:
+            caption.pack(anchor="w", padx=4, pady=(0, 8), after=heading)
+        else:
+            caption.pack(anchor="w", padx=4, pady=(0, 8))
+
     def _build_processing_tab(self, parent: tk.Frame) -> None:
         """Build the shared Processing tab, including the worker grid."""
         slot_vars: list[tk.StringVar] | None = getattr(self, "slot_vars", None)
@@ -458,6 +540,7 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         self.completion_label: tk.Label = widgets["completion_label"]
         self.summary_label: tk.Label = widgets["summary_label"]
         self.time_label: tk.Label = widgets["time_label"]
+        self.report_label: tk.Label = widgets["report_label"]
         for name in self.result_extra_labels:
             setattr(self, name, widgets[name])
         if self.audition_row:
@@ -1005,6 +1088,17 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         seconds = int(duration_secs % 60)
         self.time_label.config(text=f"Total Time: {minutes:02d}:{seconds:02d}")
         self.completion_label.config(text=self.completion_text)
+        report_label = getattr(self, "report_label", None)
+        if report_label is not None:
+            # The report keeps its place in the music folder; this only names
+            # it, so the file can be found without searching.
+            report_label.config(
+                text=(
+                    f"Report: {self._log_path}"
+                    if self._log_path
+                    else "No report was written for this run."
+                )
+            )
         self.notebook.select(self.results_frame)
         start_btn = getattr(self, "start_btn", None)
         if start_btn is not None:

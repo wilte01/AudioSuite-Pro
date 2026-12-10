@@ -51,6 +51,7 @@ window supplies only ``_dispatch_ui_message`` (D31).
 Changed in 2.9.0: the run report is the shell's ``_write_run_report_standard``,
 so this window supplies only the run's rows (D32).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -141,6 +142,11 @@ class TagEditorApp(SuiteApp):
     #: The heading the Results tab shows before a run; a finished run replaces
     #: it with the wording for its mode.
     completion_text: str = "Run Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Scans the folder into a grid you can edit. Dry Run shows what would "
+        "change; Live Update writes the tags you changed."
+    )
 
     #: The manifest id the window has always declared (tests and the driver
     #: read it); ``program_name`` above is the shell's copy of the same value.

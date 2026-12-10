@@ -16,6 +16,7 @@ Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 of above it.  The three numeric settings are sliders, each printing its value
 above the track and its accepted range to the right.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -63,6 +64,11 @@ class TrackSplitterApp(SuiteApp):
     program_name = "track_splitter"
     guide_name = "Track_Splitter_User_Guide.docx"
     completion_text = "Split Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Finds the silent gaps in each recording and writes one new file per "
+        "track. Your source files are left as they are."
+    )
 
     def __init__(
         self,

@@ -43,6 +43,7 @@ folder and reads the status the process really exits with.
 
 Changed in 3.2.0: the tag-writing window census drops the retired window (REC-5).
 """
+# Changed in 3.3.1: locks the UX phase 1 change.
 
 from __future__ import annotations
 
@@ -51,6 +52,7 @@ import os
 import subprocess
 import sys
 import threading
+import tkinter as tk
 from pathlib import Path
 from queue import SimpleQueue
 from typing import Any
@@ -929,3 +931,36 @@ class TestEveryTagWritingWindowClaimsItsFolder:
             "the shell's own start does not claim the folder it tags"
         )
         assert "def releases_folder_run(" in shell
+
+
+class TestRunSummaryCaption:
+    """A Setup tab says what a run does, directly under its heading."""
+
+    def test_the_sentence_sits_under_the_heading(self, parent: tk.Frame) -> None:
+        heading = tk.Label(parent, text="BPM Analyzer", bg="#ffffff")
+        heading.pack(anchor="w")
+        window = object.__new__(_Window)
+        window.run_summary = "Reads the tempo of each file."
+
+        SuiteApp._setup_summary(window, parent)
+
+        packed = parent.pack_slaves()
+        captions = [
+            index
+            for index, widget in enumerate(packed)
+            if isinstance(widget, tk.Label)
+            and str(widget.cget("text")) == "Reads the tempo of each file."
+        ]
+        assert captions, "the run sentence was not shown on the Setup tab"
+        assert captions[0] == packed.index(heading) + 1, (
+            "the sentence must read directly below the heading"
+        )
+
+    def test_a_window_without_a_sentence_adds_no_label(self, parent: tk.Frame) -> None:
+        window = object.__new__(_Window)
+        window.run_summary = ""
+        before = len(parent.winfo_children())
+
+        SuiteApp._setup_summary(window, parent)
+
+        assert len(parent.winfo_children()) == before

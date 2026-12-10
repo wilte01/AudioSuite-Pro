@@ -31,6 +31,7 @@ Changed in 3.2.0: the window holds the *Include subfolders* switch, snapshots
 it on the Tk thread, carries it through a preset and states it in the run
 report, so a batch's scope is visible after the fact.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 import logging
 import os
@@ -72,6 +73,11 @@ class GenreSetterApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Genre_Sync_User_Guide.docx"
     completion_text = "Processing Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Picks one genre for each album from its artist and album genres, then "
+        "writes it to every file. Dry Run only reports the choice."
+    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" 1. Setup ", " 2. Processing ", " 3. Results ")
     # The counters this tool reports; a run overwrites the line from its ticks.

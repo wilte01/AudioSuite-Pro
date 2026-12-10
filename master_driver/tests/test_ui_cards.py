@@ -2102,8 +2102,10 @@ class TestCardLayoutContract:
         track = scale.master
         block = track.master
         value = block.winfo_children()[0]
-        assert isinstance(value, tk.Label)
-        assert str(value.cget("textvariable")) == str(state.bpm_duration)
+        # Changed in 3.3.1: the value above the track is a box the user can type
+        # into, so a card's duration can be typed as well as dragged.
+        assert isinstance(value, tk.Entry)
+        assert value.get() == str(state.bpm_duration.get())
 
         beside = [
             str(child.cget("text"))

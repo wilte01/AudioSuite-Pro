@@ -22,6 +22,8 @@ with the SUMMARY block the shell's contract reads.
 Changed in 3.2.0: the window holds the *Include subfolders* switch, snapshots
 it on the Tk thread and mirrors a driver launch's own choice.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
+
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
 
@@ -73,6 +75,11 @@ class StemSeparatorApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Stem_Separator_User_Guide.docx"
     completion_text = "Stem Separation Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Splits each file into separate instrument stems and writes them to "
+        "the output folder. Your source files are not changed."
+    )
     # The labels this window has always shown; the shell does not renumber them.
     tab_labels = (" Setup ", " Processing ", " Results ")
 

@@ -38,6 +38,7 @@ Changed in 3.2.0: the window carries the shared sub-folder scope (REC-4): the
 Setup switch, the saved preference, the preset field, the driver pre-fill, the
 report's ``Sub-folders:`` line and the checklist scan all follow one value.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 import logging
 import os
@@ -86,6 +87,11 @@ class MetadataScrubberApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Metadata_Scrubber_User_Guide.docx"
     completion_text = "Metadata Scrubbing Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Removes the tags you do not keep from each file. Dry Run reports what "
+        "it would remove; Live Update writes the change."
+    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" 1. Setup ", " 2. Processing ", " 3. Results ")
 

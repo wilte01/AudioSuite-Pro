@@ -21,6 +21,7 @@ Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 (``side=tk.BOTTOM``), below every option and the run explanation, instead of
 above the explanation it used to precede.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -59,6 +60,11 @@ class ArtworkExtractorApp(SuiteApp):
     program_name = "artwork_extractor"
     guide_name = "Artwork_Extractor_User_Guide.docx"
     completion_text = "Artwork Extracted!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Writes each file's embedded cover beside it as a separate image "
+        "file. Dry Run only reports what it would write."
+    )
 
     def __init__(
         self,

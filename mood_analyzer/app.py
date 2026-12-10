@@ -35,6 +35,7 @@ from this machine's saved choice, falling back to
 run snapshots it with the other settings, and the report's header states it
 (REC-2).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -107,6 +108,11 @@ class MoodAnalyzerApp(SuiteApp):
     #: The heading the Results tab shows before the first run; a finished run
     #: replaces it with the dry/live text above.
     completion_text = "Mood Analysis Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Reads a mood from each file's audio. "
+        "Dry Run only reports; Live Update writes the mood tag."
+    )
 
     def __init__(self, root: tk.Tk) -> None:
         # ── Tk variables ──────────────────────────────────────────────────────

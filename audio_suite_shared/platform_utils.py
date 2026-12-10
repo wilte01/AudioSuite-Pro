@@ -30,6 +30,7 @@ Changed in 2.8.0: the guide mapping loses the retired denoiser.
 
 Changed in 3.2.0: the retired batch tagger's guide leaves the map (REC-5).
 """
+# Changed in 3.3.1: a window is fitted to the screen it opens on.
 
 import logging
 import re
@@ -223,6 +224,43 @@ def open_help(guide_filename: str) -> None:
 
 _GEOMETRY_RE = re.compile(r"^=?(?P<w>\d+)x(?P<h>\d+)(?P<x>[+-]\d+)(?P<y>[+-]\d+)$")
 
+#: Space kept free at the bottom of the screen for the taskbar and the window's
+#: own title bar, and at the right for a screen edge.  A window fitted to the
+#: full screen height hides its last row of controls.
+_SCREEN_HEIGHT_MARGIN = 80
+_SCREEN_WIDTH_MARGIN = 40
+
+#: The smallest window the suite will fit itself into.  A window smaller than
+#: this cannot show a Setup tab's controls, so it is kept as the floor.
+_MIN_WINDOW_WIDTH = 640
+_MIN_WINDOW_HEIGHT = 480
+
+
+def _fit_to_screen(
+    screen_width: int, screen_height: int, width: int, height: int
+) -> tuple[int, int]:
+    """Return a window size that fits *screen_width* x *screen_height*.
+
+    A default window (850x950, or the Master Driver's 1250x950) is taller than
+    a 1366x768 laptop screen, so centring it put the Start button below the
+    desktop and the user had to resize the window before the first run.  This
+    reduces the size only when the screen cannot hold it; a size that fits is
+    returned unchanged, so no window gets bigger or smaller on a large display.
+
+    Args:
+        screen_width: The screen width Tk reports, in pixels.
+        screen_height: The screen height Tk reports, in pixels.
+        width: The window width the tool asked for.
+        height: The window height the tool asked for.
+
+    Returns:
+        The ``(width, height)`` to use, never below the suite's floor and never
+        above the space this screen has.
+    """
+    available_width = max(_MIN_WINDOW_WIDTH, screen_width - _SCREEN_WIDTH_MARGIN)
+    available_height = max(_MIN_WINDOW_HEIGHT, screen_height - _SCREEN_HEIGHT_MARGIN)
+    return min(width, available_width), min(height, available_height)
+
 
 def _parse_geometry_origin(geometry: str) -> tuple[int, int] | None:
     """Extract the signed ``(x, y)`` origin from a Tk geometry string.
@@ -266,6 +304,13 @@ def setup_window(
                        save_value helpers — see note below).
         config_key:    Unique key string for this tool, e.g. 'key_detector_window'.
     """
+
+    # A window taller than the screen hides its own last row: the Setup tab's
+    # Start button sat below the desktop on a 1366x768 laptop, a normal first
+    # machine for a new user (2026-12-10, phase 1 of the user-experience plan).
+    screen_width = root.winfo_screenwidth()
+    screen_height = root.winfo_screenheight()
+    width, height = _fit_to_screen(screen_width, screen_height, width, height)
 
     def _is_on_screen(x: int, y: int) -> bool:
         """Return True if (x, y) falls within any visible monitor's work area."""
@@ -313,8 +358,20 @@ def setup_window(
             # geometry string is "WxH±X±Y" — X/Y carry their own sign, so
             # "800x600-1920+40" must parse without splitting on "+".
             origin = _parse_geometry_origin(saved)
-            if origin is not None and _is_on_screen(*origin):
-                root.geometry(saved)
+            match = _GEOMETRY_RE.match(saved)
+            if origin is not None and match is not None and _is_on_screen(*origin):
+                saved_size = (int(match.group("w")), int(match.group("h")))
+                fitted = _fit_to_screen(
+                    screen_width, screen_height, saved_size[0], saved_size[1]
+                )
+                if fitted == saved_size:
+                    root.geometry(saved)
+                else:
+                    # The size was last used on a bigger screen; keep the corner
+                    # and the title bar reachable instead of restoring it whole.
+                    root.geometry(
+                        f"{fitted[0]}x{fitted[1]}{origin[0]:+d}{origin[1]:+d}"
+                    )
                 restored = True
     except (OSError, subprocess.CalledProcessError) as _exc:
         logger.debug(

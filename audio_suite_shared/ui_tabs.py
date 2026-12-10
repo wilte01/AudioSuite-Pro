@@ -19,6 +19,7 @@ shared widgets into as ``"panel"``, so a tool that adds its own control beside
 them names that parent instead of reaching through ``progress.master`` (C1
 stage 2).
 """
+# Changed in 3.3.1: the Results tab names the run's report file.
 
 import logging
 import os
@@ -155,10 +156,25 @@ def build_results_tab(
         font=styles.FONT_BUTTON,
     ).pack(pady=10)
 
+    # Where this run's report was written.  Reports keep their place in the
+    # scanned music folder; this line only names the file, so a user who wants
+    # to read or send it does not have to guess (2026-12-10, phase 1).
+    report_label = tk.Label(
+        frame,
+        text="",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_SUB,
+        justify=tk.LEFT,
+        wraplength=520,
+    )
+    report_label.pack(pady=(0, 6))
+
     result = {
         "completion_label": completion_label,
         "time_label": time_label,
         "summary_label": summary_label,
+        "report_label": report_label,
     }
 
     # Extra labels (e.g. genre_label for Album Genre Tagger)

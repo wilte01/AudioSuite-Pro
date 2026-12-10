@@ -1,0 +1,109 @@
+# PLAN_2026-12-10 — User experience, whole suite
+
+Status: **Phase 1 in progress** (items A, B, D, E, F, G, I built; see the
+decision log for C and H).
+Owner: Terry. Reviewer: Buffy.
+
+This plan governs the end-user experience review of all 32 tools and the Master
+Driver. The review read the source only; it did not launch the programs, so no
+statement here claims observed runtime behaviour.
+
+## Audience and ground rules
+
+1. Terry uses the suite first. Other people must be able to use it on their own
+   computer, from an install package Terry builds. So a fresh machine with no
+   files from Terry is the reference case, and first-launch checks matter.
+2. **No loss of feature or function.** Every item is additive, or a safer and
+   clearer way of doing what already exists.
+3. Existing defaults stay. Run reports stay in the scanned music folder. Dry
+   Run stays the default mode.
+4. The smallest supported screen is 1366x768.
+5. Help stays a short page inside the app, not the full guide.
+
+## Evidence behind the review
+
+- One window shell serves 27 tools (`audio_suite_shared/suite_app.py`), so one
+  shared friction repeats across the suite.
+- Window sizes are not fitted to the screen (`platform_utils.setup_window`).
+- ffmpeg and ffprobe are external tools (`system_requirements.py`); they are not
+  shipped, so a fresh machine meets the missing-tool notice.
+- Help opens a `.docx` (`open_help`), which a machine without Word cannot show.
+- The installer writes to `{localappdata}\AudioSuite-Pro` (`audiosuite.iss`), so
+  an ordinary user can write the config that sits beside the code.
+
+## Phase 1 — first launch and small relief
+
+| ID | Where | Problem | Change | Effort |
+|---|---|---|---|---|
+| A | Shared window setup | A default window (850x950, or 1250x950) is taller than a 1366x768 screen, so Start sat below the desktop. | Fit the size to the screen, keeping the saved size when it fits. | Small |
+| B | All sliders (`ui_rows`) | Values could only be dragged. | Value box above each slider is editable; typed values are clamped and snapped. Choice sliders keep read-only text. | Small |
+| C | Start button | Nothing changed at once, so users pressed Start twice. | **Already present.** `SuiteApp.start_processing` disables the button, clears the list, selects the Processing tab and sets the status before the run; six tools also change the button text. No change made. | — |
+| D | Preset dialog (`ui_presets`) | No Cancel; a blank name closed silently; the same name overwrote silently. | Cancel button, a hint on a blank name, and a "Replace preset?" question. | Small |
+| E | Run reports | The report was hard to find once the window closed. | Results tab names the report file. Reports keep their place in the music folder. | Small |
+| F | Error sentences (`exceptions`) | One of 16 generic sentences, with no file name. | `failure_reason` names the file from the error's path, or from a caller's subject, and never repeats a name already in the sentence. | Small |
+| G | Setup tabs | No line saying what the run does. | `run_summary` on each tool, shown under the Setup heading by the shell. | Small |
+| H | Metadata Scrubber | Raw tag names (TPE2, APIC, USLT/SYLT). | **Already present.** The three labels read "Preserve Lyrics (USLT/SYLT)", "Preserve Album Artist (TPE2)", "Preserve Embedded Art (APIC)" — plain word first, raw name in brackets. No change made. | — |
+| I | Missing-tool notice (`preflight`) | A message box cannot be copied from, and it returned at every launch. | A window with Copy and "Do not show this again". The check still runs and still logs. | Small |
+
+## Phase 2 — safety and recovery
+
+| ID | Where | Problem | Change | Effort |
+|---|---|---|---|---|
+| J | 20+ batch windows | No Stop. A wrong folder meant waiting or killing the window. | Stop that ends after the current file, writes the report, then stops. | Medium |
+| K | All windows | Closing during a run destroyed the work with no warning and no report. | Ask "A run is in progress. Stop and close?", then write a partial report. | Small |
+| L | Results tab | No way to undo the run just watched. | "Undo this run", using the existing undo data. | Medium |
+| M | BPM Analyzer | Saves three settings only; band and duration reset each run. | Save and restore all settings. | Small |
+| N | Help | Help needs a `.docx` viewer a fresh machine may not have. | A short Help page inside the app. The guide menu item stays. | Medium |
+| O | Live write actions | Live writes run with no confirmation. | Ask before a live write. Dry Run stays the default. | Small |
+
+## Phase 3 — information
+
+| ID | Where | Problem | Change | Effort |
+|---|---|---|---|---|
+| P | Master Driver → About | No version number. | Show the version and add a Copy button. | Small |
+
+## Decision log
+
+| Date | Item | Decision | Evidence |
+|---|---|---|---|
+| 2026-12-10 | Review scope | Plan only, read from source; nothing was launched. | Plan-mode constraint. |
+| 2026-12-10 | C | Dropped as already implemented. | `SuiteApp.start_processing` disables the button and sets the status before `_start_run`; six tools set their own text ("Joining...", "Splitting...", "Writing..."). |
+| 2026-12-10 | H | Dropped as already implemented. | `metadata_scrubber/ui/setup_tab.py` labels already put the plain word first. |
+| 2026-12-10 | E | Reduced to naming the report file. An optional report folder needs per-tool plumbing and is not additive to Phase 1; kept for a later phase. | Each tool names `_log_path` itself; a central override would change where 27 tools write by default. |
+| 2026-12-10 | A | The screen is Tk's full screen size, minus 80 px height and 40 px width, with a 640x480 floor. A saved size from a bigger screen is cut and its corner kept. | `platform_utils._fit_to_screen`. |
+| 2026-12-10 | G | All 27 tools show the sentence in the same place: the shell packs it after the heading label it finds by title. | `SuiteApp._setup_summary`, `_find_heading`. |
+| 2026-12-10 | I | The notice window lives in `launch_failure.show_notice_dialog`, the one launcher dialog; the reuse lock refuses a second copy. | `tests/test_shared_code_reuse.py::test_no_module_builds_its_own_launcher_error_dialog`. |
+| 2026-12-10 | Preset dialog | The Save and Cancel buttons are the dialog's own children, so the existing lock that finds a button on the dialog keeps working. | `test_ui_common.py::TestSavePresetDialog`. |
+| 2026-12-10 | Notes | Every changed file carries a `Changed in 3.3.1` note, and the note budget baseline was re-recorded. | `python utilities/changed_in_budget.py --record`. |
+
+## Phase 1 delivery (2026-12-10)
+
+Built:
+
+- **A** `platform_utils._fit_to_screen` and a fitted restore for a saved size
+  from a bigger monitor. Tests: `TestWindowFitsTheScreen`,
+  `test_a_saved_size_bigger_than_the_screen_is_reduced`.
+- **B** `ui_rows._apply_typed_value` and the value box above every numeric
+  slider; choice sliders keep their read-only label. Tests: `test_ui_rows.py`.
+- **D** `save_preset_dialog` gained Cancel, a blank-name hint and a replace
+  question. Tests: `TestSavePresetDialog` in `test_ui_presets.py`, and the
+  updated lock in `test_ui_common.py`.
+- **E** `build_results_tab` returns a `report_label`; `SuiteApp` fills it with
+  the report path when a run completes.
+- **F** `failure_reason(exc, subject=…)` names the file. Tests:
+  `TestFailureReasonNamesTheFile`.
+- **G** `SuiteApp.run_summary`, `SuiteApp._setup_summary` and `_find_heading`,
+  with one sentence set on each of the 27 shell tools.
+- **I** `launch_failure.show_notice_dialog` with Copy and "Do not show this
+  again"; `preflight.dismiss_requirements_notice`. Tests:
+  `TestRequirementsNoticeSetting`, `test_the_notice_is_skipped_when_the_user_dismissed_it`.
+
+Not built, with evidence recorded above: **C** and **H** (already present).
+
+
+## Open questions for Terry
+
+1. Guides: the shared Setup tab and preset dialog changed. The `.docx` guides
+   need a wording and screenshot pass on a 96 dpi machine.
+2. Phase 2 order: J (Stop) first, or K (close during a run) first?
+3. The smallest screen stays 1366x768 unless Terry says otherwise.

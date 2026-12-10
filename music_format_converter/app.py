@@ -27,6 +27,7 @@ every window writes with (D36).
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 import logging
 import os
@@ -82,6 +83,11 @@ class MusicFormatConverterApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = HELP_GUIDE
     completion_text = "Conversion Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Converts each file in the folder to the format you choose. Your "
+        "original files stay unless you tick Delete originals."
+    )
 
     #: The key these presets live under in the shared store.
     TOOL_ID = TOOL_ID

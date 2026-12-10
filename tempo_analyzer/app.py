@@ -41,6 +41,7 @@ armed by either the driver's flag or the Setup tab's checkbox (D60).
 Changed in 3.2.0: the window carries the sub-folder switch, snapshots it
 into the run, saves it, and states the scope in the report header (REC-2).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 import logging
 import os
@@ -89,6 +90,11 @@ class TempoAnalyzerApp(SuiteApp):
     guide_name = HELP_GUIDE
     # The heading the Results tab opens with; a finished run sets its own.
     completion_text = "Tempo Analysis Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Reads the tempo of each file in the folder. Dry Run only reports it; "
+        "Live Update writes the tempo to the file's tags."
+    )
 
     #: The key these presets live under in the shared store.
     TOOL_ID = TOOL_ID

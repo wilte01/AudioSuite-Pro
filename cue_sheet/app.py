@@ -15,6 +15,7 @@ Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 (``side=tk.BOTTOM``), below every option and the sheet explanation, instead of
 above it.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -53,6 +54,11 @@ class CueSheetApp(SuiteApp):
     program_name = "cue_sheet"
     guide_name = "CUE_Sheet_Generator_User_Guide.docx"
     completion_text = "CUE Sheet Written!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Writes one CUE sheet that lists the folder's tracks in order. It "
+        "writes the sheet file only; your audio files are not changed."
+    )
 
     def __init__(
         self,

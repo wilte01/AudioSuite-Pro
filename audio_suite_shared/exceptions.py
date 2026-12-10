@@ -40,6 +40,8 @@ Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
 """
+# Changed in 3.3.1: failure_reason() names the file a failure is about.
+
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
 
@@ -611,7 +613,20 @@ def user_message_for(exc: Exception) -> str:
     return "An unexpected error occurred. Please check the log for details."
 
 
-def failure_reason(exc: Exception) -> str:
+def _file_name_for(mapped: AudioSuiteError) -> str:
+    """Return the file name an error was raised about, or an empty string.
+
+    A raise site that knows the file puts it in the error's ``context`` as
+    ``path``; the reader of a message needs the name, not the folder it sits
+    in.
+    """
+    raw = mapped.context.get("path")
+    if not raw:
+        return ""
+    return os.path.basename(str(raw))
+
+
+def failure_reason(exc: Exception, *, subject: str = "") -> str:
     """Return a concise, user-facing reason for a handled audio failure.
 
     Decode and analysis errors are raised with a message already written for
@@ -621,17 +636,29 @@ def failure_reason(exc: Exception) -> str:
     type maps through ``user_message_for`` so the wording table stays in one
     place.
 
+    The sentence names the file it is about when it does not already do so: a
+    generic sentence with no file name left the user guessing which of a
+    folder's files failed.  The name comes from *subject*, when the caller
+    knows it, or from the error's ``path`` context.
+
     Args:
         exc: The exception a worker or detector caught.
+        subject: The file name the failure is about, when the caller knows it
+            and the exception does not carry it.
 
     Returns:
         One sentence, suitable for a per-file status line or dialog.
     """
     mapped = map_to_audio_error(exc)
     if isinstance(mapped, (AudioCodecError, AudioFormatError, AudioAnalysisError)):
-        if mapped.message:
-            return mapped.message
-    return user_message_for(mapped)
+        sentence = mapped.message or user_message_for(mapped)
+    else:
+        sentence = user_message_for(mapped)
+
+    name = subject or _file_name_for(mapped)
+    if name and name not in sentence:
+        return f"{name}: {sentence}"
+    return sentence
 
 
 def log_handled_failure(

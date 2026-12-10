@@ -42,6 +42,7 @@ Changed in 2.4.3: initial version — a refused launch explains itself
 
 Changed in 2.9.0: _one_line is the shared text_utils.one_line (C3).
 """
+# Changed in 3.3.1: show_notice_dialog() is the launcher notice.
 
 from __future__ import annotations
 
@@ -49,6 +50,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -220,6 +222,70 @@ def show_error_dialog(title: str, message: str) -> None:
         root.destroy()
 
 
+def show_notice_dialog(
+    title: str,
+    message: str,
+    *,
+    on_dismiss: Callable[[], None] | None = None,
+) -> None:
+    """Show a launcher notice the user can copy from and switch off.
+
+    A message box cannot be copied from, so a new user on a fresh machine met
+    the missing-tool report in every program and could not copy the install
+    command out of it.  This window keeps the same blocking place in the launch
+    sequence and adds **Copy** for the text and **Do not show this again** for
+    the repeat; the caller owns what that tick means.
+
+    ``tkinter`` is imported inside the call: this module is imported by the
+    guard path and by the CLI, and neither may need a display.
+
+    Args:
+        title: The window title.
+        message: The text to show, wrapped and read-only.
+        on_dismiss: Called once when the window closes with the tick set.
+    """
+    import tkinter as tk
+
+    root = tk.Tk()
+    root.withdraw()
+    window = tk.Toplevel(root)
+    window.title(title)
+    window.geometry("580x340")
+
+    body = tk.Text(window, wrap="word", height=12, bg="white", fg="black")
+    body.insert("1.0", message)
+    body.configure(state="disabled")
+    body.pack(fill="both", expand=True, padx=12, pady=(12, 6))
+
+    dismiss = tk.BooleanVar(window, value=False)
+    copied = tk.StringVar(window, value="")
+
+    def _copy() -> None:
+        """Put the whole report on the clipboard, command included."""
+        root.clipboard_clear()
+        root.clipboard_append(message)
+        copied.set("Copied.")
+
+    def _close() -> None:
+        """Close, remembering the dismissal when it was ticked."""
+        if dismiss.get() and on_dismiss is not None:
+            on_dismiss()
+        root.destroy()
+
+    row = tk.Frame(window)
+    row.pack(fill="x", padx=12, pady=(0, 12))
+    tk.Checkbutton(row, text="Do not show this again", variable=dismiss).pack(
+        side="left"
+    )
+    tk.Label(row, textvariable=copied).pack(side="left", padx=(8, 0))
+    tk.Button(row, text="Close", command=_close).pack(side="right")
+    tk.Button(row, text="Copy", command=_copy).pack(side="right", padx=(0, 6))
+
+    window.protocol("WM_DELETE_WINDOW", _close)
+    window.grab_set()
+    root.mainloop()
+
+
 __all__ = [
     "FAILURE_DIR_NAME",
     "MAX_REASON_CHARS",
@@ -228,4 +294,5 @@ __all__ = [
     "read_launch_failure",
     "record_launch_failure",
     "show_error_dialog",
+    "show_notice_dialog",
 ]

@@ -55,6 +55,7 @@ every window writes with (D36).
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window keeps only its own settings mapping (D58).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -135,6 +136,11 @@ class FileReorganizerApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "File_Reorganizer_User_Guide.docx"
     completion_text = "Reorganization Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Copies files into folders built from their tags. "
+        "Dry Run shows the plan; Live Update copies or moves the files."
+    )
 
     #: The key these presets live under in the shared store.
     TOOL_ID = _TOOL_ID

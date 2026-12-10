@@ -34,6 +34,8 @@ Changed in 3.2.0: the window offers *Include subfolders*, saves the choice
 and snapshots it on the Tk thread, and its session log states the scope it
 ran with (REC-2).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
+
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
 
@@ -104,6 +106,11 @@ class ArtNormalizerApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Album_Art_Normalizer_User_Guide.docx"
     completion_text = "Artwork Normalization Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Rewrites each file's embedded cover art at the size you choose. "
+        "Dry Run only writes the report; Live Update changes the images."
+    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" Setup ", " Processing ", " Results ")
 

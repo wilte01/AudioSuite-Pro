@@ -56,6 +56,7 @@ from argv and used at the end of each scan, so the card and the window offer
 the same options.  A typed name with no folder is written beside the scanned
 folder, and the expected extension is added when it is missing.
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -142,6 +143,11 @@ class LibraryStatsApp(SuiteApp):
     program_name = "library_stats"
     guide_name = "Library_Stats_User_Guide.docx"
     completion_text = "Library Scan Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Reads the tags of every file and counts what the library holds. "
+        "It changes no file."
+    )
     tab_labels = (
         " 1. Setup ",
         " 2. Processing ",

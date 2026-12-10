@@ -56,6 +56,7 @@ Changed in 3.2.0: the Setup tab carries the batch's *Include subfolders*
 switch, off by default and remembered in the suite config, and the run report
 names the scan scope (REC-2).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -141,6 +142,11 @@ class FingerprinterApp(SuiteApp):
     tab_labels = (" 1. Setup ", " 2. Processing ", " 3. Results ")
     #: The heading the Results tab shows when a run finishes.
     completion_text = "Fingerprinting Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Reads an audio fingerprint of each file and looks it up online. "
+        "Dry Run only reports; Live Update writes the matches it finds into the tags."
+    )
     #: This window counts processed files, identified matches and errors.
     processing_stats_text = "Processed: 0 | Identified: 0 | Errors: 0"
     #: The ISRC submission outcome sits below the Results summary; the shell

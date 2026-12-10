@@ -29,6 +29,7 @@ which reads both the driver's flag and the checkbox (D60).
 Changed in 3.2.0: the window carries the sub-folder switch, snapshots it
 into the run, saves it, and states the scope in the report header (REC-2).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
 
@@ -93,6 +94,11 @@ class KeyDetectorApp(SuiteApp):
     #: The heading the Results tab shows before the first run; a finished run
     #: replaces it with the dry/live text above.
     completion_text = "Key Detection Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Reads the musical key of each file from its audio. "
+        "Dry Run only reports; Live Update writes the key tag."
+    )
 
     def __init__(self, root: tk.Tk) -> None:
         # ── Tk variables ──────────────────────────────────────────────────────

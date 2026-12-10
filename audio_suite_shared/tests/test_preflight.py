@@ -12,6 +12,7 @@ Covers:
 
 Changed in 2.1.0: pins that ``plugins/`` stays outside the compiled tree.
 """
+# Changed in 3.3.1: locks the UX phase 1 change.
 
 from __future__ import annotations
 
@@ -292,3 +293,45 @@ class TestGuardOrExit:
         monkeypatch.setattr(preflight, "report_missing_requirements", warn)
         assert guard_or_exit(suite_root) is True
         warn.assert_called_once()
+
+    def test_the_notice_is_skipped_when_the_user_dismissed_it(
+        self, suite_root: Path, monkeypatch
+    ) -> None:
+        """The check still runs and logs; only the window is skipped."""
+        monkeypatch.setattr(preflight, "verify_suite", lambda root, show: True)
+        warn = MagicMock(return_value=[])
+        monkeypatch.setattr(preflight, "report_missing_requirements", warn)
+        monkeypatch.setattr(preflight, "requirements_notice_dismissed", lambda: True)
+
+        assert guard_or_exit(suite_root) is True
+
+        warn.assert_called_once()
+        show_dialog = warn.call_args.args[0]
+        assert callable(show_dialog)
+
+
+class TestRequirementsNoticeSetting:
+    """The dismissal is remembered, and a broken config shows the notice."""
+
+    def test_the_dismissal_is_remembered(self, monkeypatch) -> None:
+        values = {}
+        monkeypatch.setattr(
+            "audio_suite_shared.suite_config.load_value",
+            lambda key, default=None: values.get(key, default),
+        )
+        monkeypatch.setattr(
+            "audio_suite_shared.suite_config.save_value",
+            lambda key, value: values.__setitem__(key, value),
+        )
+
+        assert preflight.requirements_notice_dismissed() is False
+        preflight.dismiss_requirements_notice()
+        assert preflight.requirements_notice_dismissed() is True
+
+    def test_a_config_that_cannot_be_read_shows_the_notice(self, monkeypatch) -> None:
+        def _broken(key, default=None):
+            raise OSError("no config")
+
+        monkeypatch.setattr("audio_suite_shared.suite_config.load_value", _broken)
+
+        assert preflight.requirements_notice_dismissed() is False

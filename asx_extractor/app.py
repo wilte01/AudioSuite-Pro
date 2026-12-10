@@ -18,6 +18,7 @@ so this window declares the settings a preset carries and keeps only that (D58).
 Changed in 3.2.0: the subfolder checkbox starts at ``DEFAULT_RECURSIVE_SCAN``
 rather than a literal (REC-6).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 import logging
 import threading
@@ -65,6 +66,11 @@ class ASXExtractorTool(SuiteApp):
     DRY_COMPLETE_LABEL = "Dry Run Complete!"
     LIVE_COMPLETE_LABEL = "Extraction Complete!"
     completion_text = DRY_COMPLETE_LABEL
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Reads .asx playlist files and copies the audio they list into one "
+        "folder. Dry Run only lists what it finds."
+    )
     #: This window counts playlists extracted and playlists that failed.
     processing_stats_text = "Extracted: 0 | Failed: 0"
 

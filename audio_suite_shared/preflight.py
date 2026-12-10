@@ -30,6 +30,7 @@ adds the blocking-dialog behaviour used by the launchers.
 Changed in 2.1.0: the plugin directory is skipped when byte-compiling: a broken
 third-party plugin must not block every tool's launch.
 """
+# Changed in 3.3.1: the missing-tool notice can be copied and dismissed.
 
 from __future__ import annotations
 
@@ -56,6 +57,56 @@ BLOCKED_TITLE = "Audio Suite — Startup Blocked"
 #: missing.  Deliberately distinct from :data:`BLOCKED_TITLE` so a user (or a
 #: screenshot in a bug report) can tell a warning from a block.
 WARNING_TITLE = "Audio Suite — Missing System Tool"
+
+#: ``audio_suite_config.json`` key that remembers a user who asked not to see
+#: the missing-tool notice again.  The check itself never stops running: it
+#: still logs the report, so a reader of ``logs/`` can still see the tool is
+#: absent.
+REQUIREMENTS_NOTICE_KEY = "preflight_requirements_notice_dismissed"
+
+
+def requirements_notice_dismissed() -> bool:
+    """Whether the user asked not to see the missing-tool notice again.
+
+    Returns:
+        ``True`` when the notice was dismissed on this machine.  A config that
+        cannot be read answers ``False``, so a damaged settings file shows the
+        notice rather than hiding a missing tool.
+    """
+    from audio_suite_shared import suite_config
+
+    try:
+        return bool(suite_config.load_value(REQUIREMENTS_NOTICE_KEY, False))
+    except (OSError, ValueError):
+        logger.debug("Could not read the notice setting", exc_info=True)
+        return False
+
+
+def dismiss_requirements_notice() -> None:
+    """Remember that the user does not want the missing-tool notice again."""
+    from audio_suite_shared import suite_config
+
+    try:
+        suite_config.save_value(REQUIREMENTS_NOTICE_KEY, True)
+    except (OSError, ValueError):
+        logger.debug("Could not remember the notice dismissal", exc_info=True)
+
+
+def show_requirements_notice(title: str, message: str) -> None:
+    """Show the missing-tool report in a window the user can copy and dismiss.
+
+    The window itself is the launcher's one dialog
+    (:func:`launch_failure.show_notice_dialog`); this function only supplies
+    what the tick means for the pre-flight check.
+
+    Args:
+        title: The window title (``WARNING_TITLE``).
+        message: The report from :func:`system_requirements.format_requirement_report`.
+    """
+    from audio_suite_shared.launch_failure import show_notice_dialog
+
+    show_notice_dialog(title, message, on_dismiss=dismiss_requirements_notice)
+
 
 #: Mostly-unique extensions checked by the suite's build tooling.  Only
 #: first-party ``.py`` source is *.py; ``.pyw`` launchers are checked too since
@@ -261,11 +312,16 @@ def guard_or_exit(root: Path) -> bool:
         messagebox.showerror(title, message)
 
     def warn_dialog(title: str, message: str) -> None:
-        messagebox.showwarning(title, message)
+        """Show the missing-tool notice, unless the user dismissed it."""
+        show_requirements_notice(title, message)
 
     parsed = verify_suite(root, show_dialog)
     if not parsed:
         return parsed
 
-    report_missing_requirements(warn_dialog)
+    if requirements_notice_dismissed():
+        # The report is still logged, so the absence stays visible in logs.
+        report_missing_requirements(lambda _title, _message: None)
+    else:
+        report_missing_requirements(warn_dialog)
     return parsed

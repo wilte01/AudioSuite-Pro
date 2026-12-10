@@ -42,6 +42,7 @@ switch, off by default and remembered in the suite config.  The pre-flight
 "has audio" check honours it, so a tree whose audio lives in its sub-folders
 is no longer refused as empty; the run report names the scan scope (REC-2).
 """
+# Changed in 3.3.1: the Setup tab says what a run does.
 
 import argparse
 import logging
@@ -87,6 +88,11 @@ class ReplayGainAnalyzerApp(SuiteApp):
     guide_name = HELP_GUIDE
     # The heading the Results tab opens with; a finished run sets its own.
     completion_text = "ReplayGain Analysis Complete!"
+    #: One plain sentence on the Setup tab saying what a run does.
+    run_summary = (
+        "Measures how loud each file is. Dry Run only reports the result; "
+        "Live Update writes the loudness tags the player reads."
+    )
     # The counters this tool reports; a run overwrites the line from its ticks.
     processing_stats_text = "Processed: 0 | Errors: 0"
 
