@@ -41,6 +41,12 @@ in.
 
 Changed in 3.0.0: new wow/flutter mode with rendered-audio pitch-drift metrics
 (F-M4 order #7).
+
+Changed in 3.3.1: the smoothed speed ratio states its dtype.
+``np.convolve`` is annotated as returning ``dtype[floating[Any]]``, so the
+strict check read the curve as an unbound floating type and refused the
+assignment; the cast says the dtype the array already has, and nothing about
+the check was relaxed.
 """
 
 from __future__ import annotations
@@ -349,7 +355,7 @@ def _speed_curve(
     if SMOOTHING > 0 and ratio.size > 2 * SMOOTHING + 1:
         kernel = np.ones(2 * SMOOTHING + 1) / (2 * SMOOTHING + 1)
         padded = np.pad(ratio, SMOOTHING, mode="edge")
-        ratio = np.convolve(padded, kernel, mode="valid")
+        ratio = np.convolve(padded, kernel, mode="valid").astype(np.float64, copy=False)
     ratio = np.clip(ratio, 1.0 / MAX_SPEED, MAX_SPEED)
 
     positions = np.clip(np.round(times * sample_rate).astype(int), 0, length - 1)

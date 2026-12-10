@@ -16,6 +16,12 @@ frame without re-deriving the arithmetic.
 
 Changed in 3.0.0: new module — explicit STFT/iSTFT with measured round-trip
 identity (F-M2 order #4).
+
+Changed in 3.3.1: the bin frequencies state their dtype.  ``np.fft.rfftfreq``
+is annotated in numpy's stubs as returning ``dtype[floating[Any]]``, so the
+strict check read the float64 array as an unbound floating type and refused
+the return; the cast says the dtype the array already has, and nothing about
+the check was relaxed.
 """
 
 from __future__ import annotations
@@ -110,7 +116,9 @@ class Spectrogram:
     @property
     def frequencies(self) -> npt.NDArray[np.float64]:
         """Return each bin's centre frequency in Hz, ascending."""
-        return np.fft.rfftfreq(self.n_fft, d=1.0 / self.sample_rate)
+        return np.fft.rfftfreq(self.n_fft, d=1.0 / self.sample_rate).astype(
+            np.float64, copy=False
+        )
 
     @property
     def times(self) -> npt.NDArray[np.float64]:

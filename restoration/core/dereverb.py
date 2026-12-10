@@ -51,6 +51,11 @@ Changed in 3.0.0: new de-reverb mode with rendered-audio decay-ratio, tilt and
 pre-echo metrics (F-M4 order #8).  The array annotations name their dtype and
 the numpy calls that return Any are bound to typed locals, so the 3.11 leg's
 numpy 1.26 stubs check the module as the development host's 2.x ones do.
+
+Changed in 3.3.1: the analysis window states its dtype.  ``np.hanning`` is
+annotated as returning ``dtype[floating[Any]]``, so the declared ``float64``
+array was refused the value; the cast says the dtype the array already has,
+and nothing about the check was relaxed.
 """
 
 from __future__ import annotations
@@ -453,7 +458,9 @@ def _stft(
         ``(spectrum, window, length)``: one row per frame, the analysis
         window, and the padded length the inverse needs.
     """
-    window: npt.NDArray[np.float64] = np.hanning(FRAME_SIZE)
+    window: npt.NDArray[np.float64] = np.hanning(FRAME_SIZE).astype(
+        np.float64, copy=False
+    )
     if mono.size < FRAME_SIZE:
         padded: npt.NDArray[np.float64] = np.zeros(FRAME_SIZE)
         padded[: mono.size] = mono

@@ -142,6 +142,17 @@ used once, and every bullet belongs to exactly one of them.
   follows the rule and not the shell. All 17 tests in the module pass with the
   parent `bash.exe`, `cmd.exe` and `powershell.exe`, and the module is
   unchanged. The `Changed in 3.3.1` note budget is re-recorded at 3319 lines.
+- **The strict type check reads three spectral arrays as float64.** numpy's
+  stubs annotate `np.fft.rfftfreq`, `np.convolve` and `np.hanning` as
+  returning `dtype[floating[Any]]`, so the declared and returned `float64`
+  values were refused: `Spectrogram.frequencies` in
+  `spectral_repair/core/stft.py`, the smoothed speed ratio in
+  `restoration/core/wow_flutter.py` and the analysis window in
+  `restoration/core/dereverb.py` left bare `mypy .` reporting three errors.
+  Each value now states the dtype it already has - `.astype(np.float64,
+  copy=False)`, which returns the same array - so nothing about the check was
+  relaxed and no number moved; `python -m mypy .` is clean on 633 source
+  files, and the changed-in budget records the new notes (3322 lines).
 
 ## [3.3.0] - 2026-12-09
 
