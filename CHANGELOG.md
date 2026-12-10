@@ -22,6 +22,63 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+### Added
+- **A slider's value can be typed as well as dragged.** Every numeric slider
+  now has an editable box above its track. Type a number and press Enter, or
+  leave the box, and the slider moves to it: a value past the end of the range
+  is pulled to the nearest end, and one between two steps lands on the nearest
+  step. The box always shows the value the slider holds. A slider that offers a
+  fixed list of choices keeps a read-only label, because it has no number to
+  type.
+- **Each program's Setup tab says what its run will do.** A short sentence sits
+  under the Setup heading, saying what the run reads and what it writes. It is
+  the same sentence in all 27 programs of the shared window, so the tab answers
+  the question "what happens if I press Start?" before the button is pressed.
+- **The Results tab names the run's report.** After a run the tab shows the path
+  of the report file beside View Log. The report is still written in the music
+  folder you scanned, and it is now easy to find again after the window has
+  closed.
+- **Reports can go to a folder you choose.** A new *Report Folder...* button on
+  the Results tab picks a folder, and every later run writes its report there.
+  Choose No, or pick nothing, and reports stay in the music folder, which is
+  where they go until a folder is chosen.
+- **A run can be stopped without closing the window.** The Processing tab has a
+  Stop button. The file being written finishes and keeps its result, the report
+  is written, and the files not yet started are skipped. The button is for the
+  long batch that turns out to be working on the wrong folder.
+- **Closing a window during a run asks first.** Closing the window while a batch
+  runs now shows *Run In Progress*: Yes stops the run, writes its report and
+  then closes the window; No goes back to the run.
+- **The run you have just watched can be undone from its own Results tab.**
+  *Undo This Run* puts back the tags that run wrote. It acts only on the run of
+  the window's own tool, asks before it changes anything, and is greyed out when
+  the run wrote nothing that can be undone.
+- **A short help page is inside the window.** *Quick Help* opens a short page in
+  the app, which a fresh machine can show without a word processor. The Help
+  button still opens the full guide.
+
+### Changed
+- **A window opens at a size the screen can hold.** The 850x950 and 1250x950
+  windows were taller than a 1366x768 screen, so Start sat below the desktop. A
+  window now opens inside the screen - 80 pixels shorter than its height and 40
+  pixels narrower than its width, with a 640x480 floor - and a size saved on a
+  bigger screen is cut down to fit instead of being kept out of reach.
+- **The preset dialog can be cancelled, and it no longer overwrites in
+  silence.** *Save Preset* gains a Cancel button, says why it cannot save a
+  blank name instead of closing, and asks *Replace preset?* before a saved name
+  is overwritten.
+- **An error about a file now names the file.** A failure that held a path used
+  to show one of sixteen general sentences; it now names the file it is about,
+  and does not say the name twice when the sentence already holds it.
+- **A live run asks before it writes.** A Live Update run whose window is on
+  screen now shows *Write Changes?* before it touches the first file. Yes starts
+  the run; No leaves every file as it was. A Dry Run never asks, and a run the
+  Master Driver starts is not held, because nobody is there to answer.
+- **BPM Analyzer remembers its band and its analysis length.** The minimum,
+  maximum and duration values are saved with the rest of the settings, so a
+  repeated task starts where the last one left off instead of at 75-175 BPM and
+  30 seconds.
+
 ### Fixed
 - **`audiosuite doctor` names the version of an installed copy.** An
   installation made by the installer carries no pip package record, so the

@@ -32,6 +32,25 @@ used once, and every bullet belongs to exactly one of them.
   re-baselined to `da9e2ae` with the `Changed in 3.3.1` marker, and the
   changed-in budget records the new notes.
 
+### Changed
+- **The shared seams gained one process-wide stop flag, and nothing else.**
+  `audio_suite_shared/run_stop.py` publishes `request_stop`, `stop_requested`
+  and `clear_stop`; `BaseFileProcessor.process_batch`,
+  `run_parallel_processing` and `run_cpu_bound_processing` consult it before
+  they submit a file, so a stopped run finishes the file in flight and skips the
+  rest. A flag per tool was rejected because a window runs one batch at a time
+  (the folder claim enforces it) and twenty-seven tools share those loops. A
+  tool whose own loop never calls `process_batch` is not covered yet, which the
+  plan's decision log records. `audio_suite_shared/tests/test_run_stop.py`
+  locks the flag and the pool's refusal to submit after a stop, and
+  `test_suite_app.py` carries the shell's five new classes.
+- **Every shared module the work added is in the API reference.** The new
+  module has an `automodule` entry in `documentation/docs/api.md`, which
+  `tests/test_api_reference.py` requires of every module under
+  `audio_suite_shared/`. The `Changed in 3.3.1` note budget in
+  `tests/data/changed_in_baseline.json` is re-recorded for the Python files the
+  two user-experience commits changed.
+
 ### Fixed
 - **The installer payload is an allowlist, checked file by file.** The build
   staged the working tree with an exclusion list, which cannot answer "only

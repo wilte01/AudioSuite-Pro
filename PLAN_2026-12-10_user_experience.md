@@ -104,6 +104,7 @@ Not changed: the run report's name, the Dry Run default, and the folder claim.
 | 2026-12-10 | J | One process-wide stop signal, not a flag per tool: a window runs one batch at a time (the folder claim proves it), and the check sits in the shared loops. A tool whose own loop does not call `process_batch` is not covered yet. | `run_stop.py`, `file_processor_base.py`, `parallel_pool.py`. |
 | 2026-12-10 | O | The question appears only for a visible, interactive window. A driver launch is unattended, and a hidden window cannot answer. | `SuiteApp._live_write_confirmed`. |
 | 2026-12-10 | Q | The report folder is one shared setting (`report_folder`), applied by the shell's own report writer. A tool with its own writer keeps the music folder. | `SuiteApp._report_path_for_run`. |
+| 2026-12-10 | Records | Phase 1 and Phase 2 were committed without their change-history records. Both files and this log were written afterwards, with no code change: the seven user-facing items of each phase went to `CHANGELOG.md` under `[Unreleased]`, and the shared stop flag, the API reference entry and the note baseline to `TECHNICAL_CHANGELOG.md`. Every Python file of both commits already carried its `Changed in 3.3.1` line, so no file needed one added. | `CHANGELOG.md`, `TECHNICAL_CHANGELOG.md`, `[Unreleased]`. |
 
 ## Phase 1 delivery (2026-12-10)
 
