@@ -118,3 +118,22 @@ From the Master Driver, open UTIL and select Stem Separator. The card takes the 
 ## Safety and Recovery
 
 Use Dry Run first to confirm the file list and the destination, then audition the stems before deleting anything. Separated stems are never a perfect reconstruction; keep the original files, and keep a backup of anything irreplaceable.
+
+## Stop, Help and Reports
+
+- **Stop: **Click Stop on the Processing tab. The file in hand finishes and
+  keeps its result, the run report is written, and the files not yet started
+  are skipped. The report says how many were not started.
+- **Live Update question: **A Live Update run asks "Write Changes?" before
+  it touches the first file. Yes starts the run; No leaves every file as it
+  was. Dry Run never asks, and a run started by the Master Driver does not
+  ask, because nobody is at the window to answer.
+- **Quick Help: **The button opens a short help page inside the window, so it
+  works without a word processor. Help still opens this guide.
+- **Closing during a run: **Closing the window asks first. Yes stops the run,
+  writes its report and closes the window; No returns to the run.
+- **Report Folder...: **The Results tab has this button. It picks one folder
+  for later run reports. Choose No and reports stay in the music folder,
+  which is where they go until a folder is chosen.
+- **Window size: **The window opens at a size the screen can hold. A size saved
+  on a bigger screen is cut down to fit, so the start button stays on the screen.

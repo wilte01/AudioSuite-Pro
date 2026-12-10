@@ -169,3 +169,8 @@ While a batch runs, the control strip shows the current step (for example, Step 
 Every registered tool also has its own suite launcher where one exists. The Master Driver uses the registry's script filename and category to decide how to launch it; direct launchers are useful when a tool needs its own dedicated workflow or window.
 
 The five DSP utilities REFINE absorbed are the exception: they no longer have launchers of their own. Their full option sets live on REFINE's stages - the Custom DSP editor on the enhancement stage, and the true-peak, loudness-range and lossless controls on the normalise stage - and the command-line route is audiosuite refine with the stage selected.
+
+## Stop, Help and Reports
+
+- **Window size: **The window opens at a size the screen can hold. A size saved
+  on a bigger screen is cut down to fit, so the start button stays on the screen.

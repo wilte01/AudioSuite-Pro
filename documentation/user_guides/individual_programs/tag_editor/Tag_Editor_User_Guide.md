@@ -160,3 +160,25 @@ With --csv, PATH is the library directory used to resolve relative file values, 
 ## Master Driver
 
 The Tag Editor card appears on the Utilities tab. Selecting the card and starting the selected utility opens the editor with the driver's music directory preloaded, and the Run Controls strip is locked to what the driver passed so a batch cannot be rewritten mid-run. The driver's Dry Run / Live Update mode sets the Mode value; if the driver has **Auto Start** on, the load walk starts by itself; with **Auto End** on the window closes when that run finishes. Clear Logs and Parallel Run remain driver-owned controls.
+
+## Stop, Help and Reports
+
+- **Stop: **Click Stop on the Processing tab. The file in hand finishes and
+  keeps its result, the run report is written, and the files not yet started
+  are skipped. The report says how many were not started.
+- **Live Update question: **A Live Update run asks "Write Changes?" before
+  it touches the first file. Yes starts the run; No leaves every file as it
+  was. Dry Run never asks, and a run started by the Master Driver does not
+  ask, because nobody is at the window to answer.
+- **Quick Help: **The button opens a short help page inside the window, so it
+  works without a word processor. Help still opens this guide.
+- **Undo This Run: **The Results tab has this button. It puts back the tags
+  this run wrote, asks before it changes anything, and is greyed out when the
+  run wrote nothing to undo.
+- **Closing during a run: **Closing the window asks first. Yes stops the run,
+  writes its report and closes the window; No returns to the run.
+- **Report Folder...: **The Results tab has this button. It picks one folder
+  for later run reports. Choose No and reports stay in the music folder,
+  which is where they go until a folder is chosen.
+- **Window size: **The window opens at a size the screen can hold. A size saved
+  on a bigger screen is cut down to fit, so the start button stays on the screen.

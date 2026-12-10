@@ -216,3 +216,21 @@ Options include --incremental, --refresh, --export-csv, --export-json, --export 
 ## Read-Only Safety
 
 Library Statistics only reads audio metadata and writes reports or cache data. It does not modify audio files or tags. The cache is separate from the library and can be refreshed or cleared for the selected directory.
+
+## Stop, Help and Reports
+
+- **Stop: **Click Stop on the Processing tab. The file in hand finishes and
+  keeps its result, the run report is written, and the files not yet started
+  are skipped. The report says how many were not started.
+- **Quick Help: **The button opens a short help page inside the window, so it
+  works without a word processor. Help still opens this guide.
+- **Undo This Run: **The Results tab has this button. It puts back the tags
+  this run wrote, asks before it changes anything, and is greyed out when the
+  run wrote nothing to undo.
+- **Closing during a run: **Closing the window asks first. Yes stops the run,
+  writes its report and closes the window; No returns to the run.
+- **Report Folder...: **The Results tab has this button. It picks one folder
+  for later run reports. Choose No and reports stay in the music folder,
+  which is where they go until a folder is chosen.
+- **Window size: **The window opens at a size the screen can hold. A size saved
+  on a bigger screen is cut down to fit, so the start button stays on the screen.

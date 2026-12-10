@@ -123,3 +123,19 @@ run failure with the message the window would show, and no sheet is written.
 - **The sheet lists a filename as a title:** that file has no title tag, so the name is the title. Fill the tag with the Tag Editor and run again.
 - **The player shows one long track:** the player is reading the folder as an image. A folder sheet is one `FILE` per track by design; for a single-image CUE, use the Track Splitter's sheet over the image it split.
 - **A sheet I edited was replaced:** a live run writes the target path. Name a different Sheet file, or run a Dry Run first and compare its report.
+
+## Stop, Help and Reports
+
+- **Live Update question: **A Live Update run asks "Write Changes?" before
+  it touches the first file. Yes starts the run; No leaves every file as it
+  was. Dry Run never asks, and a run started by the Master Driver does not
+  ask, because nobody is at the window to answer.
+- **Quick Help: **The button opens a short help page inside the window, so it
+  works without a word processor. Help still opens this guide.
+- **Closing during a run: **Closing the window asks first. Yes stops the run,
+  writes its report and closes the window; No returns to the run.
+- **Report Folder...: **The Results tab has this button. It picks one folder
+  for later run reports. Choose No and reports stay in the music folder,
+  which is where they go until a folder is chosen.
+- **Window size: **The window opens at a size the screen can hold. A size saved
+  on a bigger screen is cut down to fit, so the start button stays on the screen.
