@@ -12,6 +12,12 @@ Changed in 3.0.0: new file - the launcher console rule and the folder guard's
 part in it (2026-11-29).
 Changed in 3.0.0: locks ``window_is_hidden``, which the ``--no-end`` hold reads
 before it waits: a window hidden for a refused launch never prompts.
+Changed in 3.3.1: the three tests that expect a hidden window now pin the
+parent image.  They replaced ``_attached_process_ids`` but read the real parent,
+so a run started from a shell (Git Bash starts pytest from ``bash.exe``) made
+``hide_launcher_console`` refuse to hide the user's terminal and the tests
+failed - correctly, and for the wrong reason.  The parent is now stated, so the
+verdict follows the rule and not the shell that started pytest.
 """
 
 from __future__ import annotations
@@ -66,6 +72,11 @@ class TestWhichConsoleIsHidden:
             console_window,
             "_attached_process_ids",
             lambda: [os.getpid(), os.getppid()],
+        )
+        # The parent image is stated, not read: pytest may be started from a
+        # shell, and a shell's console is never hidden.
+        monkeypatch.setattr(
+            console_window, "_parent_process_name", lambda: "audiosuite.exe"
         )
 
         assert console_window.hide_launcher_console() is True
@@ -227,6 +238,11 @@ class TestTheFolderGuardAndTheWindow:
             "_attached_process_ids",
             lambda: [os.getpid(), os.getppid()],
         )
+        # The parent image is stated, not read: pytest may be started from a
+        # shell, and a shell's console is never hidden.
+        monkeypatch.setattr(
+            console_window, "_parent_process_name", lambda: "audiosuite.exe"
+        )
         calls: list[str] = []
         console_window.hide_launcher_console()
 
@@ -247,6 +263,11 @@ class TestTheFolderGuardAndTheWindow:
             console_window,
             "_attached_process_ids",
             lambda: [os.getpid(), os.getppid()],
+        )
+        # The parent image is stated, not read: pytest may be started from a
+        # shell, and a shell's console is never hidden.
+        monkeypatch.setattr(
+            console_window, "_parent_process_name", lambda: "audiosuite.exe"
         )
         calls: list[str] = []
         console_window.hide_launcher_console()

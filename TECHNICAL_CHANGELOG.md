@@ -129,6 +129,19 @@ used once, and every bullet belongs to exactly one of them.
   first real build stopped there. `Install-RuntimeDependencies` passes
   `--break-system-packages`: the target is the installer's own copy of the
   interpreter, not the machine's Python.
+- **The three console-window tests no longer depend on the shell that starts
+  pytest.** `test_a_launchs_own_console_is_hidden`,
+  `TestTheFolderGuardAndTheWindow::test_the_run_that_takes_the_folder_shows_its_window`
+  and `test_a_refused_run_stays_hidden_while_it_reports` replaced
+  `_attached_process_ids` but still read the real parent image, so a run
+  started from a shell (Git Bash starts pytest from `bash.exe`) made
+  `hide_launcher_console` refuse to hide the user's terminal - the rule's own
+  verdict - and the three tests failed while the module was right. Each now
+  states the parent as `audiosuite.exe`, the way
+  `test_a_launcher_that_started_this_run_is_hidden` already did, so the verdict
+  follows the rule and not the shell. All 17 tests in the module pass with the
+  parent `bash.exe`, `cmd.exe` and `powershell.exe`, and the module is
+  unchanged. The `Changed in 3.3.1` note budget is re-recorded at 3319 lines.
 
 ## [3.3.0] - 2026-12-09
 
