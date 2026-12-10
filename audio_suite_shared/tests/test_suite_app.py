@@ -964,3 +964,247 @@ class TestRunSummaryCaption:
         SuiteApp._setup_summary(window, parent)
 
         assert len(parent.winfo_children()) == before
+
+
+class TestStopButton:
+    """Stop asks the run to end after the file it is writing (phase 2)."""
+
+    def test_request_stop_sets_the_signal_and_the_status(self) -> None:
+        from audio_suite_shared import run_stop
+
+        try:
+            window = _window()
+            window.overall_status = MagicMock()
+            window.stop_button = MagicMock()
+
+            SuiteApp.request_stop(window)
+
+            assert run_stop.stop_requested() is True
+            window.overall_status.set.assert_called_once_with(
+                "Stopping after the current file..."
+            )
+            window.stop_button.config.assert_called_once_with(
+                state="disabled", text="Stopping..."
+            )
+        finally:
+            run_stop.clear_stop()
+
+    def test_the_control_returns_for_the_next_run(self) -> None:
+        window = _window()
+        window.stop_button = MagicMock()
+
+        SuiteApp._end_stop_controls(window)
+
+        window.stop_button.config.assert_called_once_with(state="disabled", text="Stop")
+
+
+class TestLiveWriteConfirmation:
+    """Only a visible, interactive live run asks before it writes."""
+
+    def _shell(
+        self, mode: str = "Live Update", visible: bool = True, driver: bool = False
+    ) -> _Window:
+        app = object.__new__(_Window)
+        app.root = MagicMock()
+        app.run_mode = MagicMock()
+        app.run_mode.get.return_value = mode
+        app._launched_from_driver = driver
+        app._window_is_viewable = MagicMock(return_value=visible)  # type: ignore[method-assign]
+        return app
+
+    def test_a_stand_in_root_never_asks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A mocked root cannot show a dialog, so the question is skipped."""
+        asked = MagicMock(return_value=True)
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", asked)
+        window = object.__new__(_Window)
+        window.root = MagicMock()
+        window.run_mode = MagicMock()
+        window.run_mode.get.return_value = "Live Update"
+        window._launched_from_driver = False
+
+        assert SuiteApp._live_write_confirmed(window) is True
+        asked.assert_not_called()
+
+    def test_a_dry_run_never_asks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        asked = MagicMock(return_value=True)
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", asked)
+
+        assert self._shell(mode="Dry Run")._live_write_confirmed() is True
+        asked.assert_not_called()
+
+    def test_a_visible_live_run_asks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        asked = MagicMock(return_value=True)
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", asked)
+
+        assert self._shell()._live_write_confirmed() is True
+        asked.assert_called_once()
+
+    def test_a_driver_launch_never_asks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        asked = MagicMock(return_value=True)
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", asked)
+
+        assert self._shell(driver=True)._live_write_confirmed() is True
+        asked.assert_not_called()
+
+    def test_a_hidden_window_never_asks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        asked = MagicMock(return_value=True)
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", asked)
+
+        assert self._shell(visible=False)._live_write_confirmed() is True
+        asked.assert_not_called()
+
+    def test_a_refused_question_stops_the_run(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            suite_app.messagebox, "askyesno", MagicMock(return_value=False)
+        )
+
+        assert self._shell()._live_write_confirmed() is False
+
+
+class TestReportFolder:
+    """Reports stay in the music folder until a folder is chosen."""
+
+    def _path_for(self, path: str, monkeypatch: pytest.MonkeyPatch, folder: str) -> str:
+        monkeypatch.setattr(
+            "audio_suite_shared.suite_config.load_value",
+            lambda key, default=None: folder,
+        )
+        window = _window()
+
+        return SuiteApp._report_path_for_run(window, path)
+
+    def test_no_choice_keeps_the_music_folder(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        music = str(tmp_path / "music" / "bpm_dry_run_log.txt")
+
+        assert self._path_for(music, monkeypatch, "") == music
+
+    def test_a_chosen_folder_holds_the_same_file_name(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        reports = tmp_path / "reports"
+        reports.mkdir()
+        music = str(tmp_path / "music" / "bpm_dry_run_log.txt")
+
+        assert self._path_for(music, monkeypatch, str(reports)) == str(
+            reports / "bpm_dry_run_log.txt"
+        )
+
+    def test_a_folder_that_is_gone_keeps_the_music_folder(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        music = str(tmp_path / "music" / "bpm_dry_run_log.txt")
+
+        assert self._path_for(music, monkeypatch, str(tmp_path / "gone")) == music
+
+
+class TestCloseDuringRun:
+    """Closing a window mid-run asks first (phase 2)."""
+
+    def test_no_run_closes_at_once(self) -> None:
+        window = _window()
+        closer = MagicMock()
+        window.root.audiosuite_close = closer
+
+        SuiteApp._on_close_requested(window)
+
+        closer.assert_called_once()
+
+    def test_a_refused_question_leaves_the_run_alone(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import run_stop
+
+        try:
+            window = _window()
+            thread = MagicMock()
+            thread.is_alive.return_value = True
+            window._run_thread = thread
+            closer = MagicMock()
+            window.root.audiosuite_close = closer
+            monkeypatch.setattr(
+                suite_app.messagebox, "askyesno", MagicMock(return_value=False)
+            )
+
+            SuiteApp._on_close_requested(window)
+
+            closer.assert_not_called()
+            assert run_stop.stop_requested() is False
+        finally:
+            run_stop.clear_stop()
+
+    def test_a_confirmed_close_stops_the_run_and_waits(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import run_stop
+
+        try:
+            window = _window()
+            thread = MagicMock()
+            thread.is_alive.return_value = True
+            window._run_thread = thread
+            window.overall_status = MagicMock()
+            window.stop_button = MagicMock()
+            closer = MagicMock()
+            window.root.audiosuite_close = closer
+            monkeypatch.setattr(
+                suite_app.messagebox, "askyesno", MagicMock(return_value=True)
+            )
+
+            SuiteApp._on_close_requested(window)
+
+            assert window._close_when_idle is True
+            assert run_stop.stop_requested() is True
+            closer.assert_not_called()
+        finally:
+            run_stop.clear_stop()
+
+
+class TestUndoThisRun:
+    """Undo This Run appears only for a batch this run created."""
+
+    def _batch(self, batch_id: str, tool: str = "bpm_analyzer") -> Any:
+        from audio_suite_shared.batch_undo import BatchInfo
+
+        return BatchInfo(
+            batch_id=batch_id,
+            tool_name=tool,
+            operation_type="tag_edit",
+            created_at="2026-12-10 10:00:00",
+            record_count=3,
+        )
+
+    def test_a_new_batch_for_this_tool_enables_the_button(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        window = _window()
+        window.program_name = "bpm_analyzer"
+        window.undo_button = MagicMock()
+        window._undo_ids_before = {"old"}
+        monkeypatch.setattr(
+            suite_app, "list_recent_batches", lambda limit=50: [self._batch("new")]
+        )
+
+        SuiteApp._find_run_undo_batch(window)
+
+        assert window._undo_batch_id == "new"
+        window.undo_button.config.assert_called_once_with(state="normal")
+
+    def test_an_earlier_batch_leaves_it_disabled(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        window = _window()
+        window.program_name = "bpm_analyzer"
+        window.undo_button = MagicMock()
+        window._undo_ids_before = {"old"}
+        monkeypatch.setattr(
+            suite_app, "list_recent_batches", lambda limit=50: [self._batch("old")]
+        )
+
+        SuiteApp._find_run_undo_batch(window)
+
+        assert window._undo_batch_id is None
+        window.undo_button.config.assert_called_once_with(state="disabled")

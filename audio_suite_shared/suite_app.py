@@ -147,15 +147,17 @@ import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
 from queue import SimpleQueue
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import Any, ClassVar, TypeVar, cast
 
 from . import styles, suite_config
 from .app_bootstrap import bootstrap_tool_app
+from .batch_undo import list_recent_batches, revert_batch_by_id
 from .event_pump import pump_events
 from .exceptions import map_to_audio_error
 from .run_lock import REFUSED_EXIT_CODE, FolderRunLock, describe_holder
 from .run_report import summary_lines
+from .run_stop import clear_stop, request_stop
 from .ui_audition import AuditionMixin
 from .ui_common import (
     build_processing_tab,
@@ -312,6 +314,12 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
     #: ``_setup_summary``.  Empty means the tab shows no sentence, so an
     #: adopter that sets nothing looks exactly as it did before.
     run_summary: str = ""
+    #: Whether a live run asks "Write these changes?" before it starts.  A
+    #: driver launch never asks: the batch is already unattended.
+    CONFIRM_LIVE_WRITE: ClassVar[bool] = True
+    #: Where this suite keeps the report folder choice, so every shell tool
+    #: reads one setting.
+    REPORT_FOLDER_KEY: ClassVar[str] = "report_folder"
     #: Notebook labels, in order.  ``_tab_specs`` supplies one builder each.
     tab_labels: tuple[str, ...] = (" 1. Setup ", " 2. Processing ", " 3. Results ")
     #: The Processing tab's starting stats line, until the run reports its own.
@@ -396,6 +404,14 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             root: The Tk root the launcher created.
         """
         self.root = root
+        #: Set while the user asked this run to stop, so the close question
+        #: can wait for the run to end before the window goes.
+        self._close_when_idle = False
+        #: The undo batch this run created, once a run finds one.
+        self._undo_batch_id: str | None = None
+        #: Batch ids that existed before the run, so the run's own batch is the
+        #: one that is new after it.
+        self._undo_ids_before: set[str] = set()
         width, height = self.window_size
         self.error_logger, _style = bootstrap_tool_app(
             root,
@@ -409,6 +425,9 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         self._log_path: str = ""
         self._out_dir: str = ""
         self._build_ui()
+        # A run in progress asks before the window goes; the handler runs on
+        # the Tk thread, where a question belongs (2026-12-10, phase 2).
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close_requested)
 
     # ── Construction ──────────────────────────────────────────────────────────
 
@@ -416,6 +435,14 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         """Build the Help header, the notebook and every declared tab."""
         self.help_frame = tk.Frame(self.root, bg=styles.BG_LIGHT)
         self.help_frame.pack(fill="x", padx=10, pady=(10, 0))
+        tk.Button(
+            self.help_frame,
+            text="Quick Help",
+            font=styles.FONT_BODY,
+            padx=10,
+            pady=3,
+            command=self._quick_help,
+        ).pack(side=tk.RIGHT, padx=(0, 6))
         tk.Button(
             self.help_frame,
             text="Help",
@@ -525,6 +552,16 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         self.progress: ttk.Progressbar = widgets["progress"]
         self.stats_label: tk.Label = widgets["stats_label"]
         self.file_listbox: tk.Listbox = widgets["file_listbox"]
+        # Stop ends the run after the file it is working on: that file keeps
+        # its result and the report is still written (2026-12-10, phase 2).
+        self.stop_button = tk.Button(
+            self.processing_panel,
+            text="Stop",
+            command=self.request_stop,
+            font=styles.FONT_BUTTON,
+            state=tk.DISABLED,
+        )
+        self.stop_button.pack(fill="x", pady=(4, 0))
 
     def _build_results_tab(self, parent: tk.Frame) -> None:
         """Build the shared Results tab and wire its buttons."""
@@ -536,11 +573,15 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             extra_labels=list(self.result_extra_labels) or None,
             on_play_original=self._play_original if self.audition_row else None,
             on_play_result=self._play_result if self.audition_row else None,
+            on_undo=self._undo_last_run,
+            on_report_folder=self._choose_report_folder,
         )
         self.completion_label: tk.Label = widgets["completion_label"]
         self.summary_label: tk.Label = widgets["summary_label"]
         self.time_label: tk.Label = widgets["time_label"]
         self.report_label: tk.Label = widgets["report_label"]
+        self.undo_button: tk.Button | None = widgets["undo_button"]
+        self.report_folder_button: tk.Button | None = widgets["report_folder_button"]
         for name in self.result_extra_labels:
             setattr(self, name, widgets[name])
         if self.audition_row:
@@ -723,6 +764,15 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             messagebox.showerror("Error", "Selected path is not a valid directory.")
             return
 
+        if not self._live_write_confirmed():
+            return
+
+        # A new run starts unstoppped, and its own undo batch is the one that
+        # did not exist before it started (phase 2).
+        clear_stop()
+        self._undo_batch_id = None
+        self._record_undo_baseline()
+
         # A typed worker count can exceed the fixed slot grid; cap it on the
         # main thread (with a visible warning) before anything is persisted,
         # so the saved setting matches the run that actually happens (D66).
@@ -752,6 +802,8 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             return
 
         self.start_btn.config(state="disabled")
+        if getattr(self, "stop_button", None) is not None:
+            self.stop_button.config(state=tk.NORMAL)
         self.file_listbox.delete(0, tk.END)
         self.progress["value"] = 0
         self.notebook.select(self.processing_frame)
@@ -875,6 +927,214 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         status = getattr(self, "overall_status", None)
         if status is not None:
             status.set("Folder already in use - nothing was changed.")
+
+    # ── Stop, close, undo and the report folder (phase 2) ────────────────────
+
+    def request_stop(self) -> None:
+        """Ask the run to stop after the file it is working on.
+
+        The file already being written finishes and keeps its result; the
+        files not started are skipped and the report is still written.
+        """
+        request_stop()
+        status = getattr(self, "overall_status", None)
+        if status is not None:
+            status.set("Stopping after the current file...")
+        button = getattr(self, "stop_button", None)
+        if button is not None:
+            button.config(state=tk.DISABLED, text="Stopping...")
+
+    def _end_stop_controls(self) -> None:
+        """Put the Stop button back for the next run."""
+        button = getattr(self, "stop_button", None)
+        if button is not None:
+            button.config(state=tk.DISABLED, text="Stop")
+
+    def _on_close_requested(self) -> None:
+        """Close the window, asking first while a run is in progress.
+
+        A run's thread is a daemon: the old handler destroyed the window and
+        the work with it, leaving no report.  Now the user can stop the run
+        and the window closes when that stop has finished.
+        """
+        thread = getattr(self, "_run_thread", None)
+        if thread is not None and thread.is_alive():
+            if not messagebox.askyesno(
+                "Run In Progress",
+                "A run is in progress.\n\nStop after the current file and close "
+                "when the run ends?",
+            ):
+                return
+            self._close_when_idle = True
+            self.request_stop()
+            return
+        self._close_window()
+
+    def _close_window(self) -> None:
+        """Save the window's place and destroy it, as its own handler does."""
+        closer = getattr(self.root, "audiosuite_close", None)
+        if callable(closer):
+            closer()
+            return
+        try:
+            self.root.destroy()
+        except tk.TclError:
+            logger.debug("Window already destroyed", exc_info=True)
+
+    def _live_write_confirmed(self) -> bool:
+        """Ask before a live run writes into the folder.
+
+        Only a visible, interactive window asks: a driver launch is unattended
+        and a hidden window is not a user's decision.  Dry Run never asks.
+        """
+        if not self.CONFIRM_LIVE_WRITE or self._launched_from_driver:
+            return True
+        try:
+            if self.run_mode.get() != "Live Update":
+                return True
+        except (AttributeError, tk.TclError):
+            return True
+        if not self._window_is_viewable():
+            return True
+        return bool(
+            messagebox.askyesno(
+                "Write Changes?",
+                "Live Update writes into the files in this folder.\n\nStart the run?",
+            )
+        )
+
+    def _window_is_viewable(self) -> bool:
+        """Whether this window is real and on screen, so a question is seen.
+
+        A stand-in root (a test double, or no window at all) cannot show a
+        dialog, and asking one would block the run forever.
+        """
+        if not isinstance(self.root, (tk.Tk, tk.Toplevel)):
+            return False
+        try:
+            return bool(self.root.winfo_viewable())
+        except tk.TclError:
+            return False
+
+    def _record_undo_baseline(self) -> None:
+        """Remember the undo batches that existed before this run."""
+        try:
+            self._undo_ids_before = {info.batch_id for info in list_recent_batches(50)}
+        except Exception:  # noqa: BLE001 - a broken undo log is not a run failure
+            logger.debug("Could not read the undo log", exc_info=True)
+            self._undo_ids_before = set()
+
+    def _find_run_undo_batch(self) -> None:
+        """Enable Undo This Run when the run left a new undo batch behind."""
+        button = getattr(self, "undo_button", None)
+        if button is None:
+            return
+        batch_id: str | None = None
+        before: set[str] = getattr(self, "_undo_ids_before", set())
+        try:
+            for info in list_recent_batches(50):
+                if info.batch_id in before or info.tool_name != self.program_name:
+                    continue
+                batch_id = info.batch_id
+                break
+        except Exception:  # noqa: BLE001 - the button simply stays disabled
+            logger.debug("Could not read the undo log", exc_info=True)
+        self._undo_batch_id = batch_id
+        button.config(state=tk.NORMAL if batch_id else tk.DISABLED)
+
+    def _undo_last_run(self) -> None:
+        """Put the files back as they were before this run, after a question."""
+        batch_id = getattr(self, "_undo_batch_id", None)
+        if not batch_id:
+            return
+        if not messagebox.askyesno(
+            "Undo This Run", "Put the files back as they were before this run?"
+        ):
+            return
+        try:
+            result = revert_batch_by_id(batch_id)
+        except Exception as exc:  # noqa: BLE001 - reported in a dialog
+            logger.error("Could not undo the run: %s", exc, exc_info=True)
+            messagebox.showerror(
+                "Undo Failed",
+                "The run could not be undone. See the log for details.",
+            )
+            return
+        restored = getattr(result, "restored", None)
+        skipped = getattr(result, "skipped", None)
+        summary = (
+            f"Restored {restored} file(s)."
+            if restored is not None
+            else "The run was undone."
+        )
+        if skipped:
+            summary += f" {skipped} could not be restored."
+        messagebox.showinfo("Undo Complete", summary)
+        button = getattr(self, "undo_button", None)
+        if button is not None:
+            button.config(state=tk.DISABLED)
+        self._undo_batch_id = None
+
+    def _choose_report_folder(self) -> None:
+        """Choose where reports go, or go back to the music folder."""
+        answer = messagebox.askyesnocancel(
+            "Report Folder",
+            "Do you want reports in a different folder?\n\n"
+            "Yes: choose a folder.\nNo: keep reports in the music folder.",
+        )
+        if answer is None:
+            return
+        if answer is False:
+            suite_config.save_value(self.REPORT_FOLDER_KEY, "")
+            messagebox.showinfo(
+                "Report Folder", "Reports will stay in the scanned music folder."
+            )
+            return
+        current = str(suite_config.load_value(self.REPORT_FOLDER_KEY, "") or "")
+        chosen = filedialog.askdirectory(
+            title="Where should reports go?",
+            initialdir=current or None,
+        )
+        if not chosen:
+            return
+        suite_config.save_value(self.REPORT_FOLDER_KEY, chosen)
+        messagebox.showinfo("Report Folder", f"Reports will be written to:\n{chosen}")
+
+    def _report_path_for_run(self, path: str) -> str:
+        """Return the report's path, moved only when a folder is chosen."""
+        folder = str(suite_config.load_value(self.REPORT_FOLDER_KEY, "") or "").strip()
+        if not folder or not path:
+            return path
+        target_dir = Path(folder)
+        if not target_dir.is_dir():
+            return path
+        return str(target_dir / Path(path).name)
+
+    def _quick_help(self) -> None:
+        """Show the short help page: what the tabs do, in plain words."""
+        window = tk.Toplevel(self.root)
+        window.title(f"{self.title} - Quick Help")
+        window.geometry("620x400")
+        lines = [
+            self.title,
+            "",
+            self.run_summary,
+            "",
+            "1. Setup: choose the folder and the settings. Dry Run only writes "
+            "a report and changes no file.",
+            "2. Press Start. The Processing tab shows each file as it is done.",
+            "3. Stop ends the run after the file being written. Nothing else "
+            "is started.",
+            "4. Results shows what happened. View Log opens the report, and "
+            "Undo This Run puts the files back as they were.",
+            "",
+            "The Help button opens the full guide.",
+        ]
+        body = tk.Text(window, wrap="word", bg=styles.BG_WHITE, fg=styles.FG_MAIN)
+        body.insert("1.0", "\n".join(line for line in lines if line is not None))
+        body.configure(state=tk.DISABLED)
+        body.pack(fill="both", expand=True, padx=12, pady=12)
+        tk.Button(window, text="Close", command=window.destroy).pack(pady=(0, 12))
 
     # ── Auto End ──────────────────────────────────────────────────────────────
 
@@ -1030,6 +1290,8 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             rows=rows,
         )
 
+        self._log_path = self._report_path_for_run(self._log_path)
+
         try:
             Path(self._log_path).parent.mkdir(parents=True, exist_ok=True)
             with open(self._log_path, "w", encoding="utf-8") as f:
@@ -1086,6 +1348,8 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         """Write the completion state to the widgets (Tk thread)."""
         minutes = int(duration_secs // 60)
         seconds = int(duration_secs % 60)
+        self._end_stop_controls()
+        self._find_run_undo_batch()
         self.time_label.config(text=f"Total Time: {minutes:02d}:{seconds:02d}")
         self.completion_label.config(text=self.completion_text)
         report_label = getattr(self, "report_label", None)
@@ -1103,6 +1367,9 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         start_btn = getattr(self, "start_btn", None)
         if start_btn is not None:
             start_btn.config(state="normal")
+        if getattr(self, "_close_when_idle", False):
+            self._close_when_idle = False
+            self.root.after(200, self._close_window)
 
     def _on_error(self, message: str) -> None:
         """Show a run failure and re-enable the start button.
@@ -1114,3 +1381,4 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         start_btn = getattr(self, "start_btn", None)
         if start_btn is not None:
             start_btn.config(state="normal")
+        self._end_stop_controls()

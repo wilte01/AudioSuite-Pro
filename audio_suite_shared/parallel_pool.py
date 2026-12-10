@@ -12,6 +12,7 @@ Changed in 3.2.0: both pool loops take a keyword-only ``recursive`` and hand
 it to discovery; it is never forwarded to the per-file worker, whose keyword
 arguments are unchanged (REC-1).
 """
+# Changed in 3.3.1: the pool loops skip a stopped run.
 
 from __future__ import annotations
 
@@ -48,6 +49,7 @@ from .reporting import (
     _preflight_discover,
 )
 from .resource_manager import track_thread
+from .run_stop import stop_requested
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
 
@@ -133,20 +135,26 @@ class ParallelPoolMixin:
         # KEEP-IN-SYNC: run_cpu_bound_processing, run_inplace_dsp_batch,
         # run_analysis_workflow — the executor loops are intentionally
         # ununified (D5) because each uses a different pool/process model.
+        def _stop_aware_worker(name: str) -> None:
+            """Skip a file the user stopped before it started.
+
+            The run stops after the current file: the file already being
+            written finishes, and the rest are skipped (2026-12-10, phase 2).
+            """
+            if stop_requested():
+                return
+            self._process_with_recovery(
+                processor_func,
+                name,
+                dir_path,
+                lock,
+                slot_queue,
+                _on_progress,
+                **processor_kwargs,
+            )
+
         with ThreadPoolExecutor(max_workers=effective_workers) as executor:
-            futures = [
-                executor.submit(
-                    self._process_with_recovery,
-                    processor_func,
-                    name,
-                    dir_path,
-                    lock,
-                    slot_queue,
-                    _on_progress,
-                    **processor_kwargs,
-                )
-                for name in files
-            ]
+            futures = [executor.submit(_stop_aware_worker, name) for name in files]
             for f in futures:
                 try:
                     f.result(timeout=WORKER_TIMEOUT_SECS)
@@ -295,6 +303,11 @@ class ParallelPoolMixin:
                 for name in files
             }
             for future in as_completed(list(future_to_file.keys())):
+                if stop_requested():
+                    # A CPU worker cannot be interrupted mid-file, so the
+                    # remaining files are dropped instead of run (phase 2).
+                    future.cancel()
+                    continue
                 filename = future_to_file[future]
                 slot_idx = slot_counter % effective_workers
                 slot_counter += 1

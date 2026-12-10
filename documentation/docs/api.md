@@ -55,6 +55,10 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
+```{automodule} audio_suite_shared.run_stop
+:members:
+```
+
 ```{automodule} audio_suite_shared.console_window
 :members:
 ```

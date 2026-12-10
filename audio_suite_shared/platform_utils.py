@@ -36,6 +36,7 @@ import logging
 import re
 import subprocess
 import sys
+import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
 from typing import Any
@@ -388,5 +389,12 @@ def setup_window(
     def _on_close() -> None:
         _save_geometry()
         root.destroy()
+
+    #: The window's own close, kept on the root so a shell that asks a question
+    #: first (a run in progress) can still save the geometry and destroy it.
+    try:
+        setattr(root, "audiosuite_close", _on_close)
+    except (AttributeError, tk.TclError):  # pragma: no cover - exotic widget
+        logger.debug("Could not publish the close handler", exc_info=True)
 
     root.protocol("WM_DELETE_WINDOW", _on_close)

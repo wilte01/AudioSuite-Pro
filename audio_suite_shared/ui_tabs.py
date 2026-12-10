@@ -64,6 +64,8 @@ def build_results_tab(
     extra_labels: list[str] | None = None,
     on_play_original: Optional[Callable[[], None]] = None,
     on_play_result: Optional[Callable[[], None]] = None,
+    on_undo: Optional[Callable[[], None]] = None,
+    on_report_folder: Optional[Callable[[], None]] = None,
 ) -> dict[str, Any]:
     """
     Build the standard Results tab layout.
@@ -170,11 +172,43 @@ def build_results_tab(
     )
     report_label.pack(pady=(0, 6))
 
+    # Two optional buttons the shell wires: undo what this run changed, and
+    # choose where reports go.  A caller that passes neither sees the tab it
+    # built before (2026-12-10, phase 2).
+    undo_button = None
+    if on_undo is not None:
+        undo_button = tk.Button(
+            frame,
+            text="Undo This Run",
+            width=30,
+            bg=styles.get_main(),
+            fg="white",
+            pady=6,
+            command=on_undo,
+            font=styles.FONT_BUTTON,
+            state=tk.DISABLED,
+        )
+        undo_button.pack(pady=(4, 0))
+
+    report_folder_button = None
+    if on_report_folder is not None:
+        report_folder_button = tk.Button(
+            frame,
+            text="Report Folder...",
+            width=30,
+            pady=4,
+            command=on_report_folder,
+            font=styles.FONT_BUTTON,
+        )
+        report_folder_button.pack(pady=(6, 0))
+
     result = {
         "completion_label": completion_label,
         "time_label": time_label,
         "summary_label": summary_label,
         "report_label": report_label,
+        "undo_button": undo_button,
+        "report_folder_button": report_folder_button,
     }
 
     # Extra labels (e.g. genre_label for Album Genre Tagger)

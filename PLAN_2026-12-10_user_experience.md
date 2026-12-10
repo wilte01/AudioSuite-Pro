@@ -1,7 +1,7 @@
 # PLAN_2026-12-10 — User experience, whole suite
 
-Status: **Phase 1 in progress** (items A, B, D, E, F, G, I built; see the
-decision log for C and H).
+Status: **Phase 2 done** (Phase 1 pushed as `60c744b`; items J, K, L, M, N, O,
+Q built). See the decision log for C and H, which were already present.
 Owner: Terry. Reviewer: Buffy.
 
 This plan governs the end-user experience review of all 32 tools and the Master
@@ -55,12 +55,37 @@ statement here claims observed runtime behaviour.
 | M | BPM Analyzer | Saves three settings only; band and duration reset each run. | Save and restore all settings. | Small |
 | N | Help | Help needs a `.docx` viewer a fresh machine may not have. | A short Help page inside the app. The guide menu item stays. | Medium |
 | O | Live write actions | Live writes run with no confirmation. | Ask before a live write. Dry Run stays the default. | Small |
+| Q | Run reports | Moved here from Phase 1: reports are hard to collect from many music folders. | An optional report folder. The music folder stays the default. | Medium |
 
 ## Phase 3 — information
 
 | ID | Where | Problem | Change | Effort |
 |---|---|---|---|---|
 | P | Master Driver → About | No version number. | Show the version and add a Copy button. | Small |
+
+## Phase 2 delivery (2026-12-10)
+
+- **J** `audio_suite_shared/run_stop.py` is the one stop signal. The shell's
+  Processing tab has a Stop button; `process_batch`, `run_parallel_processing`
+  and `run_cpu_bound_processing` skip a file that has not started, so the file
+  being written finishes. Tests: `test_run_stop.py`, `TestStopButton`.
+- **K** `SuiteApp._on_close_requested` asks "Run In Progress" and, on Yes,
+  stops the run and closes when it ends. `platform_utils` publishes its own
+  close handler so the geometry is still saved. Tests: `TestCloseDuringRun`.
+- **L** The Results tab has "Undo This Run". The shell records the undo batches
+  that existed before the run and enables the button only for a new batch of
+  its own tool. Tests: `TestUndoThisRun`.
+- **M** BPM Analyzer saves and restores `bpm_min`, `bpm_max` and `bpm_duration`.
+- **N** A "Quick Help" button on every shell window shows the short page; the
+  Help button still opens the full guide.
+- **O** A live run asks "Write Changes?" when the window is visible and was not
+  launched by the Master Driver; Dry Run never asks. Tests:
+  `TestLiveWriteConfirmation`.
+- **Q** A "Report Folder..." button chooses where reports go, with a No answer
+  that keeps the music folder. The default is unchanged. Tests:
+  `TestReportFolder`.
+
+Not changed: the run report's name, the Dry Run default, and the folder claim.
 
 ## Decision log
 
@@ -75,6 +100,10 @@ statement here claims observed runtime behaviour.
 | 2026-12-10 | I | The notice window lives in `launch_failure.show_notice_dialog`, the one launcher dialog; the reuse lock refuses a second copy. | `tests/test_shared_code_reuse.py::test_no_module_builds_its_own_launcher_error_dialog`. |
 | 2026-12-10 | Preset dialog | The Save and Cancel buttons are the dialog's own children, so the existing lock that finds a button on the dialog keeps working. | `test_ui_common.py::TestSavePresetDialog`. |
 | 2026-12-10 | Notes | Every changed file carries a `Changed in 3.3.1` note, and the note budget baseline was re-recorded. | `python utilities/changed_in_budget.py --record`. |
+| 2026-12-10 | Push | Phase 1 was pushed to `origin/main` as `60c744b`. | `da9e2ae..60c744b main -> main`. |
+| 2026-12-10 | J | One process-wide stop signal, not a flag per tool: a window runs one batch at a time (the folder claim proves it), and the check sits in the shared loops. A tool whose own loop does not call `process_batch` is not covered yet. | `run_stop.py`, `file_processor_base.py`, `parallel_pool.py`. |
+| 2026-12-10 | O | The question appears only for a visible, interactive window. A driver launch is unattended, and a hidden window cannot answer. | `SuiteApp._live_write_confirmed`. |
+| 2026-12-10 | Q | The report folder is one shared setting (`report_folder`), applied by the shell's own report writer. A tool with its own writer keeps the music folder. | `SuiteApp._report_path_for_run`. |
 
 ## Phase 1 delivery (2026-12-10)
 

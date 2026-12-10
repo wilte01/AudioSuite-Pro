@@ -31,6 +31,7 @@ retry config and completion payload). ``BaseFileProcessor`` composes the four
 mixins and keeps ``process_batch``/``run_analysis_workflow``; every moved name
 is re-exported here (PLAN_2026-11-03_2.4.3_structure.md WP-9).
 """
+# Changed in 3.3.1: process_batch skips stopped files.
 
 import logging
 import threading
@@ -55,6 +56,7 @@ from .reporting import ProgressCallback as ProgressCallback
 from .reporting import ReportingMixin as ReportingMixin
 from .reporting import _emit_completion, _preflight_discover
 from .resource_manager import get_resource_manager, track_thread
+from .run_stop import stop_requested
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
 
@@ -135,8 +137,19 @@ class BaseFileProcessor(
         results: list[object] = []
         completed = [0]
 
+        def _stop_aware(item: _T) -> object:
+            """Skip an item the user stopped before it started.
+
+            The rule is *stop after the current file*: a file already being
+            written finishes and keeps its result, and every file not yet
+            begun is skipped (2026-12-10, phase 2).
+            """
+            if stop_requested():
+                return None
+            return worker_fn(item)
+
         with ThreadPoolExecutor(max_workers=max_workers or self.max_workers) as pool:
-            futures = [pool.submit(worker_fn, f) for f in files]
+            futures = [pool.submit(_stop_aware, f) for f in files]
             for f in futures:
                 try:
                     result = f.result(timeout=future_timeout)

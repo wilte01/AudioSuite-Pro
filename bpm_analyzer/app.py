@@ -130,10 +130,25 @@ class BPMAnalyzerApp(SuiteApp):
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path: tk.StringVar = tk.StringVar()
         self.run_mode: tk.StringVar = tk.StringVar(value="Dry Run")
-        self.bpm_range_min: tk.IntVar = tk.IntVar(value=75)
-        self.bpm_range_max: tk.IntVar = tk.IntVar(value=175)
+        # The band and the analysis length are remembered like the parallel
+        # settings, so a repeated task starts where it left off instead of at
+        # the product default every time (2026-12-10, phase 2).
+        self.bpm_range_min: tk.IntVar = tk.IntVar(
+            value=int(cast(str, _suite_config.load_value("bpm_min", 75)) or 75)
+        )
+        self.bpm_range_max: tk.IntVar = tk.IntVar(
+            value=int(cast(str, _suite_config.load_value("bpm_max", 175)) or 175)
+        )
         self.analysis_duration: tk.IntVar = tk.IntVar(
-            value=DEFAULT_BPM_ANALYSIS_SECONDS
+            value=int(
+                cast(
+                    str,
+                    _suite_config.load_value(
+                        "bpm_duration", DEFAULT_BPM_ANALYSIS_SECONDS
+                    ),
+                )
+                or DEFAULT_BPM_ANALYSIS_SECONDS
+            )
         )
         saved_parallel: bool = cast(
             bool, _suite_config.load_value("bpm_parallel_mode", False)
@@ -380,6 +395,10 @@ class BPMAnalyzerApp(SuiteApp):
             _suite_config.save_value("bpm_parallel_mode", self.parallel_mode.get())
             _suite_config.save_value("bpm_max_workers", workers)
             _suite_config.save_value("bpm_recursive", recursive)
+            # ... and the three settings that used to reset every launch.
+            _suite_config.save_value("bpm_min", self.bpm_range_min.get())
+            _suite_config.save_value("bpm_max", self.bpm_range_max.get())
+            _suite_config.save_value("bpm_duration", self.analysis_duration.get())
 
             # All validations passed — start processing.  The run rewrites
             # this album's tags, so it contends for the folder with every other
