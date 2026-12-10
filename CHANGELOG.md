@@ -22,7 +22,14 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+- **`audiosuite doctor` names the version of an installed copy.** An
+  installation made by the installer carries no pip package record, so the
+  check used to print `installed not installed` and `version UNKNOWN` while
+  the copy was complete and current. It now reads the version from the
+  `pyproject.toml` the copy ships, says where it read it, and passes the
+  version check, so a correct installation is no longer told to repair
+  itself.
 
 ## [3.3.0] - 2026-12-09
 

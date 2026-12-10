@@ -39,6 +39,9 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 3.3.1: an installed copy that carries no pip package record reports
+the version its own ``pyproject.toml`` declares, instead of reading as "not
+installed" with an UNKNOWN version while every package resolved.
 """
 
 from __future__ import annotations
@@ -168,6 +171,11 @@ class DoctorReport:
         suite_files: One status per suite-owned file, in
             :data:`SUITE_FILES` order.  Reported, never gated: a fresh
             checkout legitimately has no config or ``logs/`` yet.
+        installed_from_manifest: Whether ``installed`` came from this copy's
+            own ``pyproject.toml`` because the interpreter has no pip package
+            record for it.  An installer copies the tree without such a
+            record, and reporting that as "not installed" read as a broken
+            install while every package resolved from the folder.
     """
 
     checkout_root: Path | None
@@ -184,6 +192,7 @@ class DoctorReport:
     suite_root: Path | None = None
     suite_root_source: str = ""
     suite_files: tuple[SuiteFileStatus, ...] = ()
+    installed_from_manifest: bool = False
 
     @property
     def broken_packages(self) -> list[PackageStatus]:
@@ -323,7 +332,13 @@ def collect_report(
         structural problem rather than a passing empty scan.
     """
     declared = checkout_version()
-    installed = installed_version()
+    metadata_version = installed_version()
+    # An installer copies this tree without a pip package record beside it, so
+    # the copy's own manifest is the only record of the version it was built
+    # as.  A pip record, when one exists, still says what is actually importable
+    # and is what a version gap is measured against.
+    installed = metadata_version if metadata_version is not None else declared
+    from_manifest = metadata_version is None and installed is not None
     editable = editable_install()
     pyproject = find_pyproject()
     suite_root, root_source = suite_root_source()
@@ -348,6 +363,7 @@ def collect_report(
             suite_root=suite_root,
             suite_root_source=root_source,
             suite_files=files,
+            installed_from_manifest=from_manifest,
         )
 
     root = pyproject.parent
@@ -372,6 +388,7 @@ def collect_report(
             suite_root=suite_root,
             suite_root_source=root_source,
             suite_files=files,
+            installed_from_manifest=from_manifest,
         )
 
     resolver = resolve or resolve_package
@@ -393,6 +410,7 @@ def collect_report(
         suite_root=suite_root,
         suite_root_source=root_source,
         suite_files=files,
+        installed_from_manifest=from_manifest,
     )
 
 
@@ -410,7 +428,12 @@ def render_report(report: DoctorReport) -> str:
     root = report.checkout_root or "not found (no pyproject.toml)"
     lines.append(f"  checkout         {root}")
     lines.append(f"  checkout version {report.declared or 'unknown'}")
-    installed = report.installed or "not installed"
+    if report.installed is None:
+        installed = "not installed"
+    elif report.installed_from_manifest:
+        installed = f"{report.installed} (from pyproject.toml; no package metadata)"
+    else:
+        installed = report.installed
     mode = " (editable)" if report.editable else ""
     lines.append(f"  installed        {installed}{mode}")
     if report.declared and report.installed:

@@ -10,6 +10,9 @@ inventory, including that a missing suite-owned file is reported and does
 not change the verdict.
 Changed in 2.1.0: locks the launcher-interpreter and optional-extra report,
 including that a missing extra is reported but does not fail the check.
+Changed in 3.3.1: locks the version an installed copy reports - the copy ships
+``pyproject.toml`` and no pip package record, which used to read as "not
+installed" with an UNKNOWN version.
 """
 
 from __future__ import annotations
@@ -247,6 +250,67 @@ class TestCollectReport:
         text = render_report(report)
         assert "STALE" in text
         assert "uv sync --frozen --all-extras" in text
+
+
+class TestInstallerCopyVersion:
+    """An installed copy ships ``pyproject.toml`` and no pip package record.
+
+    The report answered such a copy with "installed not installed" and
+    "version UNKNOWN", which reads as a broken install although every package
+    resolved from the folder the user had just installed.
+    """
+
+    @staticmethod
+    def _resolved(name: str, root: Path) -> PackageStatus:
+        return PackageStatus(
+            name=name, state="ok", location=str(root / name / "__init__.py")
+        )
+
+    def test_the_copy_reports_the_version_its_manifest_declares(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(doctor_cli, "installed_version", lambda: None)
+
+        report = collect_report(resolve=self._resolved)
+
+        assert report.declared is not None
+        assert report.installed == report.declared
+        assert report.installed_from_manifest is True
+        assert report.healthy is True
+        text = render_report(report)
+        assert "not installed" not in text
+        assert "UNKNOWN" not in text
+        assert f"installed        {report.declared}" in text
+        assert "no package metadata" in text
+        assert "version          OK" in text
+
+    def test_the_payload_publishes_the_same_version(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(doctor_cli, "installed_version", lambda: None)
+
+        payload = doctor_payload(
+            collect_report(resolve=self._resolved), duration_secs=0.0
+        )
+
+        assert validate_payload("doctor", payload) == []
+        assert payload["installed_version"] == payload["checkout_version"]
+        assert payload["healthy"] is True
+
+    def test_a_pip_record_still_wins_when_one_exists(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A version gap is still measured against what is installed."""
+        monkeypatch.setattr(doctor_cli, "installed_version", lambda: "3.2.0")
+
+        report = collect_report(resolve=self._resolved)
+
+        assert report.installed == "3.2.0"
+        assert report.installed_from_manifest is False
+        assert report.healthy is False
+        text = render_report(report)
+        assert "STALE" in text
+        assert "no package metadata" not in text
 
 
 class TestDoctorCommand:

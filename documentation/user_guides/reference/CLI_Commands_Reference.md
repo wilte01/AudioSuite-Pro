@@ -1080,7 +1080,10 @@ installed and checkout versions, how many first-party packages resolve from
 this checkout, every CLI command a stale install would take down, the
 interpreter a launcher would run under, and whether each optional extra
 (Demucs, RNNoise) imports there. It takes no directory and exits 1 when the
-install is wrong.
+install is wrong. An installation made by the installer carries no pip
+package record, so its version is read from the `pyproject.toml` the copy
+ships and shown beside the words `from pyproject.toml`; such a copy passes
+the version check when its packages all resolve.
 
 It also prints the installation root and, beside it, the rule that answered:
 the `AUDIOSUITE_ROOT` override, the directory a one-file build unpacked into,
