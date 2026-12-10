@@ -72,10 +72,18 @@ ISCC.exe /DAppVersion=1.0.0 /DStagingDir="packaging\build\app" /DOutputDir="pack
 
 1. **Version resolution** — reads `[project].version` from `pyproject.toml`
    using the build interpreter.
-2. **Suite staging** — copies the repository tree into `packaging\build\app\`
-   via `robocopy /MIR`, excluding secrets (`audio_suite_config.json`,
-   `*.key`), caches (`.venv`, `.git`, `__pycache__`), tests, and build
-   tooling.
+2. **Suite staging** — builds `packaging\build\app\` from a **requirement
+   allowlist**, never from a copy of the working tree. Staged: every root
+   `*.pyw` launcher, every first-party package (a root directory holding an
+   `__init__.py`), `plugins\`, the `*.docx` user guides, and the root files
+   shipped code or the installer reads — `pyproject.toml`, `CHANGELOG.md`,
+   `LICENSE`, `THIRD_PARTY_NOTICES.md`, `fpcalc.exe`, `discid.dll`. Bytecode,
+   per-package `tests\` and the per-user state the suite writes on first run
+   (config, key files, logs) are pruned from every staged directory. Nothing
+   else is copied: a filtered copy of the tree also ships whatever
+   `.gitignore` hides, because robocopy never reads it.
+   `Assert-PayloadIsExactlyRequired` (step 9) then proves both directions —
+   nothing required is missing, and nothing else is present.
 3. **Runtime staging** — copies the CPython runtime into
    `packaging\build\app\runtime\`. Virtualenvs are rejected (their
    `pyvenv.cfg` bakes in absolute paths and cannot be relocated).
@@ -88,8 +96,15 @@ ISCC.exe /DAppVersion=1.0.0 /DStagingDir="packaging\build\app" /DOutputDir="pack
 6. **Licence texts** — copies `packaging\licenses\` into the payload as
    `licenses\`, and refuses the build if one is missing. The two bundled
    binaries are LGPL, so their texts must travel with them.
-7. **Binary assertion** — verifies `fpcalc.exe` and `discid.dll` survived
-   staging (both are committed at the repository root).
+7. **Payload verification** — `Assert-PayloadIsExactlyRequired` fails the
+   build when a required entry is absent (the two binaries included, because
+   the list names them), when the staged tree holds a top-level entry the
+   requirement list does not name, or when any staged file is not one the
+   rules allow. That last check reaches inside every folder the list names as
+   a whole: a package may hold Python modules and the declared data files
+   only, `bin\` the shim and any bundled ffmpeg, `licenses\` the three texts,
+   and `documentation\` the guide `*.docx`. A stray `notes.txt`, a live
+   `album_art_config.json.tmp` or a leaked `.key` fails the build.
 8. **Shortcut generation** — enumerates every `*.pyw` in the staged payload
    (except `Master_Driver.pyw`, which is defined explicitly in the Inno
    script) and writes `packaging\build\shortcuts.iss` with Start Menu
@@ -127,11 +142,20 @@ The installer is a standard Inno Setup wizard:
   Audio_Refinery.pyw           refinery pipeline
   ...                          (30+ tool launchers)
   audio_suite_shared\          shared library
+  plugins\example_plugin\      the plugin example
+  documentation\user_guides\   the .docx guides Help opens (guides only)
   fpcalc.exe                   Chromaprint runtime
   discid.dll                   CD Ripper disc identification
   licenses\                    Chromaprint + LGPL-2.1 texts, with PROVENANCE.md
+  pyproject.toml               version and checkout marker
+  CHANGELOG.md                 Help > What's New
   LICENSE                      GPL-3.0
+  THIRD_PARTY_NOTICES.md       Help > Licences
 ```
+
+Nothing else is installed: no tests, no dev tooling (`utilities\`), no docs
+sources (`documentation\docs\`), no working-tree state (`.git\`, `.venv\`,
+`.freebuff\`, `logs\`) and no per-user config or key files.
 
 ## Troubleshooting
 
@@ -151,10 +175,26 @@ install instead (the kind `uv python` manages).
 Install Inno Setup 6: `winget install JRSoftware.InnoSetup`. If installed
 to a non-default location, pass `-IscC "C:\path\to\ISCC.exe"`.
 
-### "Required bundled binaries are missing"
+### "The staged payload is missing required entries"
 
-`fpcalc.exe` and `discid.dll` must be present at the repository root. Both
-are committed — a fresh `git clone` includes them.
+The message names each one. `fpcalc.exe` and `discid.dll` must be present at
+the repository root; both are committed, so a fresh `git clone` includes them.
+A missing guide means `documentation/user_guides/individual_programs/` lost a
+`.docx`, and a missing pattern means `PayloadFiles` names a file the tree no
+longer has.
+
+### "The staged payload carries files no requirement names"
+
+A file reached a folder the allowlist names without being a file the rules
+allow: only Python modules and the declared data files may sit in a package or
+`plugins`, `bin` holds the shim (and any bundled ffmpeg), and `licenses` holds
+the three texts. Move the file out of the tree, or name it in
+`PayloadDataFiles` if it really ships.
+
+The other likely cause is a leftover in a previously built
+`packaging\build\app`: staging copies directories with `/MIR`, but a file at
+the payload root from an older build is not removed. Delete
+`packaging\build\app` and rebuild.
 
 ### CLI shim not working after install
 

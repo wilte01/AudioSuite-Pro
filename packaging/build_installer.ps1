@@ -24,6 +24,13 @@
 #
 # ASCII-only status markers per AGENTS.md ('[OK]', '[START]', '[INFO]',
 # '[ERROR]'); no Unicode symbols.
+#
+# Changed in 3.3.1: the payload is staged from a requirement allowlist and
+# checked file by file, so a gitignored or stray file can no longer ride in on
+# a folder's name; the runtime resolver rejects a Microsoft Store alias folder
+# and requires Lib\os.py; and pip installs into the bundled runtime with
+# --break-system-packages, because a uv-managed python-build-standalone carries
+# the PEP 668 marker.
 
 param(
     [string]$Version = "",
@@ -45,44 +52,103 @@ $script:AppDir = ""
 $script:RuntimeDir = ""
 
 #: Extract [project].version from pyproject.toml using the build interpreter.
-$script:VersionScript = 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["version"])'
+#: The Python code uses only single quotes, escaped here as '' for PowerShell.
+#: Windows PowerShell 5.1 strips the double quotes out of an argument it hands
+#: to a native command, so `open(sys.argv[1], "rb")` reached Python as
+#: `open(sys.argv[1], rb)` and the build died with NameError: name 'rb' is not
+#: defined. The documented shell is pwsh 7, which passes the quotes through -
+#: which is exactly why the breakage only appeared on a machine without it.
+$script:VersionScript = 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], ''rb''))[''project''][''version''])'
 
 #: Extract the runtime dependency list (main + analysis + cd-ripping extras)
 #: from pyproject.toml, so the dependency source stays single-sourced.
 $script:DepsScript = @'
 import sys, tomllib
-project = tomllib.load(open(sys.argv[1], "rb"))["project"]
-optional = project.get("optional-dependencies", {})
-deps = list(project.get("dependencies", []))
-deps += optional.get("analysis", [])
-deps += optional.get("cd-ripping", [])
+project = tomllib.load(open(sys.argv[1], 'rb'))['project']
+optional = project.get('optional-dependencies', {})
+deps = list(project.get('dependencies', []))
+deps += optional.get('analysis', [])
+deps += optional.get('cd-ripping', [])
 print("\n".join(deps))
 '@
 
-#: Directories excluded from the staged application payload.  Excluded by
-#: name so a per-package `tests/` tree is dropped too.  Secrets/config, caches
-#: and build tooling never ship.
-$script:ExcludeDirs = @(
-    '.git', '.venv', '.mypy_cache', '.pytest_cache', '.ruff_cache',
-    '.idea', '.junie', '.github', '__pycache__', 'packaging', 'build',
-    'dist', 'logs', 'tests', 'audiosuite_pro.egg-info', 'htmlcov'
+# The payload is an ALLOWLIST, not a filtered copy of the working tree.  A copy
+# with a list of exclusions cannot answer "only the required files": every file
+# nobody thought to exclude ships, and .gitignored paths ship too, because
+# robocopy never reads .gitignore.  That is how `sale/` - the pre-sale
+# diligence pack, with the buyer presentation, valuation report, term sheet and
+# mutual NDA - reached a staged payload for every buyer while being absent from
+# the repository, and how `utilities/`, `typing_consumer/` and `.freebuff/`
+# would have shipped beside it.
+#
+# `Assert-PayloadIsExactlyRequired` proves both halves of the claim after
+# staging: nothing the list names is missing, and nothing it does not name is
+# present.
+
+#: Required root files.  Each is read by shipped code or by the installer:
+#:   pyproject.toml            [project].version (project_version), the
+#:                             checkout marker install_map/doctor look for
+#:   CHANGELOG.md              Help > What's New, the full release history
+#:   LICENSE                   the installer's licence page, Help > Licences
+#:   THIRD_PARTY_NOTICES.md    Help > Licences (licences.py)
+#:   fpcalc.exe, discid.dll    the two committed binaries
+#:   *.pyw                     every tool launcher; the Start Menu is built
+#:                             from these (New-InstallerShortcutsInclude)
+$script:PayloadFiles = @(
+    'pyproject.toml', 'CHANGELOG.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
+    'fpcalc.exe', 'discid.dll', '*.pyw'
 )
 
-#: Files excluded from the staged application payload.  The `*_config.*` and
-#: `*.key` entries are the runtime secret/config files (gitignored): the
-#: installer must never ship them; the suite creates them on first run.
-$script:ExcludeFiles = @(
+#: Required root directories, beyond the first-party packages.  Packages are
+#: enumerated from the tree (every root directory holding an `__init__.py`), so
+#: a new tool cannot be forgotten instead of listed.  The entries here are the
+#: ones that are not packages:
+#:   plugins                   the plugin home.  It ships the example plugin on
+#:                             purpose: documentation/docs/plugins.md points a
+#:                             plugin author at it as the template to copy.
+$script:PayloadDirs = @('plugins')
+
+#: The user guides the Help button opens, relative to the repository root.
+#: Only the .docx: platform_utils.open_help opens that file and nothing else.
+#: The Markdown sources, the screenshot folders (images/*.png and their .json
+#: sidecars) and documentation/docs are the documentation build's inputs, and
+#: no shipped code reads them.
+$script:PayloadGuideGlob = 'documentation/user_guides/individual_programs/*/*.docx'
+
+#: Root directories that hold an `__init__.py` but are not first-party
+#: packages, so the package scan must skip them.  `tests` is the repo-root test
+#: package: no test file ships.
+$script:NotPackages = @('tests')
+
+#: Things robocopy drops inside a staged directory.  None is ever required:
+#: bytecode caches, per-package tests, and the state the suite writes on first
+#: run (per-user config and key material, logs, the Refinery's live settings,
+#: the atomic-write temporaries beside them, and the retired per-tool tag
+#: preferences).  A file here that still reaches the payload fails the build.
+$script:PruneDirs = @('__pycache__', 'tests')
+$script:PruneFiles = @(
+    '*.pyc', '*.pyo', '*.key', '*.key.bak', '*.log', '*.tmp', '*.tmp.*',
     'audio_suite_config.json', 'audio_suite_config.json.lock',
-    'audio_suite_config.key', 'album_art_config.json',
-    'album_art_config.key', '*.key', '*.key.bak', '.coverage',
-    '.coverage.*', '*.log', '*.spec', 'Thumbs.db', 'PLAN_*.md', 'AUDIT_*.md'
+    'album_art_config.json', 'refinery_settings.json', 'tag_prefs.json',
+    'audio_plugin_scan.json'
 )
 
-#: Binaries the suite needs out of the box.  Both are committed at the suite
-#: root (fpcalc.exe is the Chromaprint runtime; discid.dll backs CD Ripper).
-#: Staging asserts they survived robocopy, because a missing binary here is a
-#: silent runtime failure on the user's machine.
-$script:RequiredBinaries = @('fpcalc.exe', 'discid.dll')
+#: Non-Python files a shipped *code* folder (a package, or `plugins`) may hold.
+#: Each is package data the suite reads, or the example plugin's manifest:
+#:   cli_schema.json                `--json-schema` prints it (package-data)
+#:   py.typed                       PEP 561 marker (package-data)
+#:   refinery_settings.default.json  the Refinery's shipped pipeline defaults
+#:   MANIFEST.toml                  the example plugin's metadata
+#: A file that is neither a Python module nor named here fails the build, so an
+#: undeclared data file is a decision someone made rather than an accident.
+$script:PayloadDataFiles = @(
+    'cli_schema.json', 'py.typed', 'refinery_settings.default.json',
+    'MANIFEST.toml'
+)
+
+#: Files the build itself writes into `bin`.  `ffmpeg.exe` and `ffprobe.exe`
+#: appear only when -BundleFFmpeg is passed.
+$script:PayloadBinFiles = @('audiosuite.cmd', 'ffmpeg.exe', 'ffprobe.exe')
 
 # Changed in 2.7.0: the two bundled binaries are LGPL, so their licence texts
 # now ship in the payload.  This is a payload requirement, not a documentation
@@ -151,9 +217,26 @@ function _Is-VenvPath {
     return $false
 }
 
+function _Is-FullRuntime {
+    param([string]$Dir)
+    #: A complete CPython install: both interpreters, the standard library, and
+    #: no pyvenv.cfg.  The two executables alone are not enough - the Microsoft
+    #: Store keeps its app aliases in %LOCALAPPDATA%\Microsoft\WindowsApps as
+    #: *links* named python.exe and pythonw.exe, so a check for the two files
+    #: accepted a folder holding eight shortcuts and bundled that as the
+    #: runtime.  Measured on the first real build: it picked WindowsApps.
+    return (
+        (Test-Path -LiteralPath (Join-Path $Dir 'python.exe')) -and
+        (Test-Path -LiteralPath (Join-Path $Dir 'pythonw.exe')) -and
+        (Test-Path -LiteralPath (Join-Path $Dir 'Lib\os.py')) -and
+        -not (_Is-VenvPath $Dir)
+    )
+}
+
 function _Find-StandaloneRuntime {
     param([string]$UvExe)
     $lines = @(& $UvExe python list --only-installed 2>&1)
+    $candidates = @()
     foreach ($line in $lines) {
         if ($line -notmatch '\S') { continue }
         if ($line -match '<download') { continue }
@@ -163,14 +246,26 @@ function _Find-StandaloneRuntime {
         $exe = $parts[-1].Trim()
         if (-not (Test-Path -LiteralPath $exe)) { continue }
         $dir = Split-Path -Parent $exe
-        if (-not (_Is-VenvPath $dir)) {
+        if (_Is-FullRuntime $dir) {
+            $candidates += $dir
+        }
+    }
+    if ($candidates.Count -eq 0) {
+        throw (
+            'No complete CPython runtime found. Run "uv python install" to ' +
+            'fetch a relocatable one, or pass -RuntimeSource.'
+        )
+    }
+    #: Prefer the builds uv manages.  A python-build-standalone install is what
+    #: this installer's launch model is tested against, and it carries none of
+    #: a system install's extras (Doc, idlelib, the test suite) into the
+    #: payload.
+    foreach ($dir in $candidates) {
+        if ($dir -like '*\uv\python\*') {
             return $dir
         }
     }
-    throw (
-        'No standalone Python runtime found. Run "uv python install" to ' +
-        'fetch a relocatable CPython, or pass -RuntimeSource.'
-    )
+    return $candidates[0]
 }
 
 function Resolve-RuntimeSource {
@@ -216,6 +311,9 @@ function Resolve-RuntimeSource {
     if (_Is-VenvPath $src) {
         throw "Runtime source is a virtualenv (pyvenv.cfg present) and is not relocatable: $src. Use a python-build-standalone install."
     }
+    if (-not (_Is-FullRuntime $src)) {
+        throw "Runtime source has no Lib\os.py, so it holds the interpreters but not the standard library: $src. A Microsoft Store alias folder is a set of links, not a runtime; run 'uv python install' and pass -RuntimeSource with its folder."
+    }
     return $src
 }
 
@@ -227,22 +325,209 @@ function Invoke-Robocopy {
     }
 }
 
-function Copy-SuiteTree {
-    param([string]$Destination)
-    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-    $robocopyArgs = @(
-        $script:RepoRoot, $Destination, '/MIR', '/NFL', '/NDL', '/NJH',
-        '/NJS', '/NC', '/NS', '/NP', '/R:1', '/W:1'
+function Get-PayloadPackageDirs {
+    param([string]$Root)
+    #: Every root directory that holds an `__init__.py` is a first-party
+    #: package and ships whole.  Enumerated rather than listed so a new tool's
+    #: package cannot be left out of the installer by an oversight.
+    $packages = @(
+        Get-ChildItem -LiteralPath $Root -Directory |
+            Where-Object {
+                $script:NotPackages -notcontains $_.Name -and
+                -not $_.Name.StartsWith('.') -and
+                (Test-Path -LiteralPath (Join-Path $_.FullName '__init__.py'))
+            } |
+            Sort-Object Name
     )
-    foreach ($dir in $script:ExcludeDirs) {
+    if ($packages.Count -eq 0) {
+        throw "No first-party packages found under $Root; refusing to stage an empty payload."
+    }
+    return $packages
+}
+
+function Copy-PayloadDir {
+    param([string]$Source, [string]$Destination)
+    #: robocopy creates the destination itself.
+    $robocopyArgs = @(
+        $Source, $Destination, '/MIR', '/NFL', '/NDL', '/NJH', '/NJS',
+        '/NC', '/NS', '/NP', '/R:1', '/W:1'
+    )
+    foreach ($dir in $script:PruneDirs) {
         $robocopyArgs += '/XD'
         $robocopyArgs += $dir
     }
-    foreach ($file in $script:ExcludeFiles) {
+    foreach ($file in $script:PruneFiles) {
         $robocopyArgs += '/XF'
         $robocopyArgs += $file
     }
-    Invoke-Robocopy -Arguments $robocopyArgs -Label 'staging the suite tree'
+    Invoke-Robocopy -Arguments $robocopyArgs -Label "staging $(Split-Path -Leaf $Source)"
+}
+
+function Copy-SuiteTree {
+    param([string]$Destination)
+    #: This function only copies what the requirement lists name.  Whether the
+    #: result is complete is decided once, by Assert-PayloadIsExactlyRequired.
+    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+    $rootPrefix = $script:RepoRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) +
+        [IO.Path]::DirectorySeparatorChar
+
+    foreach ($pattern in $script:PayloadFiles) {
+        $matched = @(Get-ChildItem -LiteralPath $script:RepoRoot -Filter $pattern -File)
+        foreach ($file in $matched) {
+            Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $Destination $file.Name) -Force
+        }
+    }
+
+    $packages = @(Get-PayloadPackageDirs -Root $script:RepoRoot)
+    foreach ($package in $packages) {
+        Copy-PayloadDir -Source $package.FullName -Destination (Join-Path $Destination $package.Name)
+    }
+
+    foreach ($name in $script:PayloadDirs) {
+        $source = Join-Path $script:RepoRoot $name
+        if (Test-Path -LiteralPath $source) {
+            Copy-PayloadDir -Source $source -Destination (Join-Path $Destination $name)
+        }
+    }
+
+    $guideSearch = Join-Path $script:RepoRoot ($script:PayloadGuideGlob.Replace('/', '\'))
+    $guides = @(Get-ChildItem -Path $guideSearch -File -ErrorAction SilentlyContinue)
+    foreach ($guide in $guides) {
+        $relative = $guide.FullName.Substring($rootPrefix.Length)
+        $target = Join-Path $Destination $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Copy-Item -LiteralPath $guide.FullName -Destination $target -Force
+    }
+
+    Write-Info ("Staged {0} packages and {1} user guides." -f $packages.Count, $guides.Count)
+}
+
+function Get-PayloadTopLevelNames {
+    param([string]$Root)
+    #: The complete set of top-level names a staged payload may hold.  Kept as
+    #: one function so the assertion cannot drift from the staging code.
+    $names = New-Object System.Collections.Generic.List[string]
+    foreach ($pattern in $script:PayloadFiles) {
+        foreach ($file in @(Get-ChildItem -LiteralPath $Root -Filter $pattern -File)) {
+            $names.Add($file.Name)
+        }
+    }
+    foreach ($package in @(Get-PayloadPackageDirs -Root $Root)) {
+        $names.Add($package.Name)
+    }
+    foreach ($name in $script:PayloadDirs) {
+        $names.Add($name)
+    }
+    # Written by the build itself, after the suite tree is staged.
+    foreach ($name in @('documentation', 'bin', 'licenses', 'runtime')) {
+        $names.Add($name)
+    }
+    return @($names)
+}
+
+function Assert-PayloadIsExactlyRequired {
+    param([Parameter(Mandatory = $true)][string]$AppDir)
+    #: Two directions, because one of them alone is not a check.  A missing
+    #: file is a broken install the user discovers; an extra one is private
+    #: material leaving the author's machine, which nobody would notice.
+    #:
+    #: `$script:RepoRoot` is read through Get-PayloadTopLevelNames, so a test
+    #: can point both halves at a synthetic tree.
+    $allowed = @(Get-PayloadTopLevelNames -Root $script:RepoRoot)
+
+    $unexpected = @(
+        foreach ($entry in @(Get-ChildItem -LiteralPath $AppDir -Force)) {
+            if ($allowed -notcontains $entry.Name) {
+                $entry.Name
+            }
+        }
+    )
+    if ($unexpected.Count -gt 0) {
+        $message = (
+            'The staged payload carries entries no requirement names: {0}. ' +
+            'Add it to PayloadFiles/PayloadDirs, or stop staging it.'
+        ) -f ($unexpected -join ', ')
+        throw $message
+    }
+
+    $missing = @(
+        foreach ($name in @('documentation', 'plugins', 'bin', 'licenses', 'runtime')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $AppDir $name))) {
+                $name
+            }
+        }
+        foreach ($pattern in $script:PayloadFiles) {
+            if (-not (Get-ChildItem -LiteralPath $AppDir -Filter $pattern -File -ErrorAction SilentlyContinue)) {
+                $pattern
+            }
+        }
+    )
+    if ($missing.Count -gt 0) {
+        throw "The staged payload is missing required entries: $($missing -join ', ')."
+    }
+
+    $documentation = Join-Path $AppDir 'documentation'
+    $guides = @(Get-ChildItem -LiteralPath $documentation -Filter '*.docx' -Recurse -File)
+    if ($guides.Count -eq 0) {
+        throw 'The staged payload carries no user guides; the Help button would open nothing.'
+    }
+
+    Assert-PayloadFilesAreRequired -AppDir $AppDir
+}
+
+function Test-PayloadFileAllowed {
+    param([string]$RelativePath)
+    #: Whether one staged path is a file a requirement names.
+    #:
+    #: The top-level check approves a *folder* name, so without this a stray
+    #: `notes.txt`, a live `album_art_config.json.tmp` or a leaked `.key` inside
+    #: a package would ride in on the package's name.  Every path is checked
+    #: here against the rule for its top-level folder.
+    $parts = $RelativePath -split '[\\/]'
+    $top = $parts[0]
+    $name = $parts[-1]
+    if ($parts.Count -eq 1) {
+        # A file at the payload root: allowed when PayloadFiles names it.
+        foreach ($pattern in $script:PayloadFiles) {
+            if ($name -like $pattern) {
+                return $true
+            }
+        }
+        return $false
+    }
+    switch ($top) {
+        'runtime' { return $true }  # the bundled interpreter ships as it is
+        'documentation' {
+            return ($RelativePath.Replace('\', '/') -like $script:PayloadGuideGlob)
+        }
+        'bin' { return ($script:PayloadBinFiles -contains $name) }
+        'licenses' { return ($script:RequiredLicenceFiles -contains $name) }
+    }
+    if ($name.EndsWith('.py') -or $name.EndsWith('.pyw')) {
+        return $true
+    }
+    return ($script:PayloadDataFiles -contains $name)
+}
+
+function Assert-PayloadFilesAreRequired {
+    param([Parameter(Mandatory = $true)][string]$AppDir)
+    $rootPrefix = $AppDir.TrimEnd([IO.Path]::DirectorySeparatorChar) +
+        [IO.Path]::DirectorySeparatorChar
+    $offenders = @(
+        Get-ChildItem -LiteralPath $AppDir -Recurse -File -Force |
+            ForEach-Object {
+                $_.FullName.Substring($rootPrefix.Length).Replace(
+                    [IO.Path]::DirectorySeparatorChar, '/')
+            } |
+            Where-Object { -not (Test-PayloadFileAllowed -RelativePath $_) }
+    )
+    if ($offenders.Count -gt 0) {
+        $message = (
+            'The staged payload carries files no requirement names: {0}. Add ' +
+            'each to PayloadDataFiles or PayloadFiles, or stop staging it.'
+        ) -f ($offenders -join ', ')
+        throw $message
+    }
 }
 
 function Copy-RuntimeTree {
@@ -270,7 +555,12 @@ function Install-RuntimeDependencies {
         throw "No runtime dependencies were read from $PyProject."
     }
     Write-Info ("Installing {0} runtime dependencies into the bundled runtime." -f $deps.Count)
-    & $runtimePy -m pip install --no-warn-script-location --disable-pip-version-check @deps
+    # --break-system-packages is deliberate: the target is a private copy of the
+    # interpreter staged for the installer, not the machine's Python.  A
+    # uv-managed python-build-standalone ships an EXTERNALLY-MANAGED marker
+    # (PEP 668), so pip refused the install and the first real build stopped
+    # here with "This environment is externally managed".
+    & $runtimePy -m pip install --break-system-packages --no-warn-script-location --disable-pip-version-check @deps
     if ($LASTEXITCODE -ne 0) {
         throw "pip install into the bundled runtime failed (exit $LASTEXITCODE)."
     }
@@ -321,20 +611,6 @@ function New-InstallerShortcutsInclude {
     }
     Set-Content -LiteralPath $ShortcutsPath -Value $lines -Encoding ascii
     return $ShortcutsPath
-}
-
-function Assert-BundledBinaries {
-    param([string]$AppDir)
-    $missing = @(
-        foreach ($binary in $script:RequiredBinaries) {
-            if (-not (Test-Path -LiteralPath (Join-Path $AppDir $binary))) {
-                $binary
-            }
-        }
-    )
-    if ($missing.Count -gt 0) {
-        throw "Required bundled binaries are missing from the staged app: $($missing -join ', ')"
-    }
 }
 
 function Copy-LicenceTexts {
@@ -477,9 +753,9 @@ function Main {
         Write-Ok 'ffmpeg/ffprobe bundled'
     }
 
-    Write-Step 'Verifying required bundled binaries'
-    Assert-BundledBinaries -AppDir $script:AppDir
-    Write-Ok 'fpcalc.exe and discid.dll are staged'
+    Write-Step 'Verifying the payload holds the required files, and only those'
+    Assert-PayloadIsExactlyRequired -AppDir $script:AppDir
+    Write-Ok 'Payload matches the requirement list'
 
     Write-Step 'Generating Start Menu shortcut include'
     New-InstallerShortcutsInclude -AppDir $script:AppDir -ShortcutsPath $shortcutsPath | Out-Null

@@ -32,6 +32,48 @@ used once, and every bullet belongs to exactly one of them.
   re-baselined to `da9e2ae` with the `Changed in 3.3.1` marker, and the
   changed-in budget records the new notes.
 
+### Fixed
+- **The installer payload is an allowlist, checked file by file.** The build
+  staged the working tree with an exclusion list, which cannot answer "only
+  the required files": robocopy never reads `.gitignore`, so `sale/` - the
+  diligence pack holding the buyer deck, valuation report, term sheet and
+  mutual NDA - plus `.freebuff/`, `utilities/`, `typing_consumer/`,
+  `documentation/docs/` and the guide screenshots reached the payload of
+  every build. `Copy-SuiteTree` now copies only `PayloadFiles` (the
+  launchers, `pyproject.toml`, `CHANGELOG.md`, `LICENSE`,
+  `THIRD_PARTY_NOTICES.md`, `fpcalc.exe`, `discid.dll`), the packages it
+  enumerates by `__init__.py`, `plugins`, and the per-tool guide `.docx`.
+  `Assert-PayloadIsExactlyRequired` fails the build when a required entry is
+  missing or the staged tree holds a top-level name the list does not have,
+  and `Test-PayloadFileAllowed` checks every staged path against its folder's
+  rule - Python modules and the declared data files in a package or `plugins`,
+  the shim (and any bundled ffmpeg) in `bin`, the three LGPL texts in their
+  own folder, the guide pattern in `documentation` - so a stray `notes.txt`, a
+  live
+  `album_art_config.json.tmp` or a leaked `.key` inside a package fails too.
+  `Assert-BundledBinaries`, the three per-pattern throws in the copy step and
+  the old rescan of the prune list are gone: one check decides, in both
+  directions. First real build: 590 MB staged and a 133.8 MB setup program,
+  silent install with no change to `PATH`, `Key_Detector.pyw` opened its
+  window and wrote `logs/key_detector.log`, and no developer, private or
+  runtime-state file was present before that first launch.
+- **A Microsoft Store alias folder is no longer taken for a Python
+  runtime.** `uv python find` returned the project's `.venv`, so the fallback
+  took the first entry `uv python list` offered that was not a virtualenv -
+  `%LOCALAPPDATA%\Microsoft\WindowsApps`, which holds the Store's
+  `python.exe` and `pythonw.exe` *links* and no interpreter - and bundled
+  that folder as `runtime\`. `_Is-FullRuntime` now requires `Lib\os.py` as
+  well as both executables, `_Find-StandaloneRuntime` skips a folder that
+  fails it and prefers a uv-managed build, and `Resolve-RuntimeSource` throws
+  with the reason. `test_resolve_runtime_source_rejects_a_store_alias_folder`
+  locks the rejection.
+- **The bundled runtime takes its dependencies again.** A uv-managed
+  python-build-standalone ships the PEP 668 `EXTERNALLY-MANAGED` marker, so
+  `pip install` refused with "This environment is externally managed" and the
+  first real build stopped there. `Install-RuntimeDependencies` passes
+  `--break-system-packages`: the target is the installer's own copy of the
+  interpreter, not the machine's Python.
+
 ## [3.3.0] - 2026-12-09
 
 ### Added
