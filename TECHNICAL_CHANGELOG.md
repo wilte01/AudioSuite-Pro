@@ -153,6 +153,27 @@ used once, and every bullet belongs to exactly one of them.
   copy=False)`, which returns the same array - so nothing about the check was
   relaxed and no number moved; `python -m mypy .` is clean on 633 source
   files, and the changed-in budget records the new notes (3322 lines).
+- **A collection view can no longer hold the suite for twelve minutes.**
+  Two of three full gates stopped at `tests/test_pyproject_config.py` for about
+  twelve minutes and then carried on, with the child idle and every bound in
+  `tests/_collect_views.py` unexpired. The cause is the pipe, not the child:
+  `subprocess.run(capture_output=True, timeout=…)` ends by reading the pipe to
+  EOF, and EOF arrives only when the last process holding the write end exits,
+  so a view child that left a process behind held the wait long past its bound
+  - measured at 40.2 s for a 10 s bound - and the child's own faulthandler dump
+  never got the chance to fire. Each view child now writes to a temporary file
+  with no pipe of its own (`_run_view_child`), and the parent bounds the wait
+  with `Popen.wait`, kills the child at `_CHILD_BOUND_SECONDS` (150 s, 30 s
+  above the child's own deadline so its stack dump still arrives first), and
+  reaps it within `_REAP_GRACE_SECONDS`; a child that will not be reaped is
+  reported by name rather than waited for. `_timeout_payload` now takes the
+  text the file held and the bound it overran, so the message names the real
+  limit. `tests/test_pyproject_config.py` locks all of it: a wedged child is
+  killed at its bound, a surviving grandchild cannot hold the bound (this one
+  fails on the old shape, 1 failed after 34.89 s, and passes on the new, 1
+  passed in 3.43 s), no call in the helper asks for a captured pipe, and the
+  bounded runner waits on the process with the stack-dump margin intact. The
+  `Changed in 3.3.1` note budget is re-recorded at 3324 lines.
 
 ## [3.3.0] - 2026-12-09
 

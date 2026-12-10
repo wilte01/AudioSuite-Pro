@@ -30,6 +30,15 @@ its in-process ``pytest.main``, once costing a forty-minute cancelled CI leg,
 and reported nothing when it did. A child that outlives even its own deadline
 is the one case the watchdog cannot narrate, so the parent's bound quotes what
 the child wrote instead of discarding it.
+
+Changed in 3.3.1: a view child's output is a file, and the bound watches the
+process.  Two full-suite gates stopped here for about twelve minutes and then
+carried on, with the child idle and every bound in this file unexpired - a pipe
+the child had left in someone else's hands explains exactly that: the wait for
+EOF ends only when the last holder exits, so a 10 s bound was measured arriving
+at 40 s and no ``timeout`` argument can shorten it.  ``Popen.wait`` watches the
+process instead, the kill is bounded, and a view that overran is reported by
+name with whatever it wrote.
 """
 
 from __future__ import annotations
@@ -40,6 +49,7 @@ import io
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 #: The marker views to collect, in the order the pytest plugin state settles
@@ -67,6 +77,16 @@ _CHILD_FLAG = "--collect-view"
 #: slow. A child that reaches it dumps every thread's stack and exits non-zero.
 _VIEW_DEADLINE_SECONDS = 120
 
+#: The caller's bound on one view child, above the child's own deadline so the
+#: child's stack dump arrives first.  Enforced by waiting on the process, never
+#: by reading its output: a pipe can be held open by a process the child left
+#: behind, and then the wait outlives the bound.
+_CHILD_BOUND_SECONDS = _VIEW_DEADLINE_SECONDS + 30
+
+#: How long a killed child may take to disappear before the payload is read
+#: anyway; a process that cannot be reaped is reported, not waited for.
+_REAP_GRACE_SECONDS = 30
+
 #: The parent's own bound, above five child deadlines, so an unkillable child
 #: still fails the caller instead of the runner.
 _TOTAL_DEADLINE_SECONDS = 900
@@ -90,8 +110,10 @@ def collect_view(name: str) -> dict[str, object]:
     return {"returncode": int(code), "stdout": buffer.getvalue()}
 
 
-def _timeout_payload(name: str, exc: subprocess.TimeoutExpired) -> dict[str, object]:
-    """Report a child that outlived the parent's bound, quoting what it wrote.
+def _timeout_payload(
+    name: str, captured: str, bound: float = _CHILD_BOUND_SECONDS
+) -> dict[str, object]:
+    """Report a child that outlived the caller's bound, quoting what it wrote.
 
     The child's own deadline normally fires 30 s earlier and exits non-zero, so
     its stack dump arrives through the branch below.  Reaching *this* branch
@@ -103,21 +125,76 @@ def _timeout_payload(name: str, exc: subprocess.TimeoutExpired) -> dict[str, obj
 
     Args:
         name: The view whose child overran.
-        exc: The timeout, carrying whatever the child wrote before the kill.
+        captured: What the child's output file held when the kill was asked for.
+        bound: The bound the child overran, in seconds.
 
     Returns:
         ``{"returncode": -1, "stdout": str}`` with the child's own output
         appended, innermost-first, as faulthandler writes it.
     """
-    captured = ""
-    for part in (exc.stdout, exc.stderr):
-        if isinstance(part, bytes):
-            part = part.decode("utf-8", "replace")
-        if isinstance(part, str):
-            captured += part
-    message = f"the {name} view did not answer within {_VIEW_DEADLINE_SECONDS + 30}s"
+    message = f"the {name} view did not answer within {bound:g}s"
     output = f"{message}\n{captured}" if captured else message
     return {"returncode": -1, "stdout": output}
+
+
+def _run_view_child(
+    name: str,
+    command: list[str],
+    log_path: Path,
+    bound: float,
+) -> dict[str, object]:
+    """Run one view child with its output in *log_path*, bounded by *bound*.
+
+    The child writes to a file, and the caller waits on the process instead of
+    reading a pipe.  Both halves are needed to make the bound real: a child that
+    leaves a process behind holds a pipe's write end open, so a wait that reads
+    the pipe ends only when that process does - measured at 40 s for a 10 s
+    bound - and the ``timeout`` argument never arrives.  A file has no writer to
+    wait for, and ``Popen.wait`` watches the process it started.
+
+    Args:
+        name: A view name from :data:`VIEWS`, for the failure message.
+        command: The child's command line.
+        log_path: Where the child's stdout and stderr are written.
+        bound: Seconds to wait before the child is killed.
+
+    Returns:
+        The child's payload, or a payload carrying its failure - a bound that
+        expired or an unparseable answer is data the caller can quote.
+    """
+    with log_path.open("w", encoding="utf-8", errors="replace") as sink:
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+        )
+    overran = False
+    try:
+        process.wait(timeout=bound)
+    except subprocess.TimeoutExpired:
+        overran = True
+        process.kill()
+        try:
+            process.wait(timeout=_REAP_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            # An unkillable child is reported by name below, not waited for.
+            pass
+
+    output = log_path.read_text(encoding="utf-8", errors="replace")
+    if overran:
+        return _timeout_payload(name, output, bound)
+    if process.returncode == 0:
+        try:
+            payload = json.loads(output)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict):
+            return payload
+    return {
+        "returncode": process.returncode,
+        "stdout": f"the {name} view's child exited {process.returncode}\n{output}",
+    }
 
 
 def _collect_view_in_child(name: str) -> dict[str, object]:
@@ -130,33 +207,13 @@ def _collect_view_in_child(name: str) -> dict[str, object]:
         The child's payload, or a payload carrying its failure - a timeout or
         an unparseable answer is data the caller's assertion can quote.
     """
-    try:
-        result = subprocess.run(
+    with tempfile.TemporaryDirectory(prefix=f"audiosuite-view-{name}-") as scratch:
+        return _run_view_child(
+            name,
             [sys.executable, str(Path(__file__).resolve()), _CHILD_FLAG, name],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-            timeout=_VIEW_DEADLINE_SECONDS + 30,
+            Path(scratch) / "view.log",
+            _CHILD_BOUND_SECONDS,
         )
-    except subprocess.TimeoutExpired as exc:
-        return _timeout_payload(name, exc)
-
-    if result.returncode == 0:
-        try:
-            payload = json.loads(result.stdout)
-        except json.JSONDecodeError:
-            payload = None
-        if isinstance(payload, dict):
-            return payload
-
-    return {
-        "returncode": result.returncode,
-        "stdout": (
-            f"the {name} view's child exited {result.returncode}\n"
-            f"{result.stdout}\n{result.stderr}"
-        ),
-    }
 
 
 def collect_views() -> dict[str, dict[str, object]]:

@@ -51,6 +51,15 @@ inner stdout/stderr instead of hanging the job. The collection helper's caller
 is bounded the same way, and its timeout payload keeps the child's own dump:
 the child's deadline is the good path, and the branch behind it is the one the
 3.11 leg reached as total silence.
+
+Changed in 3.3.1: three locks on the view child's bound. Two full gates stopped
+here for about twelve minutes and then carried on with no CPU and no failure,
+and a pipe the child had left in another process's hands explains that: the
+wait for EOF ends only when the last holder exits, so ``timeout`` was measured
+arriving forty seconds late. The helper now writes the child's output to a file
+and waits on the process, and these locks hold all three halves: a wedged child
+is killed at its bound and still quoted, a surviving grandchild cannot hold the
+bound, and no child output is read through a pipe.
 """
 
 from __future__ import annotations
@@ -65,6 +74,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 from types import ModuleType
@@ -410,6 +420,28 @@ class TestTheLicenceLockIgnoresTheCheckout:
 #: leg); 2.1.6 gives each view its own child and a deadline instead.
 COLLECT_HELPER = REPO_ROOT / "tests" / "_collect_views.py"
 
+#: A view child that prints one line and then wedges.  Written to a temp file
+#: by the tests that drive ``_run_view_child`` directly.
+_WEDGED_CHILD_STUB = """\
+import time
+
+print("collecting", flush=True)
+time.sleep(120)
+"""
+
+#: A view child that leaves a process behind holding its stdout, then exits.
+#: This is the shape that made a bound of 10 s arrive at 40 s: the wait followed
+#: the surviving process, not the child, and the pipe reported EOF only when
+#: that process finally closed it.
+_GRANDCHILD_CHILD_STUB = """\
+import json
+import subprocess
+import sys
+
+subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+print(json.dumps({"returncode": 0, "stdout": "collected"}), flush=True)
+"""
+
 #: How long the caller waits for the helper before failing the test itself.
 #: Above the helper's own 900 s watchdog on purpose: the point is to let the
 #: helper dump its own stack, not to race it, so this is a backstop for a
@@ -662,14 +694,13 @@ class TestCollectHelperIsBounded:
         its own watchdog - and there the captured output is the only evidence
         that will ever exist. It used to be dropped: the branch built "did not
         answer" and returned it alone, so the bound that exists to name a stall
-        named nothing.
+        named nothing.  The child's stderr is merged into the same file, so one
+        stream now carries both and faulthandler's dump still lands here.
         """
         helper = _load_collect_helper()
-        exc = subprocess.TimeoutExpired(cmd="helper", timeout=150)
-        exc.stdout = 'Timeout (0:02:00)!\n  File "x.py", line 1 in wedge\n'
-        exc.stderr = "stderr detail"
+        captured = 'Timeout (0:02:00)!\n  File "x.py", line 1 in wedge\n'
 
-        payload = helper._timeout_payload("hardware", exc)
+        payload = helper._timeout_payload("hardware", captured)
 
         assert payload["returncode"] == -1
         text = payload["stdout"]
@@ -677,15 +708,105 @@ class TestCollectHelperIsBounded:
         assert "the hardware view did not answer" in text
         assert "Timeout (0:02:00)!" in text, "the child's own dump was dropped"
         assert "in wedge" in text, "the innermost frame is the part that names it"
-        assert "stderr detail" in text, "a dump written to stderr is still evidence"
+
+    def test_a_wedged_child_is_killed_at_its_bound(self, tmp_path: Path) -> None:
+        """The bound ends the wait, and the child's output still arrives."""
+        helper = _load_collect_helper()
+        stub = tmp_path / "wedged_child.py"
+        stub.write_text(_WEDGED_CHILD_STUB, encoding="utf-8")
+
+        started = time.monotonic()
+        payload = helper._run_view_child(
+            "hardware", [sys.executable, str(stub)], tmp_path / "view.log", 3
+        )
+        elapsed = time.monotonic() - started
+
+        assert elapsed < 30, f"a 3s bound took {elapsed:.1f}s to end the wait"
+        assert payload["returncode"] == -1
+        text = payload["stdout"]
+        assert isinstance(text, str)
+        assert "the hardware view did not answer within 3s" in text
+        assert "collecting" in text, "the child's own output was dropped"
+
+    def test_a_surviving_grandchild_cannot_hold_the_bound(self, tmp_path: Path) -> None:
+        """The bound watches the child, not whoever else holds its output.
+
+        Two full-suite gates lost about twelve minutes here and then carried on
+        with every bound unexpired, which only a held pipe explains: the child
+        had exited, the payload was on disk, and the wait was following a
+        process the child left behind.  The same shape measured 40 s for a 10 s
+        ``timeout`` before this lock existed.
+        """
+        helper = _load_collect_helper()
+        stub = tmp_path / "grandchild_child.py"
+        stub.write_text(_GRANDCHILD_CHILD_STUB, encoding="utf-8")
+
+        started = time.monotonic()
+        payload = helper._run_view_child(
+            "default", [sys.executable, str(stub)], tmp_path / "view.log", 10
+        )
+        elapsed = time.monotonic() - started
+
+        assert payload == {"returncode": 0, "stdout": "collected"}
+        assert elapsed < 8, (
+            "the wait followed the surviving process, not the child: "
+            f"{elapsed:.1f}s for a child that exited at once"
+        )
+
+    def test_the_view_child_never_reports_through_a_pipe(self) -> None:
+        """A pipe's EOF belongs to its last holder, so no bound can own it."""
+        tree = ast.parse(COLLECT_HELPER.read_text(encoding="utf-8"))
+        offenders: list[int] = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            for keyword in node.keywords:
+                value = keyword.value
+                if keyword.arg == "capture_output" or (
+                    isinstance(value, ast.Attribute)
+                    and value.attr == "PIPE"
+                    and isinstance(value.value, ast.Name)
+                    and value.value.id == "subprocess"
+                ):
+                    offenders.append(node.lineno)
+        assert offenders == [], (
+            "the view child's output must go to a file: a pipe is held by "
+            f"whatever process inherits it, so the bound waits for that process "
+            f"(line(s) {offenders})"
+        )
+
+    def test_the_helper_waits_on_the_process_not_on_its_output(self) -> None:
+        """The bound must be ``Popen.wait``, which watches the child itself."""
+        helper = _load_collect_helper()
+        tree = ast.parse(COLLECT_HELPER.read_text(encoding="utf-8"))
+        runner = next(
+            (
+                node
+                for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name == "_run_view_child"
+            ),
+            None,
+        )
+        assert runner is not None, "the bounded runner is gone; this lock is stale"
+        attributes = [
+            node.func.attr
+            for node in ast.walk(runner)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        ]
+        assert "kill" in attributes, "an overran child is never stopped"
+        assert attributes.count("wait") >= 2, (
+            "the bound and the reap both wait on the process; found "
+            f"{attributes.count('wait')} call(s)"
+        )
+        assert helper._CHILD_BOUND_SECONDS > helper._VIEW_DEADLINE_SECONDS, (
+            "the caller would kill a child before its own stack dump arrives"
+        )
 
     def test_a_silent_child_reports_the_bound_and_nothing_else(self) -> None:
         """With no captured output the payload stays one clean sentence."""
         helper = _load_collect_helper()
 
-        payload = helper._timeout_payload(
-            "hardware", subprocess.TimeoutExpired(cmd="helper", timeout=150)
-        )
+        payload = helper._timeout_payload("hardware", "")
 
         assert payload == {
             "returncode": -1,
