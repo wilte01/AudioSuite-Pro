@@ -22,6 +22,7 @@ Changed in 2.9.0: the session log is ASCII as well - its box-drawing rules,
 its target sizes, the per-file arrow and the error cross reached
 ``logs/album_art_normalizer.log`` and, from the window, ``art_normalize_log.txt``.
 They are dashes, ``x``, ``->`` and the word ERROR now.
+Changed in 3.3.1: the file loop checks the shared stop signal.
 """
 
 import logging
@@ -42,6 +43,7 @@ from album_art_normalizer.core.art_processor import (
     ProcessingResult,
 )
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.secure_subprocess import (
     SubprocessSecurityError,
     run_secure_subprocess,
@@ -116,6 +118,9 @@ def run_processing(
         emit("")
 
     for path in audio_files:
+        if stop_requested():
+            emit(stopped_note(len(audio_files) - total_files).rstrip())
+            break
         total_files += 1
         suffix = path.suffix.lower()
         emit(f"[{total_files}/{len(audio_files)}] {path.name}")

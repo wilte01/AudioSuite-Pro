@@ -21,6 +21,7 @@ Changed in 1.4.0: a session always signals completion (an unhandled
 ``AudioIOError`` used to kill the thread and hang the CLI forever), records a
 fatal TOC/drive error for the caller, and treats a failed spin-down as
 non-fatal.
+Changed in 3.3.1: the track loop honours the shared stop signal.
 """
 
 import dataclasses
@@ -37,6 +38,7 @@ from audio_suite_shared.cue_generator import (
     write_cue,
 )
 from audio_suite_shared.exceptions import AudioSuiteError
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 
 # ── Re-exports from accuraterip ────────────────────────────────────────────
 from cd_ripper.core.accuraterip import (  # noqa: F401
@@ -325,8 +327,12 @@ class RipSession:
                 done_paths.append((num, path))
             self.track_done_cb(num, ok, path, msg)
 
-        for track in self.tracks:
+        for index, track in enumerate(self.tracks):
             if self._cancelled:
+                break
+            if stop_requested():
+                # Stop ends the rip after the track in progress, like cancel.
+                self.log_cb(stopped_note(len(self.tracks) - index, "track").rstrip())
                 break
             toc_entry = toc_map.get(track["number"])
             if not toc_entry:

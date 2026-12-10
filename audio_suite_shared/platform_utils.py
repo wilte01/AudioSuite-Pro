@@ -31,6 +31,7 @@ Changed in 2.8.0: the guide mapping loses the retired denoiser.
 Changed in 3.2.0: the retired batch tagger's guide leaves the map (REC-5).
 """
 # Changed in 3.3.1: a window is fitted to the screen it opens on.
+# Changed in 3.3.1: a failed geometry save is logged, never raised into Tk.
 
 import logging
 import re
@@ -339,17 +340,21 @@ def setup_window(
         root.geometry(f"{width}x{height}+{(sw - width) // 2}+{(sh - height) // 2}")
 
     def _save_geometry(event: Any = None) -> None:
-        """Save window geometry to config with error handling."""
+        """Save window geometry to config, never raising into the event loop.
+
+        This runs on every move and resize, and a Tk callback that raises is
+        reported on stderr and drops the rest of the event, so any failure of
+        the config write is logged and nothing more (2026-12-10, phase 2b).
+        """
         try:
             config_module.save_value(config_key, root.geometry())
-        except OSError as _exc:
+        except AssertionError:
+            # The suite's guard against writing a developer's real config
+            # raises this; it must keep failing the test that caused it.
+            raise
+        # BLE001 boundary: the geometry is a convenience, never a run step.
+        except Exception as _exc:  # noqa: BLE001
             logger.debug("Could not save window geometry: %s", _exc, exc_info=True)
-        except subprocess.CalledProcessError as _exc:
-            # OSError fully handled by the arm above; only subprocess failures
-            # (via the shared config write seam) reach this arm.
-            logger.debug(
-                "Unexpected error saving window geometry: %s", _exc, exc_info=True
-            )
 
     # ── Attempt to restore saved geometry ────────────────────────────────────
     restored = False

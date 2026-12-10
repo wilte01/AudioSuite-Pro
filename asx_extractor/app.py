@@ -19,6 +19,7 @@ Changed in 3.2.0: the subfolder checkbox starts at ``DEFAULT_RECURSIVE_SCAN``
 rather than a literal (REC-6).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
+# Changed in 3.3.1: the playlist loop checks the shared stop signal.
 
 import logging
 import threading
@@ -32,6 +33,7 @@ from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import handle_audio_errors
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.suite_app import SuiteApp
 
 from .core import asx_parser, file_ops
@@ -215,8 +217,22 @@ class ASXExtractorTool(SuiteApp):
         failures: list[dict[str, Any]] = []
 
         # ── Steps 2 & 3: Parse + verify ──────────────────────────────────────
+        parsed = 0
         for index, asx_file in enumerate(asx_files, start=1):
+            # The playlist under way finishes; the rest are left untouched.
+            if stop_requested():
+                self.root.after(
+                    0,
+                    self._render_tick,
+                    index,
+                    total,
+                    len(successes),
+                    len(failures),
+                    stopped_note(total - parsed).strip(),
+                )
+                break
             result = asx_parser.process_asx_file(asx_file, source_dir)
+            parsed = index
             if result["success"]:
                 successes.append(result)
             else:
@@ -233,7 +249,10 @@ class ASXExtractorTool(SuiteApp):
 
         # ── Step 4: Copy audio ───────────────────────────────────────────────
         copy_failed_paths: dict[Path, str] = {}
-        if not is_dry_run:
+        # A stop during the parse leaves steps 4 and 5 undone on purpose: a
+        # playlist parsed before the stop is not work the user still wants.
+        parse_stopped = stop_requested()
+        if not is_dry_run and not parse_stopped:
             with active_batch(TOOL_ID, "file_reorg"):
                 for item in successes:
                     if item.get("stub") is not None:
@@ -253,7 +272,7 @@ class ASXExtractorTool(SuiteApp):
         # copied to show for it. Items whose copy failed are reclassified
         # as failures so the log accurately reflects what happened.
         remaining_successes: list[dict[str, Any]] = []
-        if not is_dry_run:
+        if not is_dry_run and not parse_stopped:
             for item in successes:
                 if item["asx_path"] in copy_failed_paths:
                     failures.append(

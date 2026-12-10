@@ -6,6 +6,7 @@ nothing about the audio.
 
 Changed in 2.7.0: new module (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S4).
 """
+# Changed in 3.3.1: the stop test for this tool's own loop.
 
 # Changed in 2.9.0: the report's SUMMARY footer is the shared
 # ``run_report.summary_lines``, and this suite pins its labels (D39).
@@ -22,6 +23,7 @@ from pydub import AudioSegment
 
 from audio_suite_shared.dsp_time_pitch import pitch_shift, time_stretch
 from audio_suite_shared.exceptions import AudioConfigValueError
+from audio_suite_shared.run_stop import clear_stop, request_stop
 from pitch_time.core.engine import REPORT_NAMES, process_file, run_pitch_time
 from pitch_time.core.models import MODE_PITCH, PitchTimeSettings
 
@@ -305,3 +307,44 @@ class TestBatchRun:
         assert payloads[0]["written"] == 0
         report = (tmp_path / REPORT_NAMES[False]).read_text(encoding="utf-8")
         assert "SKIPPED (no change requested" in report
+
+
+@pytest.mark.integration
+class TestStopEndsAfterTheCurrentFile:
+    """One shared stop flag: the file in flight keeps its result."""
+
+    def test_the_second_file_is_not_started(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from pitch_time.core import engine as engine_module
+
+        _write(tmp_path / "one.wav", _tone())
+        _write(tmp_path / "two.wav", _tone(880.0))
+        seen: list[str] = []
+        real = engine_module.process_file
+
+        def stopping(
+            source: Path, settings: PitchTimeSettings, *, dry_run: bool = False
+        ) -> object:
+            seen.append(source.name)
+            request_stop()
+            return real(source, settings, dry_run=dry_run)
+
+        monkeypatch.setattr(engine_module, "process_file", stopping)
+        payloads: list[dict[str, object]] = []
+        try:
+            run_pitch_time(
+                str(tmp_path),
+                settings=PitchTimeSettings(rate=1.25),
+                on_complete=lambda **payload: payloads.append(payload),
+            )
+        finally:
+            clear_stop()
+
+        assert seen == ["one.wav"]
+        assert (tmp_path / "one_tempo_1.25.wav").is_file()
+        assert not (tmp_path / "two_tempo_1.25.wav").exists()
+        assert payloads and payloads[0]["processed"] == 1
+        assert payloads[0]["total"] == 2
+        report = (tmp_path / REPORT_NAMES[False]).read_text(encoding="utf-8")
+        assert "STOPPED: 1 file(s) not started." in report

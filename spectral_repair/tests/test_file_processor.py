@@ -12,6 +12,7 @@ these locks cover the layer that turns that theory into a written file:
 
 Changed in 3.0.0: new locks for the spectral batch repair (F-M2 order #5).
 """
+# Changed in 3.3.1: the stop test for this tool's own loop.
 
 from __future__ import annotations
 
@@ -312,6 +313,39 @@ class TestBatchRun:
         assert restore(batch_id).reverted == 1
         assert _digest(source) == before
         assert not list(tmp_path.glob("*.spectral_tmp*"))
+
+    def test_a_stop_ends_the_batch_after_the_file_in_flight(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared.file_processor_base import BaseFileProcessor
+        from audio_suite_shared.run_stop import clear_stop, request_stop
+
+        folder, _files = self._folder(tmp_path)
+        started: list[str] = []
+
+        def _fake(
+            _self: BaseFileProcessor, name: str, *_args: object, **_kwargs: object
+        ) -> None:
+            started.append(name)
+            request_stop()
+
+        monkeypatch.setattr(BaseFileProcessor, "process_audio_file_inplace", _fake)
+        completed: list[dict[str, object]] = []
+        try:
+            run_spectral_repair(
+                str(folder),
+                settings=RepairSettings(),
+                is_dry_run=True,
+                on_complete=lambda **payload: completed.append(payload),
+            )
+        finally:
+            clear_stop()
+
+        assert len(started) == 1
+        assert completed and completed[0]["total"] == 2
+        log_entries = completed[0]["log_entries"]
+        assert isinstance(log_entries, list)
+        assert "STOPPED: 1 file(s) not started.\n" in log_entries
 
     def test_an_empty_folder_is_reported_not_silently_clean(
         self, tmp_path: Path

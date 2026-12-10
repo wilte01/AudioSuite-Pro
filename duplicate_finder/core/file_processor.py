@@ -3,6 +3,7 @@
 # Changed in 2.6.0: an exact member is labelled from its own digest against the
 # keeper, so a byte copy beside a retagged one keeps its stronger claim (D-22).
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
+# Changed in 3.3.1: the scan phases and the action loop check the stop signal.
 """The duplicate scan: fingerprinter, reporter and quarantine mover.
 
 One entry point, :func:`run_duplicate_scan`, drives the whole run and publishes
@@ -60,6 +61,7 @@ from audio_suite_shared.batch_undo import (
     record_file_reorg_snapshot,
 )
 from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 
 from .clustering import choose_keeper, cluster_records
 from .disposition import Disposition, label_for, uses_trash
@@ -206,6 +208,9 @@ def _fingerprint_files(
     try:
         with cache.batch():
             for path in files:
+                if stop_requested():
+                    outcome.log_entries.append(stopped_note(len(files) - processed))
+                    break
                 try:
                     stat = os.stat(path)
                 except OSError as exc:
@@ -352,6 +357,9 @@ def _hash_files(
     try:
         with cache.batch():
             for path in files:
+                if stop_requested():
+                    outcome.log_entries.append(stopped_note(len(files) - processed))
+                    break
                 try:
                     stat = os.stat(path)
                 except OSError as exc:
@@ -547,6 +555,28 @@ def _verify_stub(stub_path: Path, keeper_path: str) -> None:
         raise ValueError("the stub does not point at the kept file")
 
 
+def _scan_was_stopped(outcome: ScanOutcome) -> bool:
+    """Return whether a stop ended the scan, and say so in the report.
+
+    A stop during a scan leaves files unexamined, so a duplicate whose twin
+    was never read could be moved away on an incomplete answer.  Every action
+    is therefore skipped, and the report says why.
+
+    Args:
+        outcome: The run's mutable counters and log lines.
+
+    Returns:
+        ``True`` when the scan phases were stopped early.
+    """
+    if not stop_requested():
+        return False
+    outcome.log_entries.append(
+        "STOPPED: the scan did not finish, so nothing was moved, deleted "
+        "or stubbed. Run the scan again to act on it.\n"
+    )
+    return True
+
+
 def run_duplicate_scan(
     dir_path: str,
     is_dry_run: bool,
@@ -646,8 +676,10 @@ def run_duplicate_scan(
             records = _hash_files(files, dir_path, cache, progress, outcome)
         else:
             records = _fingerprint_files(files, dir_path, cache, progress, outcome)
-            if exact_mode == "also":
+            if exact_mode == "also" and not stop_requested():
                 records = _add_hashes(records, cache, outcome)
+
+    scan_stopped = _scan_was_stopped(outcome)
 
     header.append(f"Exact matching: {EXACT_MODE_LABELS[exact_mode]}\n")
     if exact_mode != "off":
@@ -671,7 +703,15 @@ def run_duplicate_scan(
     exact_duplicates = sum(len(group.duplicates) for group in exact_groups)
 
     action_errors = 0
-    for group in groups:
+    for group_index, group in enumerate(groups):
+        if scan_stopped:
+            break
+        if stop_requested():
+            outcome.log_entries.append(
+                f"STOPPED: {len(groups) - group_index} duplicate group(s) "
+                "not actioned.\n"
+            )
+            break
         outcome.log_entries.extend(_group_lines(group))
         for member in group.duplicates:
             if is_dry_run:
@@ -759,7 +799,7 @@ def run_duplicate_scan(
     complete(
         header=header,
         total=len(files),
-        processed=len(files),
+        processed=len(records) if scan_stopped else len(files),
         skipped=outcome.missing_fingerprint,
         errors=action_errors + outcome.hash_errors,
         duration_secs=duration,

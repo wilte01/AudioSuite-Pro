@@ -18,6 +18,8 @@ handler table (WP-2).
 Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
+Changed in 3.3.1: the folder loop checks the shared stop signal.
+
 Changed in 3.3.0: one album lookup per folder, through the shared
 ``discover_by_folder``. With *Include subfolders* off the root is resolved
 exactly as before; with it on, every folder holding audio is read, resolved and
@@ -45,6 +47,7 @@ from audio_suite_shared.exceptions import (
     user_message_for,
 )
 from audio_suite_shared.file_discovery import discover_by_folder
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.tag_handler_factory import TagHandlerFactory
 from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
@@ -234,8 +237,17 @@ def resolve_and_apply(
         errors = 0
         examined = 0
         sources: list[str] = []
+        folders_done = len(groups)
 
-        for folder, names in groups:
+        for folder_index, (folder, names) in enumerate(groups):
+            # A stop lands between albums, never inside one: one lookup and one
+            # write cover the folder's files together, so stopping part-way
+            # through would leave an album with half a cover set (phase 2b).
+            if stop_requested():
+                folders_done = folder_index
+                unstarted = len(groups) - folder_index
+                _log(stopped_note(unstarted, "folder").rstrip())
+                break
             label = _label(path, folder)
             if multi:
                 _audit(f"FOLDER: {label}")
@@ -355,7 +367,7 @@ def resolve_and_apply(
             duration_secs=elapsed,
             log_entries=log_entries,
             selection_audit="\n".join(selection_audit_lines),
-            folders=len(groups),
+            folders=folders_done,
         )
     except Exception as exc:  # noqa: BLE001 - boundary returns a report
         mapped = map_to_audio_error(

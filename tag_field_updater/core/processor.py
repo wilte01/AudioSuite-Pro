@@ -27,6 +27,7 @@ Changed in 2.4.2: the direct mutagen imports, the ``__all__`` re-exports of
 them and the eight per-format delegates are gone.  The processor is a consumer
 of ``audio_suite_shared.tag_field_engine``: one rule for every container, and
 the container work lives in the tag handler that owns it (plan WP-6, C-M2).
+Changed in 3.3.1: scan_directory checks the shared stop signal per file.
 """
 
 import logging
@@ -49,6 +50,7 @@ from audio_suite_shared.plugin_system import (
     resolved_contributions,
     run_tag_processor,
 )
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 
 from .filename_patterns import parse_filename, validate_patterns
 from .filename_tags import apply_filename_fields
@@ -225,7 +227,10 @@ class TagProcessor:
                     break
 
                 for file in files:
-                    if self.stop_flag:
+                    # The window's Stop button sets the shared signal; this
+                    # check sits before the file is opened, so a stop never
+                    # leaves one half-written.
+                    if self.stop_flag or stop_requested():
                         break
 
                     file_path = Path(root) / file
@@ -608,18 +613,19 @@ def run_scan(
         return
 
     stats = engine.stats
+    lines = [
+        _log_line(result, is_dry_run=is_dry_run, filename_mode=bool(engine.patterns))
+        for result in results
+    ]
+    if engine.stop_flag or stop_requested():
+        lines.append(stopped_note(max(total - stats.processed_files, 0)))
     on_complete(
         total=total,
         processed=stats.processed_files,
         skipped=stats.skipped_files,
         errors=stats.error_files,
         duration_secs=time.monotonic() - started,
-        log_entries=[
-            _log_line(
-                result, is_dry_run=is_dry_run, filename_mode=bool(engine.patterns)
-            )
-            for result in results
-        ],
+        log_entries=lines,
         updated=stats.updated_files,
         audio_files=stats.total_files,
         skipped_files=[

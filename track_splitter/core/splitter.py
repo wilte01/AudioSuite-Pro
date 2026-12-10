@@ -15,6 +15,7 @@ samples survive.
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E4).
 
 Changed in 2.9.0: the segment write is the shared export_segment (B2).
+Changed in 3.3.1: the file loop checks the shared stop signal.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from audio_suite_shared.audio_formats import (
     export_segment,
 )
 from audio_suite_shared.exceptions import AudioConfigValueError, AudioSuiteError
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 
 from .cue import build_track_cue, write_track_cue
 from .detector import detect_gaps
@@ -228,6 +230,7 @@ def _report_lines(
     dry_run: bool,
     errors: int,
     elapsed: float,
+    note: str = "",
 ) -> list[str]:
     """Build the run report's lines, in the suite's documented shape."""
     threshold = f"{settings.silence_db:g} dBFS"
@@ -254,6 +257,8 @@ def _report_lines(
             )
         if outcome.cue_path is not None:
             body.append(f"  CUE: {outcome.cue_path}\n")
+    if note:
+        body.append(note if note.endswith("\n") else note + "\n")
     tracks = sum(len(outcome.tracks) for outcome in outcomes)
     written = sum(len(outcome.written) for outcome in outcomes)
     cues = sum(1 for outcome in outcomes if outcome.cue_path is not None)
@@ -328,7 +333,13 @@ def run_split(
     outcomes: list[SplitOutcome] = []
     logged: list[str] = []
     errors = 0
+    done = 0
+    stopped = ""
     for index, source in enumerate(sources, start=1):
+        if stop_requested():
+            stopped = stopped_note(len(sources) - done)
+            logged.append(stopped)
+            break
         try:
             outcome = split_file(source, target, active, dry_run=dry_run)
         except (AudioSuiteError, OSError, ValueError) as exc:
@@ -348,6 +359,7 @@ def run_split(
                 errors=errors,
                 display_text=display,
             )
+        done = index
 
     elapsed = time.monotonic() - started
     lines = _report_lines(
@@ -358,6 +370,7 @@ def run_split(
         dry_run=dry_run,
         errors=errors,
         elapsed=elapsed,
+        note=stopped,
     )
     report_path = source_root / REPORT_NAME
     try:
@@ -368,7 +381,7 @@ def run_split(
     if on_complete is not None:
         on_complete(
             total=len(sources),
-            processed=len(sources),
+            processed=done,
             skipped=0,
             errors=errors,
             duration_secs=elapsed,

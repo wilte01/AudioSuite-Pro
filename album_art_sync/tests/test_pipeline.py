@@ -836,3 +836,51 @@ class TestPerFolderGrouping:
             )
 
         assert report.source == "Fanart.tv, Deezer"
+
+
+class TestStopSignal:
+    """Changed in 3.3.1: a stop lands between albums, never inside one."""
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        return TestPerFolderGrouping._tree(tmp_path)
+
+    @staticmethod
+    def _handlers(fail_on: str | None = None):
+        return TestPerFolderGrouping._handlers(fail_on)
+
+    def test_a_stop_after_the_first_album_leaves_the_rest_untouched(
+        self, tmp_path: Path, log_cb: mock.Mock
+    ) -> None:
+        root = self._tree(tmp_path)
+        # The root runs; the request is seen as Album A starts.
+        answers = iter([False, True, True])
+
+        with (
+            mock.patch(
+                "album_art_sync.core.pipeline.stop_requested",
+                side_effect=lambda: next(answers),
+            ),
+            mock.patch(
+                "album_art_sync.core.pipeline.source_resolver.resolve",
+                return_value=(b"image", "Fanart.tv"),
+            ),
+            mock.patch(
+                "album_art_sync.core.pipeline.apply_artwork", return_value=True
+            ) as apply,
+            self._handlers(),
+            mock.patch("album_art_sync.core.pipeline.load_config", return_value={}),
+        ):
+            report = resolve_and_apply(
+                str(root), dry_run=False, log_callback=log_cb, recursive=True
+            )
+
+        assert apply.call_count == 1
+        assert apply.call_args.kwargs["files"] == ["root.mp3"]
+        assert report.total_files == 4
+        assert report.processed == 1
+        assert report.folders == 1
+        log_text = "".join(report.log_entries)
+        # Three folders in the tree, one done: two never started.
+        assert "STOPPED: 2 folder(s) not started." in log_text
+        assert "FOLDER: Album A" not in log_text

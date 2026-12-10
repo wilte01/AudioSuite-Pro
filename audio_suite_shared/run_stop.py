@@ -13,6 +13,7 @@ workflow).  A per-tool flag would have to be threaded through twenty-seven
 windows and would drift.
 
 Changed in 3.3.1: the Stop button's signal.
+Changed in 3.3.1: a tool with its own loop writes ``stopped_note``.
 """
 
 from __future__ import annotations
@@ -38,4 +39,15 @@ def clear_stop() -> None:
     _STOP.clear()
 
 
-__all__ = ["clear_stop", "request_stop", "stop_requested"]
+def stopped_note(remaining: int, unit: str = "file") -> str:
+    """Return the report line a run writes for the items it did not start.
+
+    A tool with its own loop writes it once, in place of the lines it never
+    reached, so a stopped run's report says what is missing instead of ending
+    as though the folder were finished.  *unit* is the loop's own word: a
+    folder loop stops between albums, so it says ``folder(s)``.
+    """
+    return f"STOPPED: {remaining} {unit}(s) not started.\n"
+
+
+__all__ = ["clear_stop", "request_stop", "stop_requested", "stopped_note"]

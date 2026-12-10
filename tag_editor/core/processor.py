@@ -7,6 +7,7 @@ and :func:`run_apply`, the ``run_*`` shape every GUI tool's processor exposes
 values itself, so each run writes its report and drives the shared
 progress/completion handlers exactly as its peers do.
 
+Changed in 3.3.1: the field-write loop checks the shared stop signal.
 Changed in 2.4.2: the editor's writes already went through the shared tag layer
 (``read_editable_tags`` / ``write_editable_tag``), so moving the slash rule into
 ``audio_suite_shared.tag_field_engine`` needed one import change here — the
@@ -35,6 +36,7 @@ from audio_suite_shared.exceptions import (
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.security.input_validator import InputValidator
 from audio_suite_shared.tag_field_engine import split_slash_genre
 from audio_suite_shared.tag_helper import (
@@ -329,6 +331,9 @@ def build_bulk_edits(
 class TagEditorProcessor:
     """Scans supported audio files and applies validated field edits."""
 
+    #: Edits a stop left unwritten in the last :meth:`apply_edits` call.
+    stopped_pending: int = 0
+
     def __init__(self) -> None:
         """Create a processor whose scan can be stopped by the window."""
         self._stop_requested = False
@@ -548,9 +553,15 @@ class TagEditorProcessor:
                 )
             results.append(result)
 
+        self.stopped_pending = 0
         if pending_writes:
             with active_batch(TOOL_NAME, "tag_edit"):
                 for edit, result in pending_writes:
+                    # A stop ends the batch after the write in flight, so no
+                    # file is left half-written (phase 2b).
+                    if stop_requested():
+                        self.stopped_pending += 1
+                        continue
                     try:
                         write_editable_tag(str(edit.path), edit.field, edit.value)
                         result.written = True
@@ -819,7 +830,12 @@ def run_apply(
         duration_secs=time.monotonic() - started,
         log_entries=[
             apply_log_line(result, is_dry_run=is_dry_run) for result in results
-        ],
+        ]
+        + (
+            [stopped_note(engine.stopped_pending).rstrip()]
+            if engine.stopped_pending
+            else []
+        ),
         results=results,
         changed=sum(
             1 for file_results in by_file.values() if _file_changed(file_results)

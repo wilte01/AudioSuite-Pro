@@ -20,6 +20,8 @@ Changed in 2.9.1: a directory that is nothing but such containers reports that
 no file could be read, instead of measuring 0 percent coverage and failing the
 gate over files this tool can never tag.
 
+Changed in 3.3.1: the folder loop checks the shared stop signal.
+
 Changed in 3.2.0: the scan is the shared ``discover_by_folder`` and the tool
 takes the batch's *Include subfolders* switch (Q-2's album-grouping item).  A
 recursive run keeps each folder as its own album: every folder is read, gated
@@ -45,6 +47,7 @@ from audio_suite_shared.exceptions import (
     user_message_for,
 )
 from audio_suite_shared.file_discovery import discover_by_folder
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 
 from .tag_reader import is_unreadable_container, read_titlegenre
 from .tag_writer import write_album_genre
@@ -344,8 +347,17 @@ def run_analysis(
     ]
 
     runs: list[_FolderRun] = []
+    stopped_early = False
 
-    for folder, files in groups:
+    for folder_index, (folder, files) in enumerate(groups):
+        # A stop lands between albums, never inside one: a folder's genre is
+        # decided from all of its files and written to all of them together, so
+        # half an album would be the worst state to leave behind (phase 2b).
+        if stop_requested():
+            stopped_early = True
+            unstarted = len(groups) - folder_index
+            log_entries.append(stopped_note(unstarted, "folder"))
+            break
         if multi:
             log_entries.append(f"\nFOLDER: {_label(dir_path, folder)}\n")
         log_entries += [
@@ -420,6 +432,9 @@ def run_analysis(
     coverage_pct = progress.files_with_genre / measurable * 100 if measurable else 0.0
 
     if not passed:
+        if stopped_early:
+            on_error("The run was stopped before any folder was read.")
+            return
         if not measurable:
             logger.warning(
                 "No readable audio files in %s: every audio file found is a "

@@ -10,6 +10,7 @@ leaving the keeper byte-identical -- which the tests check by hashing it, becaus
 Changed in 2.3.0: new duplicate-detection tool (backlog F-02): fingerprint distance,
 clustering, cache and quarantine.
 """
+# Changed in 3.3.1: the stop test for this tool's own loop.
 
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ import pytest
 
 from audio_suite_shared.asx_stub import read_stub
 from audio_suite_shared.optional_deps import InstallOutcome
+from audio_suite_shared.run_stop import clear_stop, request_stop
 from audio_suite_shared.tag_helper_reader import (
     read_editable_tags,
     read_isrcs,
@@ -422,6 +424,77 @@ class TestLiveRun:
 
         assert (library / file_processor.QUARANTINE_DIRNAME).is_dir()
         assert recorder.completion["quarantined"] == 3
+
+
+class TestStopSignal:
+    """A stop ends the run after the item under way, and acts on nothing."""
+
+    @pytest.mark.integration
+    def test_a_stop_during_the_scan_moves_nothing(
+        self, library: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real_build = file_processor.build_record
+        seen: list[str] = []
+
+        def _stop_after_the_first(path: str, mtime: float, size: int) -> object:
+            seen.append(Path(path).name)
+            request_stop()
+            return real_build(path, mtime, size)
+
+        monkeypatch.setattr(file_processor, "build_record", _stop_after_the_first)
+        before = {path.name: sha256(path) for path in library.iterdir()}
+        recorder = Recorder()
+        try:
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(quarantine_dir=str(tmp_path / "quarantine")),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
+        finally:
+            clear_stop()
+
+        entries = "".join(recorder.completion["log_entries"])
+        assert recorder.errors == []
+        assert len(seen) == 1, "the scan fingerprinted a file after the stop"
+        assert "STOPPED: the scan did not finish" in entries
+        assert "STOPPED: 6 file(s) not started" in entries
+        assert recorder.completion["quarantined"] == 0
+        assert {path.name: sha256(path) for path in library.iterdir()} == before
+
+    @pytest.mark.integration
+    def test_a_stop_before_the_actions_leaves_every_duplicate_in_place(
+        self, library: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real_cluster = file_processor.cluster_records
+
+        def _stop_once_clustered(
+            records: list[object], settings: ScanSettings
+        ) -> list[object]:
+            groups = real_cluster(records, settings)  # type: ignore[arg-type]
+            request_stop()
+            return groups
+
+        monkeypatch.setattr(file_processor, "cluster_records", _stop_once_clustered)
+        before = {path.name: sha256(path) for path in library.iterdir()}
+        recorder = Recorder()
+        try:
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(quarantine_dir=str(tmp_path / "quarantine")),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
+        finally:
+            clear_stop()
+
+        entries = "".join(recorder.completion["log_entries"])
+        assert recorder.errors == []
+        assert recorder.completion["quarantined"] == 0
+        assert "STOPPED: 1 duplicate group(s) not actioned" in entries
+        assert {path.name: sha256(path) for path in library.iterdir()} == before
 
 
 class TestTheCacheIsUsed:

@@ -9,6 +9,8 @@ whole album run, and is left out of the coverage denominator.
 
 Changed in 3.2.0: locks the recursive scope, where each folder is its own
 album and one folder's genres never reach another folder's files.
+
+Changed in 3.3.1: locks the stop signal, which lands between albums.
 """
 
 import pytest
@@ -585,3 +587,46 @@ class TestRecursiveScope:
         assert _album_genre(b_path) is None
         log_text = "".join(complete[0]["log_entries"])
         assert "COVERAGE CHECK FAILED: Album B" in log_text
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# Stop signal - the run ends between albums
+# ═════════════════════════════════════════════════════════════════════════════
+
+
+class TestStopSignal:
+    """Changed in 3.3.1: a stop lands between albums, never inside one."""
+
+    def test_a_stop_after_the_first_album_leaves_the_rest_unwritten(
+        self, tmp_path, monkeypatch
+    ):
+        a_path, b_path = _make_tree(tmp_path)
+        # The root and Album A run; the request is seen as Album B starts.
+        answers = iter([False, False, True])
+        monkeypatch.setattr(
+            "album_genre_tagger.core.consolidator.stop_requested",
+            lambda: next(answers),
+        )
+
+        _, _, _, complete, errors = _run(tmp_path, is_dry_run=False, recursive=True)
+
+        assert errors == []
+        assert complete[0]["write_count"] == 2
+        assert _album_genre(tmp_path / "root.mp3") == "Ambient"
+        assert _album_genre(a_path) == "Rock"
+        assert _album_genre(b_path) is None
+        log_text = "".join(complete[0]["log_entries"])
+        assert "STOPPED: 1 folder(s) not started." in log_text
+
+    def test_a_stop_before_the_first_album_reports_the_stop(
+        self, tmp_path, monkeypatch
+    ):
+        _make_tree(tmp_path)
+        monkeypatch.setattr(
+            "album_genre_tagger.core.consolidator.stop_requested", lambda: True
+        )
+
+        _, _, _, complete, errors = _run(tmp_path, is_dry_run=False, recursive=True)
+
+        assert complete == []
+        assert errors == ["The run was stopped before any folder was read."]

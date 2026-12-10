@@ -13,6 +13,7 @@ choice and the run report; the album groups themselves come from the
 completeness scan, which already measured every file's artwork.
 
 Changed in 2.6.0: new module — the Artwork Gaps view's engine.
+Changed in 3.3.1: the folder loop checks the shared stop signal.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from audio_suite_shared.cue_generator import scan_audio_files
 from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.tag_helper_art import (
     extract_artwork,
     sniff_image_format,
@@ -102,6 +104,7 @@ class CoverRun:
     elapsed: float = 0.0
     report_path: str = ""
     settings: dict[str, object] = field(default_factory=dict)
+    stopped: int = 0
 
     @property
     def total(self) -> int:
@@ -228,6 +231,7 @@ def _report_text(
     no_art: int,
     errors: int,
     elapsed: float,
+    stopped: int = 0,
 ) -> str:
     """Render the cover pass's run report."""
     lines = [
@@ -247,6 +251,8 @@ def _report_text(
         )
     minutes = int(elapsed // 60)
     seconds = int(elapsed % 60)
+    if stopped:
+        lines.append(stopped_note(stopped, "folder").rstrip())
     lines.append(_RULE)
     lines.append(
         "SUMMARY: "
@@ -315,7 +321,11 @@ def run_cover_extraction(
             continue
         queue.extend((gap.album, Path(folder)) for folder in gap.folders)
 
+    stopped = 0
     for processed, (album, folder) in enumerate(queue, start=1):
+        if stop_requested():
+            stopped = len(queue) - (processed - 1)
+            break
         result = _cover_one(album, folder, name=name, force=force, dry_run=dry_run)
         results.append(result)
         if result.status == STATUS_EXTRACTED:
@@ -349,6 +359,7 @@ def run_cover_extraction(
                 no_art=no_art,
                 errors=errors,
                 elapsed=elapsed,
+                stopped=stopped,
             ),
         )
 
@@ -362,4 +373,5 @@ def run_cover_extraction(
         elapsed=elapsed,
         report_path=report_path,
         settings={"name": name, "force": force, "source": source},
+        stopped=stopped,
     )

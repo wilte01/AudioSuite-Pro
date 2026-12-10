@@ -13,6 +13,7 @@ exits 1.
 Changed in 2.9.1: a folder with no playlist is reported through
 ``on_error`` instead of finishing a zero-file run, so `asx-extract`
 exits 1 and its ``--json`` document carries the reason.
+Changed in 3.3.1: the playlist loop checks the shared stop signal.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from audio_suite_shared.cli_base import (
     finish_run,
 )
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +122,10 @@ def run_cli_extraction(
         successes: list[dict[str, Any]] = []
 
         for i, asx_file in enumerate(asx_files):
+            # The playlist under way finishes; the rest are left untouched.
+            if stop_requested():
+                _log(stopped_note(total - i).rstrip())
+                break
             result = process_asx_file(asx_file, source_dir)
             if result["success"]:
                 successes.append(result)
@@ -129,7 +135,14 @@ def run_cli_extraction(
                 _log(f"  [FAIL] {result['asx_fn']}: {result['reason']}")
             on_progress(processed=i + 1, total=total)
 
-        if not is_dry_run:
+        parse_stopped = stop_requested()
+        if parse_stopped:
+            # Copying and removing a playlist that was parsed before the stop
+            # would finish work the user just asked to end, and the run's log
+            # would call it complete.  Nothing is copied or removed instead.
+            recreated = 0
+            _log("STOPPED: no audio was copied and no ASX file was removed")
+        elif not is_dry_run:
             with active_batch("asx_extractor", "file_reorg"):
                 copy_failed: dict[Path, str] = {}
                 recreated = 0

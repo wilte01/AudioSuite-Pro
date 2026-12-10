@@ -34,6 +34,7 @@ Changed in 2.1.6: the failed-open test finds an unused drive letter by probing
 so on the 3.11 leg the test raised ``AttributeError`` instead of exercising the
 error message it locks.
 """
+# Changed in 3.3.1: the stop test for this tool's own loop.
 
 import ctypes
 import os
@@ -50,6 +51,7 @@ import pytest
 from audio_suite_shared.cue_parser import parse_cue_file
 from audio_suite_shared.cue_split import split_cue_file
 from audio_suite_shared.exceptions import AudioConfigurationError, AudioIOError
+from audio_suite_shared.run_stop import clear_stop, request_stop
 
 # ---------------------------------------------------------------------------
 # Ensure ctypes.windll exists on non-Windows so the module can be imported
@@ -1114,6 +1116,51 @@ class TestRipSession:
         assert not session._cancelled
         session.cancel()
         assert session._cancelled
+
+    def test_a_stop_ends_the_session_after_the_track_in_progress(self, tmp_path):
+        """The shared Stop signal ends the rip like cancel, after one track."""
+        tracks = [_make_track(number=1), _make_track(number=2)]
+        started: list[int] = []
+        logs: list[str] = []
+
+        session = RipSession(
+            drive="D:",
+            tracks=tracks,
+            out_dir=str(tmp_path),
+            fmt="FLAC",
+            quality_args=None,
+            progress_cb=_noop,
+            track_done_cb=_noop,
+            session_done_cb=_noop,
+            ffmpeg_path="ffmpeg",
+            log_cb=logs.append,
+        )
+
+        def _rip_then_stop(*_args):
+            started.append(session._current_task.track["number"])
+            request_stop()
+
+        with (
+            patch(
+                "cd_ripper.core.ripper.probe_ffmpeg", return_value={"version": "test"}
+            ),
+            patch(
+                "cd_ripper.core.ripper.read_toc",
+                return_value=[
+                    _make_toc_entry(number=1),
+                    _make_toc_entry(number=2, start_lba=16875, sectors=100),
+                ],
+            ),
+            patch("cd_ripper.core.ripper.spin_down_drive"),
+            patch("cd_ripper.core.ripper.RipTask.run", side_effect=_rip_then_stop),
+        ):
+            try:
+                session._run()
+            finally:
+                clear_stop()
+
+        assert started == [1]
+        assert any("STOPPED" in line for line in logs)
 
     def test_session_calls_done_cb_for_missing_toc_entry(self, tmp_path):
         """Track has no matching TOC entry → track_done_cb called with ok=False."""

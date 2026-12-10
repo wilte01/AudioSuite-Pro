@@ -6,6 +6,7 @@ computed could not see a cover written from the wrong picture.
 
 Changed in 2.6.0: new module — the Artwork Gaps engine.
 """
+# Changed in 3.3.1: the stop test for this tool's own loop.
 
 from __future__ import annotations
 
@@ -174,6 +175,33 @@ class TestTheCoverPass:
 
         assert [p["processed"] for p in payloads] == [1, 2]
         assert all(p["total"] == 2 for p in payloads)
+
+    def test_a_stop_ends_the_pass_between_folders(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared.run_stop import clear_stop, request_stop
+        from library_stats.core import artwork_gaps
+
+        root = _library(tmp_path)
+        real = artwork_gaps._cover_one
+        calls: list[str] = []
+
+        def _one(album: str, folder: Path, **kwargs: Any) -> Any:
+            calls.append(album)
+            request_stop()
+            return real(album, folder, **kwargs)
+
+        monkeypatch.setattr(artwork_gaps, "_cover_one", _one)
+        try:
+            run = self._run(root)
+        finally:
+            clear_stop()
+
+        assert calls == ["Bare"]
+        assert len(run.results) == 1
+        assert run.stopped == 1
+        text = Path(run.report_path).read_text(encoding="utf-8")
+        assert "STOPPED: 1 folder(s) not started." in text
 
     def test_an_album_with_no_folder_recorded_is_an_error(self, tmp_path: Path) -> None:
         from library_stats.core.artwork_gaps import AlbumArtworkGap

@@ -648,6 +648,33 @@ class TestUndoBatchIntegration:
 # ── stop() ──
 
 
+def test_the_shared_stop_interrupts_processing(tmp_path: Path) -> None:
+    """Changed in 3.3.1: the shell's Stop ends the run after the file in hand."""
+    from audio_suite_shared.run_stop import clear_stop, request_stop
+
+    src = tmp_path / "src"
+    src.mkdir()
+    for i in range(3):
+        (src / f"track{i}.mp3").write_text("")
+    tags = {"artist": "A", "title": "T", "album": "B"}
+    reorg = FileReorganizer("x", "x", str(tmp_path / "out"), dry_run=True)
+    calls: list[str] = []
+
+    def _tags(path: str) -> dict[str, str]:
+        calls.append(path)
+        request_stop()
+        return dict(tags)
+
+    try:
+        with patch("file_reorganizer.core.engine._read_all_tags", side_effect=_tags):
+            stats = reorg.run(str(src))
+    finally:
+        clear_stop()
+
+    assert len(calls) == 1
+    assert stats.files_scanned == 1
+
+
 def test_stop_interrupts_processing(tmp_path: Path) -> None:
     """stop() causes run() to exit early."""
     src = tmp_path / "src"

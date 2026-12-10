@@ -1,3 +1,4 @@
+# Changed in 3.3.1: the real-app good stops the geometry write to the real config.
 # Changed in 2.7.0: the EQ rack's preset seam is locked (F-S1).
 """Tests for audio_refinery.app — driver-mirror variable presence and audition.
 Changed in 3.2.0: the window's scan scope is locked - saved, snapshotted, the
@@ -365,6 +366,12 @@ def app_root(root: tk.Tk) -> Any:
 def real_app(app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(
         "audio_refinery.app.suite_config.load_last_directory", lambda: ""
+    )
+    # The window's <Configure> handler saves its geometry through the shared
+    # config, which the suite's guard refuses to let a test write for real
+    # (2026-12-10, phase 2b).
+    monkeypatch.setattr(
+        "audio_suite_shared.suite_config.save_value", lambda *args, **kwargs: None
     )
     monkeypatch.setattr(sys, "argv", ["audio_refinery"])
     # Fresh settings so no stale stage config leaks into the assertions.

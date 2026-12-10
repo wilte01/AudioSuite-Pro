@@ -8,6 +8,7 @@ Changed in 2.9.1: the empty-folder cases expect status 1 and the reason,
 and ``run_cli_extraction`` reports the abort instead of completing with
 zeroes.
 """
+# Changed in 3.3.1: the stop test for this tool's own loop.
 
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ import asx_extractor.cli  # noqa: F401
 from asx_extractor import cli as asx_cli
 from asx_extractor.core import asx_parser, file_ops
 from audio_suite_shared.cli_base import cli
+from audio_suite_shared.run_stop import clear_stop, request_stop
 
 
 @pytest.fixture
@@ -128,6 +130,40 @@ class TestRunCliExtraction:
     def _make_asx(self, tmp_path: Path, *names: str) -> None:
         for n in names:
             (tmp_path / n).write_text("<ASX/>")
+
+    def test_a_stop_leaves_the_rest_unparsed_and_uncopied(self, tmp_path: Path) -> None:
+        self._make_asx(tmp_path, "a.asx", "b.asx")
+        parsed: list[str] = []
+        completions: list[dict] = []
+        progress: list[dict] = []
+
+        def _parse(asx_file: Path, source_dir: Path) -> dict:
+            parsed.append(asx_file.name)
+            request_stop()
+            return _fill(dict(_SUCCESS), asx_fn=asx_file.name, asx_path=asx_file)
+
+        try:
+            with (
+                patch.object(asx_parser, "process_asx_file", side_effect=_parse),
+                patch.object(file_ops, "copy_audio_file") as copy,
+                patch.object(file_ops, "remove_asx_file") as remove,
+                patch.object(file_ops, "write_extraction_log"),
+            ):
+                asx_cli.run_cli_extraction(
+                    str(tmp_path),
+                    on_progress=lambda **kw: progress.append(kw),
+                    on_complete=lambda **kw: completions.append(kw),
+                )
+        finally:
+            clear_stop()
+
+        assert parsed == ["a.asx"], "a playlist after the stop was parsed"
+        copy.assert_not_called()
+        remove.assert_not_called()
+        assert completions[0]["total"] == 2
+        assert completions[0]["successes"] == 1
+        texts = [call.get("display_text", "") for call in progress]
+        assert any("STOPPED: 1 file(s) not started" in text for text in texts)
 
     def test_empty_dir_reports_why(self, tmp_path: Path) -> None:
         completions: list = []

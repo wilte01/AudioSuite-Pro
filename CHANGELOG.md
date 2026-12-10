@@ -46,7 +46,17 @@ used once, and every bullet belongs to exactly one of them.
   Stop button. The file being written finishes and keeps its result, the report
   is written, and the files not yet started are skipped. The button is for the
   long batch that turns out to be working on the wrong folder.
-- **Closing a window during a run asks first.** Closing the window while a batch
+- **Stop now reaches every program that runs a folder.** Fourteen programs run
+  their own loop and used to ignore the Stop button, so it worked only in the
+  others. Stop now ends Album Art Normalizer, Album Art Sync, Album Genre
+  Tagger, Artwork Extractor, ASX Playlist Extractor, CD Ripper, Duplicate
+  Finder, File Reorganizer, Library Statistics' cover pass, Pitch / Time,
+  Spectral Repair, Tag Editor, Tag Field Updater and Track Splitter after the
+  item in hand, and the run report says how many were not started. The two
+  album programs stop between albums, because an album's tags or covers are
+  decided together. Duplicate Finder moves nothing if a stop arrives during its
+  scan, because acting on a half-done scan could remove a file whose duplicate
+  was never examined. Closing the window while a batch
   runs now shows *Run In Progress*: Yes stops the run, writes its report and
   then closes the window; No goes back to the run.
 - **The run you have just watched can be undone from its own Results tab.**

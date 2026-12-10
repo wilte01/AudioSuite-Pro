@@ -44,6 +44,29 @@ used once, and every bullet belongs to exactly one of them.
   plan's decision log records. `audio_suite_shared/tests/test_run_stop.py`
   locks the flag and the pool's refusal to submit after a stop, and
   `test_suite_app.py` carries the shell's five new classes.
+- **Fourteen tools with their own loop now honour the stop signal.**
+  `run_stop.stopped_note(remaining, unit)` is the one report line, and each
+  uncovered loop checks `stop_requested()` as the first statement of its body:
+  `album_art_normalizer`, `album_art_sync/core/pipeline.py`,
+  `album_genre_tagger/core/consolidator.py`, `artwork_extractor/core/extract.py`,
+  `asx_extractor` (the window and the command), `cd_ripper/core/ripper.py`,
+  `duplicate_finder/core/file_processor.py`, `file_reorganizer/core/engine.py`,
+  `library_stats/core/artwork_gaps.py`, `pitch_time/core/engine.py`,
+  `spectral_repair/core/file_processor.py`, `tag_editor/core/processor.py`,
+  `tag_field_updater/core/processor.py` and `track_splitter/core/splitter.py`.
+  The album-level loops report `folder(s)` and the ripper `track(s)`. Duplicate
+  Finder is the one tool whose stop changes what a later phase does: a scan that
+  stopped skips the action phase and moves nothing, so a stop cannot act on a
+  file whose duplicate was never examined. Seventeen tests lock the behaviour,
+  each setting the flag mid-run and asserting the second item was never
+  started. The `Changed in 3.3.1` note budget is re-recorded.
+- **A window's geometry save no longer raises into Tk.** The `<Configure>`
+  handler wrote the developer's real `audio_suite_config.json` from the
+  Refinery's real-window test, and the suite's guard raises `AssertionError`
+  inside the callback; the exception storm left a dialog on the shared root and
+  failed the teardown. The handler now logs any other failure, an
+  `AssertionError` still propagates so the guard keeps its teeth, and the test's
+  `real_app` fixture stubs the writer.
 - **Every shared module the work added is in the API reference.** The new
   module has an `automodule` entry in `documentation/docs/api.md`, which
   `tests/test_api_reference.py` requires of every module under

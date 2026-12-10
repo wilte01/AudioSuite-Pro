@@ -14,6 +14,7 @@ Changed in 2.9.0: the segment write is the shared export_segment (B2).
 Changed in 2.9.0: the run report's ``SUMMARY:`` footer is
 ``audio_suite_shared.run_report.summary_lines``, the one implementation every
 window writes with (D39).
+Changed in 3.3.1: the file loop checks the shared stop signal.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from audio_suite_shared.dsp_time_pitch import (
 )
 from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.run_report import summary_lines
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.tag_copy import copy_easy_tags
 
 from .models import MODE_PITCH, PitchTimeSettings, output_name
@@ -293,7 +295,11 @@ def run_pitch_time(
 
     body: list[str] = []
     written = skipped = errors = 0
+    done = 0
     for index, source in enumerate(files, start=1):
+        if stop_requested():
+            body.append(stopped_note(len(files) - done))
+            break
         if is_read_only_extension(source.name):
             skipped += 1
             body.append(f"{source.resolve()}  SKIPPED (read-only container)\n")
@@ -326,6 +332,7 @@ def run_pitch_time(
                 errors=errors,
                 display_text=f"{source.name}",
             )
+        done = index
 
     elapsed = time.monotonic() - started
     report_path = folder / REPORT_NAMES[dry_run]
@@ -347,7 +354,7 @@ def run_pitch_time(
     if on_complete is not None:
         on_complete(
             total=len(files),
-            processed=len(files),
+            processed=done,
             skipped=skipped,
             errors=errors,
             duration_secs=elapsed,

@@ -1,7 +1,8 @@
 # PLAN_2026-12-10 — User experience, whole suite
 
-Status: **Phase 2 done** (Phase 1 pushed as `60c744b`; items J, K, L, M, N, O,
-Q built). See the decision log for C and H, which were already present.
+Status: **Phase 2b done** (Phase 1 pushed as `60c744b`; items J, K, L, M, N, O,
+Q built; the 14 tools with their own run loop now honour Stop). See the decision
+log for C and H, which were already present.
 Owner: Terry. Reviewer: Buffy.
 
 This plan governs the end-user experience review of all 32 tools and the Master
@@ -87,6 +88,51 @@ statement here claims observed runtime behaviour.
 
 Not changed: the run report's name, the Dry Run default, and the folder claim.
 
+## Phase 2b — Stop in the tools that own their loop (2026-12-10)
+
+Phase 2 put the stop check in the shared loops. A tool whose run never reaches
+them ignored the button. Each tool below was read from its own `run_*` entry
+point and its per-item loop; the check is the first statement of the loop body,
+so the item in hand finishes, the report is still written, and the completion
+callback still fires with its counters counting only the work done. Every loop
+writes `stopped_note()` (one line, `STOPPED: N file(s) not started.`) so a
+stopped report says what is missing.
+
+Fixed in 2b (14 tools):
+
+| Tool | Loop that was uncovered | What a stop finishes |
+|---|---|---|
+| Album Art Normalizer | `run_processing` per file | the file's artwork |
+| Album Art Sync | `resolve_and_apply` per album folder | the album's cover set |
+| Album Genre Tagger | `run_analysis` per album folder | the album's genre writes |
+| Artwork Extractor | `run_extraction` per file | the file's sidecar |
+| ASX Playlist Extractor | `run_cli_extraction` and the window's `_run`, per playlist | the playlist in hand (no copy or removal after a stop) |
+| CD Ripper | `_run_session` per track | the track being ripped |
+| Duplicate Finder | `_hash_files`, `_fingerprint_files`, `run_duplicate_scan` | the scan phase in hand; a partial scan moves nothing |
+| File Reorganizer | `FileReorganizer.run` per file | the file in hand (joins the window's own Stop) |
+| Library Statistics | `run_cover_extraction` per folder | the folder's cover |
+| Pitch / Time | `run_pitch_time` per file | the file in hand |
+| Spectral Repair | `run_spectral_repair` per file | the file in hand, then the temp folder is cleaned |
+| Tag Editor | `apply_edits` per field write | the field write in hand |
+| Tag Field Updater | `scan_directory` per file | the file in hand (joins the window's own stop flag) |
+| Track Splitter | `run_split` per source file | the source in hand and its tracks |
+
+Already covered by the shared loops (read, not changed): BPM Analyzer, Tempo
+Analyzer, Key Detector, Mood Analyzer, Genre Sync, Metadata Scrubber, Music
+Format Converter, ReplayGain Analyzer, Stem Separator, Audio Fingerprinter,
+Audio Refinery, Restoration, Lyrics Manager and Channel Tools.
+
+Not applicable, with the reason: Audio Joiner writes one file from many
+segments, so a stop between segments would leave a cut join; CUE Sheet
+Generator writes one sheet per folder; Spectral Viewer only lists a folder;
+Audio Enhancer has no window, because it is the DSP library Audio Refinery's
+covered loop runs.
+
+Album-level tools stop **between albums**, not inside one: both album tools
+decide an album's tags or cover from all of its files and then write them
+together, so stopping mid-album would leave half an album written. The report
+says `folder(s)` there, and `track(s)` for the ripper.
+
 ## Decision log
 
 | Date | Item | Decision | Evidence |
@@ -104,6 +150,8 @@ Not changed: the run report's name, the Dry Run default, and the folder claim.
 | 2026-12-10 | J | One process-wide stop signal, not a flag per tool: a window runs one batch at a time (the folder claim proves it), and the check sits in the shared loops. A tool whose own loop does not call `process_batch` is not covered yet. | `run_stop.py`, `file_processor_base.py`, `parallel_pool.py`. |
 | 2026-12-10 | O | The question appears only for a visible, interactive window. A driver launch is unattended, and a hidden window cannot answer. | `SuiteApp._live_write_confirmed`. |
 | 2026-12-10 | Q | The report folder is one shared setting (`report_folder`), applied by the shell's own report writer. A tool with its own writer keeps the music folder. | `SuiteApp._report_path_for_run`. |
+| 2026-12-10 | Defect | The 2b gate found the Refinery's real-window test writing the developer's own `audio_suite_config.json` through the window's `<Configure>` geometry save, which the suite's guard rightly refuses; the exception was raised inside a Tk callback and its storm left a dialog on the shared root. The geometry save now logs any other failure instead of raising into Tk, an `AssertionError` still propagates so the guard keeps failing a test that writes the real config, and the test's fixture stubs the writer. | `platform_utils._save_geometry`, `audio_refinery/tests/test_app.py::real_app`. |
+| 2026-12-10 | 2b | Stop is not a per-tool setting: `stopped_note(remaining, unit)` in `run_stop.py` writes the one report line, and each uncovered loop checks `stop_requested()` as its first statement. Duplicate Finder is the one tool that acts on its scan, so a stop during hashing or fingerprinting skips the action phase and moves nothing. | `run_stop.py`, `duplicate_finder/core/file_processor.py`. |
 | 2026-12-10 | Records | Phase 1 and Phase 2 were committed without their change-history records. Both files and this log were written afterwards, with no code change: the seven user-facing items of each phase went to `CHANGELOG.md` under `[Unreleased]`, and the shared stop flag, the API reference entry and the note baseline to `TECHNICAL_CHANGELOG.md`. Every Python file of both commits already carried its `Changed in 3.3.1` line, so no file needed one added. | `CHANGELOG.md`, `TECHNICAL_CHANGELOG.md`, `[Unreleased]`. |
 
 ## Phase 1 delivery (2026-12-10)

@@ -930,3 +930,33 @@ class TestDryRunWritesNothing:
         assert Image.open(folder).size == (1000, 1000)
         assert result is not None
         assert "dry run" not in result
+
+
+# ── Shared stop (phase 2b) ─────────────────────────────────────────────────
+
+
+def test_a_shared_stop_ends_the_file_loop(tmp_path: Path) -> None:
+    """Changed in 3.3.1: the shell's Stop ends this run's own file loop."""
+    from album_art_normalizer import album_art_normalizer as module
+    from audio_suite_shared.run_stop import clear_stop, request_stop
+
+    for name in ("a.mp3", "b.mp3"):
+        (tmp_path / name).write_bytes(b"")
+    seen: list[str] = []
+
+    def _process(path: Path, size: tuple[int, int]) -> str:
+        seen.append(path.name)
+        request_stop()
+        return "resized and saved"
+
+    lines: list[str] = []
+    results: list[ProcessingResult] = []
+    try:
+        with patch.object(module._aan, "process_mp3_artwork", _process):
+            run_processing(str(tmp_path), (800, 800), lines.append, results.append)
+    finally:
+        clear_stop()
+
+    assert seen == ["a.mp3"]
+    assert any("STOPPED: 1 file(s) not started." in line for line in lines)
+    assert results[0].total_files == 1

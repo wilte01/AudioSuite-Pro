@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from artwork_extractor.core.extract import report_name, run_extraction
+from audio_suite_shared.run_stop import clear_stop, request_stop
 from audio_suite_shared.tag_helper_art import embed_artwork
 
 
@@ -210,3 +211,31 @@ def test_progress_is_published_per_file(tmp_path: Path) -> None:
     run_extraction(str(tmp_path), on_progress=lambda **p: seen.append(p))
 
     assert [item["processed"] for item in seen] == [1, 2]
+
+
+def test_a_shared_stop_ends_the_run_after_the_file_in_hand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Changed in 3.3.1: the shell's Stop ends this run's own loop."""
+    _silent_wav(tmp_path / "a.wav")
+    _silent_wav(tmp_path / "b.wav")
+    payloads: list[dict[str, Any]] = []
+    seen: list[str] = []
+
+    def _extract(path: str) -> None:
+        seen.append(Path(path).name)
+        request_stop()
+        return None
+
+    monkeypatch.setattr("artwork_extractor.core.extract.extract_artwork", _extract)
+    try:
+        run_extraction(
+            str(tmp_path), dry_run=True, on_complete=lambda **p: payloads.append(p)
+        )
+    finally:
+        clear_stop()
+
+    assert seen == ["a.wav"]
+    assert payloads[0]["processed"] == 1
+    report = (tmp_path / report_name(True)).read_text(encoding="utf-8")
+    assert "STOPPED: 1 file(s) not started." in report

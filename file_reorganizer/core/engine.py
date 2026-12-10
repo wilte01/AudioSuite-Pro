@@ -18,6 +18,8 @@ which the existing handler reports as "PATTERN ERROR" and counts in
 Changed in 2.4.1: takes ``TagHandlerFactory`` from
 ``audio_suite_shared.tag_handler_factory``, the leaf module that owns the
 handler table (WP-2).
+
+Changed in 3.3.1: the file loop also checks the shared stop signal.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from audio_suite_shared.constants import VARIOUS_ARTISTS_ALIASES
+from audio_suite_shared.run_stop import stop_requested
 from audio_suite_shared.tag_handler_factory import TagHandlerFactory
 from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
@@ -245,7 +248,9 @@ class FileReorganizer:
         source_path = Path(source_dir)
 
         for entry in sorted(source_path.rglob("*")):
-            if self._stop_requested:
+            # The window's own Stop and the shell's Stop both end the run
+            # after the file in hand (phase 2b).
+            if self._stop_requested or stop_requested():
                 break
             if not entry.is_file():
                 continue

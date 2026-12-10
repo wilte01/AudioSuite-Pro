@@ -15,6 +15,7 @@ Changed in 3.0.0: new module — the band repair, its folder batch and the
 selection grammar a saved operation is written in (F-M2 order #5).  The sample
 and PCM arrays name their dtype and bind their numpy results to typed locals,
 so the 3.11 leg's numpy 1.26 stubs accept the module.
+Changed in 3.3.1: the file loop checks the shared stop signal.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from pydub import AudioSegment
 
 from audio_suite_shared.audio_formats import export_segment
 from audio_suite_shared.file_processor_base import BaseFileProcessor, InplaceDspResult
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.tag_helper import (
     SUPPORTED_EXTENSIONS,
     read_tags_raw,
@@ -724,7 +726,10 @@ def run_spectral_repair(
     temp_dir = Path(dir_path) / ".spectral_repair_tmp"
     temp_dir.mkdir(exist_ok=True)
     try:
-        for name in files:
+        for index, name in enumerate(files):
+            if stop_requested():
+                log_entries.append(stopped_note(len(files) - index))
+                break
             processor.process_audio_file_inplace(
                 name,
                 dir_path,

@@ -22,6 +22,7 @@ a mocked mutagen object; that container work now belongs to
 contract: extension dispatch, skip/error accounting, the plugin seam and the
 undo snapshot (plan WP-6, C-M2).
 """
+# Changed in 3.3.1: the stop test for this tool's own loop.
 
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from audio_suite_shared.run_stop import clear_stop, request_stop
 from tag_field_updater.core.processor import (
     ProcessingResult,
     ProcessingStats,
@@ -308,6 +310,29 @@ class TestScanDirectory:
             # Stopped early: far fewer than 10 files processed
             assert processor.stats.processed_files < 10
             assert processor.stop_flag is True
+
+    def test_a_shared_stop_ends_the_scan_before_the_next_file(self) -> None:
+        """The window's Stop button ends a scan without half-writing a file."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            Path(tmpdir, "a.mp3").write_bytes(b"audio")
+            Path(tmpdir, "b.mp3").write_bytes(b"audio")
+
+            processor = TagProcessor()
+            seen: list[str] = []
+
+            def _process_once(path: Path, dry_run: bool = False) -> ProcessingResult:
+                seen.append(path.name)
+                request_stop()
+                return ProcessingResult(file_path=path)
+
+            try:
+                with patch.object(processor, "process_file", side_effect=_process_once):
+                    results = processor.scan_directory(tmpdir)
+            finally:
+                clear_stop()
+
+        assert len(seen) == 1
+        assert len(results) == 1
 
     def test_progress_callback_invoked_per_file(self) -> None:
         """Progress callback is called once for each file visited."""
@@ -835,6 +860,33 @@ class TestRunScan:
         assert payload["audio_files"] == 1
         assert len(payload["log_entries"]) == 2
         assert payload["duration_secs"] >= 0
+
+    def test_the_report_says_the_run_stopped(self, tmp_path: Path) -> None:
+        """A stopped run's report names the files it did not start."""
+        (tmp_path / "a.mp3").write_bytes(b"audio")
+        (tmp_path / "b.mp3").write_bytes(b"audio")
+        engine = TagProcessor()
+        completed: list[dict[str, Any]] = []
+
+        def _process_once(path: Path, dry_run: bool = False) -> ProcessingResult:
+            request_stop()
+            return ProcessingResult(file_path=path)
+
+        try:
+            with patch.object(engine, "process_file", side_effect=_process_once):
+                run_scan(
+                    str(tmp_path),
+                    is_dry_run=True,
+                    on_progress=MagicMock(),
+                    on_complete=lambda **kw: completed.append(kw),
+                    on_error=MagicMock(),
+                    processor=engine,
+                )
+        finally:
+            clear_stop()
+
+        assert completed
+        assert completed[0]["log_entries"][-1].startswith("STOPPED:")
 
     def test_a_failed_sweep_reports_one_message(self, tmp_path: Path) -> None:
         """A fatal scan reaches ``on_error`` instead of raising at the caller."""

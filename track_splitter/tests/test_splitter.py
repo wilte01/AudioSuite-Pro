@@ -7,6 +7,7 @@ prove the plan agrees with itself.
 
 Changed in 2.5.0: new module (F-E4).
 """
+# Changed in 3.3.1: the stop test for this tool's own loop.
 
 from __future__ import annotations
 
@@ -16,8 +17,9 @@ import numpy as np
 import pytest
 from pydub import AudioSegment
 
+from audio_suite_shared.run_stop import clear_stop, request_stop
 from track_splitter.core.models import SplitSettings
-from track_splitter.core.splitter import split_file
+from track_splitter.core.splitter import REPORT_NAME, run_split, split_file
 
 pytestmark = pytest.mark.integration
 
@@ -142,3 +144,40 @@ class TestSplitFile:
                 source, tmp_path / f"out-{rule}", _settings(boundary=rule)
             )
             assert sum(t.duration_ms for t in outcome.tracks) == 3100
+
+
+class TestRunSplitStopsAfterTheCurrentFile:
+    """One shared stop flag: the source in flight finishes, the next does not."""
+
+    def test_the_second_source_is_not_split(
+        self, source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from track_splitter.core import splitter as splitter_module
+
+        (tmp_path / "encore.wav").write_bytes(source.read_bytes())
+        seen: list[str] = []
+        real = splitter_module.split_file
+
+        def stopping(
+            path: Path,
+            target: Path,
+            settings: SplitSettings,
+            *,
+            dry_run: bool = False,
+        ) -> object:
+            seen.append(path.name)
+            request_stop()
+            return real(path, target, settings, dry_run=dry_run)
+
+        monkeypatch.setattr(splitter_module, "split_file", stopping)
+        payloads: list[dict[str, object]] = []
+        try:
+            run_split(str(tmp_path), on_complete=lambda **p: payloads.append(p))
+        finally:
+            clear_stop()
+
+        assert seen == ["encore.wav"]
+        assert payloads and payloads[0]["processed"] == 1
+        assert payloads[0]["total"] == 2
+        report = (tmp_path / REPORT_NAME).read_text(encoding="utf-8")
+        assert "STOPPED: 1 file(s) not started." in report

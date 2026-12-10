@@ -24,6 +24,7 @@ from audio_suite_shared.exceptions import (
     AudioSuiteError,
     user_message_for,
 )
+from audio_suite_shared.run_stop import clear_stop, request_stop
 from tag_editor.core.processor import (
     FieldEdit,
     TagEditorProcessor,
@@ -635,6 +636,51 @@ class TestStop:
             rows = processor.scan_directory(tmp_path, progress_callback=_stop)
 
         assert len(rows) == 1
+
+    def test_the_shared_stop_ends_the_write_after_the_edit_in_hand(
+        self, tmp_path: Path
+    ) -> None:
+        """Changed in 3.3.1: the shell's Stop ends the field-write loop."""
+        from tag_editor.core.processor import run_apply
+
+        first = tmp_path / "a.mp3"
+        second = tmp_path / "b.mp3"
+        first.touch()
+        second.touch()
+        written: list[str] = []
+
+        def _write(path: str, field: str, value: str) -> None:
+            written.append(path)
+            request_stop()
+
+        complete: list[dict[str, object]] = []
+        try:
+            with (
+                patch(
+                    "tag_editor.core.processor.read_editable_tags",
+                    return_value={"title": "Old"},
+                ),
+                patch(
+                    "tag_editor.core.processor.write_editable_tag",
+                    side_effect=_write,
+                ),
+            ):
+                run_apply(
+                    [
+                        FieldEdit(first, "title", "New"),
+                        FieldEdit(second, "title", "New"),
+                    ],
+                    is_dry_run=False,
+                    on_progress=lambda **kw: None,
+                    on_complete=lambda **kw: complete.append(kw),
+                    on_error=lambda message: pytest.fail(message),
+                )
+        finally:
+            clear_stop()
+
+        assert written == [str(first)]
+        entries = complete[0]["log_entries"]
+        assert "STOPPED: 1 file(s) not started." in entries
 
     def test_a_new_scan_clears_a_previous_stop(self, tmp_path: Path) -> None:
         (tmp_path / "a.mp3").touch()

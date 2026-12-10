@@ -11,6 +11,7 @@ curated ``cover.jpg`` is at risk.  ``force`` is what allows a live run to
 replace one; without it an existing sidecar is reported as kept.
 
 Changed in 2.6.0: new module — the Artwork Extractor's run.
+Changed in 3.3.1: the file loop checks the shared stop signal.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pathlib import Path
 
 from audio_suite_shared.cue_generator import scan_audio_files
 from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
+from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.tag_helper_art import (
     extract_artwork,
     sniff_image_format,
@@ -183,7 +185,11 @@ def run_extraction(
     no_art = 0
     errors = 0
 
+    done = 0
     for processed, path in enumerate(files, start=1):
+        if stop_requested():
+            outcome_lines.append(stopped_note(total - done).rstrip())
+            break
         try:
             art = extract_artwork(str(path))
         except Exception as exc:  # noqa: BLE001 - a counted per-file outcome
@@ -216,6 +222,7 @@ def run_extraction(
                         extracted += 1
                         line = f"  {STATUS_EXTRACTED} {path} -> {written}"
         outcome_lines.append(line)
+        done = processed
         if on_progress is not None:
             on_progress(processed=processed, total=total, display_text=line.strip())
 
@@ -240,7 +247,7 @@ def run_extraction(
         return
     on_complete(
         total=total,
-        processed=total,
+        processed=done,
         skipped=no_art,
         errors=errors,
         duration_secs=elapsed,
