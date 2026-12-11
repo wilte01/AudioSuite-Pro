@@ -57,6 +57,20 @@ used once, and every bullet belongs to exactly one of them.
   44,100, `tag` notes that some are read-only, `tempo` covers tempo markings,
   and `key` became `key (in music)` so it cannot be read as an API key, which
   the Fingerprinter and Album Art Sync guides also ask for.
+- **The glossary grew by ten more terms.** Slice 3 adds bit depth, channels
+  (mono and stereo), codec, disc ID, EQ (parametric EQ), fingerprint, genre,
+  lossy, silence and track, each checked against the guides that print it: the
+  converter's 16 and 24 depth slider, its channel count and mono/stereo
+  wording, the codec-quality menu, the TOC-based disc ID the CD Ripper sends to
+  MusicBrainz, the Refinery's Parametric EQ stage and its "shape the tone"
+  sentence, Chromaprint's matching of a master and its lossy copy, the album
+  genre value Album Genre Tagger builds, the lossy format list the converter
+  refuses to convert to lossless, the silence detection settings, and the track
+  number. `metadata` and `tag` stay the only entries a definition may use as
+  technical words, and `MINIMUM_ENTRIES` rose from 18 to 28. `Glossary.docx` was
+  re-rendered. The first `codec` wording said "two formats can need different
+  ones", which `tests/test_guide_claims.py` read as a claim about how many
+  formats the suite supports; it now names no number.
 - **The glossary passed its human review.** On 2026-12-11 Sandra, a reader with
   no audio experience, read the definitions; Terry read them too and signed the
   list off. Terry also checked the new Help > Glossary controls on screen, in the

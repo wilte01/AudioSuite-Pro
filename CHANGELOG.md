@@ -23,9 +23,12 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
-- **Ten more words in the Glossary.** The list now explains album art, bitrate,
-  cue sheet, dry run, key, lossless, metadata, sample rate, tag and tempo as
-  well, in the same plain English as the first eight words.
+- **Ten more words in the Glossary.** The list now also explains bit depth,
+  channels, codec, disc ID, EQ, fingerprint, genre, lossy, silence and track,
+  in the same plain English as the words added before them.
+- **Ten words in the Glossary.** The list now explains album art, bitrate,
+  cue sheet, dry run, key, lossless, metadata, sample rate, tag and tempo, in
+  the same plain English as the first eight words.
 - **The Glossary opens from every window.** Each tool window now has a
   Glossary button beside Help, and the Master Driver has Help > Glossary. The
   page explains the audio words the guides use, in plain English, and the
