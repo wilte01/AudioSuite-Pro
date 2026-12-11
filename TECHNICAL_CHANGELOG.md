@@ -30,6 +30,21 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_packaging.py` pins the new shim lines in both the static contract
   and the dot-sourced PowerShell run, and `packaging/BUILD_INSTALLER.md`
   records the reason.
+- **The uninstaller removes the PATH entry the install added.**
+  `packaging/audiosuite.iss` writes `{app}\bin` into `HKCU\Environment\Path`
+  under the `addtopath` task, and Inno never undoes that write by itself:
+  `uninsdeletevalue` deletes the whole `Path` value, not the one entry. Every
+  uninstall therefore left `…\AudioSuite-Pro\bin` behind, naming a folder that
+  no longer existed, and each shell started afterwards inherited it - the dead
+  entry found on this host on 2026-12-11. `CurUninstallStepChanged`
+  (`usPostUninstall`) now removes exactly that token (case-insensitive, a
+  trailing backslash ignored), returns the original string when it is not
+  there, rewrites the value as `expandsz`, and broadcasts
+  `WM_SETTINGCHANGE` so Explorer's copy of the environment is refreshed. The
+  broadcast is best effort and can never fail an uninstall.
+  `tests/test_packaging.py` pins the handler and the absence of
+  `uninsdeletevalue`, and the built installer's silent install/uninstall
+  round-trip leaves the user PATH byte for byte as it was.
 
 ## [3.3.1] - 2026-12-11
 

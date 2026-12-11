@@ -38,7 +38,10 @@ declared data files only). The redundant binary assertion, the early throws and
 the prune-list rescan are gone - one check decides both directions - and the
 Store-alias runtime rejection is locked. The CLI shim contract now also pins
 its PYTHONPATH line, because `-m` put the working directory on sys.path and the
-shim failed with ModuleNotFoundError from any folder but the install root.
+shim failed with ModuleNotFoundError from any folder but the install root. The
+Inno contract pins the uninstaller's PATH cleanup for the same reason: a
+`[Registry]` write is never undone by Inno itself, so the entry the install
+added outlived the folder it named.
 """
 
 from __future__ import annotations
@@ -402,6 +405,29 @@ class TestInnoSetupContract:
         assert 'ValueName: "Path"' in text
         assert "{app}\\bin" in text
         assert "NeedsAddPath" in text
+
+    def test_uninstall_removes_the_path_entry_the_install_added(self) -> None:
+        """Inno never undoes a `[Registry]` Path write, so `[Code]` must.
+
+        The entry named a folder the uninstall had just deleted, and every
+        shell started afterwards inherited it: the dead PATH entry found by
+        hand on 2026-12-11. ``uninsdeletevalue`` is not the fix - it deletes
+        the whole ``Path`` value, not this one entry.
+        """
+        text = _read(ISS)
+        code = text[text.index("[Code]") :]
+        assert "procedure CurUninstallStepChanged" in code
+        assert "CurUninstallStep = usPostUninstall" in code
+        assert "RemoveInstalledPathEntry" in code
+        assert "function RemovePathEntry" in code
+        # The removal names exactly the entry the install added, and writes the
+        # value back with its own type so %USERPROFILE% still expands.
+        assert "ExpandConstant('{app}\\bin')" in code
+        path_write = "RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment'"
+        assert path_write in code
+        # The flag that would be the wrong fix must never join that entry.
+        registry = text[text.index("[Registry]") : text.index("[Run]")]
+        assert "uninsdeletevalue" not in registry
 
     def test_a_postinstall_launch_is_offered(self) -> None:
         text = _read(ISS)

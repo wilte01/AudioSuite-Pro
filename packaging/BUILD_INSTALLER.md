@@ -125,7 +125,10 @@ The installer is a standard Inno Setup wizard:
   launcher.
 * **Desktop shortcut** — optional task in the wizard.
 * **CLI on PATH** — optional task appends `bin\` to the user's `PATH`
-  environment variable (HKCU, `REG_EXPAND_SZ`).
+  environment variable (HKCU, `REG_EXPAND_SZ`). Uninstalling removes that one
+  entry again (`CurUninstallStepChanged` in `audiosuite.iss`) and keeps the
+  rest of `PATH` as it was: Inno does not undo a `[Registry]` write by itself,
+  and `uninsdeletevalue` would delete the whole `Path` value.
 * **Post-install launch** — offers to open the Master Driver after install.
 * **License** — displays the GPL-3.0 `LICENSE` file from the staged payload.
 * **Third-party licences** — the Chromaprint and libdiscid texts are installed

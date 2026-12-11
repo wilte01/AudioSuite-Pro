@@ -81,6 +81,114 @@ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; Value
 Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\{#MasterLauncher}"""; WorkingDir: "{app}"; Description: "Launch {#AppName}"; Flags: postinstall nowait skipifsilent
 
 [Code]
+// Changed in 3.3.1: the uninstaller removes the PATH entry the install added.
+// Inno never undoes this [Registry] write by itself - the uninsdeletevalue flag
+// deletes the whole Path value, not this entry - so an uninstall left the bin
+// folder behind, naming a folder that no longer existed, and every shell
+// started afterwards inherited a dead PATH entry.
+function SendMessageTimeout(hWnd: Cardinal; Msg: Cardinal; wParam: Cardinal;
+  lParam: String; fuFlags: Cardinal; uTimeout: Cardinal;
+  var lpdwResult: Cardinal): Cardinal;
+  external 'SendMessageTimeoutW@user32.dll stdcall';
+
+// Drop the trailing backslashes, so the install folder's bin path and the same
+// path typed with a final backslash count as one entry.
+function WithoutTrailingBackslash(Value: String): String;
+begin
+  Result := Value;
+  while (Length(Result) > 0) and (Result[Length(Result)] = '\') do
+    Delete(Result, Length(Result), 1);
+end;
+
+// Remove every token that names Entry, and keep every other token in order.
+// When nothing matches, the original string comes back untouched, so a PATH
+// that never held the entry is never rewritten.
+function RemovePathEntry(PathList: String; Entry: String): String;
+var
+  Remaining, Item, Target: String;
+  Separator, Kept: Integer;
+  Found: Boolean;
+begin
+  Result := '';
+  Kept := 0;
+  Found := False;
+  Target := Uppercase(WithoutTrailingBackslash(Entry));
+  Remaining := PathList;
+  repeat
+    Separator := Pos(';', Remaining);
+    if Separator = 0 then
+      Item := Remaining
+    else
+    begin
+      Item := Copy(Remaining, 1, Separator - 1);
+      Delete(Remaining, 1, Separator);
+    end;
+
+    // Case-insensitive, so an entry a user re-typed in another case still goes.
+    if (Item <> '') and (Uppercase(WithoutTrailingBackslash(Item)) = Target) then
+      Found := True
+    else
+    begin
+      if Kept > 0 then
+        Result := Result + ';';
+      Result := Result + Item;
+      Kept := Kept + 1;
+    end;
+  until Separator = 0;
+
+  if not Found then
+    Result := PathList;
+end;
+
+procedure AnnouncePathChange();
+var
+  Ignored: Cardinal;
+begin
+  // WM_SETTINGCHANGE, so Explorer's copy of the environment is refreshed and a
+  // command window opened after the uninstall has the new PATH. Best effort: a
+  // failure here must never fail the uninstall.
+  try
+    SendMessageTimeout($FFFF, $001A, 0, 'Environment', $0002, 5000, Ignored);
+  except
+    Log('The PATH change could not be announced to Explorer.');
+  end;
+end;
+
+procedure RemoveInstalledPathEntry();
+var
+  CurrentPath, NewPath, Entry: String;
+begin
+  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', CurrentPath) then
+  begin
+    Log('No user PATH value to clean.');
+    exit;
+  end;
+
+  Entry := ExpandConstant('{app}\bin');
+  NewPath := RemovePathEntry(CurrentPath, Entry);
+  if NewPath = CurrentPath then
+  begin
+    Log('The PATH does not hold ' + Entry + '; nothing removed.');
+    exit;
+  end;
+
+  if RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', NewPath) then
+  begin
+    Log('Removed ' + Entry + ' from the user PATH.');
+    AnnouncePathChange();
+  end
+  else
+    Log('The user PATH could not be rewritten.');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  // After Inno has removed the files: the folder the entry names is gone by
+  // then, and the entry must not outlive it.
+  if CurUninstallStep = usPostUninstall then
+    RemoveInstalledPathEntry();
+end;
+
 function NeedsAddPath(Param: string): Boolean;
 var
   OrigPath: string;

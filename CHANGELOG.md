@@ -28,6 +28,11 @@ used once, and every bullet belongs to exactly one of them.
   unless it was run from the install folder. It now finds the suite wherever
   it is run from, and it does not change the `PYTHONPATH` of the window you
   ran it in.
+- **Uninstalling the suite removes its PATH entry.** The installer added
+  `…\AudioSuite-Pro\bin` to your PATH, so you could type `audiosuite` in any
+  folder. The uninstaller used to leave that entry behind, pointing at a folder
+  that no longer existed, and every command window opened afterwards inherited
+  it. The entry is removed now, and the rest of your PATH is left as it was.
 
 ## [3.3.1] - 2026-12-11
 
