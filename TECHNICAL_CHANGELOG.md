@@ -17,6 +17,24 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The glossary has a route in every window, and ships.**
+  `platform_utils.GLOSSARY_GUIDE` names the one filename, and `open_help` gives
+  it an explicit branch that resolves
+  `documentation/user_guides/reference/Glossary.docx`; the file is deliberately
+  not in `guide_to_program`, because that map names a folder per tool and would
+  send the resolver to a folder with no copy. A reader reaches it from the
+  Master Driver's Help menu (beside User Guide), a Glossary button in the shared
+  shell's Help row, and a Glossary control beside Help in the CD Ripper, Spectral
+  Repair, Spectral Viewer and Undo Tag Edits windows - all through the mixin's
+  single `_open_glossary_standard`. Quick Help gained one line. The installer's
+  `PayloadGuideGlob` became `PayloadGuideGlobs`, with the glossary named on its
+  own line so the CLI reference still stays out, and
+  `Assert-PayloadIsExactlyRequired` refuses a staging tree without it.
+  `tests/test_glossary_route.py` covers the opener, the missing-file warning,
+  the unknown-name warning and the six-window wiring; `test_suite_app_contract`
+  invokes the shell's button on every migrated tool, `master_driver`'s suite
+  invokes the menu entry, and the CD Ripper and Spectral Viewer suites invoke
+  their own buttons.
 - **Every guide carries the glossary pointer.** The sentence approved on
   2026-12-11 ("Some words in this guide may be new to you. The Glossary
   explains them. To open it, use Help > Glossary in the Master Driver.") is now

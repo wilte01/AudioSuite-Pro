@@ -1,8 +1,11 @@
 # PLAN_2026-12-11 — Plain words: one glossary for the suite
 
-Status: **Phases 1 and 2 done** (2026-12-11). Phases 3 and 4 are not started.
-        Terry accepted D1 to D12 on 2026-12-11 and approved the pointer
-        sentence word for word the same day, so the plan is built as written.
+Status: **Phases 1, 2 and 3 done** (2026-12-11). Phase 4's gate and records are
+        done; its two wording reviews (items 4.1 and 4.2, the ten longest
+        entries and the reader with no audio experience) are still open. Terry
+        accepted D1 to D12 on 2026-12-11, approved the pointer sentence word for
+        word, and chose D4's wider form: a Glossary control in every window that
+        has Help, not only in the hub.
 Owner: Terry. Reviewer: Buffy.
 
 This plan answers one question and then sets out how to build the answer. The
@@ -301,6 +304,54 @@ term carries in that window.
   has no such menu until Phase 3. A release cut from this state would print a
   route that does not exist yet, so Phase 3 should land before any cut.
 
+## Phase 3 delivery (2026-12-11)
+
+- **The route.** `audio_suite_shared/platform_utils.py` gained
+  `GLOSSARY_GUIDE = "Glossary.docx"`, and `open_help` now has one explicit
+  branch for it that resolves
+  `documentation/user_guides/reference/Glossary.docx`. It is deliberately not in
+  `guide_to_program`: that map names a folder per tool, and
+  `tests/test_guide_resolution.py` locks it to the folders on disk. An unknown
+  filename still shows the old "Unknown help guide" warning, and a missing
+  glossary warns with the folder it looked in.
+- **One opener.** `UIHelperMixin._open_glossary_standard` is the only route. The
+  Master Driver's Help menu (beside User Guide), the shared shell's Help row, the
+  CD Ripper, Spectral Repair and Spectral Viewer windows, and the Undo Tag Edits
+  window all call it. The two spectral windows had one placed button at the
+  bottom-right corner, so their Help and Glossary now sit in one row: two placed
+  buttons could cover each other.
+- **Quick Help.** The short page gained one line, "The Help button opens the full
+  guide, and Glossary explains the audio words."
+- **Shipping.** `PayloadGuideGlob` became `PayloadGuideGlobs`, a list of two: the
+  per-tool tree and `documentation/user_guides/reference/Glossary.docx`. The
+  glossary is named on its own line, so the CLI reference still does not ship.
+  `Assert-PayloadIsExactlyRequired` now refuses a staging tree with no glossary,
+  and `packaging/BUILD_INSTALLER.md` says so.
+- **Tests.** New `tests/test_glossary_route.py`: the opener opens the reference
+  page, a missing copy warns instead of raising, an unknown name keeps its
+  warning, the mixin and the undo window both reach the one opener, and the six
+  window modules still name the glossary and their route. Real invocations: the
+  shared shell's button on every migrated tool in
+  `tests/test_suite_app_contract.py`, the Master Driver's menu entry in its own
+  suite, and the CD Ripper's and Spectral Viewer's buttons in theirs. Packaging:
+  a static case pins both patterns and the missing-glossary throw, a case keeps
+  the CLI reference out, and the full staging run asserts the glossary arrived.
+- **Guides.** The Master Driver guide's Help Menu section lists the new entry;
+  the guide was re-rendered and `--check` reports 35 current.
+- **Records.** `CHANGELOG.md` carries the user-facing bullet, because a user can
+  reach the page now; `TECHNICAL_CHANGELOG.md` carries the route, the payload and
+  the tests. The changed-in budget was re-recorded to 3,341 lines.
+- **Checks.** `build_user_guides.py --check`: 35 current. Focused suites (route,
+  glossary, shell contract, packaging, Master Driver, CD Ripper, Spectral Viewer,
+  guide hygiene, guide resolution): 442 passed. `ruff check` and
+  `ruff format --check` clean; bare `mypy .` 633 files clean; bandit 0 High /
+  0 Medium; bare `pytest` 14,497 passed, 2 skipped, 35 deselected, coverage
+  90.02%. Both skips are platform guards that predate this work (symlink
+  creation, a Unix-only permission check); none was added or relaxed here.
+- **The warning stands.** Neither the version nor a release was cut here: Phase 4
+  is still open, and the sentence now names a route that exists, which is what
+  the earlier warning asked for.
+
 ## Decision log
 
 | Date | Item | Decision | Evidence |
@@ -317,6 +368,10 @@ term carries in that window.
 | 2026-12-11 | Phase 2 seed entries | "clipping" keeps "the loudest parts are cut off flat" and "LUFS" keeps "how loud a piece of music sounds to a person"; the number detail waits for a later slice. | Terry's answer of 2026-12-11. |
 | 2026-12-11 | Phase 2 placement | First body paragraph of every guide, after the front matter, because that is where a reader starts and it needs no per-guide judgement. | `documentation/user_guides/**/*.md`, `tests/test_glossary.py::TestThePointer`. |
 | 2026-12-11 | Phase 2 records | The user-facing bullet now exists, because guides users read carry the sentence; the route it names arrives in Phase 3. | `CHANGELOG.md`, `[Unreleased] > ### Added`. |
+| 2026-12-11 | D4 | Terry chose the wider form: a Glossary control in **every** window that has Help, not only the hub, because a reader of a per-tool guide is often in that tool's window. Where a window has Help but no Quick Help, the control sits beside Help. | `suite_app.py`, `master_driver/app.py`, `cd_ripper/app.py`, `spectral_repair/app.py`, `spectral_viewer/app.py`, `undo_gui.py`. |
+| 2026-12-11 | Phase 3 route | The glossary is not added to `guide_to_program`. One explicit branch in `open_help` keeps that map's meaning (one tool, one folder) and keeps the unknown-name warning for everything else. | `platform_utils.open_help`, `tests/test_guide_resolution.py`. |
+| 2026-12-11 | Phase 3 payload | The guide glob became a two-line list rather than a wider tree pattern, so the CLI reference and the suite-overview documents stay out of the installed copy. | `build_installer.ps1`, `tests/test_packaging.py`. |
+| 2026-12-11 | Phase 3 tests | The shell, the Master Driver, the CD Ripper and the Spectral Viewer are driven for real; Spectral Repair and Undo Tag Edits are held by the wiring lock, because neither suite builds its window. Recorded so the gap is visible rather than implied. | `tests/test_glossary_route.py::TestTheWiring`. |
 
 ## Open questions for Terry
 

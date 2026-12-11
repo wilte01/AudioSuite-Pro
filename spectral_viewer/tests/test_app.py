@@ -346,6 +346,40 @@ class TestExport:
         assert kwargs["initialfile"] == "alpha_spectrogram.png"
 
 
+class TestGlossary:
+    """Changed in 3.3.1: the viewer has Help, so it has Glossary beside it."""
+
+    def test_the_glossary_button_opens_the_glossary(
+        self, app: app_module.SpectralViewerApp, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import platform_utils, ui_helpers
+
+        buttons = {
+            str(widget.cget("text")): widget
+            for widget in _walk(app.root)
+            if isinstance(widget, tkinter.Button)
+        }
+        assert "Glossary" in buttons, "the Spectral Viewer has no Glossary button"
+
+        opened: list[tuple[str, object]] = []
+        monkeypatch.setattr(
+            ui_helpers,
+            "open_help_guide",
+            lambda name, path: opened.append((name, path)),
+        )
+
+        buttons["Glossary"].invoke()
+
+        assert opened == [(platform_utils.GLOSSARY_GUIDE, None)]
+
+
+def _walk(widget):
+    """Yield *widget* and every widget below it."""
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
+
+
 class TestGuide:
     def test_help_guide_is_shipped(self, app: app_module.SpectralViewerApp) -> None:
         """The Help button's guide exists where ``platform_utils`` looks for it.

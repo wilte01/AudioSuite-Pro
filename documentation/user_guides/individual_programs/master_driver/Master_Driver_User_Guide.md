@@ -63,6 +63,7 @@ SETTINGS contains the Colour Palette, Theme Mode, and Typography controls. Use S
 The Help menu opens the documents and notices that ship with the installation:
 
 - **User Guide: **Opens this guide.
+- **Glossary: **Opens the list of the audio words the guides use, in plain English. Every window carries the same entry beside Help.
 - **What's New: **Shows the changes recorded for the installed version.
 - **Full Changelog: **Shows every released version's changes, and reports when the installation carries no changelog to read.
 - **Licences: **Opens a read-only window listing the licence texts this copy ships, so you can read them without browsing the install folder.

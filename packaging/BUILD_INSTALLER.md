@@ -124,6 +124,10 @@ The installer is a standard Inno Setup wizard:
 * **Start Menu** — "AudioSuite-Pro" group with Master Driver and every tool
   launcher.
 * **Desktop shortcut** — optional task in the wizard.
+* **Glossary** — the one A to Z list of audio words ships as
+  `documentation\user_guides\reference\Glossary.docx`, because every window
+  with a Help control opens it from Help > Glossary. The build refuses a staging
+  tree without it.
 * **CLI on PATH** — optional task appends `bin\` to the user's `PATH`
   environment variable (HKCU, `REG_EXPAND_SZ`). Uninstalling removes that one
   entry again (`CurUninstallStepChanged` in `audiosuite.iss`) and keeps the

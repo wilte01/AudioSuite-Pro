@@ -100,6 +100,18 @@ class CDRipperApp(UIHelperMixin):
             pady=3,
             command=self._open_help,
         ).pack(side=tk.RIGHT)
+        # Changed in 3.3.1: the glossary sits beside Help, where the guides'
+        # pointer sentence sends a reader.
+        tk.Button(
+            help_frame,
+            text="Glossary",
+            bg=styles.BG_LIGHT,
+            fg=styles.FG_MAIN,
+            font=styles.FONT_BODY,
+            padx=10,
+            pady=3,
+            command=self._open_glossary_standard,
+        ).pack(side=tk.RIGHT, padx=(0, 6))
 
         # Notebook
         self.notebook = ttk.Notebook(self.root)

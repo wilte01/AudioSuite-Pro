@@ -21,6 +21,13 @@ from cd_ripper.app import DRIVER_TOOL_ID, CDRipperApp
 from tests.tk_cleanup import destroy_tk_tree
 
 
+def _walk(widget: tk.Misc):
+    """Yield *widget* and every widget below it."""
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
+
+
 class TestAppConstructionAndTabFlowD3:
     """Stage 3 / D3 (audit A4): the full CD Ripper window builds; the two
     notebook-unlocking callbacks execute against the real tabs."""
@@ -42,6 +49,31 @@ class TestAppConstructionAndTabFlowD3:
         assert app.state["tracks"] == []
         assert app.rip_tab is not None
         assert app.results_tab is not None
+
+    def test_the_glossary_button_opens_the_glossary(
+        self, app_root, monkeypatch
+    ) -> None:
+        """Changed in 3.3.1: this window has Help, so it has Glossary too."""
+        from audio_suite_shared import platform_utils, ui_helpers
+
+        CDRipperApp(app_root)
+        buttons = {
+            str(widget.cget("text")): widget
+            for widget in _walk(app_root)
+            if isinstance(widget, tk.Button)
+        }
+        assert "Glossary" in buttons, "the CD Ripper has no Glossary button"
+
+        opened: list[tuple[str, object]] = []
+        monkeypatch.setattr(
+            ui_helpers,
+            "open_help_guide",
+            lambda name, path: opened.append((name, path)),
+        )
+
+        buttons["Glossary"].invoke()
+
+        assert opened == [(platform_utils.GLOSSARY_GUIDE, None)]
 
     def test_ready_to_rip_unlocks_rip_tab(self, app_root) -> None:
         app = CDRipperApp(app_root)

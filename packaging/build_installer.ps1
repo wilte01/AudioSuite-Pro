@@ -110,12 +110,18 @@ $script:PayloadFiles = @(
 #:                             plugin author at it as the template to copy.
 $script:PayloadDirs = @('plugins')
 
-#: The user guides the Help button opens, relative to the repository root.
-#: Only the .docx: platform_utils.open_help opens that file and nothing else.
+#: The documents a Help control opens, relative to the repository root.  Only
+#: the .docx: platform_utils.open_help opens that file and nothing else.
 #: The Markdown sources, the screenshot folders (images/*.png and their .json
 #: sidecars) and documentation/docs are the documentation build's inputs, and
 #: no shipped code reads them.
-$script:PayloadGuideGlob = 'documentation/user_guides/individual_programs/*/*.docx'
+#: Changed in 3.3.1: the suite glossary ships too, because Help > Glossary in a
+#: window opens it.  It is named on its own line rather than by widening the
+#: tool pattern, so the CLI reference stays out of the payload.
+$script:PayloadGuideGlobs = @(
+    'documentation/user_guides/individual_programs/*/*.docx',
+    'documentation/user_guides/reference/Glossary.docx'
+)
 
 #: Root directories that hold an `__init__.py` but are not first-party
 #: packages, so the package scan must skip them.  `tests` is the repo-root test
@@ -392,13 +398,17 @@ function Copy-SuiteTree {
         }
     }
 
-    $guideSearch = Join-Path $script:RepoRoot ($script:PayloadGuideGlob.Replace('/', '\'))
-    $guides = @(Get-ChildItem -Path $guideSearch -File -ErrorAction SilentlyContinue)
-    foreach ($guide in $guides) {
-        $relative = $guide.FullName.Substring($rootPrefix.Length)
-        $target = Join-Path $Destination $relative
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-        Copy-Item -LiteralPath $guide.FullName -Destination $target -Force
+    $guides = New-Object System.Collections.Generic.List[System.IO.FileInfo]
+    foreach ($pattern in $script:PayloadGuideGlobs) {
+        $guideSearch = Join-Path $script:RepoRoot ($pattern.Replace('/', '\'))
+        $matched = @(Get-ChildItem -Path $guideSearch -File -ErrorAction SilentlyContinue)
+        foreach ($guide in $matched) {
+            $relative = $guide.FullName.Substring($rootPrefix.Length)
+            $target = Join-Path $Destination $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+            Copy-Item -LiteralPath $guide.FullName -Destination $target -Force
+            $guides.Add($guide)
+        }
     }
 
     Write-Info ("Staged {0} packages and {1} user guides." -f $packages.Count, $guides.Count)
@@ -473,6 +483,12 @@ function Assert-PayloadIsExactlyRequired {
     if ($guides.Count -eq 0) {
         throw 'The staged payload carries no user guides; the Help button would open nothing.'
     }
+    # Changed in 3.3.1: the glossary is a named requirement, not a nice-to-have.
+    # Without it every window's Help > Glossary opens nothing.
+    $glossary = Join-Path $documentation 'user_guides\reference\Glossary.docx'
+    if (-not (Test-Path -LiteralPath $glossary)) {
+        throw 'The staged payload carries no glossary; Help > Glossary would open nothing.'
+    }
 
     Assert-PayloadFilesAreRequired -AppDir $AppDir
 }
@@ -500,7 +516,11 @@ function Test-PayloadFileAllowed {
     switch ($top) {
         'runtime' { return $true }  # the bundled interpreter ships as it is
         'documentation' {
-            return ($RelativePath.Replace('\', '/') -like $script:PayloadGuideGlob)
+            $normalised = $RelativePath.Replace('\', '/')
+            foreach ($pattern in $script:PayloadGuideGlobs) {
+                if ($normalised -like $pattern) { return $true }
+            }
+            return $false
         }
         'bin' { return ($script:PayloadBinFiles -contains $name) }
         'licenses' { return ($script:RequiredLicenceFiles -contains $name) }

@@ -41,7 +41,9 @@ its PYTHONPATH line, because `-m` put the working directory on sys.path and the
 shim failed with ModuleNotFoundError from any folder but the install root. The
 Inno contract pins the uninstaller's PATH cleanup for the same reason: a
 `[Registry]` write is never undone by Inno itself, so the entry the install
-added outlived the folder it named.
+added outlived the folder it named. The payload list also names the suite
+glossary on its own line, so Help > Glossary in a window opens a file the
+installer shipped.
 """
 
 from __future__ import annotations
@@ -399,6 +401,20 @@ class TestInnoSetupContract:
         assert 'Parameters: """{app}\\{#MasterLauncher}"""' in text
         assert "#include ShortcutsFile" in text
 
+    def test_the_glossary_ships_beside_the_tool_guides(self) -> None:
+        """Help > Glossary opens a suite-level page, not a tool's folder."""
+        text = _read(BUILD_PS1)
+        assert "$script:PayloadGuideGlobs = @(" in text
+        assert "documentation/user_guides/individual_programs/*/*.docx" in text
+        assert "documentation/user_guides/reference/Glossary.docx" in text
+        # A named requirement, not a file that happens to be staged.
+        assert "carries no glossary" in text
+
+    def test_the_cli_reference_is_still_left_out(self) -> None:
+        """The one suite-level page a window opens must not drag in its sibling."""
+        text = _read(BUILD_PS1)
+        assert "reference/CLI_Commands_Reference.docx" not in text
+
     def test_the_cli_shim_is_put_on_the_user_path(self) -> None:
         text = _read(ISS)
         assert 'Root: HKCU; Subkey: "Environment"' in text
@@ -639,6 +655,7 @@ def _make_fake_repo(root: Path) -> None:
         "plugins/example_plugin/MANIFEST.toml",
         "plugins/example_plugin/__init__.py",
         "documentation/user_guides/individual_programs/tool_a/Tool_A_User_Guide.docx",
+        "documentation/user_guides/reference/Glossary.docx",
     )
     junk = (
         "toolpkg/tests/test_core.py",
@@ -891,10 +908,12 @@ class TestFullStaging:
 
         guides = sorted((app / "documentation").rglob("*.docx"))
         assert guides, "no user guides were staged; the Help button opens nothing"
-        # Every per-tool guide ships; the reference and suite-overview documents
-        # are reachable only from the docs site, which is not installed.
+        # Every per-tool guide ships, plus the one suite-level page a window
+        # opens; the CLI reference and the suite-overview documents stay out.
         per_tool = REPO_ROOT / "documentation/user_guides/individual_programs"
-        assert len(guides) == len(list(per_tool.rglob("*.docx")))
+        assert len(guides) == len(list(per_tool.rglob("*.docx"))) + 1
+        glossary = app / "documentation" / "user_guides" / "reference" / "Glossary.docx"
+        assert glossary.is_file(), "Help > Glossary would open nothing"
         assert not list((app / "documentation").rglob("*.png"))
         assert not list((app / "documentation").rglob("*.py"))
 

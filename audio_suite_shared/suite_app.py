@@ -453,6 +453,16 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             pady=3,
             command=self._open_help,
         ).pack(side=tk.RIGHT)
+        # Changed in 3.3.1: the glossary is one click away in every shell
+        # window, beside Help, so the guides' pointer sentence has a target.
+        tk.Button(
+            self.help_frame,
+            text="Glossary",
+            font=styles.FONT_BODY,
+            padx=10,
+            pady=3,
+            command=self._open_glossary_standard,
+        ).pack(side=tk.RIGHT, padx=(6, 0))
 
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(expand=True, fill="both", padx=10, pady=10)
@@ -1128,7 +1138,8 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             "4. Results shows what happened. View Log opens the report, and "
             "Undo This Run puts the files back as they were.",
             "",
-            "The Help button opens the full guide.",
+            "The Help button opens the full guide, and Glossary explains the "
+            "audio words.",
         ]
         body = tk.Text(window, wrap="word", bg=styles.BG_WHITE, fg=styles.FG_MAIN)
         body.insert("1.0", "\n".join(line for line in lines if line is not None))

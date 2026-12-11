@@ -527,6 +527,9 @@ class AudioSuiteDriver(UIHelperMixin):
         help_menu = tk.Menu(menubar, tearoff=0, font=styles.FONT_BODY)
         menubar.add_cascade(label="Help", menu=help_menu)
         help_menu.add_command(label="User Guide", command=self._open_help)
+        # Changed in 3.3.1: the glossary sits beside the User Guide entry, where
+        # the guides' pointer sentence sends a reader ("Help > Glossary").
+        help_menu.add_command(label="Glossary", command=self._open_glossary_standard)
         help_menu.add_command(label="What's New", command=self._show_whats_new)
         help_menu.add_command(label="Full Changelog", command=self._show_full_changelog)
         help_menu.add_command(label="Licences", command=self._open_licences)

@@ -911,8 +911,8 @@ def _assert_hidden_widgets(driver):
     return driver._batch_status_text is not None
 
 
-def _help_menu_labels(driver_app) -> list[str]:
-    """Return the Help menu's command labels, in menu order."""
+def _help_menu(driver_app):
+    """Return the Help menu widget attached to the driver's menubar."""
     menubar = driver_app.root.nametowidget(driver_app.root["menu"])
     # Resolve Help to its position in the menubar itself. Filtering to the
     # cascades and then reusing that position is what broke on the Tk 8.6 legs:
@@ -928,7 +928,12 @@ def _help_menu_labels(driver_app) -> list[str]:
         None,
     )
     assert help_index is not None, "the menubar has no Help menu"
-    help_menu = driver_app.root.nametowidget(menubar.entrycget(help_index, "menu"))
+    return driver_app.root.nametowidget(menubar.entrycget(help_index, "menu"))
+
+
+def _help_menu_labels(driver_app) -> list[str]:
+    """Return the Help menu's command labels, in menu order."""
+    help_menu = _help_menu(driver_app)
     return [
         help_menu.entrycget(index, "label")
         for index in range(help_menu.index("end") + 1)
@@ -952,6 +957,41 @@ class TestHelpMenuConstruction:
 
         assert entries, "the menubar has no entries - the check is vacuous"
         assert "tearoff" not in entries
+
+
+class TestGlossaryEntry:
+    """Help > Glossary opens the suite glossary (Phase 3 of the definitions plan).
+
+    Changed in 3.3.1: the entry exists, it sits beside the User Guide a beginner
+    already opens, and it reaches the one shared opener rather than a path the
+    driver builds itself.
+    """
+
+    def test_help_menu_lists_the_glossary(self, driver_app) -> None:
+        labels = _help_menu_labels(driver_app)
+        assert "Glossary" in labels, f"Help menu lists {labels}"
+        assert labels.index("Glossary") == labels.index("User Guide") + 1
+
+    def test_the_entry_opens_the_glossary(self, driver_app, monkeypatch) -> None:
+        from audio_suite_shared import platform_utils, ui_helpers
+
+        opened: list[tuple[str, object]] = []
+        monkeypatch.setattr(
+            ui_helpers,
+            "open_help_guide",
+            lambda name, path: opened.append((name, path)),
+        )
+        help_menu = _help_menu(driver_app)
+        index = next(
+            position
+            for position in range(help_menu.index("end") + 1)
+            if help_menu.type(position) == "command"
+            and help_menu.entrycget(position, "label") == "Glossary"
+        )
+
+        help_menu.invoke(index)
+
+        assert opened == [(platform_utils.GLOSSARY_GUIDE, None)]
 
 
 class TestLicencesEntry:

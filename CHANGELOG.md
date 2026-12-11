@@ -23,6 +23,10 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The Glossary opens from every window.** Each tool window now has a
+  Glossary button beside Help, and the Master Driver has Help > Glossary. The
+  page explains the audio words the guides use, in plain English, and the
+  installer carries it, so it works on a fresh machine.
 - **Every guide now names the Glossary.** Each user guide and the CLI
   reference opens with one sentence: some words may be new to you, the Glossary
   explains them, and Help > Glossary in the Master Driver opens it.

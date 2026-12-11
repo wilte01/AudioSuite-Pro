@@ -1040,7 +1040,7 @@ def window(
     afterwards would measure nothing.
     """
     cls: type[suite_app.SuiteApp] = request.param
-    calls = {"help": 0, "log": 0, "folder": 0}
+    calls = {"help": 0, "log": 0, "folder": 0, "glossary": 0}
     bootstrapped: dict[str, Any] = {}
 
     def _bootstrap(
@@ -1068,6 +1068,9 @@ def window(
     monkeypatch.setattr(cls, "_open_help", _record("help"))
     monkeypatch.setattr(cls, "_open_log", _record("log"))
     monkeypatch.setattr(cls, "_open_folder", _record("folder"))
+    # Changed in 3.3.1: the shell's Glossary control binds this while building,
+    # so it is recorded the same way the header buttons are.
+    monkeypatch.setattr(cls, "_open_glossary_standard", _record("glossary"))
     # Both tools import the same module object, so one patch covers the pair.
     monkeypatch.setattr(reorganizer_app.suite_config, "load_last_directory", lambda: "")
     stub_edges = _STUB_EDGES.get(cls)
@@ -1132,7 +1135,35 @@ def test_the_header_buttons_reach_the_shell_helpers(
     for text in ("Help", "View Log", "Open Folder"):
         assert text in buttons, f"{window.cls.__name__} has no {text!r} button"
         buttons[text].invoke()
-    assert window.calls == {"help": 1, "log": 1, "folder": 1}
+    assert window.calls == {
+        "help": 1,
+        "log": 1,
+        "folder": 1,
+        "glossary": 0,
+    }
+
+
+@pytest.mark.parametrize("window", MIGRATED, ids=MIGRATED_NAMES, indirect=True)
+def test_the_glossary_button_opens_the_suite_glossary(
+    window: SimpleNamespace,
+) -> None:
+    """Changed in 3.3.1: every shell window carries the glossary beside Help.
+
+    The guides' pointer sentence sends a reader to Help > Glossary, so a shell
+    without this control is a window that tells the reader where to look and
+    then does not answer.
+    """
+    buttons = {
+        str(widget.cget("text")): widget
+        for widget in _walk(window.app.root)
+        if isinstance(widget, tk.Button)
+    }
+    assert "Glossary" in buttons, f"{window.cls.__name__} has no 'Glossary' button"
+
+    before = window.calls["glossary"]
+    buttons["Glossary"].invoke()
+
+    assert window.calls["glossary"] == before + 1
 
 
 @pytest.mark.parametrize("window", MIGRATED, ids=MIGRATED_NAMES, indirect=True)

@@ -178,8 +178,12 @@ class SpectralRepairApp(UIHelperMixin):
         results_frame.pack(fill="x")
         self._results = build_results(results_frame)
 
+        # Changed in 3.3.1: Glossary beside Help, in one row so neither button
+        # can cover the other at the bottom-right corner.
+        help_row = tk.Frame(body, bg=styles.BG_LIGHT)
+        help_row.place(relx=1.0, rely=1.0, anchor="se")
         tk.Button(
-            body,
+            help_row,
             text="Help",
             command=lambda: self._open_help_standard(self.HELP_GUIDE),
             font=styles.FONT_CAPTION,
@@ -187,7 +191,17 @@ class SpectralRepairApp(UIHelperMixin):
             fg=styles.FG_MAIN,
             relief="flat",
             padx=8,
-        ).place(relx=1.0, rely=1.0, anchor="se")
+        ).pack(side=tk.RIGHT)
+        tk.Button(
+            help_row,
+            text="Glossary",
+            command=self._open_glossary_standard,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_LIGHT,
+            fg=styles.FG_MAIN,
+            relief="flat",
+            padx=8,
+        ).pack(side=tk.RIGHT)
 
     # ── Opening ───────────────────────────────────────────────────────────────
 

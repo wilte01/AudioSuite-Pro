@@ -95,6 +95,12 @@ def open_path(path: str) -> None:
         )
 
 
+#: The suite glossary. It is a suite-level reference page, not a tool's guide,
+#: so it is not in ``guide_to_program`` (which maps one tool to one folder).
+#: Changed in 3.3.1: the Glossary menu entry opens this file.
+GLOSSARY_GUIDE = "Glossary.docx"
+
+
 def open_help(guide_filename: str) -> None:
     """
     Open the named user-guide document from ``documentation/user_guides/``.
@@ -153,40 +159,49 @@ def open_help(guide_filename: str) -> None:
         "Undo_Tag_Edits_User_Guide.docx": "undo_tag_edits",
     }
 
-    program_name = guide_to_program.get(guide_filename)
-
-    if not program_name:
-        messagebox.showwarning(
-            "Help File Not Found",
-            f"Unknown help guide: {guide_filename}\n\n"
-            f"Please ensure the guide filename is correct.",
+    if guide_filename == GLOSSARY_GUIDE:
+        # Changed in 3.3.1: one explicit route for the suite glossary. It is not
+        # in guide_to_program, because that map names a folder per tool, so an
+        # unknown filename still reaches the warning below unchanged.
+        help_file = (
+            current_dir / "documentation" / "user_guides" / "reference" / guide_filename
         )
-        return
+        folder = "documentation/user_guides/reference/"
+    else:
+        program_name = guide_to_program.get(guide_filename)
 
-    # Check the new centralized location first
-    help_file = (
-        current_dir
-        / "documentation"
-        / "user_guides"
-        / "individual_programs"
-        / program_name
-        / guide_filename
-    )
+        if not program_name:
+            messagebox.showwarning(
+                "Help File Not Found",
+                f"Unknown help guide: {guide_filename}\n\n"
+                f"Please ensure the guide filename is correct.",
+            )
+            return
 
-    # Fallback to old location if not found in new location
-    if not help_file.exists():
-        program_dir = Path(str(current_dir)) / program_name.replace("_", "")
-        if program_dir.exists():
-            old_help_file = program_dir / guide_filename
-            if old_help_file.exists():
-                help_file = old_help_file
+        # Check the new centralized location first
+        help_file = (
+            current_dir
+            / "documentation"
+            / "user_guides"
+            / "individual_programs"
+            / program_name
+            / guide_filename
+        )
+        folder = f"documentation/user_guides/individual_programs/{program_name}/"
+
+        # Fallback to old location if not found in new location
+        if not help_file.exists():
+            program_dir = Path(str(current_dir)) / program_name.replace("_", "")
+            if program_dir.exists():
+                old_help_file = program_dir / guide_filename
+                if old_help_file.exists():
+                    help_file = old_help_file
 
     if not help_file.exists():
         messagebox.showwarning(
             "Help File Not Found",
             f"The user guide could not be found at:\n{help_file}\n\n"
-            f"Please ensure '{guide_filename}' is in the "
-            f"documentation/user_guides/individual_programs/{program_name}/ folder.",
+            f"Please ensure '{guide_filename}' is in the {folder} folder.",
         )
         return
 
