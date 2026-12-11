@@ -436,7 +436,8 @@ The installer was rebuilt on version 3.3.1 and installed silently into
   (`[OK] Payload matches the requirement list`);
 - the installed copy carries
   `documentation\user_guides\reference\Glossary.docx`, byte-identical to the
-  repository copy (36,589 bytes, SHA-256 `a9056bdb...`);
+  repository copy (36,589 bytes, SHA-256 `a9056bdb...` at the time, with the
+  eight seed terms);
 - driven under the installed runtime, the module loads from the install folder
   and `suite_root()` resolves to it;
 - the CD Ripper window's Glossary button opens that installed file, and the
@@ -446,6 +447,16 @@ The installer was rebuilt on version 3.3.1 and installed silently into
   windows. Terry's on-screen check remains the one for appearance.
 - The staging tree `packaging\build` (591 MB) was deleted after the build, as
   the repository rules require.
+
+**Rebuilt after slice 3 (2026-12-11, later).** The installer was built again
+and installed silently into `%LOCALAPPDATA%\Temp\aspro-install2`. The installed
+`documentation\user_guides\reference\Glossary.docx` is 37,881 bytes, SHA-256
+`2f9e014f69e569ab...`, byte-identical to the repository copy. Read back from the
+installed docx, its A-to-Z table holds all 28 entries, from `album art` to
+`track`. Driven under the installed runtime, the CD Ripper's Glossary button
+opens that installed file, and the file the button opens carries the ten new
+words. The build's `Assert-PayloadIsExactlyRequired` passed, and
+`packaging\build` was deleted again after the build.
 
 ### Item 4.3 - the gate
 
