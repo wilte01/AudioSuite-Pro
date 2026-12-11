@@ -448,6 +448,20 @@ The installer was rebuilt on version 3.3.1 and installed silently into
 - The staging tree `packaging\build` (591 MB) was deleted after the build, as
   the repository rules require.
 
+**Rebuilt after slice 4 (2026-12-11, 19:26).** The installer was built again and
+installed silently into `%LOCALAPPDATA%\Temp\aspro-install4`. Its
+`Glossary.docx` is 38,498 bytes, SHA-256 `3b2bb0bced30e38a...`, byte-identical
+to the repository copy, and its A-to-Z table reads back with 38 entries, from
+`album art` to `waveform`. Under the installed runtime, the CD Ripper's Glossary
+button and the Master Driver's Help > Glossary both open that installed file,
+and the file the button opens carries all ten slice-4 words. The Start Menu
+shortcut points at the new folder's `runtime\pythonw.exe`; started that way the
+Master Driver logged `=== master_driver started ===` with no `CRITICAL` line.
+Started by the machine's Python 3.15.2, the same copy showed the Start Menu
+notice and exited 1 without importing numpy, so the new check ships with this
+build. `packaging\build` was deleted after the build, and the older temp
+install was removed.
+
 **Rebuilt after slice 3 (2026-12-11, later).** The installer was built again
 and installed silently into `%LOCALAPPDATA%\Temp\aspro-install2`. The installed
 `documentation\user_guides\reference\Glossary.docx` is 37,881 bytes, SHA-256
