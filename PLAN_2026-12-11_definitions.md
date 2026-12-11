@@ -468,6 +468,34 @@ installer is not at fault; the file association picks the interpreter. The
 Start Menu group is the correct route, and `packaging\BUILD_INSTALLER.md` now
 records this trap under troubleshooting.
 
+**Follow-up defect (2026-12-11): the wrong launch was silent.** The traceback
+above reached a log, not the reader. `venv_bootstrap.refuse_installed_launch`
+now runs inside `ensure_venv_interpreter`, which every launcher calls first: in
+a folder that carries `runtime`, an interpreter outside it gets a short notice
+that names the Start Menu group and says not to open the `.pyw` files, then the
+launch exits 1. The change is one shared module plus its tests, so no launcher
+file changed. The notice was checked against a mocked dialog only; nobody has
+clicked the real one yet.
+
+Checked against the installed copy, with the machine's Python 3.15.2 running
+`Master_Driver.pyw` from `%LOCALAPPDATA%\Temp\aspro-install3`: the launch stopped
+with exit code 1, the notice function was called with the title
+`AudioSuite-Pro`, and numpy was never imported. Started by
+`runtime\pythonw.exe`, the same copy logged `=== master_driver started ===` with
+no `CRITICAL` line, so the check does not block the correct launch. The Tk
+dialog itself was replaced by a recorder in that run; it has not been seen on
+screen.
+
+The gate run for this change failed two tests. One was expected: a changed code
+file needs a `Changed in 3.3.1` note, so both files got one. The other was a
+lock that depended on the current directory: `tests/test_auto_end.py` scanned
+`Path(".")`, and a test that left the process in a temporary folder made it
+read that folder's fixtures, including a non-UTF-8 file. Its walk now starts at
+the repository root and reads each file through its coding declaration. That
+fix was made in this change, not deferred. The `Changed in 3.3.1` note budget
+then failed by three lines, as designed: the new notes are wanted, and
+`python utilities/changed_in_budget.py --record` raised the baseline to 3,344.
+
 ### Item 4.3 - the gate
 
 Run on this change, on 2026-12-11:

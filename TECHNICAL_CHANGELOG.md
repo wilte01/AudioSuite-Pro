@@ -105,6 +105,21 @@ used once, and every bullet belongs to exactly one of them.
   route are later phases, so nothing opens the page from a window yet.
 
 ### Fixed
+- **An installed copy refuses a launcher started by another Python.**
+  `venv_bootstrap.refuse_installed_launch` spots the installer's `runtime`
+  folder and an interpreter outside it, shows the Start Menu notice through
+  `launch_failure.show_error_dialog`, and exits 1 before the import that needs
+  numpy. `ensure_venv_interpreter` calls it, so every launcher inherits the
+  check without a launcher edit. Tests in
+  `audio_suite_shared/tests/test_venv_bootstrap.py` cover the foreign
+  interpreter, the bundled one, a source checkout, a dialog that cannot open
+  and the exit itself.
+- **The Auto End scan cannot be pointed at another folder.**
+  `tests/test_auto_end.py` walked `Path(".")`, so a test that left the process
+  in a temporary directory made it read that folder's fixtures; a full gate run
+  then failed on a non-UTF-8 file that no shipped module contains. The walk now
+  starts at the repository root and each file is read through its coding
+  declaration (`tokenize.open`), so the lock always judges the shipped tree.
 - **The installed CLI shim now sets `PYTHONPATH` to the install root.**
   `bin\audiosuite.cmd` ran `runtime\python.exe -m audio_suite_shared.cli_app`,
   and `-m` puts the *working directory* on `sys.path`, not the install folder,

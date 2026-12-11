@@ -217,6 +217,13 @@ wrong one. The Start Menu shortcuts and the post-install launch step pass the
 launcher to `runtime\pythonw.exe` as an argument, so they do not have this
 problem.
 
+A launcher in an installed copy now checks this before it imports anything:
+`venv_bootstrap.refuse_installed_launch` sees the `runtime` folder, sees that
+the running interpreter is outside it, shows a notice that names the Start Menu
+shortcut, and exits 1. The traceback is replaced by that panel, and the log
+keeps one warning for triage. A source checkout has no `runtime` folder, so the
+check never runs there.
+
 ### CLI shim not working after install
 
 The shim resolves the runtime relative to itself (`%~dp0`). If the `bin\`

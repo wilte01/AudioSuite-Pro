@@ -15,6 +15,9 @@ launcher under the venv interpreter, so the properties worth locking down are:
   closes.
 
 Changed in 2.1.0: initial version.
+Changed in 3.3.1: ``TestRefuseInstalledLaunch`` locks the Start Menu notice an
+installed copy shows when another Python runs its launcher.
+
 Changed in 2.1.6: the two re-exec tests pass ``platform="win32"``. Their argv,
 executable and ``.venv/Scripts`` fixture are Windows-shaped by design, but the
 branch that found the interpreter read the real ``sys.platform``, so on a POSIX
@@ -35,8 +38,11 @@ import pytest
 from audio_suite_shared import venv_bootstrap
 from audio_suite_shared.venv_bootstrap import (
     ENV_SENTINEL,
+    INSTALLED_LAUNCH_NOTICE,
     ensure_venv_interpreter,
+    find_installed_runtime,
     find_venv_interpreter,
+    refuse_installed_launch,
     under_test,
 )
 
@@ -313,6 +319,103 @@ class TestEnsureVenvInterpreter:
 
         assert result is None
         exec_fn.assert_not_called()
+
+
+def _make_installed_copy(root: Path) -> Path:
+    """Create the ``runtime`` folder an installer ships, with its interpreter."""
+    runtime = root / "runtime"
+    runtime.mkdir()
+    (runtime / "pythonw.exe").write_bytes(b"")
+    return runtime
+
+
+class TestRefuseInstalledLaunch:
+    def test_an_installed_copy_finds_its_own_interpreter(self, tmp_path: Path) -> None:
+        runtime = _make_installed_copy(tmp_path)
+
+        assert find_installed_runtime(tmp_path) == runtime / "pythonw.exe"
+
+    def test_a_source_checkout_has_no_installed_runtime(self, tmp_path: Path) -> None:
+        assert find_installed_runtime(tmp_path) is None
+
+    def test_a_foreign_python_is_told_to_use_the_start_menu(
+        self, tmp_path: Path
+    ) -> None:
+        """The reported case: Python 3.15 double-clicked a ``.pyw`` and had no numpy."""
+        _make_installed_copy(tmp_path)
+        shown: list[tuple[str, str]] = []
+
+        refused = refuse_installed_launch(
+            tmp_path,
+            executable=r"C:\Program Files\Python315\pythonw.exe",
+            dialog=lambda title, message: shown.append((title, message)),
+        )
+
+        assert refused is True
+        assert shown == [("AudioSuite-Pro", INSTALLED_LAUNCH_NOTICE)], shown
+        message = shown[0][1]
+        assert "Start Menu" in message
+        assert ".pyw" in message
+
+    def test_the_bundled_runtime_is_not_refused(self, tmp_path: Path) -> None:
+        runtime = _make_installed_copy(tmp_path)
+        dialog = MagicMock()
+
+        refused = refuse_installed_launch(
+            tmp_path,
+            executable=str(runtime / "pythonw.exe"),
+            dialog=dialog,
+        )
+
+        assert refused is False
+        dialog.assert_not_called()
+
+    def test_a_source_run_is_not_refused(self, tmp_path: Path) -> None:
+        """A checkout runs on the project venv, and has no ``runtime`` folder."""
+        dialog = MagicMock()
+
+        refused = refuse_installed_launch(
+            tmp_path, executable=r"C:\suite\.venv\Scripts\pythonw.exe", dialog=dialog
+        )
+
+        assert refused is False
+        dialog.assert_not_called()
+
+    def test_a_broken_dialog_still_refuses_the_launch(self, tmp_path: Path) -> None:
+        """No display must not turn the notice into the traceback it replaces."""
+        _make_installed_copy(tmp_path)
+
+        def no_display(title: str, message: str) -> None:
+            raise RuntimeError("no display name and no $DISPLAY")
+
+        refused = refuse_installed_launch(
+            tmp_path, executable=r"C:\Python315\pythonw.exe", dialog=no_display
+        )
+
+        assert refused is True
+
+    def test_the_launcher_stops_before_the_import_that_needs_numpy(
+        self, tmp_path: Path, re_exec_allowed: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``ensure_venv_interpreter`` is the first call in every launcher."""
+        _make_installed_copy(tmp_path)
+        shown: list[str] = []
+        monkeypatch.setattr(
+            venv_bootstrap,
+            "_default_notice",
+            lambda title, message: shown.append(title),
+        )
+
+        with pytest.raises(SystemExit):
+            ensure_venv_interpreter(
+                tmp_path,
+                argv=[r"C:\suite\Master_Driver.pyw"],
+                executable=r"C:\Program Files\Python315\pythonw.exe",
+                prefix=r"C:\Program Files\Python315",
+                environ={},
+            )
+
+        assert shown == ["AudioSuite-Pro"]
 
 
 class TestUnderTest:

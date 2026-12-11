@@ -13,6 +13,10 @@ that view:
   default and Album Art Sync's 3 s after a failure;
 * a run that wrote no report is marked nowhere, not in the previous run's.
 
+Changed in 3.3.1: the scan starts at the repository root and reads each file
+through its coding declaration, so a test run cannot point it at another folder
+by leaving the process there.
+
 Changed in 2.9.0: new file.  D56 put the marker on the shell for two windows;
 the five others and their condition moved onto it in D60; Album Art Sync, the
 last module that spelled the sentence itself, moved onto it in D61.
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import tokenize
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -47,13 +52,19 @@ ADOPTERS = {
 _SHELL = "audio_suite_shared/suite_app.py"
 
 
+#: The repository root. The scan used to start at the current directory, so a
+#: test that left the process in a temporary folder made it read that folder's
+#: fixtures instead of the shipped modules.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
 def _first_party_modules() -> list[Path]:
     """Return shipped modules, without the tests that assert the sentence."""
     return [
         path
-        for path in sorted(Path(".").rglob("*.py"))
-        if not path.as_posix().startswith(".venv/")
-        and "/tests/" not in f"/{path.as_posix()}"
+        for path in sorted(REPO_ROOT.rglob("*.py"))
+        if ".venv" not in path.relative_to(REPO_ROOT).parts
+        and "tests" not in path.relative_to(REPO_ROOT).parts
     ]
 
 
@@ -76,9 +87,11 @@ def _calls_close_for_auto_end(path: Path) -> bool:
 
 def test_only_the_shell_spells_the_auto_end_sentence() -> None:
     offenders = {
-        path.as_posix()
+        path.relative_to(REPO_ROOT).as_posix()
         for path in _first_party_modules()
-        if SENTENCE in path.read_text(encoding="utf-8")
+        # ``tokenize.open`` honours a file's coding declaration, so a module
+        # that declares a legacy encoding is scanned rather than crashing here.
+        if SENTENCE in tokenize.open(path).read()
     }
     assert offenders == {_SHELL}
 

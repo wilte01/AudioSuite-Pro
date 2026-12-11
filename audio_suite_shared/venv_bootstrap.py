@@ -31,6 +31,10 @@ assert on a POSIX host instead of quietly returning early. Before it, the POSIX
 smoke leg found them failing because the POSIX branch looked for
 ``.venv/bin/python`` and found none (R-12,
 PLAN_audit_2026-10-24_deferred_p2p3.md).
+
+Changed in 3.3.1: :func:`refuse_installed_launch` names the Start Menu when an
+installed copy's launcher runs on another Python. A ``.pyw`` double-clicked in
+that folder used to stop on numpy with a traceback in a log nobody reads.
 """
 
 from __future__ import annotations
@@ -106,6 +110,99 @@ def find_venv_interpreter(
     return None
 
 
+#: Shown when an installed copy's launcher is started by the wrong Python.
+#: The reader has no console, so the sentence has to say what to do instead.
+INSTALLED_LAUNCH_NOTICE = (
+    "Start the programs from the Start Menu group AudioSuite-Pro, or from "
+    "the Desktop icon if you made one.\n\n"
+    "Do not double-click the .pyw files in the install folder. Windows starts "
+    "them with a different Python, and the programs do not run."
+)
+
+
+def find_installed_runtime(root: str | os.PathLike[str]) -> Path | None:
+    """Return the interpreter of an installed copy, or None outside one.
+
+    The installer ships a self-contained interpreter under ``runtime``. A
+    source checkout has no such folder, so this check cannot fire there.
+
+    Args:
+        root: The suite root, i.e. the folder that may hold ``runtime``.
+
+    Returns:
+        Path to ``runtime/pythonw.exe`` (or ``python.exe``), or None.
+    """
+    for name in ("pythonw.exe", "python.exe"):
+        candidate = Path(root) / "runtime" / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def refuse_installed_launch(
+    root: str | os.PathLike[str],
+    *,
+    executable: str | None = None,
+    dialog: Callable[[str, str], object] | None = None,
+) -> bool:
+    """Tell the reader to use the Start Menu when an installed copy is started
+    by another Python.
+
+    Windows opens a ``.pyw`` with whichever Python owns the file association.
+    In an installed copy that is not the bundled ``runtime`` interpreter, so
+    the first ``import numpy`` fails and the reader sees nothing at all - the
+    traceback goes to a log. The Start Menu shortcut passes the launcher to
+    ``runtime/pythonw.exe`` instead, so it does not have this problem.
+
+    Args:
+        root: The suite root, as the launcher's own folder.
+        executable: Interpreter currently running; defaults to
+            ``sys.executable``.
+        dialog: Test seam, called as ``dialog(title, message)``; defaults to
+            :func:`audio_suite_shared.launch_failure.show_error_dialog`.
+
+    Returns:
+        True when the launch was refused (a notice was shown), False when the
+        bundled runtime - or no installed runtime - is running it.
+    """
+    runtime = find_installed_runtime(root)
+    if runtime is None:
+        return False
+    current = Path(executable or sys.executable)
+    if _is_under(current, runtime.parent):
+        return False
+
+    logger.warning(
+        "The installed copy was started by %s, not %s; telling the user to use "
+        "the Start Menu",
+        current,
+        runtime,
+    )
+    shower: Callable[[str, str], object] = dialog or _default_notice
+    try:
+        shower("AudioSuite-Pro", INSTALLED_LAUNCH_NOTICE)
+    except Exception:
+        # No display, or Tk is missing: the exit still stops the wrong
+        # interpreter, and the warning above is the record of why.
+        logger.warning("Could not show the Start Menu notice", exc_info=True)
+    return True
+
+
+def _default_notice(title: str, message: str) -> None:
+    """Show the launcher notice through the one shared dialog.
+
+    Imported inside the call: the launchers load this module before anything
+    else, and the dialog module must not touch Tk at that point.
+
+    Args:
+        title: The dialog's title.
+        message: The text to show.
+    """
+    from .launch_failure import show_error_dialog
+
+    show_error_dialog(title, message)
+
+
 def under_test(environ: Mapping[str, str] | None = None) -> bool:
     """Return True when a pytest run is executing this code.
 
@@ -162,6 +259,11 @@ def ensure_venv_interpreter(
     env = os.environ if environ is None else environ
     if env.get(ENV_SENTINEL) or getattr(sys, "frozen", False) or under_test(env):
         return None
+
+    if refuse_installed_launch(root, executable=executable):
+        # An installed copy runs only on its bundled runtime. Continuing would
+        # raise the import error this notice exists to replace.
+        raise SystemExit(1)
 
     current = Path(executable or sys.executable)
     target = find_venv_interpreter(root, executable=str(current), platform=platform)

@@ -38,6 +38,13 @@ used once, and every bullet belongs to exactly one of them.
   explains them, and Help > Glossary in the Master Driver opens it.
 
 ### Fixed
+- **A program opened the wrong way now says what to do.** Windows starts a
+  `.pyw` file from the install folder with a different Python, so the program
+  stopped and wrote an error to the log, with no message on the screen. It now
+  shows a short notice: start the programs from the Start Menu group
+  AudioSuite-Pro, and do not open the `.pyw` files in the install folder. The
+  Start Menu shortcuts already worked; this changes only what the wrong launch
+  tells you.
 - **`audiosuite` works from any folder again.** The command installed with the
   suite failed with `ModuleNotFoundError: No module named 'audio_suite_shared'`
   unless it was run from the install folder. It now finds the suite wherever
