@@ -39,6 +39,12 @@ used once, and every bullet belongs to exactly one of them.
   passive "a sound is made"), and `replay gain` lost a sentence carrying two
   ideas. British spelling, the single note at the top and `version: auto` are
   unchanged, and `Glossary.docx` was re-rendered.
+- **The glossary passed its human review.** On 2026-12-11 Sandra, a reader with
+  no audio experience, read the definitions; Terry read them too and signed the
+  list off. Terry also checked the new Help > Glossary controls on screen, in the
+  Master Driver and the tool windows, and reports that they work. The check was
+  a source run, not an installed copy: no installer was rebuilt, so the packaged
+  page is still proved by the packaging locks and the payload assertion only.
 - **Every guide carries the glossary pointer.** The sentence approved on
   2026-12-11 ("Some words in this guide may be new to you. The Glossary
   explains them. To open it, use Help > Glossary in the Master Driver.") is now

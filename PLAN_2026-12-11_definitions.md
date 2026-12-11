@@ -1,9 +1,10 @@
 # PLAN_2026-12-11 — Plain words: one glossary for the suite
 
-Status: **Phases 1, 2 and 3 done; Phase 4 partly done** (2026-12-11). Phase
-        4's wording check, gate and records are done. Item 4.2 (a reader with no
-        audio experience restates ten definitions) and Terry's own pass over the
-        whole list are still open, and no release is cut until they close. Terry
+Status: **Phases 1 to 4 done** (2026-12-11). The machine check and the human
+        check are both done, and Terry signed the glossary off on 2026-12-11.
+        No installer was rebuilt: Terry checked the new Help controls on screen
+        in a source run, so the installed copy's buttons are the next thing to
+        see. Terry
         accepted D1 to D12 on 2026-12-11, approved the pointer sentence word for
         word, and chose D4's wider form: a Glossary control in every window that
         has Help, not only in the hub.
@@ -349,9 +350,10 @@ term carries in that window.
   0 Medium; bare `pytest` 14,497 passed, 2 skipped, 35 deselected, coverage
   90.02%. Both skips are platform guards that predate this work (symlink
   creation, a Unix-only permission check); none was added or relaxed here.
-- **The warning stands.** Neither the version nor a release was cut here: Phase 4
-  is still open, and the sentence now names a route that exists, which is what
-  the earlier warning asked for.
+- **The warning stands.** Neither the version nor a release was cut here. At
+  the time of this phase Phase 4 was open, and the sentence now named a route
+  that exists, which is what the warning asked for. Phase 4 closed later the
+  same day (see its delivery section and the sign-off).
 
 ## Phase 4 delivery (2026-12-11)
 
@@ -394,12 +396,34 @@ Mean 26.6 words an entry; the heaviest sentence is `spectral repair`'s 21, four
 under the limit. `stem` and `replay gain` are joint longest at 32 words and are
 the two a reader should sample first.
 
-### Item 4.2 - the human wording check (open)
+### Item 4.2 - the human wording check (done)
 
-No reader with no audio experience has yet restated ten definitions. D12 asks
-for one reader, ten definitions plus Terry's full pass, and the list has only
-eight entries, so the sample is the whole list until the next slice grows it.
-This item stays open; Terry names the reader or reads the list himself.
+D12 asked for one reader with no audio experience, ten definitions, and Terry's
+own pass over the list. The list holds eight entries, so the reader read the
+whole list:
+
+- **Reader:** Sandra, Terry's wife, who has no audio experience. She read the
+  definitions and Terry reported that they look good.
+- **Terry's pass:** Terry read all the definitions himself and is satisfied with
+  them.
+
+The result is a sign-off, not a list of rewrites: nothing changed after the two
+rewrites in item 4.1. Neither reader wrote down a restatement in their own
+words, so the plan records Terry's report as it was given and does not invent
+one.
+
+### Sign-off (2026-12-11)
+
+- **Definitions:** signed off by Terry after Sandra's read. The eight entries
+  stand as shipped in item 4.1's rewrite.
+- **The Help controls:** Terry checked the new Help > Glossary controls on
+  screen, in the Master Driver and the tool windows, and reported that they
+  appear to work fine. That is the visual check the earlier turns could not do.
+- **What that check does not cover:** it was a source run, not an installed
+  copy. No installer was rebuilt in this phase, so the packaged glossary and the
+  installed windows' buttons remain unproven until a build is made and opened.
+  The packaging locks and the payload assertion are the evidence that exists
+  today.
 
 ### Item 4.3 - the gate
 
@@ -417,7 +441,7 @@ Unix-only permission check); none was added or relaxed.
 
 ### Item 4.4 - the records
 
-`TECHNICAL_CHANGELOG.md` records the two rewrites in the glossary bullet.
+`TECHNICAL_CHANGELOG.md` records the two rewrites and the sign-off.
 `CHANGELOG.md`'s user-facing bullet needs no change: it describes the page, and
 the page still does what the bullet says. No `.py` file changed, so the
 changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
@@ -442,7 +466,8 @@ changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
 | 2026-12-11 | Phase 3 route | The glossary is not added to `guide_to_program`. One explicit branch in `open_help` keeps that map's meaning (one tool, one folder) and keeps the unknown-name warning for everything else. | `platform_utils.open_help`, `tests/test_guide_resolution.py`. |
 | 2026-12-11 | Phase 3 payload | The guide glob became a two-line list rather than a wider tree pattern, so the CLI reference and the suite-overview documents stay out of the installed copy. | `build_installer.ps1`, `tests/test_packaging.py`. |
 | 2026-12-11 | Phase 4.1 | Two of the eight entries failed the plain-English rules and were rewritten; six stand. The list holds eight entries, so the "ten longest" sample is recorded as all eight, and the sample cannot reach ten until a slice adds terms. | `Glossary.md`, `Glossary.docx`. |
-| 2026-12-11 | Phase 4.2 | Still open. D12's reader is not named yet, so no restatement result is recorded. Nothing is claimed on the reader's behalf. | this plan, item 4.2. |
+| 2026-12-11 | Phase 4.2 | Opened: no reader was named yet, so no restatement result was recorded. | this plan, item 4.2. |
+| 2026-12-11 | Phase 4.2 / D12 closed | Sandra, Terry's wife, with no audio experience, read the definitions; Terry made his own pass and is satisfied. Terry also checked the new Help > Glossary controls on screen and reports they work. Item 4.2 and D12 are closed; the installer rebuild stays outside this plan. | Terry's message of 2026-12-11. |
 | 2026-12-11 | Phase 3 tests | The shell, the Master Driver, the CD Ripper and the Spectral Viewer are driven for real; Spectral Repair and Undo Tag Edits are held by the wiring lock, because neither suite builds its window. Recorded so the gap is visible rather than implied. | `tests/test_glossary_route.py::TestTheWiring`. |
 
 ## Open questions for Terry
