@@ -205,6 +205,18 @@ The other likely cause is a leftover in a previously built
 the payload root from an older build is not removed. Delete
 `packaging\build\app` and rebuild.
 
+### A launcher fails with `No module named 'numpy'`
+
+The `.pyw` launchers must run on the bundled runtime, not on a Python that is
+on `PATH`. Start the app from the Start Menu group, or run
+`runtime\pythonw.exe <Tool>.pyw` from the install folder. If you double-click a
+`.pyw` file in Explorer, Windows uses the `.pyw` file association, which points
+at whichever Python is registered on that machine (here Python 3.15 with no
+numpy). The traceback then names the install folder, but the interpreter is the
+wrong one. The Start Menu shortcuts and the post-install launch step pass the
+launcher to `runtime\pythonw.exe` as an argument, so they do not have this
+problem.
+
 ### CLI shim not working after install
 
 The shim resolves the runtime relative to itself (`%~dp0`). If the `bin\`

@@ -458,6 +458,16 @@ opens that installed file, and the file the button opens carries the ten new
 words. The build's `Assert-PayloadIsExactlyRequired` passed, and
 `packaging\build` was deleted again after the build.
 
+**Launch check (2026-12-11, 15:37).** Started the way the Start Menu starts it
+(`runtime\pythonw.exe Master_Driver.pyw`), the Master Driver logged
+`=== master_driver started ===` and loaded its plugin and settings files, with
+no `CRITICAL` line. Double-clicking `Master_Driver.pyw` in Explorer does not use
+the bundled runtime: Windows ran it with the machine's Python 3.15, which has no
+numpy, and the log showed `ModuleNotFoundError: No module named 'numpy'`. The
+installer is not at fault; the file association picks the interpreter. The
+Start Menu group is the correct route, and `packaging\BUILD_INSTALLER.md` now
+records this trap under troubleshooting.
+
 ### Item 4.3 - the gate
 
 Run on this change, on 2026-12-11:
