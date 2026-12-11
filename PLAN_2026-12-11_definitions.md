@@ -462,7 +462,13 @@ notice and exited 1 without importing numpy, so the new check ships with this
 build. The other four routes were then driven the same way on 2026-12-11: the
 shared shell's Glossary button (checked on BPM Analyzer), and the Glossary
 buttons in the Spectral Repair, Spectral Viewer and Undo Tag Edits windows, each
-opened the installed page, and that file reads back with 38 entries. `packaging\build` was deleted after the build, and the older temp
+opened the installed page, and that file reads back with 38 entries. The shell
+sweep then covered all 28 shipped `SuiteApp` windows - the 22 in the contract's
+`MIGRATED` table plus the six single-tab windows that do not appear there
+(Artwork Extractor, Audio Joiner, CUE Sheet Generator, Channel Tools, Pitch /
+Time, Track Splitter). Each was built headlessly on the installed code and its
+Glossary button pressed; all 28 opened the installed page, none warned, and no
+window differed. `packaging\build` was deleted after the build, and the older temp
 install was removed.
 
 **Rebuilt after slice 3 (2026-12-11, later).** The installer was built again
