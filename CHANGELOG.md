@@ -22,6 +22,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.3.1] - 2026-12-11
+
 ### Added
 - **Help > About names the version you are running, and copies it.** The About
   box shows the suite version, such as `Version 3.3.1`, and a Copy button puts

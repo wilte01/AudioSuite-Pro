@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.3.1] - 2026-12-11
+
 ### Added
 - **A lock now holds the teardown's detach, after the 3.3.0 tag.** 3.3.0's
   `destroy_tk_tree` cleared each freed widget's Tcl-command list, which is what
