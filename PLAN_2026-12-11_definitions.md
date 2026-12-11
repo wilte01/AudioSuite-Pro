@@ -459,7 +459,10 @@ shortcut points at the new folder's `runtime\pythonw.exe`; started that way the
 Master Driver logged `=== master_driver started ===` with no `CRITICAL` line.
 Started by the machine's Python 3.15.2, the same copy showed the Start Menu
 notice and exited 1 without importing numpy, so the new check ships with this
-build. `packaging\build` was deleted after the build, and the older temp
+build. The other four routes were then driven the same way on 2026-12-11: the
+shared shell's Glossary button (checked on BPM Analyzer), and the Glossary
+buttons in the Spectral Repair, Spectral Viewer and Undo Tag Edits windows, each
+opened the installed page, and that file reads back with 38 entries. `packaging\build` was deleted after the build, and the older temp
 install was removed.
 
 **Rebuilt after slice 3 (2026-12-11, later).** The installer was built again
