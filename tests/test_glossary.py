@@ -17,8 +17,9 @@ truth; `Glossary.docx` is its rendered copy and is drift-checked by
 
 Changed in 3.3.1: new file - the glossary's structure and wording locks, frozen
 at the eight seed terms of Phase 1, raised to eighteen when the first ten-term
-slice landed, to twenty-eight with the second and to thirty-eight with the
-third. Later slices raise ``MINIMUM_ENTRIES`` in the change that adds the terms.
+slice landed, to twenty-eight with the second, to thirty-eight with the third
+and to forty-eight with the fourth. Later slices raise ``MINIMUM_ENTRIES`` in
+the change that adds the terms.
 Phase 2 added ``POINTER``, the sentence every guide opens with, and the lock
 that keeps it there.
 """
@@ -32,15 +33,16 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = REPO_ROOT / "documentation" / "user_guides" / "reference"
 GLOSSARY = REFERENCE / "Glossary.md"
 
-#: The floor: the eight terms Terry named, plus three slices of ten. Slice 1 was
+#: The floor: the eight terms Terry named, plus four slices of ten. Slice 1 was
 #: album art, bitrate, cue sheet, dry run, key, lossless, metadata, sample rate,
 #: tag and tempo; slice 2 was bit depth, channels, codec, disc ID, EQ,
 #: fingerprint, genre, lossy, silence and track; slice 3 was compressor, dB,
-#: dither, frequency, limiter, noise, peak, spectrogram, threshold and waveform.
-#: The plan grows the list by ten per slice to 30-40, and each slice raises this
-#: number in the same change, so the floor can never lag behind a list that lost
-#: entries.
-MINIMUM_ENTRIES = 38
+#: dither, frequency, limiter, noise, peak, spectrogram, threshold and waveform;
+#: slice 4 was album, artist, attack, beat, click, crossfade, fade, hiss, hum
+#: and transient. The plan grows the list by ten per slice, and each slice
+#: raises this number in the same change, so the floor can never lag behind a
+#: list that lost entries.
+MINIMUM_ENTRIES = 48
 
 #: The eight seed terms, as Phase 1 ships them. A slice may add entries; it may
 #: not drop one of these.

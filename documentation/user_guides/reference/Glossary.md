@@ -24,24 +24,33 @@ says what the word means and when you will meet it.
 
 | Word | What it means |
 | --- | --- |
+| album | A set of tracks that a release holds under one name. The album tag stores that name, and the tracks of one album normally share it. |
 | album art | The picture that goes with a song, such as its album cover. It can sit inside the music file or as a separate picture file beside it. |
+| artist | The person or group who performed a track. The artist tag stores that name, and some files hold a separate album artist too. |
+| attack | How quickly a control acts after a sound passes its threshold. A short attack on the Refinery's compressor catches the first moment of a hit. |
+| beat | One regular pulse in a piece of music. BPM counts how many beats pass in a minute. |
 | bit depth | The number of steps a file uses to store each measurement of the sound. The converter offers 16 and 24, and a higher depth keeps quieter details. |
 | bitrate | How much data a file uses for each second of sound. A higher number, such as 320 kbps, keeps more detail and makes a larger file. |
 | BPM (beats per minute) | The speed of a song. A song at 120 BPM has 120 beats in a minute. |
 | channels (mono and stereo) | The separate streams of sound a file holds, one for each speaker or side. One stream is mono, and two streams are stereo. |
+| click | A very short unwanted sound, such as a spike from a dirty record or an old edit. The Pop & Click Remover stage finds these clicks and repairs them. |
 | clipping | Damage that happens when a sound is too loud for the file to hold. The loudest parts are cut off flat and the sound turns harsh. |
 | codec | The part of a program that turns a sound into a file and back again. Each format uses its own codec, and a player needs the right one to open a file. |
 | compressor | A control that turns down the loudest parts of a sound, so the quieter parts are easier to hear. The Refinery's compressor sits in the Dynamics stage, before the limiter. |
+| crossfade | A gradual overlap between two pieces of sound. One fades out while the other fades in, and the Audio Joiner uses it at a join. |
 | cue sheet | A text file, usually ending in .cue, that lists where each track starts and ends on one long recording of a disc. The CD Ripper reads it to split that recording into tracks. |
 | dB (decibels) | A way to measure how loud a sound is, or how much a setting changes it. The guides print settings in dB, such as a threshold of 3 dB. |
 | disc ID | A code worked out from the table of contents of a CD, so an online database can identify that exact disc. The CD Ripper sends it to MusicBrainz. |
 | dither | A tiny amount of noise added when a file is saved at a lower bit depth. It hides the small steps that the lower depth would otherwise add. |
 | dry run | A test run that shows what a tool would do without changing any file. It still writes its report, and Live Update is the mode that writes. |
 | EQ (parametric EQ) | A control that adds or removes chosen parts of the sound, such as the bass. The Refinery's EQ stage shapes the tone this way. |
+| fade | A slow change from quiet to loud, or from loud to quiet. A fade-in opens a track gently, and a fade-out closes it the same way. |
 | fingerprint | A short code worked out from the sound of a track. The same music gives the same code in another format, so a copy can still be found. |
 | frequency (Hz) | How quickly a sound repeats, counted in hertz, or Hz. A low note has a low frequency, and 1,000 Hz means 1,000 repeats each second. |
 | gain | How much the tool turns a sound up or down. A higher gain makes the sound louder and a lower gain makes it quieter. |
 | genre | The kind of music a track is, such as rock, jazz or classical. The album genre is the one value an album shares. |
+| hiss | A steady high unwanted sound, such as the noise a tape or a quiet room makes. Noise Reduction can measure it and turn it down. |
+| hum | A steady low unwanted sound at 50 Hz or 60 Hz, often from the mains supply. The Refinery's Hum Removal stage finds it and notches it out. |
 | key (in music) | The main note a piece of music is built on. A song in the key of C uses C as its home note. |
 | limiter | A control that stops a sound from going above a chosen level. It catches the peak that the compressor leaves. |
 | lossless | A way to store music that keeps every part of the sound. FLAC and WAV files are lossless, and nothing is missing from them. |
@@ -61,4 +70,5 @@ says what the word means and when you will meet it.
 | tempo | The speed of a piece of music, measured in BPM. A tempo marking names that speed in words, such as Allegro for lively and fast. |
 | threshold | The level at which a control starts to work. In the Dynamics stage, the compressor turns a sound down only after it passes the threshold. |
 | track | One song, or one piece of music, inside a file or on a disc. A track number says where it sits in the album. |
+| transient | A short, sudden part of a sound, such as the hit of a drum. The Refinery's compressor can hold such a hit down. |
 | waveform | A picture of a sound that shows how loud it is at each moment. A flat top on a waveform is a sign of clipping. |

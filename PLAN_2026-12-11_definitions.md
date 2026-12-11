@@ -448,6 +448,20 @@ The installer was rebuilt on version 3.3.1 and installed silently into
 - The staging tree `packaging\build` (591 MB) was deleted after the build, as
   the repository rules require.
 
+**Slice 5 (2026-12-11, 20:06).** The list grew by ten: album, artist, attack,
+beat, click, crossfade, fade, hiss, hum and transient. Each was counted in the
+guide sources first (album 27 guides, artist 16, click 34, fade 5, hum 6,
+hiss 3, crossfade 3, attack 4, beat 4, transient 5) and then written to the
+sense the guides print: the album and artist tags, the Refinery's Attack
+control and the hits it holds down, the beat BPM Analyzer tracks, the clicks
+Pop & Click Remover repairs, the Audio Joiner's equal-power crossfade, the
+Refinery's fade-in and fade-out, the hiss its noise profile measures, the 50 and
+60 Hz mains hum its Hum Removal stage notches out, and the transients Spectral
+Viewer shows as vertical smears. The first draft put artist, attack and beat
+before `bit depth`; the table lock refused it and they now sit after
+`album art`. `MINIMUM_ENTRIES` is 48 and `Glossary.docx` was re-rendered at
+39,059 bytes; `--check` reports 35 current.
+
 **Rebuilt after slice 4 (2026-12-11, 19:26).** The installer was built again and
 installed silently into `%LOCALAPPDATA%\Temp\aspro-install4`. Its
 `Glossary.docx` is 38,498 bytes, SHA-256 `3b2bb0bced30e38a...`, byte-identical

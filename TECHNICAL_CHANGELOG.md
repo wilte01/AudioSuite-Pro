@@ -17,6 +17,16 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The glossary grew by its fourth slice of ten.** album, artist, attack, beat,
+  click, crossfade, fade, hiss, hum and transient join the list, each checked
+  against the guides that print it: the album and artist tags the CUE Sheet
+  Generator and Audio Joiner read, the Refinery's Attack control and the hits it
+  holds down, the beat BPM Analyzer tracks, the clicks the Pop & Click Remover
+  stage repairs, the Audio Joiner's equal-power crossfade, the Refinery's
+  fade-in and fade-out, the hiss its noise profile measures, the 50 and 60 Hz
+  mains hum its Hum Removal stage notches out, and the transients Spectral Viewer
+  shows as vertical smears. `MINIMUM_ENTRIES` rose from 38 to 48 and
+  `Glossary.docx` was re-rendered.
 - **The glossary has a route in every window, and ships.**
   `platform_utils.GLOSSARY_GUIDE` names the one filename, and `open_help` gives
   it an explicit branch that resolves
