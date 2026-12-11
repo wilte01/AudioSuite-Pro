@@ -34,7 +34,11 @@ used once, and every bullet belongs to exactly one of them.
   the unknown-name warning and the six-window wiring; `test_suite_app_contract`
   invokes the shell's button on every migrated tool, `master_driver`'s suite
   invokes the menu entry, and the CD Ripper and Spectral Viewer suites invoke
-  their own buttons.
+  their own buttons. Phase 4's wording check rewrote two of the eight seed
+  entries: `gain` lost a second sentence that only restated the first (and the
+  passive "a sound is made"), and `replay gain` lost a sentence carrying two
+  ideas. British spelling, the single note at the top and `version: auto` are
+  unchanged, and `Glossary.docx` was re-rendered.
 - **Every guide carries the glossary pointer.** The sentence approved on
   2026-12-11 ("Some words in this guide may be new to you. The Glossary
   explains them. To open it, use Help > Glossary in the Master Driver.") is now

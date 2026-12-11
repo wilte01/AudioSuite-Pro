@@ -1,8 +1,9 @@
 # PLAN_2026-12-11 — Plain words: one glossary for the suite
 
-Status: **Phases 1, 2 and 3 done** (2026-12-11). Phase 4's gate and records are
-        done; its two wording reviews (items 4.1 and 4.2, the ten longest
-        entries and the reader with no audio experience) are still open. Terry
+Status: **Phases 1, 2 and 3 done; Phase 4 partly done** (2026-12-11). Phase
+        4's wording check, gate and records are done. Item 4.2 (a reader with no
+        audio experience restates ten definitions) and Terry's own pass over the
+        whole list are still open, and no release is cut until they close. Terry
         accepted D1 to D12 on 2026-12-11, approved the pointer sentence word for
         word, and chose D4's wider form: a Glossary control in every window that
         has Help, not only in the hub.
@@ -352,6 +353,75 @@ term carries in that window.
   is still open, and the sentence now names a route that exists, which is what
   the earlier warning asked for.
 
+## Phase 4 delivery (2026-12-11)
+
+### Item 4.1 - the wording check and the ten longest definitions
+
+The eight seed entries were read against D7 (British spelling only, one note at
+the top) and D11 (`version: auto`). D7 and D11 hold: every spelling is British,
+the single `Spelling.` note is the only note above the table, and the front
+matter carries `version: auto`. Two entries failed the plain-English rules and
+were rewritten:
+
+| Entry | What failed | The fix |
+|---|---|---|
+| `gain` | The second sentence only restated the first, and the first used the passive "a sound is made". | "How much the tool turns a sound up or down. A higher gain makes the sound louder and a lower gain makes it quieter." - active voice, one idea per sentence, and the second sentence now says something the first does not. |
+| `replay gain` | The second sentence carried two ideas ("play at a similar loudness" and "leaves the sound itself alone"), and its first sentence ran to 24 words. | "...It makes every track play at a similar loudness without changing the sound." - one idea, 18 words, and "without changing the sound" keeps the point the old sentence made. |
+
+The other six passed unchanged: `BPM`, `clipping`, `LUFS`, `normalisation`,
+`spectral repair` and `stem`. `spectral repair` keeps the D10 shape, the idea
+first and then the tool's sentence. The machine checks in
+`tests/test_glossary.py` pass on the rewritten table, and `Glossary.docx` was
+re-rendered.
+
+**The ten longest definitions.** The list holds eight entries, so all eight are
+recorded and the plan's "ten" cannot be met until the next slice adds terms.
+Counts are whole-definition words, the longest sentence, and sentences (floor 25
+words a sentence, 2 sentences):
+
+| Entry | Words | Longest sentence | Sentences |
+|---|---|---|---|
+| stem | 32 | 20 | 2 |
+| replay gain | 32 | 19 | 2 |
+| spectral repair | 30 | 21 | 2 |
+| LUFS (loudness units, full scale) | 27 | 14 | 2 |
+| clipping | 26 | 14 | 2 |
+| normalisation | 26 | 13 | 2 |
+| gain | 24 | 14 | 2 |
+| BPM (beats per minute) | 16 | 11 | 2 |
+
+Mean 26.6 words an entry; the heaviest sentence is `spectral repair`'s 21, four
+under the limit. `stem` and `replay gain` are joint longest at 32 words and are
+the two a reader should sample first.
+
+### Item 4.2 - the human wording check (open)
+
+No reader with no audio experience has yet restated ten definitions. D12 asks
+for one reader, ten definitions plus Terry's full pass, and the list has only
+eight entries, so the sample is the whole list until the next slice grows it.
+This item stays open; Terry names the reader or reads the list himself.
+
+### Item 4.3 - the gate
+
+Run on this change, on 2026-12-11:
+
+- `python -m compileall -q -f .` - clean;
+- `ruff check .` and `ruff format --check .` - clean, 1,210 files formatted;
+- bare `mypy .` - no issues in 633 source files;
+- bandit - 0 High, 0 Medium, 0 Low, 0 skipped;
+- `utilities/build_user_guides.py --check` - 35 guide artefacts current;
+- bare `pytest` - 14,497 passed, 2 skipped, 35 deselected, coverage 90.02%.
+
+Both skips are platform guards that predate this work (symlink creation, a
+Unix-only permission check); none was added or relaxed.
+
+### Item 4.4 - the records
+
+`TECHNICAL_CHANGELOG.md` records the two rewrites in the glossary bullet.
+`CHANGELOG.md`'s user-facing bullet needs no change: it describes the page, and
+the page still does what the bullet says. No `.py` file changed, so the
+changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
+
 ## Decision log
 
 | Date | Item | Decision | Evidence |
@@ -371,6 +441,8 @@ term carries in that window.
 | 2026-12-11 | D4 | Terry chose the wider form: a Glossary control in **every** window that has Help, not only the hub, because a reader of a per-tool guide is often in that tool's window. Where a window has Help but no Quick Help, the control sits beside Help. | `suite_app.py`, `master_driver/app.py`, `cd_ripper/app.py`, `spectral_repair/app.py`, `spectral_viewer/app.py`, `undo_gui.py`. |
 | 2026-12-11 | Phase 3 route | The glossary is not added to `guide_to_program`. One explicit branch in `open_help` keeps that map's meaning (one tool, one folder) and keeps the unknown-name warning for everything else. | `platform_utils.open_help`, `tests/test_guide_resolution.py`. |
 | 2026-12-11 | Phase 3 payload | The guide glob became a two-line list rather than a wider tree pattern, so the CLI reference and the suite-overview documents stay out of the installed copy. | `build_installer.ps1`, `tests/test_packaging.py`. |
+| 2026-12-11 | Phase 4.1 | Two of the eight entries failed the plain-English rules and were rewritten; six stand. The list holds eight entries, so the "ten longest" sample is recorded as all eight, and the sample cannot reach ten until a slice adds terms. | `Glossary.md`, `Glossary.docx`. |
+| 2026-12-11 | Phase 4.2 | Still open. D12's reader is not named yet, so no restatement result is recorded. Nothing is claimed on the reader's behalf. | this plan, item 4.2. |
 | 2026-12-11 | Phase 3 tests | The shell, the Master Driver, the CD Ripper and the Spectral Viewer are driven for real; Spectral Repair and Undo Tag Edits are held by the wiring lock, because neither suite builds its window. Recorded so the gap is visible rather than implied. | `tests/test_glossary_route.py::TestTheWiring`. |
 
 ## Open questions for Terry
