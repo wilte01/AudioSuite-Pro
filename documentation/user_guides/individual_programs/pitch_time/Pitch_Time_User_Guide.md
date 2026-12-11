@@ -3,6 +3,8 @@ title: Pitch / Time - User Guide
 subtitle: Based on the current Pitch / Time implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Pitch / Time changes one thing about every file in a folder: how fast it plays,

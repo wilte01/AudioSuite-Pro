@@ -3,6 +3,8 @@ title: Library Statistics Dashboard - User Guide
 subtitle: Based on the current Library Statistics implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Library Statistics Dashboard scans a music library and aggregates metadata that is already present in audio tags. It is read-only: it does not analyse audio, detect new values, or write tags. The dashboard shows summary counts, charts, missing-data lists, and tag completeness results.

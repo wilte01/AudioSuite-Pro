@@ -3,6 +3,8 @@ title: ReplayGain Analyzer - User Guide
 subtitle: Based on the current ReplayGain Analyzer implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 ReplayGain Analyzer measures integrated loudness and true peak for supported audio files, calculates track and folder-level ReplayGain values, and can write the results to metadata. Files are grouped by their containing folder: each folder receives its own album gain and album peak based on the files measured there.

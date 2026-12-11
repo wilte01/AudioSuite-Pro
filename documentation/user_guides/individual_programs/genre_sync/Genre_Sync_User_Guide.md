@@ -3,6 +3,8 @@ title: Genre Sync - User Guide
 subtitle: Based on the current Genre Sync implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Genre Sync derives the standard Genre field from custom genre metadata already stored in each audio file. It reads the file's TITLEGENRE, ARTISTGENRE, ALBUMGENRE, ALBUMARTISTGENRE, and Album Artist values, applies a deterministic priority tree, and can write the selected genre plus a derived-source marker.

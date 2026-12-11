@@ -3,6 +3,8 @@ title: Tempo Analyzer & Tagger - User Guide
 subtitle: Based on the current Tempo Analyzer implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 > Prerequisite - BPM tags required
 > This program reads existing BPM values already present in your files' tags (the TBPM ID3 frame for MP3/WAV/AIFF, or the equivalent field for FLAC, OGG, Opus, MP4, and M4A). It does not detect or calculate BPM. Run the BPM Analyzer tool first if your files do not already carry BPM tags.
 

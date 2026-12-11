@@ -3,6 +3,8 @@ title: File Reorganizer - User Guide
 subtitle: Based on the current File Reorganizer implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 File Reorganizer scans supported audio files recursively, reads their metadata, evaluates a user-defined path template, and copies or moves each file into the resolved destination hierarchy. It has separate templates for named album artists and Various Artists releases, selected from the album artist tag.

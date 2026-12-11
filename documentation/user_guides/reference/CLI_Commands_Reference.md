@@ -3,6 +3,8 @@ title: CLI Commands Reference
 subtitle: Every audiosuite command, its flags, and the headless scripting contract
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 All CLI commands are accessed via the `audiosuite` entry point:
 
 ```bash

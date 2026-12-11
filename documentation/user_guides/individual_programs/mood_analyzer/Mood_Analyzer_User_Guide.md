@@ -3,6 +3,8 @@ title: Mood Analyzer - User Guide
 subtitle: Based on the current Mood Analyzer implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Mood Analyzer estimates musical mood directly from the audio signal. It analyses a selected directory, derives arousal and valence features, maps them to three mood words, and can write mood, confidence, and energy metadata. It does not rely on pre-existing mood tags.

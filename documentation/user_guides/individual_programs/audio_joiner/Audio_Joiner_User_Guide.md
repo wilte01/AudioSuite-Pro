@@ -3,6 +3,8 @@ title: Audio Joiner - User Guide
 subtitle: Based on the current Audio Joiner implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Audio Joiner joins a folder's recordings end to end into one file. A live set

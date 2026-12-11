@@ -1,8 +1,8 @@
 # PLAN_2026-12-11 — Plain words: one glossary for the suite
 
-Status: **Phase 1 done** (2026-12-11). Phases 2-4 are not started, and the
-        pointer sentence is still with Terry. Terry accepted D1 to D12 on
-        2026-12-11, so the plan is built as written.
+Status: **Phases 1 and 2 done** (2026-12-11). Phases 3 and 4 are not started.
+        Terry accepted D1 to D12 on 2026-12-11 and approved the pointer
+        sentence word for word the same day, so the plan is built as written.
 Owner: Terry. Reviewer: Buffy.
 
 This plan answers one question and then sets out how to build the answer. The
@@ -274,6 +274,33 @@ term carries in that window.
   developer who has built the installer meets it - is recorded here as future
   work, not fixed in this change.
 
+## Phase 2 delivery (2026-12-11)
+
+- **The sentence.** Terry approved it word for word, so `POINTER` in
+  `tests/test_glossary.py` is that text and nothing else: "Some words in this
+  guide may be new to you. The Glossary explains them. To open it, use Help >
+  Glossary in the Master Driver."
+- **Where it sits.** It is the first body paragraph of each guide: after the
+  front matter and before the first heading, so Word shows it under the version
+  line, where a reader starts. All 34 sources (33 per-tool guides and the CLI
+  reference) carry it exactly once. The glossary does not point at itself.
+- **The lock.** Three cases: the guide set is frozen at 33 + 1; each guide
+  carries the sentence exactly once; a blank line after it keeps it its own
+  paragraph, so Word cannot run it into the next one. A fourth case pins the
+  wording itself, so an edit to `POINTER` is a failing change.
+- **Artefacts.** All 34 guide artefacts were re-rendered. `--check` reports
+  **35 current**, and the glossary's own artefact came back byte-identical, so
+  it was restored rather than committed as churn.
+- **Records.** `CHANGELOG.md` and `TECHNICAL_CHANGELOG.md` each gained an
+  `[Unreleased] > ### Added` entry. No new `Changed in` line was needed, so the
+  changed-in budget stays at 3,325 note lines.
+- **Checks.** Focused run: 103 passed. `ruff check` and `ruff format --check`
+  clean; bare `mypy .` 633 files clean; bandit 0 High / 0 Medium; bare `pytest`
+  14,460 passed, 2 skipped, 35 deselected, coverage 90.02%.
+- **Known ordering.** The sentence names Help > Glossary, and the Master Driver
+  has no such menu until Phase 3. A release cut from this state would print a
+  route that does not exist yet, so Phase 3 should land before any cut.
+
 ## Decision log
 
 | Date | Item | Decision | Evidence |
@@ -286,6 +313,10 @@ term carries in that window.
 | 2026-12-11 | D1-D12 | Terry accepted every recommendation in this plan, including D2 (the file sits in `reference/`), D3 (it ships), D6 (eight seed terms first), D7 (British only) and D10 (one entry for Spectral Repair). | Terry's message of 2026-12-11. |
 | 2026-12-11 | Phase 1 | Built as written. The count floor starts at eight (`MINIMUM_ENTRIES`), and each slice raises it with the terms it adds. | `tests/test_glossary.py`, `documentation/user_guides/reference/Glossary.md`. |
 | 2026-12-11 | Phase 1 records | The technical changelog carries Phase 1. The user-facing bullet moves to Phase 3, because until then nothing in the product opens the page. | `TECHNICAL_CHANGELOG.md`, `[Unreleased] > ### Added`. |
+| 2026-12-11 | Phase 2 wording | The pointer is Terry's sentence, verbatim: no editing pass on it. | Terry's message of 2026-12-11. |
+| 2026-12-11 | Phase 2 seed entries | "clipping" keeps "the loudest parts are cut off flat" and "LUFS" keeps "how loud a piece of music sounds to a person"; the number detail waits for a later slice. | Terry's answer of 2026-12-11. |
+| 2026-12-11 | Phase 2 placement | First body paragraph of every guide, after the front matter, because that is where a reader starts and it needs no per-guide judgement. | `documentation/user_guides/**/*.md`, `tests/test_glossary.py::TestThePointer`. |
+| 2026-12-11 | Phase 2 records | The user-facing bullet now exists, because guides users read carry the sentence; the route it names arrives in Phase 3. | `CHANGELOG.md`, `[Unreleased] > ### Added`. |
 
 ## Open questions for Terry
 

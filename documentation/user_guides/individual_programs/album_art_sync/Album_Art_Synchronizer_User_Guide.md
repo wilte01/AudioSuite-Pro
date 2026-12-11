@@ -3,6 +3,8 @@ title: Album Art Sync - User Guide
 subtitle: Based on the current Album Art Sync implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Album Art Sync finds album artwork online from the album and artist metadata already present in a music directory, lets you review or automatically select a candidate, and embeds the selected image into every supported audio file in that directory. In Live Update mode it also writes a folder.jpg copy.

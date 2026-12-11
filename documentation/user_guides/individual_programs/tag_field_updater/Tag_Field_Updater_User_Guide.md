@@ -3,6 +3,8 @@ title: Tag Field Updater — User Guide
 version: auto
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 The Tag Field Updater is a specialised audio metadata tool with two sources of tag values.

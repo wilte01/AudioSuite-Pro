@@ -3,6 +3,8 @@ title: Artwork Extractor - User Guide
 subtitle: Based on the current Artwork Extractor implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Artwork Extractor writes each file's embedded cover beside it as a sidecar

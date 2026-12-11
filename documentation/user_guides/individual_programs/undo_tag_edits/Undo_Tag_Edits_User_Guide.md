@@ -3,6 +3,8 @@ title: Undo Tag Edits — User Guide
 version: auto
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 ![The window with run history recorded by earlier tag edits](images/window.png)

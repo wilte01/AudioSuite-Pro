@@ -3,6 +3,8 @@ title: CD Ripper - User Guide
 subtitle: Based on the current CD Ripper implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 CD Ripper reads an audio CD, looks up release metadata, extracts selected tracks as raw CDDA sectors, and encodes them with FFmpeg into FLAC, MP3, OGG, M4A, WAV, or Opus files. The GUI separates disc setup and metadata review from the actual rip progress and final results.

@@ -3,6 +3,8 @@ title: Album Art Normalizer - User Guide
 subtitle: Based on the current Album Art Normalizer implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Album Art Normalizer standardizes embedded artwork in the nine formats its embedded-art pipeline maps. It reads the first embedded image, centre-crops non-square artwork, resizes it to a selected square resolution, encodes it as an optimized JPEG, and writes the updated artwork while preserving the other audio metadata.

@@ -3,6 +3,8 @@ title: BPM Analyzer - User Guide
 subtitle: Based on the current BPM Analyzer implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 BPM Analyzer estimates the tempo of audio files with librosa beat tracking and can write the detected BPM into the file's metadata. It scans a selected directory, analyses a configurable leading portion of each file, constrains the estimate to a chosen BPM range, and reports each result in the Processing tab and log.

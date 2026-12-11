@@ -3,6 +3,8 @@ title: Spectral Repair - User Guide
 version: auto
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 Based on the current Spectral Repair implementation (FFT 2048, hop 512, Hann
 window)
 

@@ -17,6 +17,18 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Every guide carries the glossary pointer.** The sentence approved on
+  2026-12-11 ("Some words in this guide may be new to you. The Glossary
+  explains them. To open it, use Help > Glossary in the Master Driver.") is now
+  the first body paragraph of all 33 per-tool guides and the CLI reference, as
+  its own paragraph after the front matter, so Word renders it under the version
+  line. The 34 artefacts were re-rendered and `--check` reports 35 current;
+  only the glossary's own artefact stayed byte-identical. `tests/test_glossary.py`
+  pins the sentence verbatim, requires exactly one occurrence per guide, requires
+  the blank line after it, and freezes the guide set at 33 + 1, so a guide cannot
+  lose the line and a new guide cannot ship without it. The route the sentence
+  names - Help > Glossary - lands in Phase 3, so a build cut before that phase
+  would print a menu item the Master Driver does not have yet.
 - **One glossary of audio words, with the lock that keeps it plain.** New
   `documentation/user_guides/reference/Glossary.md` holds one A to Z list of the
   audio words the guides use, starting with the eight seed terms (BPM, clipping,

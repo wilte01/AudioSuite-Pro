@@ -3,6 +3,8 @@ title: Restoration (Declip) - User Guide
 subtitle: Based on the current Restoration implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Restoration rebuilds the peaks a recording lost to clipping. A clipped signal is not merely loud: everything above the ceiling was cut off, so the waveform's top and bottom are **flat**, and that flat edge is what the ear hears as a gritty, smeared distortion on loud passages.

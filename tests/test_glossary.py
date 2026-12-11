@@ -17,7 +17,8 @@ truth; `Glossary.docx` is its rendered copy and is drift-checked by
 
 Changed in 3.3.1: new file - the glossary's structure and wording locks, frozen
 at the eight seed terms of Phase 1. Later slices raise ``MINIMUM_ENTRIES`` in
-the change that adds the terms.
+the change that adds the terms. Phase 2 added ``POINTER``, the sentence every
+guide opens with, and the lock that keeps it there.
 """
 
 from __future__ import annotations
@@ -46,6 +47,20 @@ SEED_TERMS: tuple[str, ...] = (
     "spectral repair",
     "stem",
 )
+
+#: The one sentence every guide opens with, approved by Terry word for word on
+#: 2026-12-11. It is locked verbatim: a rewrite would change what a beginner is
+#: told and where they are told to look.
+POINTER = (
+    "Some words in this guide may be new to you. The Glossary explains them. "
+    "To open it, use Help > Glossary in the Master Driver."
+)
+
+#: The guides that carry the pointer: one per tool, plus the CLI reference. The
+#: glossary is not a guide, so it does not point at itself.
+GUIDE_ROOT = REPO_ROOT / "documentation" / "user_guides" / "individual_programs"
+TOOL_GUIDES = 33
+REFERENCE_GUIDES = 1
 
 #: One definition: at most this many sentences, and no sentence longer than this
 #: many words. A definition that needs more is a definition that needs a second
@@ -234,6 +249,38 @@ def _text() -> str:
     return GLOSSARY.read_text(encoding="utf-8")
 
 
+def tool_guides() -> list[Path]:
+    """Return every per-tool guide source.
+
+    Returns:
+        The ``*_User_Guide.md`` paths, sorted.
+    """
+    return sorted(GUIDE_ROOT.glob("*/*_User_Guide.md"))
+
+
+def reference_guides() -> list[Path]:
+    """Return the suite-wide reference sources that are guides.
+
+    The glossary lives in the same folder but is the page the pointer names, so
+    it is not one of the guides that carries the pointer.
+
+    Returns:
+        The ``reference/*.md`` paths other than the glossary, sorted.
+    """
+    return [
+        path for path in sorted(REFERENCE.glob("*.md")) if path.name != GLOSSARY.name
+    ]
+
+
+def guide_sources() -> list[Path]:
+    """Return every source that must carry the pointer sentence.
+
+    Returns:
+        Per-tool guides then reference guides.
+    """
+    return [*tool_guides(), *reference_guides()]
+
+
 class TestGlossaryDocument:
     """The list exists, is a rendered guide source, and says how to read it."""
 
@@ -276,6 +323,47 @@ class TestGlossaryTable:
             for problem in definition_problems(term, definition, defined)
         ]
         assert not problems, "glossary wording:\n  " + "\n  ".join(problems)
+
+
+class TestThePointer:
+    """Every guide names the glossary, in the one approved sentence."""
+
+    def test_the_guide_set_is_the_expected_size(self) -> None:
+        """A dropped or renamed guide must not shrink the set silently."""
+        assert len(tool_guides()) == TOOL_GUIDES
+        assert len(reference_guides()) == REFERENCE_GUIDES
+
+    def test_every_guide_carries_the_approved_sentence_once(self) -> None:
+        sources = guide_sources()
+        assert len(sources) == TOOL_GUIDES + REFERENCE_GUIDES
+        offenders = [
+            path.relative_to(REPO_ROOT).as_posix()
+            for path in sources
+            if path.read_text(encoding="utf-8").count(POINTER) != 1
+        ]
+        assert not offenders, (
+            "guides must carry the approved pointer exactly once:\n  "
+            + "\n  ".join(offenders)
+        )
+
+    def test_the_pointer_is_its_own_paragraph(self) -> None:
+        """Glued to the next paragraph, Word would run the two together."""
+        offenders = [
+            path.name
+            for path in guide_sources()
+            if f"{POINTER}\n\n"
+            not in path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        ]
+        assert not offenders, (
+            "the pointer needs a blank line after it:\n  " + "\n  ".join(offenders)
+        )
+
+    def test_the_sentence_is_the_one_terry_approved(self) -> None:
+        """The wording is the decision: a change here is a change to the product."""
+        assert POINTER == (
+            "Some words in this guide may be new to you. The Glossary explains "
+            "them. To open it, use Help > Glossary in the Master Driver."
+        )
 
 
 class TestTheRulesCanFail:

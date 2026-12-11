@@ -3,6 +3,8 @@ title: Metadata Scrubber - User Guide
 subtitle: Based on the current Metadata Scrubber implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Metadata Scrubber removes metadata from supported audio files and restores only the fields you choose to keep. Artist, album, and title are always preserved as essential identity tags. The scrubber can also preserve selected custom fields, lyrics, Album Artist, and embedded artwork.

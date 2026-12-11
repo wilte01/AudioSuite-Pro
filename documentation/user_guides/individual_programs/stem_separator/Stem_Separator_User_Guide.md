@@ -3,6 +3,8 @@ title: Stem Separator — User Guide
 version: auto
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Stem Separator splits a mixed track into its component parts with Demucs, an open-source source-separation model: vocals, drums, bass and everything else. It writes each part as its own file in an output folder and can also write a mix of the parts you selected.

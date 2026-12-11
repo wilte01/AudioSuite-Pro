@@ -3,6 +3,8 @@ title: ASX Playlist Extractor - User Guide
 subtitle: Based on the current ASX Playlist Extractor implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 ASX Playlist Extractor processes Windows Media ASX playlist files in a selected directory. It reads each playlist's first usable ref link, resolves the linked audio file, verifies that the target exists, and optionally copies that audio file into the selected directory. In permanent mode it then removes the ASX playlist, leaving the audio file as the extracted result.

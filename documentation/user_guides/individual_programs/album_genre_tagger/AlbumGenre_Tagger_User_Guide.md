@@ -3,6 +3,8 @@ title: Album Genre Tagger - User Guide
 subtitle: Based on the current Album Genre Tagger implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Album Genre Tagger consolidates per-track TITLEGENRE metadata into one album-level genre value. It reads the supported audio files whose tags it can read in a selected directory, checks how many files contain TITLEGENRE, builds a sorted list of unique genre values, and writes that result to ALBUMGENRE on every file when the coverage requirement is met. It also marks the result with ALBUMDERIVED = Y.

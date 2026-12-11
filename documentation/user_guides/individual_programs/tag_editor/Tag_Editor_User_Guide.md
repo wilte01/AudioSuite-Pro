@@ -3,6 +3,8 @@ title: Tag Editor — User Guide
 version: auto
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 The Tag Editor is an interactive grid for common audio metadata fields. It recursively loads supported audio files, displays their tag values in an editable table, and applies validated single-field edits, bulk transformations, and CSV imports to the selected files. Every live write is recorded as one undoable batch, so an entire apply run can be restored from Undo Tag Edits.

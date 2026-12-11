@@ -3,6 +3,8 @@ title: Key Detector - User Guide
 subtitle: Based on the current Key Detector implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Key Detector estimates the musical key of audio files from their signal using librosa chroma analysis and Krumhansl-Schmuckler key profiles. It can report the detected key without changing files or write the result to the standard musical key metadata field.

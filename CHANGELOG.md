@@ -22,6 +22,11 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+### Added
+- **Every guide now names the Glossary.** Each user guide and the CLI
+  reference opens with one sentence: some words may be new to you, the Glossary
+  explains them, and Help > Glossary in the Master Driver opens it.
+
 ### Fixed
 - **`audiosuite` works from any folder again.** The command installed with the
   suite failed with `ModuleNotFoundError: No module named 'audio_suite_shared'`

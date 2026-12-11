@@ -3,6 +3,8 @@ title: Audio Fingerprinter - User Guide
 subtitle: Based on the current Audio Fingerprinter implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Audio Fingerprinter generates Chromaprint fingerprints with the external fpcalc utility and can identify tracks through AcoustID. It can run as a fingerprint-only analysis, identify likely recordings, or write AcoustID metadata to matched files. The selected directory is scanned for supported audio files using one worker slot per logical CPU (at most eight); tick **Include subfolders** to walk its sub-folders too, which is off by default so a run reads only the folder you chose.

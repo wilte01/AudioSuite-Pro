@@ -3,6 +3,8 @@ title: Lyrics Manager — User Guide
 version: auto
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Lyrics Manager scans a directory of audio files, fetches synced lyrics from a remote source or a local sidecar file, and embeds them straight into each file's tags, so lyrics travel with the file to any player or device that supports them. Files are matched to the lyric source by their artist and title tags; files whose tags are missing or contain "Unknown" are skipped.

@@ -3,6 +3,8 @@ title: Music Format Converter - User Guide
 subtitle: Based on the current Music Format Converter implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Music Format Converter converts a directory of audio files to another format with FFmpeg. It preserves metadata through the conversion path, supports format-specific quality controls, can resample audio, can choose WAV bit depth, dithers bit-depth reductions with TPDF noise, and optionally applies lossless MP3 loudness gain after conversion.

@@ -3,6 +3,8 @@ title: Audio Suite Master Driver - User Guide
 subtitle: Based on the current Master Driver implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## What the Master Driver Does
 
 The Master Driver is the central desktop application for running Audio Suite tools from one window. It groups the audio-processing Refinery, metadata Enrich tools, and Utility tools behind a shared folder, mode, selection, progress, and settings interface. Tools are discovered from the shared tool registry, so the cards shown by the application reflect the registered suite tools.

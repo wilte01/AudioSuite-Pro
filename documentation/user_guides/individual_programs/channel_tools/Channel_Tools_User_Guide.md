@@ -3,6 +3,8 @@ title: Channel Tools - User Guide
 subtitle: Based on the current Channel Tools implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Channel Tools applies one channel rule to every audio file in a folder, in place. It covers the jobs that sit between "the file plays" and "the file is right": collapsing a stereo mix to mono, duplicating one good channel, flipping a phase inversion, widening or narrowing a stereo image, and folding a 5.1 or 5.0 mix to stereo with the published ITU-R BS.775 matrix.

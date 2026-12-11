@@ -3,6 +3,8 @@ title: Track Splitter - User Guide
 subtitle: Based on the current Track Splitter implementation
 ---
 
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+
 ## Overview
 
 Track Splitter takes a folder of recordings and cuts each one into tracks at its
