@@ -47,7 +47,16 @@ used once, and every bullet belongs to exactly one of them.
   two sentences at most, no semicolon, and the technical words in them have
   their own entries - `metadata` and `tag` are entries now, so a definition may
   use them. `MINIMUM_ENTRIES` rose from 8 to 18 in the same change, and
-  `Glossary.docx` was re-rendered.
+  `Glossary.docx` was re-rendered. Each entry was then read against the guides
+  that print the word, and all ten were reworded to the sense a reader meets:
+  `dry run` now names Live Update and the report it writes, `album art` says it
+  can sit inside the file or beside it (`folder.jpg`), `metadata` covers the
+  file-level details `ffprobe` reads as well as the tags, `cue sheet` names the
+  `.cue` file the CD Ripper reads, `bitrate` shows the `kbps` numbers the
+  converter offers, `lossless` names FLAC and WAV, `sample rate` gives the CD's
+  44,100, `tag` notes that some are read-only, `tempo` covers tempo markings,
+  and `key` became `key (in music)` so it cannot be read as an API key, which
+  the Fingerprinter and Album Art Sync guides also ask for.
 - **The glossary passed its human review.** On 2026-12-11 Sandra, a reader with
   no audio experience, read the definitions; Terry read them too and signed the
   list off. Terry also checked the new Help > Glossary controls on screen, in the

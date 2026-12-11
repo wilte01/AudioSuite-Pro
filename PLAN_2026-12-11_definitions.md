@@ -397,8 +397,9 @@ the two a reader should sample first.
 
 **Superseded count (2026-12-11, later the same day).** The first ten-term slice
 landed: the list now holds eighteen entries and the floor is eighteen. The
-table above records the sign-off state it was measured in; the slice's own
-entries top out at `cue sheet` (30 words, longest sentence 19).
+table above records the sign-off state it was measured in; after the sense
+check below, the slice's longest entry is `cue sheet` (33 words, longest
+sentence 22).
 
 ### Item 4.2 - the human wording check (done)
 
@@ -488,6 +489,7 @@ changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
 | 2026-12-11 | Phase 3 payload | The guide glob became a two-line list rather than a wider tree pattern, so the CLI reference and the suite-overview documents stay out of the installed copy. | `build_installer.ps1`, `tests/test_packaging.py`. |
 | 2026-12-11 | Phase 4.1 | Two of the eight entries failed the plain-English rules and were rewritten; six stand. The list holds eight entries, so the "ten longest" sample is recorded as all eight, and the sample cannot reach ten until a slice adds terms. | `Glossary.md`, `Glossary.docx`. |
 | 2026-12-11 | Phase 4.2 | Opened: no reader was named yet, so no restatement result was recorded. | this plan, item 4.2. |
+| 2026-12-11 | Slice 2 sense check | All ten entries were read against the guides that print the word, and all ten were reworded to the sense the reader meets there rather than a textbook one: `key` is now `key (in music)` because two guides also use "key" for an API key, `dry run` names Live Update, `album art` covers the separate `folder.jpg` picture, `metadata` covers the file-level details as well as the tags, and the rest gained the concrete number or file name their guide shows. | `Glossary.md`, `Glossary.docx`, `TECHNICAL_CHANGELOG.md`. |
 | 2026-12-11 | Slice 2 | Ten terms added, all already printed by the guides: album art, bitrate, cue sheet, dry run, key, lossless, metadata, sample rate, tag, tempo. `MINIMUM_ENTRIES` 8 to 18. This is a new-feature slice on the signed-off list, so it is recorded here rather than reopened as a Phase 4 defect. | `Glossary.md`, `Glossary.docx`, `tests/test_glossary.py`. |
 | 2026-12-11 | Phase 4.2 / D12 closed | Sandra, Terry's wife, with no audio experience, read the definitions; Terry made his own pass and is satisfied. Terry also checked the new Help > Glossary controls on screen and reports they work. Item 4.2 and D12 are closed; the installer rebuild stays outside this plan. | Terry's message of 2026-12-11. |
 | 2026-12-11 | Phase 3 tests | The shell, the Master Driver, the CD Ripper and the Spectral Viewer are driven for real; Spectral Repair and Undo Tag Edits are held by the wiring lock, because neither suite builds its window. Recorded so the gap is visible rather than implied. | `tests/test_glossary_route.py::TestTheWiring`. |
