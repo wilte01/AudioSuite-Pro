@@ -31,24 +31,34 @@ says what the word means and when you will meet it.
 | channels (mono and stereo) | The separate streams of sound a file holds, one for each speaker or side. One stream is mono, and two streams are stereo. |
 | clipping | Damage that happens when a sound is too loud for the file to hold. The loudest parts are cut off flat and the sound turns harsh. |
 | codec | The part of a program that turns a sound into a file and back again. Each format uses its own codec, and a player needs the right one to open a file. |
+| compressor | A control that turns down the loudest parts of a sound, so the quieter parts are easier to hear. The Refinery's compressor sits in the Dynamics stage, before the limiter. |
 | cue sheet | A text file, usually ending in .cue, that lists where each track starts and ends on one long recording of a disc. The CD Ripper reads it to split that recording into tracks. |
+| dB (decibels) | A way to measure how loud a sound is, or how much a setting changes it. The guides print settings in dB, such as a threshold of 3 dB. |
 | disc ID | A code worked out from the table of contents of a CD, so an online database can identify that exact disc. The CD Ripper sends it to MusicBrainz. |
+| dither | A tiny amount of noise added when a file is saved at a lower bit depth. It hides the small steps that the lower depth would otherwise add. |
 | dry run | A test run that shows what a tool would do without changing any file. It still writes its report, and Live Update is the mode that writes. |
 | EQ (parametric EQ) | A control that adds or removes chosen parts of the sound, such as the bass. The Refinery's EQ stage shapes the tone this way. |
 | fingerprint | A short code worked out from the sound of a track. The same music gives the same code in another format, so a copy can still be found. |
+| frequency (Hz) | How quickly a sound repeats, counted in hertz, or Hz. A low note has a low frequency, and 1,000 Hz means 1,000 repeats each second. |
 | gain | How much the tool turns a sound up or down. A higher gain makes the sound louder and a lower gain makes it quieter. |
 | genre | The kind of music a track is, such as rock, jazz or classical. The album genre is the one value an album shares. |
 | key (in music) | The main note a piece of music is built on. A song in the key of C uses C as its home note. |
+| limiter | A control that stops a sound from going above a chosen level. It catches the peak that the compressor leaves. |
 | lossless | A way to store music that keeps every part of the sound. FLAC and WAV files are lossless, and nothing is missing from them. |
 | lossy | A way to store music that drops some of the sound to make the file smaller. An MP3 file is lossy, and the dropped parts never come back. |
 | LUFS (loudness units, full scale) | A way to measure how loud a piece of music sounds to a person. Two songs with the same LUFS number sound as loud as each other. |
 | metadata | The details stored with a music file, such as the title, the artist and the album. Some details, such as the format and the length, are part of the file itself. |
+| noise | Unwanted sound in a recording, such as hiss or hum. Noise Reduction measures that sound and turns it down. |
 | normalisation | Changing the loudness of a whole file so it reaches a target level. A quiet track and a loud track then play at the same loudness. |
+| peak (true peak) | The loudest point in a sound. A true peak is measured the way a player would make the sound, so it can sit above the points stored in the file. |
 | replay gain | A number saved with a file that tells the player how much to turn the music up or down. It makes every track play at a similar loudness without changing the sound. |
 | sample rate | How many times each second a piece of music is measured when it is stored. A CD holds 44,100 samples a second, and a higher rate can hold higher sounds. |
 | silence | A stretch of a recording with no sound, or almost none. Tools can find it, cut it out, or use it to mark where a track starts. |
 | spectral repair | Fixing one short fault in a recording, such as a click or a hum, without changing the rest of the sound. Spectral Repair, the tool, does this to your file. |
+| spectrogram | A picture of a sound that shows time from left to right and frequency from bottom to top. Colour shows how loud each part is, and Spectral Viewer draws one for a whole folder. |
 | stem | One separate part of a song, such as the drums, the bass or the singing, saved as its own file. With stems you can change one part and leave the others alone. |
 | tag | A named piece of information stored inside a music file, such as the artist or the album. One file holds many tags, and some of them cannot be changed. |
 | tempo | The speed of a piece of music, measured in BPM. A tempo marking names that speed in words, such as Allegro for lively and fast. |
+| threshold | The level at which a control starts to work. In the Dynamics stage, the compressor turns a sound down only after it passes the threshold. |
 | track | One song, or one piece of music, inside a file or on a disc. A track number says where it sits in the album. |
+| waveform | A picture of a sound that shows how loud it is at each moment. A flat top on a waveform is a sign of clipping. |

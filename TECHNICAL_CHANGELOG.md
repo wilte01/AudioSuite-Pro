@@ -71,6 +71,17 @@ used once, and every bullet belongs to exactly one of them.
   re-rendered. The first `codec` wording said "two formats can need different
   ones", which `tests/test_guide_claims.py` read as a claim about how many
   formats the suite supports; it now names no number.
+- **The glossary grew by ten terms again.** Slice 4 adds compressor, dB
+  (decibels), dither, frequency (Hz), limiter, noise, peak (true peak),
+  spectrogram, threshold and waveform, each checked against the guides that
+  print it: the Refinery's Dynamics stage and its compressor-then-limiter
+  chain, the gate threshold and true-peak ceiling in dB, the converter's TPDF
+  dither on a depth cut, the 50 and 60 Hz hum detection and the EQ's centre
+  frequency, the noise profile and its floor, Spectral Viewer's FFT picture,
+  and the flat top that Restoration reads as clipping. One entry answers for
+  both spellings of a unit or a pair (`dB (decibels)`, `frequency (Hz)`,
+  `peak (true peak)`), so a definition can use either word. `MINIMUM_ENTRIES`
+  rose from 28 to 38 and `Glossary.docx` was re-rendered.
 - **The glossary passed its human review.** On 2026-12-11 Sandra, a reader with
   no audio experience, read the definitions; Terry read them too and signed the
   list off. Terry also checked the new Help > Glossary controls on screen, in the

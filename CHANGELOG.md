@@ -23,6 +23,10 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Ten more sound words in the Glossary.** The list now also explains
+  compressor, dB, dither, frequency, limiter, noise, peak, spectrogram,
+  threshold and waveform, in the same plain English as the words added before
+  them.
 - **Ten more words in the Glossary.** The list now also explains bit depth,
   channels, codec, disc ID, EQ, fingerprint, genre, lossy, silence and track,
   in the same plain English as the words added before them.
