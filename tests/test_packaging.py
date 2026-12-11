@@ -36,7 +36,9 @@ allowlist and its file-level check, so a file inside a package, ``bin`` or
 ``licenses`` is refused by name (a package may hold Python modules and the
 declared data files only). The redundant binary assertion, the early throws and
 the prune-list rescan are gone - one check decides both directions - and the
-Store-alias runtime rejection is locked.
+Store-alias runtime rejection is locked. The CLI shim contract now also pins
+its PYTHONPATH line, because `-m` put the working directory on sys.path and the
+shim failed with ModuleNotFoundError from any folder but the install root.
 """
 
 from __future__ import annotations
@@ -305,6 +307,22 @@ class TestCliShimContract:
         ]
         assert "pythonw" not in shim_block
 
+    def test_the_shim_puts_the_install_root_on_pythonpath(self) -> None:
+        """`-m` adds the working directory, not the install folder, to sys.path.
+
+        Without this the installed shim failed with ModuleNotFoundError from
+        every folder but the install root.
+        """
+        text = _read(BUILD_PS1)
+        assert 'set "PYTHONPATH=%SUITE_ROOT%;%PYTHONPATH%"' in text
+        shim_block = text[
+            text.index("$shim = @'") : text.index("'@", text.index("$shim = @'"))
+        ]
+        assert 'set "SUITE_ROOT=%~dp0.."' in shim_block
+        assert "setlocal" in shim_block, (
+            "the shim must not change the caller's PYTHONPATH"
+        )
+
 
 class TestShortcutGeneration:
     """Start Menu entries come from the staged launchers, not a hand list."""
@@ -438,6 +456,8 @@ class TestPowerShellFunctions:
         assert "..\\runtime\\python.exe" in content
         assert "-m audio_suite_shared.cli_app" in content
         assert "pythonw" not in content
+        assert 'set "SUITE_ROOT=%~dp0.."' in content
+        assert 'set "PYTHONPATH=%SUITE_ROOT%;%PYTHONPATH%"' in content
 
     def test_shortcut_include_lists_launchers_but_not_master_driver(
         self, tmp_path: Path

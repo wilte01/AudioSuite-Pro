@@ -30,7 +30,9 @@
 # a folder's name; the runtime resolver rejects a Microsoft Store alias folder
 # and requires Lib\os.py; and pip installs into the bundled runtime with
 # --break-system-packages, because a uv-managed python-build-standalone carries
-# the PEP 668 marker.
+# the PEP 668 marker.  The CLI shim now puts the install root on PYTHONPATH, so
+# `audiosuite` resolves the package from any folder, not only the install root
+# that -m otherwise finds it in through the working directory.
 
 param(
     [string]$Version = "",
@@ -573,9 +575,25 @@ function New-CliShim {
     # %~dp0 is this file's folder (with trailing backslash), so the runtime is
     # located relative to the shim wherever the suite is installed.  python.exe
     # (console) is used, not pythonw.exe, or CLI/headless stdout would be lost.
+    #
+    # `-m` puts the working directory on sys.path, not the install folder, so
+    # without PYTHONPATH the shim imported audio_suite_shared only when it was
+    # run from the install root and failed with ModuleNotFoundError everywhere
+    # else.  The install root is resolved from the shim's own path, which also
+    # keeps a checkout that sits on PYTHONPATH out of the way of the bundled
+    # copy.  setlocal confines the variable to this run, so calling the shim
+    # from cmd does not change the caller's environment.
     $shim = @'
 @echo off
+setlocal
+set "SUITE_ROOT=%~dp0.."
+if defined PYTHONPATH (
+    set "PYTHONPATH=%SUITE_ROOT%;%PYTHONPATH%"
+) else (
+    set "PYTHONPATH=%SUITE_ROOT%"
+)
 "%~dp0..\runtime\python.exe" -m audio_suite_shared.cli_app %*
+endlocal
 '@
     Set-Content -LiteralPath $shimPath -Value $shim -Encoding ascii
     return $shimPath

@@ -92,7 +92,9 @@ ISCC.exe /DAppVersion=1.0.0 /DStagingDir="packaging\build\app" /DOutputDir="pack
    installs them into the bundled runtime's `Lib\site-packages`.
 5. **CLI shim** — writes `packaging\build\app\bin\audiosuite.cmd`, a
    relocatable batch file that resolves the runtime relative to itself
-   (`%~dp0..\runtime\python.exe -m audio_suite_shared.cli_app`).
+   (`%~dp0..\runtime\python.exe -m audio_suite_shared.cli_app`) and puts the
+   install root (also resolved from `%~dp0`) on `PYTHONPATH`, so the command
+   imports the suite from any working folder.
 6. **Licence texts** — copies `packaging\licenses\` into the payload as
    `licenses\`, and refuses the build if one is missing. The two bundled
    binaries are LGPL, so their texts must travel with them.
@@ -200,4 +202,8 @@ the payload root from an older build is not removed. Delete
 
 The shim resolves the runtime relative to itself (`%~dp0`). If the `bin\`
 directory is moved independently of `runtime\`, the path breaks. The shim
-uses `python.exe` (console), not `pythonw.exe`, so CLI output is visible.
+uses `python.exe` (console), not `pythonw.exe`, so CLI output is visible. It
+also sets `PYTHONPATH` to the install root inside a `setlocal`, because
+`-m` puts the working directory on `sys.path` rather than the install
+folder; without that line `audiosuite` failed with `ModuleNotFoundError`
+from every folder but the install root.

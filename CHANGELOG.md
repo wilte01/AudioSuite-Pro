@@ -22,7 +22,12 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+- **`audiosuite` works from any folder again.** The command installed with the
+  suite failed with `ModuleNotFoundError: No module named 'audio_suite_shared'`
+  unless it was run from the install folder. It now finds the suite wherever
+  it is run from, and it does not change the `PYTHONPATH` of the window you
+  ran it in.
 
 ## [3.3.1] - 2026-12-11
 

@@ -16,7 +16,20 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+- **The installed CLI shim now sets `PYTHONPATH` to the install root.**
+  `bin\audiosuite.cmd` ran `runtime\python.exe -m audio_suite_shared.cli_app`,
+  and `-m` puts the *working directory* on `sys.path`, not the install folder,
+  so the shim only imported the package when it was run from the install root
+  and failed with `ModuleNotFoundError: No module named 'audio_suite_shared'`
+  everywhere else. The shim now resolves the install root from its own path
+  (`set "SUITE_ROOT=%~dp0.."`), prefixes it to any existing `PYTHONPATH`, and
+  wraps the call in `setlocal` so a `cmd` session that runs the shim keeps its
+  own environment. Present since `0349d06` (the first Route A installer, shipped
+  in 2.1.5) and shipped in every release up to and including 3.3.1.
+  `tests/test_packaging.py` pins the new shim lines in both the static contract
+  and the dot-sourced PowerShell run, and `packaging/BUILD_INSTALLER.md`
+  records the reason.
 
 ## [3.3.1] - 2026-12-11
 
