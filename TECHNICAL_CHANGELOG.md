@@ -39,6 +39,15 @@ used once, and every bullet belongs to exactly one of them.
   passive "a sound is made"), and `replay gain` lost a sentence carrying two
   ideas. British spelling, the single note at the top and `version: auto` are
   unchanged, and `Glossary.docx` was re-rendered.
+- **The glossary grew by ten terms.** The second slice adds album art, bitrate,
+  cue sheet, dry run, key, lossless, metadata, sample rate, tag and tempo, all
+  words the guides already print (each appears in at least four guide sources),
+  so the list still defines nothing no guide uses. The entries are alphabetical
+  by the lock's bracket-insensitive key (`bitrate` sorts before `BPM`),
+  two sentences at most, no semicolon, and the technical words in them have
+  their own entries - `metadata` and `tag` are entries now, so a definition may
+  use them. `MINIMUM_ENTRIES` rose from 8 to 18 in the same change, and
+  `Glossary.docx` was re-rendered.
 - **The glossary passed its human review.** On 2026-12-11 Sandra, a reader with
   no audio experience, read the definitions; Terry read them too and signed the
   list off. Terry also checked the new Help > Glossary controls on screen, in the

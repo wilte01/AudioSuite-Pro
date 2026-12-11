@@ -16,8 +16,9 @@ truth; `Glossary.docx` is its rendered copy and is drift-checked by
 `utilities/build_user_guides.py --check`.
 
 Changed in 3.3.1: new file - the glossary's structure and wording locks, frozen
-at the eight seed terms of Phase 1. Later slices raise ``MINIMUM_ENTRIES`` in
-the change that adds the terms. Phase 2 added ``POINTER``, the sentence every
+at the eight seed terms of Phase 1, raised to eighteen when the first ten-term
+slice landed. Later slices raise ``MINIMUM_ENTRIES`` in the change that adds
+the terms. Phase 2 added ``POINTER``, the sentence every
 guide opens with, and the lock that keeps it there.
 """
 
@@ -30,10 +31,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = REPO_ROOT / "documentation" / "user_guides" / "reference"
 GLOSSARY = REFERENCE / "Glossary.md"
 
-#: The Phase 1 floor: the eight terms Terry named. The plan grows the list by ten
-#: per slice to 30-40, and each slice raises this number in the same change, so
-#: the floor can never lag behind an empty list.
-MINIMUM_ENTRIES = 8
+#: The floor: the eight terms Terry named, plus the first slice of ten
+#: (album art, bitrate, cue sheet, dry run, key, lossless, metadata, sample rate,
+#: tag, tempo). The plan grows the list by ten per slice to 30-40, and each slice
+#: raises this number in the same change, so the floor can never lag behind a
+#: list that lost entries.
+MINIMUM_ENTRIES = 18
 
 #: The eight seed terms, as Phase 1 ships them. A slice may add entries; it may
 #: not drop one of these.
