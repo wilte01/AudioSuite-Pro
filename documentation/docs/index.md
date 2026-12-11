@@ -88,6 +88,10 @@ tool entry in the manifest.
 
 ## Reference
 
+* [Glossary](../user_guides/reference/Glossary.md)
+  ([Word](../user_guides/reference/Glossary.docx)) — the audio words the guides
+  use, in plain British English, in one A to Z list. The Word copy is rendered
+  from the Markdown by `utilities/build_user_guides.py` like the CLI reference.
 * [CLI commands reference](../user_guides/reference/CLI_Commands_Reference.md)
   ([Word](../user_guides/reference/CLI_Commands_Reference.docx)) — every
   `audiosuite` command, its flags, and a headless/scripting section. Its flag

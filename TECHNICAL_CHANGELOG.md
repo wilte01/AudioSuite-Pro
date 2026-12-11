@@ -16,6 +16,20 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+### Added
+- **One glossary of audio words, with the lock that keeps it plain.** New
+  `documentation/user_guides/reference/Glossary.md` holds one A to Z list of the
+  audio words the guides use, starting with the eight seed terms (BPM, clipping,
+  gain, LUFS, normalisation, replay gain, spectral repair, stem); the shared
+  renderer builds `Glossary.docx` beside it, so the Word copy is drift-checked
+  like the CLI reference. `tests/test_glossary.py` refuses an out-of-order or
+  duplicate entry, an entry longer than two sentences or with a sentence over
+  25 words, a semicolon, a US spelling, a reference to a term with no entry, and
+  a technical word with no entry of its own; its table is frozen at eight until
+  the next slice raises the floor. Phase 1 of
+  `PLAN_2026-12-11_definitions.md` only: the pointer in each guide and the app
+  route are later phases, so nothing opens the page from a window yet.
+
 ### Fixed
 - **The installed CLI shim now sets `PYTHONPATH` to the install root.**
   `bin\audiosuite.cmd` ran `runtime\python.exe -m audio_suite_shared.cli_app`,

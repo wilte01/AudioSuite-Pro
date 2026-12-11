@@ -10,6 +10,7 @@ This folder holds the files, not the index:
 |---|---|
 | `individual_programs/<tool>/` | one folder per tool: the `.md` user guide source and the `.docx` rendered from it by `utilities/build_user_guides.py` |
 | `reference/CLI_Commands_Reference.md` | every `audiosuite` command, its flags, and the headless/scripting section; the `.docx` beside it is rendered by the same `utilities/build_user_guides.py` |
+| `reference/Glossary.md` | the audio words the guides use, in plain British English, in one A to Z list; the `.docx` beside it is rendered by the same `utilities/build_user_guides.py` |
 | `suite_overview/` | suite-level material: the logging guide and the new-user presentation, each with its own committed generator |
 
 The message guide moved to [docs/user/messages.md](../docs/user/messages.md),
