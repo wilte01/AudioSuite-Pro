@@ -2,9 +2,8 @@
 
 Status: **Phases 1 to 4 done** (2026-12-11). The machine check and the human
         check are both done, and Terry signed the glossary off on 2026-12-11.
-        No installer was rebuilt: Terry checked the new Help controls on screen
-        in a source run, so the installed copy's buttons are the next thing to
-        see. Terry
+        The installer was then rebuilt and installed into a temp folder, and the
+        installed copy carries the page and opens it from Help > Glossary. Terry
         accepted D1 to D12 on 2026-12-11, approved the pointer sentence word for
         word, and chose D4's wider form: a Glossary control in every window that
         has Help, not only in the hub.
@@ -419,11 +418,28 @@ one.
 - **The Help controls:** Terry checked the new Help > Glossary controls on
   screen, in the Master Driver and the tool windows, and reported that they
   appear to work fine. That is the visual check the earlier turns could not do.
-- **What that check does not cover:** it was a source run, not an installed
-  copy. No installer was rebuilt in this phase, so the packaged glossary and the
-  installed windows' buttons remain unproven until a build is made and opened.
-  The packaging locks and the payload assertion are the evidence that exists
-  today.
+- **What that check covers:** a source run. The installed copy was checked
+  separately, after the sign-off (below).
+
+### Installed-copy check (2026-12-11, after the sign-off)
+
+The installer was rebuilt on version 3.3.1 and installed silently into
+`%LOCALAPPDATA%\Temp\aspro-install`. Results:
+
+- the build staged the glossary and `Assert-PayloadIsExactlyRequired` passed
+  (`[OK] Payload matches the requirement list`);
+- the installed copy carries
+  `documentation\user_guides\reference\Glossary.docx`, byte-identical to the
+  repository copy (36,589 bytes, SHA-256 `a9056bdb...`);
+- driven under the installed runtime, the module loads from the install folder
+  and `suite_root()` resolves to it;
+- the CD Ripper window's Glossary button opens that installed file, and the
+  Master Driver's Help menu lists `Glossary` and opens the same file;
+- the check patched `os.startfile`, so no document viewer was launched. It is a
+  headless drive of the installed copy, not a person looking at the installed
+  windows. Terry's on-screen check remains the one for appearance.
+- The staging tree `packaging\build` (591 MB) was deleted after the build, as
+  the repository rules require.
 
 ### Item 4.3 - the gate
 

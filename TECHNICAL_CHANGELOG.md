@@ -42,9 +42,11 @@ used once, and every bullet belongs to exactly one of them.
 - **The glossary passed its human review.** On 2026-12-11 Sandra, a reader with
   no audio experience, read the definitions; Terry read them too and signed the
   list off. Terry also checked the new Help > Glossary controls on screen, in the
-  Master Driver and the tool windows, and reports that they work. The check was
-  a source run, not an installed copy: no installer was rebuilt, so the packaged
-  page is still proved by the packaging locks and the payload assertion only.
+  Master Driver and the tool windows, and reports that they work. The installer
+  was then rebuilt and installed silently into a temp folder: the installed copy
+  carries `documentation\user_guides\reference\Glossary.docx`, the CD Ripper's
+  Glossary button and the Master Driver's Help > Glossary both open that
+  installed file, and the payload assertion passed during the build.
 - **Every guide carries the glossary pointer.** The sentence approved on
   2026-12-11 ("Some words in this guide may be new to you. The Glossary
   explains them. To open it, use Help > Glossary in the Master Driver.") is now
