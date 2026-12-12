@@ -75,8 +75,11 @@ lets a preset or a Driver launch show the engine it restored.
 from __future__ import annotations
 
 import itertools
+import logging
 import math
+import threading
 import tkinter as tk
+from queue import SimpleQueue
 from tkinter import ttk
 from typing import Any, Callable, Literal, cast
 
@@ -125,13 +128,17 @@ from audio_suite_shared.dsp_models import (
     PresetName,
     preset_text,
 )
+from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
+from audio_suite_shared.ui_dialogs import show_text_window
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from noise_reduction.core.models import (
     BROADBAND_ENGINES,
     NEURAL_ENGINE,
     SPECTRAL_ENGINE,
 )
+
+logger = logging.getLogger(__name__)
 
 _MODE_VAR_IDS = itertools.count()
 
@@ -261,6 +268,153 @@ def _apply_auto_stages(
     bulk = registry.get("_bulk_var")
     if bulk is not None:
         bulk.set(tuple(config.auto_stages) == tuple(AUTO_STAGES))
+
+
+#: Progress a slow read-only measurement reports, on the worker thread.
+_Progress = Callable[[int, int, str], None]
+#: A measurement: given the progress sink, it returns the report text.
+_SlowWork = Callable[[_Progress], str]
+
+
+class SlowActionRunner:
+    """Run one slow read-only measurement off the Tk thread and report it.
+
+    Both of the Setup tab's read-only actions decode audio on the Tk thread's
+    behalf - the Best Audio preview pays one FFmpeg pass per file, and the noise
+    analysis one decode - so each froze the window with no sign of work and the
+    button looked dead.  The measurement now runs on a daemon thread that only
+    posts to a queue, and ``event_pump.pump_events`` renders each item on the Tk
+    thread (AGENTS.md, GUI Callback Contract: a raw worker never calls
+    ``root.after``).
+
+    While it runs the panel shows one short line - which file, and how many.
+    The finished report then either opens in its own scrollable window (the
+    preview, whose report is one line per file) or stays on that line (the noise
+    analysis, whose report is one line and belongs in its stage card).
+    """
+
+    def __init__(
+        self,
+        root: tk.Misc,
+        status_var: tk.StringVar,
+        button: tk.Button | None,
+        *,
+        window: bool = True,
+        title: str = "Best Audio preview",
+    ) -> None:
+        self._root = root
+        self._status = status_var
+        self._button = button
+        self._opens_window = window
+        self._title = title
+        self._events: SimpleQueue[tuple[str, Any]] = SimpleQueue()
+        self._thread: threading.Thread | None = None
+        self._window: tk.Toplevel | None = None
+        self._previous_state = "normal"
+        self._total = 0
+        self._measured = 0
+
+    @property
+    def is_running(self) -> bool:
+        """Whether a measurement is still in flight."""
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self, work: _SlowWork) -> None:
+        """Measure with *work* off the Tk thread, then show what it found.
+
+        Args:
+            work: Called on the worker thread with the progress sink.  It
+                returns the report text and must not touch a widget.
+        """
+        if self.is_running:
+            return
+        self._total = 0
+        self._measured = 0
+        self._status.set("Measuring the first files\u2026")
+        if self._button is not None:
+            # Remember the state the host gave it: a control the stage's Auto
+            # lock disabled must stay disabled when the measurement ends.
+            self._previous_state = str(self._button.cget("state"))
+            self._button.configure(state="disabled")
+        # A fresh queue per run: nothing from an earlier run can reach a widget.
+        self._events = SimpleQueue()
+        self._thread = threading.Thread(target=self._run, args=(work,), daemon=True)
+        self._thread.start()
+        self._poll()
+
+    def _run(self, work: _SlowWork) -> None:
+        """Worker thread: measure, queue the news, never draw it."""
+
+        def _progress(index: int, total: int, name: str) -> None:
+            self._events.put(("progress", (index, total, name)))
+
+        try:
+            report = work(_progress)
+        # A measurement that fails is a report line, not a crash: the window
+        # must still come back with something to read.
+        except Exception as exc:  # noqa: BLE001 - shown in the panel, not raised
+            logger.error("Read-only measurement failed: %s", exc, exc_info=True)
+            report = f"The measurement could not run: {exc}"
+        self._events.put(("report", report))
+
+    def _poll(self) -> None:
+        """Tk thread: render what the worker queued, then re-arm while it runs."""
+        pump_events(
+            self._root,
+            self._events,
+            self._dispatch,
+            is_running=lambda: self.is_running,
+            next_tick=self._poll,
+            is_active=self._is_active,
+        )
+
+    def _is_active(self) -> bool:
+        """Whether this panel's window still exists, so a closed window stops."""
+        try:
+            return bool(self._root.winfo_exists())
+        except tk.TclError:  # pragma: no cover - destroyed mid-poll
+            return False
+
+    def _dispatch(self, item: tuple[str, Any]) -> None:
+        """Render one queued item on the Tk thread."""
+        kind, payload = item
+        if kind == "progress":
+            index, total, name = payload
+            self._total = total
+            self._measured = index
+            self._status.set(f"Measuring {index} of {total}: {name}\u2026")
+            return
+
+        report = str(payload)
+        if self._button is not None:
+            state = cast(
+                "Literal['normal', 'active', 'disabled']", self._previous_state
+            )
+            self._button.configure(state=state)
+        if not self._opens_window:
+            # The noise analysis reports inside its own stage card, where the
+            # user set the stage up; a window would move it away from there.
+            self._status.set(report)
+            return
+        if self._measured:
+            self._status.set(
+                f"Preview complete: {self._total} file(s) measured. "
+                "The preview window shows the decisions."
+            )
+            self._show_report(report)
+            return
+        # Nothing was measured, so the text is the panel's own prompt and fits
+        # on the status line.
+        self._status.set(report)
+
+    def _show_report(self, report: str) -> None:
+        """Show *report* in a window, replacing the one a past preview opened."""
+        if self._window is not None:
+            try:
+                self._window.destroy()
+            except tk.TclError:  # pragma: no cover - the user closed it already
+                pass
+        self._window = show_text_window(self._root, self._title, report)
 
 
 def build(
@@ -541,17 +695,32 @@ def build(
     if on_preview_best_audio is None:
         preview_btn.configure(state="disabled")
 
-    _state["auto_result"] = tk.Label(
+    # Changed in 3.3.1: the report slot is the variable its label shows, the
+    # shape the Noise panel's Analyse action already uses.  It was a Label, so
+    # every host that wrote the report with ``.set()`` raised AttributeError and
+    # the preview showed nothing anywhere.
+    auto_result_var = tk.StringVar(
+        parent, value="", name=f"_refinery_auto_result_{next(_MODE_VAR_IDS)}"
+    )
+    tk.Label(
         frame,
-        text="",
+        textvariable=auto_result_var,
         font=styles.FONT_CAPTION,
         bg=styles.BG_WHITE,
         fg=styles.FG_SUB,
         anchor="w",
         justify="left",
         wraplength=760,
+    ).pack(fill="x", pady=(2, 0))
+    _state["auto_result"] = auto_result_var
+
+    # Changed in 3.3.1: the slow measurement runs off the Tk thread and its
+    # report opens in a window of its own, so this status line stays one line
+    # and the stage cards are not squeezed under a wall of text.  A host starts
+    # it from its own action through ``_state["preview_runner"]``.
+    _state["preview_runner"] = SlowActionRunner(
+        frame.winfo_toplevel(), auto_result_var, preview_btn
     )
-    _state["auto_result"].pack(fill="x", pady=(2, 0))
 
     _state["apply_auto_stages"] = lambda stages: _apply_auto_stages(
         config, auto_registry, stages
@@ -590,6 +759,15 @@ def build(
         stage_vars,
         on_analyse_noise,
         auto_registry=auto_registry,
+    )
+    # Changed in 3.3.1: the noise analysis runs off the Tk thread too, and its
+    # one-line report stays in the stage card that asked for it.
+    noise_widgets = _state["noise_widgets"]
+    _state["noise_runner"] = SlowActionRunner(
+        frame.winfo_toplevel(),
+        noise_widgets["analyse_result"],
+        noise_widgets["analyse"],
+        window=False,
     )
     _build_eq_panel(
         stages_frame, config, _state, stage_vars, auto_registry=auto_registry
@@ -1001,9 +1179,8 @@ def _build_noise_reduction_panel(
             fg=styles.FG_MAIN,
             activebackground=styles.BG_LIGHT,
             activeforeground=styles.FG_MAIN,
-            # The button is disabled when the host passes no action (the
-            # Master Driver's embedded tab), so its disabled text needs a
-            # themed colour like every other state.
+            # A host may pass no action, and then the button is disabled, so
+            # its disabled text needs a themed colour like every other state.
             disabledforeground=styles.FG_SUB,
             relief="flat",
         )

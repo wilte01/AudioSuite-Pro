@@ -40,6 +40,27 @@ used once, and every bullet belongs to exactly one of them.
   explains them, and Help > Glossary in the Master Driver opens it.
 
 ### Fixed
+- **Preview decisions works in the Master Driver, and in the Audio Refinery
+  window.** The button in the Best Audio row was greyed out in the Master
+  Driver's REFINE tab, and in the standalone window it measured nothing and
+  showed no text. It now measures the first files in the source folder, shows
+  the file and the time each measurement came from, and writes nothing. The
+  scan follows the Include subfolders choice.
+- **Preview decisions says what it is doing, and its report opens in its own
+  window.** The measurement ran on the window's own thread, so the window
+  stopped answering and the button looked dead while it worked. It now runs in
+  the background: the row says which file it is on and how many there are, and
+  the button is greyed until it finishes. The report - one line per file - then
+  opens in a window that scrolls, so the stage cards keep their height instead
+  of being squeezed into the bottom of the screen.
+- **Analyse noise works in the Master Driver.** The button sits in the Noise
+  Reduction card, under Settings, and was greyed out in the REFINE tab. It now
+  measures the folder's first file and reports the hum, the noise floor and the
+  profile region a run would choose, exactly as the standalone window does.
+- **Analyse noise measures in the background too.** Its one decode ran on the
+  window's own thread, so a slow file froze the window while the button looked
+  dead. It now names the file while it works, and the report appears in the
+  Noise Reduction card itself, where the stage is set up.
 - **The Glossary says when no word program is set.** On a computer with no
   program for Word files, Help > Glossary now says so, gives the path of the
   file, and opens its folder, instead of leaving Windows to ask which program

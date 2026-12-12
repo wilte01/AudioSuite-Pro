@@ -12,6 +12,7 @@ Changed in 3.3.1: ``show_message`` can carry a Copy button for one value.
 import logging
 import threading
 import tkinter as tk
+from tkinter import ttk
 from typing import cast
 
 from . import styles
@@ -159,6 +160,99 @@ def _build_action_row(parent: tk.Toplevel, copy_text: str | None = None) -> tk.B
     parent.bind("<Return>", lambda _e: parent.destroy())
     parent.bind("<Escape>", lambda _e: parent.destroy())
     return ok_btn
+
+
+def show_text_window(
+    parent: tk.Misc,
+    title: str,
+    text: str,
+    *,
+    width: int = 760,
+    height: int = 440,
+) -> tk.Toplevel:
+    """Show a long read-only report in its own scrollable, non-modal window.
+
+    A report that holds one line per file is too tall for a panel caption.  In
+    the Audio Refinery's Setup tab the Best Audio preview's report pushed the
+    stage cards into a few centimetres at the bottom of the window, so the
+    report belongs in a window that scrolls and the panel keeps its height.
+
+    The window is not modal: the user can keep working while it is open.
+
+    Args:
+        parent: The widget the window is transient to, and centres over.
+        title: Window title, also shown in the header band.
+        text: The report, shown read-only and word-wrapped.
+        width: Window width in pixels.
+        height: Window height in pixels.
+
+    Returns:
+        The ``Toplevel``, so a caller can destroy it before showing the next.
+    """
+    window = tk.Toplevel(parent)
+    window.title(title)
+    window.configure(bg=styles.BG_WHITE)
+    window.transient(cast("tk.Wm", parent))
+    window.minsize(420, 240)
+
+    header_bg = styles.get_main()
+    header = tk.Frame(window, bg=header_bg, pady=10)
+    header.pack(fill="x")
+    tk.Label(
+        header,
+        text=title,
+        font=styles.FONT_HEADER,
+        bg=header_bg,
+        fg="#ffffff",
+        anchor="w",
+        padx=12,
+    ).pack(fill="x")
+
+    body = tk.Frame(window, bg=styles.BG_WHITE, padx=12, pady=12)
+    body.pack(fill="both", expand=True)
+    scrollbar = ttk.Scrollbar(body, orient="vertical")
+    scrollbar.pack(side="right", fill="y")
+    view = tk.Text(
+        body,
+        wrap="word",
+        width=80,
+        height=16,
+        font=styles.FONT_LABEL,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        relief=tk.FLAT,
+        yscrollcommand=scrollbar.set,
+    )
+    scrollbar.configure(command=view.yview)
+    view.insert("1.0", text)
+    # Read-only after filling: a disabled Text refuses the insert as well.
+    view.configure(state="disabled")
+    view.pack(side="left", fill="both", expand=True)
+
+    row = tk.Frame(window, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=(0, 12))
+    close_btn = tk.Button(
+        row,
+        text="Close",
+        width=12,
+        font=styles.FONT_BUTTON,
+        bg=styles.get_main(),
+        fg="white",
+        command=window.destroy,
+        relief=tk.FLAT,
+        bd=0,
+    )
+    close_btn.pack()
+    window.bind("<Escape>", lambda _e: window.destroy())
+
+    window.update_idletasks()
+    try:
+        x = parent.winfo_rootx() + (parent.winfo_width() // 2) - (width // 2)
+        y = parent.winfo_rooty() + (parent.winfo_height() // 2) - (height // 2)
+        window.geometry(f"{width}x{height}+{max(x, 0)}+{max(y, 0)}")
+    except tk.TclError:  # pragma: no cover - a parent with no root window
+        window.geometry(f"{width}x{height}")
+    return window
 
 
 def show_message(

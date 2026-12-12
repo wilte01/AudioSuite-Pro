@@ -13,6 +13,9 @@ tab's Audio Enhancer stage to the standalone tool's behaviour — selecting
 Custom shows the summary row and opens the shared non-modal DSP editor window
 instead of expanding all 19 controls inline (745 px) inside the stage panel.
 
+Changed in 3.3.1: ``TestPreviewDecisions`` locks the embedded Best Audio preview
+and noise analysis wiring, which shipped with both buttons disabled.
+
 Changed in 2.9.0: ``parent`` is the test's own container on the shared root and
 the fixture destroys it, so the tab, its state and the guard tests' widgets go
 with it and the module no longer declares ``clean_shared_root``.
@@ -20,6 +23,7 @@ with it and the module no longer declares ``clean_shared_root``.
 
 from __future__ import annotations
 
+import time
 import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
@@ -27,6 +31,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from audio_refinery.core.models import StageConfig
+from audio_refinery.ui import setup_tab
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from master_driver.state.app_state import AppState
 from master_driver.ui import refinery_tab
@@ -93,6 +98,17 @@ def _find_label(widget: tk.Widget, text: str) -> tk.Label | None:
         if found is not None:
             return found
     return None
+
+
+def _settle(parent: tk.Frame, done: Callable[[], bool], timeout: float = 10.0) -> bool:
+    """Pump the Tk loop until *done* is true, or the timeout passes."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        parent.update()
+        if done():
+            return True
+        time.sleep(0.02)
+    return False
 
 
 def _find_button(widget: tk.Widget, text: str) -> tk.Button | None:
@@ -636,3 +652,91 @@ def test_the_scope_switch_is_the_drivers_own_variable(parent: tk.Frame) -> None:
     _parent, state, result = _build(parent)
 
     assert result[2]["recursive"] is state.refinery_recursive
+
+
+class TestPreviewDecisions:
+    """The embedded read-only actions must be live and report through the panel.
+
+    Regression: ``build()`` never passed ``on_preview_best_audio`` or
+    ``on_analyse_noise``, and ``setup_tab`` disables a button whose host gives it
+    no action, so both embedded buttons shipped greyed out while the Master
+    Driver guide said the preview reports what Best Audio would decide.
+    """
+
+    def test_the_preview_button_is_live(self, parent: tk.Frame) -> None:
+        parent, _state, _result = _build(parent)
+        button = _find_button(parent, "Preview decisions")
+        assert button is not None
+        assert button.cget("state") == "normal"
+
+    def test_the_panel_owns_a_preview_runner(self, parent: tk.Frame) -> None:
+        _parent, _state, result = _build(parent)
+        assert isinstance(result[2]["preview_runner"], setup_tab.SlowActionRunner)
+        assert isinstance(result[2]["noise_runner"], setup_tab.SlowActionRunner)
+
+    def test_the_preview_measures_the_drivers_folder(
+        self, parent: tk.Frame, monkeypatch: Any, tmp_path: Path
+    ) -> None:
+        from pydub import AudioSegment
+
+        album = tmp_path / "Album"
+        album.mkdir()
+        AudioSegment.silent(duration=1000).export(
+            str(album / "01 - Track.wav"), format="wav"
+        )
+        parent, state, result = _build(parent)
+        config = result[1]
+        config.trim = True
+        config.auto_stages = ("trim",)
+        state.refinery_source.set(str(tmp_path))
+        # The preview reads what the run would read (REC-3).
+        state.refinery_recursive.set(True)
+        reports: list[str] = []
+
+        def _start(work: Callable[..., str]) -> None:
+            reports.append(work(lambda *_args: None))
+
+        monkeypatch.setattr(result[2]["preview_runner"], "start", _start)
+        button = _find_button(parent, "Preview decisions")
+        assert button is not None
+        button.invoke()
+
+        assert reports and "01 - Track.wav (measured " in reports[0]
+
+    def test_analyse_noise_is_live_and_reports(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        # A saved Best Audio selection locks a stage's controls while its Auto
+        # box is ticked, so the panel is built from a fresh config here: the
+        # test is about the wiring, not the developer's settings file (D-25).
+        monkeypatch.setattr(refinery_tab, "_load_settings", StageConfig)
+        parent, state, result = _build(parent)
+        button = _find_button(parent, "Analyse noise")
+        assert button is not None
+        assert button.cget("state") == "normal"
+        reports: list[str] = []
+
+        def _start(work: Callable[..., str]) -> None:
+            reports.append(work(lambda *_args: None))
+
+        monkeypatch.setattr(result[2]["noise_runner"], "start", _start)
+        state.refinery_source.set("")
+        button.invoke()
+
+        assert reports == ["Choose a source folder first."]
+
+    def test_the_analysis_lands_in_the_stage_card(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        """The report reaches the noise card itself, through the real runner."""
+        monkeypatch.setattr(refinery_tab, "_load_settings", StageConfig)
+        parent, state, result = _build(parent)
+        state.refinery_source.set("")
+
+        button = _find_button(parent, "Analyse noise")
+        assert button is not None
+        button.invoke()
+
+        report = result[2]["noise_widgets"]["analyse_result"]
+        assert _settle(parent, lambda: bool(report.get()))
+        assert report.get() == "Choose a source folder first."

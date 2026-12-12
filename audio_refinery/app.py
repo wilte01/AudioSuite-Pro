@@ -64,10 +64,10 @@ from audio_suite_shared.file_discovery import FileDiscoveryMixin
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 from noise_reduction.core.models import BROADBAND_ENGINES, SPECTRAL_ENGINE
-from noise_reduction.core.noise_reducer import analyse_noise
 
 from .core.file_processor import run_pipeline
 from .core.models import has_active_stage
+from .core.preview import best_audio_preview, noise_report
 from .core.registry import CompletionRegistry
 from .ui import results_tab, setup_tab
 from .utils import cli_args
@@ -78,10 +78,6 @@ from .utils.settings import save as save_settings
 logger = logging.getLogger(__name__)
 
 _TOOL_ID = "audio_refinery"
-
-#: How many files the Best Audio preview measures.  A preview is a sample, and
-#: one decode per file is the whole cost; the run itself measures every file.
-_PREVIEW_FILE_CAP = 25
 
 
 class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
@@ -250,53 +246,25 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         """Report what the detectors measure in the folder's first file.
 
         Read-only by construction: one decode, the batch's own ``detect_hum``
-        and ``detect_noise_profile`` through :func:`analyse_noise`, and a line
-        of text in the panel.  It starts no run, touches no registry and writes
-        no file, so a user can measure before deciding to enable the stage.
+        and ``detect_noise_profile`` through ``analyse_noise``, and a line of
+        text in the panel.  It starts no run, touches no registry and writes no
+        file, so a user can measure before deciding to enable the stage.
+
+        Changed in 3.3.1: the measurement is the shared core function and it runs
+        off the Tk thread through the panel's runner, so the Master Driver's
+        embedded tab behaves the same way and neither window freezes.
         """
-        widgets = (getattr(self, "_setup_state", None) or {}).get("noise_widgets")
-        report = widgets.get("analyse_result") if widgets else None
-        if report is None:  # pragma: no cover - the panel always provides it
+        state = getattr(self, "_setup_state", None) or {}
+        runner = state.get("noise_runner")
+        if runner is None:  # pragma: no cover - the panel always provides it
             return
-        source = self.source_path.get().strip()
-        if not source or not Path(source).is_dir():
-            report.set("Choose a source folder first.")
-            return
-        try:
-            names = sorted(self.discover_audio_files(source, SUPPORTED_EXTENSIONS))
-        # A folder that cannot be read is a report line, not a crash, and the
-        # reason is what the user needs on screen.
-        except Exception as exc:  # noqa: BLE001 - reported in the panel, not raised
-            mapped = map_to_audio_error(exc)
-            logger.warning("Noise analysis could not read %s: %s", source, mapped)
-            report.set(f"Could not read that folder: {user_message_for(mapped)}")
-            return
-        if not names:
-            report.set("No supported audio files in that folder.")
-            return
-
-        name = names[0]
-        try:
-            from pydub import AudioSegment
-
-            audio = AudioSegment.from_file(str(Path(source) / name))
-            analysis = analyse_noise(
-                audio,
-                hum_harmonics=self.config.noise_reduction_params.hum_harmonics,
-                gate_threshold_db=(
-                    self.config.noise_reduction_params.gate_threshold_db
-                ),
-            )
-        # A file that will not decode is a report line, not a crash, and
-        # nothing has been written at this point.
-        except Exception as exc:  # noqa: BLE001 - reported in the panel, not raised
-            mapped = map_to_audio_error(exc)
-            logger.error(
-                "Noise analysis failed for %s: %s", name, mapped, exc_info=True
-            )
-            report.set(f"Could not analyse {name}: {user_message_for(mapped)}")
-            return
-        report.set(analysis.describe(name))
+        source = self.source_path.get()
+        config = self.config
+        # Changed in 3.3.1: the one decode runs off the Tk thread, so a slow
+        # file cannot freeze the window; the report stays in the noise card.
+        runner.start(
+            lambda progress: noise_report(source, config, on_progress=progress)
+        )
 
     def _preview_best_audio(self) -> None:
         """Report what Best Audio would decide for the first files, writing nothing.
@@ -309,67 +277,21 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         run's own (contract rule A10).
         """
         state = getattr(self, "_setup_state", None) or {}
-        report = state.get("auto_result")
-        if report is None:  # pragma: no cover - the panel always provides it
+        runner = state.get("preview_runner")
+        if runner is None:  # pragma: no cover - the panel always provides it
             return
-        if not self.config.auto_stages:
-            report.set(
-                "Tick Best Audio, or tick Auto on a stage, to preview what it "
-                "would decide."
+        source = self.source_path.get()
+        config = self.config
+        recursive = bool(self.recursive.get())
+        # Changed in 3.3.1: the runner measures off the Tk thread and shows the
+        # report in its own window, so the window stays responsive and the stage
+        # cards keep their height.  The values are read here, on the Tk thread,
+        # so the worker touches no widget and no Tk variable.
+        runner.start(
+            lambda progress: best_audio_preview(
+                source, config, recursive=recursive, on_progress=progress
             )
-            return
-        source = self.source_path.get().strip()
-        if not source or not Path(source).exists():
-            report.set("Choose a source folder first.")
-            return
-
-        if Path(source).is_dir():
-            try:
-                names = sorted(self.discover_audio_files(source, SUPPORTED_EXTENSIONS))[
-                    :_PREVIEW_FILE_CAP
-                ]
-            # A folder that cannot be read is a report line, not a crash.
-            except Exception as exc:  # noqa: BLE001 - reported in the panel
-                mapped = map_to_audio_error(exc)
-                logger.warning("Preview could not read %s: %s", source, mapped)
-                report.set(f"Could not read that folder: {user_message_for(mapped)}")
-                return
-            paths = [Path(source) / name for name in names]
-        else:
-            paths = [Path(source)]
-
-        if not paths:
-            report.set("No supported audio files to preview.")
-            return
-
-        from .core.best_audio import decide, decision_text
-
-        lines: list[str] = []
-        for path in paths:
-            try:
-                from pydub import AudioSegment
-
-                audio = AudioSegment.from_file(str(path))
-                plan = decide(audio, path, self.config)
-            # A file that will not decode is a report line, not a crash; the
-            # rest of the folder is still worth previewing.
-            except Exception as exc:  # noqa: BLE001 - reported in the panel
-                mapped = map_to_audio_error(exc)
-                logger.error("Preview failed for %s: %s", path.name, mapped)
-                lines.append(
-                    f"{path.name}: could not measure ({user_message_for(mapped)})"
-                )
-                continue
-            lines.append(
-                f"{path.name} (measured {plan.source.measured_at}): "
-                f"{decision_text(plan)}"
-            )
-        if len(paths) == _PREVIEW_FILE_CAP:
-            lines.append(
-                f"Previewed the first {_PREVIEW_FILE_CAP} files; "
-                "the run measures every file."
-            )
-        report.set("\n".join(lines))
+        )
 
     def _load_registry(self, source: str) -> None:
         path = Path(source)

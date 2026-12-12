@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import gc
 import itertools
+import time
 import tkinter as tk
 from tkinter import ttk
 from typing import Any
@@ -1386,7 +1387,18 @@ class TestBestAudioPanel:
             on_preview_best_audio=lambda: calls.append(1),
         )
 
-        assert widgets["auto_result"].cget("text") == ""
+        # Changed in 3.3.1: the slot is the variable its label shows, so a host
+        # can write the report.  It was a Label, and ``.set()`` on it raised
+        # AttributeError, so the preview showed nothing in either window.
+        assert isinstance(widgets["auto_result"], tk.StringVar)
+        assert widgets["auto_result"].get() == ""
+        shown = [
+            widget
+            for widget in _iter_widgets(widgets["frame"])
+            if isinstance(widget, tk.Label)
+            and str(widget.cget("textvariable")) == str(widgets["auto_result"])
+        ]
+        assert len(shown) == 1
         preview = next(
             widget
             for widget in _iter_widgets(widgets["frame"])
@@ -1447,3 +1459,145 @@ class TestStageScrolling:
         tab.update_idletasks()
 
         assert tab.winfo_reqheight() <= SuiteApp.window_size[1]
+
+
+def _settle(parent: tk.Frame, done: Any, timeout: float = 10.0) -> bool:
+    """Pump the Tk loop until *done* is true, or the timeout passes."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        parent.update()
+        if done():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+class TestPreviewRunner:
+    """Both read-only actions measure off the Tk thread and report themselves.
+
+    Regression: the measurement ran on the Tk thread, so the window froze with
+    no sign of work for several seconds, and the report was written into the
+    panel's caption, where a folder's worth of lines pushed the stage cards into
+    a few centimetres at the bottom of the window.
+    """
+
+    def _runner(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> tuple[Any, tk.StringVar, tk.Button, list[tuple[Any, str, str]]]:
+        from audio_refinery.ui import setup_tab
+
+        status = tk.StringVar(master=parent, value="")
+        button = tk.Button(parent, text="Preview decisions")
+        opened: list[tuple[Any, str, str]] = []
+
+        class _Window:
+            def destroy(self) -> None:
+                pass
+
+        def _show(root: Any, title: str, text: str) -> _Window:
+            opened.append((root, title, text))
+            return _Window()
+
+        monkeypatch.setattr(setup_tab, "show_text_window", _show)
+        return (
+            setup_tab.SlowActionRunner(parent, status, button),
+            status,
+            button,
+            opened,
+        )
+
+    def test_progress_is_shown_and_the_report_opens(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        runner, status, button, opened = self._runner(parent, monkeypatch)
+        report = "a.wav (measured 2026-12-12T10:00:00): trim: 12 ms\nb.wav: trim: 8 ms"
+        release = time.monotonic() + 0.3
+
+        def _work(progress: Any) -> str:
+            progress(1, 2, "a.wav")
+            while time.monotonic() < release:
+                time.sleep(0.01)
+            progress(2, 2, "b.wav")
+            return report
+
+        runner.start(_work)
+        assert button.cget("state") == "disabled"
+        assert status.get().startswith("Measuring")
+
+        assert _settle(parent, lambda: bool(opened))
+        assert button.cget("state") == "normal"
+        assert status.get() == (
+            "Preview complete: 2 file(s) measured. "
+            "The preview window shows the decisions."
+        )
+        assert opened[-1][1] == "Best Audio preview"
+        assert opened[-1][2] == report
+
+    def test_a_prompt_stays_on_the_status_line(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        runner, status, _button, opened = self._runner(parent, monkeypatch)
+
+        runner.start(lambda _progress: "Choose a source folder first.")
+
+        assert _settle(
+            parent, lambda: status.get() != "Measuring the first files\u2026"
+        )
+        assert status.get() == "Choose a source folder first."
+        assert opened == []
+
+    def test_a_second_start_while_running_is_ignored(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        runner, _status, _button, opened = self._runner(parent, monkeypatch)
+        release = time.monotonic() + 0.3
+
+        def _slow(progress: Any) -> str:
+            progress(1, 1, "a.wav")
+            while time.monotonic() < release:
+                time.sleep(0.01)
+            return "a.wav (measured x): trim: 1 ms"
+
+        runner.start(_slow)
+        runner.start(lambda _progress: "second run")
+
+        assert _settle(parent, lambda: bool(opened))
+        assert opened[-1][2] == "a.wav (measured x): trim: 1 ms"
+
+    def test_the_report_can_stay_on_the_status_line(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        """The noise analysis reports in its own stage card, not a window."""
+        from audio_refinery.ui import setup_tab
+
+        status = tk.StringVar(master=parent, value="")
+        button = tk.Button(parent, text="Analyse noise")
+        opened: list[Any] = []
+        monkeypatch.setattr(setup_tab, "show_text_window", lambda *_a: opened.append(1))
+        runner = setup_tab.SlowActionRunner(parent, status, button, window=False)
+
+        def _work(progress: Any) -> str:
+            progress(1, 1, "01 - Track.wav")
+            return "01 - Track.wav: hum none detected"
+
+        runner.start(_work)
+
+        assert _settle(parent, lambda: status.get().startswith("01 - Track.wav"))
+        assert status.get() == "01 - Track.wav: hum none detected"
+        assert opened == []
+
+    def test_a_button_the_host_disabled_stays_disabled(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        """A stage's Auto lock owns its controls; the runner must not unlock it."""
+        runner, _status, button, opened = self._runner(parent, monkeypatch)
+        button.configure(state="disabled")
+
+        def _work(progress: Any) -> str:
+            progress(1, 1, "a.wav")
+            return "a.wav (measured x): trim: 1 ms"
+
+        runner.start(_work)
+
+        assert _settle(parent, lambda: bool(opened))
+        assert button.cget("state") == "disabled"

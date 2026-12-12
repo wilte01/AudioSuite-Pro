@@ -19,6 +19,12 @@ Settings are shared with the standalone app via refinery_settings.json.
 Changed in 3.2.0: the embedded Setup tab is handed the Driver's own scan-scope
 variable, so the one checkbox both windows show is what the emitted pair reads
 (REC-3).
+
+Changed in 3.3.1: the Best Audio row's Preview decisions action is wired to the
+shared core preview, so the embedded button is live; it measures off the Tk
+thread, shows which file it is on, and opens the report in its own window so the
+stage cards keep their height.  The Noise Reduction card's Analyse noise action
+is wired here too.
 """
 
 from __future__ import annotations
@@ -107,24 +113,62 @@ def build(
     def _after_stages(frame: tk.Frame) -> None:
         """No additional widgets needed after stages."""
 
+    # Changed in 3.3.1: the panel's read-only Best Audio preview is wired here.
+    # It was never passed, and ``setup_tab`` disables a button whose host gives
+    # it no action, so the embedded button shipped permanently greyed out while
+    # the guide said it reports what Best Audio would decide.  The callback reads
+    # ``setup_state`` at click time, so the report lands in the panel's own slot.
+    setup_state: dict[str, Any] = {}
+
+    def _preview_best_audio() -> None:
+        """Report what Best Audio would decide, in the panel's preview window."""
+        runner = setup_state.get("preview_runner")
+        if runner is None:
+            return
+        from audio_refinery.core.preview import best_audio_preview
+
+        source = state.refinery_source.get()
+        recursive = bool(state.refinery_recursive.get())
+        runner.start(
+            lambda progress: best_audio_preview(
+                source, config, recursive=recursive, on_progress=progress
+            )
+        )
+
+    def _analyse_noise() -> None:
+        """Report what the noise detectors measure in the folder's first file."""
+        runner = setup_state.get("noise_runner")
+        if runner is None:
+            return
+        from audio_refinery.core.preview import noise_report
+
+        source = state.refinery_source.get()
+        runner.start(
+            lambda progress: noise_report(source, config, on_progress=progress)
+        )
+
     # Build setup first to get setup_state
-    setup_state = _setup_tab.build(
-        parent=parent,
-        source_path=state.refinery_source,
-        output_path=None,  # Don't add output folder here
-        config=config,
-        on_browse_src=_browse_src,
-        on_browse_out=_browse_out,
-        on_start=on_run,
-        on_reset=_on_reset,
-        embedded=True,
-        after_paths=_inject_output_field,
-        after_stages=_after_stages,
-        mode_var=state.global_mode,
-        # Changed in 3.2.0: the embedded tab's scope switch is the Driver's own
-        # variable, so the checkbox and the emitted pair cannot disagree
-        # (REC-3).
-        recursive_var=state.refinery_recursive,
+    setup_state.update(
+        _setup_tab.build(
+            parent=parent,
+            source_path=state.refinery_source,
+            output_path=None,  # Don't add output folder here
+            config=config,
+            on_browse_src=_browse_src,
+            on_browse_out=_browse_out,
+            on_start=on_run,
+            on_reset=_on_reset,
+            embedded=True,
+            after_paths=_inject_output_field,
+            after_stages=_after_stages,
+            mode_var=state.global_mode,
+            # Changed in 3.2.0: the embedded tab's scope switch is the Driver's
+            # own variable, so the checkbox and the emitted pair cannot disagree
+            # (REC-3).
+            recursive_var=state.refinery_recursive,
+            on_preview_best_audio=_preview_best_audio,
+            on_analyse_noise=_analyse_noise,
+        )
     )
 
     _inject_select_all(setup_state, state, config)

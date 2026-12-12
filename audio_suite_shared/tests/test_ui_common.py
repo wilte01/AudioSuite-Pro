@@ -1545,3 +1545,33 @@ class TestInstallOptionalDependency:
         message = shown.call_args.args[1]
         assert "could not be installed" in message
         assert "pip exploded" in message
+
+
+def _widget_tree(widget: tk.Misc) -> list[tk.Misc]:
+    """Every descendant of *widget*, depth-first."""
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_widget_tree(child))
+    return found
+
+
+class TestShowTextWindow:
+    """A long report opens in its own scrollable, read-only window (3.3.1)."""
+
+    def test_it_shows_the_report_read_only(self, parent: tk.Frame) -> None:
+        from audio_suite_shared.ui_dialogs import show_text_window
+
+        report = "01 - Track.wav (measured 2026-12-12T10:00:00): trim: 12 ms"
+        window = show_text_window(parent, "Best Audio preview", report)
+        try:
+            views = [
+                widget for widget in _widget_tree(window) if isinstance(widget, tk.Text)
+            ]
+            assert len(views) == 1
+            assert views[0].get("1.0", "end-1c") == report
+            assert str(views[0].cget("state")) == "disabled"
+            assert window.title() == "Best Audio preview"
+        finally:
+            window.destroy()
+        assert not window.winfo_exists()

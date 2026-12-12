@@ -37,6 +37,7 @@ import pytest
 import audio_refinery.app as ar_mod
 from audio_refinery.app import AudioRefineryApp
 from audio_refinery.core.models import StageConfig
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.thread_safe_slot_var import ThreadSafeSlotVar
 from tests.tk_cleanup import destroy_tk_tree
 
@@ -1397,7 +1398,18 @@ class TestAnalyseNoise:
         app.config = StageConfig()
         app.source_path = MagicMock()
         app.source_path.get.return_value = source
-        app._setup_state = {"noise_widgets": {"analyse_result": MagicMock()}}
+        result = MagicMock()
+
+        class _Runner:
+            """The panel's runner, driven synchronously for the test."""
+
+            def start(self, work: Any) -> None:
+                result.set(work(lambda *_args: None))
+
+        app._setup_state = {
+            "noise_widgets": {"analyse_result": result},
+            "noise_runner": _Runner(),
+        }
         return app
 
     @staticmethod
@@ -1580,3 +1592,38 @@ class TestRecursiveScope:
 
             text = Path(app._log_path).read_text(encoding="utf-8")
             assert ("Sub-folders: yes" in text) is recursive
+
+
+class TestReadOnlyActions:
+    """The window's two read-only actions are the shared core measurements.
+
+    Changed in 3.3.1: the preview goes through the panel's runner (off the Tk
+    thread, report in its own window) and the noise analysis through the shared
+    report, so the Master Driver's embedded tab behaves the same way.
+    """
+
+    def test_the_preview_measures_the_windows_folder(
+        self, parent: tk.Frame, tmp_path: Path
+    ) -> None:
+        from pydub import AudioSegment
+
+        AudioSegment.silent(duration=1000).export(
+            str(tmp_path / "01 - Track.wav"), format="wav"
+        )
+        app = object.__new__(AudioRefineryApp)
+        app.source_path = tk.StringVar(master=parent, value=str(tmp_path))
+        app.recursive = tk.BooleanVar(master=parent, value=DEFAULT_RECURSIVE_SCAN)
+        app.config = StageConfig()
+        app.config.trim = True
+        app.config.auto_stages = ("trim",)
+        reports: list[str] = []
+
+        class _Runner:
+            def start(self, work: Any) -> None:
+                reports.append(work(lambda *_args: None))
+
+        app._setup_state = {"preview_runner": _Runner()}
+
+        app._preview_best_audio()
+
+        assert reports and "01 - Track.wav (measured " in reports[0]
