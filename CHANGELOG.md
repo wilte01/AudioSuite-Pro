@@ -23,37 +23,11 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
-- **Two more entries in the Glossary.** It now also explains Nyquist, the
-  frequency limit at half the sample rate, and surround, the channel layout
-  above stereo.
-- **Sixteen more entries in the Glossary.** The list now also explains AIFF,
-  artwork, band, ceiling, dBFS, format, M4A and MP4, OGG, Opus, pitch,
-  recording, reduction, signal, stage, stream and trim, in the same plain
-  English as the words added before them. These are the words the guides print
-  most often that had no entry.
-- **Ten more sound words in the Glossary.** The list now also explains album
-  artist, container, duplicate, duration, kHz, lyrics, octave, ratio, release
-  and rip, in the same plain English as the words added before them.
-- **Ten more sound words in the Glossary.** The list now also explains
-  dynamics, FLAC, level, loudness, MP3, playlist, sample, sidecar, title and
-  WAV, in the same plain English as the words added before them.
-- **Ten more sound words in the Glossary.** The list now also explains album,
-  artist, attack, beat, click, crossfade, fade, hiss, hum and transient, in the
-  same plain English as the words added before them.
-- **Ten more sound words in the Glossary.** The list now also explains
-  compressor, dB, dither, frequency, limiter, noise, peak, spectrogram,
-  threshold and waveform, in the same plain English as the words added before
-  them.
-- **Ten more words in the Glossary.** The list now also explains bit depth,
-  channels, codec, disc ID, EQ, fingerprint, genre, lossy, silence and track,
-  in the same plain English as the words added before them.
-- **Ten words in the Glossary.** The list now explains album art, bitrate,
-  cue sheet, dry run, key, lossless, metadata, sample rate, tag and tempo, in
-  the same plain English as the first eight words.
+- **A new Glossary explains the audio words the guides use.** The page holds
+  87 definitions in one A to Z list, in plain British English.
 - **The Glossary opens from every window.** Each tool window now has a
   Glossary button beside Help, and the Master Driver has Help > Glossary. The
-  page explains the audio words the guides use, in plain English, and the
-  installer carries it, so it works on a fresh machine.
+  installer carries the page, so it works on a fresh machine.
 - **Every guide now names the Glossary.** Each user guide and the CLI
   reference opens with one sentence: some words may be new to you, the Glossary
   explains them, and Help > Glossary in the Master Driver opens it.
