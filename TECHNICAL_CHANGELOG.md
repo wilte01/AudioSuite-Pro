@@ -17,6 +17,16 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The glossary gained the words the guides print most often without an
+  entry.** AIFF, artwork, band, ceiling, dBFS, format, M4A with MP4, OGG, Opus,
+  pitch, recording, reduction, signal, stage, stream and trim each explain the
+  sense the guides print: the format names every supported-format list repeats,
+  the Refinery's EQ bands, limiter ceiling, measured reduction, stages and
+  Stream copy, the pitch Pitch & Time moves, the recording the Duplicate Finder
+  groups, and the signal a stage handles. M4A and MP4 share one row; OGG and
+  Opus do not, because the guides list them as two formats with two extensions.
+  Artwork points at `album art`. `MINIMUM_ENTRIES` rose from 69 to 85 and
+  `Glossary.docx` was re-rendered.
 - **The glossary grew by its seventh slice of ten.** album artist, container,
   duplicate, duration, kHz, lyrics, octave, ratio, release and rip join the
   list, each written to the sense the guides print: the album artist tag the

@@ -462,6 +462,17 @@ before `bit depth`; the table lock refused it and they now sit after
 `album art`. `MINIMUM_ENTRIES` is 48 and `Glossary.docx` was re-rendered at
 39,059 bytes; `--check` reports 35 current.
 
+**Slice 8 (2026-12-12, 11:38).** A count of the guide prose, with the Glossary's
+own terms and code spans removed, listed the words the guides print most often
+without an entry. Sixteen rows were added: AIFF, artwork, band, ceiling, dBFS,
+format, M4A with MP4, OGG, Opus, pitch, recording, reduction, signal, stage,
+stream and trim. M4A and MP4 share one row because the guides name one tag
+mechanism for both; OGG and Opus do not, because the guides list them as two
+formats with two extensions. Artwork points at `album art`, which already
+explains the picture. `MINIMUM_ENTRIES` is 85 and `Glossary.docx` was re-rendered
+at 42,089 bytes; `--check` reports 35 current. Each new entry stays inside the
+two-sentence, 25-word rule.
+
 **Slice 7 (2026-12-12, 10:05).** The list grew by ten: album artist, container,
 duplicate, duration, kHz, lyrics, octave, ratio, release and rip. Each was
 counted in the guide sources first (duration 15 guides, album artist 12,

@@ -23,6 +23,11 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Sixteen more entries in the Glossary.** The list now also explains AIFF,
+  artwork, band, ceiling, dBFS, format, M4A and MP4, OGG, Opus, pitch,
+  recording, reduction, signal, stage, stream and trim, in the same plain
+  English as the words added before them. These are the words the guides print
+  most often that had no entry.
 - **Ten more sound words in the Glossary.** The list now also explains album
   artist, container, duplicate, duration, kHz, lyrics, octave, ratio, release
   and rip, in the same plain English as the words added before them.

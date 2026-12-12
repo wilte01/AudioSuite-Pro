@@ -18,7 +18,7 @@ truth; `Glossary.docx` is its rendered copy and is drift-checked by
 Changed in 3.3.1: new file - the glossary's structure and wording locks, frozen
 at the eight seed terms of Phase 1 and raised by ten with each ten-term slice
 that followed: to eighteen, twenty-eight, thirty-eight, forty-eight,
-fifty-eight and now sixty-eight. Later slices raise ``MINIMUM_ENTRIES`` in the
+fifty-eight and now eighty-five. Later slices raise ``MINIMUM_ENTRIES`` in the
 change that adds the terms.
 Phase 2 added ``POINTER``, the sentence every guide opens with, and the lock
 that keeps it there.
@@ -44,10 +44,17 @@ GLOSSARY = REFERENCE / "Glossary.md"
 #: duplicate, duration, kHz, lyrics, octave, ratio, release and rip. The plan
 #: grows the list by ten per slice, and each slice raises this number in the same
 #: change, so the floor can never lag behind a list that lost entries.
-MINIMUM_ENTRIES = 68
+MINIMUM_ENTRIES = 85
 
 #: The eight seed terms, as Phase 1 ships them. A slice may add entries; it may
 #: not drop one of these.
+#:
+#: After slice 7 a proofread fixed four entries and added `release group`, the
+#: MusicBrainz grouping the Audio Fingerprinter's Album Match clusters by. A
+#: count of the guide prose then added the sixteen words the guides print most
+#: often without an entry - AIFF, artwork, band, ceiling, dBFS, format, M4A
+#: with MP4, OGG, Opus, pitch, recording, reduction, signal, stage, stream and
+#: trim - so the floor is 85.
 SEED_TERMS: tuple[str, ...] = (
     "BPM",
     "clipping",
