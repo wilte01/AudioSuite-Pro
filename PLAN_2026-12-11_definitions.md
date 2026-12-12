@@ -629,6 +629,140 @@ changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
 | 2026-12-11 | Phase 3 tests | The shell, the Master Driver, the CD Ripper and the Spectral Viewer are driven for real; Spectral Repair and Undo Tag Edits are held by the wiring lock, because neither suite builds its window. Recorded so the gap is visible rather than implied. | `tests/test_glossary_route.py::TestTheWiring`. |
 | 2026-12-11 | Slice 4 | Ten more terms, each written to the sense its guide prints and checked against it: compressor and limiter (the Refinery's Dynamics chain), dB (gate threshold, true-peak ceiling), dither (the converter's depth cut), frequency (50/60 Hz hum, EQ centre), noise (the profile and its floor), peak (true peak), spectrogram (Spectral Viewer), threshold (Dynamics) and waveform (the flat top Restoration reads). One entry answers for a unit or a pair, so `dB (decibels)`, `frequency (Hz)` and `peak (true peak)` each cover both words a definition may use. `MINIMUM_ENTRIES` 28 to 38. List now 38. | `Glossary.md`, `Glossary.docx`, `tests/test_glossary.py`. |
 | 2026-12-12 | Slices 5 to 8 and the merged changelog | The decision log table stopped at Slice 4 while four more slices followed; they are recorded under their own headings above, and the glossary now holds 87 entries. The user changelog carries one entry for the whole list instead of eight. | this plan, "Slice 5" to "Added after slice 8"; `CHANGELOG.md` |
+| 2026-12-12 | Review checklist | The 79-entry checklist now lives in this plan, not only in `%TEMP%`, so a temp-folder cleanup cannot lose it. | this plan, "Review checklist for the 79 entries". |
+
+## Review checklist for the 79 entries
+
+This is the reading task behind open question 3. It covers the 79 entries
+added after the 2026-12-11 review, which no person has read yet. The rules and
+the product-text lock pass; only a reader can say whether a definition is
+plain.
+
+- **Who reads it:** Terry or Sandra. Sandra is the better test, because she
+  has no audio experience.
+- **What to read:** `documentation/user_guides/reference/Glossary.docx`. Read
+  the first page first, so the purpose of the list is clear.
+- **How long:** about 25 minutes, at three words a minute.
+
+### Steps
+
+1. Open the Word file and read the first page.
+2. Read one definition at a time, in the order of the list below.
+3. Ask one question: would a person new to audio understand this in one read?
+4. Say the meaning back in your own words. If you cannot, mark the word.
+5. If a definition names a tool or a window, check that the tool really does it.
+6. Mark the word `[x]` when it is clear, and `[?]` when it is unclear or
+   untrue.
+7. For each `[?]`, write the word and what confused you at the end of the list.
+8. Leave `Glossary.md` and the Word file as they are. A rewrite is a separate
+   change, recorded below.
+
+### The 79 words
+
+```
+[ ] AIFF
+[ ] album
+[ ] album art
+[ ] album artist
+[ ] artist
+[ ] artwork
+[ ] attack
+[ ] band
+[ ] beat
+[ ] bit depth
+[ ] bitrate
+[ ] ceiling
+[ ] channels (mono and stereo)
+[ ] click
+[ ] codec
+[ ] compressor
+[ ] container
+[ ] crossfade
+[ ] cue sheet
+[ ] dB (decibels)
+[ ] dBFS (decibels full scale)
+[ ] disc ID
+[ ] dither
+[ ] dry run
+[ ] duplicate
+[ ] duration
+[ ] dynamics
+[ ] EQ (parametric EQ)
+[ ] fade
+[ ] fingerprint
+[ ] FLAC
+[ ] format
+[ ] frequency (Hz)
+[ ] genre
+[ ] hiss
+[ ] hum
+[ ] key (in music)
+[ ] kHz (kilohertz)
+[ ] level
+[ ] limiter
+[ ] lossless
+[ ] lossy
+[ ] loudness
+[ ] lyrics
+[ ] M4A (MP4)
+[ ] metadata
+[ ] MP3
+[ ] noise
+[ ] Nyquist
+[ ] octave
+[ ] OGG
+[ ] Opus
+[ ] peak (true peak)
+[ ] pitch
+[ ] playlist
+[ ] ratio
+[ ] recording
+[ ] reduction
+[ ] release
+[ ] release group
+[ ] rip (ripping)
+[ ] sample
+[ ] sample rate
+[ ] sidecar
+[ ] signal
+[ ] silence
+[ ] spectrogram
+[ ] stage
+[ ] stream
+[ ] surround
+[ ] tag
+[ ] tempo
+[ ] threshold
+[ ] title
+[ ] track
+[ ] transient
+[ ] trim
+[ ] WAV
+[ ] waveform
+```
+
+Words that need work (word, then what confused the reader):
+
+1.
+2.
+3.
+4.
+5.
+
+### Recording the answer
+
+Record the result in the decision log above, even when nothing changes:
+
+- Nothing to rewrite: `| 2026-12-12 | Phase 4.2 / the 79 entries | Terry and
+  Sandra read all 79 entries added after the 2026-12-11 review and restated
+  each one. No definition needed a rewrite. | Glossary.docx |`
+- Words to rewrite, named: `| 2026-12-12 | Phase 4.2 / the 79 entries | Terry
+  and Sandra read all 79 entries; 4 were unclear and are rewritten (gain,
+  ratio, stage, trim). The other 75 stand. | Glossary.docx |`
+
+A rewrite edits `Glossary.md` inside the two-sentence, 25-word rule, re-renders
+`Glossary.docx`, and keeps `build_user_guides.py --check` and
+`tests/test_glossary.py` green. Then close open question 3 below.
 
 ## Open questions for Terry
 
@@ -639,8 +773,9 @@ changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
    reviewer.
 3. The 79 entries added after the 2026-12-11 review have had no person read
    them. The rules and the product-text lock pass, but only a reader can say
-   whether a definition is plain. The list to tick is
-   `%TEMP%\glossary-review-79.txt`, and the text is `Glossary.docx`.
+   whether a definition is plain. The checklist and the 79 words to tick are in
+   this plan under "Review checklist for the 79 entries", and the text is
+   `Glossary.docx`.
 4. Whether the two "not built yet" guides in the tree (the logging guide and the
    presentation, both generator-backed) also gain a pointer. The recommendation
    is no: neither is a user guide, and the presentation is a walkthrough.
