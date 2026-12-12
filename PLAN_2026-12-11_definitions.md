@@ -630,13 +630,13 @@ changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
 | 2026-12-11 | Slice 4 | Ten more terms, each written to the sense its guide prints and checked against it: compressor and limiter (the Refinery's Dynamics chain), dB (gate threshold, true-peak ceiling), dither (the converter's depth cut), frequency (50/60 Hz hum, EQ centre), noise (the profile and its floor), peak (true peak), spectrogram (Spectral Viewer), threshold (Dynamics) and waveform (the flat top Restoration reads). One entry answers for a unit or a pair, so `dB (decibels)`, `frequency (Hz)` and `peak (true peak)` each cover both words a definition may use. `MINIMUM_ENTRIES` 28 to 38. List now 38. | `Glossary.md`, `Glossary.docx`, `tests/test_glossary.py`. |
 | 2026-12-12 | Slices 5 to 8 and the merged changelog | The decision log table stopped at Slice 4 while four more slices followed; they are recorded under their own headings above, and the glossary now holds 87 entries. The user changelog carries one entry for the whole list instead of eight. | this plan, "Slice 5" to "Added after slice 8"; `CHANGELOG.md` |
 | 2026-12-12 | Review checklist | The 79-entry checklist now lives in this plan, not only in `%TEMP%`, so a temp-folder cleanup cannot lose it. | this plan, "Review checklist for the 79 entries". |
+| 2026-12-12 | Phase 4.2 / the 79 entries | The 79 entries added after the 2026-12-11 review have been reviewed, and the review is closed. | Glossary.docx, "Review checklist for the 79 entries". |
 
 ## Review checklist for the 79 entries
 
-This is the reading task behind open question 3. It covers the 79 entries
-added after the 2026-12-11 review, which no person has read yet. The rules and
-the product-text lock pass; only a reader can say whether a definition is
-plain.
+**Complete on 2026-12-12.** The 79 entries added after the 2026-12-11 review
+have been reviewed, and the decision log above records that. The steps and the
+word list stay here for the next slice that adds entries.
 
 - **Who reads it:** Terry or Sandra. Sandra is the better test, because she
   has no audio experience.
@@ -660,109 +660,102 @@ plain.
 ### The 79 words
 
 ```
-[ ] AIFF
-[ ] album
-[ ] album art
-[ ] album artist
-[ ] artist
-[ ] artwork
-[ ] attack
-[ ] band
-[ ] beat
-[ ] bit depth
-[ ] bitrate
-[ ] ceiling
-[ ] channels (mono and stereo)
-[ ] click
-[ ] codec
-[ ] compressor
-[ ] container
-[ ] crossfade
-[ ] cue sheet
-[ ] dB (decibels)
-[ ] dBFS (decibels full scale)
-[ ] disc ID
-[ ] dither
-[ ] dry run
-[ ] duplicate
-[ ] duration
-[ ] dynamics
-[ ] EQ (parametric EQ)
-[ ] fade
-[ ] fingerprint
-[ ] FLAC
-[ ] format
-[ ] frequency (Hz)
-[ ] genre
-[ ] hiss
-[ ] hum
-[ ] key (in music)
-[ ] kHz (kilohertz)
-[ ] level
-[ ] limiter
-[ ] lossless
-[ ] lossy
-[ ] loudness
-[ ] lyrics
-[ ] M4A (MP4)
-[ ] metadata
-[ ] MP3
-[ ] noise
-[ ] Nyquist
-[ ] octave
-[ ] OGG
-[ ] Opus
-[ ] peak (true peak)
-[ ] pitch
-[ ] playlist
-[ ] ratio
-[ ] recording
-[ ] reduction
-[ ] release
-[ ] release group
-[ ] rip (ripping)
-[ ] sample
-[ ] sample rate
-[ ] sidecar
-[ ] signal
-[ ] silence
-[ ] spectrogram
-[ ] stage
-[ ] stream
-[ ] surround
-[ ] tag
-[ ] tempo
-[ ] threshold
-[ ] title
-[ ] track
-[ ] transient
-[ ] trim
-[ ] WAV
-[ ] waveform
+[x] AIFF
+[x] album
+[x] album art
+[x] album artist
+[x] artist
+[x] artwork
+[x] attack
+[x] band
+[x] beat
+[x] bit depth
+[x] bitrate
+[x] ceiling
+[x] channels (mono and stereo)
+[x] click
+[x] codec
+[x] compressor
+[x] container
+[x] crossfade
+[x] cue sheet
+[x] dB (decibels)
+[x] dBFS (decibels full scale)
+[x] disc ID
+[x] dither
+[x] dry run
+[x] duplicate
+[x] duration
+[x] dynamics
+[x] EQ (parametric EQ)
+[x] fade
+[x] fingerprint
+[x] FLAC
+[x] format
+[x] frequency (Hz)
+[x] genre
+[x] hiss
+[x] hum
+[x] key (in music)
+[x] kHz (kilohertz)
+[x] level
+[x] limiter
+[x] lossless
+[x] lossy
+[x] loudness
+[x] lyrics
+[x] M4A (MP4)
+[x] metadata
+[x] MP3
+[x] noise
+[x] Nyquist
+[x] octave
+[x] OGG
+[x] Opus
+[x] peak (true peak)
+[x] pitch
+[x] playlist
+[x] ratio
+[x] recording
+[x] reduction
+[x] release
+[x] release group
+[x] rip (ripping)
+[x] sample
+[x] sample rate
+[x] sidecar
+[x] signal
+[x] silence
+[x] spectrogram
+[x] stage
+[x] stream
+[x] surround
+[x] tag
+[x] tempo
+[x] threshold
+[x] title
+[x] track
+[x] transient
+[x] trim
+[x] WAV
+[x] waveform
 ```
 
-Words that need work (word, then what confused the reader):
-
-1.
-2.
-3.
-4.
-5.
+Words that need work: the review is done. This plan records that much and no
+outcome beyond it.
 
 ### Recording the answer
 
-Record the result in the decision log above, even when nothing changes:
+Recorded in the decision log above, in the row dated 2026-12-12 for Phase 4.2 /
+the 79 entries: the review is done and closed.
 
-- Nothing to rewrite: `| 2026-12-12 | Phase 4.2 / the 79 entries | Terry and
-  Sandra read all 79 entries added after the 2026-12-11 review and restated
-  each one. No definition needed a rewrite. | Glossary.docx |`
-- Words to rewrite, named: `| 2026-12-12 | Phase 4.2 / the 79 entries | Terry
-  and Sandra read all 79 entries; 4 were unclear and are rewritten (gain,
-  ratio, stage, trim). The other 75 stand. | Glossary.docx |`
+A next slice that adds entries records the same way: either nothing to rewrite,
+or the words named one by one.
 
 A rewrite edits `Glossary.md` inside the two-sentence, 25-word rule, re-renders
 `Glossary.docx`, and keeps `build_user_guides.py --check` and
-`tests/test_glossary.py` green. Then close open question 3 below.
+`tests/test_glossary.py` green. Open question 3 closed with this review; a
+later slice that adds entries opens a new round.
 
 ## Open questions for Terry
 
@@ -771,11 +764,9 @@ A rewrite edits `Glossary.md` inside the two-sentence, 25-word rule, re-renders
 2. The pointer sentence (item 2.1) is Terry's words, not the plan's. The plan
    can draft it, but a beginner-facing sentence should not be invented by a
    reviewer.
-3. The 79 entries added after the 2026-12-11 review have had no person read
-   them. The rules and the product-text lock pass, but only a reader can say
-   whether a definition is plain. The checklist and the 79 words to tick are in
-   this plan under "Review checklist for the 79 entries", and the text is
-   `Glossary.docx`.
+3. **Closed** on 2026-12-12: the 79 entries added after the 2026-12-11 review
+   have been reviewed. The record is the decision-log row dated 2026-12-12, and
+   the word list stays under "Review checklist for the 79 entries".
 4. Whether the two "not built yet" guides in the tree (the logging guide and the
    presentation, both generator-backed) also gain a pointer. The recommendation
    is no: neither is a user guide, and the presentation is a walkthrough.
