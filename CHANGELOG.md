@@ -61,6 +61,12 @@ used once, and every bullet belongs to exactly one of them.
   window's own thread, so a slow file froze the window while the button looked
   dead. It now names the file while it works, and the report appears in the
   Noise Reduction card itself, where the stage is set up.
+- **Analyse noise stays usable while the noise stage's Auto box is ticked.**
+  Ticking Auto greys that stage's settings, because Auto supplies them for the
+  run, and it greyed the Analyse button with them. That is exactly when you
+  want to see the noise the run would decide on. The button now stays live in
+  the Audio Refinery window and in the Master Driver's REFINE tab, while the
+  card's own settings stay locked.
 - **The Glossary says when no word program is set.** On a computer with no
   program for Word files, Help > Glossary now says so, gives the path of the
   file, and opens its folder, instead of leaving Windows to ask which program

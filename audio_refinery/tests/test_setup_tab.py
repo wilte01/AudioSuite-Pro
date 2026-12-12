@@ -1346,6 +1346,52 @@ class TestBestAudioPanel:
         assert "disabled" not in _states(body)
         assert config.declick_params.sensitivity == 0.22
 
+    def test_the_noise_analysis_stays_live_while_auto_decides(
+        self, parent: tk.Frame
+    ) -> None:
+        """Ticking Auto for this stage is when its report is most wanted.
+
+        Changed in 3.3.1: the lock greyed the Analyse button with the rest of
+        the card, so the one action that reports what Auto would choose could
+        not be pressed exactly when Auto was deciding.
+        """
+        from audio_refinery.core.models import StageConfig
+        from audio_refinery.ui import setup_tab
+
+        widgets = setup_tab.build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=None,
+            config=StageConfig(),
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+            on_analyse_noise=lambda: None,
+        )
+        noise = widgets["noise_widgets"]
+
+        widgets["apply_auto_stages"](["reduce_noise"])
+        assert noise["analyse"].cget("state") == "normal"
+        # The card's own settings are still locked: Auto supplies them.
+        assert "disabled" in _states(noise["spectral_frame"])
+
+        widgets["apply_auto_stages"]([])
+        assert noise["analyse"].cget("state") == "normal"
+
+    def test_a_noise_analysis_with_no_host_action_stays_disabled(
+        self, parent: tk.Frame
+    ) -> None:
+        """An unwired button does not come alive because Auto is ticked."""
+        from audio_refinery.core.models import StageConfig
+
+        widgets = self._build(parent, StageConfig())
+        noise = widgets["noise_widgets"]
+        assert noise["analyse"].cget("state") == "disabled"
+
+        widgets["apply_auto_stages"](["reduce_noise"])
+        assert noise["analyse"].cget("state") == "disabled"
+
     def test_a_restored_selection_reaches_the_boxes(self, parent: tk.Frame) -> None:
         """The settings/CLI/preset route all end in the same function."""
         from audio_refinery.core.models import StageConfig

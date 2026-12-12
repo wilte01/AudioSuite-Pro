@@ -99,7 +99,7 @@ What it measures, stage by stage:
 - **Dynamics** un-bypasses the limiter when the file's predicted peak would break the delivery ceiling. The compressor is never touched.
 - **Audio Enhancer** lifts the presence and high-shelf gains by at most 2 dB each when a Custom rack has a measured high-frequency deficit. It only does this when the preset is **Custom**: with Mild, Moderate or Aggressive selected the preset is yours, and a lossy source whose top octave is missing is reported rather than boosted.
 
-While a stage's **Auto** box is ticked, that stage's manual entries are greyed out with a caption saying why, and the values you typed stay in them. Untick Auto and they come back, editable, exactly as you left them. Nothing is hidden and no switch is changed: a stage still runs only when its own checkbox is ticked, and Best Audio only decides the parameters inside it.
+While a stage's **Auto** box is ticked, that stage's manual entries are greyed out with a caption saying why, and the values you typed stay in them. The Noise Reduction card's **Analyse noise** button stays live, because it measures and reports what the stage would decide rather than setting anything. Untick Auto and the entries come back, editable, exactly as you left them. Nothing is hidden and no switch is changed: a stage still runs only when its own checkbox is ticked, and Best Audio only decides the parameters inside it.
 
 **Preview decisions** measures the first files in the source folder without writing anything, and names the file and the time each measurement came from. It is a report, not a run: no file is touched, no progress is recorded and no report is written.
 

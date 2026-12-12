@@ -178,7 +178,10 @@ def _symbolic_disabled_options(widget: tk.Misc) -> dict[str, str]:
 
 
 def _set_widget_tree_state(
-    widget: tk.Misc, disabled: bool, saved: dict[tk.Misc, tuple[str, dict[str, str]]]
+    widget: tk.Misc,
+    disabled: bool,
+    saved: dict[tk.Misc, tuple[str, dict[str, str]]],
+    keep: "tuple[tk.Misc, ...]" = (),
 ) -> None:
     """Enable or disable every control below *widget*, recursively.
 
@@ -188,6 +191,11 @@ def _set_widget_tree_state(
     put back on untick, so a control the panel had deliberately disabled (the
     exact-trim range fields, for example) does not come back live.
 
+    A control in *keep* is not part of the lock, and neither is anything below
+    it: the Noise Reduction card's Analyse action measures what the stage
+    would decide, so the Auto box that decides for that stage must not grey
+    the one control that reports its choice.
+
     A control that left a disabled option symbolic is painted with the theme's
     own while it is locked and gets the symbolic name back on untick; see
     :data:`_LOCKED_DISABLED_OPTIONS`.
@@ -196,6 +204,8 @@ def _set_widget_tree_state(
     skipped rather than treated as an error.
     """
     for child in widget.winfo_children():
+        if disabled and child in keep:
+            continue
         # ``Tk``'s stubs type ``configure`` per concrete class, and a Frame has
         # no ``state`` option at all - the runtime answers with TclError, which
         # is exactly the distinction this loop needs.
@@ -224,7 +234,7 @@ def _set_widget_tree_state(
                         configure(**symbolic)
             except tk.TclError:
                 pass
-        _set_widget_tree_state(child, disabled, saved)
+        _set_widget_tree_state(child, disabled, saved, keep)
 
 
 def _sync_stage_auto(entry: dict[str, Any], on: bool) -> None:
@@ -235,10 +245,11 @@ def _sync_stage_auto(entry: dict[str, Any], on: bool) -> None:
         return
     saved: dict[tk.Misc, tuple[str, dict[str, str]]] = entry.setdefault("states", {})
     if on:
-        _set_widget_tree_state(body, True, saved)
+        _set_widget_tree_state(body, True, saved, entry.get("keep_enabled", ()))
     elif saved:
         # Restore only what Auto locked: a panel that was already correct at
-        # build time must not have its disabled controls re-enabled.
+        # build time must not have its disabled controls re-enabled.  A kept
+        # control was never locked, so it has nothing to restore.
         _set_widget_tree_state(body, False, saved)
 
 
@@ -1163,6 +1174,11 @@ def _build_noise_reduction_panel(
     """
     p = config.noise_reduction_params
     widgets: dict[str, Any] = {}
+    # Changed in 3.3.1: the Analyse action is a measurement, not a manual entry,
+    # so the stage's Auto lock leaves it live.  Ticking Auto for this stage is
+    # exactly when a user wants to see the noise the run would decide on, and
+    # greying the button made that impossible.
+    keep_unlocked: list[tk.Misc] = []
 
     def _extra(body: tk.Frame) -> None:
         # Changed in 2.8.0: a read-only measurement of the loaded folder's first
@@ -1185,6 +1201,7 @@ def _build_noise_reduction_panel(
             relief="flat",
         )
         analyse_button.pack(side=tk.LEFT)
+        keep_unlocked.append(analyse_button)
         if on_analyse is None:
             analyse_button.config(state="disabled")
         else:
@@ -1462,6 +1479,7 @@ def _build_noise_reduction_panel(
         _extra,
         stage_vars=stage_vars,
         auto_registry=auto_registry,
+        keep_enabled=keep_unlocked,
     )
     return widgets
 
@@ -2359,8 +2377,16 @@ def _stage_panel(
     stage_vars: dict[str, Any]
     | None = None,  # Store BooleanVar references for SELECT ALL
     auto_registry: dict[str, Any] | None = None,
+    *,
+    keep_enabled: "list[tk.Misc] | None" = None,
 ) -> None:
-    """Build a collapsible labelled panel for one pipeline stage."""
+    """Build a collapsible labelled panel for one pipeline stage.
+
+    Changed in 3.3.1: *keep_enabled* names controls the Auto lock leaves alone
+    (the Noise Reduction card's Analyse action, which reports the choice Auto
+    is making).  It is read when the entry locks, so the list is filled by the
+    extra builder before the lock runs.
+    """
     outer = tk.Frame(
         parent,
         bg=styles.BG_LIGHT,
@@ -2464,6 +2490,7 @@ def _stage_panel(
 
     if auto_entry is not None:
         auto_entry["body"] = body
+        auto_entry["keep_enabled"] = tuple(keep_enabled or ())
         _sync_stage_auto(auto_entry, attr in config.auto_stages)
 
     def _toggle() -> None:

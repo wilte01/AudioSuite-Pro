@@ -669,6 +669,22 @@ class TestPreviewDecisions:
         assert button is not None
         assert button.cget("state") == "normal"
 
+    def test_the_noise_analysis_is_live_while_auto_decides(
+        self, parent: tk.Frame
+    ) -> None:
+        """Changed in 3.3.1: Auto greys the noise card, not its Analyse button.
+
+        Ticking the noise stage's Auto box is when a user wants to see the
+        noise the run would decide on, so the report must stay reachable.
+        """
+        parent, _state, result = _build(parent)
+        result[2]["apply_auto_stages"](["reduce_noise"])
+        parent.update_idletasks()
+
+        button = _find_button(parent, "Analyse noise")
+        assert button is not None
+        assert button.cget("state") == "normal"
+
     def test_the_panel_owns_a_preview_runner(self, parent: tk.Frame) -> None:
         _parent, _state, result = _build(parent)
         assert isinstance(result[2]["preview_runner"], setup_tab.SlowActionRunner)
