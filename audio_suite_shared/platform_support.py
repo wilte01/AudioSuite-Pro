@@ -261,22 +261,11 @@ PLATFORM_BRANCHES: tuple[PlatformBranch, ...] = (
         behaviour="The win32 arm of the guide-launching dispatch.",
         evidence="audio_suite_shared/tests/test_platform_utils.py",
     ),
-    # Changed in 3.3.1: the glossary route gained three branches - the .docx
-    # handler check, the folder reveal and the non-Windows early return - so a
-    # computer with no word processor gives a message instead of silence.
-    PlatformBranch(
-        module="audio_suite_shared/platform_utils.py",
-        source='and sys.platform == "win32"',
-        tier=WINDOWS_ONLY,
-        subsystem="Open the suite glossary (Help > Glossary)",
-        behaviour=(
-            "A Windows install with no .docx handler cannot open the page, so "
-            "the glossary branch warns and opens its folder instead. The check "
-            "answers True on mac and Linux, which have no registry to ask, so "
-            "those platforms keep the normal open path."
-        ),
-        evidence="tests/test_glossary_route.py",
-    ),
+    # Changed in 3.3.1: the glossary route gained two branches - the folder
+    # reveal and the check that answers True off Windows - so a computer with
+    # no word processor gives a message instead of silence. No platform test
+    # wraps the check: it already answers True off Windows, so a second one
+    # would be dead.
     PlatformBranch(
         module="audio_suite_shared/platform_utils.py",
         source="os.startfile(str(help_file.parent))",

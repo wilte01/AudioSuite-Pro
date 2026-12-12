@@ -71,10 +71,10 @@ The matrix below is **generated from the declared classification** in
 #### Branch enumeration
 
 * **Portable core** (17 declared branches) — The non-Windows branch is implemented and a test runs it under a simulated non-Windows platform value.
-* **Windows-only** (10 declared branches) — A genuinely Windows-only capability. The non-Windows side is a documented stop, placeholder or no-op.
+* **Windows-only** (9 declared branches) — A genuinely Windows-only capability. The non-Windows side is a documented stop, placeholder or no-op.
 * **Unverified** (12 declared branches) — A non-Windows branch exists but no test runs it, so nothing proves it behaves correctly. Untested, not unsupported.
 
-Every one of the 39 distinct branches below was found by an AST scan of the first-party tree that skips comments and string literals; `audio_suite_shared/tests/test_platform_support.py` fails if a branch is added, removed or duplicated without re-classifying it here.
+Every one of the 38 distinct branches below was found by an AST scan of the first-party tree that skips comments and string literals; `audio_suite_shared/tests/test_platform_support.py` fails if a branch is added, removed or duplicated without re-classifying it here.
 
 | Tier | Module | Subsystem | Non-Windows behaviour | Evidence |
 |---|---|---|---|---|
@@ -96,7 +96,6 @@ Every one of the 39 distinct branches below was found by an AST scan of the firs
 | Portable core | `audio_suite_shared/venv_bootstrap.py` | Launcher re-execution into the project's .venv | win32 finds the venv's Scripts/python.exe (or pythonw.exe when the launch is windowed); every other platform finds bin/python with a bin/python3 fallback. Both arms are implemented and tested with an explicit platform value, so neither depends on the host. | audio_suite_shared/tests/test_venv_bootstrap.py |
 | Portable core | `cd_ripper/core/drive_control.py` (tool `cd_ripper`) | Rip results: eject the tray / reveal a ripped file | win32 opens the tray through MCI (no process at all) and selects the file with `explorer.exe /select,`; every other platform runs `eject` and `xdg-open` through the secure wrapper. Both arms are implemented and both are driven by a simulated sys.platform in the module's own suite. | cd_ripper/tests/test_drive_control.py |
 | Windows-only | `audio_suite_shared/console_window.py` | One console window for a launcher's burst of runs | A console window belongs to Windows: the module reads the attached processes and the parent's image through kernel32 and user32, and hides or shows this process's window. Every other platform takes the no-op arm and leaves output exactly as it was. | audio_suite_shared/tests/test_console_window.py |
-| Windows-only | `audio_suite_shared/platform_utils.py` | Open the suite glossary (Help > Glossary) | A Windows install with no .docx handler cannot open the page, so the glossary branch warns and opens its folder instead. The check answers True on mac and Linux, which have no registry to ask, so those platforms keep the normal open path. | tests/test_glossary_route.py |
 | Windows-only | `audio_suite_shared/platform_utils.py` | Open the suite glossary (Help > Glossary) | The folder that holds Glossary.docx is revealed when the page itself has no program to open it, so the reader can still reach the file. | tests/test_glossary_route.py |
 | Windows-only | `audio_suite_shared/run_lock.py` | Per-folder run lock (one batch run per folder) | Windows uses msvcrt.locking for the exclusive, non-blocking folder lock; every other platform uses fcntl.flock. Both arms are implemented; the fcntl arm cannot be imported on this host, so no test runs it here - the same limitation as the config file's lock. | audio_suite_shared/tests/test_run_lock.py |
 | Windows-only | `audio_suite_shared/security/key_manager.py` | Key-file permission hardening | Windows restricts the key file with `icacls`; every other platform uses chmod 0600. The capability is available on both — only the mechanism is Windows-specific, so this downgrades no tool's tier. | audio_suite_shared/tests/test_key_manager.py::TestUnixPermissionsAppliedWhenSaving |

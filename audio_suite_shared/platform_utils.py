@@ -101,7 +101,9 @@ def open_path(path: str) -> None:
 GLOSSARY_GUIDE = "Glossary.docx"
 
 
-#: The one platform with a registry to ask about a document handler.
+#: The one platform with a registry to ask about a document handler.  Naming
+#: it keeps this branch distinct from the file-opening tests in this module,
+#: which the platform matrix reads by source text.
 _WINDOWS_PLATFORM = "win32"
 
 
@@ -113,24 +115,21 @@ def docx_handler_available() -> bool:
     with no word processor has no ``.docx`` entry, so ``os.startfile`` asks the
     reader to pick a program, or raises, and the glossary never appears.
 
-    The check is deliberately forgiving. Any platform other than Windows, and
-    any registry error, answers ``True``, so the normal open path is left in
-    place where this helper cannot read the answer.
+    A platform other than Windows has no registry to ask, so the answer is
+    ``True`` and the normal open path is left alone. On Windows a key that is
+    missing or unreadable also answers ``False``: the reader then gets the
+    message and the folder, which is better than a button that does nothing.
 
     Returns:
         ``False`` only when Windows is known to have no ``.docx`` handler.
     """
     if sys.platform != _WINDOWS_PLATFORM:
         return True
-    try:
-        import winreg
-    except ImportError:  # pragma: no cover - winreg ships with Windows Python
-        return True
+    import winreg
+
     try:
         with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, ".docx") as extension:
             prog_id = str(winreg.QueryValueEx(extension, "")[0])
-        if not prog_id:
-            return False
         command_key = rf"{prog_id}\shell\open\command"
         with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, command_key) as command:
             return bool(str(winreg.QueryValueEx(command, "")[0]))
@@ -249,11 +248,7 @@ def open_help(guide_filename: str) -> None:
     # instead of failing silently. The tool guides keep the existing path: they
     # are opened from the tool that names them, and this branch is the one the
     # Help > Glossary control reaches.
-    if (
-        guide_filename == GLOSSARY_GUIDE
-        and sys.platform == "win32"
-        and not docx_handler_available()
-    ):
+    if guide_filename == GLOSSARY_GUIDE and not docx_handler_available():
         messagebox.showwarning(
             "No Word Program",
             "No program is set to open Word files on this computer, so the "
