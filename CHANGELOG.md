@@ -23,6 +23,9 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Two more entries in the Glossary.** It now also explains Nyquist, the
+  frequency limit at half the sample rate, and surround, the channel layout
+  above stereo.
 - **Sixteen more entries in the Glossary.** The list now also explains AIFF,
   artwork, band, ceiling, dBFS, format, M4A and MP4, OGG, Opus, pitch,
   recording, reduction, signal, stage, stream and trim, in the same plain

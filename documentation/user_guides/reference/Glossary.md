@@ -77,6 +77,7 @@ says what the word means and when you will meet it.
 | MP3 | A file format that drops some of the sound to make the file smaller. Most players open an MP3 file, and the dropped parts never come back. |
 | noise | Unwanted sound in a recording, such as hiss or hum. Noise Reduction measures that sound and turns it down. |
 | normalisation | Changing the loudness of a whole file so it reaches a target level. A quiet track and a loud track then play at the same loudness. |
+| Nyquist | The highest frequency a file can hold, which is half its sample rate. A band at or above the Nyquist frequency is refused by the Refinery. |
 | octave | The gap between one note and the next note of the same name, higher or lower. Each octave doubles the frequency, so 440 Hz becomes 880 Hz one octave up. |
 | OGG | A lossy file format for sound. The guides list OGG beside MP3 and Opus, and its files end in .ogg. |
 | Opus | A lossy file format for sound. The guides list it with OGG, and the CD Ripper writes it at 320 kbps or lower. |
@@ -100,6 +101,7 @@ says what the word means and when you will meet it.
 | stage | One step of a tool's work on a file, with its own settings. The Refinery runs its stages in a fixed order, and a saved preset keeps each stage's settings. |
 | stem | One separate part of a song, such as the drums, the bass or the singing, saved as its own file. With stems you can change one part and leave the others alone. |
 | stream | Sound as it arrives in a continuous flow, such as one stream inside a playlist file. The Refinery's Stream copy writes a file's own data without turning it back into sound. |
+| surround | A channel layout with more than two channels, such as 5.1 for a home cinema. The Channel Tools' Surround downmix folds a 5.1 file into stereo. |
 | tag | A named piece of information stored inside a music file, such as the artist or the album. One file holds many tags, and the Tag Editor changes the common ones. |
 | tempo | The speed of a piece of music, measured in BPM. A tempo marking names that speed in words, such as Allegro for lively and fast. |
 | threshold | The level at which a control starts to work. In the Dynamics stage, the compressor turns a sound down only after it passes the threshold. |

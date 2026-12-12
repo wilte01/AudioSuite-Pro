@@ -17,6 +17,9 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The glossary gained `surround` and `Nyquist`.** They were the last two
+  audio words with a wide print count and one printed sense. `MINIMUM_ENTRIES`
+  rose from 85 to 87 and `Glossary.docx` was re-rendered.
 - **The glossary gained the words the guides print most often without an
   entry.** AIFF, artwork, band, ceiling, dBFS, format, M4A with MP4, OGG, Opus,
   pitch, recording, reduction, signal, stage, stream and trim each explain the

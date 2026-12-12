@@ -462,6 +462,12 @@ before `bit depth`; the table lock refused it and they now sit after
 `album art`. `MINIMUM_ENTRIES` is 48 and `Glossary.docx` was re-rendered at
 39,059 bytes; `--check` reports 35 current.
 
+**Added after slice 8 (2026-12-12, 12:05).** `surround` and `Nyquist` closed
+the last two audio words with one printed sense: the channel layout above
+stereo that Channel Tools folds into stereo, and the frequency limit at half
+the sample rate where the Refinery refuses a band. `MINIMUM_ENTRIES` is 87 and
+`Glossary.docx` was re-rendered at 42,219 bytes; `--check` reports 35 current.
+
 **Slice 8 (2026-12-12, 11:38).** A count of the guide prose, with the Glossary's
 own terms and code spans removed, listed the words the guides print most often
 without an entry. Sixteen rows were added: AIFF, artwork, band, ceiling, dBFS,
