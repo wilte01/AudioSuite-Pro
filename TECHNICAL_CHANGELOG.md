@@ -17,6 +17,16 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The glossary grew by its sixth slice of ten.** dynamics, FLAC, level,
+  loudness, MP3, playlist, sample, sidecar, title and WAV join the list, each
+  written to the sense the guides print: the Refinery's Dynamics stage, the
+  .flac, .mp3 and .wav extensions the tag and artwork tools scan, the level
+  figures a Dry Run reports and the Playlist loudness target, the samples a
+  sample rate counts, the .lrc sidecar the lyrics fetch reads, the ASX playlist
+  the Duplicate Finder writes, and the title tag the grid shows. Every entry was
+  checked against the guides that print the word and stays inside the
+  two-sentence, 25-word rule. `MINIMUM_ENTRIES` rose from 48 to 58 and
+  `Glossary.docx` was re-rendered.
 - **The glossary grew by its fourth slice of ten.** album, artist, attack, beat,
   click, crossfade, fade, hiss, hum and transient join the list, each checked
   against the guides that print it: the album and artist tags the CUE Sheet

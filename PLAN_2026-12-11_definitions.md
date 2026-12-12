@@ -462,6 +462,21 @@ before `bit depth`; the table lock refused it and they now sit after
 `album art`. `MINIMUM_ENTRIES` is 48 and `Glossary.docx` was re-rendered at
 39,059 bytes; `--check` reports 35 current.
 
+**Slice 6 (2026-12-12, 09:00).** The list grew by ten: dynamics, FLAC, level,
+loudness, MP3, playlist, sample, sidecar, title and WAV. Each was counted in the
+guide sources first (title 34 guides, FLAC 30, WAV 30, sample 29, MP3 28,
+level 25, loudness 9, playlist 7, sidecar 4, dynamics 3) and then written to the
+sense the guides print: the Refinery's Dynamics stage, the .flac, .mp3 and .wav
+extensions the tag, artwork and duplicate tools scan, the measured level a Dry
+Run reports and the level a gain control changes, the loudness the normaliser
+targets, the samples a sample rate counts, the `.lrc` sidecar the lyrics fetch
+reads, the ASX playlist the Duplicate Finder writes and the Playlist loudness
+target, the title tag the grids show, and the WAV and FLAC files that hold the
+sound without loss. `MINIMUM_ENTRIES` is 58 and `Glossary.docx` was re-rendered
+at 40,530 bytes; `--check` reports 35 current. The new entries run from 20 to 37
+words; `sidecar` is longest and its longest sentence is 21 words, four under
+the limit.
+
 **Rebuilt after slice 4 (2026-12-11, 19:26).** The installer was built again and
 installed silently into `%LOCALAPPDATA%\Temp\aspro-install4`. Its
 `Glossary.docx` is 38,498 bytes, SHA-256 `3b2bb0bced30e38a...`, byte-identical

@@ -43,25 +43,33 @@ says what the word means and when you will meet it.
 | disc ID | A code worked out from the table of contents of a CD, so an online database can identify that exact disc. The CD Ripper sends it to MusicBrainz. |
 | dither | A tiny amount of noise added when a file is saved at a lower bit depth. It hides the small steps that the lower depth would otherwise add. |
 | dry run | A test run that shows what a tool would do without changing any file. It still writes its report, and Live Update is the mode that writes. |
+| dynamics | The range between the quiet and loud parts of a sound. The Refinery's Dynamics stage reduces that range, so the quiet parts are easier to hear. |
 | EQ (parametric EQ) | A control that adds or removes chosen parts of the sound, such as the bass. The Refinery's EQ stage shapes the tone this way. |
 | fade | A slow change from quiet to loud, or from loud to quiet. A fade-in opens a track gently, and a fade-out closes it the same way. |
 | fingerprint | A short code worked out from the sound of a track. The same music gives the same code in another format, so a copy can still be found. |
+| FLAC | A file format that stores music without losing any part of it. A FLAC file is smaller than a WAV file of the same music. |
 | frequency (Hz) | How quickly a sound repeats, counted in hertz, or Hz. A low note has a low frequency, and 1,000 Hz means 1,000 repeats each second. |
 | gain | How much the tool turns a sound up or down. A higher gain makes the sound louder and a lower gain makes it quieter. |
 | genre | The kind of music a track is, such as rock, jazz or classical. The album genre is the one value an album shares. |
 | hiss | A steady high unwanted sound, such as the noise a tape or a quiet room makes. Noise Reduction can measure it and turn it down. |
 | hum | A steady low unwanted sound at 50 Hz or 60 Hz, often from the mains supply. The Refinery's Hum Removal stage finds it and notches it out. |
 | key (in music) | The main note a piece of music is built on. A song in the key of C uses C as its home note. |
+| level | How loud a sound is at one moment. The guides print a measured level in dB, and a gain control changes it. |
 | limiter | A control that stops a sound from going above a chosen level. It catches the peak that the compressor leaves. |
 | lossless | A way to store music that keeps every part of the sound. FLAC and WAV files are lossless, and nothing is missing from them. |
 | lossy | A way to store music that drops some of the sound to make the file smaller. An MP3 file is lossy, and the dropped parts never come back. |
+| loudness | How loud a piece of music sounds to a person. Two files with the same loudness sound equally loud, and LUFS measures it. |
 | LUFS (loudness units, full scale) | A way to measure how loud a piece of music sounds to a person. Two songs with the same LUFS number sound as loud as each other. |
 | metadata | The details stored with a music file, such as the title, the artist and the album. Some details, such as the format and the length, are part of the file itself. |
+| MP3 | A file format that drops some of the sound to make the file smaller. Most players open an MP3 file, and the dropped parts never come back. |
 | noise | Unwanted sound in a recording, such as hiss or hum. Noise Reduction measures that sound and turns it down. |
 | normalisation | Changing the loudness of a whole file so it reaches a target level. A quiet track and a loud track then play at the same loudness. |
 | peak (true peak) | The loudest point in a sound. A true peak is measured the way a player would make the sound, so it can sit above the points stored in the file. |
+| playlist | A list that names music files in the order they play. The Audio Normaliser's Playlist loudness target sets one loudness for a whole list of files. |
 | replay gain | A number saved with a file that tells the player how much to turn the music up or down. It makes every track play at a similar loudness without changing the sound. |
+| sample | One measurement of a sound, taken at one moment. A sample rate says how many samples a file holds each second. |
 | sample rate | How many times each second a piece of music is measured when it is stored. A CD holds 44,100 samples a second, and a higher rate can hold higher sounds. |
+| sidecar | A file that sits beside a music file and holds extra information for it, such as lyrics or a cover picture. A sidecar has a fixed name, so a tool can find it from the music file. |
 | silence | A stretch of a recording with no sound, or almost none. Tools can find it, cut it out, or use it to mark where a track starts. |
 | spectral repair | Fixing one short fault in a recording, such as a click or a hum, without changing the rest of the sound. Spectral Repair, the tool, does this to your file. |
 | spectrogram | A picture of a sound that shows time from left to right and frequency from bottom to top. Colour shows how loud each part is, and Spectral Viewer draws one for a whole folder. |
@@ -69,6 +77,8 @@ says what the word means and when you will meet it.
 | tag | A named piece of information stored inside a music file, such as the artist or the album. One file holds many tags, and some of them cannot be changed. |
 | tempo | The speed of a piece of music, measured in BPM. A tempo marking names that speed in words, such as Allegro for lively and fast. |
 | threshold | The level at which a control starts to work. In the Dynamics stage, the compressor turns a sound down only after it passes the threshold. |
+| title | The name of a track. The title tag stores that name, and a player shows it while the music plays. |
 | track | One song, or one piece of music, inside a file or on a disc. A track number says where it sits in the album. |
 | transient | A short, sudden part of a sound, such as the hit of a drum. The Refinery's compressor can hold such a hit down. |
+| WAV | A file format that keeps every measurement of the sound. A WAV file is larger than an MP3 file of the same music. |
 | waveform | A picture of a sound that shows how loud it is at each moment. A flat top on a waveform is a sign of clipping. |
