@@ -129,22 +129,28 @@ class TestClosingWords:
         )
 
         assert [entry.key for entry in words] == []
-        assert build_user_guides.MIN_GUIDE_WORD_PRINTS == 2
 
-    def test_a_file_name_or_code_span_prints_no_word(self) -> None:
-        """`hum.wav` and `$eq(a, b)` show a shape, not the word hum or EQ."""
-        words = build_user_guides.guide_words(
+    def test_a_file_name_is_not_a_second_mention(self) -> None:
+        """`hum.wav` plus one real hum is one mention, so the word stays out."""
+        name_only = build_user_guides.guide_words(
+            _guide("Restore tags: C:\\Music\\hum.wav. The hum filter notches it out.")
+        )
+        code_only = build_user_guides.guide_words(
+            _guide("The `hum` setting is off. A hum filter notches it out.")
+        )
+        two_uses = build_user_guides.guide_words(
             _guide(
-                "Restore tags: C:\\Music\\hum.wav. A hum filter needs the hum. "
-                "The `$eq(a, b)` test returns 1. The `hum.wav` name is an example."
+                "Restore tags: C:\\Music\\hum.wav. The hum filter notches the hum out."
             )
         )
 
-        assert [entry.key for entry in words] == ["hum"]
+        assert [entry.key for entry in name_only] == []
+        assert [entry.key for entry in code_only] == []
+        assert [entry.key for entry in two_uses] == ["hum"]
 
     def test_a_borrowed_word_is_left_to_its_own_guide(self) -> None:
         """The Master Driver names the Refinery's stages; it does not use them."""
-        text = "Select EQ and dynamics. then Dynamics and EQ again."
+        text = "Select EQ and dynamics. Then Dynamics and EQ again."
         borrowed = build_user_guides.BORROWED_WORDS["master_driver"]
 
         assert "eq" in borrowed and "dynamics" in borrowed

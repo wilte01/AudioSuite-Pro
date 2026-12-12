@@ -553,12 +553,12 @@ _GLOSSARY_RULE = re.compile(r"^[\s:|-]+$")
 #: A code span, such as ``$eq(a, b)``.  A reader meets the span as an example
 #: of a filename pattern, not as the word EQ, so it does not count.
 _INLINE_CODE = re.compile(r"`[^`]*`")
-#: A path or a file name, such as ``C:\\Music\\hum.wav`` or
-#: ``duplicate_cache.db``.  Counting these matched ``hum`` and ``db`` once each
-#: and sent the reader after a glossary word their guide never uses.
+#: A file name with an extension, such as ``hum.wav`` or
+#: ``duplicate_cache.db``.  The twice rule alone would let one such name and
+#: one real use count as two mentions, so a name is blanked before counting.
 _FILE_NAME = re.compile(
-    r"(?:\b[A-Za-z]:\\[^\s\"']*|~/[\w./-]+|\b[\w-]+\.(?:mp3|wav|flac|ogg|opus|m4a"
-    r"|aif+|txt|csv|json|db|log|pyw?|exe|dll)\b)",
+    r"\b[\w-]+\.(?:mp3|wav|flac|ogg|opus|m4a|aiff?|txt|csv|json|db|log|pyw?"
+    r"|exe|dll)\b",
     re.IGNORECASE,
 )
 

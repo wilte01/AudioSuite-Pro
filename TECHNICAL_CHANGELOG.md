@@ -26,11 +26,13 @@ used once, and every bullet belongs to exactly one of them.
   `MIN_GUIDE_WORD_PRINTS` (2) times: one mention is a passing example, and
   `_visible_text` blanks code spans (`$eq(a, b)`) and file names (`hum.wav`,
   `duplicate_cache.db`) before counting, so an identifier or a path cannot send
-  a reader after a word the tool never uses. `BORROWED_WORDS` leaves a feature
-  another guide owns to that guide: the Master Driver page names the Refinery
-  stages because REFINE embeds that window, ASX Playlist Extractor's `stem` is
-  a file name's stem, Key Detector uses `gain` as a verb, and Undo Tag Edits
-  prints `bpm` and `tempo` only inside the tool names. Four sources were
+  a reader after a word the tool never uses. That guard is one pattern for a
+  name with an extension, and its test fails when the guard is removed.
+  `BORROWED_WORDS` leaves a feature another guide owns to that guide: the
+  Master Driver page names the Refinery stages because REFINE embeds that
+  window, ASX Playlist Extractor's `stem` is a file name's stem, Key Detector
+  uses `gain` as a verb, and Undo Tag Edits prints `bpm` and `tempo` only
+  inside the tool names. Four sources were
   reworded so their lists name what the reader meets: File Reorganizer gives
   `%genre%` and `%bpm%` their own bullets, Mood Analyzer says why it decodes at
   a sample rate of 22.05 kHz, Track Splitter says cassette transfer, and
