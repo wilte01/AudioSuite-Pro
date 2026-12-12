@@ -25,6 +25,13 @@ used once, and every bullet belongs to exactly one of them.
 ### Added
 - **A new Glossary explains the audio words the guides use.** The page holds
   87 definitions in one A to Z list, in plain British English.
+- **Every guide ends with the words it uses.** Each tool guide and the CLI
+  reference now close with a short list of the audio words that document
+  prints, with the same plain definition as the Glossary. A word earns a place
+  only when the guide uses it twice or more, so a word from a file name or one
+  passing example stays out. The Master Driver leaves the Refinery's stage
+  names to the Refinery guide. A reader no longer has to search an 87-word page
+  for the word in front of them.
 - **The Glossary opens from every window.** Each tool window now has a
   Glossary button beside Help, and the Master Driver has Help > Glossary. The
   installer carries the page, so it works on a fresh machine.

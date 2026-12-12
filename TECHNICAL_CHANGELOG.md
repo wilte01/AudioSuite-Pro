@@ -17,6 +17,26 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Every rendered guide closes with the words it prints.** `render_guide`
+  appends `Words in this guide`: up to `MAX_GUIDE_WORDS` (12) glossary entries
+  found in that guide's own Markdown, one bold term and its definition each,
+  alphabetical by the glossary key. `EVERYDAY_WORDS` keeps out the words nearly
+  every guide prints (`level`, `track`, `format`), and a word printed more often
+  wins a place when the cap bites. A word must also be printed
+  `MIN_GUIDE_WORD_PRINTS` (2) times: one mention is a passing example, and
+  `_visible_text` blanks code spans (`$eq(a, b)`) and file names (`hum.wav`,
+  `duplicate_cache.db`) before counting, so an identifier or a path cannot send
+  a reader after a word the tool never uses. `BORROWED_WORDS` leaves a feature
+  another guide owns to that guide: the Master Driver page names the Refinery
+  stages because REFINE embeds that window, ASX Playlist Extractor's `stem` is
+  a file name's stem, Key Detector uses `gain` as a verb, and Undo Tag Edits
+  prints `bpm` and `tempo` only inside the tool names. Four sources were
+  reworded so their lists name what the reader meets: File Reorganizer gives
+  `%genre%` and `%bpm%` their own bullets, Mood Analyzer says why it decodes at
+  a sample rate of 22.05 kHz, Track Splitter says cassette transfer, and
+  Spectral Viewer says frequency limit. `Glossary.md` gets no section, because
+  `render_guide` adds one at render time. Thirteen tests in
+  `utilities/tests/test_build_user_guides.py`.
 - **The glossary gained `surround` and `Nyquist`.** They were the last two
   audio words with a wide print count and one printed sense. `MINIMUM_ENTRIES`
   rose from 85 to 87 and `Glossary.docx` was re-rendered.

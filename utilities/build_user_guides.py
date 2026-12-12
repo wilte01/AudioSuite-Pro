@@ -78,6 +78,15 @@ the guide used to be reported only as unexplained container drift.
 Changed in 2.5.0: BPM Analyzer's guide is the first to carry figures, which
 exercises that image block end to end - three PNGs and 177 KB of
 ``word/media`` entries - and keeps ``--check`` byte-exact on them.
+Changed in 3.3.1: every guide but the glossary itself now closes with a
+``## Words in this guide`` section.  ``guide_words`` picks up to
+``MAX_GUIDE_WORDS`` glossary entries the guide's own Markdown prints, keeping
+out ``EVERYDAY_WORDS`` and preferring a word the guide uses more often, so a
+reader meets the meaning where they meet the word (PLAN_2026-12-11, follow-up
+5).  A word counts only when the guide prints it ``MIN_GUIDE_WORD_PRINTS``
+times or more and outside a code span or file name, and ``BORROWED_WORDS``
+leaves another tool's features to the guide that owns them.  The section is
+added at render time, so no guide source changed.
 """
 
 from __future__ import annotations
@@ -86,6 +95,7 @@ import re
 import sys
 import tempfile
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -144,12 +154,15 @@ class Guide:
             ``ol``, ``table``, ``callout``, ``code``, ``image``.  An ``image``
             payload is ``(caption, reference)``, the reference relative to the
             guide source's own folder.
+        slug: The folder the guide source sits in, such as ``master_driver``;
+            this is what :data:`BORROWED_WORDS` is keyed by.
     """
 
     title: str
     subtitle: str = ""
     version: str = ""
     blocks: list[tuple[str, Any]] = field(default_factory=list)
+    slug: str = ""
 
 
 def _split_bold(text: str) -> list[tuple[str, bool]]:
@@ -204,6 +217,7 @@ def parse_guide(text: str, source: Path) -> Guide:
         title=meta["title"],
         subtitle=meta.get("subtitle", ""),
         version=meta.get("version", ""),
+        slug=source.parent.name,
     )
 
     body = lines[index + 1 :]
@@ -469,13 +483,238 @@ def _render_figure(
     run.font.size = Pt(9)
 
 
-def render_guide(guide: Guide, base_dir: Path | None = None) -> DocxDocument:
+#: The one page a guide's closing section draws its words from.  It is a
+#: reference page beside this module's other inputs, so the list has one source.
+GLOSSARY_SOURCE = REFERENCE_ROOT / "Glossary.md"
+
+#: Glossary words nearly every guide prints in its ordinary sense (the album
+#: tag, a track, the output format).  Listing them in every guide would repeat
+#: most of the A to Z page and bury the words the guide is about, so the
+#: closing section leaves them out; the guide's opening pointer still sends a
+#: reader to the full list.  A test names the choice, so a silent widening is a
+#: test change, not an edit.
+EVERYDAY_WORDS: frozenset[str] = frozenset(
+    {
+        "album",
+        "artist",
+        "band",
+        "beat",
+        "bitrate",
+        "click",
+        "duration",
+        "fade",
+        "format",
+        "key",
+        "level",
+        "recording",
+        "release",
+        "sample",
+        "signal",
+        "silence",
+        "stage",
+        "stream",
+        "title",
+        "track",
+    }
+)
+
+#: How often a guide must print a word before the closing section lists it.  A
+#: word printed once is a passing mention - a name in a comparison, an example
+#: in a diagnostic note - not the guide's own vocabulary, and listing it sent a
+#: reader to look up a word their tool does not use.
+MIN_GUIDE_WORD_PRINTS = 2
+
+#: Glossary words a guide only borrows: it names another tool's feature, or it
+#: prints the word in another sense, so its reader never meets the meaning the
+#: glossary gives.  A test checks each entry is still printed by its guide, so a
+#: rewrite that drops the word fails rather than leaving a stale exclusion.
+BORROWED_WORDS: dict[str, frozenset[str]] = {
+    # The Master Driver page names the Refinery's stages because REFINE embeds
+    # that window; the Audio Refinery guide is where a reader meets them.
+    "master_driver": frozenset({"dynamics", "eq"}),
+    # The playlist extractor calls a file name's stem a stem, which is not the
+    # audio stem the Stem Separator's guide explains.
+    "asx_extractor": frozenset({"stem"}),
+    # Key Detector uses "gain" as a verb: a file cannot gain a key.
+    "key_detector": frozenset({"gain"}),
+    # Undo Tag Edits prints BPM and tempo only inside the tool names "BPM
+    # Analyzer" and "Tempo Analyzer"; it restores tags and never measures speed.
+    "undo_tag_edits": frozenset({"bpm", "tempo"}),
+}
+
+#: How many glossary words one guide's closing section lists at most.  A guide
+#: that prints more keeps the words it prints most often, so the list stays a
+#: reading aid rather than a second copy of the glossary.
+MAX_GUIDE_WORDS = 12
+
+_GLOSSARY_ROW = re.compile(r"^\|(.+)\|$")
+_GLOSSARY_RULE = re.compile(r"^[\s:|-]+$")
+
+#: A code span, such as ``$eq(a, b)``.  A reader meets the span as an example
+#: of a filename pattern, not as the word EQ, so it does not count.
+_INLINE_CODE = re.compile(r"`[^`]*`")
+#: A path or a file name, such as ``C:\\Music\\hum.wav`` or
+#: ``duplicate_cache.db``.  Counting these matched ``hum`` and ``db`` once each
+#: and sent the reader after a glossary word their guide never uses.
+_FILE_NAME = re.compile(
+    r"(?:\b[A-Za-z]:\\[^\s\"']*|~/[\w./-]+|\b[\w-]+\.(?:mp3|wav|flac|ogg|opus|m4a"
+    r"|aif+|txt|csv|json|db|log|pyw?|exe|dll)\b)",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class GlossaryEntry:
+    """One row of the glossary: the word a reader meets and its definition.
+
+    Attributes:
+        term: The Word cell, such as ``dB (decibels)``.
+        definition: The What it means cell, copied verbatim.
+        key: The term without its bracketed expansion, lower-cased; this is
+            what matching and alphabetical order use.
+    """
+
+    term: str
+    definition: str
+    key: str
+
+
+def glossary_key(term: str) -> str:
+    """Return a term's sort and matching key.
+
+    Args:
+        term: The first cell of a glossary row.
+
+    Returns:
+        The lower-cased term without its bracketed expansion.
+    """
+    return re.sub(r"\s*\(.*\)\s*$", "", term).strip().lower()
+
+
+def glossary_entries(path: Path | None = None) -> list[GlossaryEntry]:
+    """Parse the glossary's A to Z tables into entries, in document order.
+
+    Args:
+        path: The glossary Markdown, or ``None`` for the committed page.
+
+    Returns:
+        Every entry, header and rule rows excluded.
+    """
+    source = path or GLOSSARY_SOURCE
+    entries: list[GlossaryEntry] = []
+    for line in source.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n"):
+        match = _GLOSSARY_ROW.match(line.strip())
+        if not match:
+            continue
+        cells = [cell.strip() for cell in match.group(1).split("|")]
+        if len(cells) < 2 or _GLOSSARY_RULE.match(cells[0]):
+            continue
+        if cells[0].lower() == "word":
+            continue
+        entries.append(GlossaryEntry(cells[0], cells[1], glossary_key(cells[0])))
+    return entries
+
+
+def _visible_text(text: str) -> str:
+    """Return *text* without the code spans and file names it prints.
+
+    Args:
+        text: A block of guide Markdown, already rendered to its words.
+
+    Returns:
+        The same text with each code span and file name replaced by a space.
+    """
+    return _FILE_NAME.sub(" ", _INLINE_CODE.sub(" ", text))
+
+
+def _guide_text(guide: Guide) -> str:
+    """Return every word a guide prints, as one block of text.
+
+    Args:
+        guide: The parsed guide.
+
+    Returns:
+        The title and every block's text, so a term is matched wherever the
+        guide prints it (prose, a bullet, a table or a code box).  Code spans
+        and file names are blanked first: they show a shape, not a word.
+    """
+    parts: list[str] = [guide.title]
+    for kind, payload in guide.blocks:
+        if kind == "h":
+            parts.append(str(payload[1]))
+        elif kind in {"p", "code"}:
+            parts.append(str(payload))
+        elif kind in {"ul", "ol"}:
+            parts.extend(str(item) for item in payload)
+        elif kind == "callout":
+            parts.extend(str(line) for line in payload)
+        elif kind == "table":
+            parts.extend(" ".join(str(cell) for cell in row) for row in payload)
+    return _visible_text("\n".join(parts))
+
+
+def guide_words(
+    guide: Guide, entries: Sequence[GlossaryEntry] | None = None
+) -> list[GlossaryEntry]:
+    """Return the glossary words a guide prints, for its closing section.
+
+    Args:
+        guide: The parsed guide.
+        entries: The glossary to draw from, or ``None`` for the committed page.
+
+    Returns:
+        At most :data:`MAX_GUIDE_WORDS` entries, never an everyday word and
+        never one :data:`BORROWED_WORDS` gives to another guide, in
+        alphabetical order.  A word the guide prints only once is a passing
+        mention and is left out; a word it prints more often wins a place over
+        one printed less often when the cap bites.
+    """
+    text = _guide_text(guide)
+    borrowed = BORROWED_WORDS.get(guide.slug, frozenset())
+    scored: list[tuple[int, GlossaryEntry]] = []
+    for entry in entries if entries is not None else glossary_entries():
+        if entry.key in EVERYDAY_WORDS or entry.key in borrowed:
+            continue
+        pattern = rf"\b{re.escape(entry.key)}\b"
+        count = len(re.findall(pattern, text, re.IGNORECASE))
+        if count >= MIN_GUIDE_WORD_PRINTS:
+            scored.append((count, entry))
+    scored.sort(key=lambda pair: (-pair[0], pair[1].key))
+    kept = [entry for _count, entry in scored[:MAX_GUIDE_WORDS]]
+    return sorted(kept, key=lambda entry: entry.key)
+
+
+def render_guide_words(doc: DocxDocument, words: list[GlossaryEntry]) -> None:
+    """Append the closing section that names the glossary words in a guide.
+
+    Args:
+        doc: The python-docx document.
+        words: The entries to list, already chosen and sorted.
+    """
+    doc.add_heading("Words in this guide", level=1)
+    doc.add_paragraph(
+        "The Glossary explains these words in full. Its A to Z page opens from "
+        "Help > Glossary in the Master Driver."
+    )
+    for entry in words:
+        paragraph = doc.add_paragraph(style="List Bullet")
+        run = paragraph.add_run(entry.term)
+        run.bold = True
+        paragraph.add_run(f" \u2014 {entry.definition}")
+
+
+def render_guide(
+    guide: Guide, base_dir: Path | None = None, closing_words: bool = True
+) -> DocxDocument:
     """Build the python-docx document for *guide*.
 
     Args:
         guide: The parsed guide.
         base_dir: Folder of the guide's Markdown source, used to resolve a figure
             reference.  A guide without figures renders without it.
+        closing_words: Whether to append the ``Words in this guide`` section.
+            The glossary's own page passes ``False``, because it already is the
+            full list.
 
     Returns:
         The document, ready to save.
@@ -534,6 +773,8 @@ def render_guide(guide: Guide, base_dir: Path | None = None) -> DocxDocument:
             _render_box(doc, str(payload).split("\n"), CODE_FILL, False)
         elif kind == "image":
             _render_figure(doc, payload, base_dir)
+    if closing_words and (words := guide_words(guide)):
+        render_guide_words(doc, words)
     return doc
 
 
@@ -611,7 +852,9 @@ def check_guide(source: Path) -> list[str]:
     guide = parse_guide(source.read_text(encoding="utf-8"), source)
     with tempfile.TemporaryDirectory() as scratch:
         fresh = Path(scratch) / target.name
-        render_guide(guide, source.parent).save(str(fresh))
+        render_guide(
+            guide, source.parent, closing_words=source.name != GLOSSARY_SOURCE.name
+        ).save(str(fresh))
         before = entry_data(target)
         after = entry_data(fresh)
     problems: list[str] = []
@@ -666,7 +909,9 @@ def rebuild(source: Path) -> None:
         source: The Markdown source.
     """
     guide = parse_guide(source.read_text(encoding="utf-8"), source)
-    render_guide(guide, source.parent).save(str(target_for(source)))
+    render_guide(
+        guide, source.parent, closing_words=source.name != GLOSSARY_SOURCE.name
+    ).save(str(target_for(source)))
 
 
 def main(argv: list[str]) -> int:

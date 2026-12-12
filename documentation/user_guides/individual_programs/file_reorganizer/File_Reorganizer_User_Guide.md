@@ -47,7 +47,9 @@ The engine processes files whose extensions are in the shared supported-audio li
 - %title% - track title, with the filename stem as a fallback when raw tags are absent
 - %tracknumber% and %discnumber% - track/disc positions
 - %date%, %originaldate%, and %originalyear% - release/original dates
-- %genre%, %bpm%, and %key% - common descriptive tags
+- %genre% - the genre tag, such as rock
+- %bpm% - the BPM tag, the beats in a minute
+- %key% - the key tag
 
 A file with neither a usable album nor title is skipped. A missing or unreadable tag is generally represented as an empty string, allowing the pattern's fallback logic to decide the path.
 

@@ -51,7 +51,7 @@ The signal mood engine scores two axes. Arousal represents energy versus calm an
 ![The Processing tab part-way through a run](images/processing.png)
 
 1. Discover supported audio files directly inside the selected directory, or in every subfolder when Include subfolders is on.
-1. Load each file for the configured analysis duration, resampled to 22.05 kHz so the same music gives the same mood whatever sample rate its file is stored at.
+1. Load each file for the configured analysis duration. Every file is decoded at a sample rate of 22.05 kHz, so the sample rate it is stored at cannot change the mood.
 1. Analyse the signal and derive mood, confidence, and energy.
 1. In Dry Run, report the values without writing metadata.
 1. In Live Update, write the mood, confidence, and energy tags.

@@ -21,13 +21,13 @@ The tool has two front ends over one implementation: this window, and the headle
 1. Type or browse to a folder (or a single audio file).
 1. Click Scan to list the folder's audio files.
 1. The first file renders immediately; pick any other file in the list.
-1. Adjust the time window, frequency ceiling, colour range or FFT size and click Render.
+1. Adjust the time window, frequency limit, colour range or FFT size and click Render.
 1. Use the toolbar to zoom or pan, then Export PNG to save the view.
 
 ## What You Are Looking At
 
 - **Time axis: **seconds from the start of the file. A selected window keeps the real position, so a window starting at 60 s is labelled from 60 s.
-- **Frequency axis: **Hz, linear, from 0 to Nyquist (half the sample rate) unless a ceiling is set. Set 20000 to see whether a lossy encoder has cut the top off; set 2000 to inspect bass and vocal fundamentals.
+- **Frequency axis: **Hz, linear, from 0 to Nyquist (half the sample rate) unless a limit is set. Set 20000 to see whether a lossy encoder has cut the top off; set 2000 to inspect bass and vocal fundamentals.
 - **Colour: **dB relative to the loudest bin in the image, floored at the colour range (80 dB by default). The status bar also reports the absolute peak in dBFS, so a quiet master and a hot one are distinguishable even though both are normalised for display.
 - **Bright bands: **harmonics and sustained tones. A hard horizontal edge near the top is a codec low-pass; vertical smears are transients such as drum hits.
 
