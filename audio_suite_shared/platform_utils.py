@@ -101,6 +101,43 @@ def open_path(path: str) -> None:
 GLOSSARY_GUIDE = "Glossary.docx"
 
 
+#: The one platform with a registry to ask about a document handler.
+_WINDOWS_PLATFORM = "win32"
+
+
+def docx_handler_available() -> bool:
+    """Return whether this computer has a program set to open Word files.
+
+    Windows resolves a document through the registry: the extension names a
+    ProgID, and that ProgID names the command that opens it. A Windows install
+    with no word processor has no ``.docx`` entry, so ``os.startfile`` asks the
+    reader to pick a program, or raises, and the glossary never appears.
+
+    The check is deliberately forgiving. Any platform other than Windows, and
+    any registry error, answers ``True``, so the normal open path is left in
+    place where this helper cannot read the answer.
+
+    Returns:
+        ``False`` only when Windows is known to have no ``.docx`` handler.
+    """
+    if sys.platform != _WINDOWS_PLATFORM:
+        return True
+    try:
+        import winreg
+    except ImportError:  # pragma: no cover - winreg ships with Windows Python
+        return True
+    try:
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, ".docx") as extension:
+            prog_id = str(winreg.QueryValueEx(extension, "")[0])
+        if not prog_id:
+            return False
+        command_key = rf"{prog_id}\shell\open\command"
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, command_key) as command:
+            return bool(str(winreg.QueryValueEx(command, "")[0]))
+    except OSError:
+        return False
+
+
 def open_help(guide_filename: str) -> None:
     """
     Open the named user-guide document from ``documentation/user_guides/``.
@@ -203,6 +240,34 @@ def open_help(guide_filename: str) -> None:
             f"The user guide could not be found at:\n{help_file}\n\n"
             f"Please ensure '{guide_filename}' is in the {folder} folder.",
         )
+        return
+
+    # Changed in 3.3.1: a Windows install with no word processor has no .docx
+    # handler, so os.startfile either raised or opened the "How do you want to
+    # open this file?" chooser. The glossary is the suite's only route to the
+    # words its guides use, so it says what is wrong and opens its folder
+    # instead of failing silently. The tool guides keep the existing path: they
+    # are opened from the tool that names them, and this branch is the one the
+    # Help > Glossary control reaches.
+    if (
+        guide_filename == GLOSSARY_GUIDE
+        and sys.platform == "win32"
+        and not docx_handler_available()
+    ):
+        messagebox.showwarning(
+            "No Word Program",
+            "No program is set to open Word files on this computer, so the "
+            "Glossary cannot open by itself.\n\n"
+            f"The file is here:\n{help_file}\n\n"
+            "Open it in a word processor, or set a default program for .docx "
+            "files, and try the Glossary again. The folder will open now.",
+        )
+        try:
+            os.startfile(str(help_file.parent))
+        except OSError as exc:
+            messagebox.showerror(
+                "Help File Error", f"Failed to open the glossary folder:\n{exc}"
+            )
         return
 
     try:

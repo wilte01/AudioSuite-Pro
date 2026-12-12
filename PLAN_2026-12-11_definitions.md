@@ -628,6 +628,7 @@ changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
 | 2026-12-11 | Phase 4.2 / D12 closed | Sandra, Terry's wife, with no audio experience, read the definitions; Terry made his own pass and is satisfied. Terry also checked the new Help > Glossary controls on screen and reports they work. Item 4.2 and D12 are closed; the installer rebuild stays outside this plan. | Terry's message of 2026-12-11. |
 | 2026-12-11 | Phase 3 tests | The shell, the Master Driver, the CD Ripper and the Spectral Viewer are driven for real; Spectral Repair and Undo Tag Edits are held by the wiring lock, because neither suite builds its window. Recorded so the gap is visible rather than implied. | `tests/test_glossary_route.py::TestTheWiring`. |
 | 2026-12-11 | Slice 4 | Ten more terms, each written to the sense its guide prints and checked against it: compressor and limiter (the Refinery's Dynamics chain), dB (gate threshold, true-peak ceiling), dither (the converter's depth cut), frequency (50/60 Hz hum, EQ centre), noise (the profile and its floor), peak (true peak), spectrogram (Spectral Viewer), threshold (Dynamics) and waveform (the flat top Restoration reads). One entry answers for a unit or a pair, so `dB (decibels)`, `frequency (Hz)` and `peak (true peak)` each cover both words a definition may use. `MINIMUM_ENTRIES` 28 to 38. List now 38. | `Glossary.md`, `Glossary.docx`, `tests/test_glossary.py`. |
+| 2026-12-12 | Slices 5 to 8 and the merged changelog | The decision log table stopped at Slice 4 while four more slices followed; they are recorded under their own headings above, and the glossary now holds 87 entries. The user changelog carries one entry for the whole list instead of eight. | this plan, "Slice 5" to "Added after slice 8"; `CHANGELOG.md` |
 
 ## Open questions for Terry
 
@@ -636,6 +637,10 @@ changed-in budget is unchanged at 3,341 note lines and `--check` is `[OK]`.
 2. The pointer sentence (item 2.1) is Terry's words, not the plan's. The plan
    can draft it, but a beginner-facing sentence should not be invented by a
    reviewer.
-3. Whether the two "not built yet" guides in the tree (the logging guide and the
+3. The 79 entries added after the 2026-12-11 review have had no person read
+   them. The rules and the product-text lock pass, but only a reader can say
+   whether a definition is plain. The list to tick is
+   `%TEMP%\glossary-review-79.txt`, and the text is `Glossary.docx`.
+4. Whether the two "not built yet" guides in the tree (the logging guide and the
    presentation, both generator-backed) also gain a pointer. The recommendation
    is no: neither is a user guide, and the presentation is a walkthrough.

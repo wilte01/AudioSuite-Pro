@@ -40,6 +40,10 @@ used once, and every bullet belongs to exactly one of them.
   explains them, and Help > Glossary in the Master Driver opens it.
 
 ### Fixed
+- **The Glossary says when no word program is set.** On a computer with no
+  program for Word files, Help > Glossary now says so, gives the path of the
+  file, and opens its folder, instead of leaving Windows to ask which program
+  to use.
 - **A program opened the wrong way now says what to do.** Windows starts a
   `.pyw` file from the install folder with a different Python, so the program
   stopped and wrote an error to the log, with no message on the screen. It now

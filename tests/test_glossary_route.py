@@ -24,6 +24,7 @@ per-window wiring lock.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -75,6 +76,7 @@ class TestTheOpener:
         target.parent.mkdir(parents=True)
         target.write_bytes(b"stub")
         monkeypatch.setattr(platform_utils, "suite_root", lambda: tmp_path)
+        monkeypatch.setattr(platform_utils, "docx_handler_available", lambda: True)
         opened: list[str] = []
         monkeypatch.setattr(platform_utils.os, "startfile", opened.append)
         monkeypatch.setattr(platform_utils.sys, "platform", "win32")
@@ -88,10 +90,53 @@ class TestTheOpener:
         assert opened == [str(target)]
         assert warned == []
 
+    def test_a_computer_with_no_word_program_warns_and_opens_the_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Changed in 3.3.1: no .docx handler is a warning, not a dead button.
+
+        This machine really has no .docx association, so the check is stubbed
+        away: the branch under test is what the reader sees, not the registry.
+        """
+        target = (
+            tmp_path / "documentation" / "user_guides" / "reference" / GLOSSARY.name
+        )
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"stub")
+        monkeypatch.setattr(platform_utils, "suite_root", lambda: tmp_path)
+        monkeypatch.setattr(platform_utils, "docx_handler_available", lambda: False)
+        opened: list[str] = []
+        monkeypatch.setattr(platform_utils.os, "startfile", opened.append)
+        monkeypatch.setattr(platform_utils.sys, "platform", "win32")
+        warned: list[tuple[str, str]] = []
+        monkeypatch.setattr(
+            platform_utils.messagebox,
+            "showwarning",
+            lambda title, message, *a, **k: warned.append((title, message)),
+        )
+        errors: list[object] = []
+        monkeypatch.setattr(
+            platform_utils.messagebox, "showerror", lambda *a, **k: errors.append(a)
+        )
+
+        platform_utils.open_help(platform_utils.GLOSSARY_GUIDE)
+
+        assert opened == [str(target.parent)], (
+            "the reader must still reach the file through its folder"
+        )
+        assert str(target) not in opened, "the document must not be handed to Windows"
+        assert errors == []
+        assert len(warned) == 1
+        title, message = warned[0]
+        assert title == "No Word Program"
+        assert str(target) in message
+        assert ".docx" in message
+
     def test_a_missing_glossary_warns_and_opens_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(platform_utils, "suite_root", lambda: tmp_path)
+        monkeypatch.setattr(platform_utils, "docx_handler_available", lambda: False)
         opened: list[str] = []
         monkeypatch.setattr(platform_utils.os, "startfile", opened.append)
         monkeypatch.setattr(platform_utils.sys, "platform", "win32")
@@ -154,6 +199,85 @@ class TestTheOpener:
         object.__new__(ui_helpers.UIHelperMixin)._open_glossary_standard()
 
         assert opened == [(platform_utils.GLOSSARY_GUIDE, None)]
+
+
+class _Key:
+    """A stand-in for a registry key, usable in a ``with`` block."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __enter__(self) -> str:
+        return self.name
+
+    def __exit__(self, *exc_info: object) -> bool:
+        return False
+
+
+class _FakeWinreg:
+    """The two ``winreg`` calls the check makes, over a fixed name table."""
+
+    HKEY_CLASSES_ROOT = object()
+
+    def __init__(self, values: dict[str, str]) -> None:
+        self.values = values
+
+    def OpenKey(self, root: object, path: str) -> _Key:
+        if path not in self.values:
+            raise OSError(2, "The system cannot find the file specified", path)
+        return _Key(path)
+
+    def QueryValueEx(self, key: str, name: str) -> tuple[str, int]:
+        return (self.values[key], 1)
+
+
+class TestTheWordProgramCheck:
+    """Changed in 3.3.1: the check that keeps a dead Glossary button visible."""
+
+    def test_a_platform_that_is_not_windows_is_left_alone(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(platform_utils.sys, "platform", "linux")
+
+        assert platform_utils.docx_handler_available() is True
+
+    def test_no_entry_for_the_extension_means_no_handler(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(platform_utils.sys, "platform", "win32")
+        monkeypatch.setitem(sys.modules, "winreg", _FakeWinreg({}))
+
+        assert platform_utils.docx_handler_available() is False
+
+    def test_an_empty_program_id_means_no_handler(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(platform_utils.sys, "platform", "win32")
+        monkeypatch.setitem(sys.modules, "winreg", _FakeWinreg({".docx": ""}))
+
+        assert platform_utils.docx_handler_available() is False
+
+    def test_a_registered_open_command_is_a_handler(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        values = {
+            ".docx": "Word.Document.12",
+            r"Word.Document.12\shell\open\command": '"WINWORD.EXE" /n "%1"',
+        }
+        monkeypatch.setattr(platform_utils.sys, "platform", "win32")
+        monkeypatch.setitem(sys.modules, "winreg", _FakeWinreg(values))
+
+        assert platform_utils.docx_handler_available() is True
+
+    def test_a_prog_id_without_a_command_means_no_handler(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(platform_utils.sys, "platform", "win32")
+        monkeypatch.setitem(
+            sys.modules, "winreg", _FakeWinreg({".docx": "Word.Document.12"})
+        )
+
+        assert platform_utils.docx_handler_available() is False
 
 
 class TestTheWiring:

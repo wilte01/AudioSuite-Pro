@@ -39,51 +39,26 @@ used once, and every bullet belongs to exactly one of them.
   Spectral Viewer says frequency limit. `Glossary.md` gets no section, because
   `render_guide` adds one at render time. Thirteen tests in
   `utilities/tests/test_build_user_guides.py`.
-- **The glossary gained `surround` and `Nyquist`.** They were the last two
-  audio words with a wide print count and one printed sense. `MINIMUM_ENTRIES`
-  rose from 85 to 87 and `Glossary.docx` was re-rendered.
-- **The glossary gained the words the guides print most often without an
-  entry.** AIFF, artwork, band, ceiling, dBFS, format, M4A with MP4, OGG, Opus,
-  pitch, recording, reduction, signal, stage, stream and trim each explain the
-  sense the guides print: the format names every supported-format list repeats,
-  the Refinery's EQ bands, limiter ceiling, measured reduction, stages and
-  Stream copy, the pitch Pitch & Time moves, the recording the Duplicate Finder
-  groups, and the signal a stage handles. M4A and MP4 share one row; OGG and
-  Opus do not, because the guides list them as two formats with two extensions.
-  Artwork points at `album art`. `MINIMUM_ENTRIES` rose from 69 to 85 and
-  `Glossary.docx` was re-rendered.
-- **The glossary grew by its seventh slice of ten.** album artist, container,
-  duplicate, duration, kHz, lyrics, octave, ratio, release and rip join the
-  list, each written to the sense the guides print: the album artist tag the
-  File Reorganizer and Album Art Sync read, the container Audio Joiner compares
-  and the artwork tools probe, the duplicate the Duplicate Finder groups by
-  sound, the duration a scan reports, the 22.05 kHz rate BPM Analyzer measures
-  at, the lyrics Lyrics Manager embeds or reads from a `.lrc` sidecar, the octave
-  readings BPM Analyzer's range chooses between, the Refinery's compressor Ratio
-  and Release controls, and the rip the CD Ripper makes. Every entry was
-  checked against the guides that print the word and stays inside the
-  two-sentence, 25-word rule. `MINIMUM_ENTRIES` rose from 58 to 68 and
-  `Glossary.docx` was re-rendered.
-- **The glossary grew by its sixth slice of ten.** dynamics, FLAC, level,
-  loudness, MP3, playlist, sample, sidecar, title and WAV join the list, each
-  written to the sense the guides print: the Refinery's Dynamics stage, the
-  .flac, .mp3 and .wav extensions the tag and artwork tools scan, the level
-  figures a Dry Run reports and the Playlist loudness target, the samples a
-  sample rate counts, the .lrc sidecar the lyrics fetch reads, the ASX playlist
-  the Duplicate Finder writes, and the title tag the grid shows. Every entry was
-  checked against the guides that print the word and stays inside the
-  two-sentence, 25-word rule. `MINIMUM_ENTRIES` rose from 48 to 58 and
-  `Glossary.docx` was re-rendered.
-- **The glossary grew by its fourth slice of ten.** album, artist, attack, beat,
-  click, crossfade, fade, hiss, hum and transient join the list, each checked
-  against the guides that print it: the album and artist tags the CUE Sheet
-  Generator and Audio Joiner read, the Refinery's Attack control and the hits it
-  holds down, the beat BPM Analyzer tracks, the clicks the Pop & Click Remover
-  stage repairs, the Audio Joiner's equal-power crossfade, the Refinery's
-  fade-in and fade-out, the hiss its noise profile measures, the 50 and 60 Hz
-  mains hum its Hum Removal stage notches out, and the transients Spectral Viewer
-  shows as vertical smears. `MINIMUM_ENTRIES` rose from 38 to 48 and
-  `Glossary.docx` was re-rendered.
+- **Four locks now hold the glossary to the product and to the guides.**
+  `UI_REFERENCES` pins eleven entries to the control text they name (`Pop & Click
+  Remover`, `Hum Removal`, `Silence Trimmer`, `Surround downmix`, `Stream copy`),
+  so a rename fails instead of leaving a wrong pointer. A coverage lock requires
+  every entry to be printed by a guide and each of `frame`, `offset` and `preset`
+  to be printed and left out with a reason. A changelog lock requires the
+  `holds 87 definitions` sentence to equal the table length. All in
+  `tests/test_glossary.py`.
+- **The rendered glossary is grouped by letter.** `Glossary.md` now opens a `##`
+  heading per letter that has an entry (A-H, K-P, R-T, W), so Word's navigation
+  pane and a scroll both reach a word. Each letter carries its own table; the
+  drift check still reports 35 artefacts current.
+- **The glossary grew from eight seed terms to 87 entries.** Slice 2 added
+  ten words, six later slices added ten each, a count of the guide prose
+  added the sixteen words printed most often without an entry, and a final
+  count added `release group` with `surround` and `Nyquist`. Every entry
+  explains the sense the guides print, was read against those guides, and
+  stays inside the two-sentence, 25-word rule. `MINIMUM_ENTRIES` rose from 8
+  to 87, and `Glossary.docx` was re-rendered after each slice. Each slice
+  keeps its own heading in `PLAN_2026-12-11_definitions.md`.
 - **The glossary has a route in every window, and ships.**
   `platform_utils.GLOSSARY_GUIDE` names the one filename, and `open_help` gives
   it an explicit branch that resolves
@@ -106,49 +81,6 @@ used once, and every bullet belongs to exactly one of them.
   passive "a sound is made"), and `replay gain` lost a sentence carrying two
   ideas. British spelling, the single note at the top and `version: auto` are
   unchanged, and `Glossary.docx` was re-rendered.
-- **The glossary grew by ten terms.** The second slice adds album art, bitrate,
-  cue sheet, dry run, key, lossless, metadata, sample rate, tag and tempo, all
-  words the guides already print (each appears in at least four guide sources),
-  so the list still defines nothing no guide uses. The entries are alphabetical
-  by the lock's bracket-insensitive key (`bitrate` sorts before `BPM`),
-  two sentences at most, no semicolon, and the technical words in them have
-  their own entries - `metadata` and `tag` are entries now, so a definition may
-  use them. `MINIMUM_ENTRIES` rose from 8 to 18 in the same change, and
-  `Glossary.docx` was re-rendered. Each entry was then read against the guides
-  that print the word, and all ten were reworded to the sense a reader meets:
-  `dry run` now names Live Update and the report it writes, `album art` says it
-  can sit inside the file or beside it (`folder.jpg`), `metadata` covers the
-  file-level details `ffprobe` reads as well as the tags, `cue sheet` names the
-  `.cue` file the CD Ripper reads, `bitrate` shows the `kbps` numbers the
-  converter offers, `lossless` names FLAC and WAV, `sample rate` gives the CD's
-  44,100, `tag` notes that some are read-only, `tempo` covers tempo markings,
-  and `key` became `key (in music)` so it cannot be read as an API key, which
-  the Fingerprinter and Album Art Sync guides also ask for.
-- **The glossary grew by ten more terms.** Slice 3 adds bit depth, channels
-  (mono and stereo), codec, disc ID, EQ (parametric EQ), fingerprint, genre,
-  lossy, silence and track, each checked against the guides that print it: the
-  converter's 16 and 24 depth slider, its channel count and mono/stereo
-  wording, the codec-quality menu, the TOC-based disc ID the CD Ripper sends to
-  MusicBrainz, the Refinery's Parametric EQ stage and its "shape the tone"
-  sentence, Chromaprint's matching of a master and its lossy copy, the album
-  genre value Album Genre Tagger builds, the lossy format list the converter
-  refuses to convert to lossless, the silence detection settings, and the track
-  number. `metadata` and `tag` stay the only entries a definition may use as
-  technical words, and `MINIMUM_ENTRIES` rose from 18 to 28. `Glossary.docx` was
-  re-rendered. The first `codec` wording said "two formats can need different
-  ones", which `tests/test_guide_claims.py` read as a claim about how many
-  formats the suite supports; it now names no number.
-- **The glossary grew by ten terms again.** Slice 4 adds compressor, dB
-  (decibels), dither, frequency (Hz), limiter, noise, peak (true peak),
-  spectrogram, threshold and waveform, each checked against the guides that
-  print it: the Refinery's Dynamics stage and its compressor-then-limiter
-  chain, the gate threshold and true-peak ceiling in dB, the converter's TPDF
-  dither on a depth cut, the 50 and 60 Hz hum detection and the EQ's centre
-  frequency, the noise profile and its floor, Spectral Viewer's FFT picture,
-  and the flat top that Restoration reads as clipping. One entry answers for
-  both spellings of a unit or a pair (`dB (decibels)`, `frequency (Hz)`,
-  `peak (true peak)`), so a definition can use either word. `MINIMUM_ENTRIES`
-  rose from 28 to 38 and `Glossary.docx` was re-rendered.
 - **The glossary passed its human review.** On 2026-12-11 Sandra, a reader with
   no audio experience, read the definitions; Terry read them too and signed the
   list off. Terry also checked the new Help > Glossary controls on screen, in the
@@ -183,6 +115,15 @@ used once, and every bullet belongs to exactly one of them.
   route are later phases, so nothing opens the page from a window yet.
 
 ### Fixed
+- **Help > Glossary says when Windows has no program for Word files.**
+  `platform_utils.docx_handler_available()` reads `HKEY_CLASSES_ROOT\\.docx`
+  and the ProgID's `shell\open\command`, answers `True` off Windows and on any
+  registry error, and is asked before `os.startfile` runs for the glossary. On
+  a computer with no handler the reader gets a `No Word Program` warning that
+  names the path and opens the reference folder instead. Found on the dev host,
+  where `assoc .docx` reports no association, so the glossary route had no
+  program to rely on. Tests in `tests/test_glossary_route.py` cover the missing
+  handler, the present one, and the four registry shapes.
 - **An installed copy refuses a launcher started by another Python.**
   `venv_bootstrap.refuse_installed_launch` spots the installer's `runtime`
   folder and an interpreter outside it, shows the Start Menu notice through
