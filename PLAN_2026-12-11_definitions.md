@@ -462,6 +462,21 @@ before `bit depth`; the table lock refused it and they now sit after
 `album art`. `MINIMUM_ENTRIES` is 48 and `Glossary.docx` was re-rendered at
 39,059 bytes; `--check` reports 35 current.
 
+**Slice 7 (2026-12-12, 10:05).** The list grew by ten: album artist, container,
+duplicate, duration, kHz, lyrics, octave, ratio, release and rip. Each was
+counted in the guide sources first (duration 15 guides, album artist 12,
+container 11, kHz 7, release 7, rip 7, duplicate 6, lyrics 5, octave 5, ratio 3)
+and then written to the sense the guides print: the album artist the File
+Reorganizer and Album Art Synchronizer select, the container Audio Joiner
+compares and the artwork tools read, the duplicate the Duplicate Finder groups
+by sound, the duration a scan reports, the 22.05 kHz analysis rate BPM Analyzer
+uses, the lyrics Lyrics Manager embeds or reads from a `.lrc` sidecar, the
+octave readings BPM Analyzer's range chooses between, the Refinery's compressor
+Ratio and Release controls, and the rip the CD Ripper makes. `MINIMUM_ENTRIES`
+is 68 and `Glossary.docx` was re-rendered at 41,098 bytes; `--check` reports 35
+current. The new entries run from 21 to 33 words; `duplicate` and `rip` are
+longest and their longest sentences are 19 words, under the limit.
+
 **Slice 6 (2026-12-12, 09:00).** The list grew by ten: dynamics, FLAC, level,
 loudness, MP3, playlist, sample, sidecar, title and WAV. Each was counted in the
 guide sources first (title 34 guides, FLAC 30, WAV 30, sample 29, MP3 28,

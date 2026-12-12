@@ -17,6 +17,18 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The glossary grew by its seventh slice of ten.** album artist, container,
+  duplicate, duration, kHz, lyrics, octave, ratio, release and rip join the
+  list, each written to the sense the guides print: the album artist tag the
+  File Reorganizer and Album Art Sync read, the container Audio Joiner compares
+  and the artwork tools probe, the duplicate the Duplicate Finder groups by
+  sound, the duration a scan reports, the 22.05 kHz rate BPM Analyzer measures
+  at, the lyrics Lyrics Manager embeds or reads from a `.lrc` sidecar, the octave
+  readings BPM Analyzer's range chooses between, the Refinery's compressor Ratio
+  and Release controls, and the rip the CD Ripper makes. Every entry was
+  checked against the guides that print the word and stays inside the
+  two-sentence, 25-word rule. `MINIMUM_ENTRIES` rose from 58 to 68 and
+  `Glossary.docx` was re-rendered.
 - **The glossary grew by its sixth slice of ten.** dynamics, FLAC, level,
   loudness, MP3, playlist, sample, sidecar, title and WAV join the list, each
   written to the sense the guides print: the Refinery's Dynamics stage, the

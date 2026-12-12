@@ -26,6 +26,7 @@ says what the word means and when you will meet it.
 | --- | --- |
 | album | A set of tracks that a release holds under one name. The album tag stores that name, and the tracks of one album normally share it. |
 | album art | The picture that goes with a song, such as its album cover. It can sit inside the music file or as a separate picture file beside it. |
+| album artist | The name a release uses for the whole album, when that name is not the same as each track's artist. A compilation holds many artists under one album artist. |
 | artist | The person or group who performed a track. The artist tag stores that name, and some files hold a separate album artist too. |
 | attack | How quickly a control acts after a sound passes its threshold. A short attack on the Refinery's compressor catches the first moment of a hit. |
 | beat | One regular pulse in a piece of music. BPM counts how many beats pass in a minute. |
@@ -37,12 +38,15 @@ says what the word means and when you will meet it.
 | clipping | Damage that happens when a sound is too loud for the file to hold. The loudest parts are cut off flat and the sound turns harsh. |
 | codec | The part of a program that turns a sound into a file and back again. Each format uses its own codec, and a player needs the right one to open a file. |
 | compressor | A control that turns down the loudest parts of a sound, so the quieter parts are easier to hear. The Refinery's compressor sits in the Dynamics stage, before the limiter. |
+| container | The outer file that holds a sound, its format details and its tags. A player must open the container before it can play the music inside. |
 | crossfade | A gradual overlap between two pieces of sound. One fades out while the other fades in, and the Audio Joiner uses it at a join. |
 | cue sheet | A text file, usually ending in .cue, that lists where each track starts and ends on one long recording of a disc. The CD Ripper reads it to split that recording into tracks. |
 | dB (decibels) | A way to measure how loud a sound is, or how much a setting changes it. The guides print settings in dB, such as a threshold of 3 dB. |
 | disc ID | A code worked out from the table of contents of a CD, so an online database can identify that exact disc. The CD Ripper sends it to MusicBrainz. |
 | dither | A tiny amount of noise added when a file is saved at a lower bit depth. It hides the small steps that the lower depth would otherwise add. |
 | dry run | A test run that shows what a tool would do without changing any file. It still writes its report, and Live Update is the mode that writes. |
+| duplicate | A file that holds the same music as another file in the same folder. The Duplicate Finder compares the sound, so the same track saved in another format can still be a duplicate. |
+| duration | How long a piece of music lasts, measured in minutes and seconds. The guides print a file's duration beside its name. |
 | dynamics | The range between the quiet and loud parts of a sound. The Refinery's Dynamics stage reduces that range, so the quiet parts are easier to hear. |
 | EQ (parametric EQ) | A control that adds or removes chosen parts of the sound, such as the bass. The Refinery's EQ stage shapes the tone this way. |
 | fade | A slow change from quiet to loud, or from loud to quiet. A fade-in opens a track gently, and a fade-out closes it the same way. |
@@ -54,19 +58,25 @@ says what the word means and when you will meet it.
 | hiss | A steady high unwanted sound, such as the noise a tape or a quiet room makes. Noise Reduction can measure it and turn it down. |
 | hum | A steady low unwanted sound at 50 Hz or 60 Hz, often from the mains supply. The Refinery's Hum Removal stage finds it and notches it out. |
 | key (in music) | The main note a piece of music is built on. A song in the key of C uses C as its home note. |
+| kHz (kilohertz) | A thousand hertz, so 44.1 kHz means 44,100 repeats each second. The guides print a sample rate in kHz, such as 22.05 kHz for analysis. |
 | level | How loud a sound is at one moment. The guides print a measured level in dB, and a gain control changes it. |
 | limiter | A control that stops a sound from going above a chosen level. It catches the peak that the compressor leaves. |
 | lossless | A way to store music that keeps every part of the sound. FLAC and WAV files are lossless, and nothing is missing from them. |
 | lossy | A way to store music that drops some of the sound to make the file smaller. An MP3 file is lossy, and the dropped parts never come back. |
 | loudness | How loud a piece of music sounds to a person. Two files with the same loudness sound equally loud, and LUFS measures it. |
 | LUFS (loudness units, full scale) | A way to measure how loud a piece of music sounds to a person. Two songs with the same LUFS number sound as loud as each other. |
+| lyrics | The words of a song, which a singer performs. The Lyrics Manager fetches them and saves them in the file's tags or in a sidecar file. |
 | metadata | The details stored with a music file, such as the title, the artist and the album. Some details, such as the format and the length, are part of the file itself. |
 | MP3 | A file format that drops some of the sound to make the file smaller. Most players open an MP3 file, and the dropped parts never come back. |
 | noise | Unwanted sound in a recording, such as hiss or hum. Noise Reduction measures that sound and turns it down. |
 | normalisation | Changing the loudness of a whole file so it reaches a target level. A quiet track and a loud track then play at the same loudness. |
+| octave | The gap between one note and the next note of the same name, higher or lower. Each octave doubles the frequency, so 440 Hz becomes 880 Hz one octave up. |
 | peak (true peak) | The loudest point in a sound. A true peak is measured the way a player would make the sound, so it can sit above the points stored in the file. |
 | playlist | A list that names music files in the order they play. The Audio Normaliser's Playlist loudness target sets one loudness for a whole list of files. |
+| ratio | How much a compressor turns down a sound that passes its threshold. A ratio of 4:1 turns a part 4 dB over the threshold down to 1 dB over it. |
+| release | How quickly a control stops acting after a sound falls below its threshold. The Refinery's compressor release sets how fast the gain returns to normal. |
 | replay gain | A number saved with a file that tells the player how much to turn the music up or down. It makes every track play at a similar loudness without changing the sound. |
+| rip (ripping) | To copy the music from a CD onto a computer as files. The CD Ripper reads the disc, and a rip of one disc can make one file for each track. |
 | sample | One measurement of a sound, taken at one moment. A sample rate says how many samples a file holds each second. |
 | sample rate | How many times each second a piece of music is measured when it is stored. A CD holds 44,100 samples a second, and a higher rate can hold higher sounds. |
 | sidecar | A file that sits beside a music file and holds extra information for it, such as lyrics or a cover picture. A sidecar has a fixed name, so a tool can find it from the music file. |

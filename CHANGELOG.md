@@ -23,6 +23,9 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Ten more sound words in the Glossary.** The list now also explains album
+  artist, container, duplicate, duration, kHz, lyrics, octave, ratio, release
+  and rip, in the same plain English as the words added before them.
 - **Ten more sound words in the Glossary.** The list now also explains
   dynamics, FLAC, level, loudness, MP3, playlist, sample, sidecar, title and
   WAV, in the same plain English as the words added before them.
