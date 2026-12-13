@@ -10,17 +10,23 @@ the shared Browse button.
 
 import tkinter as tk
 from tkinter import ttk
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from duplicate_finder.core.disposition import DISPOSITIONS
+from duplicate_finder.core.disposition import (
+    DEFAULT_DISPOSITION,
+    DISPOSITIONS,
+    LABELS,
+    normalize,
+)
 from duplicate_finder.core.models import EXACT_MODES
 from master_driver.ui.cards._card_base import (
     add_folder_row,
     add_slider_row,
+    add_wrapping_caption,
     build_card_shell,
 )
 
@@ -48,14 +54,22 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=26,
             anchor="w",
         ).pack(side=tk.LEFT)
-        ttk.Combobox(
+        disposition_combo = ttk.Combobox(
             r2,
             textvariable=state.duplicate_disposition,
             state="readonly",
             width=18,
             font=styles.FONT_BODY,
             values=DISPOSITIONS,
-        ).pack(side=tk.LEFT, padx=6)
+        )
+        disposition_combo.pack(side=tk.LEFT, padx=6)
+
+        # Changed in 3.3.1: the card explains the chosen disposition and greys
+        # the quarantine folder when a run would not use it, exactly as the
+        # standalone window's tab does through ``apply_disposition``.
+        disposition_hint = add_wrapping_caption(
+            body, LABELS[DEFAULT_DISPOSITION], pady=(0, 4)
+        )
 
         r3 = tk.Frame(body, bg=styles.BG_WHITE)
         r3.pack(fill="x", pady=(4, 1))
@@ -77,13 +91,32 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             values=EXACT_MODES,
         ).pack(side=tk.LEFT, padx=6)
 
-        add_folder_row(
+        quarantine_entry, quarantine_browse = add_folder_row(
             body,
             state,
             "Quarantine folder (blank: default):",
             "duplicate_quarantine_dir",
             title="Select Quarantine Folder",
         )
+
+        def _apply_disposition(value: str) -> None:
+            """Show what *value* does and grey the folder a run would not use."""
+            try:
+                canonical = normalize(value)
+            except ValueError:
+                canonical = DEFAULT_DISPOSITION
+            state_name: Literal["normal", "disabled"] = (
+                "normal" if canonical == DEFAULT_DISPOSITION else "disabled"
+            )
+            quarantine_entry.config(state=state_name)
+            quarantine_browse.config(state=state_name)
+            disposition_hint.config(text=LABELS[canonical])
+
+        disposition_combo.bind(
+            "<<ComboboxSelected>>",
+            lambda _event: _apply_disposition(state.duplicate_disposition.get()),
+        )
+        _apply_disposition(state.duplicate_disposition.get())
 
     build_card_shell(
         parent,

@@ -189,6 +189,8 @@ class AppState:
         # getattr(...) with a None default until the utilities window is built.
         self._converter_detected_label: tk.Label | None = None
         self._converter_format_menu: ttk.Combobox | None = None
+        # Changed in 3.3.1: the Bit Depth menu, which only a WAV output uses.
+        self._converter_bit_depth_menu: ttk.Combobox | None = None
 
         self.util_global_mode = tk.StringVar(master, value="Dry Run")
         self.util_auto_start = tk.BooleanVar(master, value=False)
@@ -259,7 +261,11 @@ class AppState:
 
         # ── CD Ripper controls ────────────────────────────────────────────────
         self.cd_ripper_output_dir = tk.StringVar(master, value="")
-        self.cd_ripper_format = tk.StringVar(master, value="flac")
+        # Changed in 3.3.1: the level the CD Ripper card's quality slider sets.
+        self.cd_ripper_format, self.cd_ripper_quality = (
+            tk.StringVar(master, value="flac"),
+            tk.StringVar(master, value=""),
+        )
         self.cd_ripper_tracks = tk.StringVar(master, value="")
         self.cd_ripper_cue = tk.BooleanVar(master, value=False)
 

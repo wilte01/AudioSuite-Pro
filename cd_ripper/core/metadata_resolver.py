@@ -77,6 +77,38 @@ OPUS_QUALITY_ARGS = {
 # ── Quality option lookup ─────────────────────────────────────────────────
 
 
+def format_key(fmt: str) -> str:
+    """Return the display name this format name resolves to.
+
+    The CLI's ``--format`` choices are lowercase (``"opus"``) while
+    :data:`FORMAT_OPTIONS` and the quality presets are keyed by display name
+    (``"Opus"``), so every lookup that needs a preset resolves the name first.
+
+    Args:
+        fmt: A format name, in any case.
+
+    Returns:
+        The matching :data:`FORMAT_OPTIONS` key, or *fmt* unchanged when it is
+        not one of the formats this tool writes.
+    """
+    return next((key for key in FORMAT_OPTIONS if key.lower() == fmt.lower()), fmt)
+
+
+def quality_options_for_format(fmt: str) -> dict[str, list[str]] | None:
+    """Return the quality presets of *fmt*, however the caller spells it.
+
+    Changed in 3.3.1: one lookup for the CLI, the Setup tab and the Master
+    Driver card, so a level offered in a window is one the ripper can use.
+
+    Args:
+        fmt: A format name, in any case.
+
+    Returns:
+        The preset dict for the format, or ``None`` when it has no levels.
+    """
+    return get_quality_options(format_key(fmt))
+
+
 def get_quality_options(fmt: str) -> dict[str, list[str]] | None:
     if fmt == "MP3":
         return MP3_QUALITY_ARGS

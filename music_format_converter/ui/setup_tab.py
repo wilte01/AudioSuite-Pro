@@ -28,7 +28,7 @@ from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
 from ..core.ffmpeg_params import BIT_DEPTH_PRESETS, SAMPLE_RATE_PRESETS
-from ..core.formats import format_info
+from ..core.formats import format_info, supports_bit_depth
 
 
 def build(
@@ -306,7 +306,8 @@ class _SetupFrame(BaseSetupFrame):
         )
 
         def _sync_bit_depth_state() -> None:
-            enabled = self._output_format_var.get() == "wav"
+            # Changed in 3.3.1: the one list of formats that carry a depth.
+            enabled = supports_bit_depth(self._output_format_var.get())
             self._bit_depth_scale.config(state="normal" if enabled else "disabled")
             if not enabled and self._bit_depth_var.get() != "auto":
                 self._bit_depth_var.set("auto")

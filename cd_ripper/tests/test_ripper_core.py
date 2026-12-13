@@ -100,6 +100,10 @@ except Exception:
     sys.modules.setdefault("audio_suite_shared", MagicMock())
     sys.modules.setdefault("audio_suite_shared.secure_subprocess", _stub_mod)
 
+from cd_ripper.core.metadata_resolver import (  # noqa: E402
+    format_key,
+    quality_options_for_format,
+)
 from cd_ripper.core.ripper import (  # noqa: E402
     C2_FLAG_BYTES_PER_SECTOR,
     FLAC_QUALITY_ARGS,
@@ -451,6 +455,29 @@ class TestGetQualityOptions:
             for v in opts.values():
                 assert isinstance(v, list)
                 assert len(v) >= 2
+
+
+class TestQualityOptionsForFormat:
+    """Changed in 3.3.1: one lookup whatever case the caller uses."""
+
+    @pytest.mark.parametrize("fmt", ["mp3", "MP3", "Mp3"])
+    def test_case_no_longer_decides_the_lookup(self, fmt):
+        assert quality_options_for_format(fmt) is MP3_QUALITY_ARGS
+
+    def test_a_lowercase_container_name_resolves(self):
+        assert quality_options_for_format("flac") is FLAC_QUALITY_ARGS
+
+    def test_a_title_case_container_name_resolves(self):
+        assert quality_options_for_format("Opus") is OPUS_QUALITY_ARGS
+
+    def test_a_format_without_levels_returns_none(self):
+        assert quality_options_for_format("wav") is None
+
+    def test_format_key_keeps_an_unknown_name(self):
+        assert format_key("xyz") == "xyz"
+
+    def test_format_key_returns_the_display_name(self):
+        assert format_key("m4a") == "M4A"
 
 
 # ===========================================================================

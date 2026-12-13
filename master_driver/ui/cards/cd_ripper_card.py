@@ -5,6 +5,10 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
 Changed in 3.3.0: the output directory gains the shared Browse button, so the
 destination is picked rather than typed.
+
+Changed in 3.3.1: the card offers the level the standalone window offers. The
+quality row is rebuilt from the chosen format's own presets, and the value
+reaches the ripper as ``--quality``.
 """
 
 import tkinter as tk
@@ -15,18 +19,25 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_rows import choice_slider_row
+from cd_ripper.core.metadata_resolver import quality_options_for_format
 from master_driver.ui.cards._card_base import add_folder_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
+        # Changed in 3.3.1: every field row carries the same padding, so the
+        # taller quality row is spaced like the rest instead of squeezed
+        # between Format and Tracks.
+        row_pady = 3
+
         tk.Label(
             body,
             text="Rips audio CDs with automatic MusicBrainz metadata lookup.",
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_SUB,
-        ).pack(anchor="w", pady=(0, 6))
+        ).pack(anchor="w", pady=(0, row_pady))
 
         add_folder_row(
             body,
@@ -34,10 +45,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "Output Directory:",
             "cd_ripper_output_dir",
             title="Select CD Ripper Output Directory",
+            pady=row_pady,
         )
 
         r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=1)
+        r1.pack(fill="x", pady=row_pady)
         tk.Label(
             r1,
             text="Format:",
@@ -47,17 +59,47 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=26,
             anchor="w",
         ).pack(side=tk.LEFT)
-        ttk.Combobox(
+        format_combo = ttk.Combobox(
             r1,
             textvariable=state.cd_ripper_format,
             state="readonly",
             width=12,
             font=styles.FONT_BODY,
             values=("wav", "mp3", "flac", "ogg", "m4a", "opus"),
-        ).pack(side=tk.LEFT, padx=6)
+        )
+        format_combo.pack(side=tk.LEFT, padx=6)
+
+        # Changed in 3.3.1: the quality row the standalone window has. A
+        # format's levels change with the format, so the row is rebuilt from
+        # the chosen format's own presets (WAV has none, so it offers the one
+        # Default the ripper then ignores).
+        quality_row = tk.Frame(body, bg=styles.BG_WHITE)
+        quality_row.pack(fill="x", pady=row_pady)
+
+        def _rebuild_quality() -> None:
+            """Rebuild the quality slider from the chosen format's presets."""
+            for child in quality_row.winfo_children():
+                child.destroy()
+            options = quality_options_for_format(state.cd_ripper_format.get())
+            choices = list(options) if options else ["Default"]
+            if state.cd_ripper_quality.get() not in choices:
+                state.cd_ripper_quality.set(choices[0])
+            choice_slider_row(
+                quality_row,
+                "Quality",
+                state.cd_ripper_quality,
+                choices,
+                range_text=f"{len(choices)} quality option"
+                + ("s" if len(choices) != 1 else ""),
+                label_width=26,
+                length=180,
+            )
+
+        format_combo.bind("<<ComboboxSelected>>", lambda _event: _rebuild_quality())
+        _rebuild_quality()
 
         r2 = tk.Frame(body, bg=styles.BG_WHITE)
-        r2.pack(fill="x", pady=1)
+        r2.pack(fill="x", pady=row_pady)
         tk.Label(
             r2,
             text="Tracks (optional):",
@@ -78,7 +120,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         ).pack(side=tk.LEFT, padx=6)
 
         r3 = tk.Frame(body, bg=styles.BG_WHITE)
-        r3.pack(fill="x", pady=(4, 1))
+        r3.pack(fill="x", pady=row_pady)
         tk.Checkbutton(
             r3,
             text="Generate CUE sheet",
@@ -97,7 +139,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.AMBER,
-        ).pack(anchor="w", pady=(8, 0))
+        ).pack(anchor="w", pady=(row_pady, 0))
 
     build_card_shell(
         parent,

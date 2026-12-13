@@ -15,6 +15,9 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 3.3.1: the format name is resolved through
+``metadata_resolver.format_key`` (one lookup, shared with the quality presets
+and the Master Driver card) instead of an inline scan of ``FORMAT_OPTIONS``.
 """
 
 from __future__ import annotations
@@ -200,7 +203,7 @@ def cd_rip_cli(
         audiosuite cd-rip D: --output-dir /output/flac --cue
         audiosuite cd-rip D: --detect-read-offset
     """
-    from cd_ripper.core.metadata_resolver import FORMAT_OPTIONS, get_quality_options
+    from cd_ripper.core.metadata_resolver import format_key, get_quality_options
     from cd_ripper.core.ripper import RipSession
 
     log_lines: list[str] = []
@@ -255,7 +258,7 @@ def cd_rip_cli(
     # FORMAT_OPTIONS and the quality presets are keyed by display name
     # ('WAV', 'Opus'). Resolve to the display key before any lookup and
     # pass it to RipSession so defaults and RipTask resolution agree.
-    fmt_key = next((k for k in FORMAT_OPTIONS if k.lower() == fmt.lower()), fmt)
+    fmt_key = format_key(fmt)
 
     codec_args = None
     if quality:

@@ -5,6 +5,8 @@ Tests for master_driver.state.app_state (AppState) and
 Changed in 3.2.0: the Refinery's scope variable reads the shared constant
 (REC-3).
 Changed in 3.2.0: the ENRICH tab's global scope variable (Q-2 follow-up).
+Changed in 3.3.1: the CD Ripper's quality variable.
+
 
 Strategy — real tkinter, shared session root (see conftest.py)
 -------------------------------------------------------------------------------
@@ -346,6 +348,9 @@ class TestAppStateAttributeExistence:
 
     def test_cd_ripper_tracks_exists(self, state):
         assert hasattr(state, "cd_ripper_tracks")
+
+    def test_cd_ripper_quality_exists(self, state):
+        assert hasattr(state, "cd_ripper_quality")
 
     def test_cd_ripper_cue_exists(self, state):
         assert hasattr(state, "cd_ripper_cue")

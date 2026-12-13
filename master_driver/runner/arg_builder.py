@@ -1038,6 +1038,11 @@ def _build_cd_ripper_args(
     if output_dir:
         args += ["--output-dir", output_dir]
     args += ["--format", state.cd_ripper_format.get()]
+    # Changed in 3.3.1: the card's quality slider reaches the ripper, so a
+    # level picked in the driver is not replaced by the format's default.
+    quality = state.cd_ripper_quality.get()
+    if quality:
+        args += ["--quality", quality]
     tracks = state.cd_ripper_tracks.get()
     if tracks:
         args += ["--tracks", tracks]

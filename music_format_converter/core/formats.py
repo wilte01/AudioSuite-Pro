@@ -101,6 +101,26 @@ OUTPUT_EXTENSIONS: dict[str, str] = {
 }
 
 
+#: Output formats whose file carries a bit depth the user can choose.  Every
+#: other format either fixes its own depth (a lossy codec) or stores the
+#: source's, so the choice has nothing to act on; the Setup tab and the Master
+#: Driver card both read this one tuple, so the two windows cannot disagree.
+# Changed in 3.3.1: names the formats whose depth a user chooses.
+BIT_DEPTH_FORMATS: tuple[str, ...] = ("wav",)
+
+
+def supports_bit_depth(fmt: str) -> bool:
+    """Return whether *fmt* writes a bit depth the user can choose.
+
+    Args:
+        fmt: Output format name, case-insensitive.
+
+    Returns:
+        True for a format whose output carries a selectable bit depth.
+    """
+    return fmt.lower() in BIT_DEPTH_FORMATS
+
+
 def output_extension(fmt: str) -> str:
     """Return the file extension (no dot) written for output format *fmt*.
 

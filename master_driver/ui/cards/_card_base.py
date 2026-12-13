@@ -40,6 +40,15 @@ may carry its own limit when the tool's validator differs at the two ends.
 Every card slider draws its track at the one ``_SLIDER_LENGTH`` width, so the
 ReplayGain card's LUFS row lines up with the rest instead of taking the shared
 row's wider default.
+Changed in 3.3.1: ``add_folder_row`` returns the entry and its Browse button, so
+a card can grey the field for a choice that does not use the folder (the
+Duplicate Finder card's Quarantine row) without rebuilding the shared row, and
+takes a ``pady`` so a card can space its fields evenly.
+Changed in 3.3.1: ``add_wrapping_caption`` wraps a card's caption at the card's
+own width instead of a fixed number, because a card is half the window wide in
+the grid and both columns wide when its Settings are open; a fixed
+``wraplength`` looked right in one of those layouts and wrapped early in the
+other.
 """
 
 from __future__ import annotations
@@ -692,7 +701,8 @@ def _add_browse_row(
     *,
     browse: Callable[[], None],
     label_width: int | None = 26,
-) -> tk.Button:
+    pady: int | tuple[int, int] = 1,
+) -> tuple[tk.Entry, tk.Button]:
     """Pack a caption, a path entry and the shared Browse button.
 
     The output-folder field and the output-file field differ only in the dialog
@@ -704,12 +714,13 @@ def _add_browse_row(
         label: Text of the leading caption.
         browse: Callback the Browse button runs.
         label_width: Fixed caption width in characters, or ``None`` to size it.
+        pady: Pack padding for the row.
 
     Returns:
-        The Browse button, for a test that invokes it.
+        The entry and the Browse button, for a card that changes their state.
     """
     row = tk.Frame(body, bg=styles.BG_WHITE)
-    row.pack(fill="x", pady=1)
+    row.pack(fill="x", pady=pady)
     label_kwargs: dict[str, Any] = {
         "text": label,
         "font": styles.FONT_CAPTION,
@@ -721,14 +732,15 @@ def _add_browse_row(
         label_kwargs["width"] = label_width
     tk.Label(row, **label_kwargs).pack(side=tk.LEFT)
 
-    tk.Entry(
+    entry = tk.Entry(
         row,
         textvariable=var,
         font=styles.FONT_BODY,
         bg=styles.BG_WHITE,
         fg=styles.FG_MAIN,
         insertbackground=styles.FG_MAIN,
-    ).pack(side=tk.LEFT, fill="x", expand=True, padx=6)
+    )
+    entry.pack(side=tk.LEFT, fill="x", expand=True, padx=6)
     button = tk.Button(
         row,
         text="Browse",
@@ -738,7 +750,7 @@ def _add_browse_row(
         fg="white",
     )
     button.pack(side=tk.LEFT)
-    return button
+    return entry, button
 
 
 def add_file_row(
@@ -786,7 +798,7 @@ def add_file_row(
         if path:
             var.set(path)
 
-    return _add_browse_row(body, var, label, browse=_browse)
+    return _add_browse_row(body, var, label, browse=_browse)[1]
 
 
 def add_slider_pair(
@@ -938,6 +950,74 @@ def add_check_slider_row(
     )
 
 
+#: Narrowest a card caption wraps at, so a squeezed label stays readable.
+_CAPTION_WRAP_FLOOR = 120
+
+
+def caption_wraplength(width: int) -> int:
+    """Return the wrap width a card caption uses for a label this wide.
+
+    A card in the Utilities grid is about half the window wide, and one whose
+    Settings are open spans both columns, so a fixed ``wraplength`` is right for
+    one of those layouts and wrong for the other.  The caption wraps at its own
+    width, less a small margin so the last word of a line never touches the
+    border.
+
+    Args:
+        width: The label's allocated width in pixels.
+
+    Returns:
+        The ``wraplength`` to set, never below the caption's floor.
+    """
+    return max(_CAPTION_WRAP_FLOOR, width - 8)
+
+
+def add_wrapping_caption(
+    body: tk.Frame,
+    text: str = "",
+    *,
+    pady: int | tuple[int, int] = (2, 4),
+) -> tk.Label:
+    """Pack a caption that wraps to the width the card gives it.
+
+    The label keeps its own ``wraplength`` equal to its width, so a long
+    sentence fills the line it has instead of wrapping at a number chosen for a
+    different layout.  The first ``<Configure>`` sets the real width; until then
+    the caption wraps at ``_CAPTION_WRAP_INITIAL`` so its request cannot widen
+    the card.
+
+    Args:
+        body: The card's body frame.
+        text: The caption's first text; a card may rewrite it later.
+        pady: Pack padding for the caption.
+
+    Returns:
+        The Label, for the card that rewrites its text.
+    """
+    label = tk.Label(
+        body,
+        text=text,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_SUB,
+        anchor="w",
+        justify=tk.LEFT,
+        # Until the first ``<Configure>`` reports a width, wrap at a value
+        # small enough that the request cannot widen the card.
+        wraplength=480,
+    )
+    label.pack(fill="x", pady=pady)
+
+    def _rewrap(event: "tk.Event[tk.Misc]") -> None:
+        """Keep the wrap equal to the width this caption now has."""
+        wanted = caption_wraplength(event.width)
+        if int(str(label.cget("wraplength"))) != wanted:
+            label.config(wraplength=wanted)
+
+    label.bind("<Configure>", _rewrap)
+    return label
+
+
 def add_folder_row(
     body: tk.Frame,
     state: "AppState",
@@ -946,7 +1026,8 @@ def add_folder_row(
     *,
     title: str,
     label_width: int | None = 26,
-) -> tk.Button:
+    pady: int | tuple[int, int] = 1,
+) -> tuple[tk.Entry, tk.Button]:
     """Pack an output-directory field with the shared Browse button.
 
     The entry still accepts a typed path; Browse opens a folder dialog at the
@@ -960,9 +1041,11 @@ def add_folder_row(
         var_attr: Name of the ``StringVar`` holding the folder path.
         title: Title of the folder-selection dialog.
         label_width: Fixed caption width in characters, or ``None`` to size it.
+        pady: Pack padding for the row.
 
     Returns:
-        The Browse button, for a test that invokes it.
+        The entry and the Browse button, so a card can change their state (the
+        Duplicate Finder card greys the row when a run would not use it).
     """
     var = getattr(state, var_attr)
 
@@ -976,7 +1059,9 @@ def add_folder_row(
         if folder:
             var.set(folder)
 
-    return _add_browse_row(body, var, label, browse=_browse, label_width=label_width)
+    return _add_browse_row(
+        body, var, label, browse=_browse, label_width=label_width, pady=pady
+    )
 
 
 def _pack_caption_label(frame: tk.Frame, text: str, width: int) -> None:

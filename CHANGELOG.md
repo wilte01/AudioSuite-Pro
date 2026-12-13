@@ -67,6 +67,16 @@ used once, and every bullet belongs to exactly one of them.
   want to see the noise the run would decide on. The button now stays live in
   the Audio Refinery window and in the Master Driver's REFINE tab, while the
   card's own settings stay locked.
+- **The CD Ripper card offers the output quality the standalone window
+  offers.** The card has a Quality control again: it lists the chosen
+  format's own levels and the level picked there reaches the ripper, instead
+  of the format's default.
+- **The Master Driver's cards react to the choices they offer.** Channel
+  Tools now shows the rule the chosen operation applies, Duplicate Finder
+  explains each duplicate handling and greys the Quarantine folder when a run
+  would not use it, and the Music Format Converter greys Bit Depth unless the
+  output format carries one. Each card now does what the standalone window
+  already did.
 - **The Glossary says when no word program is set.** On a computer with no
   program for Word files, Help > Glossary now says so, gives the path of the
   file, and opens its folder, instead of leaving Windows to ask which program

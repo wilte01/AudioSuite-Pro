@@ -177,6 +177,7 @@ def _make_state(root_widget):
     state.converter_toggle = tk.BooleanVar(root_widget, value=False)
     state.converter_output_format = tk.StringVar(root_widget, value="mp3")
     state.converter_quality = tk.StringVar(root_widget, value="highest")
+    state.converter_bit_depth = tk.StringVar(root_widget, value="auto")
     state.converter_delete_originals = tk.BooleanVar(root_widget, value=False)
     state.converter_output_dir = tk.StringVar(root_widget, value="")
 
@@ -246,6 +247,12 @@ def _add_card_state(state, root_widget) -> None:
     state.spectral_repair_op = tk.StringVar(root_widget, value="attenuate")
     state.spectral_repair_band = tk.StringVar(root_widget, value="50-60")
     state.spectral_repair_db = tk.StringVar(root_widget, value="-12")
+
+    state.cd_ripper_output_dir = tk.StringVar(root_widget, value="")
+    state.cd_ripper_format = tk.StringVar(root_widget, value="flac")
+    state.cd_ripper_quality = tk.StringVar(root_widget, value="")
+    state.cd_ripper_tracks = tk.StringVar(root_widget, value="")
+    state.cd_ripper_cue = tk.BooleanVar(root_widget, value=False)
 
     state.duplicate_threshold = tk.StringVar(root_widget, value="0.10")
     state.duplicate_quarantine_dir = tk.StringVar(root_widget, value="")
@@ -910,6 +917,44 @@ class TestCdRipperCard:
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.cd_ripper_toggle) in v for v in variables)
 
+    def test_the_quality_slider_follows_the_format(self, parent, root, _import):
+        """Changed in 3.3.1: the card offers the standalone window's levels."""
+        from tkinter import ttk
+
+        from cd_ripper.core.metadata_resolver import (
+            FLAC_QUALITY_ARGS,
+            MP3_QUALITY_ARGS,
+        )
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        assert state.cd_ripper_quality.get() == next(iter(FLAC_QUALITY_ARGS))
+        sliders = _find_widgets_by_class(parent, tk.Scale)
+        assert len(sliders) == 1
+        assert float(sliders[0].cget("to")) == len(FLAC_QUALITY_ARGS) - 1
+
+        state.cd_ripper_format.set("mp3")
+        format_combo = next(
+            combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(combo.cget("textvariable")) == str(state.cd_ripper_format)
+        )
+        format_combo.event_generate("<<ComboboxSelected>>")
+        parent.update()
+
+        assert state.cd_ripper_quality.get() == next(iter(MP3_QUALITY_ARGS))
+        sliders = _find_widgets_by_class(parent, tk.Scale)
+        assert len(sliders) == 1
+        assert float(sliders[0].cget("to")) == len(MP3_QUALITY_ARGS) - 1
+
+    def test_a_format_without_levels_offers_only_default(self, parent, root, _import):
+        state = _make_state(root)
+        state.cd_ripper_format.set("wav")
+
+        _import.build(parent, state)
+
+        assert state.cd_ripper_quality.get() == "Default"
+
 
 # ---------------------------------------------------------------------------
 # tag_field_updater_card
@@ -1102,6 +1147,28 @@ class TestConverterCard:
         state = _make_state(root)
         _import.build(parent, state, on_browse_output=lambda: None)
         assert hasattr(state, "_converter_format_menu")
+
+    def test_bit_depth_is_greyed_for_a_format_without_one(self, parent, root, _import):
+        """Changed in 3.3.1: the card mirrors the standalone window."""
+        state = _make_state(root)
+        state.converter_output_format.set("mp3")
+        state.converter_bit_depth.set("24")
+
+        _import.build(parent, state, on_browse_output=lambda: None)
+
+        assert str(state._converter_bit_depth_menu.cget("state")) == "disabled"
+        assert state.converter_bit_depth.get() == "auto"
+
+    def test_choosing_wav_enables_bit_depth_again(self, parent, root, _import):
+        state = _make_state(root)
+        state.converter_output_format.set("mp3")
+        _import.build(parent, state, on_browse_output=lambda: None)
+
+        state.converter_output_format.set("wav")
+        state._converter_format_menu.event_generate("<<ComboboxSelected>>")
+        parent.update()
+
+        assert str(state._converter_bit_depth_menu.cget("state")) == "readonly"
 
     def test_quality_combobox_wired_to_converter_quality(self, parent, root, _import):
         from tkinter import ttk
@@ -1445,6 +1512,106 @@ class TestChannelToolsCardExecuted:
         assert str(state.channel_tools_recursive) in variables, (
             "the card's own frame does not carry the sub-folder switch"
         )
+
+    def test_the_rule_sentence_follows_the_operation(self, parent, root, _import):
+        """Changed in 3.3.1: the card says what the chosen rule does."""
+        from tkinter import ttk
+
+        from audio_suite_shared import channel_ops
+        from channel_tools.core.models import ChannelSettings
+
+        state = self._state(root)
+        _import.build(parent, state)
+        assert ChannelSettings(operation="mono_mean").rule in [
+            str(label.cget("text")) for label in _find_labels(parent)
+        ]
+
+        state.channel_tools_operation.set("width")
+        operation_combo = next(
+            combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(combo.cget("textvariable")) == str(state.channel_tools_operation)
+        )
+        operation_combo.event_generate("<<ComboboxSelected>>")
+        parent.update()
+
+        assert channel_ops.rule_for("width", width_percent=100.0) in [
+            str(label.cget("text")) for label in _find_labels(parent)
+        ]
+
+
+class TestCardCaptionWrap:
+    """Changed in 3.3.1: a caption wraps at its card's width, not a fixed one."""
+
+    @staticmethod
+    def test_the_wrap_follows_the_width_less_a_margin() -> None:
+        from master_driver.ui.cards._card_base import caption_wraplength
+
+        assert caption_wraplength(800) == 792
+        assert caption_wraplength(300) == 292
+
+    @staticmethod
+    def test_a_squeezed_caption_keeps_a_readable_floor() -> None:
+        from master_driver.ui.cards._card_base import caption_wraplength
+
+        assert caption_wraplength(0) == 120
+
+
+class TestDuplicateFinderCard:
+    """Changed in 3.3.1: the disposition explains itself and greys the folder."""
+
+    @staticmethod
+    @pytest.fixture()
+    def _import():
+        from master_driver.ui.cards import duplicate_finder_card
+
+        return duplicate_finder_card
+
+    def test_the_disposition_hint_and_folder_follow_the_choice(
+        self, parent, root, _import
+    ):
+        from tkinter import ttk
+
+        from duplicate_finder.core.disposition import LABELS
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert LABELS["quarantine"] in texts
+        # ``ttk.Combobox`` is a ``tk.Entry`` subclass, so match the variable.
+        entry = next(
+            entry
+            for entry in _find_entries(parent)
+            if str(entry.cget("textvariable")) == str(state.duplicate_quarantine_dir)
+        )
+        browse = next(
+            button
+            for button in _find_widgets_by_class(parent, tk.Button)
+            if str(button.cget("text")) == "Browse"
+        )
+        assert str(entry.cget("state")) == "normal"
+        assert str(browse.cget("state")) == "normal"
+
+        state.duplicate_disposition.set("delete")
+        disposition_combo = next(
+            combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(combo.cget("textvariable")) == str(state.duplicate_disposition)
+        )
+        disposition_combo.event_generate("<<ComboboxSelected>>")
+        parent.update()
+
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert LABELS["delete"] in texts
+        assert str(entry.cget("state")) == "disabled"
+        assert str(browse.cget("state")) == "disabled"
+
+        state.duplicate_disposition.set("quarantine")
+        disposition_combo.event_generate("<<ComboboxSelected>>")
+        parent.update()
+
+        assert str(entry.cget("state")) == "normal"
+        assert str(browse.cget("state")) == "normal"
 
 
 class TestTypographyCard:

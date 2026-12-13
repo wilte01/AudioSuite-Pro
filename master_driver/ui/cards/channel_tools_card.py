@@ -15,17 +15,14 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import channel_ops, styles
+from audio_suite_shared.exceptions import AudioConfigValueError
+from channel_tools.core.models import ChannelSettings
 from master_driver.ui.cards._card_base import (
     add_scope_row,
     add_slider_row,
+    add_wrapping_caption,
     build_card_shell,
 )
-
-#: Display label -> shared operation id.  The card lists the ids the CLI
-#: accepts, so a value it writes can never be one the child would refuse.
-_OPERATION_LABELS: dict[str, str] = {
-    spec.label: operation for operation, spec in channel_ops.OPERATIONS.items()
-}
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -43,14 +40,15 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=18,
             anchor="w",
         ).pack(side=tk.LEFT)
-        ttk.Combobox(
+        operation_combo = ttk.Combobox(
             r0,
             textvariable=state.channel_tools_operation,
             values=list(channel_ops.OPERATION_IDS),
             state="readonly",
             width=18,
             font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=6)
+        )
+        operation_combo.pack(side=tk.LEFT, padx=6)
 
         add_slider_row(
             body,
@@ -74,22 +72,53 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=18,
             anchor="w",
         ).pack(side=tk.LEFT)
-        ttk.Combobox(
+        source_combo = ttk.Combobox(
             r2,
             textvariable=state.channel_tools_source_channel,
             values=["left", "right"],
             state="readonly",
             width=8,
             font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=4)
-        ttk.Combobox(
+        )
+        source_combo.pack(side=tk.LEFT, padx=4)
+        invert_combo = ttk.Combobox(
             r2,
             textvariable=state.channel_tools_invert,
             values=["left", "right", "both"],
             state="readonly",
             width=8,
             font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=4)
+        )
+        invert_combo.pack(side=tk.LEFT, padx=4)
+
+        # Changed in 3.3.1: the card says what the chosen rule does, the same
+        # sentence the standalone window shows, so a batch picked here is not
+        # a set of ids with no description.
+        rule_label = add_wrapping_caption(body, pady=(2, 4))
+
+        def _refresh_rule() -> None:
+            """Show the rule the card's widgets describe, or why they name none."""
+            try:
+                settings = ChannelSettings(
+                    operation=state.channel_tools_operation.get(),
+                    width_percent=float(
+                        str(state.channel_tools_width.get()).strip() or "100"
+                    ),
+                    source_channel=state.channel_tools_source_channel.get(),
+                    invert_target=state.channel_tools_invert.get(),
+                )
+            except ValueError:
+                rule_label.config(text="The width must be a number.")
+                return
+            except AudioConfigValueError as exc:
+                rule_label.config(text=exc.message)
+                return
+            rule_label.config(text=settings.rule)
+
+        for combo in (operation_combo, source_combo, invert_combo):
+            combo.bind("<<ComboboxSelected>>", lambda _event: _refresh_rule())
+        state.channel_tools_width.trace_add("write", lambda *_: _refresh_rule())
+        _refresh_rule()
 
     build_card_shell(
         parent,

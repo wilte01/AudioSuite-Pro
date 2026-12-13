@@ -15,6 +15,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, Callable, Optional
 
 from audio_suite_shared import styles
+from music_format_converter.core.formats import supports_bit_depth
 
 from ._card_base import add_slider_row, build_card_shell
 
@@ -138,14 +139,31 @@ def _build_rows(
         width=26,
         anchor="w",
     ).pack(side=tk.LEFT)
-    ttk.Combobox(
+    bit_depth_combo = ttk.Combobox(
         r3,
         textvariable=state.converter_bit_depth,
         state="readonly",
         width=12,
         font=styles.FONT_BODY,
         values=("auto", "16", "24", "32"),
-    ).pack(side=tk.LEFT, padx=6)
+    )
+    bit_depth_combo.pack(side=tk.LEFT, padx=6)
+    state._converter_bit_depth_menu = bit_depth_combo
+
+    # Changed in 3.3.1: the card mirrors the standalone window, so a format
+    # that cannot carry a chosen depth greys the control instead of leaving a
+    # value the run ignores.
+    def _sync_bit_depth_state() -> None:
+        """Enable Bit Depth only for a format whose output carries one."""
+        enabled = supports_bit_depth(state.converter_output_format.get())
+        bit_depth_combo.config(state="readonly" if enabled else "disabled")
+        if not enabled and state.converter_bit_depth.get() != "auto":
+            state.converter_bit_depth.set("auto")
+
+    state._converter_format_menu.bind(
+        "<<ComboboxSelected>>", lambda _event: _sync_bit_depth_state()
+    )
+    _sync_bit_depth_state()
 
     add_slider_row(
         body,

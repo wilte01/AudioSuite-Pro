@@ -154,9 +154,11 @@ class FormatConfigPanel:
 
     def update_quality_combo(self) -> None:
         """Rebuild the quality slider from the current format's own options."""
-        from cd_ripper.core.ripper import get_quality_options
+        from cd_ripper.core.metadata_resolver import quality_options_for_format
 
-        opts = get_quality_options(self.fmt_var.get())
+        # Changed in 3.3.1: one lookup shared with the CLI and the Master
+        # Driver card.
+        opts = quality_options_for_format(self.fmt_var.get())
         choices = list(opts.keys()) if opts else ["Default"]
 
         for child in self._quality_row.winfo_children():
