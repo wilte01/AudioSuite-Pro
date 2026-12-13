@@ -31,6 +31,7 @@ import click
 
 from audio_suite_shared.cli_base import RunFailure, _echo, cli, finish_batch
 from audio_suite_shared.cli_schema import build_payload
+from cd_ripper.core.metadata_resolver import VERIFY_MODES
 
 
 def _rip_payload(
@@ -152,7 +153,7 @@ def _offset_payload(
     "--verify",
     "verify_mode",
     default="twice",
-    type=click.Choice(["off", "twice", "accuraterip"]),
+    type=click.Choice(list(VERIFY_MODES)),
     help=(
         "Track verification: 'twice' re-reads each track for accuracy; "
         "'accuraterip' additionally cross-checks against the AccurateRip "

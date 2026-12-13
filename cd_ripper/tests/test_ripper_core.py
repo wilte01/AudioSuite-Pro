@@ -101,6 +101,7 @@ except Exception:
     sys.modules.setdefault("audio_suite_shared.secure_subprocess", _stub_mod)
 
 from cd_ripper.core.metadata_resolver import (  # noqa: E402
+    VERIFY_MODES,
     format_key,
     quality_options_for_format,
 )
@@ -455,6 +456,16 @@ class TestGetQualityOptions:
             for v in opts.values():
                 assert isinstance(v, list)
                 assert len(v) >= 2
+
+
+class TestVerifyModes:
+    """Changed in 3.3.1: the list the CLI and the card share."""
+
+    def test_the_list_matches_the_enum(self):
+        assert set(VERIFY_MODES) == {mode.value for mode in RipVerificationMode}
+
+    def test_every_mode_starts_from_the_default_the_cli_uses(self):
+        assert VERIFY_MODES[0] == "twice"
 
 
 class TestQualityOptionsForFormat:

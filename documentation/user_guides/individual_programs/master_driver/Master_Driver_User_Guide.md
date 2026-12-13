@@ -50,7 +50,7 @@ Check a card to include it, expand Settings when a card has options, and click L
 
 ### UTIL
 
-UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard, Tag-Based File Reorganizer and Undo Tag Edits open their own window or workflow. Undo Tag Edits is opened with its Open Undo button and is not part of a batch run. The cards follow the same layout as ENRICH: where a card scans a folder, **Include subfolders** is its first option; its numeric settings are sliders; and any folder the card writes to has a **Browse** button, including CD Ripper's output directory, Track Splitter's output folder, the Tag-Based File Reorganizer's output directory, Spectral Viewer's export folder and Duplicate Finder's quarantine folder.
+UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard, Tag-Based File Reorganizer and Undo Tag Edits open their own window or workflow. Undo Tag Edits is opened with its Open Undo button and is not part of a batch run. The cards follow the same layout as ENRICH: where a card scans a folder, **Include subfolders** is its first option; its numeric settings are sliders; and any folder the card writes to has a **Browse** button, including CD Ripper's output directory, Track Splitter's output folder, the Tag-Based File Reorganizer's output directory, Spectral Viewer's export folder and Duplicate Finder's quarantine folder. A card that depends on a choice also says what the choice does: it prints the rule or the hint under the choice, and it greys a control that a run would not use.
 
 Five audio-processing utilities are no longer shipped as separate tools: Pop & Click Remover, Silence Trimmer, Noise Reduction, Audio Enhancer, and Audio Normalizer were retired, so neither their windows nor their launchers nor their own commands exist any more. REFINE runs their work as the declick, trim, reduce noise, enhance, and normalise stages; it also carries the Parametric EQ and Dynamics stages those tools never had. REFINE's Dry Run reports what each enabled stage would change. The stages carry the controls those tools had - including the normalise stage's true-peak ceiling, loudness-range target and lossless mode - so nothing needs a second window to be reached.
 
@@ -104,8 +104,8 @@ The cards are grouped under six captions, in workflow order: Convert & Import, T
 ### Convert & Import
 
 - **ASX Playlist Extractor: **Extracts audio streams from ASX playlist files, restores files replaced by a Duplicate Finder stub, and can include subfolders; Live Update uses permanent extraction.
-- **CD Ripper: **Rips CDs to WAV, MP3, FLAC, OGG, M4A, or Opus with MusicBrainz metadata lookup. Card options cover the output directory, output format, a specific track list, and CUE sheet generation.
-- **Music Format Converter: **Detects the input format, then converts to a selected output format and quality. Card options add sample rate, bit depth, MP3 normalisation target LUFS, an optional output directory, and delete-originals. Subfolders are scanned and mixed source formats are accepted, and the output-format list narrows to what the detected inputs can actually reach.
+- **CD Ripper: **Rips CDs to WAV, MP3, FLAC, OGG, M4A, or Opus with MusicBrainz metadata lookup. Card options cover the output directory, output format, the output quality for that format, the verification mode, a specific track list, and CUE sheet generation.
+- **Music Format Converter: **Detects the input format, then converts to a selected output format and quality. Card options add sample rate, bit depth, MP3 normalisation target LUFS, an optional output directory, and delete-originals. Bit Depth is greyed out unless the output format is WAV, and the card resets it to auto when you pick another format. Subfolders are scanned and mixed source formats are accepted, and the output-format list narrows to what the detected inputs can actually reach.
 
 ### Tags & Artwork
 
@@ -121,8 +121,8 @@ The cards are grouped under six captions, in workflow order: Convert & Import, T
 
 ### Repair & Processing
 
-- **Channel Tools: **Applies mono, dual-mono, phase, mid/side and width rules in place.
-- **Duplicate Finder: **Finds duplicate recordings by fingerprint and quarantines, deletes or stubs the extras.
+- **Channel Tools: **Applies mono, dual-mono, phase, mid/side and width rules in place. The card prints the rule the chosen settings apply, in the same words the standalone window uses.
+- **Duplicate Finder: **Finds duplicate recordings by fingerprint and quarantines, deletes or stubs the extras. The card prints the chosen handling and greys the Quarantine folder unless the duplicates are quarantined.
 - **Restoration (Declip): **Reconstructs flat-topped peaks lost to clipping.
 - **Stem Separator: **Separates tracks into vocals, drums, bass and other stems.
 

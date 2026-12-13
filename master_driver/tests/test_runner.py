@@ -204,7 +204,11 @@ def _make_state(
     state.file_reorg_specific_pattern = _str_var("")
     state.file_reorg_various_pattern = _str_var("")
     state.cd_ripper_output_dir = _str_var("")
-    state.cd_ripper_format, state.cd_ripper_quality = _str_var("flac"), _str_var("")
+    state.cd_ripper_format, state.cd_ripper_quality, state.cd_ripper_verify = (
+        _str_var("flac"),
+        _str_var(""),
+        _str_var("twice"),
+    )
     state.cd_ripper_tracks = _str_var("")
     state.cd_ripper_cue = _bool_var(False)
     state.enhancer_output_dir = _str_var("")
@@ -848,6 +852,22 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         rip_entry = next(e for e in args_list if "CD Ripper" in e[1].name)
         assert "--quality" not in rip_entry[2]
+
+    def test_cd_ripper_verify_mode_in_args(self):
+        """Changed in 3.3.1: the card's Verify Rips row reaches the ripper."""
+        state = _make_state()
+        state.cd_ripper_verify = _str_var("accuraterip")
+        args_list = build_utility_args(state)
+        rip_entry = next(e for e in args_list if "CD Ripper" in e[1].name)
+        args = rip_entry[2]
+        assert args[args.index("--verify") + 1] == "accuraterip"
+
+    def test_cd_ripper_verify_defaults_to_twice(self):
+        state = _make_state()
+        args_list = build_utility_args(state)
+        rip_entry = next(e for e in args_list if "CD Ripper" in e[1].name)
+        args = rip_entry[2]
+        assert args[args.index("--verify") + 1] == "twice"
 
     def test_library_stats_incremental_when_selected(self):
         state = _make_state()

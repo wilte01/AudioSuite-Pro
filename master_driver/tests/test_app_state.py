@@ -352,6 +352,9 @@ class TestAppStateAttributeExistence:
     def test_cd_ripper_quality_exists(self, state):
         assert hasattr(state, "cd_ripper_quality")
 
+    def test_cd_ripper_verify_exists(self, state):
+        assert hasattr(state, "cd_ripper_verify")
+
     def test_cd_ripper_cue_exists(self, state):
         assert hasattr(state, "cd_ripper_cue")
 

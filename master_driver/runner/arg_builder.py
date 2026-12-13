@@ -1043,6 +1043,11 @@ def _build_cd_ripper_args(
     quality = state.cd_ripper_quality.get()
     if quality:
         args += ["--quality", quality]
+    # Changed in 3.3.1: the card's Verify Rips row reaches the ripper the same
+    # way the standalone window's setting does.
+    verify = state.cd_ripper_verify.get()
+    if verify:
+        args += ["--verify", verify]
     tracks = state.cd_ripper_tracks.get()
     if tracks:
         args += ["--tracks", tracks]

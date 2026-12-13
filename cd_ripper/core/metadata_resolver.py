@@ -36,6 +36,13 @@ FORMAT_OPTIONS = {
     "Opus": {"ext": "opus", "codec_args": ["-c:a", "libopus", "-b:a", "192k"]},
 }
 
+#: The verification modes the ripper accepts, in the order the windows offer
+#: them.  These are ``RipVerificationMode``'s values; the CLI's ``--verify``
+#: choice and the Master Driver card both read this one tuple, so a mode a
+#: window offers is one the ripper understands.
+# Changed in 3.3.1: one list for the CLI choice and the CD Ripper card.
+VERIFY_MODES: tuple[str, ...] = ("twice", "off", "accuraterip")
+
 MP3_QUALITY_ARGS = {
     "VBR V0 (best)": ["-c:a", "libmp3lame", "-q:a", "0"],
     "VBR V2": ["-c:a", "libmp3lame", "-q:a", "2"],

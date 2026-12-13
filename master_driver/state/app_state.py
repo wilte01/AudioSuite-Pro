@@ -261,10 +261,12 @@ class AppState:
 
         # ── CD Ripper controls ────────────────────────────────────────────────
         self.cd_ripper_output_dir = tk.StringVar(master, value="")
-        # Changed in 3.3.1: the level the CD Ripper card's quality slider sets.
-        self.cd_ripper_format, self.cd_ripper_quality = (
+        # Changed in 3.3.1: the level the quality slider sets and the mode the
+        # Verify Rips row selects.
+        self.cd_ripper_format, self.cd_ripper_quality, self.cd_ripper_verify = (
             tk.StringVar(master, value="flac"),
             tk.StringVar(master, value=""),
+            tk.StringVar(master, value="twice"),
         )
         self.cd_ripper_tracks = tk.StringVar(master, value="")
         self.cd_ripper_cue = tk.BooleanVar(master, value=False)

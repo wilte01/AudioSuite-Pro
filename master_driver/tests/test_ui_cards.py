@@ -251,6 +251,7 @@ def _add_card_state(state, root_widget) -> None:
     state.cd_ripper_output_dir = tk.StringVar(root_widget, value="")
     state.cd_ripper_format = tk.StringVar(root_widget, value="flac")
     state.cd_ripper_quality = tk.StringVar(root_widget, value="")
+    state.cd_ripper_verify = tk.StringVar(root_widget, value="twice")
     state.cd_ripper_tracks = tk.StringVar(root_widget, value="")
     state.cd_ripper_cue = tk.BooleanVar(root_widget, value=False)
 
@@ -954,6 +955,23 @@ class TestCdRipperCard:
         _import.build(parent, state)
 
         assert state.cd_ripper_quality.get() == "Default"
+
+    def test_the_verify_row_offers_the_cli_modes(self, parent, root, _import):
+        """Changed in 3.3.1: the card offers the standalone window's modes."""
+        from tkinter import ttk
+
+        from cd_ripper.core.metadata_resolver import VERIFY_MODES
+
+        state = _make_state(root)
+        _import.build(parent, state)
+
+        verify_combo = next(
+            combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(combo.cget("textvariable")) == str(state.cd_ripper_verify)
+        )
+        assert tuple(verify_combo.cget("values")) == VERIFY_MODES
+        assert state.cd_ripper_verify.get() == "twice"
 
 
 # ---------------------------------------------------------------------------

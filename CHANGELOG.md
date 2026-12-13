@@ -67,10 +67,11 @@ used once, and every bullet belongs to exactly one of them.
   want to see the noise the run would decide on. The button now stays live in
   the Audio Refinery window and in the Master Driver's REFINE tab, while the
   card's own settings stay locked.
-- **The CD Ripper card offers the output quality the standalone window
-  offers.** The card has a Quality control again: it lists the chosen
-  format's own levels and the level picked there reaches the ripper, instead
-  of the format's default.
+- **The CD Ripper card offers the output quality and verification the
+  standalone window offers.** The card has a Quality control again: it lists
+  the chosen format's own levels and the level picked there reaches the
+  ripper, instead of the format's default. It also has the Verify Rips row,
+  with twice, off and accuraterip.
 - **The Master Driver's cards react to the choices they offer.** Channel
   Tools now shows the rule the chosen operation applies, Duplicate Finder
   explains each duplicate handling and greys the Quarantine folder when a run

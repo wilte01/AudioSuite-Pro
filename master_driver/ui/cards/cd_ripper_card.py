@@ -6,9 +6,10 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.3.0: the output directory gains the shared Browse button, so the
 destination is picked rather than typed.
 
-Changed in 3.3.1: the card offers the level the standalone window offers. The
-quality row is rebuilt from the chosen format's own presets, and the value
-reaches the ripper as ``--quality``.
+Changed in 3.3.1: the card offers the level and the verification the standalone
+window offers. The quality row is rebuilt from the chosen format's own
+presets, the Verify Rips row lists the modes the ripper accepts, and both reach
+the ripper as ``--quality`` and ``--verify``.
 """
 
 import tkinter as tk
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_rows import choice_slider_row
-from cd_ripper.core.metadata_resolver import quality_options_for_format
+from cd_ripper.core.metadata_resolver import VERIFY_MODES, quality_options_for_format
 from master_driver.ui.cards._card_base import add_folder_row, build_card_shell
 
 
@@ -97,6 +98,27 @@ def build(parent: tk.Frame, state: "AppState") -> None:
 
         format_combo.bind("<<ComboboxSelected>>", lambda _event: _rebuild_quality())
         _rebuild_quality()
+
+        # Changed in 3.3.1: the Verify Rips row the standalone window has.
+        r_verify = tk.Frame(body, bg=styles.BG_WHITE)
+        r_verify.pack(fill="x", pady=row_pady)
+        tk.Label(
+            r_verify,
+            text="Verify Rips:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            r_verify,
+            textvariable=state.cd_ripper_verify,
+            state="readonly",
+            width=14,
+            font=styles.FONT_BODY,
+            values=VERIFY_MODES,
+        ).pack(side=tk.LEFT, padx=6)
 
         r2 = tk.Frame(body, bg=styles.BG_WHITE)
         r2.pack(fill="x", pady=row_pady)
