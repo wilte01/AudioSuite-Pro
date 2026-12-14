@@ -58,13 +58,22 @@ _SHELL = "audio_suite_shared/suite_app.py"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+#: Directory parts the walk never reads.  ``build``/``dist`` are the
+#: installer's gitignored output (``packaging/build``): the staged payload
+#: carries a copy of every first-party module, so a built tree listed the shell
+#: twice and this lock failed for a developer who had built the installer - the
+#: same gap ``test_e4_dead_code_lock.py`` and
+#: ``test_cli_helpers_ast_lock.py`` close.  Its bundled CPython also carries a
+#: ``Lib/test`` corpus that is not UTF-8, which reading every match would hit.
+_SKIP_PARTS = frozenset({".venv", ".git", "__pycache__", "tests", "build", "dist"})
+
+
 def _first_party_modules() -> list[Path]:
     """Return shipped modules, without the tests that assert the sentence."""
     return [
         path
         for path in sorted(REPO_ROOT.rglob("*.py"))
-        if ".venv" not in path.relative_to(REPO_ROOT).parts
-        and "tests" not in path.relative_to(REPO_ROOT).parts
+        if not _SKIP_PARTS & set(path.relative_to(REPO_ROOT).parts)
     ]
 
 

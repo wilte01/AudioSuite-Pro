@@ -30,6 +30,11 @@ unregistered, and every ``HELP_GUIDE`` constant an app hands the button must
 be a registered filename - so a tool cannot ship with a Help button that
 opens nothing.
 
+Changed in 3.4.0: the shipped-module walk skips the installer's gitignored
+``packaging/build`` tree.  Its staged payload carries a copy of every app and a
+bundled CPython whose ``Lib/test`` corpus is not UTF-8, so parsing every match
+raised ``UnicodeDecodeError`` for a developer who had built the installer.
+
 """
 
 from __future__ import annotations
@@ -185,7 +190,16 @@ def _load_readme_index() -> Any:
 def _shipped_modules() -> list[Path]:
     """Return shipped modules, excluding tests, tooling and the docs tree."""
     excluded = frozenset(
-        {".venv", ".git", "__pycache__", "tests", "utilities", "documentation"}
+        {
+            ".venv",
+            ".git",
+            "__pycache__",
+            "tests",
+            "utilities",
+            "documentation",
+            "build",
+            "dist",
+        }
     )
     return [
         path

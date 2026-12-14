@@ -23,6 +23,33 @@ used once, and every bullet belongs to exactly one of them.
   note that really shipped in 3.3.1 keeps its marker. The baseline that
   `utilities/changed_in_budget.py --record` wrote follows: 3531 note lines
   across 38 versions.
+- **The 3.4.0 installer is built from the release-cut tree, and the gate is
+  green at that version.** No source line changed for the build: `pyproject.toml`
+  already carried `version = "3.4.0"` from `ad18b39` (`release: cut 3.4.0`),
+  and it stays the single source. `pwsh -File packaging/build_installer.ps1`,
+  run from the repository root with its defaults, read that value, staged the
+  payload from the requirement allowlist, copied the uv-managed
+  python-build-standalone runtime, installed the runtime dependencies into
+  it, and compiled `packaging/dist/AudioSuite-Pro-Setup-3.4.0.exe` with Inno
+  Setup 6. The staged copy reports its own version -
+  `runtime/python.exe -m audio_suite_shared.cli_app --version` prints
+  `audiosuite, version 3.4.0` - which is the line Help > About shows, because
+  both read `project_version.declared_version()`. The first run against that
+  tree failed four tests, and all four were one defect: three locks walk the
+  repository and did not skip the installer's gitignored `packaging/build`,
+  whose staged copy of every module and bundled CPython `Lib/test` corpus made
+  `test_auto_end.py` report the shell twice and made `test_filename_safety.py`
+  and `test_guide_resolution.py` raise `UnicodeDecodeError` - the gap
+  `test_e4_dead_code_lock.py` and `test_cli_helpers_ast_lock.py` closed in
+  2.1.6, left open in the three locks that landed since. Every walk now skips
+  `build`/`dist`; the two files that gained a note moved 3.4.0's count from
+  208 to 210, so `utilities/changed_in_budget.py --record` is re-run and the
+  baseline holds 3533 lines across 38 versions. The staging tree is then
+  removed, because it is gitignored build output, so the gate runs on the tree
+  the repository ships: `compileall` OK, `ruff check .` and
+  `ruff format --check .` clean, `mypy .` clean (634 files), bandit 0 High /
+  0 Medium (81 Low), and bare `pytest` 14637 passed, 2 skipped, 35 deselected,
+  90.21 % coverage.
 
 ## [3.4.0] - 2026-12-14
 

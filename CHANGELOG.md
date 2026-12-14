@@ -22,7 +22,11 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+- **The Windows installer now installs version 3.4.0.** The new file is
+  `AudioSuite-Pro-Setup-3.4.0.exe`, and Help > About in a copy installed from
+  it reads `Version 3.4.0`. No tool changes behaviour in this build: it is the
+  3.4.0 source, installed.
 
 ## [3.4.0] - 2026-12-14
 

@@ -11,6 +11,12 @@ brackets, ``&``, ``#``, ``@`` or a non-Latin letter is a legal file name.  This
 lock fails when a first-party module declares its own copy of that set, which is
 how the Track Splitter, the CUE splitter and the joiner drifted apart, and when
 the modules that build a file name stop routing it through the shared helper.
+
+Changed in 3.4.0: the walk skips the installer's gitignored ``packaging/build``
+tree.  Its staged payload carries a copy of every first-party module and a
+bundled CPython whose ``Lib/test`` corpus is not UTF-8, so reading every match
+raised ``UnicodeDecodeError`` for a developer who had built the installer - the
+same gap ``audio_suite_shared/tests/test_e4_dead_code_lock.py`` closed in 2.1.6.
 """
 
 from __future__ import annotations
@@ -38,12 +44,15 @@ VALIDATORS = ("audio_joiner/core/models.py",)
 NAME_WRITERS = (*SANITIZERS, *VALIDATORS)
 
 
+#: Directory parts the walk never reads: the tests, the venv, and the
+#: installer's ``build``/``dist`` output.
+_SKIP_PARTS = frozenset({"tests", ".venv", ".git", "__pycache__", "build", "dist"})
+
+
 def _first_party_sources() -> list[Path]:
     """Return every first-party Python module, tests and the venv excluded."""
     return sorted(
-        path
-        for path in REPO_ROOT.rglob("*.py")
-        if not {"tests", ".venv", "__pycache__"} & set(path.parts)
+        path for path in REPO_ROOT.rglob("*.py") if not _SKIP_PARTS & set(path.parts)
     )
 
 
