@@ -165,7 +165,7 @@ class TestResolveDevice:
 
 
 class TestStatusLine:
-    """Changed in 3.3.1: the caption the window and the card both show."""
+    """Changed in 3.4.0: the caption the window and the card both show."""
 
     def test_the_caption_names_the_device_and_its_evidence(
         self, monkeypatch: pytest.MonkeyPatch

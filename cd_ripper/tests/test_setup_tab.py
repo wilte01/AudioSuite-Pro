@@ -1,6 +1,6 @@
 """Tests for cd_ripper.ui.setup_tab — the CLI pre-fill and the rip it configures.
 
-Changed in 3.3.1: a Master Driver launch now carries the card's quality level
+Changed in 3.4.0: a Master Driver launch now carries the card's quality level
 and verification mode into the rip. The test drives the real Setup tab through
 ``apply_cli_settings`` and ``_proceed``, and reads the state the rip consumes,
 so a value the window merely displays cannot pass it.

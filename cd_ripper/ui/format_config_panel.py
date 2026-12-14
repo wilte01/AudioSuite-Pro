@@ -7,7 +7,7 @@ Changed in 3.3.0: the quality selector is a slider that snaps only to the
 current format's own options, rebuilt when the output format changes; the
 variable still carries the same option label the ripper reads.
 
-Changed in 3.3.1: the panel can show a level and a verification mode a Master
+Changed in 3.4.0: the panel can show a level and a verification mode a Master
 Driver launch names, so the card's two choices reach the rip.
 """
 
@@ -187,7 +187,7 @@ class FormatConfigPanel:
         """Rebuild the slider, landing on *preferred* when the format offers it."""
         from cd_ripper.core.metadata_resolver import quality_options_for_format
 
-        # Changed in 3.3.1: one lookup shared with the CLI and the Master
+        # Changed in 3.4.0: one lookup shared with the CLI and the Master
         # Driver card.
         opts = quality_options_for_format(self.fmt_var.get())
         choices = list(opts.keys()) if opts else ["Default"]

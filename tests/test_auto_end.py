@@ -13,7 +13,7 @@ that view:
   default and Album Art Sync's 3 s after a failure;
 * a run that wrote no report is marked nowhere, not in the previous run's.
 
-Changed in 3.3.1: the scan starts at the repository root and reads each file
+Changed in 3.4.0: the scan starts at the repository root and reads each file
 through its coding declaration, so a test run cannot point it at another folder
 by leaving the process there.
 

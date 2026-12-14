@@ -91,7 +91,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         )
         invert_combo.pack(side=tk.LEFT, padx=4)
 
-        # Changed in 3.3.1: the card says what the chosen rule does, the same
+        # Changed in 3.4.0: the card says what the chosen rule does, the same
         # sentence the standalone window shows, so a batch picked here is not
         # a set of ids with no description.
         rule_label = add_wrapping_caption(body, pady=(2, 4))

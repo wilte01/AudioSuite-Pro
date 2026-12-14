@@ -6,7 +6,7 @@ pre-fill the directory and dry-run mode.
 
 Changed in 1.0.1: adds parser tests for the driver handshake.
 
-Changed in 3.3.1: covers the Tag from Filenames block the Master Driver card
+Changed in 3.4.0: covers the Tag from Filenames block the Master Driver card
 sends — ``--pattern`` and ``--overwrite``/``--only-fill-blanks``.
 """
 
@@ -95,7 +95,7 @@ class TestParse:
         assert args.only_fill_blanks is True
 
     def test_pattern_repeats_in_the_order_it_is_given(self, tmp_path: Path) -> None:
-        """Changed in 3.3.1: several patterns arrive as several tokens."""
+        """Changed in 3.4.0: several patterns arrive as several tokens."""
         args = parse(
             [
                 "tag_field_updater",

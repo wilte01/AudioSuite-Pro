@@ -253,7 +253,7 @@ def _stub_stem_separator_edges(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         stem_separator_app.suite_config, "load_value", lambda *a, **k: ""
     )
-    # Changed in 3.3.1: the window builds its device caption through the shared
+    # Changed in 3.4.0: the window builds its device caption through the shared
     # ``status_line``, so that is the seam the stub replaces.
     monkeypatch.setattr(
         stem_separator_app,
@@ -1021,7 +1021,7 @@ def _destroy_window(app: suite_app.SuiteApp) -> None:
     the three tab frames live inside the notebook, so those two are the whole
     of what this test owns once the run's poller is stopped.
 
-    Changed in 3.3.1: both trees are freed with ``destroy_tk_tree``. A plain
+    Changed in 3.4.0: both trees are freed with ``destroy_tk_tree``. A plain
     ``destroy`` deletes each child's callback commands but not the ``after``
     timers they scheduled, and the Refinery tab's matplotlib canvas arms one as
     it is built - the root lock now refuses that as a dangling timer.
@@ -1076,7 +1076,7 @@ def window(
     monkeypatch.setattr(cls, "_open_help", _record("help"))
     monkeypatch.setattr(cls, "_open_log", _record("log"))
     monkeypatch.setattr(cls, "_open_folder", _record("folder"))
-    # Changed in 3.3.1: the shell's Glossary control binds this while building,
+    # Changed in 3.4.0: the shell's Glossary control binds this while building,
     # so it is recorded the same way the header buttons are.
     monkeypatch.setattr(cls, "_open_glossary_standard", _record("glossary"))
     # Both tools import the same module object, so one patch covers the pair.
@@ -1155,7 +1155,7 @@ def test_the_header_buttons_reach_the_shell_helpers(
 def test_the_glossary_button_opens_the_suite_glossary(
     window: SimpleNamespace,
 ) -> None:
-    """Changed in 3.3.1: every shell window carries the glossary beside Help.
+    """Changed in 3.4.0: every shell window carries the glossary beside Help.
 
     The guides' pointer sentence sends a reader to Help > Glossary, so a shell
     without this control is a window that tells the reader where to look and

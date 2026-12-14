@@ -9,7 +9,7 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.3.0: the MP3 loudness target is a slider instead of a typed
 field.
 
-Changed in 3.3.1: the sample-rate and bit-depth lists come from the tool's own
+Changed in 3.4.0: the sample-rate and bit-depth lists come from the tool's own
 presets, so a card launch cannot pick a rate the validator rejects, and the
 card has the window's Dither switch, wired to ``--no-dither``.
 """
@@ -107,7 +107,7 @@ def _build_rows(
         values=("highest", "high", "medium", "low"),
     ).pack(side=tk.LEFT, padx=6)
 
-    # Changed in 3.3.1: the window's own presets, so the card offers no rate
+    # Changed in 3.4.0: the window's own presets, so the card offers no rate
     # or depth the validator refuses, and the same values the window's sliders
     # can reach.
     add_choice_slider_row(
@@ -129,7 +129,7 @@ def _build_rows(
     )
     state._converter_bit_depth_menu = bit_depth_combo
 
-    # Changed in 3.3.1: the card mirrors the standalone window, so a format
+    # Changed in 3.4.0: the card mirrors the standalone window, so a format
     # that cannot carry a chosen depth greys the control instead of leaving a
     # value the run ignores.
     def _sync_bit_depth_state() -> None:
@@ -168,7 +168,7 @@ def _build_rows(
         activeforeground=styles.FG_MAIN,
     ).pack(side=tk.LEFT)
 
-    # Changed in 3.3.1: the window's dither switch. The default is on, so only
+    # Changed in 3.4.0: the window's dither switch. The default is on, so only
     # a cleared switch travels as ``--no-dither``.
     r5b = tk.Frame(body, bg=styles.BG_WHITE)
     r5b.pack(fill="x", pady=(2, 1))

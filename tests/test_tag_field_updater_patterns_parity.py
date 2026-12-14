@@ -1,6 +1,6 @@
 """The Tag Field Updater card's pattern box and saved group reach the run.
 
-Changed in 3.3.1: the card offered one pattern and no saved group, so a batch
+Changed in 3.4.0: the card offered one pattern and no saved group, so a batch
 could not try the window's several patterns or reload a named set.  This test
 types into the card, loads a saved group into it, and reads the built argv back
 through the tool's own parser, so a value that stops travelling fails here.

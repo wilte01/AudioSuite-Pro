@@ -15,14 +15,14 @@ Two windows show that panel - the standalone Audio Refinery and the Master
 Driver's REFINE tab - so both measurements live here and both hosts call them.
 Neither starts a run, touches a registry, or writes audio or a report.
 
-Changed in 3.3.1: created.  The preview was a method of ``AudioRefineryApp``, so
+Changed in 3.4.0: created.  The preview was a method of ``AudioRefineryApp``, so
 the Master Driver's embedded tab had no way to reach it and built its button
 permanently disabled.
-Changed in 3.3.1: ``best_audio_preview`` takes ``on_progress``.  Decoding a
+Changed in 3.4.0: ``best_audio_preview`` takes ``on_progress``.  Decoding a
 folder's worth of files takes seconds, and the panel ran it on the Tk thread
 with no sign of work, so the button looked dead.  The callback runs on the
 worker thread, so it may only post to a queue - never touch a widget.
-Changed in 3.3.1: ``noise_report`` takes the same ``on_progress``, because its
+Changed in 3.4.0: ``noise_report`` takes the same ``on_progress``, because its
 one decode froze the window the same way.
 """
 

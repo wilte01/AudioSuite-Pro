@@ -53,7 +53,7 @@ must be a slider over the same stops, every output-directory field must offer a
 Browse button, and so must every optional export file.  The
 ``TestCardLayoutContract`` classes hold all five rules in one place.
 
-Changed in 3.3.1: the card fixtures carry the controls the audit found missing
+Changed in 3.4.0: the card fixtures carry the controls the audit found missing
 — the CUE sheet fields, the Track Splitter naming pattern, the Spectrum Viewer
 colour map, the Spectral Repair selection, the Library Statistics Camelot tick
 and the Tag Field Updater filename source.
@@ -84,7 +84,7 @@ from track_splitter.core.models import DEFAULT_NAMING
 def parent(root):
     """Fresh Frame parent for each test so geometry state is isolated.
 
-    Changed in 3.3.1: the frame is freed with ``destroy_tk_tree``, which cancels
+    Changed in 3.4.0: the frame is freed with ``destroy_tk_tree``, which cancels
     the ``after`` timers the widgets inside it scheduled.  The root conftest now
     fails a test that leaves a timer armed, so a plain ``destroy`` - which Tk
     does not cancel timers for - is the leak that lock reports.
@@ -960,7 +960,7 @@ class TestCdRipperCard:
         assert any(str(state.cd_ripper_toggle) in v for v in variables)
 
     def test_the_quality_slider_follows_the_format(self, parent, root, _import):
-        """Changed in 3.3.1: the card offers the standalone window's levels."""
+        """Changed in 3.4.0: the card offers the standalone window's levels."""
         from tkinter import ttk
 
         from cd_ripper.core.metadata_resolver import (
@@ -998,7 +998,7 @@ class TestCdRipperCard:
         assert state.cd_ripper_quality.get() == "Default"
 
     def test_the_verify_row_offers_the_cli_modes(self, parent, root, _import):
-        """Changed in 3.3.1: the card offers the standalone window's modes."""
+        """Changed in 3.4.0: the card offers the standalone window's modes."""
         from tkinter import ttk
 
         from cd_ripper.core.metadata_resolver import VERIFY_MODES
@@ -1208,7 +1208,7 @@ class TestConverterCard:
         assert hasattr(state, "_converter_format_menu")
 
     def test_bit_depth_is_greyed_for_a_format_without_one(self, parent, root, _import):
-        """Changed in 3.3.1: the card mirrors the standalone window."""
+        """Changed in 3.4.0: the card mirrors the standalone window."""
         state = _make_state(root)
         state.converter_output_format.set("mp3")
         state.converter_bit_depth.set("24")
@@ -1247,7 +1247,7 @@ class TestConverterCard:
         assert any(str(state.converter_quality) in v for v in combo_var_names)
 
     def test_the_rate_list_is_the_tool_presets(self, parent, root, _import):
-        """Changed in 3.3.1: every rate the card offers is one the tool allows."""
+        """Changed in 3.4.0: every rate the card offers is one the tool allows."""
         from music_format_converter.core.ffmpeg_params import SAMPLE_RATE_PRESETS
 
         state = _make_state(root)
@@ -1279,7 +1279,7 @@ class TestConverterCard:
         assert state.converter_sample_rate.get() == SAMPLE_RATE_PRESETS[-1]
 
     def test_the_bit_depth_list_is_the_tool_presets(self, parent, root, _import):
-        """Changed in 3.3.1: the last depth is 32-bit float, as the tool has it."""
+        """Changed in 3.4.0: the last depth is 32-bit float, as the tool has it."""
         from music_format_converter.core.ffmpeg_params import BIT_DEPTH_PRESETS
 
         state = _make_state(root)
@@ -1298,7 +1298,7 @@ class TestConverterCard:
         assert state.converter_bit_depth.get() == "float"
 
     def test_dither_checkbutton_wired(self, parent, root, _import):
-        """Changed in 3.3.1: the card has the window's Dither switch."""
+        """Changed in 3.4.0: the card has the window's Dither switch."""
         state = _make_state(root)
         _import.build(parent, state, on_browse_output=lambda: None)
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
@@ -1632,7 +1632,7 @@ class TestChannelToolsCardExecuted:
         )
 
     def test_the_rule_sentence_follows_the_operation(self, parent, root, _import):
-        """Changed in 3.3.1: the card says what the chosen rule does."""
+        """Changed in 3.4.0: the card says what the chosen rule does."""
         from tkinter import ttk
 
         from audio_suite_shared import channel_ops
@@ -1659,7 +1659,7 @@ class TestChannelToolsCardExecuted:
 
 
 class TestCardCaptionWrap:
-    """Changed in 3.3.1: a caption wraps at its card's width, not a fixed one."""
+    """Changed in 3.4.0: a caption wraps at its card's width, not a fixed one."""
 
     @staticmethod
     def test_the_wrap_follows_the_width_less_a_margin() -> None:
@@ -1676,7 +1676,7 @@ class TestCardCaptionWrap:
 
 
 class TestDuplicateFinderCard:
-    """Changed in 3.3.1: the disposition explains itself and greys the folder."""
+    """Changed in 3.4.0: the disposition explains itself and greys the folder."""
 
     @staticmethod
     @pytest.fixture()
@@ -1725,7 +1725,7 @@ class TestDuplicateFinderCard:
         assert LABELS["delete"] in texts
         assert str(entry.cget("state")) == "disabled"
         assert str(browse.cget("state")) == "disabled"
-        # Changed in 3.3.1: the row must look unused, not only be unusable.  A
+        # Changed in 3.4.0: the row must look unused, not only be unusable.  A
         # disabled entry keeps its white fill and black caption otherwise.
         assert str(entry.cget("disabledbackground")) == styles.BG_READONLY
         assert str(entry.cget("bg")) == styles.BG_READONLY
@@ -1894,7 +1894,7 @@ class TestFileReorganizerCardExecuted:
         assert any(str(state.file_reorg_output_dir) in v for v in var_names)
 
     def test_the_destination_is_marked_required(self, parent, root, _import):
-        """Changed in 3.3.1: the card says the folder is required."""
+        """Changed in 3.4.0: the card says the folder is required."""
         from audio_suite_shared import styles
 
         state = _make_state(root)
@@ -2602,7 +2602,7 @@ class TestSpectralViewerCard:
         return spectral_viewer_card
 
     def test_the_time_window_and_ceiling_are_wired(self, parent, root, _import):
-        """Changed in 3.3.1: the card has the window's Time window and Max
+        """Changed in 3.4.0: the card has the window's Time window and Max
         frequency fields, so a batch renders the slice the card shows."""
         state = _make_state(root)
         _import.build(parent, state)

@@ -25,10 +25,10 @@ Changed in 2.4.1: reads the driver argv through the shared
 ``scan_value_options`` / ``parse_driver_handshake`` grammar instead of
 its own scanner (WP-4, C-M8).
 
-Changed in 3.3.1: the three scan-mode labels and the Camelot flag live here, so
+Changed in 3.4.0: the three scan-mode labels and the Camelot flag live here, so
 the window, the parser and the Master Driver card name one set.
 
-Changed in 3.3.1: ``--export-m3u`` and ``--export-html`` join the two export
+Changed in 3.4.0: ``--export-m3u`` and ``--export-html`` join the two export
 paths, so the card offers every file the window's own Export dialog writes.
 """
 

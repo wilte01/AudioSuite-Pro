@@ -453,7 +453,7 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             pady=3,
             command=self._open_help,
         ).pack(side=tk.RIGHT)
-        # Changed in 3.3.1: the glossary is one click away in every shell
+        # Changed in 3.4.0: the glossary is one click away in every shell
         # window, beside Help, so the guides' pointer sentence has a target.
         tk.Button(
             self.help_frame,

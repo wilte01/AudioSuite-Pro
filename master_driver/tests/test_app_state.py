@@ -5,8 +5,8 @@ Tests for master_driver.state.app_state (AppState) and
 Changed in 3.2.0: the Refinery's scope variable reads the shared constant
 (REC-3).
 Changed in 3.2.0: the ENRICH tab's global scope variable (Q-2 follow-up).
-Changed in 3.3.1: the CD Ripper's quality variable.
-Changed in 3.3.1: the Library Statistics scan mode names the window's own three
+Changed in 3.4.0: the CD Ripper's quality variable.
+Changed in 3.4.0: the Library Statistics scan mode names the window's own three
 modes, its Camelot tick replaces the duplicated refresh flag, and the File
 Reorganizer's pattern editors start at the templates the window pre-fills.
 

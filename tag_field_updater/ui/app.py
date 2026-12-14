@@ -61,7 +61,7 @@ window supplies only ``_dispatch_ui_message`` (D31).
 Changed in 2.9.0: the run report is the shell's ``_write_run_report_standard``,
 so this window supplies only the run's rows (D32).
 
-Changed in 3.3.1: a Master Driver launch fills the Tag from Filenames block
+Changed in 3.4.0: a Master Driver launch fills the Tag from Filenames block
 from argv — the pattern and the only-fill-blanks choice — so the batch runs
 the source the card shows.
 """
@@ -278,7 +278,7 @@ class TagFieldUpdaterApp(SuiteApp):
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
         self.auto_end = bool(parsed.auto_end)
-        # Changed in 3.3.1: the card's filename source.  The patterns are filled
+        # Changed in 3.4.0: the card's filename source.  The patterns are filled
         # without the user-facing handler, so a launch that asks for Live
         # Update keeps it; a pattern is only a dry run when the user ticks it.
         self.only_fill_blanks.set(parsed.only_fill_blanks)

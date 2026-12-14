@@ -8,7 +8,7 @@ Changed in 3.3.0: the scope switch leads the body, above the description and
 the tool's own options.  The Target Size drop-down is a slider over the same
 four stops the window's own slider offers, read from the shared size list.
 
-Changed in 3.3.1: the size row and the caption carry the window's own words, so
+Changed in 3.4.0: the size row and the caption carry the window's own words, so
 the card and the window describe one setting.
 """
 

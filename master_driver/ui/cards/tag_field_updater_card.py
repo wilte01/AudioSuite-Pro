@@ -1,14 +1,14 @@
 """Tag Field Updater card for Master Driver UI.
 
-Changed in 3.3.1: the card carries the window's Tag from Filenames block — the
+Changed in 3.4.0: the card carries the window's Tag from Filenames block — the
 mode switch, the pattern box and the only-fill-blanks choice — so a batch tags
 the same fields from names a hand run does.
 
-Changed in 3.3.1: the box holds several patterns, one per line, and a saved
+Changed in 3.4.0: the box holds several patterns, one per line, and a saved
 action group fills it.  A single pattern could describe one naming convention
 only, while the window tries each line in turn and reloads a saved set by name.
 
-Changed in 3.3.1: a ticked filename source with an empty box says a pattern is
+Changed in 3.4.0: a ticked filename source with an empty box says a pattern is
 required, and the batch builder returns an empty list for that state, so the
 launch gate reports the module instead of opening a window that warns.
 """

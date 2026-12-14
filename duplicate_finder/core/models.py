@@ -11,7 +11,7 @@ cached record and one made from a freshly fingerprinted file cannot differ.
 Changed in 2.3.0: new duplicate-detection tool (backlog F-02): fingerprint distance,
 clustering, cache and quarantine.
 
-Changed in 3.3.1: the similarity range the window's slider and the Master Driver
+Changed in 3.4.0: the similarity range the window's slider and the Master Driver
 card offer is declared once, as ``THRESHOLD_MIN``/``THRESHOLD_MAX``, so the two
 cannot drift apart.
 """

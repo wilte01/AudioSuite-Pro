@@ -6,7 +6,7 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.3.0: the output directory gains the shared Browse button, so the
 destination is picked rather than typed.
 
-Changed in 3.3.1: the card offers the level and the verification the standalone
+Changed in 3.4.0: the card offers the level and the verification the standalone
 window offers. The quality row is rebuilt from the chosen format's own
 presets, the Verify Rips row lists the modes the ripper accepts, and both reach
 the ripper as ``--quality`` and ``--verify``.
@@ -27,7 +27,7 @@ from master_driver.ui.cards._card_base import add_folder_row, build_card_shell
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        # Changed in 3.3.1: every field row carries the same padding, so the
+        # Changed in 3.4.0: every field row carries the same padding, so the
         # taller quality row is spaced like the rest instead of squeezed
         # between Format and Tracks.
         row_pady = 3
@@ -70,7 +70,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         )
         format_combo.pack(side=tk.LEFT, padx=6)
 
-        # Changed in 3.3.1: the quality row the standalone window has. A
+        # Changed in 3.4.0: the quality row the standalone window has. A
         # format's levels change with the format, so the row is rebuilt from
         # the chosen format's own presets (WAV has none, so it offers the one
         # Default the ripper then ignores).
@@ -99,7 +99,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         format_combo.bind("<<ComboboxSelected>>", lambda _event: _rebuild_quality())
         _rebuild_quality()
 
-        # Changed in 3.3.1: the Verify Rips row the standalone window has.
+        # Changed in 3.4.0: the Verify Rips row the standalone window has.
         r_verify = tk.Frame(body, bg=styles.BG_WHITE)
         r_verify.pack(fill="x", pady=row_pady)
         tk.Label(

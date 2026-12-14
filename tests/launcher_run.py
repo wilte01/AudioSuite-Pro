@@ -13,7 +13,7 @@ Changed in 3.0.0: new file.  Holds the held-album driver launch both
 refused-step tests drive, so the window-level test and the Driver-level one
 cannot drift apart about what they call a real launch.
 
-Changed in 3.3.1: the child environment asks the window to stay hidden.  A
+Changed in 3.4.0: the child environment asks the window to stay hidden.  A
 bare pytest run flashed the Tempo Analyzer's Setup screen on the developer's
 desktop, because two tests launch this real launcher to read the refusal status
 it exits with; the window is now built and never mapped.

@@ -5,7 +5,7 @@ The preview is the panel's report, not a run: it measures with the same
 writes nothing.  A folder that cannot be read and a file that will not decode
 are report lines, never exceptions.
 
-Changed in 3.3.1: created with the shared preview both windows call.
+Changed in 3.4.0: created with the shared preview both windows call.
 """
 
 from __future__ import annotations

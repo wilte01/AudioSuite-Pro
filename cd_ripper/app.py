@@ -11,7 +11,7 @@ Changed in 1.2.0: records what the disc's rip still owes the user (tracks that
 did not rip, including the ones verification rejected) as the run's note, so a
 Master Driver batch reports it on the CD Ripper step.
 
-Changed in 3.3.1: a driver launch carries its quality level and verification
+Changed in 3.4.0: a driver launch carries its quality level and verification
 mode into the Setup tab, so the card's two choices reach the rip.
 """
 
@@ -107,7 +107,7 @@ class CDRipperApp(UIHelperMixin):
             pady=3,
             command=self._open_help,
         ).pack(side=tk.RIGHT)
-        # Changed in 3.3.1: the glossary sits beside Help, where the guides'
+        # Changed in 3.4.0: the glossary sits beside Help, where the guides'
         # pointer sentence sends a reader.
         tk.Button(
             help_frame,

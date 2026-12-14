@@ -1597,7 +1597,7 @@ class TestRecursiveScope:
 class TestReadOnlyActions:
     """The window's two read-only actions are the shared core measurements.
 
-    Changed in 3.3.1: the preview goes through the panel's runner (off the Tk
+    Changed in 3.4.0: the preview goes through the panel's runner (off the Tk
     thread, report in its own window) and the noise analysis through the shared
     report, so the Master Driver's embedded tab behaves the same way.
     """

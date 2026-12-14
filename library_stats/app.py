@@ -55,7 +55,7 @@ Driver card passes are fields on the Setup tab with a Browse button, prefilled
 from argv and used at the end of each scan, so the card and the window offer
 the same options.
 
-Changed in 3.3.1: ``--camelot`` ticks the Camelot box, so a batch and a hand
+Changed in 3.4.0: ``--camelot`` ticks the Camelot box, so a batch and a hand
 run export the same CSV columns.  A typed name with no folder is written
 beside the scanned folder, and the expected extension is added when it is
 missing.
@@ -207,7 +207,7 @@ class LibraryStatsApp(SuiteApp):
         # Changed in 3.3.0: editable on the Setup tab, and prefilled from argv.
         self.export_csv_var = tk.StringVar(value="")
         self.export_json_var = tk.StringVar(value="")
-        # Changed in 3.3.1: the two playlist exports the window's Export dialog
+        # Changed in 3.4.0: the two playlist exports the window's Export dialog
         # already writes, now selectable on the Setup tab and from argv.
         self.export_m3u_var = tk.StringVar(value="")
         self.export_html_var = tk.StringVar(value="")
@@ -239,7 +239,7 @@ class LibraryStatsApp(SuiteApp):
         self._notebook: ttk.Notebook = self.notebook
         self._status_var: tk.StringVar = self.overall_status
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
-        # Changed in 3.3.1: the Camelot tick is built with the Setup tab, so
+        # Changed in 3.4.0: the Camelot tick is built with the Setup tab, so
         # argv's value is applied once the shell has made the widget.
         self._camelot_var.set(self._cli_camelot)
 

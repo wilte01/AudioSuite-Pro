@@ -1,6 +1,6 @@
 """The Stem Separator card shows the window's device sentence and sends it.
 
-Changed in 3.3.1: the card kept its own three device names and showed no status,
+Changed in 3.4.0: the card kept its own three device names and showed no status,
 so a batch could pick a device and never see whether torch would use it.  Both
 surfaces now read the shared ``DEVICE_CHOICES`` and the card shows the same
 sentence the window's Setup tab shows.

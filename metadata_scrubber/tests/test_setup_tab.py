@@ -48,7 +48,7 @@ def tab_vars(root: tk.Tk) -> dict[str, tk.Variable]:
 
 @pytest.fixture
 def parent(root: tk.Tk) -> tk.Frame:
-    """Changed in 3.3.1: freed with ``destroy_tk_tree`` so the tab's ``after``
+    """Changed in 3.4.0: freed with ``destroy_tk_tree`` so the tab's ``after``
     timers go with it; the root conftest now fails a test that leaves one
     armed."""
     frame = tk.Frame(root)

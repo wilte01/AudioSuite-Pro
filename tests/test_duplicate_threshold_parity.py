@@ -1,6 +1,6 @@
 """One similarity range for the Duplicate Finder's window and card.
 
-Changed in 3.3.1: the window's slider offered 0.02-0.40 while the Master Driver
+Changed in 3.4.0: the window's slider offered 0.02-0.40 while the Master Driver
 card's offered 0.01-1.00. Both now read ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from
 ``duplicate_finder.core.models``, and this test builds both controls so a future
 edit to either surface fails here instead of shipping two ranges.

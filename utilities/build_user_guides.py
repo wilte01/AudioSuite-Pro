@@ -78,7 +78,7 @@ the guide used to be reported only as unexplained container drift.
 Changed in 2.5.0: BPM Analyzer's guide is the first to carry figures, which
 exercises that image block end to end - three PNGs and 177 KB of
 ``word/media`` entries - and keeps ``--check`` byte-exact on them.
-Changed in 3.3.1: every guide but the glossary itself now closes with a
+Changed in 3.4.0: every guide but the glossary itself now closes with a
 ``## Words in this guide`` section.  ``guide_words`` picks up to
 ``MAX_GUIDE_WORDS`` glossary entries the guide's own Markdown prints, keeping
 out ``EVERYDAY_WORDS`` and preferring a word the guide uses more often, so a

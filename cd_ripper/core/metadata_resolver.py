@@ -40,7 +40,7 @@ FORMAT_OPTIONS = {
 #: them.  These are ``RipVerificationMode``'s values; the CLI's ``--verify``
 #: choice and the Master Driver card both read this one tuple, so a mode a
 #: window offers is one the ripper understands.
-# Changed in 3.3.1: one list for the CLI choice and the CD Ripper card.
+# Changed in 3.4.0: one list for the CLI choice and the CD Ripper card.
 VERIFY_MODES: tuple[str, ...] = ("twice", "off", "accuraterip")
 
 MP3_QUALITY_ARGS = {
@@ -104,7 +104,7 @@ def format_key(fmt: str) -> str:
 def quality_options_for_format(fmt: str) -> dict[str, list[str]] | None:
     """Return the quality presets of *fmt*, however the caller spells it.
 
-    Changed in 3.3.1: one lookup for the CLI, the Setup tab and the Master
+    Changed in 3.4.0: one lookup for the CLI, the Setup tab and the Master
     Driver card, so a level offered in a window is one the ripper can use.
 
     Args:

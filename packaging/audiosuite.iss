@@ -81,7 +81,7 @@ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; Value
 Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\{#MasterLauncher}"""; WorkingDir: "{app}"; Description: "Launch {#AppName}"; Flags: postinstall nowait skipifsilent
 
 [Code]
-// Changed in 3.3.1: the uninstaller removes the PATH entry the install added.
+// Changed in 3.4.0: the uninstaller removes the PATH entry the install added.
 // Inno never undoes this [Registry] write by itself - the uninsdeletevalue flag
 // deletes the whole Path value, not this entry - so an uninstall left the bin
 // folder behind, naming a folder that no longer existed, and every shell

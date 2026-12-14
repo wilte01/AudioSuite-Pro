@@ -23,7 +23,7 @@ Changed in 2.4.1: reads the driver argv through the shared
 ``scan_value_options`` / ``parse_driver_handshake`` grammar instead of
 its own scanner (WP-4, C-M8).
 
-Changed in 3.3.1: reads ``--quality`` and ``--verify``, so the level and the
+Changed in 3.4.0: reads ``--quality`` and ``--verify``, so the level and the
 verification the Master Driver card shows are the ones the rip uses.
 """
 

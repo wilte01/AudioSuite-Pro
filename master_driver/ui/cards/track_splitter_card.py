@@ -5,7 +5,7 @@ Changed in 2.5.0: new tool (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E4).
 Changed in 3.3.0: the gap settings are sliders, and the optional output folder
 offers the shared Browse button.
 
-Changed in 3.3.1: the card offers the naming pattern its window offers, and the
+Changed in 3.4.0: the card offers the naming pattern its window offers, and the
 two length sliders step at the window's own values (10 ms, 100 ms) so a drag
 lands on the same settings either way.
 """

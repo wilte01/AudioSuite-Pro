@@ -706,7 +706,7 @@ def build(
     if on_preview_best_audio is None:
         preview_btn.configure(state="disabled")
 
-    # Changed in 3.3.1: the report slot is the variable its label shows, the
+    # Changed in 3.4.0: the report slot is the variable its label shows, the
     # shape the Noise panel's Analyse action already uses.  It was a Label, so
     # every host that wrote the report with ``.set()`` raised AttributeError and
     # the preview showed nothing anywhere.
@@ -725,7 +725,7 @@ def build(
     ).pack(fill="x", pady=(2, 0))
     _state["auto_result"] = auto_result_var
 
-    # Changed in 3.3.1: the slow measurement runs off the Tk thread and its
+    # Changed in 3.4.0: the slow measurement runs off the Tk thread and its
     # report opens in a window of its own, so this status line stays one line
     # and the stage cards are not squeezed under a wall of text.  A host starts
     # it from its own action through ``_state["preview_runner"]``.
@@ -771,7 +771,7 @@ def build(
         on_analyse_noise,
         auto_registry=auto_registry,
     )
-    # Changed in 3.3.1: the noise analysis runs off the Tk thread too, and its
+    # Changed in 3.4.0: the noise analysis runs off the Tk thread too, and its
     # one-line report stays in the stage card that asked for it.
     noise_widgets = _state["noise_widgets"]
     _state["noise_runner"] = SlowActionRunner(
@@ -1174,7 +1174,7 @@ def _build_noise_reduction_panel(
     """
     p = config.noise_reduction_params
     widgets: dict[str, Any] = {}
-    # Changed in 3.3.1: the Analyse action is a measurement, not a manual entry,
+    # Changed in 3.4.0: the Analyse action is a measurement, not a manual entry,
     # so the stage's Auto lock leaves it live.  Ticking Auto for this stage is
     # exactly when a user wants to see the noise the run would decide on, and
     # greying the button made that impossible.
@@ -2382,7 +2382,7 @@ def _stage_panel(
 ) -> None:
     """Build a collapsible labelled panel for one pipeline stage.
 
-    Changed in 3.3.1: *keep_enabled* names controls the Auto lock leaves alone
+    Changed in 3.4.0: *keep_enabled* names controls the Auto lock leaves alone
     (the Noise Reduction card's Analyse action, which reports the choice Auto
     is making).  It is read when the entry locks, so the list is filled by the
     extra builder before the lock runs.

@@ -14,7 +14,7 @@ Changed in 3.3.0: the colour range and FFT size are sliders bounded by the
 ranges the command validates; the time window and max frequency stay typed
 because they depend on the loaded file.
 
-Changed in 3.3.1: the colour-map list is the core module's ``CMAP_CHOICES``,
+Changed in 3.4.0: the colour-map list is the core module's ``CMAP_CHOICES``,
 which the Master Driver card reads too.
 """
 

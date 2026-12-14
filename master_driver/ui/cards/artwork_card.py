@@ -10,7 +10,7 @@ Changed in 2.6.0: new card — the Artwork Extractor's batch step.
 Changed in 3.3.0: the scope switch leads the body, above the sidecar name and
 the description.
 
-Changed in 3.3.1: the replace switch carries the window's own wording, so the
+Changed in 3.4.0: the replace switch carries the window's own wording, so the
 card and the window name the same choice.
 """
 

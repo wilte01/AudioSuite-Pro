@@ -19,7 +19,7 @@ Changed in 2.9.0: ``BaseSuiteApp._open_folder`` uses the shared opener (C1), and
 ``bootstrap_tool_app`` no longer installs the pydub no-window proxy itself:
 ``configure_logging`` owns it, because that is the one startup seam every
 windowed entry point reaches and three of them never call this helper.
-Changed in 3.3.1: ``bootstrap_tool_app`` honours ``AUDIOSUITE_HIDDEN_WINDOW``,
+Changed in 3.4.0: ``bootstrap_tool_app`` honours ``AUDIOSUITE_HIDDEN_WINDOW``,
 which a test that drives a real launcher in a subprocess sets so the window is
 built and answered but never shown.  Without it a full run flashed the Tempo
 Analyzer's Setup screen on the developer's desktop, because two tests launch

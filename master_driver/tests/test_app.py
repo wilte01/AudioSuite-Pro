@@ -962,7 +962,7 @@ class TestHelpMenuConstruction:
 class TestGlossaryEntry:
     """Help > Glossary opens the suite glossary (Phase 3 of the definitions plan).
 
-    Changed in 3.3.1: the entry exists, it sits beside the User Guide a beginner
+    Changed in 3.4.0: the entry exists, it sits beside the User Guide a beginner
     already opens, and it reaches the one shared opener rather than a path the
     driver builds itself.
     """

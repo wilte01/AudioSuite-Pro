@@ -14,7 +14,7 @@ Changed in 2.3.0: Restoration (Declip)'s Master Driver card (F-08a).
 Changed in 3.3.0: the scope switch leads the body, and every numeric setting is
 a slider bounded by the range the tool's own parser accepts.
 
-Changed in 3.3.1: every slider is bounded and stepped exactly as the window's
+Changed in 3.4.0: every slider is bounded and stepped exactly as the window's
 is, and the mode list is the tool's own ``MODES``, so a batch and a hand run
 can select the same repair.
 """

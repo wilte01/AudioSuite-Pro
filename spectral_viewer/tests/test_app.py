@@ -11,7 +11,7 @@ Changed in 2.1.7: the Help guide resolves under ``documentation/user_guides/``.
 Changed in 3.3.0: the colour range and FFT size are locked to sliders, and the
 bad-number render test drives the still-typed start window.
 
-Changed in 3.3.1: a colour map a Master Driver launch names reaches the figure
+Changed in 3.4.0: a colour map a Master Driver launch names reaches the figure
 instead of the window always rendering magma.
 """
 
@@ -240,7 +240,7 @@ class TestRenderingSettings:
         fake_config: None,
         music_dir: Path,
     ) -> None:
-        """Changed in 3.3.1: the driver's colour map is the one that is drawn."""
+        """Changed in 3.4.0: the driver's colour map is the one that is drawn."""
         window = app_module.SpectralViewerApp(app_root, cmap="viridis")
         window.path_var.set(str(music_dir))
         window._scan_path()
@@ -256,7 +256,7 @@ class TestRenderingSettings:
         fake_config: None,
         music_dir: Path,
     ) -> None:
-        """Changed in 3.3.1: the launcher's slice and ceiling are drawn."""
+        """Changed in 3.4.0: the launcher's slice and ceiling are drawn."""
         window = app_module.SpectralViewerApp(
             app_root, start_s=0.1, end_s=0.4, max_freq=1500.0
         )
@@ -398,7 +398,7 @@ class TestExport:
 
 
 class TestGlossary:
-    """Changed in 3.3.1: the viewer has Help, so it has Glossary beside it."""
+    """Changed in 3.4.0: the viewer has Help, so it has Glossary beside it."""
 
     def test_the_glossary_button_opens_the_glossary(
         self, app: app_module.SpectralViewerApp, monkeypatch: pytest.MonkeyPatch

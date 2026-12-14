@@ -15,7 +15,7 @@ trailing caption need 797 px of a 857 px notebook at the shipped 850x950
 window, so a shorter saved window clipped the start button; both now sit in the
 shared scrolling column.
 
-Changed in 3.3.1: the slider reads ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from the
+Changed in 3.4.0: the slider reads ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from the
 core models, the same pair the Master Driver card reads, so the card cannot
 offer a range this window does not.
 """

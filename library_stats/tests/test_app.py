@@ -37,7 +37,7 @@ View Log opens on disk.
 Changed in 3.3.0: the Setup tab's two optional export paths and their Browse
 button are locked, including the argv prefill a Master Driver launch uses.
 
-Changed in 3.3.1: the batch CSV honours the Camelot tick, so a driver scan and
+Changed in 3.4.0: the batch CSV honours the Camelot tick, so a driver scan and
 a hand export write the same columns.
 """
 
@@ -1259,7 +1259,7 @@ class TestSetupExportOptions:
 
         assert "Export CSV:" in texts
         assert "Export JSON:" in texts
-        # Changed in 3.3.1: the two playlist exports the card now offers.
+        # Changed in 3.4.0: the two playlist exports the card now offers.
         assert "Export M3U:" in texts
         assert "Export HTML:" in texts
 
@@ -1320,7 +1320,7 @@ class TestSetupExportOptions:
         """A typed name with no folder and no extension is completed for you."""
         written: list[str] = []
 
-        # Changed in 3.3.1: the batch writer takes the Camelot checkbox, so a
+        # Changed in 3.4.0: the batch writer takes the Camelot checkbox, so a
         # stub without the keyword cannot stand in for it.
         def _export(report: StatsReport, path: str, *, camelot: bool = False) -> None:
             written.append(path)
@@ -1355,7 +1355,7 @@ class TestSetupExportOptions:
         export_reads: None,
         tmp_path: Path,
     ) -> None:
-        """Changed in 3.3.1: ``--camelot`` reaches the file the scan writes.
+        """Changed in 3.4.0: ``--camelot`` reaches the file the scan writes.
 
         The tick is the same checkbox the Export dialog reads, so a batch run
         and a hand export write one column set.  Both directions are checked
@@ -1381,7 +1381,7 @@ class TestSetupExportOptions:
         export_reads: None,
         tmp_path: Path,
     ) -> None:
-        """Changed in 3.3.1: the two fields the card sends write real files."""
+        """Changed in 3.4.0: the two fields the card sends write real files."""
         app.export_m3u_var.set("playlist")
         app.export_html_var.set("summary")
         app._write_exports(engine_report)

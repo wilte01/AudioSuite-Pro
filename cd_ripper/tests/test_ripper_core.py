@@ -459,7 +459,7 @@ class TestGetQualityOptions:
 
 
 class TestVerifyModes:
-    """Changed in 3.3.1: the list the CLI and the card share."""
+    """Changed in 3.4.0: the list the CLI and the card share."""
 
     def test_the_list_matches_the_enum(self):
         assert set(VERIFY_MODES) == {mode.value for mode in RipVerificationMode}
@@ -469,7 +469,7 @@ class TestVerifyModes:
 
 
 class TestQualityOptionsForFormat:
-    """Changed in 3.3.1: one lookup whatever case the caller uses."""
+    """Changed in 3.4.0: one lookup whatever case the caller uses."""
 
     @pytest.mark.parametrize("fmt", ["mp3", "MP3", "Mp3"])
     def test_case_no_longer_decides_the_lookup(self, fmt):

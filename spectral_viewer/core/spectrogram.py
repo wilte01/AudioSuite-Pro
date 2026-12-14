@@ -26,7 +26,7 @@ only floor, so ``--db-range`` above 80 shows a quiet bin's true level.
 Measured: a -100 dB tone read -80.000 dB before and -98.82 dB after; 24-bit
 quantization and Hann scalloping account for the remaining 1.2 dB.
 
-Changed in 3.3.1: ``CMAP_CHOICES`` is declared here, beside the default, so the
+Changed in 3.4.0: ``CMAP_CHOICES`` is declared here, beside the default, so the
 window, the command and the Master Driver card offer one list.
 """
 

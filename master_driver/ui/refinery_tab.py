@@ -20,7 +20,7 @@ Changed in 3.2.0: the embedded Setup tab is handed the Driver's own scan-scope
 variable, so the one checkbox both windows show is what the emitted pair reads
 (REC-3).
 
-Changed in 3.3.1: the Best Audio row's Preview decisions action is wired to the
+Changed in 3.4.0: the Best Audio row's Preview decisions action is wired to the
 shared core preview, so the embedded button is live; it measures off the Tk
 thread, shows which file it is on, and opens the report in its own window so the
 stage cards keep their height.  The Noise Reduction card's Analyse noise action
@@ -113,7 +113,7 @@ def build(
     def _after_stages(frame: tk.Frame) -> None:
         """No additional widgets needed after stages."""
 
-    # Changed in 3.3.1: the panel's read-only Best Audio preview is wired here.
+    # Changed in 3.4.0: the panel's read-only Best Audio preview is wired here.
     # It was never passed, and ``setup_tab`` disables a button whose host gives
     # it no action, so the embedded button shipped permanently greyed out while
     # the guide said it reports what Best Audio would decide.  The callback reads

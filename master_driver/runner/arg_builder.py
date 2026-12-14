@@ -55,7 +55,7 @@ flags, because its parser reads a fixed positional block first.
 Changed in 3.2.0: the Refinery entry emits ``--recursive``/``--no-recursive``
 from the Refine tab's variable (REC-3).
 
-Changed in 3.3.1: every utility entry emits the options its card offers, so a
+Changed in 3.4.0: every utility entry emits the options its card offers, so a
 batch and a hand run configure one run: the CUE sheet's target and album
 fields, the Library Statistics scan mode and Camelot tick, the Track Splitter's
 naming pattern, the Spectral Viewer's colour map, the Spectral Repair's
@@ -326,7 +326,7 @@ def _build_utility_tool_args(
         ),
         # Changed in 2.6.0: the CUE exporter is schedulable as a batch step
         # (F-E8 follow-up).
-        # Changed in 3.3.1: its sheet target and album fields travel when the
+        # Changed in 3.4.0: its sheet target and album fields travel when the
         # card holds them, so the batch writes the sheet the card describes.
         "cue_sheet": lambda: (
             [path, mode_flag, start_flag, end_flag]
@@ -382,7 +382,7 @@ def _build_utility_tool_args(
         "cd_ripper": lambda: _build_cd_ripper_args(
             state, mode_flag, start_flag, end_flag
         ),
-        # Changed in 3.3.1: the card's Scan Mode names the window's three
+        # Changed in 3.4.0: the card's Scan Mode names the window's three
         # modes, and each maps to the flag that selects it there: Incremental
         # Scan reads the cache, Full Scan rebuilds it and Direct Scan uses no
         # cache at all.
@@ -441,7 +441,7 @@ def _build_utility_tool_args(
                 state.track_splitter_min_track.get() or "5000",
                 "--boundary",
                 state.track_splitter_boundary.get() or "midpoint",
-                # Changed in 3.3.1: the card's naming pattern reaches the run.
+                # Changed in 3.4.0: the card's naming pattern reaches the run.
                 "--naming",
                 state.track_splitter_naming.get(),
             ]
@@ -494,10 +494,10 @@ def _build_utility_tool_args(
                 state.spectral_n_fft.get(),
                 "--db-range",
                 state.spectral_db_range.get(),
-                # Changed in 3.3.1: the card's colour map reaches the renderer.
+                # Changed in 3.4.0: the card's colour map reaches the renderer.
                 "--cmap",
                 state.spectral_cmap.get(),
-                # Changed in 3.3.1: the time window and the frequency ceiling
+                # Changed in 3.4.0: the time window and the frequency ceiling
                 # travel too, so the batch renders the slice the card shows.
                 "--start-s",
                 state.spectral_start_s.get() or "0",
@@ -509,7 +509,7 @@ def _build_utility_tool_args(
         ),
         # Changed in 3.0.0: the spectral repair editor's saved operation
         # (F-M2 order #5).
-        # Changed in 3.3.1: the selection's edges, the heal method and the FFT
+        # Changed in 3.4.0: the selection's edges, the heal method and the FFT
         # size travel with the operation, so the batch repeats the edit the
         # card shows rather than the tool's own defaults.
         "spectral_repair": lambda: [
@@ -532,12 +532,12 @@ def _build_utility_tool_args(
             "--n-fft",
             state.spectral_repair_n_fft.get() or "2048",
         ],
-        # Changed in 3.3.1: a blank destination blocks the step, as the window's
+        # Changed in 3.4.0: a blank destination blocks the step, as the window's
         # own run does; it sends no ``--output-dir`` at all.
         "file_reorganizer": lambda: _build_file_reorganizer_args(
             path, mode_flag, start_flag, end_flag, state
         ),
-        # Changed in 3.3.1: the card's Tag from Filenames block reaches the
+        # Changed in 3.4.0: the card's Tag from Filenames block reaches the
         # window, whose parser reads one ``--pattern`` per line in box order,
         # the saved group's name and the write mode.
         "tag_field_updater": lambda: _build_tag_field_updater_args(
@@ -658,7 +658,7 @@ def _build_converter_args(
         args += ["--bit-depth", bit_depth]
     if state.converter_normalize_mp3.get():
         args.append("--normalize-mp3")
-    # Changed in 3.3.1: the card's dither switch. Dither is on by default in
+    # Changed in 3.4.0: the card's dither switch. Dither is on by default in
     # the window, so only a cleared switch travels, as the parser's tri-state
     # expects.
     if not state.converter_dither.get():
@@ -1172,12 +1172,12 @@ def _build_cd_ripper_args(
     if output_dir:
         args += ["--output-dir", output_dir]
     args += ["--format", state.cd_ripper_format.get()]
-    # Changed in 3.3.1: the card's quality slider reaches the ripper, so a
+    # Changed in 3.4.0: the card's quality slider reaches the ripper, so a
     # level picked in the driver is not replaced by the format's default.
     quality = state.cd_ripper_quality.get()
     if quality:
         args += ["--quality", quality]
-    # Changed in 3.3.1: the card's Verify Rips row reaches the ripper the same
+    # Changed in 3.4.0: the card's Verify Rips row reaches the ripper the same
     # way the standalone window's setting does.
     verify = state.cd_ripper_verify.get()
     if verify:

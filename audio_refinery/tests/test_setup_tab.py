@@ -1351,7 +1351,7 @@ class TestBestAudioPanel:
     ) -> None:
         """Ticking Auto for this stage is when its report is most wanted.
 
-        Changed in 3.3.1: the lock greyed the Analyse button with the rest of
+        Changed in 3.4.0: the lock greyed the Analyse button with the rest of
         the card, so the one action that reports what Auto would choose could
         not be pressed exactly when Auto was deciding.
         """
@@ -1433,7 +1433,7 @@ class TestBestAudioPanel:
             on_preview_best_audio=lambda: calls.append(1),
         )
 
-        # Changed in 3.3.1: the slot is the variable its label shows, so a host
+        # Changed in 3.4.0: the slot is the variable its label shows, so a host
         # can write the report.  It was a Label, and ``.set()`` on it raised
         # AttributeError, so the preview showed nothing in either window.
         assert isinstance(widgets["auto_result"], tk.StringVar)

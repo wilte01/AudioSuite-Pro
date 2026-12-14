@@ -5,7 +5,7 @@ must parse the Master Driver's argv and pre-fill the GUI widgets.
 
 Changed in 1.0.1: adds parser tests for the driver handshake.
 
-Changed in 3.3.1: covers ``--quality`` and ``--verify``, the two options the
+Changed in 3.4.0: covers ``--quality`` and ``--verify``, the two options the
 Master Driver card sends.
 """
 

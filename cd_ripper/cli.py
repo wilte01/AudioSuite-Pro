@@ -15,7 +15,7 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
-Changed in 3.3.1: the format name is resolved through
+Changed in 3.4.0: the format name is resolved through
 ``metadata_resolver.format_key`` (one lookup, shared with the quality presets
 and the Master Driver card) instead of an inline scan of ``FORMAT_OPTIONS``.
 """

@@ -42,7 +42,7 @@ refused to start, not only its exit code (D-22).
 Changed in 3.3.0: pins Album Art Sync's scope pair on the ENRICH card's argv
 (``art_sync_recursive``).
 
-Changed in 3.3.1: pins every utility card option the audit found unwired — the
+Changed in 3.4.0: pins every utility card option the audit found unwired — the
 CUE sheet fields, the Library Statistics scan mode and Camelot tick, the Track
 Splitter naming pattern, the Spectrum Viewer colour map, the Spectral Repair
 selection and the Tag Field Updater filename source.
@@ -911,7 +911,7 @@ class TestBuildUtilityArgs:
         assert "--cue" in rip_entry[2]
 
     def test_cd_ripper_quality_in_args(self):
-        """Changed in 3.3.1: the card's chosen level reaches the ripper."""
+        """Changed in 3.4.0: the card's chosen level reaches the ripper."""
         state = _make_state()
         state.cd_ripper_quality = _str_var("Level 5 (balanced)")
         args_list = build_utility_args(state)
@@ -926,7 +926,7 @@ class TestBuildUtilityArgs:
         assert "--quality" not in rip_entry[2]
 
     def test_cd_ripper_verify_mode_in_args(self):
-        """Changed in 3.3.1: the card's Verify Rips row reaches the ripper."""
+        """Changed in 3.4.0: the card's Verify Rips row reaches the ripper."""
         state = _make_state()
         state.cd_ripper_verify = _str_var("accuraterip")
         args_list = build_utility_args(state)
@@ -972,7 +972,7 @@ class TestBuildUtilityArgs:
         assert "--camelot" in stats_entry[2]
 
     def test_cue_sheet_fields_in_args(self):
-        """Changed in 3.3.1: the card's sheet target and album fields travel."""
+        """Changed in 3.4.0: the card's sheet target and album fields travel."""
         state = _make_state()
         state.cue_sheet_output = _str_var("D:/album.cue")
         state.cue_sheet_album_title = _str_var("Album")
@@ -984,7 +984,7 @@ class TestBuildUtilityArgs:
         assert args[args.index("--album-artist") + 1] == "Artist"
 
     def test_track_splitter_naming_in_args(self):
-        """Changed in 3.3.1: the card's naming pattern reaches the run."""
+        """Changed in 3.4.0: the card's naming pattern reaches the run."""
         state = _make_state()
         state.track_splitter_naming = _str_var("{track} {title}")
         args_list = build_utility_args(state)
@@ -992,7 +992,7 @@ class TestBuildUtilityArgs:
         assert args[args.index("--naming") + 1] == "{track} {title}"
 
     def test_spectral_viewer_cmap_in_args(self):
-        """Changed in 3.3.1: the card's colour map reaches the renderer."""
+        """Changed in 3.4.0: the card's colour map reaches the renderer."""
         state = _make_state()
         state.spectral_cmap = _str_var("viridis")
         args_list = build_utility_args(state)
@@ -1000,7 +1000,7 @@ class TestBuildUtilityArgs:
         assert args[args.index("--cmap") + 1] == "viridis"
 
     def test_spectral_viewer_time_window_and_max_freq_in_args(self):
-        """Changed in 3.3.1: the card's slice and ceiling reach the renderer."""
+        """Changed in 3.4.0: the card's slice and ceiling reach the renderer."""
         state = _make_state()
         state.spectral_start_s = _str_var("1.5")
         state.spectral_end_s = _str_var("2.5")
@@ -1012,7 +1012,7 @@ class TestBuildUtilityArgs:
         assert args[args.index("--max-freq") + 1] == "4000"
 
     def test_spectral_repair_selection_in_args(self):
-        """Changed in 3.3.1: the card's selection and FFT size travel."""
+        """Changed in 3.4.0: the card's selection and FFT size travel."""
         state = _make_state()
         state.spectral_repair_start = _str_var("1.5")
         state.spectral_repair_end = _str_var("2.5")
@@ -1026,7 +1026,7 @@ class TestBuildUtilityArgs:
         assert args[args.index("--n-fft") + 1] == "4096"
 
     def test_tag_field_updater_pattern_in_args(self):
-        """Changed in 3.3.1: the card's filename source reaches the window."""
+        """Changed in 3.4.0: the card's filename source reaches the window."""
         state = _make_state()
         state.tag_field_updater_filename_mode = _bool_var(True)
         state.tag_field_updater_patterns = _str_var(
@@ -1035,7 +1035,7 @@ class TestBuildUtilityArgs:
         state.tag_field_updater_action_group = _str_var("Bandcamp")
         args_list = build_utility_args(state)
         args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
-        # Changed in 3.3.1: one flag per line, in the box's order.
+        # Changed in 3.4.0: one flag per line, in the box's order.
         assert args[args.index("--pattern") + 1] == "%artist% - %title%"
         assert args[args.index("--pattern", args.index("--pattern") + 1) + 1] == (
             "%artist%_%title%"
@@ -1043,7 +1043,7 @@ class TestBuildUtilityArgs:
         assert args[args.index("--action-group") + 1] == "Bandcamp"
 
     def test_tag_field_updater_needs_a_pattern_when_the_mode_is_ticked(self):
-        """Changed in 3.3.1: a blank box blocks the step, as the window does."""
+        """Changed in 3.4.0: a blank box blocks the step, as the window does."""
         state = _make_state()
         state.tag_field_updater_filename_mode = _bool_var(True)
         state.tag_field_updater_patterns = _str_var("  \n\n")
@@ -1074,7 +1074,7 @@ class TestBuildUtilityArgs:
         stats_entry = next(e for e in args_list if "Library Statistics" in e[1].name)
         assert "--export-csv" in stats_entry[2]
         assert "--export-json" in stats_entry[2]
-        # Changed in 3.3.1: the two playlist exports the card now offers.
+        # Changed in 3.4.0: the two playlist exports the card now offers.
         assert "--export-m3u" in stats_entry[2]
         assert "--export-html" in stats_entry[2]
 
@@ -1087,7 +1087,7 @@ class TestBuildUtilityArgs:
         assert "--action" in reorg_entry[2]
 
     def test_file_reorganizer_needs_an_output_dir(self):
-        """Changed in 3.3.1: a blank destination blocks the step, as the window does."""
+        """Changed in 3.4.0: a blank destination blocks the step, as the window does."""
         state = _make_state()
         args_list = build_utility_args(state)
         reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
@@ -1099,7 +1099,7 @@ class TestBuildUtilityArgs:
         assert reorg_entry[2][reorg_entry[2].index("--output-dir") + 1] == "/tmp/out"
 
     def test_duplicate_finder_sends_the_quarantine_dir_only_for_quarantine(self):
-        """Changed in 3.3.1: the window reads the folder for that disposition only."""
+        """Changed in 3.4.0: the window reads the folder for that disposition only."""
         state = _make_state()
         state.duplicate_quarantine_dir = _str_var("/tmp/quarantine")
         state.duplicate_disposition = _str_var("delete")

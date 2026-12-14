@@ -18,11 +18,11 @@ switch (REC-2), built from the shared default.
 Changed in 3.3.0: the scope switch leads the body, and the Output Folder row is
 the shared folder control so every card picks a destination the same way.
 
-Changed in 3.3.1: the Model drop-down reads the tool's own ``MODEL_CHOICES``
+Changed in 3.4.0: the Model drop-down reads the tool's own ``MODEL_CHOICES``
 instead of a copy of the same two names, and the body prints the window's own
 sentence about the per-track subfolder and the mix.
 
-Changed in 3.3.1: the Device row reads the shared ``DEVICE_CHOICES`` and the
+Changed in 3.4.0: the Device row reads the shared ``DEVICE_CHOICES`` and the
 card shows the window's device sentence, refreshed when the choice changes, so
 a batch says up front whether torch will use the GPU.
 """

@@ -5,7 +5,7 @@ Changed in 2.5.0: new tool (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E5).
 Changed in 3.3.0: the gap and crossfade lengths are sliders, so the two numeric
 settings are set the same way as every other card's.
 
-Changed in 3.3.1: the output file row is the shared file control, so its Browse
+Changed in 3.4.0: the output file row is the shared file control, so its Browse
 button picks the file the joiner writes instead of leaving the path typed.
 """
 

@@ -315,7 +315,7 @@ class UIHelperMixin:
     def _open_glossary_standard(self) -> None:
         """Open the suite glossary (Help > Glossary).
 
-        Changed in 3.3.1: every window that has a Help control gains a Glossary
+        Changed in 3.4.0: every window that has a Help control gains a Glossary
         one, and all of them come through this single route, so the glossary has
         one opener and the pointer sentence has one destination.
         """

@@ -220,7 +220,7 @@ class StemSeparatorApp(SuiteApp):
 
     def _refresh_device_status(self) -> None:
         """Re-read the device torch reports and show what it measured."""
-        # Changed in 3.3.1: the sentence comes from the shared helper, so the
+        # Changed in 3.4.0: the sentence comes from the shared helper, so the
         # Master Driver card's caption and this tab cannot disagree.
         self.device_status.set(status_line(self.device.get()))
 

@@ -6,7 +6,7 @@ Changed in 1.0.1: pre-fills the setup widgets from argv and filters the rip list
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
-Changed in 3.3.1: the CLI pre-fill also sets the quality level and the
+Changed in 3.4.0: the CLI pre-fill also sets the quality level and the
 verification mode, so a Master Driver launch rips with the values its card
 shows.
 """
@@ -166,7 +166,7 @@ class SetupTab:
             self._fmt_panel.on_fmt_changed()
         if cue:
             self._fmt_panel.cue_var.set(True)
-        # Changed in 3.3.1: the level follows the format, because each format
+        # Changed in 3.4.0: the level follows the format, because each format
         # owns its own preset list; the mode is one of the ripper's own.
         if quality:
             self._fmt_panel.apply_quality(quality)

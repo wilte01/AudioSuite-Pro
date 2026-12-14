@@ -16,7 +16,13 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+- **A change note now names the release that shipped it.** The commits after
+  `v3.3.1` added 205 note lines that still read `Changed in 3.3.1`, although
+  that work shipped in 3.4.0, so each line now reads `Changed in 3.4.0`. A
+  note that really shipped in 3.3.1 keeps its marker. The baseline that
+  `utilities/changed_in_budget.py --record` wrote follows: 3531 note lines
+  across 38 versions.
 
 ## [3.4.0] - 2026-12-14
 

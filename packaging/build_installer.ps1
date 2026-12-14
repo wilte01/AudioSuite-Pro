@@ -115,7 +115,7 @@ $script:PayloadDirs = @('plugins')
 #: The Markdown sources, the screenshot folders (images/*.png and their .json
 #: sidecars) and documentation/docs are the documentation build's inputs, and
 #: no shipped code reads them.
-#: Changed in 3.3.1: the suite glossary ships too, because Help > Glossary in a
+#: Changed in 3.4.0: the suite glossary ships too, because Help > Glossary in a
 #: window opens it.  It is named on its own line rather than by widening the
 #: tool pattern, so the CLI reference stays out of the payload.
 $script:PayloadGuideGlobs = @(
@@ -483,7 +483,7 @@ function Assert-PayloadIsExactlyRequired {
     if ($guides.Count -eq 0) {
         throw 'The staged payload carries no user guides; the Help button would open nothing.'
     }
-    # Changed in 3.3.1: the glossary is a named requirement, not a nice-to-have.
+    # Changed in 3.4.0: the glossary is a named requirement, not a nice-to-have.
     # Without it every window's Help > Glossary opens nothing.
     $glossary = Join-Path $documentation 'user_guides\reference\Glossary.docx'
     if (-not (Test-Path -LiteralPath $glossary)) {

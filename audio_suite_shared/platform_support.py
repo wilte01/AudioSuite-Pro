@@ -261,7 +261,7 @@ PLATFORM_BRANCHES: tuple[PlatformBranch, ...] = (
         behaviour="The win32 arm of the guide-launching dispatch.",
         evidence="audio_suite_shared/tests/test_platform_utils.py",
     ),
-    # Changed in 3.3.1: the glossary route gained two branches - the folder
+    # Changed in 3.4.0: the glossary route gained two branches - the folder
     # reveal and the check that answers True off Windows - so a computer with
     # no word processor gives a message instead of silence. No platform test
     # wraps the check: it already answers True off Windows, so a second one

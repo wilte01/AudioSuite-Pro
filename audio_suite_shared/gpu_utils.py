@@ -16,7 +16,7 @@ opens, to label the device) and :func:`describe` for a one-line caption.
 Changed in 2.0.0: initial version, extracted for Sprint 6's ML tools
 (PLAN_feature_expansion.md Item 6.1/6.3).
 
-Changed in 3.3.1: ``DEVICE_CHOICES`` and :func:`status_line` hold the device
+Changed in 3.4.0: ``DEVICE_CHOICES`` and :func:`status_line` hold the device
 list and the caption sentence a window and its Master Driver card both read, so
 neither can offer a value the parser refuses or a different answer about torch.
 """

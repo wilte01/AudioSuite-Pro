@@ -32,7 +32,7 @@ smoke leg found them failing because the POSIX branch looked for
 ``.venv/bin/python`` and found none (R-12,
 PLAN_audit_2026-10-24_deferred_p2p3.md).
 
-Changed in 3.3.1: :func:`refuse_installed_launch` names the Start Menu when an
+Changed in 3.4.0: :func:`refuse_installed_launch` names the Start Menu when an
 installed copy's launcher runs on another Python. A ``.pyw`` double-clicked in
 that folder used to stop on numpy with a traceback in a log nobody reads.
 """

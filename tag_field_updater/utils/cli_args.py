@@ -27,11 +27,11 @@ Changed in 2.4.1: ``looks_like_driver_argv`` delegates to the one
 shared implementation, which requires a mode flag plus an
 orchestration token (WP-4, C-M8).
 
-Changed in 3.3.1: reads the Tag from Filenames block the Master Driver card
+Changed in 3.4.0: reads the Tag from Filenames block the Master Driver card
 now sends — ``--pattern`` and ``--overwrite``/``--only-fill-blanks`` — after
 the fixed positional slots, so a batch tags the same fields a hand run does.
 
-Changed in 3.3.1: ``--pattern`` repeats, one pattern per token, and
+Changed in 3.4.0: ``--pattern`` repeats, one pattern per token, and
 ``--action-group`` names a saved group.  The window tries the patterns in the
 order it receives them, which is the order the box lists them.
 """

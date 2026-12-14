@@ -9,7 +9,7 @@ the window uses and the one the driver's run-mode row does not already take.
 Changed in 3.3.0: the rate and pitch shift are sliders over the shared DSP
 limits, so neither can be dragged outside what the tool accepts.
 
-Changed in 3.3.1: the pitch slider steps by 0.1 semitone, the window's own
+Changed in 3.4.0: the pitch slider steps by 0.1 semitone, the window's own
 step, so a drag can land on the same shift either way.
 """
 

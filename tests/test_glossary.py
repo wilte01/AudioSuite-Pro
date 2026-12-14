@@ -15,7 +15,7 @@ The table is parsed from the Markdown source, which is the single source of
 truth; `Glossary.docx` is its rendered copy and is drift-checked by
 `utilities/build_user_guides.py --check`.
 
-Changed in 3.3.1: new file - the glossary's structure and wording locks, frozen
+Changed in 3.4.0: new file - the glossary's structure and wording locks, frozen
 at the eight seed terms of Phase 1 and raised by ten with each ten-term slice
 that followed: to eighteen, twenty-eight, thirty-eight, forty-eight,
 fifty-eight and now eighty-seven. Later slices raise ``MINIMUM_ENTRIES`` in the
@@ -23,7 +23,7 @@ change that adds the terms.
 Phase 2 added ``POINTER``, the sentence every guide opens with, and the lock
 that keeps it there.
 
-Changed in 3.3.1: three locks that keep the list true to the product it
+Changed in 3.4.0: three locks that keep the list true to the product it
 describes. ``UI_REFERENCES`` holds the product text an entry names (a stage, a
 control, a button) and fails when the product renames it, because a glossary
 that sends a reader to a control that no longer exists is worse than no entry.

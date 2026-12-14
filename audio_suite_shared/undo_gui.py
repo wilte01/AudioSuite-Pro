@@ -380,7 +380,7 @@ class UndoTagEditsApp:
     def _open_glossary(self) -> None:
         """Open the suite glossary (Help > Glossary).
 
-        Changed in 3.3.1: this window has Help and no Quick Help, so the
+        Changed in 3.4.0: this window has Help and no Quick Help, so the
         glossary sits beside Help and follows the one shared route.
         """
         from .platform_utils import GLOSSARY_GUIDE
@@ -520,7 +520,7 @@ class UndoTagEditsApp:
             cursor="hand2",
             command=self._open_help,
         ).pack(side="left")
-        # Changed in 3.3.1: the glossary sits beside Help, as every other
+        # Changed in 3.4.0: the glossary sits beside Help, as every other
         # window with a Help control now does.
         tk.Button(
             control_row,

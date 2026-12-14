@@ -7,10 +7,10 @@ Changed in 2.3.0: Duplicate Finder's Master Driver card (F-02).
 Changed in 3.3.0: the similarity is a slider and the quarantine folder offers
 the shared Browse button.
 
-Changed in 3.3.1: the slider reads ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from the
+Changed in 3.4.0: the slider reads ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from the
 tool's core models, so the card offers the same range the window does.
 
-Changed in 3.3.1: the quarantine row greys its caption, field and Browse button
+Changed in 3.4.0: the quarantine row greys its caption, field and Browse button
 for a disposition that does not use a folder, and a write trace keeps it in step
 with every route that sets the disposition, not only the combobox event.
 """
@@ -70,7 +70,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             values=DISPOSITIONS,
         ).pack(side=tk.LEFT, padx=6)
 
-        # Changed in 3.3.1: the card explains the chosen disposition and greys
+        # Changed in 3.4.0: the card explains the chosen disposition and greys
         # the quarantine folder when a run would not use it, exactly as the
         # standalone window's tab does through ``apply_disposition``.
         disposition_hint = add_wrapping_caption(

@@ -64,7 +64,7 @@ _VALUE_OPTIONS: tuple[tuple[str, str, type], ...] = (
     ("--n-fft", "n_fft", int),
     ("--db-range", "db_range", float),
     ("--cmap", "cmap", str),
-    # Changed in 3.3.1: the window's time window and frequency ceiling. They
+    # Changed in 3.4.0: the window's time window and frequency ceiling. They
     # take the ``-s`` suffix because ``--start``/``--end`` are the driver's
     # auto-start/auto-end handshake tokens.
     ("--start-s", "start_s", float),

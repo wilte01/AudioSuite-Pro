@@ -18,7 +18,7 @@ Two layers, because they fail differently:
   and ``master_driver/tests/test_app.py``); this file pins the other four and the
   shared source, so a control cannot be renamed away from the route.
 
-Changed in 3.3.1: new file - the glossary route's opener behaviour and the
+Changed in 3.4.0: new file - the glossary route's opener behaviour and the
 per-window wiring lock.
 """
 
@@ -93,7 +93,7 @@ class TestTheOpener:
     def test_a_computer_with_no_word_program_warns_and_opens_the_folder(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Changed in 3.3.1: no .docx handler is a warning, not a dead button.
+        """Changed in 3.4.0: no .docx handler is a warning, not a dead button.
 
         This machine really has no .docx association, so the check is stubbed
         away: the branch under test is what the reader sees, not the registry.
@@ -232,7 +232,7 @@ class _FakeWinreg:
 
 
 class TestTheWordProgramCheck:
-    """Changed in 3.3.1: the check that keeps a dead Glossary button visible."""
+    """Changed in 3.4.0: the check that keeps a dead Glossary button visible."""
 
     def test_a_platform_that_is_not_windows_is_left_alone(
         self, monkeypatch: pytest.MonkeyPatch

@@ -97,7 +97,7 @@ def open_path(path: str) -> None:
 
 #: The suite glossary. It is a suite-level reference page, not a tool's guide,
 #: so it is not in ``guide_to_program`` (which maps one tool to one folder).
-#: Changed in 3.3.1: the Glossary menu entry opens this file.
+#: Changed in 3.4.0: the Glossary menu entry opens this file.
 GLOSSARY_GUIDE = "Glossary.docx"
 
 
@@ -196,7 +196,7 @@ def open_help(guide_filename: str) -> None:
     }
 
     if guide_filename == GLOSSARY_GUIDE:
-        # Changed in 3.3.1: one explicit route for the suite glossary. It is not
+        # Changed in 3.4.0: one explicit route for the suite glossary. It is not
         # in guide_to_program, because that map names a folder per tool, so an
         # unknown filename still reaches the warning below unchanged.
         help_file = (
@@ -241,7 +241,7 @@ def open_help(guide_filename: str) -> None:
         )
         return
 
-    # Changed in 3.3.1: a Windows install with no word processor has no .docx
+    # Changed in 3.4.0: a Windows install with no word processor has no .docx
     # handler, so os.startfile either raised or opened the "How do you want to
     # open this file?" chooser. The glossary is the suite's only route to the
     # words its guides use, so it says what is wrong and opens its folder

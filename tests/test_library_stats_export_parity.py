@@ -1,6 +1,6 @@
 """The Library Statistics card's M3U and HTML exports reach the run.
 
-Changed in 3.3.1: the window's Export dialog writes M3U and HTML, and its Setup
+Changed in 3.4.0: the window's Export dialog writes M3U and HTML, and its Setup
 tab now lists both, but the Master Driver card offered CSV and JSON only.  This
 test finds both new rows on the card and reads the built argv back through the
 tool's parser.

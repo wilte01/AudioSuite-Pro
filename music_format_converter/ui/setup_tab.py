@@ -306,7 +306,7 @@ class _SetupFrame(BaseSetupFrame):
         )
 
         def _sync_bit_depth_state() -> None:
-            # Changed in 3.3.1: the one list of formats that carry a depth.
+            # Changed in 3.4.0: the one list of formats that carry a depth.
             enabled = supports_bit_depth(self._output_format_var.get())
             self._bit_depth_scale.config(state="normal" if enabled else "disabled")
             if not enabled and self._bit_depth_var.get() != "auto":

@@ -16,10 +16,10 @@ tool's backend in the same process.
 
 Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1 / D42).
 
-Changed in 3.3.1: the window opens on the colour map the launcher names, so the
+Changed in 3.4.0: the window opens on the colour map the launcher names, so the
 Master Driver card's choice reaches the render instead of always using magma.
 
-Changed in 3.3.1: the time window and the frequency ceiling come from the
+Changed in 3.4.0: the time window and the frequency ceiling come from the
 launcher too, so a batch renders the same slice the card shows.
 """
 
@@ -134,7 +134,7 @@ class SpectralViewerApp(UIHelperMixin):
         self._canvas_frame = tk.Frame(body, bg=styles.BG_WHITE)
         self._canvas_frame.pack(side=tk.LEFT, fill="both", expand=True)
 
-        # Changed in 3.3.1: Glossary beside Help, in one row so neither button
+        # Changed in 3.4.0: Glossary beside Help, in one row so neither button
         # can cover the other at the bottom-right corner.
         help_row = tk.Frame(body, bg=styles.BG_LIGHT)
         help_row.place(relx=1.0, rely=1.0, anchor="se")

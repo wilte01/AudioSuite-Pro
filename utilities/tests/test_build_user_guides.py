@@ -7,7 +7,7 @@ figure only surfaced later as an ``[ERROR] ... guide artifact missing`` from the
 docs-index generator.
 
 Changed in 2.5.0: initial version, locking both exit statuses of the renderer.
-Changed in 3.3.1: locks the ``Words in this guide`` closing section - the words
+Changed in 3.4.0: locks the ``Words in this guide`` closing section - the words
 it picks, the everyday words it leaves out, its cap, its absence when nothing
 matches, and the glossary's own page getting none.  A word a guide prints only
 once, only inside a code span or a file name, or only while naming another

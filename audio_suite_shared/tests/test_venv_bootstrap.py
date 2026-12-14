@@ -15,7 +15,7 @@ launcher under the venv interpreter, so the properties worth locking down are:
   closes.
 
 Changed in 2.1.0: initial version.
-Changed in 3.3.1: ``TestRefuseInstalledLaunch`` locks the Start Menu notice an
+Changed in 3.4.0: ``TestRefuseInstalledLaunch`` locks the Start Menu notice an
 installed copy shows when another Python runs its launcher.
 
 Changed in 2.1.6: the two re-exec tests pass ``platform="win32"``. Their argv,

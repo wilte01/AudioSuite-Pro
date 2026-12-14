@@ -23,7 +23,7 @@ Changed in 2.9.0: pins the pydub console-window wiring at ``configure_logging``,
 the shared seam every windowed entry point reaches, so deleting the single call
 that hides them fails a test instead of quietly reappearing as one window per
 decode or export.
-Changed in 3.3.1: pins ``AUDIOSUITE_HIDDEN_WINDOW`` - the root is withdrawn
+Changed in 3.4.0: pins ``AUDIOSUITE_HIDDEN_WINDOW`` - the root is withdrawn
 before its geometry is applied, and a plain launch is not withdrawn at all.
 """
 

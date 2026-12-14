@@ -6,10 +6,10 @@ Changed in 3.3.0: the export folder offers the shared Browse button, and the
 FFT size and colour range are sliders bounded by the viewer's own accepted
 ranges.
 
-Changed in 3.3.1: the card offers the colour map the window offers, from the
+Changed in 3.4.0: the card offers the colour map the window offers, from the
 viewer's own list, so a batch renders the image the window would.
 
-Changed in 3.3.1: the card also has the window's Time window start and end and
+Changed in 3.4.0: the card also has the window's Time window start and end and
 its Max frequency, so a batch renders the slice the card shows.
 """
 
@@ -81,7 +81,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             resolution=5,
         )
 
-        # Changed in 3.3.1: the two typed fields the window offers. A time and
+        # Changed in 3.4.0: the two typed fields the window offers. A time and
         # a frequency depend on the file, so the window types them in and the
         # card does the same; 0 keeps the whole file and the full range.
         def _typed_row(label: str, var_attr: str) -> None:

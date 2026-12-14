@@ -8,11 +8,11 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.3.0: each optional export path offers the shared Browse button, so
 the user picks the file instead of typing it, and the two fields stay optional.
 
-Changed in 3.3.1: the card offers the window's three scan modes — Incremental
+Changed in 3.4.0: the card offers the window's three scan modes — Incremental
 Scan, Full Scan and Direct Scan — instead of a two-value field beside a refresh
 tick that duplicated one of them, and its Camelot tick reaches the export.
 
-Changed in 3.3.1: the card offers the window's M3U and HTML exports beside CSV
+Changed in 3.4.0: the card offers the window's M3U and HTML exports beside CSV
 and JSON, so a batch writes every file its own Export dialog can write.
 """
 

@@ -13,7 +13,7 @@ tab's Audio Enhancer stage to the standalone tool's behaviour — selecting
 Custom shows the summary row and opens the shared non-modal DSP editor window
 instead of expanding all 19 controls inline (745 px) inside the stage panel.
 
-Changed in 3.3.1: ``TestPreviewDecisions`` locks the embedded Best Audio preview
+Changed in 3.4.0: ``TestPreviewDecisions`` locks the embedded Best Audio preview
 and noise analysis wiring, which shipped with both buttons disabled.
 
 Changed in 2.9.0: ``parent`` is the test's own container on the shared root and
@@ -672,7 +672,7 @@ class TestPreviewDecisions:
     def test_the_noise_analysis_is_live_while_auto_decides(
         self, parent: tk.Frame
     ) -> None:
-        """Changed in 3.3.1: Auto greys the noise card, not its Analyse button.
+        """Changed in 3.4.0: Auto greys the noise card, not its Analyse button.
 
         Ticking the noise stage's Auto box is when a user wants to see the
         noise the run would decide on, so the report must stay reachable.

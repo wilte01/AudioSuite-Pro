@@ -105,7 +105,7 @@ OUTPUT_EXTENSIONS: dict[str, str] = {
 #: other format either fixes its own depth (a lossy codec) or stores the
 #: source's, so the choice has nothing to act on; the Setup tab and the Master
 #: Driver card both read this one tuple, so the two windows cannot disagree.
-# Changed in 3.3.1: names the formats whose depth a user chooses.
+# Changed in 3.4.0: names the formats whose depth a user chooses.
 BIT_DEPTH_FORMATS: tuple[str, ...] = ("wav",)
 
 

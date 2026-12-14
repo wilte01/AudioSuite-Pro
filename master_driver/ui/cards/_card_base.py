@@ -40,11 +40,11 @@ may carry its own limit when the tool's validator differs at the two ends.
 Every card slider draws its track at the one ``_SLIDER_LENGTH`` width, so the
 ReplayGain card's LUFS row lines up with the rest instead of taking the shared
 row's wider default.
-Changed in 3.3.1: ``add_folder_row`` returns the entry and its Browse button, so
+Changed in 3.4.0: ``add_folder_row`` returns the entry and its Browse button, so
 a card can grey the field for a choice that does not use the folder (the
 Duplicate Finder card's Quarantine row) without rebuilding the shared row, and
 takes a ``pady`` so a card can space its fields evenly.
-Changed in 3.3.1: ``add_wrapping_caption`` wraps a card's caption at the card's
+Changed in 3.4.0: ``add_wrapping_caption`` wraps a card's caption at the card's
 own width instead of a fixed number, because a card is half the window wide in
 the grid and both columns wide when its Settings are open; a fixed
 ``wraplength`` looked right in one of those layouts and wrapped early in the

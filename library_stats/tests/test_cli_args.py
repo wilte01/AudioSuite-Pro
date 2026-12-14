@@ -6,7 +6,7 @@ pre-fill the GUI widgets.
 
 Changed in 1.0.1: adds parser tests for the driver handshake.
 
-Changed in 3.3.1: covers ``--direct`` and ``--camelot``, the two flags the
+Changed in 3.4.0: covers ``--direct`` and ``--camelot``, the two flags the
 Master Driver card now sends.
 """
 

@@ -6,7 +6,7 @@ launcher logs, not with a traceback (or, worse, a silently wrong FFT size).
 
 Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1).
 
-Changed in 3.3.1: covers ``--start-s``, ``--end-s`` and ``--max-freq``, the
+Changed in 3.4.0: covers ``--start-s``, ``--end-s`` and ``--max-freq``, the
 three options the Master Driver card sends.
 """
 

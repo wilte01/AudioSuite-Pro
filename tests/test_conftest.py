@@ -19,7 +19,7 @@ last act now compares and refuses.  ``TestSharedRootCleanliness`` also pins the
 load-bearing half of the root declaration: a module that declares
 ``clean_shared_root`` and builds nothing fails the run.
 
-Changed in 3.3.1: ``TestPendingAfterTimers`` pins the root lock's timer half in
+Changed in 3.4.0: ``TestPendingAfterTimers`` pins the root lock's timer half in
 a child session.  A test that arms an ``after`` timer and never cancels it
 fails at its own teardown, the timer is cancelled before the failure is raised,
 and the next test sees an interpreter with none armed.

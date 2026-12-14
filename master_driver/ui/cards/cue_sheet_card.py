@@ -2,7 +2,7 @@
 
 Changed in 2.6.0: new card (PLAN_2026-11-03_2.6.0_feature_wave_2.md F-E8).
 
-Changed in 3.3.1: the card offers the three fields the window offers — the
+Changed in 3.4.0: the card offers the three fields the window offers — the
 sheet file, the album title and the album artist — so a batch writes the same
 sheet a hand run does.
 """

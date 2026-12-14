@@ -4,7 +4,7 @@ Changed in 3.3.0: the quality drop-down is now a slider that snaps only to the
 current output format's own options, rebuilt whenever the format changes; its
 variable still carries the same option label the ripper applies.
 
-Changed in 3.3.1: a Master Driver level and verification mode now move the two
+Changed in 3.4.0: a Master Driver level and verification mode now move the two
 controls, so the card's choices are the ones the rip uses.
 """
 
@@ -42,7 +42,7 @@ def test_changing_format_rebuilds_the_slider_over_the_new_options(
 
 
 def test_a_driver_quality_label_moves_the_slider(parent: tk.Frame) -> None:
-    """Changed in 3.3.1: the card's level is the one the slider shows."""
+    """Changed in 3.4.0: the card's level is the one the slider shows."""
     panel = FormatConfigPanel(parent)
     panel.fmt_var.set("MP3")
     panel.on_fmt_changed()
@@ -57,7 +57,7 @@ def test_a_driver_quality_label_moves_the_slider(parent: tk.Frame) -> None:
 def test_a_driver_quality_label_the_format_lacks_is_refused(
     parent: tk.Frame,
 ) -> None:
-    """Changed in 3.3.1: a level from another format leaves the first one."""
+    """Changed in 3.4.0: a level from another format leaves the first one."""
     panel = FormatConfigPanel(parent)
     panel.fmt_var.set("WAV")
     panel.on_fmt_changed()
@@ -68,7 +68,7 @@ def test_a_driver_quality_label_the_format_lacks_is_refused(
 
 
 def test_a_driver_verify_mode_is_shown(parent: tk.Frame) -> None:
-    """Changed in 3.3.1: the card's verification mode is the one the rip uses."""
+    """Changed in 3.4.0: the card's verification mode is the one the rip uses."""
     panel = FormatConfigPanel(parent)
 
     panel.apply_verify("accuraterip")

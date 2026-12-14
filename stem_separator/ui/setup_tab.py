@@ -20,7 +20,7 @@ of a 857 px notebook at the shipped 850x950 window, so a shorter saved window
 clipped the start button; the groups now sit in the shared scrolling column,
 under the scope switch and above the button.
 
-Changed in 3.3.1: the Device drop-down reads the shared ``DEVICE_CHOICES``, so
+Changed in 3.4.0: the Device drop-down reads the shared ``DEVICE_CHOICES``, so
 the tab and the Master Driver card offer one list.
 """
 

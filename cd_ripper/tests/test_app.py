@@ -53,7 +53,7 @@ class TestAppConstructionAndTabFlowD3:
     def test_the_glossary_button_opens_the_glossary(
         self, app_root, monkeypatch
     ) -> None:
-        """Changed in 3.3.1: this window has Help, so it has Glossary too."""
+        """Changed in 3.4.0: this window has Help, so it has Glossary too."""
         from audio_suite_shared import platform_utils, ui_helpers
 
         CDRipperApp(app_root)

@@ -78,7 +78,7 @@ is what made the floor CI leg cross its 60-minute deadline.  What the seam
   ``tests/test_conftest.py`` still drives a child session that would warn if it
   were not.
 
-Changed in 3.3.1: ``_shared_root_keeps_nothing`` also fails the test that
+Changed in 3.4.0: ``_shared_root_keeps_nothing`` also fails the test that
 leaves an ``after`` timer armed on the shared interpreter, and it cancels the
 timer before it raises.  A timer that outlives its test fires into a later one
 that pumps Tk - that is how a Library Statistics message box blocked the run for

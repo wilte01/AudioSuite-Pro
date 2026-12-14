@@ -6,7 +6,7 @@ Changed in 3.3.0: the operation is a fixed-choice combobox instead of a typed
 field, and the attenuation is a slider over the negative gain the operation
 accepts.
 
-Changed in 3.3.1: the card offers the same choices the window offers.  The
+Changed in 3.4.0: the card offers the same choices the window offers.  The
 operation list is the window's (:data:`EDITOR_OPERATIONS`), which leaves out
 ``replace`` because it needs a donor file the card cannot name; the selection's
 start and end, the heal method and the FFT size are rows of their own, so a

@@ -3,7 +3,7 @@
 Changed in 3.3.0: the output directory gains the shared Browse button, so the
 destination is picked rather than typed.
 
-Changed in 3.3.1: the card marks the output directory as required, the way the
+Changed in 3.4.0: the card marks the output directory as required, the way the
 Stem Separator card marks its own required fields, and the batch builder returns
 an empty list for a blank folder, so the launch gate reports the step instead
 of opening a window that stops with "No Destination".

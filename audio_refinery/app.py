@@ -250,7 +250,7 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         text in the panel.  It starts no run, touches no registry and writes no
         file, so a user can measure before deciding to enable the stage.
 
-        Changed in 3.3.1: the measurement is the shared core function and it runs
+        Changed in 3.4.0: the measurement is the shared core function and it runs
         off the Tk thread through the panel's runner, so the Master Driver's
         embedded tab behaves the same way and neither window freezes.
         """
@@ -260,7 +260,7 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             return
         source = self.source_path.get()
         config = self.config
-        # Changed in 3.3.1: the one decode runs off the Tk thread, so a slow
+        # Changed in 3.4.0: the one decode runs off the Tk thread, so a slow
         # file cannot freeze the window; the report stays in the noise card.
         runner.start(
             lambda progress: noise_report(source, config, on_progress=progress)
@@ -283,7 +283,7 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         source = self.source_path.get()
         config = self.config
         recursive = bool(self.recursive.get())
-        # Changed in 3.3.1: the runner measures off the Tk thread and shows the
+        # Changed in 3.4.0: the runner measures off the Tk thread and shows the
         # report in its own window, so the window stays responsive and the stage
         # cards keep their height.  The values are read here, on the Tk thread,
         # so the worker touches no widget and no Tk variable.

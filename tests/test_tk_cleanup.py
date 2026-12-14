@@ -20,7 +20,7 @@ walks, and destroying a container that held it never visits it.
 Changed in 3.3.1: new lock for the exit-1 teardown defect above.  The lock
 lands after the ``v3.3.0`` tag, so its note names the release that will carry
 it rather than the published one.
-Changed in 3.3.1: the second lock is the pending-timer leak.  A freed window's
+Changed in 3.4.0: the second lock is the pending-timer leak.  A freed window's
 ``after`` timer used to stay armed on the shared interpreter, naming a callback
 command the helper had already removed; tkinter names those commands by Python
 object address, so a later window could register the same name and the old

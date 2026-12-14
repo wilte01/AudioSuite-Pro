@@ -25,7 +25,7 @@ writes - ``master.children.pop(widget._name, None)`` - in place of the
 identity loop that looked the entry up by the widget's path, which tkinter
 never uses as a key.  Behaviour is unchanged; the lock lands with this edit.
 
-Changed in 3.3.1: the helper also cancels the tree's pending ``after`` timers,
+Changed in 3.4.0: the helper also cancels the tree's pending ``after`` timers,
 because Tk's ``destroy`` does not.  ``widget.after`` schedules a timer that
 names the Tcl command tkinter made for the callback, and that command is
 removed below, so a surviving timer fires into a freed name - and tkinter
@@ -35,7 +35,7 @@ message box from one window opened inside a later test's window: the suite
 hung on a modal dialog nothing could answer.  ``_pending_after_ids`` finds
 the timers that name a command this tree registered and cancels them.
 
-Changed in 3.3.1: ``armed_after_ids`` and ``cancel_after_timers`` let the root
+Changed in 3.4.0: ``armed_after_ids`` and ``cancel_after_timers`` let the root
 ``conftest.py`` cancel every timer a test left armed, and fail the test whose
 timer names a command Tk no longer knows - instead of waiting for that timer to
 fire into a later test.
