@@ -2,6 +2,11 @@
 
 Changed in 3.3.0: the output directory gains the shared Browse button, so the
 destination is picked rather than typed.
+
+Changed in 3.3.1: the card marks the output directory as required, the way the
+Stem Separator card marks its own required fields, and the batch builder returns
+an empty list for a blank folder, so the launch gate reports the step instead
+of opening a window that stops with "No Destination".
 """
 
 import tkinter as tk
@@ -34,6 +39,20 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "file_reorg_output_dir",
             title="Select File Reorganizer Output Directory",
         )
+
+        tk.Label(
+            body,
+            text=(
+                "Required \u2014 a run copies or moves files into this folder. "
+                "Choose a destination before you start the batch."
+            ),
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.COLOR_ERROR,
+            anchor="w",
+            wraplength=460,
+            justify=tk.LEFT,
+        ).pack(anchor="w", pady=(2, 4))
 
         r1 = tk.Frame(body, bg=styles.BG_WHITE)
         r1.pack(fill="x", pady=1)

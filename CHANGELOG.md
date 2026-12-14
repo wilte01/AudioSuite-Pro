@@ -40,6 +40,23 @@ used once, and every bullet belongs to exactly one of them.
   explains them, and Help > Glossary in the Master Driver opens it.
 
 ### Fixed
+- **The File Reorganizer card marks its destination as required.** A batch with
+  no output directory used to launch the window and then stop with *No
+  Destination*. The card now says the folder is required, in the same red line
+  the Stem Separator card uses, and the batch reports the step as unconfigured
+  instead of opening a window that refuses the run.
+- **The Duplicate Finder card now shows when its quarantine folder is not
+  used.** Choosing *delete* or the ASX-stub replacement greyed the field's input
+  only, so an empty white box still read as a folder the run would use. The
+  caption, the field's fill and the Browse button now turn grey together, and
+  the row follows every route that sets the disposition, not only a click in
+  the list.
+- **A Tag Field Updater step with no pattern now blocks the batch.** Ticking
+  *Tag from filenames* on the card while the pattern box was blank launched the
+  window anyway, and the window then warned at start and did nothing. The card
+  now says a pattern is required above the box, and the batch reports the step
+  as unconfigured instead of launching it, the same way the Stem Separator card
+  blocks a run with no output folder.
 - **Two batch steps no longer send a setting their window ignores.** The
   Duplicate Finder card sent its quarantine folder even when the run was set to
   delete duplicates or replace them with an ASX stub, and the window reads that
@@ -208,38 +225,6 @@ used once, and every bullet belongs to exactly one of them.
   button still opens the full guide.
 
 ### Changed
-- **Two argv builders stop emitting a setting the child ignores.**
-  `_build_duplicate_finder_args` sends `--quarantine-dir` only when the
-  disposition equals `duplicate_finder.core.disposition.DEFAULT_DISPOSITION`
-  and the field holds a folder, which is the branch the window's
-  `start_processing` takes; the disposition is also read once, so a blank value
-  falls back to that constant for both the flag and the comparison. The File
-  Reorganizer's builder omits `--output-dir` when the field is blank, as its
-  `_apply_cli_args` leaves `dest_dir` alone. Two cases in
-  `master_driver/tests/test_runner.py`
-  (`test_duplicate_finder_sends_the_quarantine_dir_only_for_quarantine`,
-  `test_file_reorganizer_omits_a_blank_output_dir`) drive
-  `build_utility_args` and assert the flag's absence and presence.
-- **Three Utility cards carry the last controls their windows offered.**
-  `tag_field_updater/utils/cli_args.py` reads repeated `--pattern` into
-  `patterns: tuple[str, ...]` and `--action-group` into `action_group`; the
-  window joins the patterns into its box and applies a named group without a
-  modal warning and without forcing Dry Run, so a batch keeps its Mode. The
-  card's box and its `AppState` variable stay equal in both directions on
-  `<<Modified>>`, and a `<<ComboboxSelected>>` handler fills the box from
-  `tag_field_updater.utils.config`. `library_stats/utils/cli_args.py` gains
-  `--export-m3u`/`--export-html`, the Setup tab grows two rows, and
-  `_write_exports` calls `export_m3u`/`export_html` with the report's scan path.
-  `gpu_utils.DEVICE_CHOICES` and `gpu_utils.status_line` hold the device list
-  and the caption sentence the window and the card both read;
-  `stem_separator_card` adds a Re-check button, a status label bound to
-  `stem_separator_device_status` and a write trace on the device variable.
-  Three tests prove the values reach the run,
-  `tests/test_tag_field_updater_patterns_parity.py`,
-  `tests/test_library_stats_export_parity.py` and
-  `tests/test_stem_separator_device_parity.py`, each building the card, the
-  shipped argv builder and the tool's own parser, plus the window writer case
-  in `library_stats/tests/test_app.py`.
 - **A window opens at a size the screen can hold.** The 850x950 and 1250x950
   windows were taller than a 1366x768 screen, so Start sat below the desktop. A
   window now opens inside the screen - 80 pixels shorter than its height and 40

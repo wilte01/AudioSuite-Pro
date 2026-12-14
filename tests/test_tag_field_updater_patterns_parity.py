@@ -68,6 +68,22 @@ def test_the_box_and_its_variable_carry_every_pattern(parent: tk.Frame) -> None:
     assert state.tag_field_updater_patterns.get() == "%track%. %title%"
 
 
+def test_the_card_says_a_pattern_is_required(parent: tk.Frame) -> None:
+    """The card names the field the batch refuses to launch without."""
+    frame = tk.Frame(parent)
+    frame.pack()
+    state = _State(parent)
+    tag_field_updater_card.build(frame, state)
+
+    required = [
+        str(label.cget("text"))
+        for label in _find(frame, tk.Label)
+        if "Required when Tag from filenames is ticked" in str(label.cget("text"))
+    ]
+    assert required, "the card does not say a pattern is required"
+    assert "pattern" in required[0]
+
+
 def test_a_saved_group_fills_the_box(parent: tk.Frame) -> None:
     """Choosing a group copies its patterns and its write mode into the card."""
     frame = tk.Frame(parent)

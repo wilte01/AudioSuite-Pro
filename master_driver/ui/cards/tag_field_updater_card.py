@@ -7,6 +7,10 @@ the same fields from names a hand run does.
 Changed in 3.3.1: the box holds several patterns, one per line, and a saved
 action group fills it.  A single pattern could describe one naming convention
 only, while the window tries each line in turn and reloads a saved set by name.
+
+Changed in 3.3.1: a ticked filename source with an empty box says a pattern is
+required, and the batch builder returns an empty list for that state, so the
+launch gate reports the module instead of opening a window that warns.
 """
 
 import tkinter as tk
@@ -93,6 +97,20 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
         ).pack(anchor="w")
+
+        tk.Label(
+            body,
+            text=(
+                "Required when Tag from filenames is ticked \u2014 at least one "
+                "filename pattern:"
+            ),
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.COLOR_ERROR,
+            anchor="w",
+            wraplength=460,
+            justify=tk.LEFT,
+        ).pack(anchor="w", pady=(4, 0))
 
         tk.Label(
             body,

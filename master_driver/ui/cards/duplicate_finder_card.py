@@ -9,6 +9,10 @@ the shared Browse button.
 
 Changed in 3.3.1: the slider reads ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from the
 tool's core models, so the card offers the same range the window does.
+
+Changed in 3.3.1: the quarantine row greys its caption, field and Browse button
+for a disposition that does not use a folder, and a write trace keeps it in step
+with every route that sets the disposition, not only the combobox event.
 """
 
 import tkinter as tk
@@ -57,15 +61,14 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=26,
             anchor="w",
         ).pack(side=tk.LEFT)
-        disposition_combo = ttk.Combobox(
+        ttk.Combobox(
             r2,
             textvariable=state.duplicate_disposition,
             state="readonly",
             width=18,
             font=styles.FONT_BODY,
             values=DISPOSITIONS,
-        )
-        disposition_combo.pack(side=tk.LEFT, padx=6)
+        ).pack(side=tk.LEFT, padx=6)
 
         # Changed in 3.3.1: the card explains the chosen disposition and greys
         # the quarantine folder when a run would not use it, exactly as the
@@ -101,23 +104,49 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "duplicate_quarantine_dir",
             title="Select Quarantine Folder",
         )
+        # The shared row packs one caption first, so this finds the row's label
+        # without a second copy of the row.
+        quarantine_caption = next(
+            child
+            for child in quarantine_entry.master.winfo_children()
+            if isinstance(child, tk.Label)
+        )
 
         def _apply_disposition(value: str) -> None:
-            """Show what *value* does and grey the folder a run would not use."""
+            """Show what *value* does and grey the folder a run would not use.
+
+            A disabled Tk entry keeps its white fill and its black caption, so
+            the row also takes the read-only colours.  An empty white box that
+            still looks editable is how a delete run appeared to have a
+            quarantine folder the run ignores.
+            """
             try:
                 canonical = normalize(value)
             except ValueError:
                 canonical = DEFAULT_DISPOSITION
-            state_name: Literal["normal", "disabled"] = (
-                "normal" if canonical == DEFAULT_DISPOSITION else "disabled"
+            quarantine = canonical == DEFAULT_DISPOSITION
+            face: Literal["normal", "disabled"] = "normal" if quarantine else "disabled"
+            quarantine_entry.config(
+                state=face,
+                bg=styles.BG_WHITE if quarantine else styles.BG_READONLY,
+                disabledbackground=styles.BG_READONLY,
+                disabledforeground=styles.FG_SUB,
             )
-            quarantine_entry.config(state=state_name)
-            quarantine_browse.config(state=state_name)
+            quarantine_browse.config(
+                state=face,
+                bg=styles.get_main() if quarantine else styles.BG_READONLY,
+                disabledforeground=styles.FG_SUB,
+            )
+            quarantine_caption.config(
+                fg=styles.FG_MAIN if quarantine else styles.FG_SUB
+            )
             disposition_hint.config(text=LABELS[canonical])
 
-        disposition_combo.bind(
-            "<<ComboboxSelected>>",
-            lambda _event: _apply_disposition(state.duplicate_disposition.get()),
+        # One update route: the combobox sets the variable, and so does every
+        # pre-fill, so the trace covers both.
+        state.duplicate_disposition.trace_add(
+            "write",
+            lambda *_args: _apply_disposition(state.duplicate_disposition.get()),
         )
         _apply_disposition(state.duplicate_disposition.get())
 

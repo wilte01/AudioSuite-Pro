@@ -471,6 +471,9 @@ class TestALauncherTakesTheHandshake:
             "audio_suite_shared.styles.bootstrap_theme", lambda *a, **k: None
         )
         monkeypatch.setattr(f"{app_module}.{app_attr}", recorder)
+        # Load-bearing: without this patch the exec'd launcher builds its own
+        # window in-process, and the shared-root lock only inspects the session
+        # root, so a second Tk root would go unseen.
         monkeypatch.setattr(tk, "Tk", lambda *a, **k: root)
         monkeypatch.setattr(root, "mainloop", MagicMock())
 

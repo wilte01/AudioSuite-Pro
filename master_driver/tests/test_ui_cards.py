@@ -1719,17 +1719,36 @@ class TestDuplicateFinderCard:
         disposition_combo.event_generate("<<ComboboxSelected>>")
         parent.update()
 
+        from audio_suite_shared import styles
+
         texts = [str(label.cget("text")) for label in _find_labels(parent)]
         assert LABELS["delete"] in texts
         assert str(entry.cget("state")) == "disabled"
         assert str(browse.cget("state")) == "disabled"
+        # Changed in 3.3.1: the row must look unused, not only be unusable.  A
+        # disabled entry keeps its white fill and black caption otherwise.
+        assert str(entry.cget("disabledbackground")) == styles.BG_READONLY
+        assert str(entry.cget("bg")) == styles.BG_READONLY
+        assert str(browse.cget("bg")) == styles.BG_READONLY
+        caption = next(
+            child
+            for child in entry.master.winfo_children()
+            if isinstance(child, tk.Label)
+        )
+        assert str(caption.cget("fg")) == styles.FG_SUB
+
+        # The trace, not just the combobox event, keeps the row in step: a
+        # pre-fill route writes the variable alone.
+        state.duplicate_disposition.set("asx-stub")
+        assert str(entry.cget("state")) == "disabled"
+        assert str(browse.cget("state")) == "disabled"
 
         state.duplicate_disposition.set("quarantine")
-        disposition_combo.event_generate("<<ComboboxSelected>>")
-        parent.update()
-
         assert str(entry.cget("state")) == "normal"
         assert str(browse.cget("state")) == "normal"
+        assert str(entry.cget("bg")) == styles.BG_WHITE
+        assert str(browse.cget("bg")) == styles.get_main()
+        assert str(caption.cget("fg")) == styles.FG_MAIN
 
 
 class TestTypographyCard:
@@ -1873,6 +1892,21 @@ class TestFileReorganizerCardExecuted:
         entries = _find_entries(parent)
         var_names = [str(e.cget("textvariable")) for e in entries]
         assert any(str(state.file_reorg_output_dir) in v for v in var_names)
+
+    def test_the_destination_is_marked_required(self, parent, root, _import):
+        """Changed in 3.3.1: the card says the folder is required."""
+        from audio_suite_shared import styles
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        required = [
+            label
+            for label in _find_labels(parent)
+            if str(label.cget("text")).startswith("Required")
+        ]
+        assert len(required) == 1
+        assert "destination" in str(required[0].cget("text")).lower()
+        assert str(required[0].cget("fg")) == styles.COLOR_ERROR
 
 
 class TestAlbumArtNormalizerCardExecuted:

@@ -532,30 +532,10 @@ def _build_utility_tool_args(
             "--n-fft",
             state.spectral_repair_n_fft.get() or "2048",
         ],
-        # Changed in 3.3.1: a blank destination sends no ``--output-dir``.  The
-        # window leaves its own field alone rather than setting it empty, and
-        # its run refuses a blank destination itself.
-        "file_reorganizer": lambda: (
-            [path, mode_flag, start_flag, end_flag]
-            + (
-                ["--output-dir", state.file_reorg_output_dir.get()]
-                if state.file_reorg_output_dir.get().strip()
-                else []
-            )
-            + [
-                "--action",
-                state.file_reorg_action.get(),
-            ]
-            + (
-                ["--specific-pattern", state.file_reorg_specific_pattern.get()]
-                if state.file_reorg_specific_pattern.get()
-                else []
-            )
-            + (
-                ["--various-pattern", state.file_reorg_various_pattern.get()]
-                if state.file_reorg_various_pattern.get()
-                else []
-            )
+        # Changed in 3.3.1: a blank destination blocks the step, as the window's
+        # own run does; it sends no ``--output-dir`` at all.
+        "file_reorganizer": lambda: _build_file_reorganizer_args(
+            path, mode_flag, start_flag, end_flag, state
         ),
         # Changed in 3.3.1: the card's Tag from Filenames block reaches the
         # window, whose parser reads one ``--pattern`` per line in box order,
@@ -591,6 +571,32 @@ def _build_utility_tool_args(
     return args + _driver_display_flags(state.util_clear_logs_var, state.parallel_var)
 
 
+def _build_file_reorganizer_args(
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+    state: AppState,
+) -> list[str]:
+    """Return the File Reorganizer's argv from the card's controls.
+
+    A blank destination returns an empty list: the window's own run stops with
+    "No Destination", so launching would open a window only to refuse the run.
+    The launch gate reports the module instead, and only a real folder travels
+    as ``--output-dir``.
+    """
+    output = state.file_reorg_output_dir.get().strip()
+    if not output:
+        return []
+    args = [path, mode_flag, start_flag, end_flag, "--output-dir", output]
+    args += ["--action", state.file_reorg_action.get()]
+    if state.file_reorg_specific_pattern.get():
+        args += ["--specific-pattern", state.file_reorg_specific_pattern.get()]
+    if state.file_reorg_various_pattern.get():
+        args += ["--various-pattern", state.file_reorg_various_pattern.get()]
+    return args
+
+
 def _build_tag_field_updater_args(
     path: str,
     mode_flag: str,
@@ -603,12 +609,23 @@ def _build_tag_field_updater_args(
     The pattern box holds one pattern per line, in the order the window tries
     them, so each non-blank line travels as its own ``--pattern``.  The saved
     group's name travels too, so the window's combo names the set the batch used.
+
+    A ticked filename source with an empty box returns an empty list.  The
+    window refuses that run with a warning, so launching it would spend a
+    window open on a batch step that writes nothing; the launch gate reports
+    the module instead.
     """
     args = [path, mode_flag, start_flag, end_flag]
     if state.tag_field_updater_filename_mode.get():
-        for line in state.tag_field_updater_patterns.get().splitlines():
-            if line.strip():
-                args += ["--pattern", line.strip()]
+        patterns = [
+            line.strip()
+            for line in state.tag_field_updater_patterns.get().splitlines()
+            if line.strip()
+        ]
+        if not patterns:
+            return []
+        for pattern in patterns:
+            args += ["--pattern", pattern]
     group = state.tag_field_updater_action_group.get().strip()
     if group:
         args += ["--action-group", group]

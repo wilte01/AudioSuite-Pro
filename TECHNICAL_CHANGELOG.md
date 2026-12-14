@@ -217,6 +217,59 @@ used once, and every bullet belongs to exactly one of them.
   changed-in budget records the new notes.
 
 ### Changed
+- **Three Utility cards carry the last controls their windows offered.**
+  `tag_field_updater/utils/cli_args.py` reads repeated `--pattern` into
+  `patterns: tuple[str, ...]` and `--action-group` into `action_group`; the
+  window joins the patterns into its box and applies a named group without a
+  modal warning and without forcing Dry Run, so a batch keeps its Mode. The
+  card's box and its `AppState` variable stay equal in both directions on
+  `<<Modified>>`, and a `<<ComboboxSelected>>` handler fills the box from
+  `tag_field_updater.utils.config`. `library_stats/utils/cli_args.py` gains
+  `--export-m3u`/`--export-html`, the Setup tab grows two rows, and
+  `_write_exports` calls `export_m3u`/`export_html` with the report's scan path.
+  `gpu_utils.DEVICE_CHOICES` and `gpu_utils.status_line` hold the device list
+  and the caption sentence the window and the card both read;
+  `stem_separator_card` adds a Re-check button, a status label bound to
+  `stem_separator_device_status` and a write trace on the device variable.
+  Three tests prove the values reach the run,
+  `tests/test_tag_field_updater_patterns_parity.py`,
+  `tests/test_library_stats_export_parity.py` and
+  `tests/test_stem_separator_device_parity.py`, each building the card, the
+  shipped argv builder and the tool's own parser, plus the window writer case
+  in `library_stats/tests/test_app.py`.
+- **Two argv builders stop emitting a setting the child ignores.**
+  `_build_duplicate_finder_args` sends `--quarantine-dir` only when the
+  disposition equals `duplicate_finder.core.disposition.DEFAULT_DISPOSITION`
+  and the field holds a folder, which is the branch the window's
+  `start_processing` takes; the disposition is also read once, so a blank value
+  falls back to that constant for both the flag and the comparison. The File
+  Reorganizer's `_build_file_reorganizer_args` returns an empty list for a blank
+  field, which the launch gate reports as unconfigured, and its card marks the
+  folder as required with the Stem Separator's `COLOR_ERROR` caption. Two cases
+  in `master_driver/tests/test_runner.py`
+  (`test_duplicate_finder_sends_the_quarantine_dir_only_for_quarantine`,
+  `test_file_reorganizer_needs_an_output_dir`) drive `build_utility_args`, and
+  `test_the_destination_is_marked_required` in
+  `master_driver/tests/test_ui_cards.py` builds the card.
+- **A filename-source step with a blank pattern returns an empty argv.**
+  `_build_tag_field_updater_args` collects the box's non-blank lines first and
+  returns `[]` when the mode is ticked and none remain, which
+  `_build_utility_tool_args` passes through unchanged and
+  `tool_launcher._unconfigured` reports. The card adds a `COLOR_ERROR` caption
+  naming the requirement. Two locks:
+  `test_tag_field_updater_needs_a_pattern_when_the_mode_is_ticked` in
+  `master_driver/tests/test_runner.py` and
+  `test_the_card_says_a_pattern_is_required` in
+  `tests/test_tag_field_updater_patterns_parity.py`.
+- **The Duplicate Finder card's quarantine row follows one write trace.**
+  `duplicate_finder_card` keeps `_apply_disposition` as the single update
+  function and calls it from a `trace_add("write")` on
+  `state.duplicate_disposition` instead of the combobox's
+  `<<ComboboxSelected>>`, so a pre-fill that writes the variable alone leaves
+  the row right. The row takes `BG_READONLY` on the entry's fill and on the
+  Browse button, and `FG_SUB` on the row's caption, because a disabled Tk entry
+  keeps its white fill. `TestDuplicateFinderCard` asserts the colours and the
+  trace by setting the variable with no event.
 - **The one dialog can show a value it copies.**
   `audio_suite_shared.ui_dialogs.show_message` gained an optional
   `copy_text`: with it the action row carries a Copy button beside OK and a

@@ -1042,6 +1042,15 @@ class TestBuildUtilityArgs:
         )
         assert args[args.index("--action-group") + 1] == "Bandcamp"
 
+    def test_tag_field_updater_needs_a_pattern_when_the_mode_is_ticked(self):
+        """Changed in 3.3.1: a blank box blocks the step, as the window does."""
+        state = _make_state()
+        state.tag_field_updater_filename_mode = _bool_var(True)
+        state.tag_field_updater_patterns = _str_var("  \n\n")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
+        assert args == []
+
     def test_tag_field_updater_pattern_is_off_by_default(self):
         state = _make_state()
         args_list = build_utility_args(state)
@@ -1071,17 +1080,18 @@ class TestBuildUtilityArgs:
 
     def test_file_reorganizer_action_in_args(self):
         state = _make_state()
+        state.file_reorg_output_dir = _str_var("/tmp/out")
         state.file_reorg_action = _str_var("move")
         args_list = build_utility_args(state)
         reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
         assert "--action" in reorg_entry[2]
 
-    def test_file_reorganizer_omits_a_blank_output_dir(self):
-        """Changed in 3.3.1: the window leaves a blank destination alone."""
+    def test_file_reorganizer_needs_an_output_dir(self):
+        """Changed in 3.3.1: a blank destination blocks the step, as the window does."""
         state = _make_state()
         args_list = build_utility_args(state)
         reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
-        assert "--output-dir" not in reorg_entry[2]
+        assert reorg_entry[2] == []
 
         state.file_reorg_output_dir = _str_var("/tmp/out")
         args_list = build_utility_args(state)
@@ -1106,6 +1116,7 @@ class TestBuildUtilityArgs:
 
     def test_file_reorganizer_patterns_when_set(self):
         state = _make_state()
+        state.file_reorg_output_dir = _str_var("/tmp/out")
         state.file_reorg_specific_pattern = _str_var("{Artist}/{Album}")
         state.file_reorg_various_pattern = _str_var("VA/{Album}")
         args_list = build_utility_args(state)
