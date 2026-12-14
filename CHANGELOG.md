@@ -22,6 +22,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.4.0] - 2026-12-14
+
 ### Added
 - **A new Glossary explains the audio words the guides use.** The page holds
   87 definitions in one A to Z list, in plain British English.

@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.4.0] - 2026-12-14
+
 ### Added
 - **Every rendered guide closes with the words it prints.** `render_guide`
   appends `Words in this guide`: up to `MAX_GUIDE_WORDS` (12) glossary entries

@@ -326,10 +326,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Changed in 3.3.1: re-baselined to da9e2ae (the commit ``v3.3.0`` points at)
 # with the 3.3.1 marker, so the teardown lock and the detach it covers carry
 # the release that will include them instead of the released 3.3.0.
-BASE_COMMIT = "da9e2ae"
+# Changed in 3.4.0: re-baselined to a6f9f88 (the plan commit before the 3.4.0
+# cut) with the 3.4.0 marker, so the cut's own two fixes carry the release
+# they ship in instead of the released 3.3.1.
+BASE_COMMIT = "a6f9f88"
 
 #: The exact marker D14 requires in each annotated file.
-NOTE_MARKER = "Changed in 3.3.1"
+NOTE_MARKER = "Changed in 3.4.0"
 
 #: First-party code/config formats that carry the note.
 CODE_SUFFIXES: tuple[str, ...] = (

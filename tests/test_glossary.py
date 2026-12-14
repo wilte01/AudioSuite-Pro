@@ -34,6 +34,10 @@ cannot keep dead weight. The changelog check ties the number in the user-facing
 The table now sits under one ``## A`` to ``## W`` heading per letter, so Word's
 navigation pane can jump to a letter; the letter lock keeps every heading
 paired with the rows it holds.
+
+Changed in 3.4.0: the changelog count lock reads ``[Unreleased]`` and the newest
+release after it.  The 3.4.0 cut promoted the bullet, and the lock then failed
+on the release commit itself because it looked in ``[Unreleased]`` alone.
 """
 
 from __future__ import annotations
@@ -681,15 +685,22 @@ class TestCoverage:
 class TestChangelogCount:
     """The number a reader is told matches the list they can open."""
 
-    def test_the_unreleased_bullet_names_the_real_count(self) -> None:
+    def test_the_current_bullet_names_the_real_count(self) -> None:
+        """Changed in 3.4.0: the count survives the cut that promotes it."""
         text = CHANGELOG.read_text(encoding="utf-8")
         assert "## [Unreleased]" in text, "CHANGELOG.md has no [Unreleased] section"
-        unreleased = text.split("## [Unreleased]", 1)[1]
-        unreleased = re.split(r"\n## \[", unreleased, maxsplit=1)[0]
+        unreleased, _, rest = text.split("## [Unreleased]", 1)[1].partition("\n## [")
+        # The bullet sits in [Unreleased] while a cycle is open, and in the
+        # newest release once a cut promotes it.  The newest section that
+        # follows is the only other place it may live, so a stale bullet in an
+        # older release cannot satisfy this check.
+        newest = re.split(r"\n## \[", rest, maxsplit=1)[0]
         match = re.search(r"holds\s+(\d+)\s+definitions", unreleased)
+        if match is None:
+            match = re.search(r"holds\s+(\d+)\s+definitions", "## [" + newest)
         assert match is not None, (
-            "[Unreleased] must say how many definitions the Glossary holds, "
-            "as 'holds <n> definitions'"
+            "[Unreleased] or its newest release must say how many definitions "
+            "the Glossary holds, as 'holds <n> definitions'"
         )
         rows = glossary_rows(_text())
         assert int(match.group(1)) == len(rows), (

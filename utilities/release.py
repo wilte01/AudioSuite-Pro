@@ -78,6 +78,11 @@ already exist and ``--no-publish`` opts out. 2.3.1 shipped with no tag at
 all, and no release in this project had ever had a Releases-page entry,
 because that step lived only in the release checklist.
 
+Changed in 3.4.0: the guide scan covers the reference pages as well as the
+per-tool guides.  ``Glossary.docx`` and ``CLI_Commands_Reference.docx`` carry
+the same version subtitle, and the 3.4.0 cut skipped both, so the gate's guide
+freshness check failed on the release commit itself.
+
 Changed in 2.7.0: a cut refuses to tag a commit whose CI has not passed.
 The verdict is read through ``gh run list --commit`` before anything is
 tagged, so a failed run - or one still going - is reported as the next step
@@ -362,6 +367,12 @@ def guide_version_label(path: Path) -> str | None:
 def version_labelled_guides(root: Path) -> list[Path]:
     """Return every committed guide that displays a version.
 
+    Both rendered trees are read: one folder per tool under
+    ``individual_programs`` and the suite-wide pages under ``reference``.  The
+    reference pages carry the same version subtitle, so scanning only the tool
+    guides left them stale on the 3.4.0 cut and the gate's own guide check
+    failed after every file had been written.
+
     Args:
         root: The repository root.
 
@@ -372,15 +383,14 @@ def version_labelled_guides(root: Path) -> list[Path]:
         ReleaseError: If no guide is found, so the scan can never pass
             vacuously (AGENTS: an empty scan must fail loudly).
     """
-    guides = sorted(
-        (root / "documentation" / "user_guides" / "individual_programs").glob(
-            "*/*_User_Guide.docx"
-        )
-    )
+    guide_tree = root / "documentation" / "user_guides"
+    guides = sorted(guide_tree.glob("individual_programs/*/*_User_Guide.docx"))
+    guides += sorted(guide_tree.glob("reference/*.docx"))
     labelled = [path for path in guides if guide_version_label(path) is not None]
     if not labelled:
         raise ReleaseError(
-            "no user guide carries a version subtitle - the scan would be vacuous"
+            "no user guide or reference page carries a version subtitle - "
+            "the scan would be vacuous"
         )
     return labelled
 

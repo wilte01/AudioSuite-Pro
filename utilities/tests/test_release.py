@@ -451,6 +451,26 @@ class TestGuideDiscovery:
 
         assert found == [labelled]
 
+    def test_finds_a_labelled_reference_page(self, tmp_path: Path) -> None:
+        """Changed in 3.4.0: the reference pages carry a version too."""
+        reference = (
+            tmp_path / "documentation" / "user_guides" / "reference" / "Glossary.docx"
+        )
+        tool_guide = (
+            tmp_path
+            / "documentation"
+            / "user_guides"
+            / "individual_programs"
+            / "demo"
+            / "Demo_User_Guide.docx"
+        )
+        _write_guide(reference, "Version 1.3.0 \u2014 October 2026")
+        _write_guide(tool_guide, "No version here")
+
+        found = release.version_labelled_guides(tmp_path)
+
+        assert found == [reference]
+
     def test_no_labelled_guide_fails_loudly(self, tmp_path: Path) -> None:
         unlabelled = (
             tmp_path
