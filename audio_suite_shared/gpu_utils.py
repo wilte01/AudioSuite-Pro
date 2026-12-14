@@ -15,6 +15,10 @@ opens, to label the device) and :func:`describe` for a one-line caption.
 
 Changed in 2.0.0: initial version, extracted for Sprint 6's ML tools
 (PLAN_feature_expansion.md Item 6.1/6.3).
+
+Changed in 3.3.1: ``DEVICE_CHOICES`` and :func:`status_line` hold the device
+list and the caption sentence a window and its Master Driver card both read, so
+neither can offer a value the parser refuses or a different answer about torch.
 """
 
 from __future__ import annotations
@@ -31,6 +35,11 @@ CUDA: str = "cuda"
 
 #: The value a tool's ``--device`` option uses when it has no preference.
 AUTO: str = "auto"
+
+#: The values a device picker offers, in display order.  A window and its
+#: Master Driver card read this one tuple, so neither can offer a value the
+#: tool's ``--device`` parser refuses.
+DEVICE_CHOICES: tuple[str, ...] = (AUTO, CPU, CUDA)
 
 #: Where the ``ml`` extra is documented; repeated in the CPU fallback reason so
 #: a user who sees "CPU" knows how to change it.
@@ -188,6 +197,27 @@ def resolve_device(requested: str = AUTO) -> DeviceInfo:
     raise ValueError(
         f"unknown device {requested!r}; use one of {AUTO!r}, {CPU!r}, {CUDA!r}"
     )
+
+
+def status_line(requested: str = AUTO) -> str:
+    """Return the one-line caption a device picker shows for *requested*.
+
+    The lie the caption exists to stop is a GPU badge on a CPU-only torch
+    wheel, so the resolved label always carries the evidence that produced it.
+    A device that cannot be used is reported rather than raised: the caption is
+    a status, not a control.
+
+    Args:
+        requested: ``"auto"``, ``"cpu"`` or ``"cuda"``.
+
+    Returns:
+        ``"CPU — <reason>"`` or ``"CUDA (<card>) — <reason>"``.
+    """
+    try:
+        info = resolve_device(requested)
+    except ValueError as exc:
+        return str(exc)
+    return f"{info.label()} — {info.reason}"
 
 
 def describe(info: DeviceInfo) -> str:

@@ -10,6 +10,9 @@ to a re-rip of exactly those tracks (PLAN_feature_expansion.md D30).
 Changed in 1.2.0: records what the disc's rip still owes the user (tracks that
 did not rip, including the ones verification rejected) as the run's note, so a
 Master Driver batch reports it on the CD Ripper step.
+
+Changed in 3.3.1: a driver launch carries its quality level and verification
+mode into the Setup tab, so the card's two choices reach the rip.
 """
 
 import tkinter as tk
@@ -43,6 +46,8 @@ class CDRipperApp(UIHelperMixin):
         *,
         output_dir: str = "",
         format: str = "",
+        quality: str = "",
+        verify: str = "",
         tracks: str = "",
         cue: bool = False,
     ) -> None:
@@ -62,6 +67,8 @@ class CDRipperApp(UIHelperMixin):
         self._apply_cli_args(
             output_dir=output_dir,
             format=format,
+            quality=quality,
+            verify=verify,
             tracks=tracks,
             cue=cue,
         )
@@ -173,6 +180,8 @@ class CDRipperApp(UIHelperMixin):
         *,
         output_dir: str,
         format: str,
+        quality: str,
+        verify: str,
         tracks: str,
         cue: bool,
     ) -> None:
@@ -181,6 +190,8 @@ class CDRipperApp(UIHelperMixin):
         Args:
             output_dir: Output directory from ``--output-dir``.
             format: Lowercase format name from ``--format``.
+            quality: The format's quality label from ``--quality``.
+            verify: The verification mode from ``--verify``.
             tracks: Comma-separated track selection from ``--tracks``.
             cue: Whether to write a CUE sheet (``--cue``).
         """
@@ -188,6 +199,8 @@ class CDRipperApp(UIHelperMixin):
             output_dir=output_dir,
             format_label=cli_args.FORMAT_DISPLAY.get(format.strip().lower(), ""),
             cue=cue,
+            quality=quality,
+            verify=verify,
         )
         selection = cli_args.parse_track_selection(tracks)
         if selection:
@@ -224,6 +237,8 @@ def main() -> None:
         root,
         output_dir=args.output_dir,
         format=args.format,
+        quality=args.quality,
+        verify=args.verify,
         tracks=args.tracks,
         cue=args.cue,
     )

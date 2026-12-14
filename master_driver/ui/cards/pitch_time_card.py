@@ -8,6 +8,9 @@ Changed in 2.7.0: the Tempo / Pitch row is labelled "Change:", the same name
 the window uses and the one the driver's run-mode row does not already take.
 Changed in 3.3.0: the rate and pitch shift are sliders over the shared DSP
 limits, so neither can be dragged outside what the tool accepts.
+
+Changed in 3.3.1: the pitch slider steps by 0.1 semitone, the window's own
+step, so a drag can land on the same shift either way.
 """
 
 import tkinter as tk
@@ -57,7 +60,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "pitch_time_semitones",
             from_=MIN_SEMITONES,
             to=MAX_SEMITONES,
-            resolution=1,
+            resolution=0.1,
             label_width=24,
         )
 

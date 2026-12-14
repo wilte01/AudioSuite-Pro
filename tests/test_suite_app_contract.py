@@ -174,6 +174,7 @@ from tag_field_updater.ui.app import TagFieldUpdaterApp
 from tag_field_updater.utils.cli_args import TagFieldUpdaterArgs
 from tempo_analyzer import app as tempo_analyzer_app
 from tempo_analyzer.app import TempoAnalyzerApp
+from tests.tk_cleanup import destroy_tk_tree
 
 #: The tools that have adopted the shared shell, in migration order.
 MIGRATED: tuple[type[suite_app.SuiteApp], ...] = (
@@ -252,10 +253,12 @@ def _stub_stem_separator_edges(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         stem_separator_app.suite_config, "load_value", lambda *a, **k: ""
     )
+    # Changed in 3.3.1: the window builds its device caption through the shared
+    # ``status_line``, so that is the seam the stub replaces.
     monkeypatch.setattr(
         stem_separator_app,
-        "resolve_device",
-        lambda _choice: SimpleNamespace(label=lambda: "CPU", reason="stubbed"),
+        "status_line",
+        lambda _choice: "CPU \u2014 stubbed",
     )
 
 
@@ -1017,14 +1020,19 @@ def _destroy_window(app: suite_app.SuiteApp) -> None:
     ``SuiteApp._build_ui`` parents the Help bar and the notebook on the root;
     the three tab frames live inside the notebook, so those two are the whole
     of what this test owns once the run's poller is stopped.
+
+    Changed in 3.3.1: both trees are freed with ``destroy_tk_tree``. A plain
+    ``destroy`` deletes each child's callback commands but not the ``after``
+    timers they scheduled, and the Refinery tab's matplotlib canvas arms one as
+    it is built - the root lock now refuses that as a dangling timer.
     """
     app._closing = True
     poll_id = getattr(app, "_poll_id", "")
     if poll_id:
         app.root.after_cancel(poll_id)
         app._poll_id = ""
-    app.help_frame.destroy()
-    app.notebook.destroy()
+    destroy_tk_tree(app.help_frame)
+    destroy_tk_tree(app.notebook)
 
 
 @pytest.fixture

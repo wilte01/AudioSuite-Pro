@@ -3,6 +3,9 @@
 Changed in 3.3.0: the quality drop-down is now a slider that snaps only to the
 current output format's own options, rebuilt whenever the format changes; its
 variable still carries the same option label the ripper applies.
+
+Changed in 3.3.1: a Master Driver level and verification mode now move the two
+controls, so the card's choices are the ones the rip uses.
 """
 
 from __future__ import annotations
@@ -36,6 +39,41 @@ def test_changing_format_rebuilds_the_slider_over_the_new_options(
 
     parent.tk.call(panel.quality_slider.cget("command"), "2")
     assert panel.quality_var.get() == "CBR 320 kbps"
+
+
+def test_a_driver_quality_label_moves_the_slider(parent: tk.Frame) -> None:
+    """Changed in 3.3.1: the card's level is the one the slider shows."""
+    panel = FormatConfigPanel(parent)
+    panel.fmt_var.set("MP3")
+    panel.on_fmt_changed()
+
+    panel.apply_quality("CBR 320 kbps")
+
+    assert panel.quality_var.get() == "CBR 320 kbps"
+    assert panel.quality_slider is not None
+    assert float(panel.quality_slider.get()) == 2.0
+
+
+def test_a_driver_quality_label_the_format_lacks_is_refused(
+    parent: tk.Frame,
+) -> None:
+    """Changed in 3.3.1: a level from another format leaves the first one."""
+    panel = FormatConfigPanel(parent)
+    panel.fmt_var.set("WAV")
+    panel.on_fmt_changed()
+
+    panel.apply_quality("CBR 320 kbps")
+
+    assert panel.quality_var.get() == "Default"
+
+
+def test_a_driver_verify_mode_is_shown(parent: tk.Frame) -> None:
+    """Changed in 3.3.1: the card's verification mode is the one the rip uses."""
+    panel = FormatConfigPanel(parent)
+
+    panel.apply_verify("accuraterip")
+
+    assert panel.verify_var.get() == "accuraterip"
 
 
 def test_a_format_without_quality_options_offers_only_default(

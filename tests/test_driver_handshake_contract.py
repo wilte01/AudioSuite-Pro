@@ -131,8 +131,27 @@ class _DriverState:
         "channel_tools_width": "150",
         "channel_tools_source_channel": "right",
         "channel_tools_invert": "both",
-        "library_stats_incremental": "",
+        "library_stats_incremental": "Incremental Scan",
+        "library_stats_camelot": False,
         "spectral_output_dir": "",
+        "spectral_cmap": "magma",
+        # Changed in 3.3.1: the selection the card now sends.  The generic "1"
+        # gives an end equal to the start, which the parser refuses.
+        "spectral_repair_start": "0",
+        "spectral_repair_end": "0",
+        "spectral_repair_method": "interpolate",
+        "track_splitter_naming": "{track:02d} - {title}",
+        "cue_sheet_output": "",
+        "cue_sheet_album_title": "",
+        "cue_sheet_album_artist": "",
+        "tag_field_updater_filename_mode": False,
+        "tag_field_updater_patterns": "",
+        "tag_field_updater_action_group": "",
+        "tag_field_updater_only_fill_blanks": True,
+        "library_stats_export_csv": "",
+        "library_stats_export_json": "",
+        "library_stats_export_m3u": "",
+        "library_stats_export_html": "",
         # Changed in 3.0.0: a band repair the command's parser accepts (F-M2
         # order #5); the generic "1" is not a band.
         "spectral_repair_op": "attenuate",

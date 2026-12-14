@@ -41,6 +41,11 @@ refused to start, not only its exit code (D-22).
 
 Changed in 3.3.0: pins Album Art Sync's scope pair on the ENRICH card's argv
 (``art_sync_recursive``).
+
+Changed in 3.3.1: pins every utility card option the audit found unwired — the
+CUE sheet fields, the Library Statistics scan mode and Camelot tick, the Track
+Splitter naming pattern, the Spectrum Viewer colour map, the Spectral Repair
+selection and the Tag Field Updater filename source.
 pinned.
 """
 
@@ -55,6 +60,7 @@ import pytest
 from audio_suite_shared.dsp_eq import EqSettings
 from audio_suite_shared.launch_failure import record_launch_failure
 from audio_suite_shared.tool_plugin import ToolManifest
+from library_stats.utils.cli_args import DIRECT_SCAN, FULL_SCAN, INCREMENTAL_SCAN
 from master_driver.runner.arg_builder import (
     REFINERY_STAGES,
     build_enrich_args,
@@ -67,6 +73,7 @@ from master_driver.runner.module_runner import (
     _suite_root,
     run_modules,
 )
+from track_splitter.core.models import DEFAULT_NAMING
 
 # ── AppState builder ──────────────────────────────────────────────────────────
 
@@ -90,6 +97,29 @@ def _add_channel_tools_state(state: Any) -> None:
     state.channel_tools_source_channel = _str_var("left")
     state.channel_tools_invert = _str_var("both")
     state.channel_tools_recursive = _bool_var(False)
+
+
+def _add_tag_field_updater_state(state: Any) -> None:
+    """Give the Tag Field Updater card its pattern box and saved group."""
+    state.tag_field_updater_filename_mode = _bool_var(False)
+    state.tag_field_updater_patterns = _str_var("%artist% - %title%")
+    state.tag_field_updater_action_group = _str_var("")
+    state.tag_field_updater_only_fill_blanks = _bool_var(True)
+
+
+def _add_stem_separator_state(state: Any) -> None:
+    """Give the Stem Separator card its destination, device and stems."""
+    state.stem_separator_output_dir = _str_var("")
+    state.stem_separator_model = _str_var("htdemucs")
+    state.stem_separator_device = _str_var("auto")
+    state.stem_separator_device_status = _str_var("")
+    state.stem_separator_mix = _bool_var(False)
+    state.stem_recursive = _bool_var(False)
+    _add_channel_tools_state(state)
+    state.stem_separator_vocals = _bool_var(True)
+    state.stem_separator_drums = _bool_var(True)
+    state.stem_separator_bass = _bool_var(True)
+    state.stem_separator_other = _bool_var(True)
 
 
 def _make_state(
@@ -178,22 +208,59 @@ def _make_state(
     state.converter_quality = _str_var("highest")
     state.converter_delete_originals = _bool_var(False)
     state.converter_output_dir = _str_var("")
-    state.converter_sample_rate = _str_var("source")
-    state.converter_bit_depth = _str_var("auto")
-    state.converter_normalize_mp3 = _bool_var(False)
-    state.converter_target_lufs = _str_var("-16.0")
+    (
+        state.converter_sample_rate,
+        state.converter_bit_depth,
+        state.converter_normalize_mp3,
+        state.converter_target_lufs,
+    ) = (_str_var("source"), _str_var("auto"), _bool_var(False), _str_var("-16.0"))
     state.art_normalizer_size = _str_var("800")
     state.art_normalizer_recursive = _bool_var(False)
-    state.library_stats_incremental = _str_var("full")
-    state.library_stats_refresh = _bool_var(False)
-    state.library_stats_export_csv = _str_var("")
-    state.library_stats_export_json = _str_var("")
+    (
+        state.library_stats_incremental,
+        state.library_stats_camelot,
+        state.library_stats_export_csv,
+        state.library_stats_export_json,
+        state.library_stats_export_m3u,
+        state.library_stats_export_html,
+    ) = (
+        _str_var(INCREMENTAL_SCAN),
+        _bool_var(False),
+        _str_var(""),
+        _str_var(""),
+        _str_var(""),
+        _str_var(""),
+    )
     state.track_splitter_min_silence = _str_var("700")
     state.track_splitter_silence_db = _str_var("-45")
     state.track_splitter_min_track = _str_var("5000")
     state.track_splitter_boundary = _str_var("midpoint")
+    state.track_splitter_naming = _str_var(DEFAULT_NAMING)
     state.track_splitter_output_dir = _str_var("")
     state.track_splitter_cue = _bool_var(True)
+    (
+        state.cue_sheet_output,
+        state.cue_sheet_album_title,
+        state.cue_sheet_album_artist,
+    ) = (_str_var(""), _str_var(""), _str_var(""))
+    (
+        state.spectral_output_dir,
+        state.spectral_n_fft,
+        state.spectral_db_range,
+        state.spectral_cmap,
+    ) = (_str_var(""), _str_var("2048"), _str_var("80"), _str_var("magma"))
+    (
+        state.spectral_repair_op,
+        state.spectral_repair_band,
+        state.spectral_repair_db,
+    ) = (_str_var("attenuate"), _str_var("50-60"), _str_var("-12"))
+    (
+        state.spectral_repair_start,
+        state.spectral_repair_end,
+        state.spectral_repair_method,
+        state.spectral_repair_n_fft,
+    ) = (_str_var("0"), _str_var("0"), _str_var("interpolate"), _str_var("2048"))
+    _add_tag_field_updater_state(state)
     state.audio_joiner_order = _str_var("")
     state.audio_joiner_output = _str_var("")
     state.audio_joiner_gap_ms = _str_var("0")
@@ -222,17 +289,8 @@ def _make_state(
     state.trimmer_apply_fade = _bool_var(False)
     state.trimmer_fade_in_ms = _str_var("500")
     state.trimmer_fade_out_ms = _str_var("1000")
-    state.stem_separator_output_dir = _str_var("")
-    state.stem_separator_model = _str_var("htdemucs")
-    state.stem_separator_device = _str_var("auto")
-    state.stem_separator_mix = _bool_var(False)
-    state.stem_recursive = _bool_var(False)
     state.restoration_recursive = _bool_var(False)
-    _add_channel_tools_state(state)
-    state.stem_separator_vocals = _bool_var(True)
-    state.stem_separator_drums = _bool_var(True)
-    state.stem_separator_bass = _bool_var(True)
-    state.stem_separator_other = _bool_var(True)
+    _add_stem_separator_state(state)
 
     # Enrich params (noise reduction + fingerprinter)
     state.nr_reduce_hum = _bool_var(False)
@@ -794,6 +852,20 @@ class TestBuildUtilityArgs:
         conv_entry = next(e for e in args_list if "Converter" in e[1].name)
         assert "--bit-depth" not in conv_entry[2]
 
+    def test_converter_no_dither_flag_when_dither_is_off(self):
+        state = _make_state()
+        state.converter_dither = _bool_var(False)
+        args_list = build_utility_args(state)
+        conv_entry = next(e for e in args_list if "Converter" in e[1].name)
+        assert "--no-dither" in conv_entry[2]
+
+    def test_converter_no_dither_flag_absent_when_dither_is_on(self):
+        state = _make_state()
+        state.converter_dither = _bool_var(True)
+        args_list = build_utility_args(state)
+        conv_entry = next(e for e in args_list if "Converter" in e[1].name)
+        assert "--no-dither" not in conv_entry[2]
+
     def test_converter_normalize_mp3_flag(self):
         state = _make_state()
         state.converter_normalize_mp3 = _bool_var(True)
@@ -871,32 +943,131 @@ class TestBuildUtilityArgs:
 
     def test_library_stats_incremental_when_selected(self):
         state = _make_state()
-        state.library_stats_incremental = _str_var("incremental")
+        state.library_stats_incremental = _str_var(INCREMENTAL_SCAN)
         args_list = build_utility_args(state)
         stats_entry = next(e for e in args_list if "Library Statistics" in e[1].name)
         assert "--incremental" in stats_entry[2]
 
-    def test_library_stats_no_incremental_when_full(self):
+    def test_library_stats_direct_scan_sends_its_own_flag(self):
         state = _make_state()
+        state.library_stats_incremental = _str_var(DIRECT_SCAN)
         args_list = build_utility_args(state)
         stats_entry = next(e for e in args_list if "Library Statistics" in e[1].name)
+        assert "--direct" in stats_entry[2]
         assert "--incremental" not in stats_entry[2]
+        assert "--refresh" not in stats_entry[2]
 
-    def test_library_stats_refresh_flag(self):
+    def test_library_stats_full_scan_rebuilds_the_cache(self):
         state = _make_state()
-        state.library_stats_refresh = _bool_var(True)
+        state.library_stats_incremental = _str_var(FULL_SCAN)
         args_list = build_utility_args(state)
         stats_entry = next(e for e in args_list if "Library Statistics" in e[1].name)
         assert "--refresh" in stats_entry[2]
+
+    def test_library_stats_camelot_flag(self):
+        state = _make_state()
+        state.library_stats_camelot = _bool_var(True)
+        args_list = build_utility_args(state)
+        stats_entry = next(e for e in args_list if "Library Statistics" in e[1].name)
+        assert "--camelot" in stats_entry[2]
+
+    def test_cue_sheet_fields_in_args(self):
+        """Changed in 3.3.1: the card's sheet target and album fields travel."""
+        state = _make_state()
+        state.cue_sheet_output = _str_var("D:/album.cue")
+        state.cue_sheet_album_title = _str_var("Album")
+        state.cue_sheet_album_artist = _str_var("Artist")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "cue_sheet")[2]
+        assert args[args.index("--output") + 1] == "D:/album.cue"
+        assert args[args.index("--album-title") + 1] == "Album"
+        assert args[args.index("--album-artist") + 1] == "Artist"
+
+    def test_track_splitter_naming_in_args(self):
+        """Changed in 3.3.1: the card's naming pattern reaches the run."""
+        state = _make_state()
+        state.track_splitter_naming = _str_var("{track} {title}")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "track_splitter")[2]
+        assert args[args.index("--naming") + 1] == "{track} {title}"
+
+    def test_spectral_viewer_cmap_in_args(self):
+        """Changed in 3.3.1: the card's colour map reaches the renderer."""
+        state = _make_state()
+        state.spectral_cmap = _str_var("viridis")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args[args.index("--cmap") + 1] == "viridis"
+
+    def test_spectral_viewer_time_window_and_max_freq_in_args(self):
+        """Changed in 3.3.1: the card's slice and ceiling reach the renderer."""
+        state = _make_state()
+        state.spectral_start_s = _str_var("1.5")
+        state.spectral_end_s = _str_var("2.5")
+        state.spectral_max_freq = _str_var("4000")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args[args.index("--start-s") + 1] == "1.5"
+        assert args[args.index("--end-s") + 1] == "2.5"
+        assert args[args.index("--max-freq") + 1] == "4000"
+
+    def test_spectral_repair_selection_in_args(self):
+        """Changed in 3.3.1: the card's selection and FFT size travel."""
+        state = _make_state()
+        state.spectral_repair_start = _str_var("1.5")
+        state.spectral_repair_end = _str_var("2.5")
+        state.spectral_repair_method = _str_var("spectral")
+        state.spectral_repair_n_fft = _str_var("4096")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_repair")[2]
+        assert args[args.index("--start-s") + 1] == "1.5"
+        assert args[args.index("--end-s") + 1] == "2.5"
+        assert args[args.index("--method") + 1] == "spectral"
+        assert args[args.index("--n-fft") + 1] == "4096"
+
+    def test_tag_field_updater_pattern_in_args(self):
+        """Changed in 3.3.1: the card's filename source reaches the window."""
+        state = _make_state()
+        state.tag_field_updater_filename_mode = _bool_var(True)
+        state.tag_field_updater_patterns = _str_var(
+            "%artist% - %title%\n%artist%_%title%"
+        )
+        state.tag_field_updater_action_group = _str_var("Bandcamp")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
+        # Changed in 3.3.1: one flag per line, in the box's order.
+        assert args[args.index("--pattern") + 1] == "%artist% - %title%"
+        assert args[args.index("--pattern", args.index("--pattern") + 1) + 1] == (
+            "%artist%_%title%"
+        )
+        assert args[args.index("--action-group") + 1] == "Bandcamp"
+
+    def test_tag_field_updater_pattern_is_off_by_default(self):
+        state = _make_state()
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
+        assert "--pattern" not in args
+
+    def test_tag_field_updater_overwrite_flag(self):
+        state = _make_state()
+        state.tag_field_updater_only_fill_blanks = _bool_var(False)
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
+        assert "--overwrite" in args
 
     def test_library_stats_exports_when_set(self):
         state = _make_state()
         state.library_stats_export_csv = _str_var("/tmp/stats.csv")
         state.library_stats_export_json = _str_var("/tmp/stats.json")
+        state.library_stats_export_m3u = _str_var("/tmp/stats.m3u")
+        state.library_stats_export_html = _str_var("/tmp/stats.html")
         args_list = build_utility_args(state)
         stats_entry = next(e for e in args_list if "Library Statistics" in e[1].name)
         assert "--export-csv" in stats_entry[2]
         assert "--export-json" in stats_entry[2]
+        # Changed in 3.3.1: the two playlist exports the card now offers.
+        assert "--export-m3u" in stats_entry[2]
+        assert "--export-html" in stats_entry[2]
 
     def test_file_reorganizer_action_in_args(self):
         state = _make_state()
@@ -904,6 +1075,34 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
         assert "--action" in reorg_entry[2]
+
+    def test_file_reorganizer_omits_a_blank_output_dir(self):
+        """Changed in 3.3.1: the window leaves a blank destination alone."""
+        state = _make_state()
+        args_list = build_utility_args(state)
+        reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
+        assert "--output-dir" not in reorg_entry[2]
+
+        state.file_reorg_output_dir = _str_var("/tmp/out")
+        args_list = build_utility_args(state)
+        reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
+        assert reorg_entry[2][reorg_entry[2].index("--output-dir") + 1] == "/tmp/out"
+
+    def test_duplicate_finder_sends_the_quarantine_dir_only_for_quarantine(self):
+        """Changed in 3.3.1: the window reads the folder for that disposition only."""
+        state = _make_state()
+        state.duplicate_quarantine_dir = _str_var("/tmp/quarantine")
+        state.duplicate_disposition = _str_var("delete")
+        args_list = build_utility_args(state)
+        dup_entry = next(e for e in args_list if "Duplicate Finder" in e[1].name)
+        assert "--quarantine-dir" not in dup_entry[2]
+
+        state.duplicate_disposition = _str_var("quarantine")
+        args_list = build_utility_args(state)
+        dup_entry = next(e for e in args_list if "Duplicate Finder" in e[1].name)
+        assert dup_entry[2][dup_entry[2].index("--quarantine-dir") + 1] == (
+            "/tmp/quarantine"
+        )
 
     def test_file_reorganizer_patterns_when_set(self):
         state = _make_state()

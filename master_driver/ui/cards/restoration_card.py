@@ -13,6 +13,10 @@ Changed in 2.3.0: Restoration (Declip)'s Master Driver card (F-08a).
 
 Changed in 3.3.0: the scope switch leads the body, and every numeric setting is
 a slider bounded by the range the tool's own parser accepts.
+
+Changed in 3.3.1: every slider is bounded and stepped exactly as the window's
+is, and the mode list is the tool's own ``MODES``, so a batch and a hand run
+can select the same repair.
 """
 
 import tkinter as tk
@@ -28,6 +32,7 @@ from master_driver.ui.cards._card_base import (
     add_slider_row,
     build_card_shell,
 )
+from restoration.core.file_processor import MODES
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -48,7 +53,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         ttk.Combobox(
             r0,
             textvariable=state.restore_mode,
-            values=["declip", "decrackle", "wowflutter", "dereverb"],
+            values=list(MODES),
             state="readonly",
             width=10,
             font=styles.FONT_BODY,
@@ -57,10 +62,10 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         add_slider_row(
             body,
             state,
-            "Clipping Threshold (0.01\u20131.00):",
+            "Clipping Threshold:",
             "restore_threshold",
-            from_=0.01,
-            to=1.0,
+            from_=0.50,
+            to=1.00,
             resolution=0.01,
         )
         add_slider_row(
@@ -69,7 +74,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "Max Plateau Width (ms):",
             "restore_max_run",
             from_=1,
-            to=500,
+            to=100,
             resolution=1,
         )
 
@@ -79,17 +84,17 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state,
             "Click Ratio over Median (> 1):",
             "restore_crackle_ratio",
-            from_=1.5,
-            to=20.0,
-            resolution=0.5,
+            from_=2.0,
+            to=10.0,
+            resolution=0.1,
         )
         add_slider_row(
             body,
             state,
             "Max Click Width (ms):",
             "restore_crackle_max_ms",
-            from_=0.5,
-            to=50.0,
+            from_=1.0,
+            to=20.0,
             resolution=0.5,
         )
 
@@ -99,9 +104,9 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state,
             "Min Pitch Drift (cents):",
             "restore_wow_drift",
-            from_=1.0,
-            to=50.0,
-            resolution=1.0,
+            from_=0.5,
+            to=20.0,
+            resolution=0.5,
         )
 
         # Changed in 3.0.0: the de-reverb's reverb time (F-M4 order #8).
@@ -110,8 +115,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state,
             "Reverb Time (s):",
             "restore_dereverb_rt60",
-            from_=0.1,
-            to=5.0,
+            from_=0.2,
+            to=2.0,
             resolution=0.1,
         )
 

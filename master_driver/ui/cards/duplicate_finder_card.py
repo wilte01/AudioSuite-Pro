@@ -6,6 +6,9 @@ Changed in 2.3.0: Duplicate Finder's Master Driver card (F-02).
 
 Changed in 3.3.0: the similarity is a slider and the quarantine folder offers
 the shared Browse button.
+
+Changed in 3.3.1: the slider reads ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from the
+tool's core models, so the card offers the same range the window does.
 """
 
 import tkinter as tk
@@ -22,7 +25,7 @@ from duplicate_finder.core.disposition import (
     LABELS,
     normalize,
 )
-from duplicate_finder.core.models import EXACT_MODES
+from duplicate_finder.core.models import EXACT_MODES, THRESHOLD_MAX, THRESHOLD_MIN
 from master_driver.ui.cards._card_base import (
     add_folder_row,
     add_slider_row,
@@ -36,10 +39,10 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         add_slider_row(
             body,
             state,
-            "Similarity (0.01\u20131.00):",
+            f"Similarity ({THRESHOLD_MIN:.2f}\u2013{THRESHOLD_MAX:.2f}):",
             "duplicate_threshold",
-            from_=0.01,
-            to=1.0,
+            from_=THRESHOLD_MIN,
+            to=THRESHOLD_MAX,
             resolution=0.01,
         )
 

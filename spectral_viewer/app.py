@@ -15,6 +15,12 @@ directly and ``pyplot`` is never imported, so this tool cannot change another
 tool's backend in the same process.
 
 Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1 / D42).
+
+Changed in 3.3.1: the window opens on the colour map the launcher names, so the
+Master Driver card's choice reaches the render instead of always using magma.
+
+Changed in 3.3.1: the time window and the frequency ceiling come from the
+launcher too, so a batch renders the same slice the card shows.
 """
 
 from __future__ import annotations
@@ -58,6 +64,10 @@ class SpectralViewerApp(UIHelperMixin):
         output_dir: str = "",
         n_fft: int = DEFAULT_N_FFT,
         db_range: float = DEFAULT_DB_RANGE,
+        cmap: str = DEFAULT_CMAP,
+        start_s: float = 0.0,
+        end_s: float = 0.0,
+        max_freq: float = 0.0,
     ) -> None:
         self.root = root
         self.error_logger, _ = bootstrap_tool_app(
@@ -77,12 +87,12 @@ class SpectralViewerApp(UIHelperMixin):
         self._toolbar: NavigationToolbar2Tk | None = None
 
         self.path_var = tk.StringVar(value=path or suite_config.load_last_directory())
-        self.start_var = tk.StringVar(value="0")
-        self.end_var = tk.StringVar(value="0")
-        self.max_freq_var = tk.StringVar(value="0")
+        self.start_var = tk.StringVar(value=f"{start_s:g}")
+        self.end_var = tk.StringVar(value=f"{end_s:g}")
+        self.max_freq_var = tk.StringVar(value=f"{max_freq:g}")
         self.db_range_var = tk.StringVar(value=f"{db_range:g}")
         self.n_fft_var = tk.StringVar(value=str(n_fft))
-        self.cmap_var = tk.StringVar(value=DEFAULT_CMAP)
+        self.cmap_var = tk.StringVar(value=cmap or DEFAULT_CMAP)
         self.status_var = tk.StringVar(
             value="Select an audio file or folder, then Render."
         )
@@ -347,5 +357,9 @@ def main() -> None:
         output_dir=args.output_dir,
         n_fft=args.n_fft,
         db_range=args.db_range,
+        cmap=args.cmap,
+        start_s=args.start_s,
+        end_s=args.end_s,
+        max_freq=args.max_freq,
     )
     root.mainloop()

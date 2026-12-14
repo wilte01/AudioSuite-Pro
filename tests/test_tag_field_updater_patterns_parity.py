@@ -1,0 +1,107 @@
+"""The Tag Field Updater card's pattern box and saved group reach the run.
+
+Changed in 3.3.1: the card offered one pattern and no saved group, so a batch
+could not try the window's several patterns or reload a named set.  This test
+types into the card, loads a saved group into it, and reads the built argv back
+through the tool's own parser, so a value that stops travelling fails here.
+"""
+
+from __future__ import annotations
+
+import tkinter as tk
+from tkinter import ttk
+from unittest.mock import patch
+
+from master_driver.runner.arg_builder import _build_utility_tool_args
+from master_driver.ui.cards import tag_field_updater_card
+from tag_field_updater.utils import cli_args as tag_cli
+from tag_field_updater.utils.config import ActionGroup
+
+
+class _State:
+    """The card's variables plus the two the builder reads for display flags."""
+
+    def __init__(self, parent: tk.Misc) -> None:
+        self.module_toggles = {
+            "tag_field_updater": tk.BooleanVar(master=parent, value=True)
+        }
+        self.tag_field_updater_filename_mode = tk.BooleanVar(master=parent, value=True)
+        self.tag_field_updater_patterns = tk.StringVar(
+            master=parent, value="%artist% - %title%"
+        )
+        self.tag_field_updater_action_group = tk.StringVar(master=parent, value="")
+        self.tag_field_updater_only_fill_blanks = tk.BooleanVar(
+            master=parent, value=True
+        )
+        self.util_clear_logs_var = tk.BooleanVar(master=parent, value=False)
+        self.parallel_var = tk.BooleanVar(master=parent, value=False)
+
+
+def _find(widget: tk.Misc, cls: type) -> list[tk.Misc]:
+    """Return every descendant of *cls* under *widget*."""
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        if isinstance(child, cls):
+            found.append(child)
+        found.extend(_find(child, cls))
+    return found
+
+
+def test_the_box_and_its_variable_carry_every_pattern(parent: tk.Frame) -> None:
+    """The prefill route and the typing route write the same variable."""
+    frame = tk.Frame(parent)
+    frame.pack()
+    state = _State(parent)
+    tag_field_updater_card.build(frame, state)
+
+    (box,) = _find(frame, tk.Text)
+    assert box.get("1.0", "end-1c") == "%artist% - %title%"
+
+    state.tag_field_updater_patterns.set("%artist% - %title%\n%artist%_%title%")
+    assert box.get("1.0", "end-1c") == "%artist% - %title%\n%artist%_%title%"
+
+    box.delete("1.0", "end")
+    box.insert("1.0", "%track%. %title%")
+    box.edit_modified(True)
+    box.event_generate("<<Modified>>")
+
+    assert state.tag_field_updater_patterns.get() == "%track%. %title%"
+
+
+def test_a_saved_group_fills_the_box(parent: tk.Frame) -> None:
+    """Choosing a group copies its patterns and its write mode into the card."""
+    frame = tk.Frame(parent)
+    frame.pack()
+    state = _State(parent)
+    tag_field_updater_card.build(frame, state)
+    group = ActionGroup(
+        "Bandcamp", ("%artist% - %title%", "%artist%_%title%"), only_fill_blanks=False
+    )
+
+    with patch.object(
+        tag_field_updater_card.action_config, "get_action_group", return_value=group
+    ):
+        state.tag_field_updater_action_group.set("Bandcamp")
+        (combo,) = _find(frame, ttk.Combobox)
+        combo.event_generate("<<ComboboxSelected>>")
+
+    assert state.tag_field_updater_patterns.get().splitlines() == list(group.patterns)
+    assert state.tag_field_updater_only_fill_blanks.get() is False
+
+
+def test_the_patterns_and_the_group_reach_the_run(parent: tk.Frame, tmp_path) -> None:
+    """Every line travels as its own ``--pattern``, which the tool reads back."""
+    state = _State(parent)
+    state.tag_field_updater_patterns.set("%artist% - %title%\n%artist%_%title%")
+    state.tag_field_updater_action_group.set("Bandcamp")
+    state.tag_field_updater_only_fill_blanks.set(False)
+
+    argv = _build_utility_tool_args(
+        "tag_field_updater", str(tmp_path), "--live", "--start", "--end", state
+    )
+
+    assert argv.count("--pattern") == 2
+    parsed = tag_cli.parse(["Tag_Field_Updater.pyw", *argv])
+    assert parsed.patterns == ("%artist% - %title%", "%artist%_%title%")
+    assert parsed.action_group == "Bandcamp"
+    assert parsed.only_fill_blanks is False

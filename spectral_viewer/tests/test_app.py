@@ -10,6 +10,9 @@ Changed in 2.1.7: the Help guide resolves under ``documentation/user_guides/``.
 
 Changed in 3.3.0: the colour range and FFT size are locked to sliders, and the
 bad-number render test drives the still-typed start window.
+
+Changed in 3.3.1: a colour map a Master Driver launch names reaches the figure
+instead of the window always rendering magma.
 """
 
 from __future__ import annotations
@@ -90,12 +93,23 @@ class TestInitialState:
         self, app_root: tkinter.Toplevel, fake_config: None
     ) -> None:
         window = app_module.SpectralViewerApp(
-            app_root, n_fft=4096, db_range=60.0, output_dir="C:/images"
+            app_root,
+            n_fft=4096,
+            db_range=60.0,
+            output_dir="C:/images",
+            cmap="viridis",
+            start_s=1.5,
+            end_s=2.5,
+            max_freq=4000.0,
         )
 
         assert window.n_fft_var.get() == "4096"
         assert window.db_range_var.get() == "60"
         assert window._output_dir == "C:/images"
+        assert window.cmap_var.get() == "viridis"
+        assert window.start_var.get() == "1.5"
+        assert window.end_var.get() == "2.5"
+        assert window.max_freq_var.get() == "4000"
 
 
 class TestScanning:
@@ -219,6 +233,43 @@ class TestRenderingSettings:
         assert image.get_clim() == (-60.0, 0.0)
         top = app._figure.axes[0].get_ylim()[1]
         assert top <= 2000.0
+
+    def test_a_prefilled_colour_map_reaches_the_figure(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        music_dir: Path,
+    ) -> None:
+        """Changed in 3.3.1: the driver's colour map is the one that is drawn."""
+        window = app_module.SpectralViewerApp(app_root, cmap="viridis")
+        window.path_var.set(str(music_dir))
+        window._scan_path()
+
+        window._render_selected()
+
+        image = window._figure.axes[0].images[0]
+        assert image.cmap.name == "viridis"
+
+    def test_a_prefilled_time_window_and_ceiling_reach_the_figure(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        music_dir: Path,
+    ) -> None:
+        """Changed in 3.3.1: the launcher's slice and ceiling are drawn."""
+        window = app_module.SpectralViewerApp(
+            app_root, start_s=0.1, end_s=0.4, max_freq=1500.0
+        )
+        window.path_var.set(str(music_dir))
+        window._scan_path()
+
+        window._render_selected()
+
+        axes = window._figure.axes[0]
+        left, right = axes.get_xlim()
+        assert left == pytest.approx(0.1, abs=0.01)
+        assert 0.3 <= right <= 0.4
+        assert axes.get_ylim()[1] <= 1500.0
 
     def test_bad_number_warns_and_keeps_the_previous_figure(
         self,

@@ -23,6 +23,8 @@ Changed in 2.9.0: pins the pydub console-window wiring at ``configure_logging``,
 the shared seam every windowed entry point reaches, so deleting the single call
 that hides them fails a test instead of quietly reappearing as one window per
 decode or export.
+Changed in 3.3.1: pins ``AUDIOSUITE_HIDDEN_WINDOW`` - the root is withdrawn
+before its geometry is applied, and a plain launch is not withdrawn at all.
 """
 
 from __future__ import annotations
@@ -505,6 +507,46 @@ class TestBootstrapToolApp:
 
         bootstrap_tool_app(setup_tk, "My Custom Title", "title_key", "title_logger")
         assert setup_tk.title() == "My Custom Title"
+
+    def test_the_hidden_window_env_withdraws_the_root_before_geometry(
+        self, setup_tk, monkeypatch
+    ) -> None:
+        """A launched test window is built, answers, and never maps.
+
+        ``AUDIOSUITE_HIDDEN_WINDOW=1`` is how the two tests that drive a real
+        ``.pyw`` launcher keep its Setup screen off the developer's desktop.
+        The order is the point: a root withdrawn before its geometry is applied
+        never maps, and one withdrawn after it has already flashed.
+        """
+        from audio_suite_shared import app_bootstrap, platform_utils
+
+        order: list[str] = []
+        monkeypatch.setenv(app_bootstrap.HIDDEN_WINDOW_ENV, "1")
+        monkeypatch.setattr(setup_tk, "withdraw", lambda: order.append("withdraw"))
+        monkeypatch.setattr(
+            platform_utils, "setup_window", lambda *a, **k: order.append("geometry")
+        )
+
+        app_bootstrap.bootstrap_tool_app(
+            setup_tk, "Hidden App", "hidden_window_key", "hidden_logger"
+        )
+
+        assert order[:2] == ["withdraw", "geometry"], order
+
+    def test_a_plain_launch_is_not_withdrawn(self, setup_tk, monkeypatch) -> None:
+        """Without the variable the window maps as it always did."""
+        from audio_suite_shared import app_bootstrap, platform_utils
+
+        withdrawn: list[str] = []
+        monkeypatch.delenv(app_bootstrap.HIDDEN_WINDOW_ENV, raising=False)
+        monkeypatch.setattr(setup_tk, "withdraw", lambda: withdrawn.append("x"))
+        monkeypatch.setattr(platform_utils, "setup_window", lambda *a, **k: None)
+
+        app_bootstrap.bootstrap_tool_app(
+            setup_tk, "Plain App", "plain_window_key", "plain_logger"
+        )
+
+        assert withdrawn == []
 
     def test_tk_callback_exception_logged_with_traceback(self, setup_tk) -> None:
         from audio_suite_shared.app_bootstrap import bootstrap_tool_app

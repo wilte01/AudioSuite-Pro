@@ -4,6 +4,9 @@ Changed in 2.5.0: new tool (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E5).
 
 Changed in 3.3.0: the gap and crossfade lengths are sliders, so the two numeric
 settings are set the same way as every other card's.
+
+Changed in 3.3.1: the output file row is the shared file control, so its Browse
+button picks the file the joiner writes instead of leaving the path typed.
 """
 
 import tkinter as tk
@@ -13,7 +16,11 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import add_slider_row, build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_file_row,
+    add_slider_row,
+    build_card_shell,
+)
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -72,26 +79,15 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             label_width=24,
         )
 
-        row = tk.Frame(body, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=1)
-        tk.Label(
-            row,
-            text="Output file (optional):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=24,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            row,
-            textvariable=state.audio_joiner_output,
-            width=22,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        add_file_row(
+            body,
+            state,
+            "Output file (optional):",
+            "audio_joiner_output",
+            title="Select Joined Output File",
+            defaultextension=".wav",
+            filetypes=[("WAV files", "*.wav"), ("All files", "*.*")],
+        )
 
         tk.Checkbutton(
             body,

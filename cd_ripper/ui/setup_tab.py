@@ -5,6 +5,10 @@ Changed in 1.0.1: pre-fills the setup widgets from argv and filters the rip list
 ``--tracks``.
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.3.1: the CLI pre-fill also sets the quality level and the
+verification mode, so a Master Driver launch rips with the values its card
+shows.
 """
 
 import os
@@ -139,6 +143,8 @@ class SetupTab:
         output_dir: str = "",
         format_label: str = "",
         cue: bool = False,
+        quality: str = "",
+        verify: str = "",
     ) -> None:
         """Pre-fill the format panel from the Master Driver / CLI arguments.
 
@@ -149,6 +155,8 @@ class SetupTab:
             output_dir: Output directory from ``--output-dir``.
             format_label: GUI display name (e.g. ``"FLAC"``) from ``--format``.
             cue: Whether to write a CUE sheet (``--cue``).
+            quality: The format's quality label from ``--quality``.
+            verify: The verification mode from ``--verify``.
         """
         if output_dir:
             self._fmt_panel.out_var.set(output_dir)
@@ -158,6 +166,12 @@ class SetupTab:
             self._fmt_panel.on_fmt_changed()
         if cue:
             self._fmt_panel.cue_var.set(True)
+        # Changed in 3.3.1: the level follows the format, because each format
+        # owns its own preset list; the mode is one of the ripper's own.
+        if quality:
+            self._fmt_panel.apply_quality(quality)
+        if verify:
+            self._fmt_panel.apply_verify(verify)
 
     def _proceed(self) -> None:
         tracks = self.state.get("tracks", [])

@@ -6,6 +6,9 @@ Changed in 3.2.0: the Refinery's scope variable reads the shared constant
 (REC-3).
 Changed in 3.2.0: the ENRICH tab's global scope variable (Q-2 follow-up).
 Changed in 3.3.1: the CD Ripper's quality variable.
+Changed in 3.3.1: the Library Statistics scan mode names the window's own three
+modes, its Camelot tick replaces the duplicated refresh flag, and the File
+Reorganizer's pattern editors start at the templates the window pre-fills.
 
 
 Strategy — real tkinter, shared session root (see conftest.py)
@@ -67,6 +70,7 @@ import json
 import pytest
 
 from audio_suite_shared import suite_config
+from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from master_driver.state.app_state import AppState
 
 # ===========================================================================
@@ -315,8 +319,8 @@ class TestAppStateAttributeExistence:
     def test_library_stats_incremental_exists(self, state):
         assert hasattr(state, "library_stats_incremental")
 
-    def test_library_stats_refresh_exists(self, state):
-        assert hasattr(state, "library_stats_refresh")
+    def test_library_stats_camelot_exists(self, state):
+        assert hasattr(state, "library_stats_camelot")
 
     def test_library_stats_export_csv_exists(self, state):
         assert hasattr(state, "library_stats_export_csv")
@@ -542,17 +546,20 @@ class TestAppStateDefaults:
     def test_converter_normalize_mp3_default_false(self, state):
         assert state.converter_normalize_mp3.get() is False
 
+    def test_converter_dither_default_true(self, state):
+        assert state.converter_dither.get() is True
+
     def test_converter_target_lufs_default(self, state):
         assert state.converter_target_lufs.get() == "-16.0"
 
     def test_art_normalizer_size_default(self, state):
         assert state.art_normalizer_size.get() == "800"
 
-    def test_library_stats_incremental_default_full(self, state):
-        assert state.library_stats_incremental.get() == "full"
+    def test_library_stats_incremental_default_incremental(self, state):
+        assert state.library_stats_incremental.get() == "Incremental Scan"
 
-    def test_library_stats_refresh_default_false(self, state):
-        assert state.library_stats_refresh.get() is False
+    def test_library_stats_camelot_default_false(self, state):
+        assert state.library_stats_camelot.get() is False
 
     def test_library_stats_export_csv_default_empty(self, state):
         assert state.library_stats_export_csv.get() == ""
@@ -566,11 +573,11 @@ class TestAppStateDefaults:
     def test_file_reorg_action_default_copy(self, state):
         assert state.file_reorg_action.get() == "copy"
 
-    def test_file_reorg_specific_pattern_default_empty(self, state):
-        assert state.file_reorg_specific_pattern.get() == ""
+    def test_file_reorg_specific_pattern_default_template(self, state):
+        assert state.file_reorg_specific_pattern.get() == DEFAULT_SPECIFIC
 
-    def test_file_reorg_various_pattern_default_empty(self, state):
-        assert state.file_reorg_various_pattern.get() == ""
+    def test_file_reorg_various_pattern_default_template(self, state):
+        assert state.file_reorg_various_pattern.get() == DEFAULT_VARIOUS
 
     def test_cd_ripper_output_dir_default_empty(self, state):
         assert state.cd_ripper_output_dir.get() == ""

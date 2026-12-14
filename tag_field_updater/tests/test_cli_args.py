@@ -5,6 +5,9 @@ Covers the G2.2 contract: ``Tag_Field_Updater.pyw`` (via
 pre-fill the directory and dry-run mode.
 
 Changed in 1.0.1: adds parser tests for the driver handshake.
+
+Changed in 3.3.1: covers the Tag from Filenames block the Master Driver card
+sends — ``--pattern`` and ``--overwrite``/``--only-fill-blanks``.
 """
 
 from __future__ import annotations
@@ -67,6 +70,49 @@ class TestParse:
     def test_unknown_flags_are_ignored(self, tmp_path: Path) -> None:
         args = parse(["tag_field_updater", str(tmp_path), "--future-flag", "x"])
         assert args.folder_path == str(tmp_path)
+
+    def test_pattern_and_overwrite_are_read(self, tmp_path: Path) -> None:
+        args = parse(
+            [
+                "tag_field_updater",
+                str(tmp_path),
+                "--live",
+                "--no-start",
+                "--no-end",
+                "--pattern",
+                "%artist% - %title%",
+                "--overwrite",
+                "--no-clear-logs",
+                "--no-parallel-run",
+            ]
+        )
+        assert args.patterns == ("%artist% - %title%",)
+        assert args.only_fill_blanks is False
+
+    def test_only_fill_blanks_is_the_default(self, tmp_path: Path) -> None:
+        args = parse(["tag_field_updater", str(tmp_path), "--dry"])
+        assert args.patterns == ()
+        assert args.only_fill_blanks is True
+
+    def test_pattern_repeats_in_the_order_it_is_given(self, tmp_path: Path) -> None:
+        """Changed in 3.3.1: several patterns arrive as several tokens."""
+        args = parse(
+            [
+                "tag_field_updater",
+                str(tmp_path),
+                "--live",
+                "--no-start",
+                "--no-end",
+                "--pattern",
+                "%artist% - %title%",
+                "--pattern",
+                "%artist%_%title%",
+                "--action-group",
+                "Bandcamp",
+            ]
+        )
+        assert args.patterns == ("%artist% - %title%", "%artist%_%title%")
+        assert args.action_group == "Bandcamp"
 
     def test_invalid_path_exits(self, tmp_path: Path, capsys) -> None:
         with pytest.raises(SystemExit) as exc_info:

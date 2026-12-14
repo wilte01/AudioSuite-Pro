@@ -18,6 +18,11 @@ nor save a hidden window's ``1x1+X+Y`` geometry into it, which the session's
 last act now compares and refuses.  ``TestSharedRootCleanliness`` also pins the
 load-bearing half of the root declaration: a module that declares
 ``clean_shared_root`` and builds nothing fails the run.
+
+Changed in 3.3.1: ``TestPendingAfterTimers`` pins the root lock's timer half in
+a child session.  A test that arms an ``after`` timer and never cancels it
+fails at its own teardown, the timer is cancelled before the failure is raised,
+and the next test sees an interpreter with none armed.
 """
 
 from __future__ import annotations
@@ -155,6 +160,24 @@ pytestmark = pytest.mark.usefixtures("clean_shared_root")
 
 def test_declared_module_builds_nothing():
     assert True
+"""
+
+#: One test arms a timer on a window it then destroys, the next checks the
+#: interpreter carries none.  The failure must land on the test that armed the
+#: timer, and the timer must be gone before the next test pumps Tk.
+SHARED_ROOT_PENDING_TIMER = """\
+import tkinter as tk
+
+
+def test_first_destroys_the_widget_its_timer_names(root):
+    window = tk.Toplevel(root)
+    window.withdraw()
+    window.after(300000, lambda: None)
+    window.destroy()
+
+
+def test_second_sees_no_armed_timer(root):
+    assert not root.tk.splitlist(root.tk.call("after", "info"))
 """
 
 #: A module that declares the root and whose only test is skipped: nothing ran,
@@ -769,6 +792,85 @@ def skipped_declaration_run(pytester: pytest.Pytester, monkeypatch: pytest.Monke
     monkeypatch.setenv("PYTHONIOENCODING", "utf-8")
     outcomes = pytester.runpytest_subprocess("-p", "no:cacheprovider", "-v")
     yield outcomes
+
+
+@pytest.fixture()
+def pending_timer_run(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch):
+    """Run a child session with one test leaving an ``after`` timer armed.
+
+    The child gets the real ``conftest.py`` and the real ``tests/tk_cleanup.py``,
+    because the guard reads Tk's timer list through that helper: a guard tested
+    against a stand-in would prove only the stand-in.
+
+    Args:
+        pytester:   The pytester fixture (a tmp dir + subprocess runner).
+        monkeypatch: Used to expose the copy of the conftest on ``PYTHONPATH``.
+
+    Yields:
+        The recorded run outcomes of the two-test child session.
+    """
+    shutil.copyfile(REPO_ROOT / "conftest.py", pytester.path / "conftest.py")
+    (pytester.path / "pytest.ini").write_text(PYTEST_INI, encoding="utf-8")
+    (pytester.path / "tests").mkdir()
+    (pytester.path / "tests" / "__init__.py").write_text("", encoding="utf-8")
+    shutil.copyfile(
+        REPO_ROOT / "tests" / "tk_cleanup.py", pytester.path / "tests" / "tk_cleanup.py"
+    )
+    (pytester.path / "test_pending_timer.py").write_text(
+        SHARED_ROOT_PENDING_TIMER, encoding="utf-8"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(pytester.path))
+    monkeypatch.setenv("PYTHONUTF8", "1")
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8")
+    outcomes = pytester.runpytest_subprocess("-p", "no:cacheprovider", "-v")
+    yield outcomes
+
+
+class TestPendingAfterTimers:
+    """A test that leaves an ``after`` timer armed fails where it arms it.
+
+    A timer outlives the test that scheduled it and fires in whichever later
+    test pumps Tk.  In this suite that ran a Library Statistics message box
+    inside a Lyrics Manager test and blocked the run until the faulthandler
+    timeout, so the leak belongs to the test that armed it.
+    """
+
+    @pytest.mark.skipif(
+        not _display_present(),
+        reason=(
+            "The simulation needs a real Tk root in the child process; the "
+            "shared-root fixture is display-dependent."
+        ),
+    )
+    def test_a_leaking_timer_fails_at_its_own_teardown(self, pending_timer_run) -> None:
+        outcomes = pending_timer_run
+        assert outcomes.ret != 0
+        outcomes.assert_outcomes(passed=2, errors=1, failed=0)
+        # A teardown error prints its own line after the test's PASSED line.
+        lines = [
+            line
+            for line in outcomes.stdout.lines
+            if "::test_first_destroys_the_widget_its_timer_names " in line
+        ]
+        assert any(_outcome(line) == "ERROR" for line in lines), lines
+        assert "left pending Tk timers armed on the shared interpreter" in (
+            outcomes.stdout.str()
+        )
+
+    @pytest.mark.skipif(
+        not _display_present(),
+        reason=(
+            "The simulation needs a real Tk root in the child process; the "
+            "shared-root fixture is display-dependent."
+        ),
+    )
+    def test_the_leaked_timer_is_cancelled_before_the_failure(
+        self, pending_timer_run
+    ) -> None:
+        """One leak costs one test; it cannot fire into the next one."""
+        outcomes = pending_timer_run
+        line = _outcome_line(outcomes, "test_second_sees_no_armed_timer")
+        assert _outcome(line) == "PASSED"
 
 
 class TestSharedRootCleanliness:

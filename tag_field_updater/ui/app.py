@@ -60,6 +60,10 @@ window supplies only ``_dispatch_ui_message`` (D31).
 
 Changed in 2.9.0: the run report is the shell's ``_write_run_report_standard``,
 so this window supplies only the run's rows (D32).
+
+Changed in 3.3.1: a Master Driver launch fills the Tag from Filenames block
+from argv — the pattern and the only-fill-blanks choice — so the batch runs
+the source the card shows.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -274,6 +278,18 @@ class TagFieldUpdaterApp(SuiteApp):
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
         self.auto_end = bool(parsed.auto_end)
+        # Changed in 3.3.1: the card's filename source.  The patterns are filled
+        # without the user-facing handler, so a launch that asks for Live
+        # Update keeps it; a pattern is only a dry run when the user ticks it.
+        self.only_fill_blanks.set(parsed.only_fill_blanks)
+        if parsed.action_group:
+            self.action_group.set(parsed.action_group)
+        if parsed.patterns:
+            self.filename_mode.set(True)
+            self.patterns_text.delete("1.0", "end")
+            self.patterns_text.insert("1.0", "\n".join(parsed.patterns))
+        elif parsed.action_group:
+            self._apply_action_group(parsed.action_group, warn=False, force_dry=False)
 
         if not parsed.folder_path:
             return
@@ -318,19 +334,34 @@ class TagFieldUpdaterApp(SuiteApp):
         name = self.action_group.get().strip()
         if not name:
             return
+        if not self._apply_action_group(name, warn=True, force_dry=True):
+            self.group_combo["values"] = sorted(action_config.load_action_groups())
+
+    def _apply_action_group(self, name: str, *, warn: bool, force_dry: bool) -> bool:
+        """Fill the box from the saved group *name*; return whether it is saved.
+
+        A driver launch passes ``warn=False, force_dry=False``: a modal dialog
+        would stop a batch, and the launch's own Mode choice must stand.  The
+        button passes ``warn=True`` so a group deleted behind the window's back
+        says so instead of silently doing nothing.
+        """
         group = action_config.get_action_group(name)
         if group is None:
-            messagebox.showwarning(
-                "Action Group", f"Action group {name!r} is not saved any more."
-            )
-            self.group_combo["values"] = sorted(action_config.load_action_groups())
-            return
+            if warn:
+                messagebox.showwarning(
+                    "Action Group", f"Action group {name!r} is not saved any more."
+                )
+            else:
+                logger.warning("Action group %r is not saved; keeping the box.", name)
+            return False
         self.patterns_text.delete("1.0", "end")
         self.patterns_text.insert("1.0", "\n".join(group.patterns))
         self.only_fill_blanks.set(group.only_fill_blanks)
         self.filename_mode.set(True)
-        self._on_filename_mode_toggled()
+        if force_dry:
+            self._on_filename_mode_toggled()
         self.overall_status.set(f"Loaded action group {name!r}.")
+        return True
 
     def save_action_group(self) -> None:
         """Save the pattern box's contents under a name the user chooses."""

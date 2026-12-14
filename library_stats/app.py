@@ -53,8 +53,12 @@ Camelot tick) packs to the bottom of the Setup tab (``side=tk.BOTTOM``), below
 every setting and the read-only note.  The two optional export paths the Master
 Driver card passes are fields on the Setup tab with a Browse button, prefilled
 from argv and used at the end of each scan, so the card and the window offer
-the same options.  A typed name with no folder is written beside the scanned
-folder, and the expected extension is added when it is missing.
+the same options.
+
+Changed in 3.3.1: ``--camelot`` ticks the Camelot box, so a batch and a hand
+run export the same CSV columns.  A typed name with no folder is written
+beside the scanned folder, and the expected extension is added when it is
+missing.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -125,11 +129,13 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-#: The scan modes the run-controls strip offers, in strip order.
-INCREMENTAL_SCAN = "Incremental Scan"
-FULL_SCAN = "Full Scan"
-DIRECT_SCAN = "Direct Scan"
-SCAN_MODES = (INCREMENTAL_SCAN, FULL_SCAN, DIRECT_SCAN)
+#: The scan modes the run-controls strip offers, in strip order.  The one list
+#: lives in the launcher module, so the Master Driver's card, the parser and
+#: this window name the same three modes.
+INCREMENTAL_SCAN = cli_args.INCREMENTAL_SCAN
+FULL_SCAN = cli_args.FULL_SCAN
+DIRECT_SCAN = cli_args.DIRECT_SCAN
+SCAN_MODES = cli_args.SCAN_MODES
 
 #: The run report's file name, written into the scanned folder.
 REPORT_NAME = "library_stats_scan_log.txt"
@@ -166,8 +172,12 @@ class LibraryStatsApp(SuiteApp):
         directory: str = "",
         incremental: bool = False,
         refresh: bool = False,
+        direct: bool = False,
+        camelot: bool = False,
         export_csv: str = "",
         export_json: str = "",
+        export_m3u: str = "",
+        export_html: str = "",
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
         self.run_mode = tk.StringVar(value=INCREMENTAL_SCAN)
@@ -197,6 +207,10 @@ class LibraryStatsApp(SuiteApp):
         # Changed in 3.3.0: editable on the Setup tab, and prefilled from argv.
         self.export_csv_var = tk.StringVar(value="")
         self.export_json_var = tk.StringVar(value="")
+        # Changed in 3.3.1: the two playlist exports the window's Export dialog
+        # already writes, now selectable on the Setup tab and from argv.
+        self.export_m3u_var = tk.StringVar(value="")
+        self.export_html_var = tk.StringVar(value="")
 
         self.controls_panel: DriverControlsPanel | None = None
         self._events: queue.SimpleQueue[tuple[str, Any]] = queue.SimpleQueue()
@@ -211,8 +225,12 @@ class LibraryStatsApp(SuiteApp):
             directory=directory,
             incremental=incremental,
             refresh=refresh,
+            direct=direct,
+            camelot=camelot,
             export_csv=export_csv,
             export_json=export_json,
+            export_m3u=export_m3u,
+            export_html=export_html,
         )
 
         # Build the shared shell (Help bar, notebook, Processing, Results).
@@ -221,6 +239,9 @@ class LibraryStatsApp(SuiteApp):
         self._notebook: ttk.Notebook = self.notebook
         self._status_var: tk.StringVar = self.overall_status
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        # Changed in 3.3.1: the Camelot tick is built with the Setup tab, so
+        # argv's value is applied once the shell has made the widget.
+        self._camelot_var.set(self._cli_camelot)
 
         if self.folder_path.get():
             if self._refresh_cache.get():
@@ -234,8 +255,12 @@ class LibraryStatsApp(SuiteApp):
         directory: str,
         incremental: bool,
         refresh: bool,
+        direct: bool,
+        camelot: bool,
         export_csv: str,
         export_json: str,
+        export_m3u: str,
+        export_html: str,
     ) -> None:
         """Pre-fill application state from the Master Driver / CLI arguments.
 
@@ -247,18 +272,27 @@ class LibraryStatsApp(SuiteApp):
             directory: Music directory from argv[1].
             incremental: Use the cache (``--incremental``).
             refresh: Force a full re-scan (``--refresh``).
+            direct: Scan without the cache (``--direct``).
+            camelot: Add the Camelot key column to an export (``--camelot``).
             export_csv: Path for CSV export.
             export_json: Path for JSON export.
+            export_m3u: Path for M3U playlist export.
+            export_html: Path for HTML report export.
         """
         if directory:
             self.folder_path.set(directory)
         if refresh:
             self.run_mode.set(FULL_SCAN)
+        elif direct:
+            self.run_mode.set(DIRECT_SCAN)
         elif incremental:
             self.run_mode.set(INCREMENTAL_SCAN)
         self._cli_refresh = refresh
+        self._cli_camelot = camelot
         self.export_csv_var.set(export_csv)
         self.export_json_var.set(export_json)
+        self.export_m3u_var.set(export_m3u)
+        self.export_html_var.set(export_html)
 
     # ── Shell wiring ──────────────────────────────────────────────────────────
 
@@ -420,6 +454,20 @@ class LibraryStatsApp(SuiteApp):
                 "Export Library Statistics as JSON",
                 ".json",
                 [("JSON files", "*.json")],
+            ),
+            (
+                "Export M3U:",
+                self.export_m3u_var,
+                "Export the library as an M3U playlist",
+                ".m3u",
+                [("M3U playlists", "*.m3u")],
+            ),
+            (
+                "Export HTML:",
+                self.export_html_var,
+                "Export Library Statistics as HTML",
+                ".html",
+                [("HTML files", "*.html")],
             ),
         )
         for label, var, title, extension, filetypes in rows:
@@ -1230,16 +1278,35 @@ class LibraryStatsApp(SuiteApp):
         Either field is optional: an empty one writes nothing. A set one is
         written when the scan finishes, so the next scan replaces that file.
         The successful writes share one status line; a failure shows its own
-        dialog.
+        dialog. A batch run exports the Camelot column when ``--camelot``
+        ticked the box, because the CSV follows the same checkbox the Export
+        dialog does (F-05/F-06).
 
         Args:
             report: The completed statistics report.
         """
         folder = report.scan_path or self.folder_path.get().strip()
         written: list[str] = []
+        camelot = self._camelot_var.get()
         exports = (
-            (self.export_csv_var, ".csv", export_csv),
+            (
+                self.export_csv_var,
+                ".csv",
+                lambda report, path: export_csv(report, path, camelot=camelot),
+            ),
             (self.export_json_var, ".json", export_json),
+            (
+                self.export_m3u_var,
+                ".m3u",
+                lambda report, path: export_m3u(report.scan_path, path),
+            ),
+            (
+                self.export_html_var,
+                ".html",
+                lambda report, path: export_html(
+                    report.scan_path, path, camelot=camelot
+                ),
+            ),
         )
         for var, extension, export in exports:
             raw = var.get().strip()
@@ -1621,7 +1688,11 @@ def main() -> None:
         directory=args.folder_path,
         incremental=args.incremental,
         refresh=args.refresh,
+        direct=args.direct,
+        camelot=args.camelot,
         export_csv=args.export_csv,
         export_json=args.export_json,
+        export_m3u=args.export_m3u,
+        export_html=args.export_html,
     )
     root.mainloop()

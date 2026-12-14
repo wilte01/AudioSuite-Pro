@@ -19,6 +19,9 @@ Changed in 3.3.0: the tab scrolls its settings.  The three groups need 822 px
 of a 857 px notebook at the shipped 850x950 window, so a shorter saved window
 clipped the start button; the groups now sit in the shared scrolling column,
 under the scope switch and above the button.
+
+Changed in 3.3.1: the Device drop-down reads the shared ``DEVICE_CHOICES``, so
+the tab and the Master Driver card offer one list.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
+from audio_suite_shared.gpu_utils import DEVICE_CHOICES
 from audio_suite_shared.ui_common import BaseSetupFrame, path_row
 
 from ..core.models import MODEL_CHOICES, STEM_NAMES
@@ -188,7 +192,7 @@ class _SetupFrame(BaseSetupFrame):
         ttk.Combobox(
             device_row,
             textvariable=self._device,
-            values=["auto", "cpu", "cuda"],
+            values=list(DEVICE_CHOICES),
             state="readonly",
             width=8,
             font=styles.FONT_BODY,

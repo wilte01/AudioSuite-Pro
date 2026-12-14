@@ -14,6 +14,10 @@ Changed in 3.3.0: the tab scrolls its settings.  The comparison group and the
 trailing caption need 797 px of a 857 px notebook at the shipped 850x950
 window, so a shorter saved window clipped the start button; both now sit in the
 shared scrolling column.
+
+Changed in 3.3.1: the slider reads ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from the
+core models, the same pair the Master Driver card reads, so the card cannot
+offer a range this window does not.
 """
 
 from __future__ import annotations
@@ -26,7 +30,12 @@ from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
 from ..core.disposition import DEFAULT_DISPOSITION, DISPOSITIONS, LABELS
-from ..core.models import DEFAULT_THRESHOLD, EXACT_MODES
+from ..core.models import (
+    DEFAULT_THRESHOLD,
+    EXACT_MODES,
+    THRESHOLD_MAX,
+    THRESHOLD_MIN,
+)
 
 
 def build(
@@ -57,7 +66,8 @@ def build(
         parent: The notebook frame to build into.
         folder_path: Bound to the source directory entry in the strip.
         run_mode: Bound to the strip's Mode combobox.
-        threshold: Bound to the similarity slider (0.02-0.40).
+        threshold: Bound to the similarity slider (``THRESHOLD_MIN`` to
+            ``THRESHOLD_MAX``).
         quarantine_dir: Bound to the quarantine folder entry.
         disposition: Bound to the duplicate-handling combobox (raw values).
         exact_mode: Bound to the exact-matching combobox (``off``/``only``/
@@ -139,7 +149,12 @@ class _SetupFrame(BaseSetupFrame):
         group = self.add_config_group("Comparison")
 
         ui_common.slider_row(
-            group, "Similarity threshold", self._threshold, 0.02, 0.40, 0.01
+            group,
+            "Similarity threshold",
+            self._threshold,
+            THRESHOLD_MIN,
+            THRESHOLD_MAX,
+            0.01,
         )
         tk.Label(
             group,

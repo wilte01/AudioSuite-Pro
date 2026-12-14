@@ -115,6 +115,36 @@ used once, and every bullet belongs to exactly one of them.
   route are later phases, so nothing opens the page from a window yet.
 
 ### Fixed
+- **A freed test window can no longer leave a timer that fires into a later
+  test.** Tk's `destroy` does not cancel the `after` timers a window scheduled,
+  and `tests/tk_cleanup.py` removes the Tcl command each timer names. The timer
+  then named a freed command, and tkinter names those commands by Python object
+  address, so a later window could register the same name and the old timer ran
+  its callback. That is how a Library Statistics `messagebox.showinfo` opened
+  inside the Lyrics Manager test that calls `update_idletasks` while building
+  its window, and blocked the run until the 10-minute faulthandler timeout: the
+  dialog was modal and nothing could answer it. `destroy_tk_tree` now cancels
+  every pending timer whose script names a command of the tree it frees, and the
+  lock `test_a_freed_window_leaves_no_pending_timer_armed` reads Tk's own
+  `after info` before and after the destroy.
+- **The root lock now fails the test that arms a timer its own window can no
+  longer answer.** `_shared_root_keeps_nothing` reads Tk's own `after info` list
+  before and after every display test. It cancels every timer the test left
+  armed, so no callback can fire in a later test, and fails the test whose
+  timer names a Tcl command that no longer exists - the shape that blocked the
+  run for ten minutes, because tkinter names those commands by Python object
+  address and a later window reused the name. Leftover widgets are freed with
+  `destroy_tk_tree`, so the timers their own tree scheduled go with them, and
+  `tests/test_conftest.py`'s `TestPendingAfterTimers` drives a child session
+  both ways.
+- **A bare pytest run no longer flashes the Tempo Analyzer Setup screen.**
+  The suite-app refusal test and the orchestrator refused-step test launch the
+  shipped `Tempo_Analyzer.pyw` in a subprocess to read the refusal status it
+  exits with, so a real `tk.Tk()` window mapped on the developer's screen.
+  `bootstrap_tool_app` now reads `AUDIOSUITE_HIDDEN_WINDOW` and withdraws the
+  root before `setup_window` sets its geometry, and `tests/launcher_run.py`
+  sets it for both children. The window still runs, refuses the held album and
+  exits 75; only the mapping is skipped.
 - **Help > Glossary says when Windows has no program for Word files.**
   `platform_utils.docx_handler_available()` reads `HKEY_CLASSES_ROOT\\.docx`
   and the ProgID's `shell\open\command`, answers `True` off Windows and on any

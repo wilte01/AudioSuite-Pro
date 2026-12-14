@@ -19,9 +19,15 @@ Changed in 2.9.0: ``BaseSuiteApp._open_folder`` uses the shared opener (C1), and
 ``bootstrap_tool_app`` no longer installs the pydub no-window proxy itself:
 ``configure_logging`` owns it, because that is the one startup seam every
 windowed entry point reaches and three of them never call this helper.
+Changed in 3.3.1: ``bootstrap_tool_app`` honours ``AUDIOSUITE_HIDDEN_WINDOW``,
+which a test that drives a real launcher in a subprocess sets so the window is
+built and answered but never shown.  Without it a full run flashed the Tempo
+Analyzer's Setup screen on the developer's desktop, because two tests launch
+that shipped ``.pyw`` to prove the refusal status it exits with.
 """
 
 import logging
+import os
 import tkinter as tk
 from queue import Queue
 from tkinter import messagebox, ttk
@@ -35,6 +41,11 @@ from .logging_setup import _log_uncaught
 from .logging_setup import configure_logging as configure_logging
 from .ui_helpers import UIHelperMixin, open_folder_path
 from .whats_new import offer_pending
+
+#: Set to ``1`` by a test that drives a real launcher and must not show a
+#: window on the developer's screen.  It hides the window only; the window still
+#: runs, answers its auto-start and exits with its own status.
+HIDDEN_WINDOW_ENV = "AUDIOSUITE_HIDDEN_WINDOW"
 
 
 def bootstrap_tool_app(
@@ -76,6 +87,9 @@ def bootstrap_tool_app(
     tuple[ErrorLogger, ttk.Style | None]
     """
     root.title(title)
+    if os.environ.get(HIDDEN_WINDOW_ENV) == "1":
+        # Withdrawn before the geometry is set, so the window is never mapped.
+        root.withdraw()
     platform_utils.setup_window(root, width, height, suite_config, window_config_key)
 
     error_logger = get_logger(logger_name)

@@ -54,6 +54,12 @@ flags, because its parser reads a fixed positional block first.
 
 Changed in 3.2.0: the Refinery entry emits ``--recursive``/``--no-recursive``
 from the Refine tab's variable (REC-3).
+
+Changed in 3.3.1: every utility entry emits the options its card offers, so a
+batch and a hand run configure one run: the CUE sheet's target and album
+fields, the Library Statistics scan mode and Camelot tick, the Track Splitter's
+naming pattern, the Spectral Viewer's colour map, the Spectral Repair's
+selection and analysis window, and the Tag Field Updater's filename source.
 """
 
 from __future__ import annotations
@@ -65,6 +71,10 @@ from typing import Any
 from audio_refinery.core.models import AUTO_STAGES as AUTO_STAGES
 from audio_refinery.core.models import REFINERY_STAGES as REFINERY_STAGES
 from audio_suite_shared.tool_plugin import ToolManifest, get_registry
+from duplicate_finder.core.disposition import (
+    DEFAULT_DISPOSITION as DEFAULT_DISPOSITION,
+)
+from library_stats.utils.cli_args import DIRECT_SCAN, FULL_SCAN, INCREMENTAL_SCAN
 from noise_reduction.core.models import NEURAL_ENGINE
 
 from ..state.app_state import AppState
@@ -314,11 +324,28 @@ def _build_utility_tool_args(
         "converter": lambda: _build_converter_args(
             path, mode_flag, start_flag, end_flag, state
         ),
-        # Changed in 2.6.0: the CUE exporter is schedulable as a batch step.
-        # Its window writes the shared `cue generate` sheet from the folder and
-        # the run-mode/start/end handshake alone; the sheet target and the album
-        # fields keep their in-window defaults (F-E8 follow-up).
-        "cue_sheet": lambda: [path, mode_flag, start_flag, end_flag],
+        # Changed in 2.6.0: the CUE exporter is schedulable as a batch step
+        # (F-E8 follow-up).
+        # Changed in 3.3.1: its sheet target and album fields travel when the
+        # card holds them, so the batch writes the sheet the card describes.
+        "cue_sheet": lambda: (
+            [path, mode_flag, start_flag, end_flag]
+            + (
+                ["--output", state.cue_sheet_output.get()]
+                if state.cue_sheet_output.get()
+                else []
+            )
+            + (
+                ["--album-title", state.cue_sheet_album_title.get()]
+                if state.cue_sheet_album_title.get()
+                else []
+            )
+            + (
+                ["--album-artist", state.cue_sheet_album_artist.get()]
+                if state.cue_sheet_album_artist.get()
+                else []
+            )
+        ),
         # Changed in 2.6.0: the Artwork Extractor's batch step.  Its three
         # options are passed explicitly, so the window's controls show the
         # values the run used rather than the window's own defaults.
@@ -355,14 +382,28 @@ def _build_utility_tool_args(
         "cd_ripper": lambda: _build_cd_ripper_args(
             state, mode_flag, start_flag, end_flag
         ),
+        # Changed in 3.3.1: the card's Scan Mode names the window's three
+        # modes, and each maps to the flag that selects it there: Incremental
+        # Scan reads the cache, Full Scan rebuilds it and Direct Scan uses no
+        # cache at all.
         "library_stats": lambda: (
             [path, mode_flag, start_flag, end_flag]
             + (
                 ["--incremental"]
-                if state.library_stats_incremental.get() == "incremental"
+                if state.library_stats_incremental.get() == INCREMENTAL_SCAN
                 else []
             )
-            + (["--refresh"] if state.library_stats_refresh.get() else [])
+            + (
+                ["--refresh"]
+                if state.library_stats_incremental.get() == FULL_SCAN
+                else []
+            )
+            + (
+                ["--direct"]
+                if state.library_stats_incremental.get() == DIRECT_SCAN
+                else []
+            )
+            + (["--camelot"] if state.library_stats_camelot.get() else [])
             + (
                 ["--export-csv", state.library_stats_export_csv.get()]
                 if state.library_stats_export_csv.get()
@@ -371,6 +412,16 @@ def _build_utility_tool_args(
             + (
                 ["--export-json", state.library_stats_export_json.get()]
                 if state.library_stats_export_json.get()
+                else []
+            )
+            + (
+                ["--export-m3u", state.library_stats_export_m3u.get()]
+                if state.library_stats_export_m3u.get()
+                else []
+            )
+            + (
+                ["--export-html", state.library_stats_export_html.get()]
+                if state.library_stats_export_html.get()
                 else []
             )
         ),
@@ -390,6 +441,9 @@ def _build_utility_tool_args(
                 state.track_splitter_min_track.get() or "5000",
                 "--boundary",
                 state.track_splitter_boundary.get() or "midpoint",
+                # Changed in 3.3.1: the card's naming pattern reaches the run.
+                "--naming",
+                state.track_splitter_naming.get(),
             ]
             + ([] if state.track_splitter_cue.get() else ["--no-cue"])
         ),
@@ -440,10 +494,24 @@ def _build_utility_tool_args(
                 state.spectral_n_fft.get(),
                 "--db-range",
                 state.spectral_db_range.get(),
+                # Changed in 3.3.1: the card's colour map reaches the renderer.
+                "--cmap",
+                state.spectral_cmap.get(),
+                # Changed in 3.3.1: the time window and the frequency ceiling
+                # travel too, so the batch renders the slice the card shows.
+                "--start-s",
+                state.spectral_start_s.get() or "0",
+                "--end-s",
+                state.spectral_end_s.get() or "0",
+                "--max-freq",
+                state.spectral_max_freq.get() or "0",
             ]
         ),
         # Changed in 3.0.0: the spectral repair editor's saved operation
         # (F-M2 order #5).
+        # Changed in 3.3.1: the selection's edges, the heal method and the FFT
+        # size travel with the operation, so the batch repeats the edit the
+        # card shows rather than the tool's own defaults.
         "spectral_repair": lambda: [
             path,
             mode_flag,
@@ -455,15 +523,26 @@ def _build_utility_tool_args(
             state.spectral_repair_band.get() or "50-60",
             "--db",
             state.spectral_repair_db.get() or "-12",
+            "--start-s",
+            state.spectral_repair_start.get() or "0",
+            "--end-s",
+            state.spectral_repair_end.get() or "0",
+            "--method",
+            state.spectral_repair_method.get() or "interpolate",
+            "--n-fft",
+            state.spectral_repair_n_fft.get() or "2048",
         ],
+        # Changed in 3.3.1: a blank destination sends no ``--output-dir``.  The
+        # window leaves its own field alone rather than setting it empty, and
+        # its run refuses a blank destination itself.
         "file_reorganizer": lambda: (
-            [
-                path,
-                mode_flag,
-                start_flag,
-                end_flag,
-                "--output-dir",
-                state.file_reorg_output_dir.get(),
+            [path, mode_flag, start_flag, end_flag]
+            + (
+                ["--output-dir", state.file_reorg_output_dir.get()]
+                if state.file_reorg_output_dir.get().strip()
+                else []
+            )
+            + [
                 "--action",
                 state.file_reorg_action.get(),
             ]
@@ -478,7 +557,12 @@ def _build_utility_tool_args(
                 else []
             )
         ),
-        "tag_field_updater": lambda: [path, mode_flag, start_flag, end_flag],
+        # Changed in 3.3.1: the card's Tag from Filenames block reaches the
+        # window, whose parser reads one ``--pattern`` per line in box order,
+        # the saved group's name and the write mode.
+        "tag_field_updater": lambda: _build_tag_field_updater_args(
+            path, mode_flag, start_flag, end_flag, state
+        ),
         "tag_editor": lambda: [path, mode_flag, start_flag, end_flag],
         "stem_separator": lambda: _build_stem_separator_args(
             path, mode_flag, start_flag, end_flag, state
@@ -507,6 +591,32 @@ def _build_utility_tool_args(
     return args + _driver_display_flags(state.util_clear_logs_var, state.parallel_var)
 
 
+def _build_tag_field_updater_args(
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+    state: AppState,
+) -> list[str]:
+    """Return the Tag Field Updater's argv from the card's controls.
+
+    The pattern box holds one pattern per line, in the order the window tries
+    them, so each non-blank line travels as its own ``--pattern``.  The saved
+    group's name travels too, so the window's combo names the set the batch used.
+    """
+    args = [path, mode_flag, start_flag, end_flag]
+    if state.tag_field_updater_filename_mode.get():
+        for line in state.tag_field_updater_patterns.get().splitlines():
+            if line.strip():
+                args += ["--pattern", line.strip()]
+    group = state.tag_field_updater_action_group.get().strip()
+    if group:
+        args += ["--action-group", group]
+    if not state.tag_field_updater_only_fill_blanks.get():
+        args.append("--overwrite")
+    return args
+
+
 def _build_converter_args(
     path: str,
     mode_flag: str,
@@ -531,6 +641,11 @@ def _build_converter_args(
         args += ["--bit-depth", bit_depth]
     if state.converter_normalize_mp3.get():
         args.append("--normalize-mp3")
+    # Changed in 3.3.1: the card's dither switch. Dither is on by default in
+    # the window, so only a cleared switch travels, as the parser's tri-state
+    # expects.
+    if not state.converter_dither.get():
+        args.append("--no-dither")
     args += ["--target-lufs", state.converter_target_lufs.get()]
     if state.converter_delete_originals.get():
         args.append("--delete-originals")
@@ -881,24 +996,26 @@ def _build_duplicate_finder_args(
 ) -> list[str]:
     """Return the CLI argument list for the Duplicate Finder.
 
-    The quarantine folder is emitted only when the card holds one: a blank
-    entry means "derive it beside the scanned folder", and passing an empty
-    path would have to be re-interpreted by the tool anyway.
+    The quarantine folder is emitted only when the run uses quarantine and the
+    card holds a folder.  The window reads the folder only for that disposition
+    and derives it beside the scanned folder when the field is blank, so a
+    delete or ASX-stub batch must not name a folder the run ignores.
     """
+    disposition = state.duplicate_disposition.get() or DEFAULT_DISPOSITION
     args = [
         path,
         mode_flag,
         start_flag,
         end_flag,
         "--on-duplicate",
-        state.duplicate_disposition.get(),
+        disposition,
         "--threshold",
         state.duplicate_threshold.get(),
         "--exact",
         state.duplicate_exact_mode.get() or "off",
     ]
     quarantine = state.duplicate_quarantine_dir.get().strip()
-    if quarantine:
+    if quarantine and disposition == DEFAULT_DISPOSITION:
         args += ["--quarantine-dir", quarantine]
     return args
 

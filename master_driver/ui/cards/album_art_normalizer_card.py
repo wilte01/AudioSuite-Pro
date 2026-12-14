@@ -7,6 +7,9 @@ switch (REC-2), built from the shared default.
 Changed in 3.3.0: the scope switch leads the body, above the description and
 the tool's own options.  The Target Size drop-down is a slider over the same
 four stops the window's own slider offers, read from the shared size list.
+
+Changed in 3.3.1: the size row and the caption carry the window's own words, so
+the card and the window describe one setting.
 """
 
 import tkinter as tk
@@ -30,13 +33,17 @@ _ALBUM_ART_NORM_SPEC = SimpleCardSpec(
     description=("Centre-crops and resizes embedded artwork to a standard resolution."),
     rows=(
         CardChoiceSliderRow(
-            label="Target Size",
+            label="Embedded Image Resolution",
             var_attr="art_normalizer_size",
             choices=ART_EMBED_SIZE_TEXT,
             range_text="600 to 1200 px",
         ),
         CardCaption(
-            text="Normalises folder.jpg to 1000\u00d71000. Supports MP3 and FLAC.",
+            text=(
+                "Artwork that does not match the chosen size will be "
+                "centre-cropped and resized. folder.jpg (if present) is always "
+                "normalised to 1000\u00d71000."
+            ),
             pady=(4, 0),
         ),
         CardCaption(

@@ -105,32 +105,33 @@ The cards are grouped under six captions, in workflow order: Convert & Import, T
 
 - **ASX Playlist Extractor: **Extracts audio streams from ASX playlist files, restores files replaced by a Duplicate Finder stub, and can include subfolders; Live Update uses permanent extraction.
 - **CD Ripper: **Rips CDs to WAV, MP3, FLAC, OGG, M4A, or Opus with MusicBrainz metadata lookup. Card options cover the output directory, output format, the output quality for that format, the verification mode, a specific track list, and CUE sheet generation.
-- **Music Format Converter: **Detects the input format, then converts to a selected output format and quality. Card options add sample rate, bit depth, MP3 normalisation target LUFS, an optional output directory, and delete-originals. Bit Depth is greyed out unless the output format is WAV, and the card resets it to auto when you pick another format. Subfolders are scanned and mixed source formats are accepted, and the output-format list narrows to what the detected inputs can actually reach.
+- **Music Format Converter: **Detects the input format, then converts to a selected output format and quality. Card options add sample rate, bit depth, MP3 normalisation target LUFS, a TPDF dither switch, an optional output directory, and delete-originals. The sample-rate and bit-depth lists are the tool's own, so every value a card offers is one the converter accepts. Bit Depth is greyed out unless the output format is WAV, and the card resets it to auto when you pick another format. Subfolders are scanned and mixed source formats are accepted, and the output-format list narrows to what the detected inputs can actually reach.
 
 ### Tags & Artwork
 
 - **Album Art Normalizer: **Resizes and normalises embedded artwork with a selectable target size and supports folder.jpg normalisation.
 - **Tag Editor: **Edits common tags in an interactive grid. The driver passes its directory, mode, auto-start and auto-end settings to the window, so a batch cannot be rewritten mid-run.
-- **Tag Field Updater: **Scans and updates tag fields.
+- **Tag Field Updater: **Scans and updates tag fields. The card also tags from filenames: its box holds one pattern per line, in the order they are tried, a Saved group list fills the box from a saved set, and a fill-blanks choice decides whether an empty field is filled or every field is written.
 - **Undo Tag Edits: **Restores tags from snapshots recorded before batch edits.
 
 ### Analysis & Inspection
 
-- **Library Statistics Dashboard: **Reads existing tags and presents read-only library statistics. Card options select a full or incremental scan, cache refresh, and CSV/JSON export paths.
-- **Spectral Viewer: **Renders and exports FFT spectrograms of the selected files.
+- **Library Statistics Dashboard: **Reads existing tags and presents read-only library statistics. Card options select an Incremental, Full or Direct scan, a Camelot column in the CSV and HTML exports, and CSV, JSON, M3U or HTML export paths.
+- **Spectral Viewer: **Renders and exports FFT spectrograms of the selected files. The card sets the time window start and end, the maximum frequency, the FFT size, colour range, colour map and export folder, so a batch renders the same slice a hand run does.
 
 ### Repair & Processing
 
 - **Channel Tools: **Applies mono, dual-mono, phase, mid/side and width rules in place. The card prints the rule the chosen settings apply, in the same words the standalone window uses.
-- **Duplicate Finder: **Finds duplicate recordings by fingerprint and quarantines, deletes or stubs the extras. The card prints the chosen handling and greys the Quarantine folder unless the duplicates are quarantined.
-- **Restoration (Declip): **Reconstructs flat-topped peaks lost to clipping.
-- **Stem Separator: **Separates tracks into vocals, drums, bass and other stems.
+- **Duplicate Finder: **Finds duplicate recordings by fingerprint and quarantines, deletes or stubs the extras. The card prints the chosen handling and greys the Quarantine folder unless the duplicates are quarantined. Its similarity slider offers the same 0.02 to 0.40 range as the window's.
+- **Restoration (Declip): **Reconstructs flat-topped peaks lost to clipping. The card sets the repair mode, and every slider has the same bounds and step as the window's.
+- **Spectral Repair: **Repairs one frequency band of a spectrogram. The card carries the operation, band, selection start and end, attenuation, heal method and FFT size.
+- **Stem Separator: **Separates tracks into vocals, drums, bass and other stems. The card offers the window's device choices and shows the same sentence about the device the run will use, with a Re-check button, so a batch says whether torch will use the GPU before it starts.
 
 ### Organise & File Handling
 
-- **Audio Joiner: **Joins a folder's files into one output in the order you set, with gaps or equal-power crossfades at the boundaries.
-- **Tag-Based File Reorganizer: **Moves or copies files into a folder hierarchy based on tags, with configurable output directory, action, and artist-specific and Various Artists patterns.
-- **Track Splitter: **Splits recordings into tracks at their silent gaps.
+- **Audio Joiner: **Joins a folder's files into one output in the order you set, with gaps or equal-power crossfades at the boundaries. The card sets the output file, segment order, gap or crossfade and the stream-copy choice.
+- **Tag-Based File Reorganizer: **Moves or copies files into a folder hierarchy based on tags, with configurable output directory, action, and artist-specific and Various Artists patterns. Both pattern editors start at the templates the window pre-fills.
+- **Track Splitter: **Splits recordings into tracks at their silent gaps. The card sets the gap sliders, boundary, naming pattern, output folder and CUE choice, at the window's own slider steps.
 
 ### Plugins
 

@@ -25,6 +25,9 @@ Changed in 2.6.0: stored dB values are no longer clipped at -80 by
 only floor, so ``--db-range`` above 80 shows a quiet bin's true level.
 Measured: a -100 dB tone read -80.000 dB before and -98.82 dB after; 24-bit
 quantization and Hann scalloping account for the remaining 1.2 dB.
+
+Changed in 3.3.1: ``CMAP_CHOICES`` is declared here, beside the default, so the
+window, the command and the Master Driver card offer one list.
 """
 
 from __future__ import annotations
@@ -60,6 +63,11 @@ DEFAULT_DB_RANGE = 80.0
 
 #: Sequential colour map; bright means loud.
 DEFAULT_CMAP = "magma"
+
+#: Colour maps offered by the combobox.  A short curated list rather than every
+#: registered matplotlib map: a readonly dropdown with 170 entries is a scroll
+#: bar, not a choice.
+CMAP_CHOICES: tuple[str, ...] = ("magma", "inferno", "viridis", "plasma", "gray")
 
 #: Longest window decoded for one spectrogram, in seconds. The viewer is an
 #: inspection tool, not an analysis engine: a cap keeps a stray multi-hour file

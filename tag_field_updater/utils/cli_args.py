@@ -26,6 +26,14 @@ argv as "no mode passed" instead of failing the way its peers do.
 Changed in 2.4.1: ``looks_like_driver_argv`` delegates to the one
 shared implementation, which requires a mode flag plus an
 orchestration token (WP-4, C-M8).
+
+Changed in 3.3.1: reads the Tag from Filenames block the Master Driver card
+now sends — ``--pattern`` and ``--overwrite``/``--only-fill-blanks`` — after
+the fixed positional slots, so a batch tags the same fields a hand run does.
+
+Changed in 3.3.1: ``--pattern`` repeats, one pattern per token, and
+``--action-group`` names a saved group.  The window tries the patterns in the
+order it receives them, which is the order the box lists them.
 """
 
 from __future__ import annotations
@@ -64,6 +72,13 @@ ACCEPTED_HANDSHAKE = frozenset(
 class TagFieldUpdaterArgs(BaseCLIArgs):
     """Parsed Tag Field Updater launcher arguments."""
 
+    #: Filename patterns from repeated ``--pattern``, in order; empty keeps the
+    #: slash rule.
+    patterns: tuple[str, ...] = ()
+    #: A saved action group named by ``--action-group``; empty for none.
+    action_group: str = ""
+    #: ``--only-fill-blanks`` (the default) or ``--overwrite``.
+    only_fill_blanks: bool = True
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -115,10 +130,26 @@ def parse(argv: list[str] | None = None) -> TagFieldUpdaterArgs:
     # positional slot, so the already-read ``--end`` is not re-visited.  The
     # loop stays tolerant of unknown tokens: a flag added by a newer driver
     # must not kill the window.
+    patterns: list[str] = []
     i = 5
     while i < len(argv):
-        consume_handshake_token(argv[i], args, accepted=ACCEPTED_HANDSHAKE)
+        token = argv[i]
+        if token == "--pattern" and i + 1 < len(argv):
+            patterns.append(argv[i + 1])
+            i += 2
+            continue
+        if token == "--action-group" and i + 1 < len(argv):
+            args.action_group = argv[i + 1]
+            i += 2
+            continue
+        if token == "--overwrite":
+            args.only_fill_blanks = False
+        elif token == "--only-fill-blanks":
+            args.only_fill_blanks = True
+        else:
+            consume_handshake_token(token, args, accepted=ACCEPTED_HANDSHAKE)
         i += 1
+    args.patterns = tuple(patterns)
 
     errors = validate_folder_path(args.folder_path)
     if errors:

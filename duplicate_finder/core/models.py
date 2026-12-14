@@ -10,6 +10,10 @@ cached record and one made from a freshly fingerprinted file cannot differ.
 
 Changed in 2.3.0: new duplicate-detection tool (backlog F-02): fingerprint distance,
 clustering, cache and quarantine.
+
+Changed in 3.3.1: the similarity range the window's slider and the Master Driver
+card offer is declared once, as ``THRESHOLD_MIN``/``THRESHOLD_MAX``, so the two
+cannot drift apart.
 """
 
 from __future__ import annotations
@@ -30,6 +34,17 @@ from .disposition import DEFAULT_DISPOSITION, normalize
 #: number (AGENTS.md, *Defects and failing checks*: a measurement is not a
 #: guess).
 DEFAULT_THRESHOLD: float = 0.10
+
+#: The similarity band the window's slider and the Master Driver card offer.
+#:
+#: The tool itself accepts any rate in ``(0.0, 1.0]`` (see
+#: :class:`ScanSettings`), but the slider starts at the smallest rate the
+#: measurement covers and stops at twice the nearest distinct recording
+#: (:data:`DEFAULT_THRESHOLD` is 0.10 and the nearest different pair is 0.1580,
+#: so 0.40 keeps that evidence band in view). One declaration, read by both
+#: surfaces, so a card and a window can never offer different ranges.
+THRESHOLD_MIN: float = 0.02
+THRESHOLD_MAX: float = 0.40
 
 #: Two fingerprints are only comparable when their durations agree this closely.
 #: MP3 encoding adds up to ~0.05 s of padding, so a same-recording pair differs

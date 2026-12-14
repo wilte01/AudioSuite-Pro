@@ -20,7 +20,7 @@ The window has eight tabs: Setup holds the folder, the scan mode, the two option
 1. Open the Results tab to see the counters, then review Summary, Charts, Missing Data, Completeness and Artwork Gaps.
 1. View Log opens this scan's report; Open Folder opens the scanned folder.
 1. Use Export, Save CSV, or Save JSON when you need a report outside the dashboard.
-1. To write a CSV or JSON file at the end of every scan, set **Export CSV** or **Export JSON** on Setup; Browse picks the file, and an empty field writes nothing.
+1. To write a file at the end of every scan, set **Export CSV**, **Export JSON**, **Export M3U** or **Export HTML** on Setup; Browse picks the file, and an empty field writes nothing. The M3U field writes a playlist, and the HTML field writes a self-contained report page; the Camelot column applies to the CSV and the HTML.
 
 ## Scanning
 

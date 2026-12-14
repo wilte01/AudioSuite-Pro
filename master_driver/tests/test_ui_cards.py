@@ -52,6 +52,11 @@ with its value above the track and its range beside it, every numeric drop-down
 must be a slider over the same stops, every output-directory field must offer a
 Browse button, and so must every optional export file.  The
 ``TestCardLayoutContract`` classes hold all five rules in one place.
+
+Changed in 3.3.1: the card fixtures carry the controls the audit found missing
+— the CUE sheet fields, the Track Splitter naming pattern, the Spectrum Viewer
+colour map, the Spectral Repair selection, the Library Statistics Camelot tick
+and the Tag Field Updater filename source.
 """
 
 import sys
@@ -63,7 +68,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from audio_suite_shared import styles
+from library_stats.utils.cli_args import INCREMENTAL_SCAN
 from master_driver.state.app_state import AppState
+from tests.tk_cleanup import destroy_tk_tree
+from track_splitter.core.models import DEFAULT_NAMING
 
 # ---------------------------------------------------------------------------
 # Headless Tk setup
@@ -74,10 +82,16 @@ from master_driver.state.app_state import AppState
 
 @pytest.fixture()
 def parent(root):
-    """Fresh Frame parent for each test so geometry state is isolated."""
+    """Fresh Frame parent for each test so geometry state is isolated.
+
+    Changed in 3.3.1: the frame is freed with ``destroy_tk_tree``, which cancels
+    the ``after`` timers the widgets inside it scheduled.  The root conftest now
+    fails a test that leaves a timer armed, so a plain ``destroy`` - which Tk
+    does not cancel timers for - is the leak that lock reports.
+    """
     frame = tk.Frame(root)
     yield frame
-    frame.destroy()
+    destroy_tk_tree(frame)
 
 
 # ---------------------------------------------------------------------------
@@ -128,6 +142,7 @@ def _make_state(root_widget):
     state.stem_separator_output_dir = tk.StringVar(root_widget, value="")
     state.stem_separator_model = tk.StringVar(root_widget, value="htdemucs")
     state.stem_separator_device = tk.StringVar(root_widget, value="auto")
+    state.stem_separator_device_status = tk.StringVar(root_widget, value="")
     state.stem_separator_mix = tk.BooleanVar(root_widget, value=False)
     state.stem_separator_vocals = tk.BooleanVar(root_widget, value=True)
     state.stem_separator_drums = tk.BooleanVar(root_widget, value=True)
@@ -180,6 +195,10 @@ def _make_state(root_widget):
     state.converter_bit_depth = tk.StringVar(root_widget, value="auto")
     state.converter_delete_originals = tk.BooleanVar(root_widget, value=False)
     state.converter_output_dir = tk.StringVar(root_widget, value="")
+    state.converter_sample_rate = tk.StringVar(root_widget, value="source")
+    state.converter_normalize_mp3 = tk.BooleanVar(root_widget, value=False)
+    state.converter_dither = tk.BooleanVar(root_widget, value=True)
+    state.converter_target_lufs = tk.StringVar(root_widget, value="-16.0")
 
     state.asx_extractor_toggle = tk.BooleanVar(root_widget, value=False)
     state.asx_recursive = tk.BooleanVar(root_widget)
@@ -202,10 +221,12 @@ def _make_state(root_widget):
     state.fingerprinter_api_key = tk.StringVar(root_widget, value="")
 
     state.library_stats_toggle = tk.BooleanVar(root_widget, value=False)
-    state.library_stats_incremental = tk.StringVar(root_widget, value="full")
-    state.library_stats_refresh = tk.BooleanVar(root_widget, value=False)
+    state.library_stats_incremental = tk.StringVar(root_widget, value=INCREMENTAL_SCAN)
+    state.library_stats_camelot = tk.BooleanVar(root_widget, value=False)
     state.library_stats_export_csv = tk.StringVar(root_widget, value="")
     state.library_stats_export_json = tk.StringVar(root_widget, value="")
+    state.library_stats_export_m3u = tk.StringVar(root_widget, value="")
+    state.library_stats_export_html = tk.StringVar(root_widget, value="")
 
     state.file_reorg_output_dir = tk.StringVar(root_widget, value="")
     state.file_reorg_action = tk.StringVar(root_widget, value="move")
@@ -244,9 +265,17 @@ def _add_card_state(state, root_widget) -> None:
     state.spectral_output_dir = tk.StringVar(root_widget, value="")
     state.spectral_n_fft = tk.StringVar(root_widget, value="2048")
     state.spectral_db_range = tk.StringVar(root_widget, value="80")
+    state.spectral_cmap = tk.StringVar(root_widget, value="magma")
+    state.spectral_start_s = tk.StringVar(root_widget, value="0")
+    state.spectral_end_s = tk.StringVar(root_widget, value="0")
+    state.spectral_max_freq = tk.StringVar(root_widget, value="0")
     state.spectral_repair_op = tk.StringVar(root_widget, value="attenuate")
     state.spectral_repair_band = tk.StringVar(root_widget, value="50-60")
     state.spectral_repair_db = tk.StringVar(root_widget, value="-12")
+    state.spectral_repair_start = tk.StringVar(root_widget, value="0")
+    state.spectral_repair_end = tk.StringVar(root_widget, value="0")
+    state.spectral_repair_method = tk.StringVar(root_widget, value="interpolate")
+    state.spectral_repair_n_fft = tk.StringVar(root_widget, value="2048")
 
     state.cd_ripper_output_dir = tk.StringVar(root_widget, value="")
     state.cd_ripper_format = tk.StringVar(root_widget, value="flac")
@@ -264,8 +293,20 @@ def _add_card_state(state, root_widget) -> None:
     state.track_splitter_silence_db = tk.StringVar(root_widget, value="-45")
     state.track_splitter_min_track = tk.StringVar(root_widget, value="5000")
     state.track_splitter_boundary = tk.StringVar(root_widget, value="midpoint")
+    state.track_splitter_naming = tk.StringVar(root_widget, value=DEFAULT_NAMING)
     state.track_splitter_output_dir = tk.StringVar(root_widget, value="")
     state.track_splitter_cue = tk.BooleanVar(root_widget, value=True)
+
+    state.cue_sheet_output = tk.StringVar(root_widget, value="")
+    state.cue_sheet_album_title = tk.StringVar(root_widget, value="")
+    state.cue_sheet_album_artist = tk.StringVar(root_widget, value="")
+
+    state.tag_field_updater_filename_mode = tk.BooleanVar(root_widget, value=False)
+    state.tag_field_updater_patterns = tk.StringVar(
+        root_widget, value="%artist% - %title%"
+    )
+    state.tag_field_updater_action_group = tk.StringVar(root_widget, value="")
+    state.tag_field_updater_only_fill_blanks = tk.BooleanVar(root_widget, value=True)
 
     state.audio_joiner_order = tk.StringVar(root_widget, value="")
     state.audio_joiner_output = tk.StringVar(root_widget, value="")
@@ -1186,7 +1227,7 @@ class TestConverterCard:
         state._converter_format_menu.event_generate("<<ComboboxSelected>>")
         parent.update()
 
-        assert str(state._converter_bit_depth_menu.cget("state")) == "readonly"
+        assert str(state._converter_bit_depth_menu.cget("state")) == "normal"
 
     def test_quality_combobox_wired_to_converter_quality(self, parent, root, _import):
         from tkinter import ttk
@@ -1204,6 +1245,65 @@ class TestConverterCard:
         _collect(parent)
         combo_var_names = [str(c.cget("textvariable")) for c in combos]
         assert any(str(state.converter_quality) in v for v in combo_var_names)
+
+    def test_the_rate_list_is_the_tool_presets(self, parent, root, _import):
+        """Changed in 3.3.1: every rate the card offers is one the tool allows."""
+        from music_format_converter.core.ffmpeg_params import SAMPLE_RATE_PRESETS
+
+        state = _make_state(root)
+        _import.build(parent, state, on_browse_output=lambda: None)
+        # The row prints the chosen value above the track, so the value label
+        # names the variable and its block holds the slider.
+        value_label = next(
+            widget
+            for widget in _find_widgets_by_class(parent, tk.Label)
+            if str(widget.cget("textvariable")) == str(state.converter_sample_rate)
+        )
+
+        def _first_scale(widget: tk.Misc) -> tk.Scale | None:
+            """Return the first slider below *widget*, or None."""
+            for child in widget.winfo_children():
+                if isinstance(child, tk.Scale):
+                    return child
+                found = _first_scale(child)
+                if found is not None:
+                    return found
+            return None
+
+        scale = _first_scale(value_label.master)
+        assert scale is not None
+
+        assert float(scale.cget("to")) == len(SAMPLE_RATE_PRESETS) - 1
+        parent.tk.call(scale.cget("command"), str(len(SAMPLE_RATE_PRESETS) - 1))
+
+        assert state.converter_sample_rate.get() == SAMPLE_RATE_PRESETS[-1]
+
+    def test_the_bit_depth_list_is_the_tool_presets(self, parent, root, _import):
+        """Changed in 3.3.1: the last depth is 32-bit float, as the tool has it."""
+        from music_format_converter.core.ffmpeg_params import BIT_DEPTH_PRESETS
+
+        state = _make_state(root)
+        state.converter_output_format.set("wav")
+        _import.build(parent, state, on_browse_output=lambda: None)
+
+        assert state._converter_bit_depth_menu is not None
+        assert float(state._converter_bit_depth_menu.cget("to")) == (
+            len(BIT_DEPTH_PRESETS) - 1
+        )
+        parent.tk.call(
+            state._converter_bit_depth_menu.cget("command"),
+            str(len(BIT_DEPTH_PRESETS) - 1),
+        )
+
+        assert state.converter_bit_depth.get() == "float"
+
+    def test_dither_checkbutton_wired(self, parent, root, _import):
+        """Changed in 3.3.1: the card has the window's Dither switch."""
+        state = _make_state(root)
+        _import.build(parent, state, on_browse_output=lambda: None)
+        variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
+
+        assert any(str(state.converter_dither) in v for v in variables)
 
     def test_delete_originals_and_output_dir_both_remain_independently_settable(
         self, parent, root, _import, tmp_path
@@ -2202,7 +2302,7 @@ _SLIDER_CARDS: dict[str, tuple[str, ...]] = {
         "restore_wow_drift",
         "restore_dereverb_rt60",
     ),
-    "spectral_repair": ("spectral_repair_db",),
+    "spectral_repair": ("spectral_repair_db", "spectral_repair_n_fft"),
     "spectral_viewer": ("spectral_n_fft", "spectral_db_range"),
     "track_splitter": (
         "track_splitter_min_silence",
@@ -2213,7 +2313,12 @@ _SLIDER_CARDS: dict[str, tuple[str, ...]] = {
 
 #: Card module -> the optional output-file fields it lets the user browse.
 _EXPORT_CARDS: dict[str, tuple[str, ...]] = {
-    "library_stats": ("library_stats_export_csv", "library_stats_export_json"),
+    "library_stats": (
+        "library_stats_export_csv",
+        "library_stats_export_json",
+        "library_stats_export_m3u",
+        "library_stats_export_html",
+    ),
 }
 
 #: Card module -> the output-directory state variable it lets the user browse.
@@ -2450,3 +2555,26 @@ class TestCardLayoutContract:
         )
         browse.invoke()
         assert clicked["count"] == 1
+
+
+class TestSpectralViewerCard:
+    """The Spectral Viewer card carries the window's typed fields."""
+
+    @staticmethod
+    @pytest.fixture()
+    def _import():
+        from master_driver.ui.cards import spectral_viewer_card
+
+        return spectral_viewer_card
+
+    def test_the_time_window_and_ceiling_are_wired(self, parent, root, _import):
+        """Changed in 3.3.1: the card has the window's Time window and Max
+        frequency fields, so a batch renders the slice the card shows."""
+        state = _make_state(root)
+        _import.build(parent, state)
+
+        variables = {str(entry.cget("textvariable")) for entry in _find_entries(parent)}
+
+        assert str(state.spectral_start_s) in variables
+        assert str(state.spectral_end_s) in variables
+        assert str(state.spectral_max_freq) in variables

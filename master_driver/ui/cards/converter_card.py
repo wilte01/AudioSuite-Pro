@@ -8,6 +8,10 @@ Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.3.0: the MP3 loudness target is a slider instead of a typed
 field.
+
+Changed in 3.3.1: the sample-rate and bit-depth lists come from the tool's own
+presets, so a card launch cannot pick a rate the validator rejects, and the
+card has the window's Dither switch, wired to ``--no-dither``.
 """
 
 import tkinter as tk
@@ -15,9 +19,13 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, Callable, Optional
 
 from audio_suite_shared import styles
+from music_format_converter.core.ffmpeg_params import (
+    BIT_DEPTH_PRESETS,
+    SAMPLE_RATE_PRESETS,
+)
 from music_format_converter.core.formats import supports_bit_depth
 
-from ._card_base import add_slider_row, build_card_shell
+from ._card_base import add_choice_slider_row, add_slider_row, build_card_shell
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
@@ -99,55 +107,26 @@ def _build_rows(
         values=("highest", "high", "medium", "low"),
     ).pack(side=tk.LEFT, padx=6)
 
-    r2 = tk.Frame(body, bg=styles.BG_WHITE)
-    r2.pack(fill="x", pady=1)
-    tk.Label(
-        r2,
-        text="Sample Rate:",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=26,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    ttk.Combobox(
-        r2,
-        textvariable=state.converter_sample_rate,
-        state="readonly",
-        width=12,
-        font=styles.FONT_BODY,
-        values=(
-            "source",
-            "8000",
-            "11025",
-            "16000",
-            "22050",
-            "44100",
-            "48000",
-            "96000",
-        ),
-    ).pack(side=tk.LEFT, padx=6)
-
-    r3 = tk.Frame(body, bg=styles.BG_WHITE)
-    r3.pack(fill="x", pady=1)
-    tk.Label(
-        r3,
-        text="Bit Depth:",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=26,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    bit_depth_combo = ttk.Combobox(
-        r3,
-        textvariable=state.converter_bit_depth,
-        state="readonly",
-        width=12,
-        font=styles.FONT_BODY,
-        values=("auto", "16", "24", "32"),
+    # Changed in 3.3.1: the window's own presets, so the card offers no rate
+    # or depth the validator refuses, and the same values the window's sliders
+    # can reach.
+    add_choice_slider_row(
+        body,
+        state,
+        "Sample Rate",
+        "converter_sample_rate",
+        tuple(SAMPLE_RATE_PRESETS),
+        range_text="source, 44100 to 192000 Hz",
     )
-    bit_depth_combo.pack(side=tk.LEFT, padx=6)
+
+    bit_depth_combo = add_choice_slider_row(
+        body,
+        state,
+        "Bit Depth",
+        "converter_bit_depth",
+        tuple(BIT_DEPTH_PRESETS),
+        range_text="auto, 16 to 32-bit float",
+    )
     state._converter_bit_depth_menu = bit_depth_combo
 
     # Changed in 3.3.1: the card mirrors the standalone window, so a format
@@ -156,7 +135,7 @@ def _build_rows(
     def _sync_bit_depth_state() -> None:
         """Enable Bit Depth only for a format whose output carries one."""
         enabled = supports_bit_depth(state.converter_output_format.get())
-        bit_depth_combo.config(state="readonly" if enabled else "disabled")
+        bit_depth_combo.config(state="normal" if enabled else "disabled")
         if not enabled and state.converter_bit_depth.get() != "auto":
             state.converter_bit_depth.set("auto")
 
@@ -181,6 +160,22 @@ def _build_rows(
         r5,
         text="Normalize MP3 loudness",
         variable=state.converter_normalize_mp3,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        selectcolor=styles.BG_WHITE,
+        activebackground=styles.BG_WHITE,
+        activeforeground=styles.FG_MAIN,
+    ).pack(side=tk.LEFT)
+
+    # Changed in 3.3.1: the window's dither switch. The default is on, so only
+    # a cleared switch travels as ``--no-dither``.
+    r5b = tk.Frame(body, bg=styles.BG_WHITE)
+    r5b.pack(fill="x", pady=(2, 1))
+    tk.Checkbutton(
+        r5b,
+        text="Apply TPDF dither when reducing bit depth (WAV/AIFF)",
+        variable=state.converter_dither,
         font=styles.FONT_CAPTION,
         bg=styles.BG_WHITE,
         fg=styles.FG_MAIN,

@@ -20,6 +20,12 @@ walks, and destroying a container that held it never visits it.
 Changed in 3.3.1: new lock for the exit-1 teardown defect above.  The lock
 lands after the ``v3.3.0`` tag, so its note names the release that will carry
 it rather than the published one.
+Changed in 3.3.1: the second lock is the pending-timer leak.  A freed window's
+``after`` timer used to stay armed on the shared interpreter, naming a callback
+command the helper had already removed; tkinter names those commands by Python
+object address, so a later window could register the same name and the old
+timer ran it.  That is how a modal message box opened inside a later test and
+hung the whole suite.
 """
 
 from __future__ import annotations
@@ -56,6 +62,33 @@ def test_the_freed_window_leaves_the_shared_root_tree(root: tk.Tk) -> None:
         "reaches a dead tree - this is the exit-1 defect"
     )
     window.destroy()
+
+
+def test_a_freed_window_leaves_no_pending_timer_armed(root: tk.Tk) -> None:
+    """The window's own ``after`` timer is cancelled with the window.
+
+    Tk's ``destroy`` does not touch timers, and the helper removes the Tcl
+    command the timer names, so a survivor used to fire into a freed name - and
+    into any later callback registered under that reused name.  The probe here
+    is Tk's own list of pending timers, so "cancelled" is measured rather than
+    inferred from the callback not running.
+    """
+    window = tk.Toplevel(root)
+    window.withdraw()
+    fired: list[str] = []
+    after_id = window.after(300, lambda: fired.append("fired"))
+    assert after_id in root.tk.call("after", "info"), (
+        "the timer was never scheduled, so this lock would prove nothing"
+    )
+
+    destroy_tk_tree(window)
+
+    assert after_id not in root.tk.call("after", "info"), (
+        "the freed window left a timer armed on the shared interpreter; it now "
+        "names a Tcl command the helper removed, so it fires into a freed name "
+        "and can run whichever later callback reuses it"
+    )
+    assert fired == [], "the freed window's timer ran after the window was gone"
 
 
 def test_destroying_a_container_never_visits_the_freed_window(

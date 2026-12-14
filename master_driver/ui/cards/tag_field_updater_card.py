@@ -1,24 +1,178 @@
-"""Tag Field Updater card for Master Driver UI."""
+"""Tag Field Updater card for Master Driver UI.
+
+Changed in 3.3.1: the card carries the window's Tag from Filenames block — the
+mode switch, the pattern box and the only-fill-blanks choice — so a batch tags
+the same fields from names a hand run does.
+
+Changed in 3.3.1: the box holds several patterns, one per line, and a saved
+action group fills it.  A single pattern could describe one naming convention
+only, while the window tries each line in turn and reloads a saved set by name.
+"""
 
 import tkinter as tk
+from tkinter import ttk
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
-from master_driver.ui.cards._card_base import SimpleCardSpec, build_simple_card
+from audio_suite_shared import styles
+from master_driver.ui.cards._card_base import build_card_shell
+from tag_field_updater.utils import config as action_config
 
-_TAG_FIELD_UPDATER_SPEC = SimpleCardSpec(
-    toggle="module_toggles:tag_field_updater",
-    title="Tag Field Updater",
-    description=(
-        "Recursively scans your music library and normalises custom\n"
-        "TXXX genre fields (ALBUMARTISTGENRE, ALBUMGENRE, ARTISTGENRE)\n"
-        "by replacing '/' separators with '; '."
-    ),
-    description_wraplength=480,
-)
+
+def _bind_pattern_box(box: tk.Text, state: "AppState") -> None:
+    """Keep the pattern box and its state variable equal, whichever changes.
+
+    The prefill route and the typing route write the same variable, so a batch
+    sends what the box shows.  The re-entrancy flag stops one direction's write
+    from bouncing back through the other.
+    """
+    syncing = [False]
+
+    def _from_box(_event: object = None) -> None:
+        if syncing[0]:
+            return
+        text = box.get("1.0", "end-1c")
+        if text == state.tag_field_updater_patterns.get():
+            return
+        syncing[0] = True
+        try:
+            state.tag_field_updater_patterns.set(text)
+        finally:
+            syncing[0] = False
+
+    def _from_var(*_args: object) -> None:
+        if syncing[0]:
+            return
+        text = state.tag_field_updater_patterns.get()
+        if box.get("1.0", "end-1c") == text:
+            return
+        syncing[0] = True
+        try:
+            box.delete("1.0", "end")
+            box.insert("1.0", text)
+            box.edit_modified(False)
+        finally:
+            syncing[0] = False
+
+    def _on_modified(_event: object) -> None:
+        if box.edit_modified():
+            box.edit_modified(False)
+            _from_box()
+
+    box.bind("<<Modified>>", _on_modified)
+    state.tag_field_updater_patterns.trace_add("write", _from_var)
+    _from_var()
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
-    build_simple_card(parent, state, _TAG_FIELD_UPDATER_SPEC)
+    def _body(body: tk.Frame) -> None:
+        tk.Label(
+            body,
+            text=(
+                "Recursively scans your music library and normalises custom\n"
+                "TXXX genre fields (ALBUMARTISTGENRE, ALBUMGENRE, ARTISTGENRE)\n"
+                "by replacing '/' separators with '; '."
+            ),
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+            justify=tk.LEFT,
+            wraplength=480,
+        ).pack(anchor="w", pady=(0, 6))
+
+        tk.Checkbutton(
+            body,
+            text="Tag from filenames (patterns below)",
+            variable=state.tag_field_updater_filename_mode,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(anchor="w")
+
+        tk.Label(
+            body,
+            text="Filename patterns, one per line (tried in order):",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            anchor="w",
+        ).pack(anchor="w", pady=(2, 0))
+        box = tk.Text(
+            body,
+            height=3,
+            width=44,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+            wrap=tk.NONE,
+        )
+        box.pack(anchor="w", pady=(2, 4))
+        _bind_pattern_box(box, state)
+
+        group_row = tk.Frame(body, bg=styles.BG_WHITE)
+        group_row.pack(fill="x", pady=1)
+        tk.Label(
+            group_row,
+            text="Saved group:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=16,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        combo = ttk.Combobox(
+            group_row,
+            textvariable=state.tag_field_updater_action_group,
+            state="readonly",
+            width=20,
+            font=styles.FONT_BODY,
+            values=sorted(action_config.load_action_groups()),
+        )
+        combo.pack(side=tk.LEFT, padx=6)
+
+        def _load_group(_event: object = None) -> None:
+            name = state.tag_field_updater_action_group.get().strip()
+            group = action_config.get_action_group(name) if name else None
+            if group is None:
+                return
+            state.tag_field_updater_patterns.set("\n".join(group.patterns))
+            state.tag_field_updater_only_fill_blanks.set(group.only_fill_blanks)
+            state.tag_field_updater_filename_mode.set(True)
+
+        combo.bind("<<ComboboxSelected>>", _load_group)
+
+        tk.Checkbutton(
+            body,
+            text="Only fill blank tags",
+            variable=state.tag_field_updater_only_fill_blanks,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(anchor="w", pady=(4, 0))
+
+        tk.Label(
+            body,
+            text=(
+                "A filename parse runs as a dry run until the Mode row is Live Update."
+            ),
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+            anchor="w",
+        ).pack(anchor="w", pady=(4, 0))
+
+    build_card_shell(
+        parent,
+        title="Tag Field Updater",
+        toggle_var=state.module_toggles["tag_field_updater"],
+        body_builder=_body,
+    )

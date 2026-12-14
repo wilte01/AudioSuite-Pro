@@ -36,6 +36,9 @@ View Log opens on disk.
 
 Changed in 3.3.0: the Setup tab's two optional export paths and their Browse
 button are locked, including the argv prefill a Master Driver launch uses.
+
+Changed in 3.3.1: the batch CSV honours the Camelot tick, so a driver scan and
+a hand export write the same columns.
 """
 
 from __future__ import annotations
@@ -1251,11 +1254,14 @@ class TestSetupExportOptions:
     def test_the_tab_lists_both_export_paths(
         self, app: app_module.LibraryStatsApp
     ) -> None:
-        """Both fields the Master Driver card passes have a row here."""
+        """Every field the Master Driver card passes has a row here."""
         texts = self._texts(app.notebook)
 
         assert "Export CSV:" in texts
         assert "Export JSON:" in texts
+        # Changed in 3.3.1: the two playlist exports the card now offers.
+        assert "Export M3U:" in texts
+        assert "Export HTML:" in texts
 
     def test_driver_paths_prefill_the_fields(
         self,
@@ -1268,10 +1274,14 @@ class TestSetupExportOptions:
             app_root,
             export_csv="C:/exports/library.csv",
             export_json="C:/exports/library.json",
+            export_m3u="C:/exports/library.m3u",
+            export_html="C:/exports/library.html",
         )
 
         assert made.export_csv_var.get() == "C:/exports/library.csv"
         assert made.export_json_var.get() == "C:/exports/library.json"
+        assert made.export_m3u_var.get() == "C:/exports/library.m3u"
+        assert made.export_html_var.get() == "C:/exports/library.html"
 
     def test_browse_writes_the_chosen_path(
         self,
@@ -1309,9 +1319,13 @@ class TestSetupExportOptions:
     ) -> None:
         """A typed name with no folder and no extension is completed for you."""
         written: list[str] = []
-        monkeypatch.setattr(
-            app_module, "export_csv", lambda report, path: written.append(path)
-        )
+
+        # Changed in 3.3.1: the batch writer takes the Camelot checkbox, so a
+        # stub without the keyword cannot stand in for it.
+        def _export(report: StatsReport, path: str, *, camelot: bool = False) -> None:
+            written.append(path)
+
+        monkeypatch.setattr(app_module, "export_csv", _export)
         app.export_csv_var.set("report")
         app._write_exports(StatsReport(scan_path=str(tmp_path), total_files=1))
 
@@ -1333,3 +1347,47 @@ class TestSetupExportOptions:
         app._write_exports(StatsReport(scan_path=str(tmp_path), total_files=1))
 
         assert written == [str(target)]
+
+    def test_the_batch_csv_takes_the_camelot_tick(
+        self,
+        app: app_module.LibraryStatsApp,
+        engine_report: StatsReport,
+        export_reads: None,
+        tmp_path: Path,
+    ) -> None:
+        """Changed in 3.3.1: ``--camelot`` reaches the file the scan writes.
+
+        The tick is the same checkbox the Export dialog reads, so a batch run
+        and a hand export write one column set.  Both directions are checked
+        against the written header, not the variable the writer read.
+        """
+        app.export_csv_var.set("wheel")
+        app._camelot_var.set(True)
+        app._write_exports(engine_report)
+
+        app._camelot_var.set(False)
+        app.export_csv_var.set("plain")
+        app._write_exports(engine_report)
+
+        wheel = (tmp_path / "wheel.csv").read_text(encoding="utf-8")
+        plain = (tmp_path / "plain.csv").read_text(encoding="utf-8")
+        assert wheel.splitlines()[0].endswith(",camelot")
+        assert not plain.splitlines()[0].endswith(",camelot")
+
+    def test_the_batch_writes_the_m3u_and_html_exports(
+        self,
+        app: app_module.LibraryStatsApp,
+        engine_report: StatsReport,
+        export_reads: None,
+        tmp_path: Path,
+    ) -> None:
+        """Changed in 3.3.1: the two fields the card sends write real files."""
+        app.export_m3u_var.set("playlist")
+        app.export_html_var.set("summary")
+        app._write_exports(engine_report)
+
+        playlist = tmp_path / "playlist.m3u"
+        summary = tmp_path / "summary.html"
+        assert playlist.exists()
+        assert summary.exists()
+        assert playlist.read_text(encoding="utf-8").startswith("#EXTM3U")

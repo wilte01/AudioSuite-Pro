@@ -162,3 +162,23 @@ class TestResolveDevice:
 
         assert gpu_utils.resolve_device("").device == gpu_utils.CPU
         assert gpu_utils.describe(gpu_utils.resolve_device("")) == "CPU"
+
+
+class TestStatusLine:
+    """Changed in 3.3.1: the caption the window and the card both show."""
+
+    def test_the_caption_names_the_device_and_its_evidence(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            gpu_utils,
+            "_import_torch",
+            lambda: _fake_torch(available=True, cuda_version="12.1"),
+        )
+
+        line = gpu_utils.status_line("auto")
+        assert line.startswith("CUDA (")
+        assert " \u2014 CUDA 12.1 on " in line
+
+    def test_an_unusable_device_is_reported_not_raised(self) -> None:
+        assert "unknown device" in gpu_utils.status_line("tpu")

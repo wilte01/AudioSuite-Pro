@@ -13,6 +13,7 @@ import pytest
 
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from metadata_scrubber.ui.setup_tab import SetupTab
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _find_labels(widget: tk.Widget, text: str) -> list[tk.Widget]:
@@ -47,10 +48,13 @@ def tab_vars(root: tk.Tk) -> dict[str, tk.Variable]:
 
 @pytest.fixture
 def parent(root: tk.Tk) -> tk.Frame:
+    """Changed in 3.3.1: freed with ``destroy_tk_tree`` so the tab's ``after``
+    timers go with it; the root conftest now fails a test that leaves one
+    armed."""
     frame = tk.Frame(root)
     frame.pack()
     yield frame
-    frame.destroy()
+    destroy_tk_tree(frame)
 
 
 @pytest.fixture

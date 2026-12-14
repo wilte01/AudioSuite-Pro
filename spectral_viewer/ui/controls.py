@@ -13,6 +13,9 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.3.0: the colour range and FFT size are sliders bounded by the
 ranges the command validates; the time window and max frequency stay typed
 because they depend on the loaded file.
+
+Changed in 3.3.1: the colour-map list is the core module's ``CMAP_CHOICES``,
+which the Master Driver card reads too.
 """
 
 from __future__ import annotations
@@ -23,11 +26,7 @@ from dataclasses import dataclass
 from tkinter import ttk
 
 from audio_suite_shared import styles, ui_common
-
-#: Colour maps offered by the combobox. A short curated list rather than every
-#: registered matplotlib map: a readonly dropdown with 170 entries is a scroll
-#: bar, not a choice.
-CMAP_CHOICES: tuple[str, ...] = ("magma", "inferno", "viridis", "plasma", "gray")
+from spectral_viewer.core.spectrogram import CMAP_CHOICES
 
 #: Width of the left-hand control column, in pixels.
 PANEL_WIDTH = 330

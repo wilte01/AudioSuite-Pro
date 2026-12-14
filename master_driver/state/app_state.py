@@ -45,6 +45,12 @@ variables, built from ``DEFAULT_RECURSIVE_SCAN`` and never persisted (REC-3).
 Changed in 3.2.0: the ENRICH tab's global *Include subfolders* switch, which
 drives every enrich card's own scope variable like SELECT ALL drives their
 module toggles (Q-2 follow-up).
+
+Changed in 3.3.1: every utility card's variables match its window's controls —
+the Spectral Repair selection, the Track Splitter naming pattern, the CUE Sheet
+fields, the Library Statistics scan modes and Camelot tick, the Tag Field
+Updater filename source, the Spectrum Viewer colour map, and the File
+Reorganizer's pre-filled pattern templates.
 """
 
 from __future__ import annotations
@@ -59,12 +65,17 @@ from audio_suite_shared.constants import (
     default_max_workers,
 )
 from audio_suite_shared.tool_plugin import get_registry
+from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
+from library_stats.utils.cli_args import INCREMENTAL_SCAN
 from music_format_converter.core.formats import (
     LOSSLESS_FORMATS as CONVERTER_LOSSLESS_FORMATS,
 )
 from music_format_converter.core.formats import (
     LOSSY_FORMATS as CONVERTER_LOSSY_FORMATS,
 )
+from spectral_viewer.core.spectrogram import DEFAULT_CMAP
+from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
+from track_splitter.core.models import DEFAULT_NAMING
 
 
 class AppState:
@@ -91,6 +102,19 @@ class AppState:
         self.spectral_repair_op = tk.StringVar(master, value="attenuate")
         self.spectral_repair_band = tk.StringVar(master, value="50-60")
         self.spectral_repair_db = tk.StringVar(master, value="-12")
+        # Changed in 3.3.1: the selection the window shows — its edges, the
+        # heal method and the analysis window — reaches the batch too.
+        (
+            self.spectral_repair_start,
+            self.spectral_repair_end,
+            self.spectral_repair_method,
+            self.spectral_repair_n_fft,
+        ) = (
+            tk.StringVar(master, value="0"),
+            tk.StringVar(master, value="0"),
+            tk.StringVar(master, value="interpolate"),
+            tk.StringVar(master, value="2048"),
+        )
 
     def __init__(self, master: tk.Misc | None = None) -> None:
         registry = get_registry()
@@ -189,8 +213,8 @@ class AppState:
         # getattr(...) with a None default until the utilities window is built.
         self._converter_detected_label: tk.Label | None = None
         self._converter_format_menu: ttk.Combobox | None = None
-        # Changed in 3.3.1: the Bit Depth menu, which only a WAV output uses.
-        self._converter_bit_depth_menu: ttk.Combobox | None = None
+        # Changed in 3.3.1: the Bit Depth slider, which only a WAV output uses.
+        self._converter_bit_depth_menu: tk.Scale | None = None
 
         self.util_global_mode = tk.StringVar(master, value="Dry Run")
         self.util_auto_start = tk.BooleanVar(master, value=False)
@@ -232,32 +256,73 @@ class AppState:
         self.fingerprinter_api_key = tk.StringVar(master, value="")
 
         # ── Converter extra controls ──────────────────────────────────────────
-        self.converter_sample_rate = tk.StringVar(master, value="source")
-        self.converter_bit_depth = tk.StringVar(master, value="auto")
-        self.converter_normalize_mp3 = tk.BooleanVar(master, value=False)
-        self.converter_target_lufs = tk.StringVar(master, value="-16.0")
+        # Changed in 3.3.1: the dither switch joins them, on by default like the
+        # window's, so a cleared switch is the only one that sends --no-dither.
+        (
+            self.converter_sample_rate,
+            self.converter_bit_depth,
+            self.converter_normalize_mp3,
+            self.converter_dither,
+            self.converter_target_lufs,
+        ) = (
+            tk.StringVar(master, value="source"),
+            tk.StringVar(master, value="auto"),
+            tk.BooleanVar(master, value=False),
+            tk.BooleanVar(master, value=True),
+            tk.StringVar(master, value="-16.0"),
+        )
 
         # ── Album Art Normalizer controls ─────────────────────────────────────
         self.art_normalizer_size = tk.StringVar(master, value="800")
 
         # ── Library Stats controls ────────────────────────────────────────────
-        self.library_stats_incremental = tk.StringVar(master, value="full")
-        self.library_stats_refresh = tk.BooleanVar(master, value=False)
-        self.library_stats_export_csv = tk.StringVar(master, value="")
-        self.library_stats_export_json = tk.StringVar(master, value="")
+        # Changed in 3.3.1: one Scan Mode, the window's own three values and its
+        # default; the Camelot tick drives the CSV export's key column.
+        (
+            self.library_stats_incremental,
+            self.library_stats_camelot,
+            self.library_stats_export_csv,
+            self.library_stats_export_json,
+            self.library_stats_export_m3u,
+            self.library_stats_export_html,
+        ) = (
+            tk.StringVar(master, value=INCREMENTAL_SCAN),
+            tk.BooleanVar(master, value=False),
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+            # Changed in 3.3.1: the card's two playlist exports, blank until
+            # the user names a file, like the window's own fields.
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+        )
 
         # ── Spectral Viewer controls ──────────────────────────────────────────
         self.spectral_output_dir = tk.StringVar(master, value="")
         self.spectral_n_fft = tk.StringVar(master, value="2048")
         self.spectral_db_range = tk.StringVar(master, value="80")
+        # Changed in 3.3.1: the colour map the window shows, and the time
+        # window and frequency ceiling its two typed fields hold.
+        self.spectral_cmap = tk.StringVar(master, value=DEFAULT_CMAP)
+        (
+            self.spectral_start_s,
+            self.spectral_end_s,
+            self.spectral_max_freq,
+        ) = (
+            tk.StringVar(master, value="0"),
+            tk.StringVar(master, value="0"),
+            tk.StringVar(master, value="0"),
+        )
 
         self._init_spectral_repair(master)
 
         # ── File Reorganizer controls ─────────────────────────────────────────
+        # Changed in 3.3.1: both pattern editors start at the templates the
+        # window pre-fills, so a batch that never edits them builds the same
+        # tree a hand run does.
         self.file_reorg_output_dir = tk.StringVar(master, value="")
         self.file_reorg_action = tk.StringVar(master, value="copy")
-        self.file_reorg_specific_pattern = tk.StringVar(master, value="")
-        self.file_reorg_various_pattern = tk.StringVar(master, value="")
+        self.file_reorg_specific_pattern = tk.StringVar(master, value=DEFAULT_SPECIFIC)
+        self.file_reorg_various_pattern = tk.StringVar(master, value=DEFAULT_VARIOUS)
 
         # ── CD Ripper controls ────────────────────────────────────────────────
         self.cd_ripper_output_dir = tk.StringVar(master, value="")
@@ -277,6 +342,9 @@ class AppState:
         self.stem_separator_output_dir = tk.StringVar(master, value="")
         self.stem_separator_model = tk.StringVar(master, value="htdemucs")
         self.stem_separator_device = tk.StringVar(master, value="auto")
+        # Changed in 3.3.1: the sentence the window shows beside its device
+        # row, filled by the card from the shared helper.
+        self.stem_separator_device_status = tk.StringVar(master, value="")
         self.stem_separator_mix = tk.BooleanVar(master, value=False)
         self.stem_separator_vocals = tk.BooleanVar(master, value=True)
         self.stem_separator_drums = tk.BooleanVar(master, value=True)
@@ -348,6 +416,8 @@ class AppState:
         self.track_splitter_silence_db = tk.StringVar(master, value="-45")
         self.track_splitter_min_track = tk.StringVar(master, value="5000")
         self.track_splitter_boundary = tk.StringVar(master, value="midpoint")
+        # Changed in 3.3.1: the naming pattern the window shows and sends.
+        self.track_splitter_naming = tk.StringVar(master, value=DEFAULT_NAMING)
         self.track_splitter_output_dir = tk.StringVar(master, value="")
         self.track_splitter_cue = tk.BooleanVar(master, value=True)
 
@@ -358,6 +428,32 @@ class AppState:
         self.audio_joiner_gap_ms = tk.StringVar(master, value="0")
         self.audio_joiner_crossfade_ms = tk.StringVar(master, value="0")
         self.audio_joiner_copy = tk.BooleanVar(master, value=True)
+
+        # ── CUE Sheet Generator controls ─────────────────────────────────────
+        # Changed in 3.3.1: the sheet file and the two album fields the window
+        # offers; each is optional, so the tool keeps its own defaults.
+        (
+            self.cue_sheet_output,
+            self.cue_sheet_album_title,
+            self.cue_sheet_album_artist,
+        ) = (
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+        )
+
+        # ── Tag Field Updater controls ───────────────────────────────────────
+        # Changed in 3.3.1: the window's Tag from Filenames block.  The pattern
+        # starts at the first of the tool's own defaults and the mode starts
+        # off, so a run that never touches it is the slash rule it always was.
+        self.tag_field_updater_filename_mode = tk.BooleanVar(master, value=False)
+        # Changed in 3.3.1: the box's several patterns, one per line, and the
+        # saved group that can fill them.
+        self.tag_field_updater_patterns = tk.StringVar(
+            master, value=DEFAULT_PATTERNS[0]
+        )
+        self.tag_field_updater_action_group = tk.StringVar(master, value="")
+        self.tag_field_updater_only_fill_blanks = tk.BooleanVar(master, value=True)
 
         # ── Pitch / Time controls ────────────────────────────────────────────
         # The card emits one mode, never both: the tool's command refuses a

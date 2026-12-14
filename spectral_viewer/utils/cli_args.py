@@ -64,6 +64,12 @@ _VALUE_OPTIONS: tuple[tuple[str, str, type], ...] = (
     ("--n-fft", "n_fft", int),
     ("--db-range", "db_range", float),
     ("--cmap", "cmap", str),
+    # Changed in 3.3.1: the window's time window and frequency ceiling. They
+    # take the ``-s`` suffix because ``--start``/``--end`` are the driver's
+    # auto-start/auto-end handshake tokens.
+    ("--start-s", "start_s", float),
+    ("--end-s", "end_s", float),
+    ("--max-freq", "max_freq", float),
 )
 
 #: The same options as bare flag names, for the shared scanner.
@@ -85,6 +91,9 @@ class SpectralViewerArgs(BaseCLIArgs):
     n_fft: int = DEFAULT_N_FFT
     db_range: float = DEFAULT_DB_RANGE
     cmap: str = DEFAULT_CMAP
+    start_s: float = 0.0
+    end_s: float = 0.0
+    max_freq: float = 0.0
     clear_logs: bool = False
     parallel_run: bool = False
 

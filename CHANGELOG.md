@@ -40,6 +40,62 @@ used once, and every bullet belongs to exactly one of them.
   explains them, and Help > Glossary in the Master Driver opens it.
 
 ### Fixed
+- **Two batch steps no longer send a setting their window ignores.** The
+  Duplicate Finder card sent its quarantine folder even when the run was set to
+  delete duplicates or replace them with an ASX stub, and the window reads that
+  folder for quarantine only. The File Reorganizer card sent an empty
+  `--output-dir` when no destination was chosen, which is not what the window
+  does; it now sends the flag only when a folder is set, and the window still
+  says "No Destination" itself.
+- **Three more Utility card controls now reach the run.** The Tag Field Updater
+  card held one filename pattern, so a batch could not try the window's several
+  patterns in turn or reload a saved action group by name. The card now has the
+  window's pattern box, one pattern per line, and a Saved group list that fills
+  it. The Library Statistics card offered CSV and JSON, while the window's
+  Export dialog also writes an M3U playlist and an HTML report; both now have a
+  field on the card and reach the run. The Stem Separator card kept its own
+  copy of the device names and showed no device status, so a batch could pick
+  CUDA and never learn that torch would use the CPU; the card now offers the
+  same choices as the window and shows the same sentence, refreshed when the
+  choice changes.
+- **The Duplicate Finder card and its window offer one similarity range.** The
+  card's slider ran 0.01 to 1.00 while the window's ran 0.02 to 0.40, so a batch
+  could ask for a rate the window cannot set. Both now read `THRESHOLD_MIN` and
+  `THRESHOLD_MAX` from `duplicate_finder/core/models.py`, and a cross-cutting
+  test builds both sliders and compares them.
+- **The Spectral Viewer card has the window's Time window and Max frequency
+  fields.** The card could not set the slice of the file to render or the top
+  frequency to show, so a batch always drew the whole file at full range. The
+  launcher now reads `--start-s`, `--end-s` and `--max-freq`, and the window
+  opens on them. The `-s` suffix keeps `--start`/`--end` for the driver's
+  auto-start and auto-end handshake.
+- **The Music Format Converter card offers the rates and depths the converter
+  accepts.** The card kept its own sample-rate list, so it offered 8000, 11025,
+  16000 and 22050, which the validator refuses, and it could not ask for 88200,
+  176400 or 192000. It also left out 32-bit float. Both lists now come from the
+  tool's own presets. The card also gains the window's TPDF dither switch, which
+  sends `--no-dither` when cleared.
+- **Three Utility card controls now reach the run.** A batch step showed a
+  value the run did not use. The CD Ripper card's quality level and Verify
+  Rips mode stopped at the launcher: a driver launch always ripped at the
+  format's first level and verified twice. Both now pre-fill the window, and
+  the rip uses them. The Spectral Viewer card's colour map was read and then
+  dropped, so every launch drew magma; the window now opens on the chosen map.
+  The Library Statistics card's Camelot tick reached the checkbox but not the
+  CSV a scan writes; `--camelot --export-csv X` now writes the column, the same
+  way the Export dialog does.
+- **Every Utility card now offers the controls its window offers.** A batch
+  run can set the same options a hand run sets, and some cards could not set
+  them while others sent a different value than they showed. The CUE Sheet
+  card has the sheet file, album title and album artist. Library Statistics
+  has the window's Incremental, Full and Direct scan modes and the Camelot
+  tick. The Track Splitter has the naming pattern and the window's slider
+  steps. The Spectral Viewer has the colour map. The Spectral Repair card has
+  the selection start and end, the heal method and the FFT size. The Tag
+  Field Updater has the Tag from Filenames block. The Audio Joiner's output
+  file has a Browse button. The Restoration and Pitch / Time sliders use the
+  window's own bounds and steps, and the File Reorganizer starts at the
+  window's pattern templates.
 - **Preview decisions works in the Master Driver, and in the Audio Refinery
   window.** The button in the Best Audio row was greyed out in the Master
   Driver's REFINE tab, and in the standalone window it measured nothing and
@@ -152,6 +208,38 @@ used once, and every bullet belongs to exactly one of them.
   button still opens the full guide.
 
 ### Changed
+- **Two argv builders stop emitting a setting the child ignores.**
+  `_build_duplicate_finder_args` sends `--quarantine-dir` only when the
+  disposition equals `duplicate_finder.core.disposition.DEFAULT_DISPOSITION`
+  and the field holds a folder, which is the branch the window's
+  `start_processing` takes; the disposition is also read once, so a blank value
+  falls back to that constant for both the flag and the comparison. The File
+  Reorganizer's builder omits `--output-dir` when the field is blank, as its
+  `_apply_cli_args` leaves `dest_dir` alone. Two cases in
+  `master_driver/tests/test_runner.py`
+  (`test_duplicate_finder_sends_the_quarantine_dir_only_for_quarantine`,
+  `test_file_reorganizer_omits_a_blank_output_dir`) drive
+  `build_utility_args` and assert the flag's absence and presence.
+- **Three Utility cards carry the last controls their windows offered.**
+  `tag_field_updater/utils/cli_args.py` reads repeated `--pattern` into
+  `patterns: tuple[str, ...]` and `--action-group` into `action_group`; the
+  window joins the patterns into its box and applies a named group without a
+  modal warning and without forcing Dry Run, so a batch keeps its Mode. The
+  card's box and its `AppState` variable stay equal in both directions on
+  `<<Modified>>`, and a `<<ComboboxSelected>>` handler fills the box from
+  `tag_field_updater.utils.config`. `library_stats/utils/cli_args.py` gains
+  `--export-m3u`/`--export-html`, the Setup tab grows two rows, and
+  `_write_exports` calls `export_m3u`/`export_html` with the report's scan path.
+  `gpu_utils.DEVICE_CHOICES` and `gpu_utils.status_line` hold the device list
+  and the caption sentence the window and the card both read;
+  `stem_separator_card` adds a Re-check button, a status label bound to
+  `stem_separator_device_status` and a write trace on the device variable.
+  Three tests prove the values reach the run,
+  `tests/test_tag_field_updater_patterns_parity.py`,
+  `tests/test_library_stats_export_parity.py` and
+  `tests/test_stem_separator_device_parity.py`, each building the card, the
+  shipped argv builder and the tool's own parser, plus the window writer case
+  in `library_stats/tests/test_app.py`.
 - **A window opens at a size the screen can hold.** The 850x950 and 1250x950
   windows were taller than a 1366x768 screen, so Start sat below the desktop. A
   window now opens inside the screen - 80 pixels shorter than its height and 40

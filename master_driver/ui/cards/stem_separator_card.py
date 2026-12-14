@@ -17,6 +17,14 @@ switch (REC-2), built from the shared default.
 
 Changed in 3.3.0: the scope switch leads the body, and the Output Folder row is
 the shared folder control so every card picks a destination the same way.
+
+Changed in 3.3.1: the Model drop-down reads the tool's own ``MODEL_CHOICES``
+instead of a copy of the same two names, and the body prints the window's own
+sentence about the per-track subfolder and the mix.
+
+Changed in 3.3.1: the Device row reads the shared ``DEVICE_CHOICES`` and the
+card shows the window's device sentence, refreshed when the choice changes, so
+a batch says up front whether torch will use the GPU.
 """
 
 import tkinter as tk
@@ -27,11 +35,13 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.gpu_utils import DEVICE_CHOICES, status_line
 from master_driver.ui.cards._card_base import (
     add_folder_row,
     add_scope_row,
     build_card_shell,
 )
+from stem_separator.core.models import MODEL_CHOICES
 
 
 def _row(body: tk.Frame, label: str) -> tk.Frame:
@@ -66,8 +76,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         tk.Label(
             body,
             text=(
-                "Required \u2014 each track is written into a subfolder here, and "
-                "at least one stem must be ticked."
+                "Required \u2014 each track gets its own subfolder here: vocals, "
+                "drums, bass, other. At least one stem must be ticked."
             ),
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -84,8 +94,13 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state="readonly",
             width=14,
             font=styles.FONT_BODY,
-            values=("htdemucs", "htdemucs_ft"),
+            values=MODEL_CHOICES,
         ).pack(side=tk.LEFT, padx=6)
+
+        def _refresh_device_status() -> None:
+            state.stem_separator_device_status.set(
+                status_line(state.stem_separator_device.get())
+            )
 
         device_row = _row(body, "Device")
         ttk.Combobox(
@@ -94,8 +109,32 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state="readonly",
             width=8,
             font=styles.FONT_BODY,
-            values=("auto", "cpu", "cuda"),
+            values=list(DEVICE_CHOICES),
         ).pack(side=tk.LEFT, padx=6)
+        tk.Button(
+            device_row,
+            text="Re-check",
+            bg=styles.get_main(),
+            fg="white",
+            font=styles.FONT_CAPTION,
+            padx=8,
+            command=_refresh_device_status,
+        ).pack(side=tk.LEFT, padx=8)
+
+        tk.Label(
+            body,
+            textvariable=state.stem_separator_device_status,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+            wraplength=460,
+            justify=tk.LEFT,
+        ).pack(anchor="w", pady=(0, 4))
+
+        _refresh_device_status()
+        state.stem_separator_device.trace_add(
+            "write", lambda *_args: _refresh_device_status()
+        )
 
         stems_row = _row(body, "Stems")
         for label, var in (
@@ -118,7 +157,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
 
         tk.Checkbutton(
             body,
-            text="Also write mix.wav",
+            text="Also write mix.wav (sum of the selected stems)",
             variable=state.stem_separator_mix,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,

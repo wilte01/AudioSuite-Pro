@@ -6,6 +6,9 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.3.0: the quality selector is a slider that snaps only to the
 current format's own options, rebuilt when the output format changes; the
 variable still carries the same option label the ripper reads.
+
+Changed in 3.3.1: the panel can show a level and a verification mode a Master
+Driver launch names, so the card's two choices reach the rip.
 """
 
 import os
@@ -154,6 +157,34 @@ class FormatConfigPanel:
 
     def update_quality_combo(self) -> None:
         """Rebuild the quality slider from the current format's own options."""
+        self._rebuild_quality(None)
+
+    def apply_quality(self, label: str) -> None:
+        """Select *label* when the current format offers it.
+
+        A Master Driver launch names the level its card shows. A level the
+        chosen format does not offer falls back to that format's first one,
+        the same way the slider opens by itself.
+
+        Args:
+            label: The quality label from ``--quality``.
+        """
+        self._rebuild_quality(label)
+
+    def apply_verify(self, label: str) -> None:
+        """Select the verification mode *label* when the ripper accepts it.
+
+        Args:
+            label: The mode from ``--verify`` (``twice``, ``off`` or
+                ``accuraterip``).
+        """
+        from cd_ripper.core.metadata_resolver import VERIFY_MODES
+
+        if label in VERIFY_MODES:
+            self.verify_var.set(label)
+
+    def _rebuild_quality(self, preferred: str | None) -> None:
+        """Rebuild the slider, landing on *preferred* when the format offers it."""
         from cd_ripper.core.metadata_resolver import quality_options_for_format
 
         # Changed in 3.3.1: one lookup shared with the CLI and the Master
@@ -164,7 +195,7 @@ class FormatConfigPanel:
         for child in self._quality_row.winfo_children():
             child.destroy()
 
-        self.quality_var.set(choices[0])
+        self.quality_var.set(preferred if preferred in choices else choices[0])
         self.quality_slider = choice_slider_row(
             self._quality_row,
             "Quality",

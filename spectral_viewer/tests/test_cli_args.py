@@ -5,6 +5,9 @@ The Master Driver hands the tool `[path, --dry|--live, --start|--no-start,
 launcher logs, not with a traceback (or, worse, a silently wrong FFT size).
 
 Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1).
+
+Changed in 3.3.1: covers ``--start-s``, ``--end-s`` and ``--max-freq``, the
+three options the Master Driver card sends.
 """
 
 from __future__ import annotations
@@ -37,6 +40,9 @@ class TestDefaults:
         assert args.n_fft == 2048
         assert args.db_range == pytest.approx(80.0)
         assert args.cmap == "magma"
+        assert args.start_s == 0.0
+        assert args.end_s == 0.0
+        assert args.max_freq == 0.0
         assert args.output_dir == ""
         assert args.live_mode is False
         assert args.auto_start is False
@@ -63,6 +69,12 @@ class TestValueOptions:
                 "60.5",
                 "--cmap",
                 "viridis",
+                "--start-s",
+                "1.5",
+                "--end-s",
+                "2.5",
+                "--max-freq",
+                "4000",
             ]
         )
 
@@ -70,6 +82,9 @@ class TestValueOptions:
         assert args.n_fft == 4096
         assert args.db_range == pytest.approx(60.5)
         assert args.cmap == "viridis"
+        assert args.start_s == pytest.approx(1.5)
+        assert args.end_s == pytest.approx(2.5)
+        assert args.max_freq == pytest.approx(4000.0)
 
     def test_handshake_flags_reach_the_dataclass(self, audio_file: Path) -> None:
         args = parse(

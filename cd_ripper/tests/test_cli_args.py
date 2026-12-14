@@ -4,6 +4,9 @@ Covers the G2.4 contract: ``CD_Ripper.pyw`` (via ``cd_ripper.app.main``)
 must parse the Master Driver's argv and pre-fill the GUI widgets.
 
 Changed in 1.0.1: adds parser tests for the driver handshake.
+
+Changed in 3.3.1: covers ``--quality`` and ``--verify``, the two options the
+Master Driver card sends.
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ class TestCdRipperArgs:
         args = CdRipperArgs()
         assert args.output_dir == ""
         assert args.format == ""
+        assert args.quality == ""
+        assert args.verify == ""
         assert args.tracks == ""
         assert args.cue is False
         assert args.live_mode is False
@@ -64,6 +69,10 @@ class TestParse:
                 "D:/Rips",
                 "--format",
                 "flac",
+                "--quality",
+                "Level 5 (balanced)",
+                "--verify",
+                "accuraterip",
                 "--tracks",
                 "1,3,5",
                 "--cue",
@@ -74,6 +83,8 @@ class TestParse:
         )
         assert args.output_dir == "D:/Rips"
         assert args.format == "flac"
+        assert args.quality == "Level 5 (balanced)"
+        assert args.verify == "accuraterip"
         assert args.tracks == "1,3,5"
         assert args.cue is True
         assert args.live_mode is False

@@ -44,7 +44,7 @@ from audio_suite_shared.constants import (
     DEFAULT_RECURSIVE_SCAN,
 )
 from audio_suite_shared.exceptions import failure_reason
-from audio_suite_shared.gpu_utils import resolve_device
+from audio_suite_shared.gpu_utils import status_line
 from audio_suite_shared.suite_app import SuiteApp
 
 from .core import demucs_engine
@@ -220,12 +220,9 @@ class StemSeparatorApp(SuiteApp):
 
     def _refresh_device_status(self) -> None:
         """Re-read the device torch reports and show what it measured."""
-        try:
-            info = resolve_device(self.device.get())
-        except ValueError as exc:
-            self.device_status.set(str(exc))
-            return
-        self.device_status.set(f"{info.label()} — {info.reason}")
+        # Changed in 3.3.1: the sentence comes from the shared helper, so the
+        # Master Driver card's caption and this tab cannot disagree.
+        self.device_status.set(status_line(self.device.get()))
 
     # ── Run ───────────────────────────────────────────────────────────────
 

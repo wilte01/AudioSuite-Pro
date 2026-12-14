@@ -73,10 +73,18 @@ Tk objects, instead of the whole heap after every display test.  The full scan
 cost more than the tests themselves in a GUI-heavy module (86 tests spent
 67.6 s in teardown against 10.3 s in their bodies), and a full scan per test
 is what made the floor CI leg cross its 60-minute deadline.  What the seam
-promises is unchanged: a dropped ``Variable`` is finalized on the main thread
-before any later module's worker thread can collect it, and
-``tests/test_conftest.py`` still drives a child session that would warn if it
-were not.
+  promises is unchanged: a dropped ``Variable`` is finalized on the main thread
+  before any later module's worker thread can collect it, and
+  ``tests/test_conftest.py`` still drives a child session that would warn if it
+  were not.
+
+Changed in 3.3.1: ``_shared_root_keeps_nothing`` also fails the test that
+leaves an ``after`` timer armed on the shared interpreter, and it cancels the
+timer before it raises.  A timer that outlives its test fires into a later one
+that pumps Tk - that is how a Library Statistics message box blocked the run for
+ten minutes - so the leak belongs to the test that armed it.  Leftover widgets
+are now freed with ``tests.tk_cleanup.destroy_tk_tree``, which cancels the timers
+their tree owns.
 """
 
 from __future__ import annotations
@@ -88,6 +96,7 @@ import re
 import tkinter as tk
 import warnings
 from pathlib import Path
+from types import ModuleType
 from typing import Generator
 
 import pytest
@@ -654,7 +663,7 @@ def parent(root: tk.Tk) -> Generator[tk.Frame, None, None]:
     """
     frame = tk.Frame(root)
     yield frame
-    frame.destroy()
+    _destroy_leftover(frame)
 
 
 @pytest.fixture()
@@ -671,6 +680,80 @@ def clean_shared_root(request: pytest.FixtureRequest) -> None:
     it fails at the leaking test, so collection order cannot hide the leak.
     """
     _SHARED_ROOT_DECLARERS.add(str(request.path))
+
+
+def _tk_cleanup() -> ModuleType | None:
+    """Return the suite's Tk teardown helpers, or None when unreachable.
+
+    A conftest can be copied out of its repository (``tests/test_conftest.py``
+    does exactly that), so an unreadable helper degrades to the widget lock's
+    plain ``destroy`` instead of aborting the whole session.
+
+    Returns:
+        The ``tests.tk_cleanup`` module, or None when it cannot be imported.
+    """
+    try:
+        from tests import tk_cleanup
+    except ImportError:  # a conftest copied out of its repository
+        return None
+    return tk_cleanup
+
+
+def _cancel_leaked_timers(tk_root: tk.Misc, before: set[str]) -> list[str]:
+    """Cancel every timer this test left armed, and refuse the dangerous ones.
+
+    Every timer the test scheduled and never cancelled is cancelled here, so no
+    callback can fire in a later test that pumps Tk.  The ones reported are the
+    timers whose callback command is gone: Tk destroys the widget's command but
+    not its timer, tkinter names that command by Python object address, and a
+    later window can register the same name - which is how a Library Statistics
+    message box opened inside a later Lyrics Manager test and blocked the run.
+    A timer whose command still exists belongs to a window that window's own
+    owner can still clean up, so it is only cancelled.
+
+    Args:
+        tk_root: The shared root, which owns the interpreter.
+        before: The armed timer ids read before the test body ran.
+
+    Returns:
+        One description per dangling timer, for the failure message; empty when
+        the test left no timer Tk can no longer answer.
+    """
+    cleanup = _tk_cleanup()
+    if cleanup is None:
+        return []
+    armed: set[str] = cleanup.armed_after_ids(tk_root)
+    dangling: list[str] = cleanup.cancel_after_timers(tk_root, sorted(armed - before))
+    return dangling
+
+
+def _destroy_leftover(widget: tk.Misc) -> None:
+    """Free one leftover widget, cancelling the timers its tree owns.
+
+    Args:
+        widget: A widget this test left on the shared root.
+    """
+    cleanup = _tk_cleanup()
+    if cleanup is None:  # pragma: no cover - a conftest copied out of its tree
+        widget.destroy()
+        return
+    cleanup.destroy_tk_tree(widget)
+
+
+def _armed_after_ids(tk_root: tk.Misc) -> set[str]:
+    """Return the ids of every timer armed on the shared interpreter.
+
+    Args:
+        tk_root: The shared root, which owns the interpreter.
+
+    Returns:
+        The armed timer ids; empty when the helper module is unreachable.
+    """
+    cleanup = _tk_cleanup()
+    if cleanup is None:  # pragma: no cover - a conftest copied out of its tree
+        return set()
+    armed: set[str] = cleanup.armed_after_ids(tk_root)
+    return armed
 
 
 def _leftover_widget(widget: tk.Misc) -> str:
@@ -701,12 +784,17 @@ def _shared_root_keeps_nothing(
     destroyed without failing it.
 
     The leftovers are destroyed before the failure is raised, so one leak costs
-    one test instead of poisoning every later walk of the root.
+    one test instead of poisoning every later walk of the root.  A pending
+    ``after`` timer is the same leak one step later: it outlives the test, fires
+    in whichever later test pumps Tk, and lands in that test's window.  Every
+    such timer is cancelled here, so it cannot fire later, and the test that
+    armed a timer whose callback command is already gone is failed by name.
     """
     if _root is None or not requires_display(request.node):
         yield
         return
     before = set(_root.winfo_children())
+    before_timers = _armed_after_ids(_root)
     yield
     # Read the declaration here, not at setup: autouse fixtures are set up
     # before the module's own, so the registry has not seen it yet when this
@@ -719,14 +807,28 @@ def _shared_root_keeps_nothing(
     names = ", ".join(_leftover_widget(widget) for widget in leftovers)
     for widget in leftovers:
         if widget.winfo_exists():
-            widget.destroy()
+            _destroy_leftover(widget)
+    leaked_timers = _cancel_leaked_timers(_root, before_timers)
+    problems: list[str] = []
     if leftovers and not adopted:
-        raise AssertionError(
+        problems.append(
             "this test left widgets on the session-scoped Tk root, so every "
             f"later test that walks it sees them: {names}. Destroy what you "
             "build, or declare the module's use of the root with "
             '``pytestmark = pytest.mark.usefixtures("clean_shared_root")``.'
         )
+    if leaked_timers:
+        problems.append(
+            "this test left pending Tk timers armed on the shared interpreter "
+            "whose callback command no longer exists: "
+            f"{', '.join(leaked_timers)}. Tk's destroy does not cancel a timer, "
+            "and tkinter names the callback command by Python object address, "
+            "so the timer fires in whichever later test pumps Tk and can run a "
+            "callback that name has since been reused for. Cancel it in the "
+            "test, or free the widget with ``tests.tk_cleanup.destroy_tk_tree``."
+        )
+    if problems:
+        raise AssertionError("\n\n".join(problems))
 
 
 #: Test modules that ran at least one display-dependent test this session.

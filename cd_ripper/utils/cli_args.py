@@ -7,6 +7,8 @@ Master Driver layout (no positional folder — CD Ripper has no directory arg):
     --output-dir <path>  - output directory for ripped files
     --format <name>      - output format (lowercase: flac, mp3, ogg, m4a, wav, opus)
     --tracks <list>      - comma-separated track numbers to rip (e.g. "1,3,5")
+    --quality <label>    - the format's own quality level (e.g. "CBR 320 kbps")
+    --verify <mode>      - twice, off or accuraterip
     --cue                - write a CUE sheet alongside ripped tracks
     named flags:         --live|--dry, --start|--no-start, --end|--no-end,
     display-only:        --clear-logs|--no-clear-logs,
@@ -20,6 +22,9 @@ Changed in 1.0.1: adds the driver argv parser
 Changed in 2.4.1: reads the driver argv through the shared
 ``scan_value_options`` / ``parse_driver_handshake`` grammar instead of
 its own scanner (WP-4, C-M8).
+
+Changed in 3.3.1: reads ``--quality`` and ``--verify``, so the level and the
+verification the Master Driver card shows are the ones the rip uses.
 """
 
 from __future__ import annotations
@@ -56,6 +61,8 @@ ACCEPTED_HANDSHAKE = frozenset(
 _VALUE_OPTIONS: dict[str, str] = {
     "--output-dir": "output_dir",
     "--format": "format",
+    "--quality": "quality",
+    "--verify": "verify",
     "--tracks": "tracks",
 }
 
@@ -76,6 +83,8 @@ class CdRipperArgs(BaseCLIArgs):
 
     output_dir: str = ""
     format: str = ""
+    quality: str = ""
+    verify: str = ""
     tracks: str = ""
     cue: bool = False
     clear_logs: bool = False

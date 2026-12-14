@@ -12,12 +12,19 @@ checkout's live config - so they are declared here once.
 Changed in 3.0.0: new file.  Holds the held-album driver launch both
 refused-step tests drive, so the window-level test and the Driver-level one
 cannot drift apart about what they call a real launch.
+
+Changed in 3.3.1: the child environment asks the window to stay hidden.  A
+bare pytest run flashed the Tempo Analyzer's Setup screen on the developer's
+desktop, because two tests launch this real launcher to read the refusal status
+it exits with; the window is now built and never mapped.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+
+from audio_suite_shared.app_bootstrap import HIDDEN_WINDOW_ENV
 
 #: The shipped launcher the tests drive: a folder tool that validates the album
 #: and then claims it, so a held folder refuses it before any audio is touched.
@@ -60,6 +67,11 @@ def prepare_driver_launch(tmp_path: Path, repo_root: Path) -> DriverLaunch:
         launcher=repo_root / LAUNCHER_NAME,
         album=album,
         argv=[str(album), *DRIVER_FLAGS],
-        env={"AUDIOSUITE_ROOT": str(suite_root), "AUDIOSUITE_WHATS_NEW": "0"},
+        env={
+            "AUDIOSUITE_ROOT": str(suite_root),
+            "AUDIOSUITE_WHATS_NEW": "0",
+            # The launch is real, but the window must not appear on screen.
+            HIDDEN_WINDOW_ENV: "1",
+        },
         log_dir=tmp_path / "logs",
     )

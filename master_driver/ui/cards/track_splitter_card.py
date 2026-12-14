@@ -4,6 +4,10 @@ Changed in 2.5.0: new tool (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E4).
 
 Changed in 3.3.0: the gap settings are sliders, and the optional output folder
 offers the shared Browse button.
+
+Changed in 3.3.1: the card offers the naming pattern its window offers, and the
+two length sliders step at the window's own values (10 ms, 100 ms) so a drag
+lands on the same settings either way.
 """
 
 import tkinter as tk
@@ -42,7 +46,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "track_splitter_min_silence",
             from_=50,
             to=5000,
-            resolution=50,
+            resolution=10,
             label_width=24,
         )
         add_slider_row(
@@ -62,7 +66,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "track_splitter_min_track",
             from_=500,
             to=60000,
-            resolution=500,
+            resolution=100,
             label_width=24,
         )
 
@@ -85,6 +89,26 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             font=styles.FONT_BODY,
             values=("midpoint", "start", "end"),
         ).pack(side=tk.LEFT, padx=6)
+
+        row = tk.Frame(body, bg=styles.BG_WHITE)
+        row.pack(fill="x", pady=1)
+        tk.Label(
+            row,
+            text="Naming pattern:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=24,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            row,
+            textvariable=state.track_splitter_naming,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, fill="x", expand=True, padx=6)
 
         add_folder_row(
             body,

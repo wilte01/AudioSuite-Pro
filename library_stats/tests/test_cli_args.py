@@ -5,6 +5,9 @@ Covers the G2.3 contract: ``Library_Stats.pyw`` (via
 pre-fill the GUI widgets.
 
 Changed in 1.0.1: adds parser tests for the driver handshake.
+
+Changed in 3.3.1: covers ``--direct`` and ``--camelot``, the two flags the
+Master Driver card now sends.
 """
 
 from __future__ import annotations
@@ -51,6 +54,16 @@ class TestParse:
     def test_refresh_flag(self, tmp_path: Path) -> None:
         args = parse(["library_stats", str(tmp_path), "--refresh"])
         assert args.refresh is True
+
+    def test_direct_flag(self, tmp_path: Path) -> None:
+        args = parse(["library_stats", str(tmp_path), "--direct"])
+        assert args.direct is True
+        assert args.incremental is False
+        assert args.refresh is False
+
+    def test_camelot_flag(self, tmp_path: Path) -> None:
+        args = parse(["library_stats", str(tmp_path), "--camelot"])
+        assert args.camelot is True
 
     def test_driver_argv_is_fully_parsed(self, tmp_path: Path) -> None:
         args = parse(

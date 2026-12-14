@@ -9,6 +9,9 @@ Changed in 2.6.0: new card — the Artwork Extractor's batch step.
 
 Changed in 3.3.0: the scope switch leads the body, above the sidecar name and
 the description.
+
+Changed in 3.3.1: the replace switch carries the window's own wording, so the
+card and the window name the same choice.
 """
 
 import tkinter as tk
@@ -55,7 +58,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
 
         tk.Checkbutton(
             body,
-            text="Replace existing sidecar",
+            text="Replace an existing sidecar",
             variable=state.artwork_force,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,
