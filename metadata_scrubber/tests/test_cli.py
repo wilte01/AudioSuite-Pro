@@ -131,3 +131,14 @@ class TestRecursiveScopeOption:
 
     def test_the_negative_flag_is_forwarded(self, tmp_path) -> None:
         assert self._delivered(tmp_path, "--no-recursive")["recursive"] is False
+
+
+# Changed in 3.4.0: the command help names all supported containers, not only MP3.
+def test_help_names_supported_audio_and_video_files():
+    from click.testing import CliRunner
+
+    from metadata_scrubber import cli
+
+    out = CliRunner().invoke(cli.scrub, ["--help"]).output
+    assert "supported audio and video files" in out
+    assert "from MP3 files" not in out

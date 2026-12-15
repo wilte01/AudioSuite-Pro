@@ -355,6 +355,10 @@ class LyricsManagerApp(SuiteApp):
                 unattended=self._launched_from_driver,
             )
 
+            # Changed in 3.4.0: ask before a live run writes.
+            if not self._live_write_confirmed():
+                return
+
             # Persist settings
             _suite_config.save_value(prefs.PROVIDER_KEY, self.provider.get())
             _suite_config.save_value(prefs.REQUEST_TIMEOUT_KEY, timeout)

@@ -11,6 +11,8 @@ Changed in 3.0.0: new module — the selection, operation and history controls
 Changed in 3.3.0: the attenuation and FFT size are sliders bounded by the
 ranges the command validates, each printing its value above the track and its
 range to the right; the band and the absolute time window stay typed fields.
+
+Changed in 3.4.0: adds the Undo Save button beside Apply and Save.
 """
 
 from __future__ import annotations
@@ -51,6 +53,7 @@ class EditorControls:
         apply_button: Applies the operation to the selection.
         save_button: Writes the edited audio over the source.
         undo_button: Steps back one edit.
+        undo_save_button: Puts the file back before the last save.
         redo_button: Steps forward one edit.
         toggle_button: Shows the file as it was opened.
         zoom_button: Returns the canvas to the whole file.
@@ -68,6 +71,7 @@ class EditorControls:
     apply_button: tk.Button
     save_button: tk.Button
     undo_button: tk.Button
+    undo_save_button: tk.Button
     redo_button: tk.Button
     toggle_button: tk.Button
     zoom_button: tk.Button
@@ -120,6 +124,7 @@ def build_controls(
     on_open: Callable[[], None],
     on_apply: Callable[[], None],
     on_save: Callable[[], None],
+    on_undo_save: Callable[[], None],
     on_undo: Callable[[], None],
     on_redo: Callable[[], None],
     on_toggle: Callable[[], None],
@@ -140,6 +145,7 @@ def build_controls(
         on_open: Called by Open.
         on_apply: Called by Apply.
         on_save: Called by Save.
+        on_undo_save: Called by Undo Save.
         on_undo: Called by Undo.
         on_redo: Called by Redo.
         on_toggle: Called by Before / After.
@@ -279,6 +285,9 @@ def build_controls(
     save_button = _button(actions, "Save", on_save, primary=True)
     save_button.pack(side=tk.LEFT, padx=(6, 0))
     save_button.config(state="disabled")
+    undo_save_button = _button(actions, "Undo Save", on_undo_save, primary=False)
+    undo_save_button.pack(side=tk.LEFT, padx=(6, 0))
+    undo_save_button.config(state="disabled")
 
     history = tk.Frame(panel, bg=styles.BG_WHITE)
     history.pack(fill="x", pady=(6, 0))
@@ -320,6 +329,7 @@ def build_controls(
         apply_button=apply_button,
         save_button=save_button,
         undo_button=undo_button,
+        undo_save_button=undo_save_button,
         redo_button=redo_button,
         toggle_button=toggle_button,
         zoom_button=zoom_button,

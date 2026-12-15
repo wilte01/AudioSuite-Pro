@@ -348,6 +348,10 @@ class DuplicateFinderApp(SuiteApp):
                 )
                 return
 
+        # Changed in 3.4.0: ask before a live disposition changes files.
+        if not self._live_write_confirmed():
+            return
+
         if not dry_run and uses_trash(disposition) and not self._launched_from_driver:
             if not messagebox.askyesno(
                 "Remove duplicates?",

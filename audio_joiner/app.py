@@ -452,6 +452,9 @@ class AudioJoinerApp(SuiteApp):
         if self._thread is not None and self._thread.is_alive():
             return
         dry_run = self.run_mode.get() == DRY_MODE
+        # Changed in 3.4.0: ask before a live join writes the joined file.
+        if not self._live_write_confirmed(is_live=not dry_run):
+            return
         self._log_path = str(Path(folder) / REPORT_NAMES[dry_run])
         self.start_btn.config(state="disabled", text="Joining...")
         self.progress["mode"] = "determinate"

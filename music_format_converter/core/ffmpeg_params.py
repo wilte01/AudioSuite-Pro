@@ -139,6 +139,46 @@ def _wav_codec(
     return "pcm_s16le"
 
 
+# Explicit quality-tier tables keep the branch count down while giving low a
+# real low setting for every lossy format.
+_MP3_QUALITY: dict[str, tuple[str, ...]] = {
+    "highest": ("-codec:a", "libmp3lame", "-q:a", "0"),
+    "high": ("-codec:a", "libmp3lame", "-q:a", "2"),
+    "medium": ("-codec:a", "libmp3lame", "-b:a", "192k"),
+    "low": ("-codec:a", "libmp3lame", "-b:a", "128k"),
+}
+_AAC_QUALITY: dict[str, tuple[str, ...]] = {
+    "highest": ("-codec:a", "aac", "-b:a", "320k", "-strict", "experimental"),
+    "high": ("-codec:a", "aac", "-b:a", "256k", "-strict", "experimental"),
+    "medium": ("-codec:a", "aac", "-b:a", "192k", "-strict", "experimental"),
+    "low": ("-codec:a", "aac", "-b:a", "128k", "-strict", "experimental"),
+}
+_M4A_QUALITY: dict[str, tuple[str, ...]] = {
+    "highest": ("-codec:a", "aac", "-b:a", "320k", "-vn", "-strict", "experimental"),
+    "high": ("-codec:a", "aac", "-b:a", "256k", "-vn", "-strict", "experimental"),
+    "medium": ("-codec:a", "aac", "-b:a", "192k", "-vn", "-strict", "experimental"),
+    "low": ("-codec:a", "aac", "-b:a", "128k", "-vn", "-strict", "experimental"),
+}
+_OGG_QUALITY: dict[str, tuple[str, ...]] = {
+    "highest": ("-codec:a", "libvorbis", "-q:a", "10"),
+    "high": ("-codec:a", "libvorbis", "-q:a", "8"),
+    "medium": ("-codec:a", "libvorbis", "-q:a", "6"),
+    "low": ("-codec:a", "libvorbis", "-q:a", "4"),
+}
+_OPUS_QUALITY: dict[str, tuple[str, ...]] = {
+    "highest": ("-codec:a", "libopus", "-b:a", "256k"),
+    "high": ("-codec:a", "libopus", "-b:a", "192k"),
+    "medium": ("-codec:a", "libopus", "-b:a", "128k"),
+    "low": ("-codec:a", "libopus", "-b:a", "96k"),
+}
+_WMA_QUALITY: dict[str, tuple[str, ...]] = {
+    "highest": ("-codec:a", "wmav2", "-b:a", "320k"),
+    "high": ("-codec:a", "wmav2", "-b:a", "256k"),
+    "medium": ("-codec:a", "wmav2", "-b:a", "192k"),
+    "low": ("-codec:a", "wmav2", "-b:a", "128k"),
+}
+
+
 def get_ffmpeg_params(
     input_path: str,
     output_path: str,
@@ -158,7 +198,7 @@ def get_ffmpeg_params(
         input_path:           Absolute path to the source audio file.
         output_path:          Absolute path for the converted output file.
         output_format:        Target format string (e.g. 'mp3', 'flac').
-        quality:              One of 'highest', 'high', 'medium'.
+        quality:              One of 'highest', 'high', 'medium', 'low'.
         wav_depth:            WAV-only: '16', '24', '32', 'float' override,
                               or 'auto' to preserve the source depth.
         source_sample_fmt:    WAV-only, auto mode: source sample format as
@@ -193,65 +233,20 @@ def get_ffmpeg_params(
     # ── Per-format codec / bitrate settings ───────────────────────────────────
 
     if output_format == "mp3":
-        if quality == "highest":
-            cmd.extend(["-codec:a", "libmp3lame", "-q:a", "0"])  # VBR V0
-        elif quality == "high":
-            cmd.extend(["-codec:a", "libmp3lame", "-q:a", "2"])  # VBR V2
-        else:
-            cmd.extend(["-codec:a", "libmp3lame", "-b:a", "192k"])
+        cmd.extend(_MP3_QUALITY.get(quality, _MP3_QUALITY["medium"]))
         cmd.extend(["-id3v2_version", "3"])  # broad compat
 
     elif output_format == "aac":
-        if quality == "highest":
-            cmd.extend(["-codec:a", "aac", "-b:a", "320k", "-strict", "experimental"])
-        elif quality == "high":
-            cmd.extend(["-codec:a", "aac", "-b:a", "256k", "-strict", "experimental"])
-        else:
-            cmd.extend(["-codec:a", "aac", "-b:a", "192k", "-strict", "experimental"])
+        cmd.extend(_AAC_QUALITY.get(quality, _AAC_QUALITY["medium"]))
 
-    elif output_format == "m4a":
-        if quality == "highest":
-            cmd.extend(
-                ["-codec:a", "aac", "-b:a", "320k", "-vn", "-strict", "experimental"]
-            )
-        elif quality == "high":
-            cmd.extend(
-                ["-codec:a", "aac", "-b:a", "256k", "-vn", "-strict", "experimental"]
-            )
-        else:
-            cmd.extend(
-                ["-codec:a", "aac", "-b:a", "192k", "-vn", "-strict", "experimental"]
-            )
+    elif output_format in ("m4a", "mp4"):
+        cmd.extend(_M4A_QUALITY.get(quality, _M4A_QUALITY["medium"]))
 
     elif output_format == "ogg":
-        if quality == "highest":
-            cmd.extend(["-codec:a", "libvorbis", "-q:a", "10"])
-        elif quality == "high":
-            cmd.extend(["-codec:a", "libvorbis", "-q:a", "8"])
-        else:
-            cmd.extend(["-codec:a", "libvorbis", "-q:a", "6"])
-
-    elif output_format == "mp4":
-        if quality == "highest":
-            cmd.extend(
-                ["-codec:a", "aac", "-b:a", "320k", "-vn", "-strict", "experimental"]
-            )
-        elif quality == "high":
-            cmd.extend(
-                ["-codec:a", "aac", "-b:a", "256k", "-vn", "-strict", "experimental"]
-            )
-        else:
-            cmd.extend(
-                ["-codec:a", "aac", "-b:a", "192k", "-vn", "-strict", "experimental"]
-            )
+        cmd.extend(_OGG_QUALITY.get(quality, _OGG_QUALITY["medium"]))
 
     elif output_format == "opus":
-        if quality == "highest":
-            cmd.extend(["-codec:a", "libopus", "-b:a", "256k"])
-        elif quality == "high":
-            cmd.extend(["-codec:a", "libopus", "-b:a", "192k"])
-        else:
-            cmd.extend(["-codec:a", "libopus", "-b:a", "128k"])
+        cmd.extend(_OPUS_QUALITY.get(quality, _OPUS_QUALITY["medium"]))
 
     elif output_format == "flac":
         cmd.extend(["-codec:a", "flac", "-compression_level", "8"])
@@ -278,12 +273,7 @@ def get_ffmpeg_params(
         cmd.extend(["-codec:a", "alac"])
 
     elif output_format == "wma":
-        if quality == "highest":
-            cmd.extend(["-codec:a", "wmav2", "-b:a", "320k"])
-        elif quality == "high":
-            cmd.extend(["-codec:a", "wmav2", "-b:a", "256k"])
-        else:
-            cmd.extend(["-codec:a", "wmav2", "-b:a", "192k"])
+        cmd.extend(_WMA_QUALITY.get(quality, _WMA_QUALITY["medium"]))
 
     elif output_format == "wv":
         # WavPack is lossless; there is no bitrate/quality tier to set.

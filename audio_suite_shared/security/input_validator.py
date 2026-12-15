@@ -77,6 +77,12 @@ class InputValidator:
         """
         Validate a file path for security vulnerabilities.
 
+        Changed in 3.4.0: this stays the shared core of the UI path checks.
+        ``validate_directory_path`` calls it, and the Master Driver and the
+        Refinery tab call ``validate_directory_path`` when a folder is picked;
+        removing it would leave those checks and ``validate_audio_file_path``
+        with no path screen.
+
         Args:
             file_path: File path to validate.
 

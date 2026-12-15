@@ -869,3 +869,58 @@ class TestSubfolderScope:
 
     def test_a_preset_carries_the_switch(self):
         assert "recursive" in MoodAnalyzerApp.PRESET_FIELDS
+
+
+# Changed in 3.4.0: the GUI checks Analysis Duration against the 10-600 range.
+class TestAnalysisDurationValidation:
+    """A typed duration outside 10-600 seconds must not start a run."""
+
+    def _app(self, duration) -> MoodAnalyzerApp:
+        app = object.__new__(MoodAnalyzerApp)
+        app.analysis_duration = MagicMock()
+        if isinstance(duration, Exception):
+            app.analysis_duration.get.side_effect = duration
+        else:
+            app.analysis_duration.get.return_value = duration
+        return app
+
+    @pytest.mark.parametrize("duration", [9, 601, 0, 1000])
+    def test_out_of_range_duration_shows_reason_and_does_not_start(
+        self, duration, monkeypatch
+    ):
+        import tkinter as tk
+
+        import mood_analyzer.app as module
+
+        app = self._app(duration)
+        shown = MagicMock()
+        monkeypatch.setattr(module.messagebox, "showerror", shown)
+        assert app._validate_extra_start_inputs() is False
+        shown.assert_called_once()
+        assert shown.call_args.args[0] == "Invalid Duration"
+        assert "between 10 and 600" in shown.call_args.args[1]
+        assert str(duration) in shown.call_args.args[1]
+        assert tk is not None
+
+    @pytest.mark.parametrize("duration", [10, 600])
+    def test_boundary_durations_start_the_run(self, duration, monkeypatch):
+        import mood_analyzer.app as module
+
+        app = self._app(duration)
+        shown = MagicMock()
+        monkeypatch.setattr(module.messagebox, "showerror", shown)
+        assert app._validate_extra_start_inputs() is True
+        shown.assert_not_called()
+
+    def test_a_non_numeric_duration_shows_reason_and_does_not_start(self, monkeypatch):
+        import tkinter as tk
+
+        import mood_analyzer.app as module
+
+        app = self._app(tk.TclError("expected floating-point number"))
+        shown = MagicMock()
+        monkeypatch.setattr(module.messagebox, "showerror", shown)
+        assert app._validate_extra_start_inputs() is False
+        shown.assert_called_once()
+        assert shown.call_args.args[0] == "Invalid Duration"
+        assert "whole number" in shown.call_args.args[1]

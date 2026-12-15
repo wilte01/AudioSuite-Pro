@@ -2441,3 +2441,50 @@ class TestChannelPreservationGuard:
 
         preserved = numpy_to_segment(np.zeros((6, 100)), FS, num_channels=6)
         _ensure_channel_count(preserved, 6, Path("album") / "track.wav")
+
+
+# Changed in 3.4.0: in-place undo restores the rewritten audio, not only tags.
+def test_in_place_undo_restores_the_original_audio_and_tags(tmp_path):
+    from audio_refinery.core.models import FileStatus
+    from audio_refinery.core.pipeline import process_file
+    from audio_suite_shared.batch_undo import BatchUndoLog, active_batch
+
+    undo_db = tmp_path / "undo.db"
+    src = tmp_path / "song.mp3"
+    original = b"ORIGINAL-AUDIO-AND-TAGS"
+    src.write_bytes(original)
+    audio = _sine()
+    audio.export = MagicMock()
+
+    def _write_output(_audio, path, *_args, **_kwargs):
+        Path(path).write_bytes(b"REWRITTEN-AUDIO")
+
+    with (
+        patch("audio_refinery.core.pipeline.read_tags_raw", return_value={}),
+        patch("audio_refinery.core.pipeline.write_tags_raw"),
+        patch("audio_refinery.core.pipeline.AudioSegment") as mock_seg_cls,
+        patch("audio_refinery.core.pipeline._write_output", side_effect=_write_output),
+        patch(
+            "audio_refinery.core.pipeline._run_enhance",
+            return_value=(audio, -15.0, -13.0),
+        ),
+    ):
+        mock_seg_cls.from_file.return_value = audio
+        with active_batch("audio_refinery", "tag_edit", db_path=undo_db):
+            result = process_file(
+                source_path=src,
+                output_path=src,
+                config=_config_enhance_only(),
+                on_progress=_noop_emit,
+            )
+
+    assert result.status == FileStatus.DONE
+    assert src.read_bytes() == b"REWRITTEN-AUDIO"
+    with BatchUndoLog(db_path=undo_db) as log:
+        batches = log.list_batches(limit=5)
+        assert len(batches) == 1
+        records = log.get_batch_records(batches[0].batch_id)
+        assert records[0].file_action == "overwrite"
+        reverted = log.revert_batch(batches[0].batch_id)
+    assert reverted.reverted == 1
+    assert src.read_bytes() == original

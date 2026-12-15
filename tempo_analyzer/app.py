@@ -290,6 +290,10 @@ class TempoAnalyzerApp(SuiteApp):
                 )
                 return
 
+            # Changed in 3.4.0: ask before a live run writes.
+            if not self._live_write_confirmed():
+                return
+
             # The run writes tempo tags in place, so it claims the folder
             # before its worker starts and releases it when the run ends.
             if not self.claim_folder_run(folder, "tempo"):

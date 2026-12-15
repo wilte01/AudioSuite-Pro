@@ -30,6 +30,7 @@ from audio_suite_shared.cli_base import (
     finish_run,
 )
 from audio_suite_shared.suite_config import list_presets, load_preset
+from music_format_converter.core.ffmpeg_params import QUALITY_PRESETS
 
 
 @cli.command()
@@ -40,7 +41,7 @@ from audio_suite_shared.suite_config import list_presets, load_preset
 @click.option(
     "--quality",
     default="highest",
-    help="Encoding quality: highest, high, medium, low (or numeric 0-10).",
+    help="Encoding quality: highest, high, medium or low.",
 )
 @click.option(
     "--sample-rate",
@@ -112,21 +113,14 @@ def convert(
         delete_originals = settings.get("delete_originals", delete_originals)
         dither = settings.get("dither", dither)
 
-    _WORD_QUALITY: dict[str, str] = {
-        "highest": "highest",
-        "high": "high",
-        "medium": "medium",
-        "low": "medium",
-    }
+    # Changed in 3.4.0: only the four named tiers are accepted, and low is low.
     q = quality.lower().strip() if quality else "highest"
-    if q in _WORD_QUALITY:
-        quality = _WORD_QUALITY[q]
-    elif q.isdigit() and int(q) <= 2:
-        quality = "highest"
-    elif q.isdigit() and int(q) <= 5:
-        quality = "high"
-    else:
-        quality = "medium"
+    if q not in QUALITY_PRESETS:
+        raise click.UsageError(
+            f"Unsupported quality '{quality}'. "
+            f"Choose one of: {', '.join(QUALITY_PRESETS)}"
+        )
+    quality = q
 
     if output_format not in ALL_FORMATS:
         raise click.UsageError(

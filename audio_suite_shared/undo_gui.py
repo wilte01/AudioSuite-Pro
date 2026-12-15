@@ -80,6 +80,7 @@ _TOOL_DISPLAY_NAMES: dict[str, str] = {
     "mood_analyzer": "Mood Analyzer",
     "music_format_converter": "Music Format Converter",
     "noise_reduction": "Noise Reduction",
+    "pitch_time": "Pitch / Time",
     "pop_click_remover": "Pop & Click Remover",
     "replaygain_analyzer": "ReplayGain Analyzer",
     "restoration": "Restoration (Declip)",

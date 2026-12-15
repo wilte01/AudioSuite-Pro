@@ -572,3 +572,33 @@ class TestApplySelectedRelease:
             panel._apply_selected_release()
 
         assert panel.state["tracks"] is info.tracks
+
+
+# Changed in 3.4.0: the drive status line is its own row and wraps.
+class TestStatusLayout:
+    def test_status_line_is_below_the_drive_buttons_and_fits_900_px(self, root) -> None:
+        import tkinter as tk
+
+        from audio_suite_shared import styles
+        from tests.tk_cleanup import destroy_tk_tree
+
+        outer = tk.Frame(root, padx=30, pady=15, bg=styles.BG_WHITE)
+        outer.pack(fill="both", expand=True)
+        try:
+            panel = DriveConfigPanel(outer, {})
+            panel.frame.pack(fill="x")
+            panel.set_status(
+                "Warning: MusicBrainz lookup failed: connection timed out "
+                "while reading the release list"
+            )
+            root.update_idletasks()
+            assert panel._status_lbl.master is panel.frame
+            assert panel._drive_combo.master is not panel.frame
+            assert panel._status_lbl.cget("wraplength") == 760
+            assert panel._status_lbl.winfo_reqwidth() <= 760
+            # The button row alone fits the 840 px inner width of a 900 px
+            # window (900 minus the Setup tab's 2 x 30 px padding).
+            drive_row = panel._drive_combo.master
+            assert drive_row.winfo_reqwidth() <= 840
+        finally:
+            destroy_tk_tree(outer)

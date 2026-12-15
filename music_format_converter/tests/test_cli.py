@@ -95,6 +95,40 @@ class TestDitherOption:
         assert kwargs["dither"] is False
 
 
+# Changed in 3.4.0: low is accepted as low, and unknown/numeric values are refused.
+class TestQualityOption:
+    def test_low_reaches_the_core_as_low(self, tmp_path):
+        assert (
+            _invoke(str(tmp_path), "--format", "mp3", "--quality", "low")["quality"]
+            == "low"
+        )
+
+    @pytest.mark.parametrize("value", ["ultra", "0", "5", "10", "-1", "lowest"])
+    def test_unknown_or_numeric_quality_is_a_usage_error(self, tmp_path, value):
+        with patch("music_format_converter.core.file_processor.run_conversion") as m:
+            result = CliRunner().invoke(
+                cli.convert, [str(tmp_path), "--format", "mp3", "--quality", value]
+            )
+        assert result.exit_code == 2
+        assert "Unsupported quality" in result.output
+        assert m.call_count == 0
+
+    def test_a_preset_with_an_invalid_quality_is_also_refused(self, tmp_path):
+        with patch(
+            "music_format_converter.cli.load_preset",
+            return_value={"output_format": "mp3", "quality_preset": "ultra"},
+        ):
+            with patch(
+                "music_format_converter.core.file_processor.run_conversion"
+            ) as m:
+                result = CliRunner().invoke(
+                    cli.convert, [str(tmp_path), "--preset", "p"]
+                )
+        assert result.exit_code == 2
+        assert "Unsupported quality" in result.output
+        assert m.call_count == 0
+
+
 class TestRecursiveMixedCli:
     """E4 — the CLI shares the tool's recursive, mixed-format behaviour."""
 

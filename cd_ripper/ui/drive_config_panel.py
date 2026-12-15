@@ -1,5 +1,8 @@
 """
 cd_ripper/ui/drive_config_panel.py — Drive selection, disc read, C2 diagnostic.
+
+Changed in 3.4.0: the status line sits under the drive buttons and wraps, so
+its text is not clipped at the 900 px window width.
 """
 
 import threading
@@ -99,14 +102,19 @@ class DriveConfigPanel:
             command=self._detect_offset_threaded,
         )
         self._offset_btn.pack(side="left", padx=(8, 0))
+        # Changed in 3.4.0: the status sits under the drive row instead of
+        # beside its buttons, so its text is not clipped at 900 px.
         self._status_lbl = tk.Label(
-            drive_row,
+            self.frame,
             text="",
             font=styles.FONT_BODY_I,
             bg=styles.BG_WHITE,
             fg=styles.FG_SUB,
+            anchor="w",
+            justify=tk.LEFT,
+            wraplength=760,
         )
-        self._status_lbl.pack(side="left", padx=10)
+        self._status_lbl.pack(fill="x", pady=(4, 0))
 
         self._read_progress = ttk.Progressbar(
             self.frame, mode="indeterminate", style="Suite.Horizontal.TProgressbar"

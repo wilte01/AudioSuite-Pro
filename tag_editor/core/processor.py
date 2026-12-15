@@ -342,6 +342,10 @@ class TagEditorProcessor:
         """Signal the current scan to stop after the file it is reading."""
         self._stop_requested = True
 
+    def clear_stop(self) -> None:
+        """Clear a previous stop request before a new run starts."""
+        self._stop_requested = False
+
     def scan_directory(
         self,
         directory: str | Path,
@@ -361,6 +365,7 @@ class TagEditorProcessor:
         Raises:
             AudioDirectoryError: If *directory* is not an existing directory.
         """
+        self.clear_stop()
         notify: Callable[[Path, TagRow | None, int], None] | None = None
         if progress_callback is not None:
             report = progress_callback
@@ -403,10 +408,11 @@ class TagEditorProcessor:
         if not root.is_dir():
             raise AudioDirectoryError(f"Not a directory: {root}")
 
-        self._stop_requested = False
         rows: list[TagRow] = []
         for path in _visited_files(root):
-            if self._stop_requested:
+            # Changed in 3.4.0: the shell's Stop button sets the shared flag,
+            # and the window's own Stop sets the processor flag.
+            if self._stop_requested or stop_requested():
                 logger.info("Scan stopped by user after %d file(s)", len(rows))
                 break
             if path.suffix.lower() not in SUPPORTED_EXTENSIONS:

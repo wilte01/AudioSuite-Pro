@@ -16,8 +16,8 @@ semitone too high can be moved up without becoming shorter.
 Both modes are whole-file transforms, so each result is written as a **new
 file** beside its source, named for the setting that produced it
 (`song_tempo_1.25.wav`, `song_pitch_-2st.wav`). The original is never replaced
-and never modified, so a run can be repeated or undone by deleting the file it
-wrote.
+and never modified. **Undo This Run** on the Results tab removes the result
+files a run wrote and restores any result file it replaced.
 
 The window has three tabs: Setup holds the folder, the mode, its value and the
 action; Processing shows the run's progress; and Results appears when the run
@@ -70,9 +70,9 @@ The Results tab shows the completion heading, the total time, and the summary:
 - **Errors:** how many files could not be read or written.
 
 View Log opens this run's report, Open Folder opens the folder the results were
-written to, the `Report:` line names this run's report, Undo This Run stays
-greyed out because Pitch / Time writes new files rather than rewriting them in
-place, and Report Folder... chooses where later reports go.
+written to, the `Report:` line names this run's report, **Undo This Run** removes
+the result files the run wrote or restores any it replaced (after asking
+first), and Report Folder... chooses where later reports go.
 
 ![The Results tab after a finished run: the completion heading, the elapsed time, the written and skipped counts, the report line and the action buttons](images/results.png)
 

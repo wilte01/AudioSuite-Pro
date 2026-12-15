@@ -69,6 +69,9 @@ from audio_suite_shared.exceptions import (
     AudioSuiteError,
     handle_audio_errors,
 )
+
+# Changed in 3.4.0: the load walk honours the shared Stop button's signal.
+from audio_suite_shared.run_stop import clear_stop, request_stop
 from audio_suite_shared.styles import bootstrap_theme
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.tag_templates import (
@@ -353,6 +356,9 @@ class TagEditorApp(SuiteApp):
             "=" * 60 + "\n",
         ]
 
+        # Changed in 3.4.0: a new walk starts unstoppped after an older stop.
+        self.processor.clear_stop()
+        clear_stop()
         self._prepare_run("Scanning library...")
         logger.info("start_processing: folder=%s", folder)
         self._start_worker(self._run_scan, (folder, header))
@@ -375,7 +381,10 @@ class TagEditorApp(SuiteApp):
 
     def stop_processing(self) -> None:
         """Request the running walk to stop and update the status line."""
+        # Changed in 3.4.0: signal both the scan's processor and the shared
+        # stop flag so an apply run stops from the same button too.
         self.processor.stop()
+        request_stop()
         self.overall_status.set("Stopping...")
 
     def _finish_scan(
@@ -739,6 +748,9 @@ class TagEditorApp(SuiteApp):
             return
 
         is_dry_run = self.run_mode.get() == DRY_RUN
+        # Changed in 3.4.0: ask before a live apply run rewrites tags.
+        if not self._live_write_confirmed(is_live=not is_dry_run):
+            return
         # Snapshot what the completion renders from, on the Tk thread.
         self._run_mode = DRY_RUN if is_dry_run else LIVE_UPDATE
         self._run_folder = folder
@@ -759,6 +771,9 @@ class TagEditorApp(SuiteApp):
             "=" * 60 + "\n",
         ]
 
+        # Changed in 3.4.0: a new apply run starts unstoppped.
+        self.processor.clear_stop()
+        clear_stop()
         self._prepare_run(f"Applying: {action}")
         logger.info(
             "start_apply: action=%s files=%d edits=%d dry_run=%s",
@@ -978,6 +993,10 @@ class TagEditorApp(SuiteApp):
         """
         self.start_btn.config(state="disabled")
         self.stop_btn.config(state=tk.NORMAL)
+        # Changed in 3.4.0: the Processing tab's Stop button is active too.
+        stop_button = getattr(self, "stop_button", None)
+        if stop_button is not None:
+            stop_button.config(state=tk.NORMAL, text="Stop")
         self.notebook.select(self.processing_frame)
         self.file_listbox.delete(0, tk.END)
         self._reset_progress_ui()

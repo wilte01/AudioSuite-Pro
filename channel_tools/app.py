@@ -37,6 +37,9 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
 from audio_suite_shared import channel_ops, styles, suite_config, ui_common
+
+# Changed in 3.4.0: the GUI run records its in-place writes for Undo This Run.
+from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
@@ -45,7 +48,7 @@ from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 from .core.models import ChannelSettings
-from .core.processor import REPORT_NAMES, run_channels
+from .core.processor import REPORT_NAMES, UNDO_OPERATION, run_channels
 from .utils import cli_args, config
 
 logger = logging.getLogger(__name__)
@@ -402,6 +405,12 @@ class ChannelToolsApp(SuiteApp):
         if self._thread is not None and self._thread.is_alive():
             return
         dry_run = self.run_mode.get() == DRY_MODE
+        # Changed in 3.4.0: ask before a live run rewrites files.
+        if not self._live_write_confirmed(is_live=not dry_run):
+            return
+        # Changed in 3.4.0: remember the undo batches that predate this run.
+        self._undo_batch_id = None
+        self._record_undo_baseline()
         self._run_recursive = self.recursive.get()
         self._refresh_rule()
         self._log_path = str(Path(folder) / REPORT_NAMES[dry_run])
@@ -428,15 +437,17 @@ class ChannelToolsApp(SuiteApp):
     ) -> None:
         """Run the batch off the Tk thread; never touch a widget here."""
         try:
-            run_channels(
-                folder,
-                settings=settings,
-                dry_run=dry_run,
-                recursive=recursive,
-                on_progress=self._on_progress,
-                on_complete=self._on_complete,
-                on_error=self._on_error,
-            )
+            # Changed in 3.4.0: a live run records byte snapshots in this batch.
+            with active_batch("channel_tools", UNDO_OPERATION):
+                run_channels(
+                    folder,
+                    settings=settings,
+                    dry_run=dry_run,
+                    recursive=recursive,
+                    on_progress=self._on_progress,
+                    on_complete=self._on_complete,
+                    on_error=self._on_error,
+                )
         except Exception as exc:  # noqa: BLE001 - surfaced in the window, never lost
             self._events.put(("fatal", exc))
 

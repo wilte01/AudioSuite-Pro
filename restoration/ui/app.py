@@ -34,6 +34,9 @@ from typing import Any, ClassVar
 
 from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
+
+# Changed in 3.4.0: the GUI run opens the undo batch Undo This Run reverts.
+from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
 from audio_suite_shared.constants import (
     DEFAULT_MAX_WORKERS,
@@ -46,7 +49,13 @@ from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from ..core.dereverb import DEFAULT_RT60_S
-from ..core.file_processor import run_restoration
+from ..core.file_processor import (
+    DECRACKLE_OPERATION,
+    DEREVERB_OPERATION,
+    TAG_OPERATION,
+    WOW_OPERATION,
+    run_restoration,
+)
 from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 from ..utils import cli_args
 from . import setup_tab
@@ -321,6 +330,12 @@ class RestorationApp(SuiteApp):
         if message is not None:
             messagebox.showwarning(self.title, message)
             return
+        # Changed in 3.4.0: ask before a live run rewrites files.
+        if not self._live_write_confirmed():
+            return
+        # Changed in 3.4.0: remember the undo batches that predate this run.
+        self._undo_batch_id = None
+        self._record_undo_baseline()
 
         threshold = float(self.threshold.get())
         max_run = int(self.max_run.get())
@@ -428,23 +443,32 @@ class RestorationApp(SuiteApp):
             dereverb_rt60: The reverberation time the de-reverb assumes.
             header: The report header this run started with.
         """
-        run_restoration(
-            folder,
-            is_dry_run,
-            mode=mode,
-            threshold=threshold,
-            max_run_ms=max_run,
-            crackle_ratio=crackle_ratio,
-            crackle_max_ms=crackle_max,
-            wow_drift_cents=wow_drift,
-            dereverb_rt60=dereverb_rt60,
-            recursive=recursive,
-            slot_vars=self._safe_slot_vars,
-            slot_queue=self.slot_queue,
-            on_progress=self._on_progress,
-            on_complete=lambda **payload: self._finish_run(header=header, **payload),
-            on_error=self._on_error,
-        )
+        # Changed in 3.4.0: a live run records byte snapshots in this batch.
+        operation = {
+            "decrackle": DECRACKLE_OPERATION,
+            "wowflutter": WOW_OPERATION,
+            "dereverb": DEREVERB_OPERATION,
+        }.get(mode, TAG_OPERATION)
+        with active_batch(DRIVER_TOOL_ID, operation):
+            run_restoration(
+                folder,
+                is_dry_run,
+                mode=mode,
+                threshold=threshold,
+                max_run_ms=max_run,
+                crackle_ratio=crackle_ratio,
+                crackle_max_ms=crackle_max,
+                wow_drift_cents=wow_drift,
+                dereverb_rt60=dereverb_rt60,
+                recursive=recursive,
+                slot_vars=self._safe_slot_vars,
+                slot_queue=self.slot_queue,
+                on_progress=self._on_progress,
+                on_complete=lambda **payload: self._finish_run(
+                    header=header, **payload
+                ),
+                on_error=self._on_error,
+            )
 
     # ── Callbacks (queued from the batch's thread — no widget writes) ──
 

@@ -171,7 +171,7 @@ The numbers below are the acceptance measurements recorded for this version, tak
 - **Live Update:** exports the repaired audio to a temporary file, restores the original tags, records the pre-run file in the suite's undo history, then copies the result over the source.
 - **Clean files:** a file with nothing to repair is skipped and **not rewritten**, so its bytes are untouched.
 - **Depth and rate:** the source's sample rate, channel count and bit depth are preserved — a 24-bit source stays 24-bit.
-- **Undo:** each live write is reversible from Undo Tag Edits while the batch is still in its capped history.
+- **Undo:** each live write is reversible from **Undo This Run** and from Undo Tag Edits while the batch is still in its capped history.
 
 ## Processing and Results
 
@@ -231,9 +231,9 @@ Run Dry Run first and audition representative files. Live Update replaces the so
   ask, because nobody is at the window to answer.
 - **Quick Help: **The button opens a short help page inside the window, so it
   works without a word processor. Help still opens this guide.
-- **Undo This Run: **The Results tab has this button. It puts back the tags
-  this run wrote, asks before it changes anything, and is greyed out when the
-  run wrote nothing to undo.
+- **Undo This Run: **The Results tab has this button. It puts back the files
+  this run rewrote, audio and tags alike, asks before it changes anything, and
+  is greyed out when the run wrote nothing to undo.
 - **Closing during a run: **Closing the window asks first. Yes stops the run,
   writes its report and closes the window; No returns to the run.
 - **Report Folder...: **The Results tab has this button. It picks one folder

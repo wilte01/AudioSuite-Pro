@@ -640,6 +640,9 @@ class FileReorganizerApp(SuiteApp):
                 self.root, "No Destination", "Please select a destination directory."
             )
             return
+        # Changed in 3.4.0: ask before a live execute run writes.
+        if not self._live_write_confirmed(is_live=not bool(self.dry_run.get())):
+            return
 
         specific_pat, various_pat = self._sync_patterns()
         self.running.set(True)

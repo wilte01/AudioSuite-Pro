@@ -288,3 +288,53 @@ class TestRecursiveScope:
 
         saved.assert_called_once_with(True)
         assert thread.call_args.kwargs["args"][-1] is True
+
+
+# Changed in 3.4.0: the GUI run records its undo batch for Undo This Run.
+class TestUndoThisRun:
+    """The window runs inside an undo batch and remembers the baseline."""
+
+    def test_worker_opens_and_closes_a_channel_tools_batch(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import channel_tools.app as module
+        from audio_suite_shared.batch_undo import get_active_batch_id
+        from channel_tools.core.models import ChannelSettings
+
+        app = _app()
+        seen: dict[str, Any] = {}
+        monkeypatch.setattr(
+            module,
+            "run_channels",
+            lambda folder, **kwargs: seen.setdefault("batch", get_active_batch_id()),
+        )
+        app._worker(str(tmp_path), ChannelSettings(), False, False)
+        assert seen["batch"]
+        assert get_active_batch_id() is None
+
+    def test_start_records_the_undo_baseline(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import channel_tools.app as module
+        from channel_tools.core.models import ChannelSettings
+
+        app = _app()
+        app.folder_path = _var(str(tmp_path))
+        app.run_mode = _var("Live Update")
+        app.start_btn = MagicMock()
+        app.progress = MagicMock()
+        app.stats_label = MagicMock()
+        app._thread = None
+        app._settings = MagicMock(return_value=ChannelSettings())
+        app._refresh_rule = MagicMock()
+        app._poll_events = MagicMock()
+        app._record_undo_baseline = MagicMock()
+        monkeypatch.setattr(module.config, "save_operation", MagicMock())
+        monkeypatch.setattr(module.config, "save_recursive", MagicMock())
+        thread = MagicMock()
+        monkeypatch.setattr(module.threading, "Thread", thread)
+
+        app._start_channels()
+
+        app._record_undo_baseline.assert_called_once()
+        assert app._undo_batch_id is None

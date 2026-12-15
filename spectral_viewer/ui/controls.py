@@ -16,6 +16,9 @@ because they depend on the loaded file.
 
 Changed in 3.4.0: the colour-map list is the core module's ``CMAP_CHOICES``,
 which the Master Driver card reads too.
+
+Changed in 3.4.0: the panel is 360 px wide so the slider range labels are
+not clipped at the 1200 x 800 window size.
 """
 
 from __future__ import annotations
@@ -28,8 +31,9 @@ from tkinter import ttk
 from audio_suite_shared import styles, ui_common
 from spectral_viewer.core.spectrogram import CMAP_CHOICES
 
-#: Width of the left-hand control column, in pixels.
-PANEL_WIDTH = 330
+#: Width of the left-hand control column, in pixels.  360 leaves room for the
+#: "Colour range (dB)" and "FFT size (samples)" rows and their range captions.
+PANEL_WIDTH = 360
 
 
 @dataclass(frozen=True)

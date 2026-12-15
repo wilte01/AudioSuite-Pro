@@ -2,6 +2,8 @@
 
 Changed in 3.0.0: new locks for the editor's parameter panel (F-M2 order #5).
 
+Changed in 3.4.0: locks the Undo Save button.
+
 Changed in 3.3.0: the attenuation and FFT size are locked to sliders bounded
 by the command's ranges, while the band and the absolute time window stay
 entries.
@@ -33,6 +35,7 @@ def _panel(parent) -> object:
         on_open=lambda: None,
         on_apply=lambda: None,
         on_save=lambda: None,
+        on_undo_save=lambda: None,
         on_undo=lambda: None,
         on_redo=lambda: None,
         on_toggle=lambda: None,
@@ -52,6 +55,7 @@ class TestPanel:
 
         assert controls.save_button["state"] == "disabled"
         assert controls.undo_button["state"] == "disabled"
+        assert controls.undo_save_button["state"] == "disabled"
         assert controls.redo_button["state"] == "disabled"
 
     def test_the_actions_are_labelled_for_a_user(self, parent) -> None:
@@ -59,6 +63,7 @@ class TestPanel:
 
         assert controls.apply_button["text"] == "Apply"
         assert controls.save_button["text"] == "Save"
+        assert controls.undo_save_button["text"] == "Undo Save"
         assert controls.toggle_button["text"] == "Before"
 
     def test_the_bounded_numbers_are_sliders(self, parent) -> None:

@@ -195,3 +195,25 @@ class TestCompletionSeam:
 
         _kind, payload = app._events.get_nowait()
         assert payload["future_field"] == "x"
+
+
+# Changed in 3.4.0: the GUI run records its results in an undo batch.
+class TestUndoThisRun:
+    """The worker opens the batch Undo This Run reverts."""
+
+    def test_worker_runs_in_a_pitch_time_batch(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import pitch_time.app as module
+        from audio_suite_shared.batch_undo import get_active_batch_id
+
+        app = _app(rate="1.25")
+        seen = {}
+        monkeypatch.setattr(
+            module,
+            "run_pitch_time",
+            lambda folder, **kwargs: seen.setdefault("batch", get_active_batch_id()),
+        )
+        app._worker(str(tmp_path), PitchTimeSettings(rate=1.25), False)
+        assert seen["batch"]
+        assert get_active_batch_id() is None

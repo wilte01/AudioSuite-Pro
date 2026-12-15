@@ -691,3 +691,54 @@ class TestStop:
             rows = processor.scan_directory(tmp_path)
 
         assert len(rows) == 1
+
+
+# Changed in 3.4.0: the load walk honours the shell's shared Stop signal.
+class TestSharedStopSignal:
+    def test_shared_stop_ends_the_load_walk(self, tmp_path: Path) -> None:
+        from tag_editor.core.processor import run_scan
+
+        (tmp_path / "a.mp3").touch()
+        (tmp_path / "b.mp3").touch()
+        processor = TagEditorProcessor()
+        complete: list[dict[str, object]] = []
+
+        def _stop(*_args, **_kwargs) -> None:
+            request_stop()
+
+        try:
+            with patch("tag_editor.core.processor.read_editable_tags", return_value={}):
+                run_scan(
+                    str(tmp_path),
+                    on_progress=_stop,
+                    on_complete=lambda **kw: complete.append(kw),
+                    on_error=lambda message: pytest.fail(message),
+                    processor=processor,
+                )
+        finally:
+            clear_stop()
+
+        assert complete[0]["processed"] == 1
+        assert len(complete[0]["rows"]) == 1
+
+    def test_a_stop_set_before_the_scan_starts_is_not_lost(
+        self, tmp_path: Path
+    ) -> None:
+        from tag_editor.core.processor import run_scan
+
+        (tmp_path / "a.mp3").touch()
+        processor = TagEditorProcessor()
+        processor.stop()
+        complete: list[dict[str, object]] = []
+
+        with patch("tag_editor.core.processor.read_editable_tags", return_value={}):
+            run_scan(
+                str(tmp_path),
+                on_progress=lambda **_kw: None,
+                on_complete=lambda **kw: complete.append(kw),
+                on_error=lambda message: pytest.fail(message),
+                processor=processor,
+            )
+
+        assert complete[0]["processed"] == 0
+        assert complete[0]["rows"] == []

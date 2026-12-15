@@ -236,6 +236,7 @@ class TestGetFfmpegParams:
             ("highest", "0"),  # VBR V0 for mp3
             ("high", "2"),  # VBR V2
             ("medium", "192k"),
+            ("low", "128k"),
         ],
     )
     def test_mp3_quality_settings(self, quality, expected):
@@ -248,6 +249,7 @@ class TestGetFfmpegParams:
             ("highest", "256k"),
             ("high", "192k"),
             ("medium", "128k"),
+            ("low", "96k"),
         ],
     )
     def test_opus_quality_settings(self, quality, expected_bitrate):
@@ -260,6 +262,7 @@ class TestGetFfmpegParams:
             ("highest", "320k"),
             ("high", "256k"),
             ("medium", "192k"),
+            ("low", "128k"),
         ],
     )
     def test_wma_quality_settings(self, quality, expected_bitrate):
@@ -273,6 +276,7 @@ class TestGetFfmpegParams:
             ("highest", "320k"),
             ("high", "256k"),
             ("medium", "192k"),
+            ("low", "128k"),
         ],
     )
     def test_aac_quality_settings(self, quality, expected_bitrate):
@@ -287,6 +291,7 @@ class TestGetFfmpegParams:
             ("highest", "320k"),
             ("high", "256k"),
             ("medium", "192k"),
+            ("low", "128k"),
         ],
     )
     def test_m4a_quality_settings(self, quality, expected_bitrate):
@@ -302,6 +307,7 @@ class TestGetFfmpegParams:
             ("highest", "10"),
             ("high", "8"),
             ("medium", "6"),
+            ("low", "4"),
         ],
     )
     def test_ogg_quality_settings(self, quality, expected_q):
@@ -315,6 +321,7 @@ class TestGetFfmpegParams:
             ("highest", "320k"),
             ("high", "256k"),
             ("medium", "192k"),
+            ("low", "128k"),
         ],
     )
     def test_mp4_quality_settings(self, quality, expected_bitrate):
@@ -330,6 +337,7 @@ class TestGetFfmpegParams:
             ("highest", "pcm_s24be"),
             ("high", "pcm_s24be"),
             ("medium", "pcm_s16be"),
+            ("low", "pcm_s16be"),
         ],
     )
     def test_aiff_quality_settings(self, quality, expected_codec):
@@ -346,14 +354,16 @@ class TestGetFfmpegParams:
         assert "pcm_s24be" in result
         assert result[-1].endswith(f".{fmt}")
 
-    def test_low_quality_equals_medium(self):
-        """'low' falls to the else-branch in every format, same as 'medium'."""
-        for fmt in ("mp3", "aac", "m4a", "ogg", "opus", "wma", "mp4", "aiff", "aif"):
+    # Changed in 3.4.0: low is its own tier, not a copy of medium.
+    def test_low_quality_differs_from_medium_for_lossy_formats(self):
+        for fmt in ("mp3", "aac", "m4a", "ogg", "opus", "wma", "mp4"):
             r_low = get_ffmpeg_params("/in/t.flac", f"/out/t.{fmt}", fmt, quality="low")
             r_med = get_ffmpeg_params(
                 "/in/t.flac", f"/out/t.{fmt}", fmt, quality="medium"
             )
-            assert r_low == r_med
+            assert r_low != r_med
+            assert r_low.count("-b:a") <= 1
+            assert r_low.count("-q:a") <= 1
 
     def test_wv_has_no_bitrate_flag(self):
         """WavPack is lossless; -b:a is meaningless for it and must not appear."""

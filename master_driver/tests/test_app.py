@@ -1127,3 +1127,45 @@ class TestFullChangelogMenuEntry:
 
         info.assert_called_once()
         assert "CHANGELOG" in info.call_args[0][1]
+
+
+# Changed in 3.4.0: the Main folder picker runs the shared path validator.
+class TestBrowseValidation:
+    """A picked folder outside the shared path rules is refused."""
+
+    def test_browse_refuses_an_unsafe_path_with_the_invalid_path_warning(self):
+        driver = _driver()
+        driver.state = MagicMock()
+        driver.state.dir_path.get.return_value = ""
+        with (
+            patch(
+                "master_driver.app.filedialog.askdirectory",
+                return_value="relative/music",
+            ),
+            patch("master_driver.app.messagebox.showwarning") as warned,
+            patch("master_driver.app._suite_config.save_last_directory") as saved,
+        ):
+            driver._browse()
+        warned.assert_called_once_with(
+            "Invalid Path", "Selected folder path is invalid or potentially unsafe."
+        )
+        driver.state.dir_path.set.assert_not_called()
+        saved.assert_not_called()
+
+    def test_browse_keeps_a_valid_folder(self, tmp_path):
+        driver = _driver()
+        driver.state = MagicMock()
+        driver.state.dir_path.get.return_value = ""
+        driver.state.converter_toggle.get.return_value = False
+        with (
+            patch(
+                "master_driver.app.filedialog.askdirectory",
+                return_value=str(tmp_path),
+            ),
+            patch("master_driver.app.messagebox.showwarning") as warned,
+            patch("master_driver.app._suite_config.save_last_directory") as saved,
+        ):
+            driver._browse()
+        driver.state.dir_path.set.assert_called_once_with(str(tmp_path))
+        saved.assert_called_once_with(str(tmp_path))
+        warned.assert_not_called()

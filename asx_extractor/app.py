@@ -176,6 +176,10 @@ class ASXExtractorTool(SuiteApp):
                 "No Directory", "Please select a target directory first."
             )
             return
+        mode_label = self.asx_action_mode.get()
+        # Changed in 3.4.0: ask before a live extraction writes.
+        if not self._live_write_confirmed(is_live="Dry Run" not in mode_label):
+            return
 
         self.start_btn.config(state="disabled")
         self.progress["value"] = 0
@@ -186,7 +190,6 @@ class ASXExtractorTool(SuiteApp):
 
         # Snapshot the mode on the main thread: the completion renders from it,
         # and the worker must not call .get() (see _run).
-        mode_label = self.asx_action_mode.get()
         self._run_mode = "Dry Run" if "Dry Run" in mode_label else "Live Update"
 
         threading.Thread(

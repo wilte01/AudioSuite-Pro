@@ -86,3 +86,52 @@ class TestDirtyState:
 
         assert isinstance(app._history.current.spectrograms[0].n_fft, int)
         assert RepairSettings().operation == "attenuate"
+
+
+# Changed in 3.4.0: Undo Save puts the file back as it was before the last save.
+class TestUndoSave:
+    """The window's Undo Save asks first and reverts the saved batch."""
+
+    def _app(self, batch: str | None = "batch-1") -> SpectralRepairApp:
+        app = object.__new__(SpectralRepairApp)
+        app._last_save_batch = batch
+        app._source = "song.wav"
+        app._results = MagicMock()
+        app._open_path = MagicMock()
+        return app
+
+    def test_yes_restores_the_file_and_clears_the_save_batch(self) -> None:
+        from types import SimpleNamespace
+
+        app = self._app()
+        restored = SimpleNamespace(failed=0, errors=[])
+        with (
+            pytest.MonkeyPatch.context() as mp,
+        ):
+            mp.setattr("spectral_repair.app.messagebox.askyesno", lambda *a: True)
+            mp.setattr("spectral_repair.app.restore", lambda batch: restored)
+            app._undo_save()
+        assert app._last_save_batch is None
+        app._open_path.assert_called_once_with("song.wav")
+        assert "Restored" in app._results.status.call_args.args[0]
+
+    def test_no_keeps_the_save_batch_and_touches_nothing(self) -> None:
+        from types import SimpleNamespace
+
+        app = self._app()
+        called: list[str] = []
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("spectral_repair.app.messagebox.askyesno", lambda *a: False)
+            mp.setattr(
+                "spectral_repair.app.restore",
+                lambda batch: called.append(batch) or SimpleNamespace(),
+            )
+            app._undo_save()
+        assert app._last_save_batch == "batch-1"
+        assert called == []
+        app._open_path.assert_not_called()
+
+    def test_without_a_saved_batch_the_button_does_nothing(self) -> None:
+        app = self._app(batch=None)
+        app._undo_save()
+        app._open_path.assert_not_called()

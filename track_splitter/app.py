@@ -388,6 +388,9 @@ class TrackSplitterApp(SuiteApp):
 
         if self._thread is not None and self._thread.is_alive():
             return
+        # Changed in 3.4.0: ask before a live split writes tracks.
+        if not self._live_write_confirmed(is_live=self.run_mode.get() != DRY_MODE):
+            return
         self.start_btn.config(state="disabled", text="Splitting...")
         self.progress["mode"] = "determinate"
         self.progress["value"] = 0

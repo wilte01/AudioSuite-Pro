@@ -391,6 +391,10 @@ class BPMAnalyzerApp(SuiteApp):
             # the Master Driver's card is deliberately not persisted.
             recursive: bool = self.recursive.get()
 
+            # Changed in 3.4.0: ask before a live run writes.
+            if not self._live_write_confirmed():
+                return
+
             # Persist parallel processing settings
             _suite_config.save_value("bpm_parallel_mode", self.parallel_mode.get())
             _suite_config.save_value("bpm_max_workers", workers)

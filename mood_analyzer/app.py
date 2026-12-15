@@ -42,9 +42,11 @@ from __future__ import annotations
 import os
 import tkinter as tk
 from queue import Queue
+from tkinter import messagebox
 from typing import Any, ClassVar
 
 from audio_suite_shared import suite_config
+from audio_suite_shared.analysis_cli import MAX_DURATION_SECONDS, MIN_DURATION_SECONDS
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.constants import (
     DEFAULT_ANALYSIS_SECONDS,
@@ -234,6 +236,27 @@ class MoodAnalyzerApp(SuiteApp):
     def _open_folder(self) -> None:
         """Open the source folder, since this tool processes files in-place."""
         self._open_source_folder_standard()
+
+    # Changed in 3.4.0: the typed duration is checked against the shared range.
+    def _validate_extra_start_inputs(self) -> bool:
+        """Reject an Analysis Duration outside 10-600 seconds before starting."""
+        try:
+            duration = self.analysis_duration.get()
+        except (tk.TclError, ValueError):
+            messagebox.showerror(
+                "Invalid Duration",
+                "Analysis duration must be a whole number of seconds between "
+                f"{MIN_DURATION_SECONDS} and {MAX_DURATION_SECONDS}.",
+            )
+            return False
+        if duration < MIN_DURATION_SECONDS or duration > MAX_DURATION_SECONDS:
+            messagebox.showerror(
+                "Invalid Duration",
+                f"Analysis duration must be between {MIN_DURATION_SECONDS} and "
+                f"{MAX_DURATION_SECONDS} seconds (current: {duration}).",
+            )
+            return False
+        return True
 
     def _start_run(self) -> None:
         """Snapshot the scope switch, then start the run's worker.

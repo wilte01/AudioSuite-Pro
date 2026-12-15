@@ -34,13 +34,21 @@ from tkinter import filedialog, messagebox
 from typing import Any
 
 from audio_suite_shared import styles, suite_config, ui_common
+
+# Changed in 3.4.0: the GUI run opens the undo batch Undo This Run reverts.
+from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
-from pitch_time.core.engine import REPORT_NAMES, discover, run_pitch_time
+from pitch_time.core.engine import (
+    REPORT_NAMES,
+    UNDO_OPERATION,
+    discover,
+    run_pitch_time,
+)
 from pitch_time.core.models import (
     MODE_LABELS,
     MODE_PITCH,
@@ -318,6 +326,9 @@ class PitchTimeApp(SuiteApp):
         if self._thread is not None and self._thread.is_alive():
             return
         dry_run = self.run_mode.get() == DRY_MODE
+        # Changed in 3.4.0: ask before a live run writes.
+        if not self._live_write_confirmed(is_live=not dry_run):
+            return
         self._log_path = str(Path(folder) / REPORT_NAMES[dry_run])
         self.start_btn.config(state="disabled", text="Processing...")
         self.progress["mode"] = "determinate"
@@ -335,14 +346,16 @@ class PitchTimeApp(SuiteApp):
     def _worker(self, folder: str, settings: PitchTimeSettings, dry_run: bool) -> None:
         """Run the batch off the Tk thread; never touch a widget here."""
         try:
-            run_pitch_time(
-                folder,
-                settings=settings,
-                dry_run=dry_run,
-                on_progress=self._on_progress,
-                on_complete=self._on_complete,
-                on_error=self._on_error,
-            )
+            # Changed in 3.4.0: a live run records its results in this batch.
+            with active_batch("pitch_time", UNDO_OPERATION):
+                run_pitch_time(
+                    folder,
+                    settings=settings,
+                    dry_run=dry_run,
+                    on_progress=self._on_progress,
+                    on_complete=self._on_complete,
+                    on_error=self._on_error,
+                )
         except Exception as exc:  # noqa: BLE001 - surfaced in the window, never lost
             self._events.put(("fatal", exc))
 

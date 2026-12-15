@@ -114,6 +114,9 @@ neighbour change near 0 dB is the evidence that the repair was local.
 - **Save** writes the current document over the file. It keeps the file's
   format, sample rate, channels, bit depth and tags, and records the original
   bytes as one undoable step in the Undo Tag Edits window.
+- **Undo Save** sits beside Save. It puts the file back as it was before the
+  last Save, asks first, and is greyed out until you save. The restored file is
+  reloaded into the window.
 
 Saving is the only step that changes anything on disk. A failed save leaves the
 file as it was and the temporary copy is removed.

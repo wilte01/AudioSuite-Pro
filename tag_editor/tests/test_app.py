@@ -1116,3 +1116,33 @@ class TestQueuedUiUpdates:
         assert isinstance(app._ui_updates, SimpleQueue)
         assert app._run_thread is thread.return_value
         app.root.after.assert_called_once_with(DEFAULT_POLL_MS, app._poll_ui_updates)
+
+
+# Changed in 3.4.0: both Stop buttons reach the load walk and apply runs.
+class TestStopButtons:
+    def test_processing_tab_stop_button_is_enabled_for_a_run(self) -> None:
+        app = _make_shell_app()
+        app.stop_button = MagicMock()
+
+        app._prepare_run("Scanning library...")
+
+        app.stop_button.config.assert_called_with(state=tkinter.NORMAL, text="Stop")
+
+    def test_setup_stop_sets_both_stop_signals_and_a_start_clears_them(
+        self, tmp_path: Path, fake_thread
+    ) -> None:
+        from audio_suite_shared.run_stop import clear_stop, stop_requested
+
+        app = _make_shell_app()
+        clear_stop()
+        try:
+            app.stop_processing()
+            assert app.processor._stop_requested is True
+            assert stop_requested() is True
+
+            app.folder_path.get.return_value = str(tmp_path)
+            app.start_processing()
+            assert app.processor._stop_requested is False
+            assert stop_requested() is False
+        finally:
+            clear_stop()

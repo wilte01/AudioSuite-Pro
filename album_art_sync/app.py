@@ -334,6 +334,9 @@ class AudioSuiteV6(SuiteApp):
     def start_thread(self) -> None:
         if getattr(self, "_running", False) or not self.folder_path.get():
             return
+        # Changed in 3.4.0: ask before a live run writes.
+        if not self._live_write_confirmed():
+            return
         # The run embeds artwork in place, so it claims the album before the
         # worker starts; a refusal leaves ``_running`` clear so Start works
         # again once the other run ends.

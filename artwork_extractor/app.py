@@ -39,6 +39,7 @@ from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.launcher import parse_cli_args
+from audio_suite_shared.run_stop import clear_stop, request_stop
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
@@ -97,6 +98,7 @@ class ArtworkExtractorApp(SuiteApp):
         self._thread: threading.Thread | None = None
         self._poll_id: str = ""
         self._closing = False
+        self._close_when_idle = False
 
         self._apply_cli_args(
             directory=directory,
@@ -291,6 +293,10 @@ class ArtworkExtractorApp(SuiteApp):
             return
 
         dry_run = self.run_mode.get() == DRY_MODE
+        # Changed in 3.4.0: ask before a live extraction writes sidecars.
+        if not self._live_write_confirmed(is_live=not dry_run):
+            return
+        clear_stop()
         self._log_path = str(Path(folder) / report_name(dry_run))
         self.start_btn.config(state="disabled", text="Extracting...")
         self.progress["mode"] = "determinate"
@@ -423,6 +429,10 @@ class ArtworkExtractorApp(SuiteApp):
             duration_secs=float(payload.get("duration_secs", 0.0)),
             output_dir=self.folder_path.get().strip(),
         )
+        if getattr(self, "_close_when_idle", False):
+            self._close_when_idle = False
+            self._close_now()
+            return
         if self.auto_end_var.get():
             self.root.after(1500, self.root.destroy)
 
@@ -431,8 +441,27 @@ class ArtworkExtractorApp(SuiteApp):
         self.start_btn.config(state="normal", text="Extract Artwork")
         self.stats_label.config(text="Extraction refused.")
         messagebox.showerror("Artwork Extractor Error", message)
+        if getattr(self, "_close_when_idle", False):
+            self._close_when_idle = False
+            self._close_now()
 
+    # Changed in 3.4.0: closing during a run asks first, as the guides say.
     def _on_close(self) -> None:
+        """Ask before closing during a run; otherwise close the window now."""
+        thread = getattr(self, "_thread", None)
+        if thread is not None and thread.is_alive():
+            if not messagebox.askyesno(
+                "Run In Progress",
+                "A run is in progress.\n\nStop after the current file and close "
+                "when the run ends?",
+            ):
+                return
+            self._close_when_idle = True
+            request_stop()
+            return
+        self._close_now()
+
+    def _close_now(self) -> None:
         """Stop the poller, then close the window."""
         self._closing = True
         if self._poll_id:

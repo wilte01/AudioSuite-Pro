@@ -64,17 +64,17 @@ Setup contains the input directory, output format, quality, sample rate, WAV bit
 
 ## Quality Options
 
-- **MP3: **VBR V0 (highest), VBR V2 (high), or CBR 192 kbps (medium).
-- **AAC: **AAC at 320, 256, or 192 kbps (same tiers as M4A).
+- **MP3: **VBR V0 (highest), VBR V2 (high), CBR 192 kbps (medium), or CBR 128 kbps (low).
+- **AAC: **AAC at 320, 256, 192 or 128 kbps (same tiers as M4A).
 - **FLAC: **Always compression level 8; no quality tiers apply.
 - **WV (WavPack): **Always lossless; no quality tiers apply.
-- **OGG: **Vorbis quality 10, 8, or 6.
-- **M4A: **AAC at 320, 256, or 192 kbps.
-- **MP4: **AAC at 320, 256, or 192 kbps (same tiers as M4A).
-- **Opus: **256, 192, or 128 kbps.
+- **OGG: **Vorbis quality 10, 8, 6 or 4.
+- **M4A: **AAC at 320, 256, 192 or 128 kbps.
+- **MP4: **AAC at 320, 256, 192 or 128 kbps (same tiers as M4A).
+- **Opus: **256, 192, 128 or 96 kbps.
 - **ALAC: **Always lossless; no quality tiers apply. Output is an M4A-container file.
-- **AIFF / AIF: **24-bit PCM at highest/high, 16-bit PCM at medium. Because the quality preset alone selects the depth, the dither option applies to the 16-bit tiers as well.
-- **WMA: **320, 256, or 192 kbps.
+- **AIFF / AIF: **24-bit PCM at highest/high, 16-bit PCM at medium or low. Because the quality preset alone selects the depth, the dither option applies to the 16-bit tiers as well.
+- **WMA: **320, 256, 192 or 128 kbps.
 - **SPX (Speex): **Speex quality 8, the codec's top tier (a single fixed tier).
 
 ## Conversion Behaviour

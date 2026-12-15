@@ -342,7 +342,7 @@ The Refinery decodes each file once, runs the enabled stages in a fixed order on
 1. **Dynamics:** compresses and limits the shaped signal, before the enhancement preset's own chain.
 1. **Audio Enhancer:** applies its preset, which can include its own compression, shelves and effects, to the controlled signal.
 1. **Audio Normaliser:** measures the finished audio and sets its loudness last, because every earlier stage changes the level.
-1. **Export and finish:** one encode, tag restore, undo snapshot, atomic replace.
+1. **Export and finish:** one encode, tag restore, byte-level undo snapshot, atomic replace.
 
 **Where EQ and Dynamics sit, and why it matters**
 
@@ -420,7 +420,7 @@ When enabled, stages run in this implementation order:
 1. Plugins: renders the VST3/AU chain in the plugin host's worker process, in list order, with each slot's saved state and parameter values applied. A fully bypassed chain, or one whose every plugin was skipped as unstable, leaves the signal untouched. A plugin failure fails this file and is named in the run's report and caveat.
 1. Export: writes the processed audio once using format-appropriate encoding settings - only when a stage changed the audio.
 1. Normalise: optionally measures loudness and applies the configured target and tolerance - either the LUFS playlist target, or a true-peak target in dBTP. When no earlier stage changed the audio, FFmpeg normalises the source directly in one pass. In album mode each scanned folder is measured once, before any file is processed, and that folder's tracks move by its single gain.
-1. Finish: restores tags, records an undo snapshot, and atomically replaces or creates the output file. A file no stage changed is left byte-identical and reported SKIPPED.
+1. Finish: restores tags, records an undo snapshot of the file it replaces, and atomically replaces or creates the output file. A file no stage changed is left byte-identical and reported SKIPPED.
 
 ## Dry Run and Output Safety
 
@@ -442,7 +442,7 @@ Processing shows one worker slot per logical CPU (at most eight), progress, and 
 
 ![The Results tab after a finished run](images/results.png)
 
-Results reports processed, succeeded, skipped, errors, and elapsed time. It can compare the original and result audio when a suitable pair exists; Dry Run has no result audio to play. **View Log** opens the run report described below, **Open Folder** opens the folder the run wrote to, the `Report:` line names this run's report, **Undo This Run** puts back the tags a live run wrote, and **Report Folder...** chooses where later reports go.
+Results reports processed, succeeded, skipped, errors, and elapsed time. It can compare the original and result audio when a suitable pair exists; Dry Run has no result audio to play. **View Log** opens the run report described below, **Open Folder** opens the folder the run wrote to, the `Report:` line names this run's report, **Undo This Run** puts back the audio and tags of each file a live run rewrote in place or the previous output file it replaced, and **Report Folder...** chooses where later reports go.
 
 ### Auditioning the result
 
@@ -459,7 +459,7 @@ An album run adds the album report table under the counters: one row per track w
 
 The pipeline writes refinery_log.txt in the resolved output directory. It includes per-file stage output - including the EQ stage's band message - and a final total, processed, succeeded, skipped, error, and time summary. This is the run report **View Log** opens. The diagnostic log that configure_logging writes in logs/ is separate, and is for troubleshooting rather than for reviewing a run.
 
-Tag edits are recorded in the suite batch undo system. Keep independent backups before in-place processing even though failures are protected by temporary output and atomic replacement.
+Live writes are recorded in the suite batch undo system: an in-place rewrite stores the file's bytes before the write, so undo restores its audio and tags alike. Keep independent backups before in-place processing even though failures are protected by temporary output and atomic replacement.
 
 ## Command Line
 
@@ -519,9 +519,10 @@ Run Dry Run first, prefer a separate output folder while tuning stages, and list
   ask, because nobody is at the window to answer.
 - **Quick Help: **The button opens a short help page inside the window, so it
   works without a word processor. Help still opens this guide.
-- **Undo This Run: **The Results tab has this button. It puts back the tags
-  this run wrote, asks before it changes anything, and is greyed out when the
-  run wrote nothing to undo.
+- **Undo This Run: **The Results tab has this button. It puts back the audio and
+  tags of each file this live run rewrote in place, or the previous output file
+  it replaced, asks before it changes anything, and is greyed out when the run
+  wrote nothing to undo.
 - **Closing during a run: **Closing the window asks first. Yes stops the run,
   writes its report and closes the window; No returns to the run.
 - **Report Folder...: **The Results tab has this button. It picks one folder

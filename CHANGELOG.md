@@ -56,6 +56,44 @@ used once, and every bullet belongs to exactly one of them.
   3.4.0 source, installed.
 
 ### Fixed
+- **Every tool that can write changes now asks `Write Changes?` before a live
+  run.** Live Update used to ask only in Key Detector and Mood Analyzer; all the
+  other tools that write files, tags or undo history now show the same question
+  and start only after `Yes`. `No` leaves the files untouched.
+- **Artwork Extractor asks before closing while a run is in progress.** Closing
+  the window during a run now shows a `Run In Progress` question: `Yes` stops
+  after the current file and closes the window when the run ends, and `No`
+  returns to the run. Closing an idle window still closes without a question.
+- **Mood Analyzer refuses an Analysis Duration outside 10 to 600 seconds.** The
+  GUI now checks the typed value against the same range as the command line and
+  Master Driver and shows an `Invalid Duration` message with the reason, so the
+  run does not start. The guide is updated.
+- **The Music Format Converter command line treats `--quality low` as low and
+  rejects unknown values.** Low now selects the low tier for every format (for
+  example 128 kbps MP3 and 16-bit AIFF), and an unknown or numeric value exits
+  with status 2 and names the four accepted choices: highest, high, medium and
+  low. The guide and CLI reference are updated.
+- **The metadata scrubber command line describes its video support.** Its
+  `--help` text now says it scrubs metadata from the supported audio and video
+  files, not only MP3 files.
+- **Undo This Run now works in Channel Tools, Restoration and Pitch / Time, and
+  Spectral Repair adds Undo Save.** Channel Tools, Restoration and Pitch / Time
+  record one undo batch for each live run, so Undo This Run restores what the
+  run changed or removes the files it created; Spectral Repair adds an `Undo
+  Save` button beside `Save` that puts back the file as it was before the last
+  save, stays greyed out until a save, and reloads the restored file; the
+  Restoration, Pitch / Time and Spectral Repair guides are updated.
+- **Audio Refinery's Undo This Run restores rewritten audio as well as tags.**
+  Each in-place snapshot now stores the file's bytes before the write, so undo
+  puts back the audio and its tags. The Audio Refinery guide is updated.
+- **Tag Editor's Stop button now stops a folder load walk.** The Processing
+  tab's Stop button is enabled during a load, and either Stop sets the shared
+  stop flag that ends the walk instead of loading the whole folder.
+- **Spectral Viewer range captions and the CD Ripper status line are no longer
+  clipped.** The Spectral Viewer's left panel now fits `10 to 140` and `256 to
+  16384` at 1200 x 800, and the CD Ripper's drive status sits on its own wrapped
+  line under the buttons instead of being cut off at 900 px. Their guide
+  pictures are retaken.
 - **The guides now describe the 3.4.0 windows, and every guide picture was
   retaken from the running tool.** The tool guides, the command-line reference,
   the Glossary and the suite pages now match the current labels, options,

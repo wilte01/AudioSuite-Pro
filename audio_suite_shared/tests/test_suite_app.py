@@ -1062,6 +1062,27 @@ class TestLiveWriteConfirmation:
 
         assert self._shell()._live_write_confirmed() is False
 
+    # Changed in 3.4.0: a window with its own mode variable passes the flag.
+    def test_an_explicit_live_flag_asks_in_a_dry_mode_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked = MagicMock(return_value=True)
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", asked)
+
+        assert self._shell(mode="Dry Run")._live_write_confirmed(is_live=True) is True
+        asked.assert_called_once()
+
+    def test_an_explicit_dry_flag_never_asks_in_a_live_mode_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked = MagicMock(return_value=True)
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", asked)
+
+        assert (
+            self._shell(mode="Live Update")._live_write_confirmed(is_live=False) is True
+        )
+        asked.assert_not_called()
+
 
 class TestReportFolder:
     """Reports stay in the music folder until a folder is chosen."""

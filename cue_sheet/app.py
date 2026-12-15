@@ -336,6 +336,9 @@ class CueSheetApp(SuiteApp):
             return
 
         dry_run = self.run_mode.get() == DRY_MODE
+        # Changed in 3.4.0: ask before a live export writes the sheet.
+        if not self._live_write_confirmed(is_live=not dry_run):
+            return
         self._log_path = str(Path(folder) / report_name(dry_run))
         self.start_btn.config(state="disabled", text="Writing...")
         self.progress["mode"] = "determinate"

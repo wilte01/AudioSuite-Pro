@@ -348,3 +348,61 @@ class TestStopEndsAfterTheCurrentFile:
         assert payloads[0]["total"] == 2
         report = (tmp_path / REPORT_NAMES[False]).read_text(encoding="utf-8")
         assert "STOPPED: 1 file(s) not started." in report
+
+
+# Changed in 3.4.0: a live run records its results for Undo This Run.
+class TestUndoThisRun:
+    """Undo removes a new result and restores an overwritten one."""
+
+    def test_undo_removes_a_newly_written_result(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared.batch_undo import (
+            active_batch,
+            get_active_batch_id,
+            list_recent_batches,
+            revert_batch_by_id,
+        )
+        from pitch_time.core.engine import UNDO_OPERATION
+
+        db = tmp_path / "undo.db"
+        monkeypatch.setenv("AUDIOSUITE_UNDO_DB", str(db))
+        source = _write(tmp_path / "short.wav", _tone(seconds=0.2))
+
+        with active_batch("pitch_time", UNDO_OPERATION):
+            assert get_active_batch_id()
+            outcome = process_file(source, PitchTimeSettings(rate=1.25))
+
+        assert outcome.output.is_file()
+        batches = list_recent_batches(limit=5)
+        assert batches[0].tool_name == "pitch_time"
+        result = revert_batch_by_id(batches[0].batch_id)
+        assert result.reverted == 1
+        assert not outcome.output.exists()
+        assert source.exists()
+
+    def test_undo_restores_a_result_file_that_existed_before_the_run(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared.batch_undo import (
+            active_batch,
+            list_recent_batches,
+            revert_batch_by_id,
+        )
+        from pitch_time.core.engine import UNDO_OPERATION
+
+        db = tmp_path / "undo.db"
+        monkeypatch.setenv("AUDIOSUITE_UNDO_DB", str(db))
+        source = _write(tmp_path / "short.wav", _tone(seconds=0.2))
+        previous = tmp_path / "short_tempo_1.25.wav"
+        previous.write_bytes(b"PREVIOUS-RESULT")
+
+        with active_batch("pitch_time", UNDO_OPERATION):
+            outcome = process_file(source, PitchTimeSettings(rate=1.25))
+
+        assert outcome.output == previous
+        assert previous.read_bytes() != b"PREVIOUS-RESULT"
+        batches = list_recent_batches(limit=5)
+        result = revert_batch_by_id(batches[0].batch_id)
+        assert result.reverted == 1
+        assert previous.read_bytes() == b"PREVIOUS-RESULT"

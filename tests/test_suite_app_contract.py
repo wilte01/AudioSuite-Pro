@@ -1352,3 +1352,50 @@ def test_the_migrated_table_is_frozen() -> None:
         assert "_build_ui" not in cls.__dict__, (
             f"{cls.__name__} builds its own shell; the shared shell owns the notebook"
         )
+
+
+# Changed in 3.4.0: every writing window asks before a Live Update run writes.
+def test_every_writing_window_asks_before_a_live_run() -> None:
+    """Every tool with a Live Update mode calls the shared confirmation.
+
+    Key Detector and Mood Analyzer inherit ``SuiteApp.start_processing``, which
+    already asks; the rest own their start method and must call it themselves.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    writers = (
+        "album_art_normalizer/app.py",
+        "album_art_sync/app.py",
+        "album_genre_tagger/app.py",
+        "artwork_extractor/app.py",
+        "asx_extractor/app.py",
+        "audio_fingerprinter/app.py",
+        "audio_joiner/app.py",
+        "audio_refinery/app.py",
+        "bpm_analyzer/app.py",
+        "channel_tools/app.py",
+        "cue_sheet/app.py",
+        "duplicate_finder/ui/app.py",
+        "file_reorganizer/app.py",
+        "genre_sync/app.py",
+        "lyrics_manager/app.py",
+        "metadata_scrubber/app.py",
+        "music_format_converter/app.py",
+        "pitch_time/app.py",
+        "replaygain_analyzer/app.py",
+        "restoration/ui/app.py",
+        "stem_separator/app.py",
+        "tag_editor/ui/app.py",
+        "tag_field_updater/ui/app.py",
+        "tempo_analyzer/app.py",
+        "track_splitter/app.py",
+    )
+    missing = [
+        rel
+        for rel in writers
+        if "_live_write_confirmed" not in (root / rel).read_text(encoding="utf-8")
+    ]
+    assert missing == []
+    for rel in ("key_detector/app.py", "mood_analyzer/app.py"):
+        assert "def start_processing" not in (root / rel).read_text(encoding="utf-8")

@@ -453,7 +453,7 @@ audiosuite convert <directory> [--format FMT] [--quality Q] [--sample-rate HZ]
 
 - `--dry` / `--live` — List the files that would be converted, or convert them (default: live)
 - `--format FMT` — output format (default: flac)
-- `--quality Q` — `highest`, `high`, `medium`, `low`, or a numeric 0–10 (default: highest)
+- `--quality Q` — `highest`, `high`, `medium` or `low` (default: highest)
 - `--sample-rate [source|44100|48000|88200|96000|176400|192000]` — output sample rate; `source` keeps the input's rate (default: source)
 - `--bit-depth [auto|16|24|32|float]` — bit depth for WAV output; `auto` preserves the source depth (default: auto)
 - `--output-dir DIR` — output directory

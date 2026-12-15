@@ -440,6 +440,10 @@ class TagFieldUpdaterApp(SuiteApp):
         else:
             self.processor.use_filename_patterns(())
 
+        # Changed in 3.4.0: ask before a live run writes.
+        if not self._live_write_confirmed(is_live=not dry_run):
+            return
+
         fill_mode = "only fill blanks" if only_fill_blanks else "overwrite existing"
         source_line = (
             "Source: filenames\n"

@@ -774,6 +774,10 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             messagebox.showerror("Error", "Selected path is not a valid directory.")
             return
 
+        # Changed in 3.4.0: a window may validate its own fields before asking.
+        if not self._validate_extra_start_inputs():
+            return
+
         if not self._live_write_confirmed():
             return
 
@@ -827,6 +831,15 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             # every other process for the life of the window (2026-11-29).
             self._release_unstarted_claim()
             raise
+
+    def _validate_extra_start_inputs(self) -> bool:
+        """Validate a window's own settings before the run starts.
+
+        Returns:
+            ``True`` when the window's settings are valid.  A window that
+            returns ``False`` has already shown why.
+        """
+        return True
 
     def _start_run(self) -> None:
         """Start the run ``start_processing`` snapshot, on the shell's thread.
@@ -991,18 +1004,27 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         except tk.TclError:
             logger.debug("Window already destroyed", exc_info=True)
 
-    def _live_write_confirmed(self) -> bool:
+    def _live_write_confirmed(self, *, is_live: bool | None = None) -> bool:
         """Ask before a live run writes into the folder.
 
         Only a visible, interactive window asks: a driver launch is unattended
         and a hidden window is not a user's decision.  Dry Run never asks.
+
+        Args:
+            is_live: Whether this run writes.  Windows whose mode lives in
+                another variable pass it here; ``None`` reads ``run_mode``.
+
+        Changed in 3.4.0: every writing window calls this, and a window with
+        its own mode variable passes the resolved live/dry flag.
         """
         if not self.CONFIRM_LIVE_WRITE or self._launched_from_driver:
             return True
-        try:
-            if self.run_mode.get() != "Live Update":
+        if is_live is None:
+            try:
+                is_live = self.run_mode.get() == "Live Update"
+            except (AttributeError, tk.TclError):
                 return True
-        except (AttributeError, tk.TclError):
+        if not is_live:
             return True
         if not self._window_is_viewable():
             return True
@@ -1019,10 +1041,17 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         A stand-in root (a test double, or no window at all) cannot show a
         dialog, and asking one would block the run forever.
         """
-        if not isinstance(self.root, (tk.Tk, tk.Toplevel)):
+        root = getattr(self, "root", None)
+        if root is None:
             return False
         try:
-            return bool(self.root.winfo_viewable())
+            if not isinstance(root, (tk.Tk, tk.Toplevel)):
+                return False
+        except TypeError:
+            # A test that replaced ``tk.Tk`` with a factory is not a window.
+            return False
+        try:
+            return bool(root.winfo_viewable())
         except tk.TclError:
             return False
 

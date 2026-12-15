@@ -35,6 +35,12 @@ from audio_suite_shared.audio_formats import (
     export_segment,
     is_read_only_extension,
 )
+
+# Changed in 3.4.0: a live run records each result for Undo This Run.
+from audio_suite_shared.batch_undo import (
+    record_audio_overwrite_snapshot,
+    record_file_reorg_snapshot,
+)
 from audio_suite_shared.dsp_time_pitch import (
     TimePitchResult,
     pitch_shift,
@@ -58,6 +64,9 @@ REPORT_NAMES: dict[bool, str] = {
     True: "pitch_time_dry_run_log.txt",
     False: "pitch_time_sync_log.txt",
 }
+
+#: The undo batch's operation label for a run's written results.
+UNDO_OPERATION = "pitch_time_edit"
 
 
 @dataclass(frozen=True)
@@ -190,6 +199,12 @@ def process_file(
             processed_seconds=result.processed_seconds,
             written=False,
         )
+    # Changed in 3.4.0: snapshot what the write replaces, or record the new
+    # result so Undo This Run can remove it.
+    if destination.exists():
+        record_audio_overwrite_snapshot(str(destination), UNDO_OPERATION)
+    else:
+        record_file_reorg_snapshot(str(source), str(destination), "copy")
     _write(
         result,
         source=source,

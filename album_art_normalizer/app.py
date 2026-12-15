@@ -237,6 +237,9 @@ class ArtNormalizerApp(SuiteApp):
             return
 
         target = RESOLUTION_MAP[resolution_key]
+        # Changed in 3.4.0: ask before a live run writes.
+        if not self._live_write_confirmed():
+            return
         dry_run = self.run_mode.get() != "Live Update"
         # The worker reads no Tk variable, so the scope is snapshotted here.
         self._run_recursive = bool(self.recursive.get())

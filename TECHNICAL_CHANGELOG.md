@@ -132,6 +132,101 @@ used once, and every bullet belongs to exactly one of them.
   versions. `documentation/user_guides/suite_overview/generate_presentation.py`
   carries its own `Changed in 3.4.0` note for the corrected deck.
 
+- **Every writing window asks the live-write question through the shell's
+  helper.** `SuiteApp._live_write_confirmed(*, is_live=None)` accepts an
+  explicit live flag and checks a missing or hidden root safely; every writing
+  shell window calls it before a live run, with Key Detector and Mood Analyzer
+  using the base path.
+  `tests/test_suite_app_contract.py::test_every_writing_window_asks_before_a_live_run`
+  sweeps the writing windows, and `audio_suite_shared/tests/test_suite_app.py`
+  covers the explicit live and dry flags.
+- **Artwork Extractor's close handler answers the run-in-progress question.**
+  While its worker thread is alive, `_on_close` asks `Run In Progress`, requests
+  the shared stop on `Yes`, and defers `_close_now` until the run's completion
+  or error handler runs; an idle window closes at once. `TestClosingDuringARun`
+  in `artwork_extractor/tests/test_app.py` covers both answers and the idle
+  close.
+- **Mood Analyzer checks its own start input through a new shell hook.**
+  `SuiteApp._validate_extra_start_inputs` is the hook a window overrides before
+  the live-write question; `MoodAnalyzerApp` checks the typed duration against
+  the shared 10-600 bounds and shows `Invalid Duration`. Tests in
+  `mood_analyzer/tests/test_app.py`.
+- **Converter quality tiers are explicit and invalid CLI values fail.**
+  `music_format_converter/core/ffmpeg_params.py` routes the four named tiers
+  through its preset table, with low mapped to 128 kbps MP3/AAC/M4A/MP4/WMA, Ogg
+  quality 4, Opus 96 kbps and 16-bit AIFF; `music_format_converter/cli.py`
+  accepts only `QUALITY_PRESETS` keys and raises `click.UsageError` (exit 2) for
+  unknown or numeric values. Tests in `music_format_converter/tests/test_cli.py`
+  and `test_file_processor.py`.
+- **Metadata Scrubber help names audio and video containers.** The `scrub`
+  command help string now reads `Scrub metadata from the supported audio and
+  video files.`;
+  `metadata_scrubber/tests/test_cli.py::test_help_names_supported_audio_and_video_files`
+  guards it.
+- **InputValidator.validate_file_path is kept because it is already wired
+  through the shared directory validator.** `validate_directory_path` calls
+  `validate_file_path`; the Master Driver main folder picker and the Audio
+  Refinery folder pickers use `validate_directory_path`, so the file-path check
+  runs on those UI paths. Its docstring now states that contract, and
+  `master_driver/tests/test_app.py::TestBrowseValidation` covers an unsafe pick
+  and a valid folder. No broad UI enforcement was added because the pattern
+  would reject valid non-ASCII folder names.
+- **Channel Tools records one undo batch for each run.** The worker wraps
+  `active_batch("channel_tools", UNDO_OPERATION)` and `_start_channels` records
+  the baseline; `channel_tools/tests/test_app.py::TestUndoThisRun` checks the
+  batch boundaries and baseline.
+- **Restoration records one undo batch for each run.** `_run_batch` uses
+  `active_batch(DRIVER_TOOL_ID, operation)` with the mode operation constants,
+  and `start_processing` records the baseline;
+  `restoration/tests/test_app.py::TestUndoThisRun` covers both.
+- **Audio Refinery snapshots the audio bytes it overwrites.** All pipeline
+  snapshot sites use `record_audio_overwrite_snapshot`, and `start_processing`
+  records the baseline after the live-write confirmation; the refinery pipeline
+  tests cover the byte-level in-place restore.
+- **Pitch / Time records results and replaced result files for undo.** The
+  engine snapshots an existing destination with
+  `record_audio_overwrite_snapshot` or records a new result with
+  `record_file_reorg_snapshot(source, dest, "copy")`; the GUI worker wraps
+  `active_batch("pitch_time", UNDO_OPERATION)` and the base `start_processing`
+  supplies the baseline. Tests in `pitch_time/tests/test_app.py` and
+  `test_engine.py`.
+- **Spectral Repair adds an Undo Save action beside Save.** `SpectralRepairApp`
+  remembers the last save's batch id, adds `undo_save_button`, asks before
+  `restore(batch_id)`, reloads the restored file and clears the button;
+  `spectral_repair/ui/setup_tab.py` holds the button. `TestUndoSave` in
+  `spectral_repair/tests/test_app.py` and `test_setup_tab.py` cover it.
+- **Tag Editor's load walk shares the Processing tab's stop flag.**
+  `TagEditorProcessor.clear_stop()` resets the shared flag, `_scan` checks
+  `self._stop_requested or stop_requested()` and `scan_directory` clears it at
+  entry; the app clears both flags on start and sets both on Stop, and
+  `_prepare_run` enables the stop button. Tests in
+  `tag_editor/tests/test_processor.py::TestSharedStopSignal` and
+  `tag_editor/tests/test_app.py::TestStopButtons`.
+- **The Spectral Viewer's control panel is wide enough for its range captions.**
+  `PANEL_WIDTH` in `spectral_viewer/ui/controls.py` is 360 px so the `10 to 140`
+  and `256 to 16384` rows request less than the panel width at 1200 x 800;
+  `spectral_viewer/tests/test_app.py::TestPanelFit` checks both rows.
+- **The CD Ripper drive status label is its own wrapped row.**
+  `DriveConfigPanel` packs `_status_lbl` under the drive button row with
+  `anchor="w"` and `wraplength=760` instead of beside the buttons;
+  `cd_ripper/tests/test_drive_config_panel.py::TestStatusLayout` checks the row
+  fits 840 px and the status wraps.
+- **The affected guide figures and documents are rebuilt.**
+  `utilities/capture_guide_shots.py --force-dpi` recaptured the Spectral Viewer
+  window (1200 x 800) and CD Ripper Setup & Lookup (900 x 950) figures on this
+  120 dpi host, and `utilities/build_user_guides.py` rebuilt the `.docx` files
+  for the Audio Refinery, CD Ripper, Mood Analyzer, Music Format Converter,
+  Pitch / Time, Restoration, Spectral Repair, Spectral Viewer and CLI reference;
+  the full `--check` reports all 35 artefacts current.
+- **The undo display map and Album Art Normalizer stub cover the new hooks.**
+  `audio_suite_shared/undo_gui.py` adds `pitch_time` to `_TOOL_DISPLAY_NAMES`
+  so the new Pitch / Time batch rows show "Pitch / Time", and
+  `album_art_normalizer/tests/test_cli.py` answers `_live_write_confirmed` in
+  its run-mode stub; both failures from the first full-suite run are gone.
+- **Changed-in baseline re-recorded after the 3.4.0 notes.**
+  `utilities/changed_in_budget.py --record` wrote 3661 note lines across 38
+  versions for the files touched by these fixes.
+
 ## [3.4.0] - 2026-12-14
 
 ### Added

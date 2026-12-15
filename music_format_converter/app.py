@@ -390,6 +390,10 @@ class MusicFormatConverterApp(SuiteApp):
                 ):
                     return
 
+            # Changed in 3.4.0: ask before a live run writes.
+            if not self._live_write_confirmed():
+                return
+
             self.start_btn.config(state="disabled")
             self.file_listbox.delete(0, tk.END)
             self.notebook.select(self.processing_frame)

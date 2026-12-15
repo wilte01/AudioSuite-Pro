@@ -551,3 +551,32 @@ class TestGuide:
         )
 
         assert guide.is_file(), f"{guide} is missing"
+
+
+# Changed in 3.4.0: the slider range captions fit inside the left panel.
+class TestPanelFit:
+    """At 1200 x 800 the range captions are not clipped by the panel edge."""
+
+    def test_slider_range_labels_fit_the_panel(
+        self, app: app_module.SpectralViewerApp
+    ) -> None:
+        panel = app._controls.path_entry.master.master
+        ranges: list[tkinter.Label] = []
+
+        def walk(widget: tkinter.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, tkinter.Label) and " to " in child.cget("text"):
+                    ranges.append(child)
+                walk(child)
+
+        walk(panel)
+        assert {label.cget("text") for label in ranges} == {
+            "10 to 140",
+            "256 to 16384",
+        }
+        for label in ranges:
+            row = label.master.master.master
+            assert row.winfo_reqwidth() <= panel.winfo_reqwidth(), (
+                f"{label.cget('text')!r} needs {row.winfo_reqwidth()} px, "
+                f"panel has {panel.winfo_reqwidth()}"
+            )

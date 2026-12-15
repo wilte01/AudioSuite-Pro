@@ -458,3 +458,65 @@ class TestRecursiveScope:
         args = app._start_worker.call_args.args[1]
         assert args[-1] is True, "the worker lost the scope"
         assert any(line.startswith("Sub-folders:") for line in args[-2])
+
+
+# Changed in 3.4.0: the GUI run records its undo batch for Undo This Run.
+class TestUndoThisRun:
+    """The window runs inside a restoration batch and remembers the baseline."""
+
+    def test_worker_opens_and_closes_a_restoration_batch(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        from unittest.mock import patch
+
+        from audio_suite_shared.batch_undo import get_active_batch_id
+
+        app = shell(LIVE_UPDATE)
+        app._safe_slot_vars = MagicMock()
+        app.slot_queue = MagicMock()
+        app._on_progress = MagicMock()
+        app._on_error = MagicMock()
+        seen = {}
+
+        def _capture(*args, **kwargs):
+            seen["batch"] = get_active_batch_id()
+
+        with patch("restoration.ui.app.run_restoration", side_effect=_capture):
+            app._run_batch(
+                str(tmp_path),
+                False,
+                "decrackle",
+                0.9,
+                5,
+                2.0,
+                3.0,
+                10.0,
+                0.5,
+                ["header"],
+                False,
+            )
+        assert seen["batch"]
+        assert get_active_batch_id() is None
+
+    def test_start_records_the_undo_baseline(self, tmp_path) -> None:
+        from unittest.mock import patch
+
+        app = shell()
+        app.folder_path = MagicMock()
+        app.folder_path.get.return_value = str(tmp_path)
+        app._start_worker = MagicMock()
+        app.processing_frame = MagicMock()
+        app.prepare_in_place_audition = MagicMock()
+        app._reset_progress_ui = MagicMock()
+        app.completion_text = ""
+        app._record_undo_baseline = MagicMock()
+
+        with (
+            patch("restoration.ui.app._suite_config.save_value"),
+            patch("restoration.ui.app._suite_config.save_last_directory"),
+            patch("restoration.ui.app.messagebox"),
+        ):
+            app.start_processing()
+
+        app._record_undo_baseline.assert_called_once()
+        assert app._undo_batch_id is None

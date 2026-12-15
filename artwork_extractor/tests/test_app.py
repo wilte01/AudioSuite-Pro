@@ -173,3 +173,80 @@ class TestCompletionSeam:
         report = Path(queued["report_path"])
         assert report.name == "artwork_extractor_sync_log.txt"
         assert "SUMMARY: files=1 extracted=1" in report.read_text(encoding="utf-8")
+
+
+# Changed in 3.4.0: closing during a run asks first and stops the run on Yes.
+class TestClosingDuringARun:
+    """The close button asks before a running extraction is interrupted."""
+
+    def _app(self) -> ArtworkExtractorApp:
+        app = object.__new__(ArtworkExtractorApp)
+        app.root = MagicMock()
+        app._thread = MagicMock()
+        app._thread.is_alive.return_value = True
+        app._poll_id = ""
+        app._closing = False
+        app._close_when_idle = False
+        return app
+
+    def test_no_keeps_the_window_and_the_run(self, monkeypatch: Any) -> None:
+        import artwork_extractor.app as module
+
+        app = self._app()
+        asked = MagicMock(return_value=False)
+        monkeypatch.setattr(module.messagebox, "askyesno", asked)
+        stopped = MagicMock()
+        monkeypatch.setattr(module, "request_stop", stopped)
+
+        app._on_close()
+
+        asked.assert_called_once()
+        assert asked.call_args.args[0] == "Run In Progress"
+        stopped.assert_not_called()
+        assert app._close_when_idle is False
+        app.root.destroy.assert_not_called()
+
+    def test_yes_stops_the_run_and_closes_when_it_ends(self, monkeypatch: Any) -> None:
+        import artwork_extractor.app as module
+
+        app = self._app()
+        monkeypatch.setattr(module.messagebox, "askyesno", MagicMock(return_value=True))
+        stopped = MagicMock()
+        monkeypatch.setattr(module, "request_stop", stopped)
+
+        app._on_close()
+
+        stopped.assert_called_once()
+        assert app._close_when_idle is True
+        app.root.destroy.assert_not_called()
+
+    def test_closing_when_idle_does_not_ask(self, monkeypatch: Any) -> None:
+        import artwork_extractor.app as module
+
+        app = self._app()
+        app._thread.is_alive.return_value = False
+        asked = MagicMock(return_value=False)
+        monkeypatch.setattr(module.messagebox, "askyesno", asked)
+
+        app._on_close()
+
+        asked.assert_not_called()
+        app.root.destroy.assert_called_once()
+        assert app._closing is True
+
+    def test_a_closing_run_closes_when_it_finishes(self) -> None:
+        app = self._app()
+        app._close_when_idle = True
+        app.start_btn = MagicMock()
+        app.progress = MagicMock()
+        app.summary_label = MagicMock()
+        app.auto_end_var = MagicMock()
+        app.auto_end_var.get.return_value = False
+        app.folder_path = MagicMock()
+        app.folder_path.get.return_value = ""
+        app.render_completion = MagicMock()  # type: ignore[method-assign]
+
+        app._finish({"total": 1, "processed": 1, "errors": 0})
+
+        app.root.destroy.assert_called_once()
+        assert app._closing is True

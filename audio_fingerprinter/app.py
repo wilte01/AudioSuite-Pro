@@ -510,6 +510,10 @@ class FingerprinterApp(SuiteApp):
             suite_config.save_value("fingerprint_recursive", recursive)
             self._persist_mbid_region()
 
+            # Changed in 3.4.0: ask before a live run writes.
+            if not self._live_write_confirmed():
+                return
+
             # The run writes fingerprint tags in place, so it claims the folder
             # before its worker starts and releases it when the run ends.
             if not self.claim_folder_run(input_folder, "fingerprint"):

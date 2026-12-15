@@ -61,7 +61,8 @@ def scrub(
     preserve_album_artist: bool,
     preserve_embedded_art: bool,
 ) -> None:
-    """Scrub metadata from MP3 files."""
+    # Changed in 3.4.0: the help names every supported audio and video format.
+    """Scrub metadata from the supported audio and video files."""
     from metadata_scrubber.core.scrubber import run_scrubbing
     from metadata_scrubber.utils import tag_prefs
 

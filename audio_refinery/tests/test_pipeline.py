@@ -1,3 +1,4 @@
+# Changed in 3.4.0: snapshots now record file bytes.
 """Album-mode plumbing through the REFINE pipeline's Normalise stage.
 
 Changed in 2.5.0: new file (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E1).
@@ -125,7 +126,9 @@ class TestAlbumNormaliseStage:
             patch(
                 "audio_normalizer.core.album.apply_album_gain", return_value=True
             ) as applied,
-            patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+            patch(
+                "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+            ) as snapshot,
             patch(
                 "audio_normalizer.core.loudness.measure",
                 side_effect=AssertionError("album mode must not measure per file"),
@@ -158,7 +161,7 @@ class TestAlbumNormaliseStage:
             patch(
                 "audio_normalizer.core.album.apply_album_gain", return_value=True
             ) as applied,
-            patch("audio_refinery.core.pipeline.record_tag_edit_snapshot"),
+            patch("audio_refinery.core.pipeline.record_audio_overwrite_snapshot"),
         ):
             segment.from_file.return_value = _sine()
             result = process_file(source, source, _album_config(), album_plan=plan)
@@ -180,7 +183,9 @@ class TestAlbumNormaliseStage:
             patch("audio_refinery.core.pipeline.write_tags_raw"),
             patch("audio_refinery.core.pipeline.AudioSegment") as segment,
             patch("audio_normalizer.core.album.apply_album_gain") as applied,
-            patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+            patch(
+                "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+            ) as snapshot,
         ):
             segment.from_file.return_value = _sine()
             result = process_file(source, source, _album_config(), album_plan=plan)
@@ -206,7 +211,9 @@ class TestAlbumNormaliseStage:
             patch("audio_refinery.core.pipeline.write_tags_raw"),
             patch("audio_refinery.core.pipeline.AudioSegment") as segment,
             patch("audio_normalizer.core.album.apply_album_gain") as applied,
-            patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+            patch(
+                "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+            ) as snapshot,
         ):
             segment.from_file.return_value = _sine()
             result = process_file(
@@ -254,7 +261,9 @@ class TestAlbumNormaliseStage:
             patch(
                 "audio_normalizer.core.album.apply_album_gain", return_value=True
             ) as applied,
-            patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+            patch(
+                "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+            ) as snapshot,
         ):
             segment.from_file.return_value = _sine()
             result = process_file(source, source, config, album_plan=plan)
@@ -362,7 +371,9 @@ class TestExactCopyTrimRun:
             patch(
                 "audio_refinery.core.pipeline.copy_trim", side_effect=self._copy
             ) as copied,
-            patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+            patch(
+                "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+            ) as snapshot,
             patch("audio_refinery.core.pipeline.read_tags_raw") as tags,
         ):
             result = process_file(source, source, config)

@@ -8,6 +8,8 @@ stub carries the shell's ``processing_frame`` instead of ``_tab_processing``.
 Changed in 3.0.0: the window's start claims its folder through the shell, so
 the stub answers that claim (a real one would hold ``C:/music`` for the rest of
 the session, since this test's thread never runs).
+Changed in 3.4.0: the stub answers the shell's live-write confirmation so the
+run-mode flag still reaches the thread.
 
 Audit A1 (iteration 7, Stage 0) recorded two halves of one user-visible lie:
 
@@ -257,6 +259,8 @@ class TestGuiRunModeIsHonoured:
         app.claim_folder_run = MagicMock(return_value=True)
         app.processing_frame = None
         app.notebook = MagicMock()
+        # start_processing now asks before a live write; this stub answers yes.
+        app._live_write_confirmed = MagicMock(return_value=True)
         return app
 
     def _start(self, mode: str) -> object:

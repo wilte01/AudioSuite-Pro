@@ -43,7 +43,7 @@ from spectral_repair.core.ops import OpsError, with_rendered
 from spectral_repair.core.render import RenderError, Viewport, render_viewport
 from spectral_repair.core.selection import SelectionError, TimeFreqSelection
 from spectral_repair.core.stft import Spectrogram
-from spectral_repair.core.undo import EditHistory, EditStep, open_batch
+from spectral_repair.core.undo import EditHistory, EditStep, open_batch, restore
 from spectral_repair.ui.canvas import SpectrogramCanvas
 from spectral_repair.ui.results_tab import (
     ResultsPane,
@@ -121,6 +121,7 @@ class SpectralRepairApp(UIHelperMixin):
         self._audio: AudioSegment | None = None
         self._history: EditHistory | None = None
         self._saved_step: EditStep | None = None
+        self._last_save_batch: str | None = None
         self._showing_before = False
         self._viewport: Viewport | None = None
         self._selection: TimeFreqSelection | None = None
@@ -157,6 +158,7 @@ class SpectralRepairApp(UIHelperMixin):
             on_open=self._open,
             on_apply=self._apply,
             on_save=self._save,
+            on_undo_save=self._undo_save,
             on_undo=self._undo,
             on_redo=self._redo,
             on_toggle=self._toggle_before,
@@ -237,6 +239,7 @@ class SpectralRepairApp(UIHelperMixin):
         self._audio = audio
         self._history = EditHistory(spectrograms)
         self._saved_step = self._history.current
+        self._last_save_batch = None
         self._showing_before = False
         self._selection = None
         self._viewport = Viewport.full(spectrograms[0])
@@ -372,6 +375,7 @@ class SpectralRepairApp(UIHelperMixin):
             return
 
         self._saved_step = step
+        self._last_save_batch = batch_id
         self._refresh_buttons()
         # The save reports the band it measured in the written audio, so the
         # status line and the file agree with each other.
@@ -380,6 +384,33 @@ class SpectralRepairApp(UIHelperMixin):
             heard = f" - band {saved.rendered.change_db:+.1f} dB in the audio"
         self._results.status(
             f"Saved {os.path.basename(self._source)}{heard} - undo batch {batch_id[:8]}"
+        )
+
+    def _undo_save(self) -> None:
+        """Put the file back as it was before the last save, after a question."""
+        batch_id = getattr(self, "_last_save_batch", None)
+        if not batch_id or not self._source:
+            return
+        if not messagebox.askyesno(
+            "Undo Save", "Put the file back as it was before the last save?"
+        ):
+            return
+        try:
+            result = restore(batch_id)
+        except Exception as exc:  # noqa: BLE001 - reported in a dialog
+            logger.error("Could not undo the save: %s", exc, exc_info=True)
+            messagebox.showerror(
+                "Undo Failed",
+                "The save could not be undone. See the log for details.",
+            )
+            return
+        if getattr(result, "failed", 0) or getattr(result, "errors", None):
+            self._results.status("The saved repair could not be fully undone.")
+            return
+        self._last_save_batch = None
+        self._open_path(self._source)
+        self._results.status(
+            f"Restored {os.path.basename(self._source)} to before the last save."
         )
 
     def _undo(self) -> None:
@@ -470,6 +501,13 @@ class SpectralRepairApp(UIHelperMixin):
         self._controls.redo_button.config(
             state="normal" if history.can_redo else "disabled"
         )
+        undo_save = getattr(self._controls, "undo_save_button", None)
+        if undo_save is not None:
+            undo_save.config(
+                state="normal"
+                if getattr(self, "_last_save_batch", None)
+                else "disabled"
+            )
         self._controls.toggle_button.config(
             text="After" if self._showing_before else "Before"
         )

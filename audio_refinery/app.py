@@ -668,6 +668,13 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             else:
                 output_dir = source_dir
 
+            # Changed in 3.4.0: ask before a live run writes.
+            if not self._live_write_confirmed():
+                return
+            # Changed in 3.4.0: remember the undo batches that predate this run.
+            self._undo_batch_id = None
+            self._record_undo_baseline()
+
             # Ensure registry is loaded for this source
             if self._registry is None or self._last_source_dir != src:
                 self._load_registry(src)

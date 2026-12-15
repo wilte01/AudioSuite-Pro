@@ -268,6 +268,9 @@ class StemSeparatorApp(SuiteApp):
         if problem:
             messagebox.showwarning("Cannot Start", problem)
             return
+        # Changed in 3.4.0: ask before a live run writes.
+        if not self._live_write_confirmed():
+            return
 
         if (
             self.run_mode.get() == "Live Update"

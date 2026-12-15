@@ -90,7 +90,10 @@ from audio_suite_shared.audio_formats import (
     preserve_depth_params,
     pydub_export_for_source,
 )
-from audio_suite_shared.batch_undo import record_tag_edit_snapshot
+
+# Changed in 3.4.0: live writes snapshot the file bytes so Undo restores the
+# rewritten audio as well as its tags.
+from audio_suite_shared.batch_undo import record_audio_overwrite_snapshot
 from audio_suite_shared.dsp_chain import (
     apply_enhancement_chain,
     compute_rms_db,
@@ -291,7 +294,7 @@ def _run_exact_copy_trim(
             after_values={"duration_ms": measured},
         ),
     )
-    record_tag_edit_snapshot(str(output_path), "refinery_edit")
+    record_audio_overwrite_snapshot(str(output_path), "refinery_edit")
     os.replace(str(temp_path()), str(output_path))
     emit("Done", "Complete ✓")
     result.status = FileStatus.DONE
@@ -427,7 +430,7 @@ def _finish_unchanged(
     # Copy-out: the destination is the deliverable, so produce it - a byte copy
     # when nothing changed, then one loudnorm pass on it.
     emit("Export", "Copying to output folder...")
-    record_tag_edit_snapshot(str(output_path), "refinery_edit")
+    record_audio_overwrite_snapshot(str(output_path), "refinery_edit")
     shutil.copy2(source_path, output_path)
     if wants_normalise:
         msg, _applied = _run_normalise_stage(
@@ -689,7 +692,7 @@ def process_file(
 
         # ── 11. Atomic replace ────────────────────────────────────────────────
         _emit("Done", "Complete ✓")
-        record_tag_edit_snapshot(str(output_path), "refinery_edit")
+        record_audio_overwrite_snapshot(str(output_path), "refinery_edit")
         os.replace(str(staged), str(output_path))
         result.status = FileStatus.DONE
         result.was_modified = True
@@ -1461,7 +1464,7 @@ def _apply_peak_plan(
         return message, False
 
     if record_snapshot:
-        record_tag_edit_snapshot(str(path), "refinery_edit")
+        record_audio_overwrite_snapshot(str(path), "refinery_edit")
     emit("Normalise", f"Applying the peak gain {plan.gain_db:+.2f} dB…")
     apply_static_gain(
         str(path),
@@ -1815,7 +1818,7 @@ def _run_normalise_in_place(
             gain = _album_gain(album, album_key)
             if abs(gain) >= _ALBUM_GAIN_EPSILON_DB:
                 # Snapshot before the swap replaces the source bytes.
-                record_tag_edit_snapshot(str(source_path), "refinery_edit")
+                record_audio_overwrite_snapshot(str(source_path), "refinery_edit")
             return _apply_album_stage(
                 source_path,
                 config,
@@ -1842,7 +1845,7 @@ def _run_normalise_in_place(
             tolerance = n.tolerance
             if abs(current - target) > tolerance:
                 # Snapshot before the swap replaces the source bytes.
-                record_tag_edit_snapshot(str(source_path), "refinery_edit")
+                record_audio_overwrite_snapshot(str(source_path), "refinery_edit")
                 if lossless:
                     emit(
                         "Normalise",

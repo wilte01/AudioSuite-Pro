@@ -1,3 +1,4 @@
+# Changed in 3.4.0: snapshots now record file bytes.
 """No-op, Dry Run and single-pass normalise contract for the REFINE pipeline.
 
 Locks U-02 (`PLAN_restoration_2026-10-31.md` §11): a run no enabled stage
@@ -207,7 +208,9 @@ def test_single_stage_rewrites_only_when_it_changed_audio(
     with (
         _pipeline(_sine(), stage=stage, damaged=damaged),
         patch("audio_refinery.core.pipeline._write_output") as write,
-        patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+        patch(
+            "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+        ) as snapshot,
     ):
         if damaged:
             write.side_effect = _write_side_effect
@@ -238,7 +241,9 @@ def test_no_enabled_stage_writes_nothing(tmp_path: Path) -> None:
     with (
         _pipeline(_sine()),
         patch("audio_refinery.core.pipeline._write_output") as write,
-        patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+        patch(
+            "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+        ) as snapshot,
     ):
         result = process_file(src, src, _config(), on_progress=lambda s, m: None)
 
@@ -266,7 +271,9 @@ def test_normalise_within_tolerance_leaves_file_untouched(tmp_path: Path) -> Non
         _pipeline(_sine(), measure_value={"input_i": -16.2}),
         patch("audio_refinery.core.pipeline._run_normalise") as apply_mock,
         patch("audio_refinery.core.pipeline._write_output") as write,
-        patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+        patch(
+            "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+        ) as snapshot,
     ):
         result = process_file(src, src, config)
 
@@ -297,7 +304,9 @@ def test_normalise_only_out_of_tolerance_is_one_ffmpeg_pass(tmp_path: Path) -> N
             "audio_normalizer.core.normalizer.apply", side_effect=_fake_apply
         ) as apply_mock,
         patch("audio_refinery.core.pipeline._write_output") as write,
-        patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+        patch(
+            "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+        ) as snapshot,
     ):
         result = process_file(src, src, _config(normalise=True))
 
@@ -370,7 +379,7 @@ def test_multi_stage_run_writes_then_normalises_the_temp_file(
         ),
         patch("audio_normalizer.core.normalizer.apply", side_effect=_fake_apply),
         patch("audio_refinery.core.pipeline._write_output") as write,
-        patch("audio_refinery.core.pipeline.record_tag_edit_snapshot"),
+        patch("audio_refinery.core.pipeline.record_audio_overwrite_snapshot"),
     ):
         write.side_effect = _write_side_effect
         result = process_file(src, src, _config(declick=True, normalise=True))
@@ -411,7 +420,9 @@ def test_dry_run_detects_without_writing_anything(tmp_path: Path) -> None:
             measure_value={"input_i": -23.0},
         ),
         patch("audio_refinery.core.pipeline._write_output") as write,
-        patch("audio_refinery.core.pipeline.record_tag_edit_snapshot") as snapshot,
+        patch(
+            "audio_refinery.core.pipeline.record_audio_overwrite_snapshot"
+        ) as snapshot,
     ):
         # Trim needs its own engine result; the helper patches one stage.
         with patch(
