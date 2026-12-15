@@ -8,6 +8,9 @@ must not touch Tk at all.
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+
+Changed in 3.5.1: locks the read-only Disc field showing the matched release's
+disc number and total disc count.
 """
 
 from __future__ import annotations
@@ -106,6 +109,19 @@ class TestPopulateAlbumFields:
         panel._album_var.set("KeepMe")
         panel.populate_album_fields([])
         assert panel._album_var.get() == "KeepMe"
+
+    def test_disc_number_and_total_are_shown(self, panel_root: tk.Toplevel) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        panel.populate_album_fields([{"number": 1, "disc_number": 1, "disc_total": 2}])
+        assert panel._disc_var.get() == "1 of 2"
+        assert str(panel._disc_label.cget("textvariable")) == str(panel._disc_var)
+
+    def test_disc_field_is_empty_without_disc_metadata(
+        self, panel_root: tk.Toplevel
+    ) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        panel.populate_album_fields([{"number": 1}])
+        assert panel._disc_var.get() == ""
 
 
 class TestPopulateTracks:

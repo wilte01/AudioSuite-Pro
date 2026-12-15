@@ -47,7 +47,7 @@ The Rip and Results tabs, and PROCEED TO RIP, stay disabled until a disc has bee
 - **Read Disc: **Reads the TOC in a worker thread, populates track numbers and durations, and attempts MusicBrainz lookup.
 - **Detect Read Offset: **Measures this drive's read offset against the AccurateRip database using the inserted CD and stores it for the drive; every future rip applies the correction automatically. This reads the whole disc twice, so expect a few minutes. Do it once per drive, with a disc that is present in the AccurateRip database and the network reachable. On failure nothing is stored and the status line explains why.
 - **MusicBrainz Matches: **Choose among returned releases and click Apply. If there is no match, enter metadata manually.
-- **Album Metadata: **Edit Album, Album Artist, Year, and Genre, then Apply to all tracks to propagate album-level fields.
+- **Album Metadata: **Edit Album, Album Artist, Year, and Genre, then Apply to all tracks to propagate album-level fields. The read-only Disc line shows the matched release's disc number and total disc count, such as 1 of 2.
 - **Track metadata: **Double-click a track Title or Artist to edit it inline. Track number and duration are not inline-editable.
 - **Output Directory: **Required before proceeding; the last configured location is retained by the tool preferences.
 - **Verify Rips: **Choose the per-track verification level before ripping. Twice (the default) re-reads each extracted track and compares the two independent reads. AccurateRip additionally looks up the disc's AccurateRip database records and cross-checks the rip against them over the network. Off disables verification entirely and only encodes the single extraction.
@@ -55,6 +55,8 @@ The Rip and Results tabs, and PROCEED TO RIP, stay disabled until a disc has bee
 ## MusicBrainz Lookup
 
 When libdiscid is available, the reader calculates a disc ID and queries MusicBrainz by that identity, including artists, recordings, and release groups. If no disc ID is available, the fallback searches by track count and returns up to five candidates. A successful release applies album, year, album artist, track titles, and track artists.
+
+For a multi-disc release, MusicBrainz returns every disc in the release. The reader chooses the disc whose disc ID matches the disc in the drive, or the disc whose track count matches when no disc ID is available, so a disc 1 lookup shows only disc 1 tracks. The Album Metadata area also shows the selected disc number and total disc count.
 
 Lookup failure is non-fatal: the track list can remain available, and you can fill in metadata manually.
 

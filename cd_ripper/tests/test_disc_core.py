@@ -23,6 +23,10 @@ Hardware-dependent:
 Changed in 1.0.1: adds ``TestDiscidImportGuard`` (the optional-``discid`` guard
 must survive an ``OSError`` from a missing native library, not just
 ``ImportError``).
+
+Changed in 3.5.1: adds ``TestMultiDiscSelection`` so a two-medium release
+returns disc 1 tracks for disc 1 and disc 2 tracks for disc 2, and records the
+selected disc number and total disc count.
 """
 
 import sys
@@ -124,6 +128,44 @@ def _make_disc_info(num_tracks=2, disc_id="abc123"):
         for i in range(num_tracks)
     ]
     return info
+
+
+def _make_multi_disc_release():
+    """Build a two-medium release shaped like a MusicBrainz disc-ID result."""
+
+    def _tracks(prefix, count):
+        return [
+            {
+                "position": str(i),
+                "recording": {
+                    "title": f"{prefix} Track {i:02d}",
+                    "artist-credit": [{"artist": {"name": "Album Artist"}}],
+                    "length": str(180000 + i * 1000),
+                },
+            }
+            for i in range(1, count + 1)
+        ]
+
+    return {
+        "title": "I've Tried Everything But Therapy (Complete Edition)",
+        "date": "2025-06-27",
+        "medium-count": "2",
+        "artist-credit": [{"artist": {"name": "Album Artist"}}],
+        "medium-list": [
+            {
+                "position": "1",
+                "track-count": 13,
+                "disc-list": [{"id": "disc-one-id"}],
+                "track-list": _tracks("Disc 1", 13),
+            },
+            {
+                "position": "2",
+                "track-count": 19,
+                "disc-list": [{"id": "disc-two-id"}],
+                "track-list": _tracks("Disc 2", 19),
+            },
+        ],
+    }
 
 
 # ===========================================================================
@@ -338,6 +380,53 @@ class TestApplyRelease:
 # ===========================================================================
 
 
+class TestMultiDiscSelection:
+    """Regression: the medium matching the disc in the drive is applied."""
+
+    def test_disc_one_in_drive_gets_disc_one_tracks(self):
+        info = _make_disc_info(num_tracks=13, disc_id="disc-one-id")
+        _apply_release(info, _make_multi_disc_release())
+        assert [t["title"] for t in info.tracks] == [
+            f"Disc 1 Track {i:02d}" for i in range(1, 14)
+        ]
+        assert all(t["disc_number"] == 1 for t in info.tracks)
+        assert all(t["disc_total"] == 2 for t in info.tracks)
+
+    def test_disc_two_in_drive_gets_disc_two_tracks(self):
+        info = _make_disc_info(num_tracks=19, disc_id="disc-two-id")
+        _apply_release(info, _make_multi_disc_release())
+        assert [t["title"] for t in info.tracks] == [
+            f"Disc 2 Track {i:02d}" for i in range(1, 20)
+        ]
+        assert all(t["disc_number"] == 2 for t in info.tracks)
+        assert all(t["disc_total"] == 2 for t in info.tracks)
+
+    def test_disc_id_chooses_medium_when_both_have_same_track_count(self):
+        release = _make_multi_disc_release()
+        release["medium-list"][1]["track-count"] = 13
+        release["medium-list"][1]["track-list"] = release["medium-list"][1][
+            "track-list"
+        ][:13]
+        info = _make_disc_info(num_tracks=13, disc_id="disc-two-id")
+        _apply_release(info, release)
+        assert info.tracks[0]["title"] == "Disc 2 Track 01"
+        assert info.tracks[0]["disc_number"] == 2
+
+    def test_track_count_chooses_medium_without_disc_id(self):
+        info = _make_disc_info(num_tracks=13, disc_id=None)
+        _apply_release(info, _make_multi_disc_release())
+        assert info.tracks[0]["title"] == "Disc 1 Track 01"
+        assert info.tracks[-1]["title"] == "Disc 1 Track 13"
+        assert info.tracks[0]["disc_number"] == 1
+        assert info.tracks[0]["disc_total"] == 2
+
+    def test_single_disc_release_reports_one_of_one(self):
+        info = _make_disc_info(num_tracks=2, disc_id="single-id")
+        _apply_release(info, _make_release())
+        assert info.tracks[0]["disc_number"] == 1
+        assert info.tracks[0]["disc_total"] == 1
+
+
 class TestFfprobeTracks:
     def _ffprobe_stdout(self):
         import json
@@ -433,6 +522,22 @@ class TestMbLookup:
 
         assert info.release_info is not None
         assert info.mb_releases == [release]
+
+    def test_lookup_by_disc_id_selects_matching_medium(self):
+        info = _make_disc_info(num_tracks=19, disc_id="disc-two-id")
+        release = _make_multi_disc_release()
+        mbz_result = {"disc": {"release-list": [release]}}
+
+        with (
+            patch("cd_ripper.core.disc.HAS_MBZ", True),
+            patch("cd_ripper.core.disc.mbz") as mock_mbz,
+        ):
+            mock_mbz.get_releases_by_discid.return_value = mbz_result
+            _mb_lookup(info)
+
+        assert info.tracks[0]["title"] == "Disc 2 Track 01"
+        assert info.tracks[0]["disc_number"] == 2
+        assert info.tracks[0]["disc_total"] == 2
 
     def test_lookup_by_track_count_when_no_disc_id(self):
         info = _make_disc_info(num_tracks=3, disc_id=None)

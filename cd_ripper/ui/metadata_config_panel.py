@@ -3,6 +3,9 @@ cd_ripper/ui/metadata_config_panel.py — Album metadata and track list editing.
 
 Changed in 1.0.1: fixed type annotation from tk.Event[ttk.Treeview] to
 tk.Event for Python 3.11 compatibility (Event is not subscriptable in 3.11).
+
+Changed in 3.5.1: the Album Metadata area shows the disc number and total disc
+count from the matched release (for example, Disc: 1 of 2).
 """
 
 import tkinter as tk
@@ -40,6 +43,7 @@ class MetadataConfigPanel:
         self._artist_var = tk.StringVar()
         self._year_var = tk.StringVar()
         self._genre_var = tk.StringVar()
+        self._disc_var = tk.StringVar()
 
         for i, (label, var) in enumerate(
             [
@@ -67,6 +71,25 @@ class MetadataConfigPanel:
                 insertbackground=styles.FG_MAIN,
             ).grid(row=i, column=1, sticky="ew", pady=2)
 
+        tk.Label(
+            meta_frame,
+            text="Disc:",
+            width=14,
+            anchor="e",
+            font=styles.FONT_BODY,
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+        ).grid(row=4, column=0, sticky="e", padx=(0, 6), pady=2)
+        self._disc_label = tk.Label(
+            meta_frame,
+            textvariable=self._disc_var,
+            anchor="w",
+            font=styles.FONT_BODY,
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+        )
+        self._disc_label.grid(row=4, column=1, sticky="w", pady=2)
+
         tk.Button(
             meta_frame,
             text="Apply to all tracks",
@@ -74,7 +97,7 @@ class MetadataConfigPanel:
             fg="white",
             font=styles.FONT_BUTTON,
             command=self.apply_album_to_tracks,
-        ).grid(row=4, column=1, sticky="w", pady=(4, 0))
+        ).grid(row=5, column=1, sticky="w", pady=(4, 0))
 
         # Track list
         tk.Label(
@@ -111,6 +134,12 @@ class MetadataConfigPanel:
         self._artist_var.set(t.get("artist", ""))
         self._year_var.set(t.get("year", ""))
         self._genre_var.set(t.get("genre", ""))
+        disc_number = t.get("disc_number")
+        disc_total = t.get("disc_total")
+        if disc_number and disc_total:
+            self._disc_var.set(f"{disc_number} of {disc_total}")
+        else:
+            self._disc_var.set("")
 
     def apply_album_to_tracks(self) -> None:
         album = self._album_var.get()

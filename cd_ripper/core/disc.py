@@ -20,6 +20,12 @@ that abort the whole ``cd_ripper`` package import. The guarded name is also
 pre-declared ``Any`` via an aliased import, because discid 1.4.2 ships
 ``py.typed`` and a Module-typed ``discid`` could not be rebound to ``None``
 under ``mypy --strict`` once the extra is installed.
+
+Changed in 3.5.1: MusicBrainz disc-ID lookup returns every medium of a
+multi-disc release, so ``_apply_release`` now selects the medium that matches
+the disc in the drive (disc ID first, then track count and durations) instead
+of merging every medium by track position. Each track also carries its
+``disc_number`` and ``disc_total`` for the album metadata display.
 """
 
 import logging as _logging
@@ -265,6 +271,113 @@ def apply_release(info: DiscInfo, release: dict[str, Any]) -> None:
     _apply_release(info, release)
 
 
+def _medium_disc_ids(medium: dict[str, Any]) -> set[str]:
+    """Return the MusicBrainz disc IDs attached to *medium*."""
+    disc_list = medium.get("disc-list", [])
+    if isinstance(disc_list, dict):
+        disc_list = disc_list.get("disc", [])
+    ids: set[str] = set()
+    for disc in disc_list or []:
+        if isinstance(disc, dict):
+            disc_id = disc.get("id")
+            if disc_id:
+                ids.add(str(disc_id))
+    return ids
+
+
+def _medium_track_count(medium: dict[str, Any]) -> int:
+    """Return the number of tracks on *medium*."""
+    try:
+        count = int(medium.get("track-count", 0))
+    except (TypeError, ValueError):
+        count = 0
+    if count:
+        return count
+    return len(medium.get("track-list", []))
+
+
+def _duration_distance(info: DiscInfo, medium: dict[str, Any]) -> float:
+    """Return how far *medium*'s track lengths are from the drive's TOC.
+
+    A smaller total means the medium matches the disc in the drive more
+    closely; ``inf`` means no track pair had both durations to compare.
+    """
+    by_position: dict[int, float] = {}
+    for index, track in enumerate(medium.get("track-list", []), 1):
+        try:
+            position = int(track.get("position") or index)
+        except (TypeError, ValueError):
+            position = index
+        rec = track.get("recording", {})
+        length_ms = rec.get("length") or track.get("length") or 0
+        try:
+            by_position[position] = int(length_ms) / 1000.0
+        except (TypeError, ValueError):
+            continue
+    total = 0.0
+    compared = 0
+    for drive_track in info.tracks:
+        try:
+            number = int(drive_track.get("number", 0))
+            drive_seconds = float(drive_track.get("duration") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        medium_seconds = by_position.get(number)
+        if medium_seconds and drive_seconds > 0:
+            total += abs(medium_seconds - drive_seconds)
+            compared += 1
+    return total if compared else float("inf")
+
+
+def _select_medium(
+    info: DiscInfo, medium_list: list[dict[str, Any]]
+) -> tuple[dict[str, Any] | None, int]:
+    """Return the release medium that belongs to the disc in *info*'s drive.
+
+    MusicBrainz disc-ID lookup returns every medium of a multi-disc release,
+    so the response alone cannot say which disc is in the drive. A medium
+    whose disc list names the drive's disc ID is the exact match; without a
+    disc ID the medium whose track count matches the TOC is used, with track
+    durations breaking a tie between equal-length media.
+
+    Args:
+        info: The disc read from the drive (disc ID and TOC tracks).
+        medium_list: The release's ``medium-list`` from MusicBrainz.
+
+    Returns:
+        ``(medium, total_discs)``. ``medium`` is ``None`` when a multi-disc
+        release has no medium that matches the drive, so no wrong disc's
+        track titles are applied.
+    """
+    total_discs = len(medium_list)
+    if not medium_list:
+        return None, 0
+
+    if info.disc_id:
+        for medium in medium_list:
+            if info.disc_id in _medium_disc_ids(medium):
+                return medium, total_discs
+
+    track_count = len(info.tracks)
+    if track_count:
+        matches = [
+            medium
+            for medium in medium_list
+            if _medium_track_count(medium) == track_count
+        ]
+        if len(matches) == 1:
+            return matches[0], total_discs
+        if len(matches) > 1:
+            best = min(matches, key=lambda m: _duration_distance(info, m))
+            if _duration_distance(info, best) != float("inf"):
+                return best, total_discs
+            return matches[0], total_discs
+
+    if len(medium_list) == 1:
+        return medium_list[0], 1
+    return None, total_discs
+
+
 def _apply_release(info: DiscInfo, release: dict[str, Any]) -> None:
     """Copy MusicBrainz release data into info.tracks."""
     info.release_info = release
@@ -277,11 +390,28 @@ def _apply_release(info: DiscInfo, release: dict[str, Any]) -> None:
         for a in artist_credit
     )
 
-    medium_list = release.get("medium-list", [])
+    medium_list = release.get("medium-list", []) or []
+    selected, total_discs = _select_medium(info, medium_list)
+    if total_discs:
+        try:
+            declared_total = int(release.get("medium-count", 0))
+        except (TypeError, ValueError):
+            declared_total = 0
+        total_discs = max(total_discs, declared_total)
     recording_map: dict[int, dict[str, Any]] = {}
-    for medium in medium_list:
-        for track in medium.get("track-list", []):
-            pos = int(track.get("position", 0))
+    disc_number = 0
+    if selected is not None:
+        try:
+            disc_number = int(selected.get("position") or 0)
+        except (TypeError, ValueError):
+            disc_number = 0
+        if disc_number <= 0:
+            disc_number = medium_list.index(selected) + 1
+        for index, track in enumerate(selected.get("track-list", []), 1):
+            try:
+                pos = int(track.get("position") or index)
+            except (TypeError, ValueError):
+                pos = index
             rec = track.get("recording", {})
             recording_map[pos] = {
                 "title": rec.get("title", track.get("title", f"Track {pos:02d}")),
@@ -290,7 +420,7 @@ def _apply_release(info: DiscInfo, release: dict[str, Any]) -> None:
                     for a in rec.get("artist-credit", artist_credit)
                 )
                 or album_artist,
-                "duration": int(rec.get("length", 0)) / 1000.0,
+                "duration": int(rec.get("length") or 0) / 1000.0,
             }
 
     for t in info.tracks:
@@ -301,6 +431,9 @@ def _apply_release(info: DiscInfo, release: dict[str, Any]) -> None:
         t["album_artist"] = album_artist
         t["album"] = album
         t["year"] = year
+        if selected is not None:
+            t["disc_number"] = disc_number
+            t["disc_total"] = total_discs
         if rec.get("duration"):
             t["duration"] = rec["duration"]
 

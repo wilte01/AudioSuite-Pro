@@ -4,6 +4,9 @@ Changed in 3.4.0: a Master Driver launch now carries the card's quality level
 and verification mode into the rip. The test drives the real Setup tab through
 ``apply_cli_settings`` and ``_proceed``, and reads the state the rip consumes,
 so a value the window merely displays cannot pass it.
+
+Changed in 3.5.1: the Setup tab shows the read-only Disc number and total from
+the matched release.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from cd_ripper.core.disc import DiscInfo
 from cd_ripper.core.ripper import get_quality_options
 from cd_ripper.ui import setup_tab as setup_tab_module
 from cd_ripper.ui.setup_tab import SetupTab
@@ -42,3 +46,33 @@ def test_the_driver_quality_and_verify_reach_the_rip(
 
     assert state["verify_mode"] == "accuraterip"
     assert state["quality_args"] == get_quality_options("MP3")["CBR 320 kbps"]
+
+
+def test_multi_disc_read_shows_the_matching_disc_and_disc_number(
+    parent: tk.Frame,
+) -> None:
+    """A disc 1 read shows disc 1 tracks and the Disc field's 1 of 2."""
+    state: dict[str, Any] = {"tracks": []}
+    tab = SetupTab(parent, state, ready_cb=lambda: None)
+    tracks = [
+        {
+            "number": 1,
+            "title": "Disc 1 Track 01",
+            "artist": "Album Artist",
+            "album": "Complete Edition",
+            "year": "2025",
+            "genre": "",
+            "duration": 100.0,
+            "disc_number": 1,
+            "disc_total": 2,
+        }
+    ]
+    info = DiscInfo()
+    info.tracks = tracks
+    info.release_info = {"title": "Complete Edition"}
+
+    tab._on_disc_read(info)
+
+    assert tab._meta_panel._disc_var.get() == "1 of 2"
+    values = tab._meta_panel._tree.item("1", "values")
+    assert str(values[1]) == "Disc 1 Track 01"
