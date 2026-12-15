@@ -4,6 +4,9 @@ Changed in 2.2.1: covers the processor's ``run_*`` entry points and the
 cooperative stop (maintenance item U5) — the load walk's per-file progress and
 skipped/error counts, the apply run's per-file counting and per-edit report
 lines, and a stop that ends the walk after the file it is reading.
+
+Changed in 3.5.1: a stop set before ``scan_directory`` starts is kept and ends
+the walk at once.
 """
 
 from __future__ import annotations
@@ -682,7 +685,8 @@ class TestStop:
         entries = complete[0]["log_entries"]
         assert "STOPPED: 1 file(s) not started." in entries
 
-    def test_a_new_scan_clears_a_previous_stop(self, tmp_path: Path) -> None:
+    def test_a_stop_set_before_scan_directory_is_not_lost(self, tmp_path: Path) -> None:
+        """Changed in 3.5.1: the scan keeps a stop requested before it starts."""
         (tmp_path / "a.mp3").touch()
         processor = TagEditorProcessor()
         processor.stop()
@@ -690,7 +694,7 @@ class TestStop:
         with patch("tag_editor.core.processor.read_editable_tags", return_value={}):
             rows = processor.scan_directory(tmp_path)
 
-        assert len(rows) == 1
+        assert rows == []
 
 
 # Changed in 3.4.0: the load walk honours the shell's shared Stop signal.

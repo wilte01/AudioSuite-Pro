@@ -16,7 +16,42 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+- **The per-file change-note lock is re-baselined for 3.5.1.** BASE_COMMIT is
+  now `94c740f` and NOTE_MARKER is `Changed in 3.5.1`, so the 3.5.0 notes stay
+  as each file's own history; `utilities/changed_in_budget.py --record` adds
+  the 3.5.1 window to the baseline.
+
+### Fixed
+- **CD Ripper selects a multi-disc release's matching medium.**
+  `cd_ripper/core/disc.py::_select_medium` picks the medium whose `disc-list`
+  holds the drive's disc ID, then the medium whose track count matches the TOC
+  (track durations break ties), instead of merging every medium by track
+  position. `_apply_release` records `disc_number` and `disc_total` on each
+  track, `MetadataConfigPanel` shows them in a read-only Disc field, and
+  `TestMultiDiscSelection` covers disc 1 and disc 2 of a two-medium release.
+  The CD Ripper guide and its Setup & Lookup figure are regenerated.
+- **The writing-window sweep parses the source instead of searching text.**
+  `tests/test_suite_app_contract.py::test_every_writing_window_asks_before_a_live_run`
+  now uses `ast` to require a real `_live_write_confirmed` call and rejects a
+  `start_processing` definition on the two inherited windows; its self-check
+  proves a comment or string mention is ignored. It also asserts that
+  `SuiteApp.start_processing` still calls the confirmation.
+- **The Tag Editor scan keeps a stop requested before it starts.**
+  `TagEditorProcessor.scan_directory` no longer clears the processor's stop
+  flag; the window clears both signals at the start of each run.
+  `test_a_stop_set_before_scan_directory_is_not_lost` covers it.
+- **The Music Format Converter CLI refuses an empty `--quality` value.**
+  `music_format_converter/cli.py` treated an empty string as highest; it now
+  raises `click.UsageError` (exit 2) like any other unsupported value, locked
+  by `test_an_empty_quality_is_refused`. This file also stops calling the
+  `QUALITY_PRESETS` tuple a key set.
+- **Review clean-ups in the Spectral Repair and Mood Analyzer tests.**
+  `spectral_repair/tests/test_app.py` simplifies a single-item `with` block and
+  adds `_save` success, missing-file and failure tests plus the two undo-save
+  failure paths; `mood_analyzer/tests/test_app.py` drops a redundant local
+  `tkinter` import and assertion; `tag_editor/ui/app.py` fixes the
+  `unstoppped` comment spelling.
 
 ## [3.5.0] - 2026-12-15
 
@@ -159,9 +194,9 @@ Nothing yet.
   `music_format_converter/core/ffmpeg_params.py` routes the four named tiers
   through its preset table, with low mapped to 128 kbps MP3/AAC/M4A/MP4/WMA, Ogg
   quality 4, Opus 96 kbps and 16-bit AIFF; `music_format_converter/cli.py`
-  accepts only `QUALITY_PRESETS` keys and raises `click.UsageError` (exit 2) for
-  unknown or numeric values. Tests in `music_format_converter/tests/test_cli.py`
-  and `test_file_processor.py`.
+  accepts only the four `QUALITY_PRESETS` tiers and raises `click.UsageError`
+  (exit 2) for unknown or numeric values. Tests in
+  `music_format_converter/tests/test_cli.py` and `test_file_processor.py`.
 - **Metadata Scrubber help names audio and video containers.** The `scrub`
   command help string now reads `Scrub metadata from the supported audio and
   video files.`;

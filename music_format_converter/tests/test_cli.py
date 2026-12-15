@@ -113,6 +113,16 @@ class TestQualityOption:
         assert "Unsupported quality" in result.output
         assert m.call_count == 0
 
+    # Changed in 3.5.1: an empty value is refused instead of selecting highest.
+    def test_an_empty_quality_is_refused(self, tmp_path):
+        with patch("music_format_converter.core.file_processor.run_conversion") as m:
+            result = CliRunner().invoke(
+                cli.convert, [str(tmp_path), "--format", "mp3", "--quality", ""]
+            )
+        assert result.exit_code == 2
+        assert "Unsupported quality" in result.output
+        assert m.call_count == 0
+
     def test_a_preset_with_an_invalid_quality_is_also_refused(self, tmp_path):
         with patch(
             "music_format_converter.cli.load_preset",

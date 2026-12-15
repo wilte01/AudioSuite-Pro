@@ -356,7 +356,7 @@ class TagEditorApp(SuiteApp):
             "=" * 60 + "\n",
         ]
 
-        # Changed in 3.4.0: a new walk starts unstoppped after an older stop.
+        # Changed in 3.5.1: a new walk starts unstopped after an older stop.
         self.processor.clear_stop()
         clear_stop()
         self._prepare_run("Scanning library...")
@@ -771,7 +771,7 @@ class TagEditorApp(SuiteApp):
             "=" * 60 + "\n",
         ]
 
-        # Changed in 3.4.0: a new apply run starts unstoppped.
+        # Changed in 3.5.1: a new apply run starts unstopped.
         self.processor.clear_stop()
         clear_stop()
         self._prepare_run(f"Applying: {action}")

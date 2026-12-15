@@ -93,10 +93,13 @@ owns the three tab frames - so ``_destroy_window`` tears those down and the
 declaration a leftover used to need is gone.
 
 Changed in 3.2.0: the retired window leaves the migrated table and its stubs (REC-5).
+Changed in 3.5.1: the writing-window sweep parses the source with ``ast``, so a
+comment or a string that names the confirmation cannot pass it.
 """
 
 from __future__ import annotations
 
+import ast
 import tkinter as tk
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -1354,7 +1357,63 @@ def test_the_migrated_table_is_frozen() -> None:
         )
 
 
+def _calls_method(node: ast.AST, name: str) -> bool:
+    """Return whether *node* holds a call to a method named *name*."""
+    return any(
+        isinstance(child, ast.Call)
+        and isinstance(child.func, ast.Attribute)
+        and child.func.attr == name
+        for child in ast.walk(node)
+    )
+
+
+def _defines_function(source: str, name: str) -> bool:
+    """Return whether *source* defines a function named *name*."""
+    return any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
+        for node in ast.walk(ast.parse(source))
+    )
+
+
+def _function_node(
+    source: str, name: str
+) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+    """Return the first function named *name* in *source*, if any."""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+            node.name == name
+        ):
+            return node
+    return None
+
+
+class TestLiveWriteSweep:
+    """The sweep must not be fooled by a mention in a comment or string."""
+
+    def test_a_comment_or_string_mention_is_not_a_call(self) -> None:
+        assert not _calls_method(
+            ast.parse("# self._live_write_confirmed()\n"), "_live_write_confirmed"
+        )
+        assert not _calls_method(
+            ast.parse("label = 'self._live_write_confirmed()'\n"),
+            "_live_write_confirmed",
+        )
+        assert _calls_method(
+            ast.parse("if not self._live_write_confirmed():\n    return\n"),
+            "_live_write_confirmed",
+        )
+
+    def test_a_comment_mention_is_not_a_definition(self) -> None:
+        assert not _defines_function(
+            "# def start_processing(self): pass\n", "start_processing"
+        )
+        assert _defines_function(
+            "class W:\n    def start_processing(self): pass\n", "start_processing"
+        )
+
+
 # Changed in 3.4.0: every writing window asks before a Live Update run writes.
+# Changed in 3.5.1: the sweep parses the source with ast, not substrings.
 def test_every_writing_window_asks_before_a_live_run() -> None:
     """Every tool with a Live Update mode calls the shared confirmation.
 
@@ -1394,8 +1453,20 @@ def test_every_writing_window_asks_before_a_live_run() -> None:
     missing = [
         rel
         for rel in writers
-        if "_live_write_confirmed" not in (root / rel).read_text(encoding="utf-8")
+        if not _calls_method(
+            ast.parse((root / rel).read_text(encoding="utf-8")),
+            "_live_write_confirmed",
+        )
     ]
     assert missing == []
     for rel in ("key_detector/app.py", "mood_analyzer/app.py"):
-        assert "def start_processing" not in (root / rel).read_text(encoding="utf-8")
+        source = (root / rel).read_text(encoding="utf-8")
+        assert not _defines_function(source, "start_processing")
+    shell = _function_node(
+        (root / "audio_suite_shared/suite_app.py").read_text(encoding="utf-8"),
+        "start_processing",
+    )
+    assert shell is not None
+    assert _calls_method(shell, "_live_write_confirmed"), (
+        "SuiteApp.start_processing no longer asks before a live run"
+    )

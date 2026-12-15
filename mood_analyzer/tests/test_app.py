@@ -33,6 +33,9 @@ validation cases patch ``messagebox`` where the shell reads it; the
 Changed in 3.2.0: the scope switch is mirrored from a driver launch, snapshotted
 and saved for the next run, carried by a preset and stated in the report's
 header (REC-2).
+
+Changed in 3.5.1: the duration cases use the module's top-level tkinter import
+instead of a redundant local import and assertion.
 """
 
 import tkinter as tk
@@ -888,8 +891,6 @@ class TestAnalysisDurationValidation:
     def test_out_of_range_duration_shows_reason_and_does_not_start(
         self, duration, monkeypatch
     ):
-        import tkinter as tk
-
         import mood_analyzer.app as module
 
         app = self._app(duration)
@@ -900,7 +901,6 @@ class TestAnalysisDurationValidation:
         assert shown.call_args.args[0] == "Invalid Duration"
         assert "between 10 and 600" in shown.call_args.args[1]
         assert str(duration) in shown.call_args.args[1]
-        assert tk is not None
 
     @pytest.mark.parametrize("duration", [10, 600])
     def test_boundary_durations_start_the_run(self, duration, monkeypatch):
@@ -913,8 +913,6 @@ class TestAnalysisDurationValidation:
         shown.assert_not_called()
 
     def test_a_non_numeric_duration_shows_reason_and_does_not_start(self, monkeypatch):
-        import tkinter as tk
-
         import mood_analyzer.app as module
 
         app = self._app(tk.TclError("expected floating-point number"))

@@ -22,7 +22,18 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+- **CD Ripper shows the right tracks for each disc of a multi-disc set.**
+  Read Disc now picks the MusicBrainz disc that matches the disc in the drive,
+  so disc 1 of a two-disc release shows disc 1's tracks instead of disc 2's
+  tracks. The Album Metadata area shows the disc number and total disc count,
+  such as Disc: 1 of 2. The CD Ripper guide and its Setup & Lookup picture are
+  updated.
+- **A stop requested before a Tag Editor scan begins is honoured.** The scan
+  used to clear the request and load the whole folder; it now stops at once.
+- **The Music Format Converter command line refuses an empty `--quality`
+  value.** An empty value now exits with status 2 and names the four accepted
+  choices instead of selecting highest.
 
 ## [3.5.0] - 2026-12-15
 

@@ -8,6 +8,9 @@ values itself, so each run writes its report and drives the shared
 progress/completion handlers exactly as its peers do.
 
 Changed in 3.3.1: the field-write loop checks the shared stop signal.
+Changed in 3.5.1: :meth:`TagEditorProcessor.scan_directory` keeps a stop set
+before the scan begins; the window clears both stop signals at the start of a
+run, so a direct caller's stop is no longer erased.
 Changed in 2.4.2: the editor's writes already went through the shared tag layer
 (``read_editable_tags`` / ``write_editable_tag``), so moving the slash rule into
 ``audio_suite_shared.tag_field_engine`` needed one import change here — the
@@ -365,7 +368,9 @@ class TagEditorProcessor:
         Raises:
             AudioDirectoryError: If *directory* is not an existing directory.
         """
-        self.clear_stop()
+        # Changed in 3.5.1: the scan keeps a stop requested before it starts,
+        # so calling ``stop()`` first ends the walk at once. The window clears
+        # both stop signals itself at the start of each run.
         notify: Callable[[Path, TagRow | None, int], None] | None = None
         if progress_callback is not None:
             report = progress_callback

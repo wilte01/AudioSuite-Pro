@@ -6,10 +6,14 @@ built on the shared Tk root by accident.
 
 Changed in 3.0.0: new locks for the editor's settings and dirty state
 (F-M2 order #5).
+Changed in 3.5.1: Save and the undo-save failure paths are locked, and the
+single-item ``with`` in the restore test is simplified.
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -101,13 +105,9 @@ class TestUndoSave:
         return app
 
     def test_yes_restores_the_file_and_clears_the_save_batch(self) -> None:
-        from types import SimpleNamespace
-
         app = self._app()
         restored = SimpleNamespace(failed=0, errors=[])
-        with (
-            pytest.MonkeyPatch.context() as mp,
-        ):
+        with pytest.MonkeyPatch.context() as mp:
             mp.setattr("spectral_repair.app.messagebox.askyesno", lambda *a: True)
             mp.setattr("spectral_repair.app.restore", lambda batch: restored)
             app._undo_save()
@@ -116,8 +116,6 @@ class TestUndoSave:
         assert "Restored" in app._results.status.call_args.args[0]
 
     def test_no_keeps_the_save_batch_and_touches_nothing(self) -> None:
-        from types import SimpleNamespace
-
         app = self._app()
         called: list[str] = []
         with pytest.MonkeyPatch.context() as mp:
@@ -135,3 +133,113 @@ class TestUndoSave:
         app = self._app(batch=None)
         app._undo_save()
         app._open_path.assert_not_called()
+
+    def test_a_restore_error_shows_a_message_and_keeps_the_batch(
+        self, monkeypatch
+    ) -> None:
+        app = self._app()
+        showerror = MagicMock()
+        monkeypatch.setattr("spectral_repair.app.messagebox.askyesno", lambda *a: True)
+        monkeypatch.setattr(
+            "spectral_repair.app.restore",
+            MagicMock(side_effect=RuntimeError("locked")),
+        )
+        monkeypatch.setattr("spectral_repair.app.messagebox.showerror", showerror)
+
+        app._undo_save()
+
+        assert showerror.call_args.args[0] == "Undo Failed"
+        assert app._last_save_batch == "batch-1"
+        app._open_path.assert_not_called()
+
+    def test_a_partial_restore_keeps_the_batch_and_says_so(self, monkeypatch) -> None:
+        app = self._app()
+        monkeypatch.setattr("spectral_repair.app.messagebox.askyesno", lambda *a: True)
+        monkeypatch.setattr(
+            "spectral_repair.app.restore",
+            lambda batch: SimpleNamespace(failed=1, errors=["song.wav"]),
+        )
+
+        app._undo_save()
+
+        assert app._last_save_batch == "batch-1"
+        app._open_path.assert_not_called()
+        assert (
+            app._results.status.call_args.args[0]
+            == "The saved repair could not be fully undone."
+        )
+
+
+@contextmanager
+def _batch(batch_id: str = "batch-1234"):
+    """Stand-in for the shared undo batch context manager."""
+    yield batch_id
+
+
+# Changed in 3.5.1: Save success, missing file and failure are locked.
+class TestSave:
+    """The window's Save writes over the source and records the batch."""
+
+    def _app(self, *, history=None, audio="audio") -> SpectralRepairApp:
+        app = object.__new__(SpectralRepairApp)
+        app._history = history
+        app._audio = audio
+        app._source = "song.wav"
+        app._showing_before = False
+        app._saved_step = None
+        app._last_save_batch = None
+        app._results = MagicMock()
+        app._refresh_buttons = MagicMock()
+        return app
+
+    def test_a_save_records_the_batch_and_its_step(self, monkeypatch) -> None:
+        step = SimpleNamespace(spectrograms=["grid"], settings=RepairSettings())
+        app = self._app(history=SimpleNamespace(current=step))
+        saved = SimpleNamespace(rendered=SimpleNamespace(change_db=-3.5))
+        save = MagicMock(return_value=saved)
+        monkeypatch.setattr("spectral_repair.app.open_batch", _batch)
+        monkeypatch.setattr("spectral_repair.app.save_repair", save)
+
+        app._save()
+
+        save.assert_called_once_with("song.wav", "audio", ["grid"], step.settings)
+        assert app._saved_step is step
+        assert app._last_save_batch == "batch-1234"
+        app._refresh_buttons.assert_called_once()
+        status = app._results.status.call_args.args[0]
+        assert "Saved song.wav" in status
+        assert "-3.5 dB in the audio" in status
+        assert "batch-12" in status
+
+    def test_save_without_a_file_warns_and_writes_nothing(self, monkeypatch) -> None:
+        app = self._app(history=None, audio=None)
+        warning = MagicMock()
+        monkeypatch.setattr("spectral_repair.app.messagebox.showwarning", warning)
+
+        app._save()
+
+        warning.assert_called_once_with("No File", "Open an audio file first.")
+        app._refresh_buttons.assert_not_called()
+
+    def test_a_failed_save_reports_it_and_keeps_the_saved_state(
+        self, monkeypatch
+    ) -> None:
+        step = SimpleNamespace(spectrograms=["grid"], settings=RepairSettings())
+        app = self._app(history=SimpleNamespace(current=step))
+        error = OSError("disk full")
+        reported = MagicMock()
+        monkeypatch.setattr("spectral_repair.app.open_batch", _batch)
+        monkeypatch.setattr(
+            "spectral_repair.app.save_repair", MagicMock(side_effect=error)
+        )
+        monkeypatch.setattr("spectral_repair.app.show_error_from_exception", reported)
+
+        app._save()
+
+        reported.assert_called_once_with(error, title="Save Error")
+        assert app._last_save_batch is None
+        assert app._saved_step is None
+        app._refresh_buttons.assert_not_called()
+        assert (
+            app._results.status.call_args.args[0] == "The repair could not be written."
+        )

@@ -11,6 +11,8 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 3.5.1: an empty ``--quality`` value is refused like any other
+unsupported value instead of silently selecting highest.
 """
 
 from __future__ import annotations
@@ -114,7 +116,8 @@ def convert(
         dither = settings.get("dither", dither)
 
     # Changed in 3.4.0: only the four named tiers are accepted, and low is low.
-    q = quality.lower().strip() if quality else "highest"
+    # Changed in 3.5.1: an empty value is refused, not treated as highest.
+    q = (quality or "").lower().strip()
     if q not in QUALITY_PRESETS:
         raise click.UsageError(
             f"Unsupported quality '{quality}'. "
