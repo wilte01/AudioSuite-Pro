@@ -107,7 +107,8 @@ tool entry in the manifest.
 ## Developer documentation
 
 * {doc}`api` — the API reference for `audio_suite_shared`, generated from the
-  package's docstrings. Every shared module is rendered, and malformed RST in a
+  package's docstrings. Every top-level shared module is rendered (the
+  `security` package's modules are not API pages), and malformed RST in a
   docstring fails the suite.
 * {doc}`plugins` — the plugin system: manifest, extension points, and a first
   plugin.
@@ -134,7 +135,9 @@ apply live in the repository's `AGENTS.md` and in
   evidence** — no blind single-channel de-reverb cleared the bar or beat a
   plain gain change, and spectral repair reproduced a clean tone and left every
   sample outside its region bit-identical yet missed both region-error bars.
-* `PLAN_functional_backlog.md` — the most recent plan, **closed 2026-10-31**.
+  Both later shipped: the Spectral Repair tool and Restoration's de-reverb
+  mode (`--mode dereverb`).
+* `PLAN_functional_backlog.md` — an earlier plan, **closed 2026-10-31**.
   Waves 1 and 2: scrubber APEv2/Speex/DSF support, the measured album-gain
   change, a configurable true-peak ceiling and loudness range, the audio-writer
   output-format lock, tagging from filenames with saved action groups, and the
@@ -143,9 +146,10 @@ apply live in the repository's `AGENTS.md` and in
   the Tag Field Updater and Tag Editor windows on the suite's shared layout and
   split the change history into this file's user-facing
   [changelog](../../CHANGELOG.md) and the
-  [technical one](../../TECHNICAL_CHANGELOG.md). Two sub-items were never
-  started and carry forward to a successor plan rather than counting as
-  delivered: **F-08b** (de-reverb) and **F-08c** (spectral repair).
+  [technical one](../../TECHNICAL_CHANGELOG.md). Two sub-items were deferred to
+  a successor plan rather than counted as delivered there: **F-08b**
+  (de-reverb, now Restoration's de-reverb mode) and **F-08c** (spectral
+  repair, now the Spectral Repair tool).
 * `PLAN_audit_2026-10-24_deferred_p2p3.md` — the preceding plan, closed: the
   dependency audit's CI policy, a POSIX smoke leg, the interpreter targets the
   tooling declares, and the remaining defect tail (R-13, R-14, X12, X7). Its
@@ -155,7 +159,8 @@ apply live in the repository's `AGENTS.md` and in
   and the hang it could not report.
 * `PLAN_docs_consolidation.md` — the plan before that (complete): consolidating
   this documentation into as few formats as possible.
-* `AUDIT_2026-10-24_suite_report.md` — the most recent full audit.
+* `AUDIT_2026-11-03_suite_report.md` — the most recent full audit; the one
+  before it is `AUDIT_2026-10-24_suite_report.md`.
 * [CHANGELOG.md](../../CHANGELOG.md) — the shipped history, by release: what a
   user can run or observe.
 * [TECHNICAL_CHANGELOG.md](../../TECHNICAL_CHANGELOG.md) — the same releases'

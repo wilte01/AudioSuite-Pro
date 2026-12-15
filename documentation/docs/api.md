@@ -1,9 +1,10 @@
 # API reference
 
-One section per module in `audio_suite_shared`: the package every tool
-imports, and the only package whose surface a tool author is expected to use.
-The list is exhaustive on purpose — `tests/test_api_reference.py` fails when a
-module exists that this page does not render, so a new shared module cannot ship
+One section per top-level module in `audio_suite_shared`: the package every
+tool imports, and the only package whose surface a tool author is expected to
+use. The `security` package's modules are not API pages. The list is exhaustive
+on purpose — `tests/test_api_reference.py` fails when a top-level shared module
+exists that this page does not render, so a new shared module cannot ship
 undocumented — and `tests/test_docs_build.py` builds this page with Sphinx and
 fails on any parser warning, so a malformed docstring cannot ship either.
 

@@ -17,7 +17,7 @@ Lyrics can be synced (timestamped lines, so a player highlights the words in tim
 
 ## Quick Start
 
-1. Open Lyrics_Manager.pyw (or click the Lyrics Manager card in the Master Driver ENRICH tab and Open Lyrics Manager).
+1. Open Lyrics_Manager.pyw (or tick the Lyrics Manager card in the Master Driver ENRICH tab and click LAUNCH ENRICH PROCESS).
 1. Set **Source Music Directory** to the folder to scan, and pick the **Lyric Source**.
 1. Leave **Mode** on Dry Run for the first pass, then click **BEGIN LYRIC LOOKUP**.
 1. Review the results in the Processing tab and log, then in the Results tab.
@@ -56,7 +56,7 @@ Shows live progress: each file is reported as it is looked up and written, with 
 
 ![The Results tab after a finished run](images/results.png)
 
-Summarises the run: total files, written, skipped and errors, with the overall status line and a final summary with duration. The tab carries the suite's **View Log** and **Open Folder** buttons.
+Summarises the run: total files, **Tagged/Updated**, skipped and errors, with the overall status line and a final summary with duration. The Results tab also names this run's report file and carries **View Log**, **Open Folder**, **Undo This Run** and **Report Folder...**.
 
 ## How Lookup Works
 
@@ -86,7 +86,7 @@ Lyrics Manager ships two lyric sources. The source is chosen in **Lyric Source**
 
 ## Running in a Batch
 
-Lyrics Manager is registered as an enrich tool in the Master Driver, so it can be selected alongside other tools and run via LAUNCH BATCH, run concurrently in parallel mode, and appear in each run's queue progress. The batch runs it after tag-dependent tools so artist/title lookups see up-to-date metadata.
+Lyrics Manager is registered as an enrich tool in the Master Driver, so it can be selected alongside other tools and run via LAUNCH ENRICH PROCESS, run concurrently in parallel mode, and appear in each run's queue progress. The batch runs it after tag-dependent tools so artist/title lookups see up-to-date metadata.
 
 ## Troubleshooting
 
@@ -107,7 +107,7 @@ audiosuite lyrics MUSIC_DIR --live --parallel --workers 8\
 audiosuite lyrics MUSIC_DIR --provider sidecar --live\
 audiosuite lyrics MUSIC_DIR --json
 
-Options mirror the Setup tab: --provider (lrclib or sidecar), --request-timeout, --skip-existing/--no-skip-existing, --plain-fallback/--no-plain-fallback, --parallel/--no-parallel and --workers. Omitting one of them uses the value the Setup tab last saved, so a headless run makes the same choices as a window run. Runs record an undo batch so tags can be reverted with the undo utility.
+Options mirror the Setup tab: --provider (lrclib or sidecar), --request-timeout, --skip-existing/--no-skip-existing, --plain-fallback/--no-plain-fallback, --recursive/--no-recursive, --parallel/--no-parallel and --workers. Omitting one of them uses the value the Setup tab last saved, so a headless run makes the same choices as a window run. Runs record an undo batch so tags can be reverted with the undo utility.
 
 ## Stop, Help and Reports
 

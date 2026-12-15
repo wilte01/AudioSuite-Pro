@@ -135,6 +135,11 @@ Changed in 2.8.0: the capture list loses the denoiser's figures.
 
 Changed in 3.2.0: the retired tool leaves the capture plan and sample run (REC-5)
 along with the ``_proc``/``_res`` widget-lookup fallback only it needed.
+
+Changed in 3.4.0: every sample run names the report its tool writes and the
+heading a Dry Run shows, so a Results figure reads as a finished run rather
+than one with no report. Pitch / Time's Setup figure is filled in Live Update,
+the mode its written-file summary reports.
 """
 
 from __future__ import annotations
@@ -280,6 +285,8 @@ class SampleRun:
         completion: The Results heading.  Empty means the tool's own
             ``completion_text``, which is what its live run shows.
         seconds: Elapsed time the Results figure reports.
+        report: The run report's file name beside the scanned folder.  Empty
+            leaves the Results tab's report line as the window opens it.
     """
 
     status: str
@@ -289,6 +296,7 @@ class SampleRun:
     stats: str = ""
     completion: str = ""
     seconds: int = SAMPLE_SECONDS
+    report: str = ""
 
 
 #: File names of the invented album, in run order.
@@ -349,6 +357,7 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             for name in _FINISHED
         ),
         slots=_busy_slots("Processing"),
+        report="art_normalize_log.txt",
     ),
     "album_art_sync": SampleRun(
         status="Fetching artwork...",
@@ -361,11 +370,13 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             "[Dry Run] Would apply artwork from Fanart.tv",
             "[Dry Run] Would embed at 1200\u00d71200",
         ),
+        report="art_sync_log.txt",
     ),
     "album_genre_tagger": SampleRun(
         status="Consolidating genres...",
         lines=tuple(f"[OK] {name}: Ambient" for name in _FINISHED),
         slots=_busy_slots("Reading"),
+        report="AlbumGenre_Tagger_Log.txt",
     ),
     "asx_extractor": SampleRun(
         status="Extracting ASX playlists...",
@@ -373,6 +384,7 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             f"  [OK] Sample_Album_{index:02d}.asx -> {_SAMPLE_PATH_PREFIX}{name}"
             for index, name in enumerate(_FINISHED, start=1)
         ),
+        report="Extraction_Log.txt",
     ),
     "audio_fingerprinter": SampleRun(
         status="Fingerprinting...",
@@ -382,6 +394,7 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             for index, name in enumerate(_FINISHED)
         ),
         slots=_busy_slots("Fingerprinting"),
+        report="fingerprint_dry_run_log.txt",
     ),
     "audio_refinery": SampleRun(
         status="Processing...",
@@ -390,6 +403,8 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             f"Hashing: {_NEXT[0][:22]}...",
             f"Processing: {_NEXT[1][:18]}...",
         ),
+        completion="Refinery Complete \u2014 6 file(s) processed",
+        report="refinery_log.txt",
     ),
     "channel_tools": SampleRun(
         status="Processing channels...",
@@ -411,16 +426,19 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             "Errors: 0\n"
             "Rule: Mono, arithmetic mean (0.5 x (L + R))"
         ),
+        report="channel_tools_dry_run_log.txt",
     ),
     "duplicate_finder": SampleRun(
         status="Fingerprinting files...",
         lines=tuple(f"[FINGERPRINT] {name}" for name in _FINISHED),
         slots=_busy_slots("Fingerprinting"),
+        report="duplicate_finder_dry_run_log.txt",
     ),
     "file_reorganizer": SampleRun(
         status=f"Current File: {_NEXT[0]}",
         lines=tuple(f"{_SAMPLE_PATH_PREFIX}{name}" for name in _FINISHED),
         stats="Scanned: 9 | Processed: 6 | Skipped: 1 | Errors: 0",
+        report="reorganizer_dry_run_log.txt",
     ),
     "genre_sync": SampleRun(
         status="Resolving genres...",
@@ -433,6 +451,7 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             "Total: 9 files\nUpdated: 6\nSkipped (already correct): 2\n"
             "No genre fields: 1\nErrors: 0"
         ),
+        report="genre_dry_run_log.txt",
     ),
     "key_detector": SampleRun(
         status="Detecting keys...",
@@ -445,17 +464,21 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             "[DETECTED] 06 - Zeta Pull.flac \u2192 7A",
         ),
         slots=_busy_slots("Analyzing"),
+        completion="Analysis Complete!",
+        report="key_dry_run_log.txt",
     ),
     "library_stats": SampleRun(
         status="Scanned 9 files in 0.8s.",
         lines=(f"9 files scanned in {SAMPLE_FOLDER}",),
         stats="Files: 9 | Albums: 2 | Artists: 4",
+        report="library_stats_scan_log.txt",
     ),
     "lyrics_manager": SampleRun(
         status="Looking up lyrics...",
         lines=tuple(
             f"[DRY RUN] {name} \u2192 would embed synced lyrics" for name in _FINISHED
         ),
+        report="lyrics_dry_run_log.txt",
     ),
     "metadata_scrubber": SampleRun(
         status="Scrubbing metadata...",
@@ -463,6 +486,8 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             f"[DRY RUN] {name} \u2192 Would scrub metadata" for name in _FINISHED
         ),
         slots=_busy_slots("Scrubbing"),
+        completion="Analysis Complete!",
+        report="metadata_dry_run_log.txt",
     ),
     "mood_analyzer": SampleRun(
         status="Analyzing mood...",
@@ -475,6 +500,8 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             "[DETECTED] 06 - Zeta Pull.flac \u2192 Dark (conf 0.74)",
         ),
         slots=_busy_slots("Analyzing"),
+        completion="Analysis Complete!",
+        report="mood_dry_run_log.txt",
     ),
     "music_format_converter": SampleRun(
         status="Converting...",
@@ -483,6 +510,7 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             for name in _FINISHED
         ),
         slots=_busy_slots("Converting"),
+        report="conversion_dry_run_log_flac.txt",
     ),
     "pitch_time": SampleRun(
         # The tool publishes the bare file name as each file's display line (its
@@ -500,6 +528,7 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             f"Skipped: {len(SAMPLE_TRACKS) - SAMPLE_DONE - 1}\n"
             "Errors: 0"
         ),
+        report="pitch_time_sync_log.txt",
     ),
     "replaygain_analyzer": SampleRun(
         # A measured file publishes an empty display line, so the list stays
@@ -508,6 +537,8 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
         status="Measuring loudness...",
         lines=(),
         slots=_busy_slots("Analyzing"),
+        completion="Analysis Complete!",
+        report="replaygain_dry_run_log.txt",
     ),
     "restoration": SampleRun(
         status="Reconstructing peaks...",
@@ -516,6 +547,8 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             for name in _FINISHED
         ),
         slots=_busy_slots("Reconstructing"),
+        completion="Declip Complete!",
+        report="restoration_dry_run_log.txt",
     ),
     "stem_separator": SampleRun(
         status="Separating stems...",
@@ -523,15 +556,18 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             f"[DRY RUN] {name} - would write 4 stems (4-stem)" for name in _FINISHED
         ),
         slots=_busy_slots("Separating"),
+        report="stem_separation_log.txt",
     ),
     "tag_editor": SampleRun(
         status="Applying edits...",
         lines=tuple(f"{name}: would write album -> Sample Album" for name in _FINISHED),
+        report="tag_editor_dry_run_log.txt",
     ),
     "tag_field_updater": SampleRun(
         status="Scanning folder...",
         lines=_FINISHED,
         completion="Scan Complete!",
+        report="tag_field_updater_dry_run_log.txt",
     ),
     "tempo_analyzer": SampleRun(
         status="Analyzing tempo...",
@@ -544,6 +580,8 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             "[DRY RUN] 06 - Zeta Pull.flac \u2192 Allegro (132 BPM)",
         ),
         slots=_busy_slots("Reading"),
+        completion="Analysis Complete!",
+        report="tempo_dry_run_log.txt",
     ),
     "track_splitter": SampleRun(
         status="Splitting: Sample Album",
@@ -556,6 +594,7 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             f"Written: {len(SAMPLE_TRACKS) * 3}\n"
             "Errors: 0"
         ),
+        report="track_splitter_split_log.txt",
     ),
     "audio_joiner": SampleRun(
         status="Joining: Sample Album",
@@ -570,6 +609,7 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             "Writer: stream copy\n"
             "Errors: 0"
         ),
+        report="audio_joiner_sync_log.txt",
     ),
 }
 
@@ -863,6 +903,12 @@ def _populate_results(app: Any) -> None:
     """
     total = len(SAMPLE_TRACKS)
     app.run_mode.set("Dry Run")
+    # The window labels a finished run by the mode it ran in, and names the
+    # report it wrote; the filler runs the tool's own completion path, so it
+    # supplies the same state a Dry Run would have before that call.
+    app._run_mode = "Dry Run"
+    app._dir_path = SAMPLE_FOLDER
+    app._log_path = _SAMPLE_PATH_PREFIX + "bpm_dry_run_log.txt"
     app._update_ui_on_complete(
         total=total,
         tagged=total - 1,
@@ -1151,6 +1197,11 @@ def _populate_run_results(app: Any, run: SampleRun) -> None:
         _find_widget(app, "time_label"),
         f"Total Time: {minutes:02d}:{seconds:02d}",
     )
+    if run.report:
+        _set_text(
+            _find_widget(app, "report_label"),
+            f"Report: {_SAMPLE_PATH_PREFIX}{run.report}",
+        )
     button = getattr(app, "start_btn", None)
     if button is not None and hasattr(button, "configure"):
         button.configure(state="normal")
@@ -1195,12 +1246,79 @@ def _populate_track_splitter_setup(app: Any) -> None:
         mode.set("Live Update")
 
 
+def _populate_library_stats_setup(app: Any) -> None:
+    """Fill the Setup tab with the scan mode the window opens on.
+
+    Library Statistics has its own Mode list (Incremental Scan, Full Scan,
+    Direct Scan); the shared filler's ``Dry Run`` is not one of its choices.
+    """
+    _populate_run_setup(app)
+    mode = getattr(app, "run_mode", None)
+    if isinstance(mode, tk.StringVar):
+        mode.set("Incremental Scan")
+
+
+def _populate_pitch_time_setup(app: Any) -> None:
+    """Fill the Setup tab in the live mode its written-file summary reports.
+
+    Pitch / Time opens in Live Update, and its sample run reports files
+    written, so a Dry Run figure would contradict both the window's opening
+    mode and the Results figure beside it.
+    """
+    _populate_run_setup(app)
+    mode = getattr(app, "run_mode", None)
+    if isinstance(mode, tk.StringVar):
+        mode.set("Live Update")
+
+
 #: Tools whose Setup tab opens with more state than a folder and a run mode.
 #: The refinery's stage selection is a saved preference, so without this its
 #: figure shows the last person to run the capture's stages, not the defaults.
 _SETUP_OVERRIDES: Mapping[str, Callable[[Any], None]] = {
     "audio_refinery": _populate_refinery_setup,
+    "library_stats": _populate_library_stats_setup,
+    "pitch_time": _populate_pitch_time_setup,
 }
+
+
+def _sample_undo_batches() -> list[Any]:
+    """Return the invented undo history the Undo Tag Edits figure lists.
+
+    The window reads the developer's real run history, which is machine state:
+    a committed figure must not record what somebody else happened to run.
+    """
+    from audio_suite_shared.undo_records import BatchInfo
+
+    return [
+        BatchInfo(
+            batch_id="sample-batch-1",
+            tool_name="bpm_analyzer",
+            operation_type="tag_edit",
+            created_at="2026-06-08 09:14:22",
+            record_count=6,
+        ),
+        BatchInfo(
+            batch_id="sample-batch-2",
+            tool_name="tempo_analyzer",
+            operation_type="tag_edit",
+            created_at="2026-06-05 18:41:07",
+            record_count=9,
+        ),
+        BatchInfo(
+            batch_id="sample-batch-3",
+            tool_name="tag_field_updater",
+            operation_type="tag_edit",
+            created_at="2026-06-03 11:02:51",
+            record_count=12,
+        ),
+        BatchInfo(
+            batch_id="sample-batch-4",
+            tool_name="genre_sync",
+            operation_type="tag_edit",
+            created_at="2026-06-01 20:15:36",
+            record_count=4,
+        ),
+    ]
 
 
 def _fillers(tool_id: str) -> Mapping[str, Callable[[Any], None]]:
@@ -1442,6 +1560,10 @@ def _apply_sample_scan(app: Any) -> None:
         return
     app._capture_scan_applied = True
     app._cache.completeness_history = lambda *_args, **_kwargs: _sample_trend()
+    # A started scan names its report before the work begins, and the completion
+    # line reads it back; the filler supplies the same path so the figure shows
+    # the report a finished scan names rather than "No report was written".
+    app._log_path = _SAMPLE_PATH_PREFIX + "library_stats_scan_log.txt"
     app._on_scan_complete(_sample_stats_report(), _sample_completeness())
 
 
@@ -1768,7 +1890,7 @@ def _install_overrides(plan: ToolPlan) -> list[tuple[Any, str, Any]]:
         ``(module, attribute, original)`` triples, for :func:`_restore`.
     """
     import audio_suite_shared.suite_config as suite_config
-    from audio_suite_shared import platform_utils
+    from audio_suite_shared import platform_utils, undo_gui
 
     store: dict[str, Any] = {}
 
@@ -1816,6 +1938,7 @@ def _install_overrides(plan: ToolPlan) -> list[tuple[Any, str, Any]]:
         # fails the one tool whose window is the hub.
         (suite_config, "load_font_sizes", _constant({})),
         (platform_utils, "setup_window", setup_window),
+        (undo_gui, "list_recent_batches", _constant(_sample_undo_batches())),
     )
     restore: list[tuple[Any, str, Any]] = []
     for module, name, replacement in replacements:

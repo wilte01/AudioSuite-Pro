@@ -9,7 +9,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 Audio Refinery is a single-pass audio processing pipeline. It loads each source file once, runs the selected stages in memory, exports the result, restores the original tags, and optionally applies loudness normalisation. The final file is placed in a separate output folder or atomically replaces the source when running in place.
 
-The window has three tabs in the order a run happens: **1. Setup**, **2. Processing**, **3. Results**. Inside Setup the controls read top to bottom: the run controls, the Include subfolders switch, Presets, the output folder, the **Best Audio** row, then the seven stage panels in the order the pipeline runs them - Pop & Click Remover, Silence Trimmer / Fader, Noise Reduction, Parametric EQ, Dynamics, Audio Enhancer, **Plugins**, Audio Normaliser - and finally Reset Progress and BEGIN REFINERY. The stage panels scroll in their own column when the window is shorter than they are, so the paths, the **Best Audio** row and the two buttons stay in place at any window size. The subtitle under the window title names that same order: **Declick -> Trim -> Noise Reduction -> EQ -> Dynamics -> Enhance -> Normalise**. This guide follows the window in that order.
+The window has three tabs in the order a run happens: **1. Setup**, **2. Processing**, **3. Results**. Inside Setup the controls read top to bottom: the run controls, the Include subfolders switch, Presets, the output folder, the **Best Audio** row, then the seven stage panels and the **Plugins** card in the order the pipeline runs them - Pop & Click Remover, Silence Trimmer / Fader, Noise Reduction, Parametric EQ, Dynamics, Audio Enhancer, the **Plugins** card, Audio Normaliser - and finally Reset Progress and BEGIN REFINERY. The stage panels scroll in their own column when the window is shorter than they are, so the paths, the **Best Audio** row and the two buttons stay in place at any window size. The subtitle under the window title names that same order: **Declick -> Trim -> Noise Reduction -> EQ -> Dynamics -> Enhance -> Normalise**. This guide follows the window in that order.
 
 The pipeline is designed to combine several suite tools without repeatedly decoding and encoding the same file. It validates file integrity before expensive DSP work, sizes its worker slots from the CPU count (at most eight), retries transient failures, and records completed files in a hash-based registry.
 
@@ -39,7 +39,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ## The Setup Tab
 
-![The Setup tab with the Best Audio row and the seven stage panels, in the order the pipeline runs them](images/setup.png)
+![The Setup tab with the Best Audio row, the seven stage panels and the Plugins card, in the order the pipeline runs them](images/setup.png)
 
 The Setup tab holds everything a run needs, in the order you work through it.
 
@@ -67,11 +67,11 @@ Album mode works with **Include subfolders**: each folder found in the scan is m
 
 ### Stage Controls
 
-The seven collapsible stage panels sit below the paths, in the order the pipeline applies them. Each panel has a checkbox that enables the stage for the run, and a **Settings** expander that reveals that stage's controls. Tick a stage and open its Settings to change anything; the values you see are the values the run uses.
+The seven collapsible stage panels and the Plugins card sit below the paths, in the order the pipeline applies them. Each panel has a checkbox that enables the stage for the run, and a **Settings** expander that reveals that stage's controls. Tick a stage and open its Settings to change anything; the values you see are the values the run uses.
 
 The stage panels and the Plugins card are collapsed until you open their **Settings**, so the tab stays as tall as the number of open panels, not the number of stages. **Reset Progress** and **BEGIN REFINERY** sit at the bottom of the tab and stay on screen with the panels closed.
 
-At least one stage must be enabled. The window opens with Pop & Click Remover, Silence Trimmer / Fader, Audio Enhancer and Audio Normaliser enabled, and Noise Reduction, Dynamics and Parametric EQ disabled; enable an optional stage when a file needs it. SELECT ALL follows whichever stages have a panel, so it covers every one of them.
+At least one stage must be enabled. The window opens with Pop & Click Remover, Silence Trimmer / Fader, Audio Enhancer and Audio Normaliser enabled, and Noise Reduction, Dynamics and Parametric EQ disabled; enable an optional stage when a file needs it. On the Master Driver's REFINE tab, SELECT ALL changes all seven stage selections together; the standalone window has no SELECT ALL control.
 
 ### Plugins
 
@@ -442,7 +442,7 @@ Processing shows one worker slot per logical CPU (at most eight), progress, and 
 
 ![The Results tab after a finished run](images/results.png)
 
-Results reports processed, succeeded, skipped, errors, and elapsed time. It can compare the original and result audio when a suitable pair exists; Dry Run has no result audio to play. **View Log** opens the run report described below, and **Open Folder** opens the folder the run wrote to.
+Results reports processed, succeeded, skipped, errors, and elapsed time. It can compare the original and result audio when a suitable pair exists; Dry Run has no result audio to play. **View Log** opens the run report described below, **Open Folder** opens the folder the run wrote to, the `Report:` line names this run's report, **Undo This Run** puts back the tags a live run wrote, and **Report Folder...** chooses where later reports go.
 
 ### Auditioning the result
 

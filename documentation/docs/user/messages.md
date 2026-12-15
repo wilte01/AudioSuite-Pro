@@ -24,7 +24,7 @@ Both files are UTF-8 and share one line format — timestamp, logger name padded
 to 40 characters, level padded to 8, message:
 
 ```text
-2026-10-24 11:42:07,512  audio_suite.bpm_analyzer   INFO      [OK] song.flac
+2026-10-24 11:42:07  audio_suite.bpm_analyzer   INFO      [OK] song.flac
 ```
 
 - **The folder** is `logs/` inside the suite folder. If that is not writable
@@ -34,8 +34,9 @@ to 40 characters, level padded to 8, message:
 - **`AUDIOSUITE_LOG_DIR`** overrides the location entirely, which is what the
   test suite uses so it never writes to the shipped log. Set it if your
   install folder is read-only and you want the files somewhere predictable.
-- **`--log-level`** sets the threshold for the per-program file on a CLI run;
-  the suite log stays at WARNING and above by design.
+- **`--log-level`** sets the console threshold on a CLI run. The per-program
+  file never records below INFO, and `DEBUG` adds the per-file detail; the
+  suite log stays at WARNING and above by design.
 - **`logs/` is git-ignored**, so a fresh checkout has no log folder until a
   program runs.
 

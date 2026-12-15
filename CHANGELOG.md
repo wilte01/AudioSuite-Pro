@@ -55,6 +55,25 @@ used once, and every bullet belongs to exactly one of them.
   it reads `Version 3.4.0`. No tool changes behaviour in this build: it is the
   3.4.0 source, installed.
 
+### Fixed
+- **The guides now describe the 3.4.0 windows, and every guide picture was
+  retaken from the running tool.** The tool guides, the command-line reference,
+  the Glossary and the suite pages now match the current labels, options,
+  defaults, formats and Master Driver card fields. Every picture shows the
+  current Glossary, Help and Quick Help buttons, the run summary line, the Stop
+  button, and the report path with Undo This Run and Report Folder... on the
+  Results tab. The Glossary now puts Hum Removal inside the Noise Reduction
+  panel, the cue sheet entry names the tool that splits one, and Pitch / Time
+  is spelled as the window spells it.
+- **The new-user presentation and the README match the app.** The slides show
+  the Master Driver's four tabs, the Refinery's full stage order and the
+  current tool and format lists, and the README notes that the Audio Refinery
+  is the REFINE tab rather than a card.
+- **The security page and the suite overview name the current protections and
+  options.** The security page lists the programs the suite may start and the
+  encrypted Audio Fingerprinter keys that belong in a backup, and the overview
+  lists every window that has Include subfolders.
+
 ## [3.4.0] - 2026-12-14
 
 ### Added

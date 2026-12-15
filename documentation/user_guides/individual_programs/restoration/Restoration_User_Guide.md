@@ -22,7 +22,7 @@ One run applies one mode. A file that needs several is several runs, and each is
 
 ## Supported Files
 
-The processor uses the shared Audio Suite supported formats: MP3, FLAC, OGG, Opus, M4A, MP4, WAV and AIFF variants. Read-only containers are reported and skipped, because an in-place repair has to write the file back.
+The processor scans the shared Audio Suite supported-format list: MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF and AIF, WavPack, Speex, WMA, AAC, and the read-only Monkey's Audio, Musepack and DSF. Read-only containers are reported and skipped, because an in-place repair has to write the file back.
 
 ## System Requirements
 
@@ -36,7 +36,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 1. Open Restoration.pyw.
 1. Select the folder holding the files to check.
-1. Leave Dry Run selected and click RECONSTRUCT PEAKS.
+1. Leave Dry Run selected and click BEGIN RESTORATION.
 1. Read the report: `[FOUND]` marks a file that would be repaired, `[SKIP]` a file that is already clean.
 1. If the found count looks right, choose Live Update, run again, and audition a repaired file against your backup.
 
@@ -44,15 +44,15 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown (Dry Run or Live Update), the driver's Auto Start / Auto End / Clear Logs / Parallel display, and the **BEGIN RESTORATION** button — followed by the *Include subfolders* switch, the Presets row and this tool's **Repair mode** selector and each mode's settings. The settings scroll in their own column when the window is shorter than they are, so the Run Controls strip, the **BEGIN RESTORATION** button and the *Include subfolders* switch stay in place at any window size.
+Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown (Dry Run or Live Update), and the driver's Auto Start / Auto End / Clear Logs / Parallel display — followed by the *Include subfolders* switch, the Presets row and this tool's **Repair mode** selector and each mode's settings. The settings scroll in their own column when the window is shorter than they are, and the **BEGIN RESTORATION** button sits at the bottom of the tab, so the Run Controls strip, the *Include subfolders* switch and the button stay in place at any window size.
 
 - **Repair mode:** `declip`, `decrackle`, `wowflutter` or `dereverb`. The settings of the mode not chosen are ignored, so a preset that carries every set still runs what it says.
 
 - **Clipping threshold:** how close to the file's own peak a sample must be to count as a clipping candidate. The default **0.98** means "within 2 % of the loudest sample in this file", which finds a ceiling the source was limited to as well as a full-scale one. Lowering it widens the candidate search; the flat-top test below still decides what is actually repaired.
-- **Maximum plateau width:** the longest flat top the repair will attempt, in milliseconds. The default is **50 ms**. A wider plateau is counted and reported but never invented, because it is more likely to be the waveform itself — a square wave, a synthesised pad, an edit — than a clipped peak.
+- **Max plateau width (ms):** the longest flat top the repair will attempt. The default is **50 ms**. A wider plateau is counted and reported but never invented, because it is more likely to be the waveform itself — a square wave, a synthesised pad, an edit — than a clipped peak.
 - **De-crackle settings:** **Click ratio over median** (default **4.0**, i.e. +12 dB above the local median) and **Max click width** (default **2 ms**). Both are explained under *De-crackle* below.
-- **Wow/flutter settings:** **Minimum drift** (default **3.0 cents**): a file whose measured drift is below it is left untouched, because there is nothing to correct. Explained under *Wow and flutter* below.
-- **De-reverb settings:** **Reverb time** (default **0.6 s**): the room decay the repair assumes. Explained under *De-reverb* below.
+- **Wow/flutter settings:** **Minimum drift (cents)** (default **3.0**): a file whose measured drift is below it is left untouched, because there is nothing to correct. Explained under *Wow and flutter* below.
+- **De-reverb settings:** **Reverb time (s)** (default **0.6**): the room decay the repair assumes. Explained under *De-reverb* below.
 - **Include subfolders:** Also reads the selected folder's sub-folders. Off (the
   default) scans the selected folder only. The choice is saved for the next run,
   and the run report's header states `Sub-folders: yes` or `Sub-folders: no`.
@@ -114,7 +114,7 @@ Each analysis frame's loudest bin is refined by interpolating its two neighbours
 
 ### How it corrects
 
-At each frame the ratio between the file's median pitch and the measured pitch is the read speed needed to bring that moment back to the centre pitch. The curve is smoothed over a few frames, bounded to ±10 % (about 165 cents) so one bad reading cannot lurch, and normalised to a mean of 1 before it is integrated — so the warp consumes exactly as much audio as the file holds and the **duration does not change**. Every channel is read through the same curve, so a stereo pair keeps its timing. A file whose drift is below **Minimum drift** is returned unchanged.
+At each frame the ratio between the file's median pitch and the measured pitch is the read speed needed to bring that moment back to the centre pitch. The curve is smoothed over a few frames, bounded to ±10 % (about 165 cents) so one bad reading cannot lurch, and normalised to a mean of 1 before it is integrated — so the warp consumes exactly as much audio as the file holds and the **duration does not change**. Every channel is read through the same curve, so a stereo pair keeps its timing. A file whose drift is below **Minimum drift (cents)** is returned unchanged.
 
 ### Measured behaviour
 
@@ -183,7 +183,7 @@ The numbers below are the acceptance measurements recorded for this version, tak
 
 Processing shows one worker slot per logical CPU (at most eight), a progress bar, the shared processed / succeeded / skipped / error count and one line per file: `[FIXED]` for a repair, `[FOUND]` in a dry run, `[SKIP]` for a clean file, `[ERROR]` for a file that failed.
 
-Results reports total, repaired, skipped and errors with the elapsed time, and offers **Open Log**, **Open Folder** and — after a successful live run — the original/result audition pair.
+Results reports total, repaired, skipped and errors with the elapsed time, names the run report on the `Report:` line, and offers **View Log**, **Open Folder**, **Undo This Run**, **Report Folder...** and — after a successful live run — the original/result audition pair.
 
 ## Command Line
 
@@ -212,7 +212,7 @@ Restoration is available as a standalone utility tool with its own card in the M
 - **The repair changed a file you liked better:** the undo history holds the pre-run copy; Undo Tag Edits restores it byte for byte. Audition before running Live Update over a whole library.
 - **A click survives a de-crackle run:** it is wider than **Max click width** or quieter than the click ratio. Raise the ratio's reach by lowering it, or widen the limit for a scratch; the report's `survived the repair` line names the count it could not remove.
 - **A reverberant recording is reported clean:** its late window does not decay fivefold-and-a-bit, so the mode read it as sustained sound rather than a tail. That is the intended guard; the report quotes the late/early ratio so you can see what it measured.
-- **A wowed file is reported clean:** its drift is below **Minimum drift**. Lower the value only if you can hear the wobble; the report quotes the drift it measured, so you can check before running again.
+- **A wowed file is reported clean:** its drift is below **Minimum drift (cents)**. Lower the value only if you can hear the wobble; the report quotes the drift it measured, so you can check before running again.
 - **A drum loop sounds duller after de-crackle:** that should not happen — the isolation rule rejects transients — but check the report: a `[SKIP]` line means the file was left byte-identical, and only a `[FIXED]` line means audio was written.
 - **A file errors:** check codec support, permissions, temporary disk space, and the per-file message in the Processing tab.
 

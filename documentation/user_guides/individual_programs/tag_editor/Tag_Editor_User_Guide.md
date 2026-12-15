@@ -29,13 +29,13 @@ The editor is a three-tab window, like the rest of the suite.
 | --- | --- |
 | 1. Setup | The Run Controls strip (source folder, Browse & Scan, Mode, Auto Start, Auto End), the single-field and bulk edit controls, the CSV buttons and the Library Grid. |
 | 2. Processing | The progress bar, the per-file line list and the running Processed / Skipped / Errors counters for the run in progress. |
-| 3. Results | The finished run's summary, its total time, and the View Log and Open Folder buttons. |
+| 3. Results | The finished run's summary, its total time, the report line, and the View Log, Open Folder, Undo This Run and Report Folder... controls. |
 
 The **Run Controls** strip is the suite's standard one:
 
 - **Source Music Directory** is the folder every run reads. Browse & Scan opens the suite's folder dialog at the current folder and remembers the choice for the next launch.
 - **Mode** is Dry Run or Live Update. It applies to every apply run (Apply to Selection, Apply Bulk, Import CSV), never to the load walk.
-- **Auto Start** and **Auto End** are honoured when the Master Driver passes them; **Clear Logs** and **Parallel Run** are shown as the driver set them and are executed by the driver.
+- **Auto Start** and **Auto End** are honoured when the Master Driver passes them; **Clear Logs** and **Parallel** are shown as the driver set them and are executed by the driver.
 - The LOAD & SCAN LIBRARY button at the bottom of the tab starts the load walk. **Stop** ends it after the file being read, so no file is left half-loaded.
 
 ## Supported File Formats
@@ -47,12 +47,19 @@ The Tag Editor uses the AudioSuite shared tag handlers and supports the suite's 
 | MP3 | .mp3 | ID3v2 |
 | FLAC | .flac | Vorbis comments |
 | Ogg Vorbis | .ogg | Vorbis comments |
-| MPEG-4 Audio | .m4a, .mp4 | iTunes atoms |
 | Opus | .opus | Vorbis comments |
+| Ogg Speex | .spx | Vorbis comments |
+| MPEG-4 Audio | .m4a, .mp4 | iTunes atoms |
 | WAV | .wav | Embedded ID3v2 |
 | AIFF | .aiff, .aif | Embedded ID3v2 |
-|  |  |  |
-|  |  |  |
+| WavPack | .wv | APEv2 |
+| Monkey's Audio | .ape | APEv2 |
+| Musepack | .mpc | APEv2 |
+| DSD | .dsf | Embedded ID3v2 |
+| WMA | .wma | No handler - listed, read as an error |
+| AAC | .aac | No handler - listed, read as an error |
+
+WMA and AAC are listed by the load walk because the shared format list contains them, but the suite's tag layer has no ASF or ADTS handler, so each of those files appears with a read error instead of a row of editable values.
 
 ## Editable Fields
 
@@ -77,7 +84,7 @@ Every apply run — Apply to Selection, Apply Bulk and Import CSV — moves to t
 
 ## Bulk Operations
 
-![The Processing tab during a bulk run: worker slots, the progress bar and a status line per finished file](images/processing.png)
+![The Processing tab during a bulk run: the progress bar and a status line per finished file](images/processing.png)
 
 The Bulk Operations panel applies a transformation to every selected row in one undoable apply run.
 
@@ -129,9 +136,9 @@ Empty cells mean leave unchanged, so re-importing an exported grid never clears 
 
 ## Run Reports
 
-![The Results tab after a finished run: totals, elapsed time, and the View Log and Open Folder buttons](images/results.png)
+![The Results tab after a finished run: totals, elapsed time, the report line, and the View Log, Open Folder, Undo This Run and Report Folder... controls](images/results.png)
 
-Each run writes a report into the folder it read, in the same form the suite's other tools use: a header naming the run and its mode, one line per file (or per edit), and a SUMMARY block. The report is plain text and View Log on the Results tab opens it.
+Each run writes a report into the folder it read, in the same form the suite's other tools use: a header naming the run (and, for an apply run, its mode), one line per file (or per edit), and a SUMMARY block. The report is plain text and View Log on the Results tab opens it.
 
 | Run | Report file |
 | --- | --- |
@@ -161,7 +168,7 @@ With --csv, PATH is the library directory used to resolve relative file values, 
 
 ## Master Driver
 
-The Tag Editor card appears on the Utilities tab. Selecting the card and starting the selected utility opens the editor with the driver's music directory preloaded, and the Run Controls strip is locked to what the driver passed so a batch cannot be rewritten mid-run. The driver's Dry Run / Live Update mode sets the Mode value; if the driver has **Auto Start** on, the load walk starts by itself; with **Auto End** on the window closes when that run finishes. Clear Logs and Parallel Run remain driver-owned controls.
+The Tag Editor card appears on the Utilities tab. Selecting the card and starting the selected utility opens the editor with the driver's music directory preloaded, and the Run Controls strip is locked to what the driver passed so a batch cannot be rewritten mid-run. The driver's Dry Run / Live Update mode sets the Mode value; if the driver has **Auto Start** on, the load walk starts by itself; with **Auto End** on the window closes when that run finishes. Clear Logs and Parallel remain driver-owned controls.
 
 ## Stop, Help and Reports
 

@@ -30,7 +30,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 ## Quick Start
 
 1. Insert an audio CD and open CD_Ripper.pyw.
-1. Refresh drives and select the optical drive.
+1. Click ↻ Refresh and select the optical drive.
 1. Click Read Disc to read the table of contents and query MusicBrainz.
 1. Review or edit album and track metadata.
 1. Choose an output directory, format, quality, and optional CUE sheet.
@@ -41,9 +41,9 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup & Lookup tab](images/setup_lookup.png)
 
-The first tab is disabled from proceeding until a disc has been read. It contains drive selection, disc reading, C2 diagnostics, MusicBrainz release candidates, album metadata, editable track rows, output configuration, and format quality settings.
+The Rip and Results tabs, and PROCEED TO RIP, stay disabled until a disc has been read. The Setup & Lookup tab itself stays open. It contains drive selection, disc reading, C2 diagnostics, MusicBrainz release candidates, album metadata, editable track rows, output configuration, and format quality settings.
 
-- **CD Drive: **Refresh the drive list, select the optical drive, and insert the audio CD before reading.
+- **CD Drive: **The ↻ Refresh button reloads the drive list; select the optical drive, and insert the audio CD before reading.
 - **Read Disc: **Reads the TOC in a worker thread, populates track numbers and durations, and attempts MusicBrainz lookup.
 - **Detect Read Offset: **Measures this drive's read offset against the AccurateRip database using the inserted CD and stores it for the drive; every future rip applies the correction automatically. This reads the whole disc twice, so expect a few minutes. Do it once per drive, with a disc that is present in the AccurateRip database and the network reachable. On failure nothing is stored and the status line explains why.
 - **MusicBrainz Matches: **Choose among returned releases and click Apply. If there is no match, enter metadata manually.
@@ -66,8 +66,9 @@ Test C2 Reliability reads a small region twice and compares the results. The dia
 
 The format panel supports FLAC, MP3, OGG, M4A, WAV, and Opus. Quality is a
 slider under the format menu: it snaps only to the choices the selected format
-offers and is rebuilt when the format changes, so its value above the track is
-always one of that format's own options. The choices are format-specific:
+offers and is updated in place when the format changes, including a pre-filled
+format, so its value above the track is always one of that format's own options
+and the slider keeps its place. The choices are format-specific:
 
 - **FLAC: **Level 8 max compression, Level 5 balanced, or Level 0 fastest.
 - **MP3: **VBR V0, VBR V2, or CBR 320, 256, or 192 kbps.
@@ -93,7 +94,7 @@ When CUE output is enabled, the generated sheet is named from the sanitized albu
 
 ![The Rip tab](images/rip.png)
 
-The Rip tab is headed **CD Ripper — Ripping Progress** and displays every selected track in a grid of **#**, **Title**, **Progress** and **Status** columns, with an individual progress bar per track. A track's status begins at **Waiting**, becomes **Ripping…** while its extraction and encoding run, and ends as a tick with **Done** or with the failure reason. START RIPPING begins the session; Cancel requests cancellation of the current extraction or encoding task and changes the status line to **Cancelling…**. Below the grid, the **Overall:** bar counts `0 / N tracks (verification: twice)` and reads **Complete!** once the session ends. Split CUE Image opens a CUE sheet and uses the selected output directory to split a single-file image into tracks.
+The Rip tab is headed **CD Ripper — Ripping Progress** and displays every selected track in a grid of **#**, **Title**, **Progress** and **Status** columns, with an individual progress bar per track. A track's status begins at **Waiting**, becomes **Ripping…** while its extraction and encoding run, and ends as a tick with the verification result (or **Done** when verification is off), or with the failure reason. START RIPPING begins the session; Cancel requests cancellation of the current extraction or encoding task and changes the status line to **Cancelling…**. Below the grid, the **Overall:** bar counts `0 / N tracks (verification: twice)` and reads **Complete!** once the session ends. Split CUE Image opens a CUE sheet and uses the selected output directory to split a single-file image into tracks.
 
 For each track, the session extracts to a temporary WAV, verifies that the extraction is non-empty, encodes to the selected format, removes the temporary WAV, and reports success or the specific failure. The drive is spun down after the session on a best-effort basis.
 

@@ -79,9 +79,9 @@ audiosuite spectrogram "D:\Music" --dry
 
 ## Supported Formats
 
-MP3, FLAC, OGG, Opus, Speex, M4A, MP4, WAV, AIFF, AIF, WavPack, Monkey's Audio, Musepack, and DSF.
+MP3, FLAC, OGG, Opus, Speex, M4A, MP4, WAV, AIFF, AIF, WavPack, Monkey's Audio, Musepack, DSF, WMA and AAC.
 
-Decoding uses the shared analysis loader, so the Sprint 1 containers (WavPack, Monkey's Audio, Musepack, Speex, DSF) decode through its FFmpeg fallback. If a file cannot be decoded, that file is reported and the run continues with the rest.
+Decoding uses the shared analysis loader, which falls back to an FFmpeg transcode for a container the decoder cannot read directly, including WavPack, Monkey's Audio, Musepack, Speex, DSF, WMA and AAC. If a file cannot be decoded, that file is reported and the run continues with the rest.
 
 ## Log Files
 

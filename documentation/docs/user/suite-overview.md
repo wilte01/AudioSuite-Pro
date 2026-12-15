@@ -19,8 +19,10 @@ The grouping is the suite's own, and it is what the Master Driver's tabs show:
 | UTIL | `utility` | 20 | Everything else: conversion, extraction, ripping, editing, duplicate detection, audio repair, and the batch tools that do not fit either pipeline stage. |
 
 The counts come from the tool registry, which also generates the table on
-{doc}`../index`. A tool's category decides which card it gets; a new
-tool appears in the right tab without any UI code being edited.
+{doc}`../index`. A tool's category decides which tab it appears on. A
+first-party tool's card is `master_driver/ui/cards/<id>_card.py`, and the tool
+appears in its tab once that module exists; a plugin supplies its own
+`[tool.ui]` card builder or gets the generic plugin card automatically.
 
 ## Running a batch
 
@@ -62,13 +64,14 @@ selected, and ticking the switch reads every sub-folder beneath it as well.
   cover never reaches another's files. Audio Refinery's album mode works the
   same way - each folder in a sub-folder scan is measured as its own album.
 
-The analysis and tagging tools whose Setup tab offers the switch are Audio
-Fingerprinter, ReplayGain Analyzer, Mood Analyzer, BPM Analyzer, Key Detector,
-Tempo Analyzer, Genre Sync, Stem Separator, Album Art Normalizer, Lyrics
-Manager, Restoration, Album Genre Tagger and Album Art Sync, plus Channel
-Tools. Tools that walk their own tree say so
-in their own guide: Music Format Converter, Artwork Extractor, ASX Playlist
-Extractor, the Metadata Scrubber and the Audio Refinery.
+The tools whose Setup tab offers the switch are Audio Fingerprinter,
+ReplayGain Analyzer, Mood Analyzer, BPM Analyzer, Key Detector, Tempo Analyzer,
+Genre Sync, Stem Separator, Album Art Normalizer, Lyrics Manager, Restoration,
+Album Genre Tagger, Album Art Sync, ASX Playlist Extractor, Metadata Scrubber,
+Audio Refinery and Channel Tools. Artwork Extractor offers the same switch under
+the label **Also read sub-folders**. Tools that walk the tree in every run
+rather than offering a switch say so in their own guide: Music Format Converter
+and the Library Statistics Dashboard.
 
 ## Where to go next
 

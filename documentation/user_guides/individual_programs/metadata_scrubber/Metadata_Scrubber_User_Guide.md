@@ -15,7 +15,7 @@ Dry Run reports what would be scrubbed without changing files. Live Update perfo
 
 The scrubber works with fourteen containers: MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF, AIF, WavPack (.wv), Monkey's Audio (.ape), Musepack (.mpc), Speex (.spx), and DSD (.dsf). Those are the only files it lists, samples, or processes.
 
-WMA is the one format the suite can read that the scrubber still refuses: mutagen has no ASF tag handler at all, so the file could not be read or rewritten. A folder holding only WMA files reports "No supported audio files found" rather than an error per file.
+WMA and AAC are the formats the suite can read that the scrubber still refuses: the suite's tag layer has no ASF or ADTS handler, so the file could not be read or rewritten. A folder holding only WMA or AAC files reports "No supported audio files found" rather than an error per file.
 
 The five containers added in 2.1.7 keep their own tag model through the wipe-and-restore cycle: WavPack, Monkey's Audio and Musepack preserve raw APEv2 items (so multi-value text stays multi-value and cover art stays binary), Speex preserves Vorbis comments like OGG does, and DSF preserves ID3 frames like WAV does. A scrub is metadata-only: the audio samples are not re-encoded.
 
@@ -83,7 +83,7 @@ The operation keeps audio content unchanged; it changes metadata containers and 
 
 
 
-Processing shows one worker slot per logical CPU (at most eight), processed/skipped/error counts, and per-file status messages. Results reports total files, successfully processed files, skipped files, errors, and elapsed time. The results tab can open the log and source folder.
+Processing shows one worker slot per logical CPU (at most eight), processed/skipped/error counts, and per-file status messages. Results reports total files, successfully processed files, skipped files, errors, and elapsed time. The Results tab names this run's report file and carries **View Log**, **Open Folder**, **Undo This Run** and **Report Folder...**.
 
 ## Logs
 

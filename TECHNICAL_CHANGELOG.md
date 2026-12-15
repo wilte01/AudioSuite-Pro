@@ -120,6 +120,17 @@ used once, and every bullet belongs to exactly one of them.
   `ruff format --check .` clean, `mypy .` clean (634 files), bandit 0 High /
   0 Medium (81 Low), and bare `pytest` 14637 passed, 2 skipped, 35 deselected,
   90.21 % coverage.
+- **The guide-figure capture fills a finished run's report line and dry-run
+  heading.** `utilities/capture_guide_shots.py` gains `SampleRun.report`, the
+  Dry Run completion heading for the tools whose heading varies by mode, a
+  Setup override for Library Statistics' own scan modes and for Pitch / Time's
+  Live Update sample, and an invented Undo Tag Edits history, so a regenerated
+  figure cannot show "No report was written for this run", an invalid scan
+  mode, the wrong heading or the developer's own undo history. The added
+  `Changed in 3.4.0` note line moves 3.4.0 from 261 to 262, and
+  `tests/data/changed_in_baseline.json` is re-recorded at 3585 lines across 38
+  versions. `documentation/user_guides/suite_overview/generate_presentation.py`
+  carries its own `Changed in 3.4.0` note for the corrected deck.
 
 ## [3.4.0] - 2026-12-14
 

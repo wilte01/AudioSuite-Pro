@@ -54,7 +54,7 @@ says what the word means and when you will meet it.
 | compressor | A control that turns down the loudest parts of a sound, so the quieter parts are easier to hear. The Refinery's compressor sits in the Dynamics stage, before the limiter. |
 | container | The outer file that holds a sound, its format details and its tags. A player must open the container before it can play the music inside. |
 | crossfade | A gradual overlap between two pieces of sound. One fades out while the other fades in, and the Audio Joiner uses it at a join. |
-| cue sheet | A text file, usually ending in .cue, that lists where each track starts and ends on one long recording of a disc. The CD Ripper reads it to split that recording into tracks. |
+| cue sheet | A text file, usually ending in .cue, that lists where each track starts and ends on one long recording. The CD Ripper writes one, and `audiosuite cue split` cuts an image into tracks at its timestamps. |
 
 ## D
 
@@ -97,7 +97,7 @@ says what the word means and when you will meet it.
 | Word | What it means |
 | --- | --- |
 | hiss | A steady high unwanted sound, such as the noise a tape or a quiet room makes. Noise Reduction can measure it and turn it down. |
-| hum | A steady low unwanted sound at 50 Hz or 60 Hz, often from the mains supply. The Refinery's Hum Removal stage finds it and notches it out. |
+| hum | A steady low unwanted sound at 50 Hz or 60 Hz, often from the mains supply. The Refinery's Noise Reduction stage has a Hum Removal option that finds it and notches it out. |
 
 ## K
 
@@ -147,7 +147,7 @@ says what the word means and when you will meet it.
 | Word | What it means |
 | --- | --- |
 | peak (true peak) | The loudest point in a sound. A true peak is measured the way a player would make the sound, so it can sit above the points stored in the file. |
-| pitch | How high or low a sound is. Pitch & Time moves it up or down, and one octave is a doubling of its frequency. |
+| pitch | How high or low a sound is. Pitch / Time moves it up or down, and one octave is a doubling of its frequency. |
 | playlist | A list that names music files in the order they play. Playlist loudness in the Refinery's Normalise stage gives every file the same target. |
 
 ## R

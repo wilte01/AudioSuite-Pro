@@ -30,8 +30,10 @@ two modes do something different.
 
 ### Metadata Scrubber
 
-Strip tag clutter from MP3 files - comment spam, foreign frames, and the
-tools that wrote them - while keeping what makes the file usable.
+Strip tag clutter from supported audio files - comment spam, foreign frames,
+and the tools that wrote them - while keeping what makes the file usable. WMA
+and AAC are the formats the scrubber refuses, because it has no tag handler
+for them; every other supported container is scrubbed.
 
 ```bash
 audiosuite scrub <directory> [--preserve-lyrics/--no-preserve-lyrics]
@@ -211,7 +213,7 @@ audiosuite tempo <directory> [--scheme NAME] [--dry] [--json] [--recursive | --n
 
 **Options:**
 
-- `--scheme NAME` — tempo naming scheme, e.g. `Italian`, `House`, `Fast Run` (default: Italian)
+- `--scheme NAME` — tempo naming scheme: `Italian`, `English`, `Descriptive`, `Numeric`, `Simplified`, `Dance` or `Running` (default: Italian)
 - `--recursive` / `--no-recursive` — also scan sub-folders, keeping each file's path relative to the source (default: off)
 
 Omitting `--scheme` uses the scheme the Tempo Analyzer window last saved; Italian
@@ -499,7 +501,8 @@ audiosuite asx-extract "D:\Playlists" --json
 ### Album Art Normalizer
 
 Normalise embedded album artwork - resize it to one consistent dimension - in
-MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF and AIF files.
+the suite's supported audio files: MP3, FLAC, OGG, Opus, M4A, MP4, WAV,
+AIFF/AIF, WavPack, Monkey's Audio, Musepack, Speex and DSF.
 
 ```bash
 audiosuite artnormalize <directory> [--size N] [--recursive | --no-recursive]
@@ -1355,7 +1358,10 @@ report.
 audiosuite <command> [OPTIONS] DIRECTORY
 ```
 
-`DIRECTORY` is required on every command and is always the folder to scan.
+Most commands take a `DIRECTORY` to scan. The exceptions are `cd-rip` (a
+drive, e.g. `D:`), `tag-edit` (a file, a library directory, or a target with
+`--copy-from`), `spectrogram` (a file or a directory), `cue parse`/`cue split`
+(a `.cue` file), and `doctor`, `plugins` and `licences`, which take none.
 
 ### Options every command accepts
 
@@ -1487,9 +1493,12 @@ GUI and CLI differ only in what starts them:
 
 ### Undo Batch
 
-List, inspect, and revert the undo batches written by batch tools
-(BPM Analyzer, Tempo Analyzer, Tag Field Updater, File Reorganizer). A batch collects every file a single run touched; `undo`
-restores the pre-run tags or reverses file copies/moves.
+List, inspect, and revert the undo batches written by the suite's batch tools
+(for example BPM Analyzer, Tempo Analyzer, ReplayGain Analyzer, Genre Sync,
+Metadata Scrubber, Tag Field Updater, Tag Editor and File Reorganizer). A
+batch collects every file a single run touched; `undo` restores the pre-run
+tags, restores the original audio bytes for an in-place audio tool, or
+reverses file copies and moves.
 
 ```bash
 python utilities/undo.py list [--limit N] [--db PATH]

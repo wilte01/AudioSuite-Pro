@@ -151,9 +151,9 @@ audiosuite spectral "D:\Music\Album" --op heal --band 900-1100 --method spectral
 ## Supported Formats
 
 Every container the suite can read is accepted: WAV, AIFF, FLAC, MP3, OGG,
-Opus, M4A, WavPack, Monkey's Audio, Musepack and DSF. A read-only container
-(Monkey's Audio, Musepack, DSF) is skipped in a batch run, because it cannot be
-written back in place.
+Opus, M4A, MP4, WavPack, Speex, WMA, AAC, Monkey's Audio, Musepack and DSF. A
+read-only container (Monkey's Audio, Musepack, DSF) is skipped in a batch run,
+because it cannot be written back in place.
 
 ## Log Files
 

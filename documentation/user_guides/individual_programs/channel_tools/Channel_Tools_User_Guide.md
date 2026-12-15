@@ -11,7 +11,7 @@ Channel Tools applies one channel rule to every audio file in a folder, in place
 
 The rule is applied to each file's samples and written back to the same path through the suite's shared in-place workflow, so the file's tags, sample rate and bit depth survive, a live write can be undone, and an operation that changes nothing writes nothing.
 
-The window has three tabs: Setup holds the folder, the run mode and the operation with its parameters; Processing shows the run's progress and one status line per file; Results appears when the run finishes, with the counters, the rule that ran and the two buttons.
+The window has three tabs: Setup holds the folder, the run mode and the operation with its parameters; Processing shows the run's progress and one status line per file; Results appears when the run finishes, with the counters, the rule that ran, the report line and the View Log, Open Folder, Undo This Run and Report Folder... buttons.
 
 ## Supported Audio
 
@@ -24,7 +24,7 @@ A 24-bit source stays 24-bit: the in-place writer pins the source's own PCM dept
 1. Open Channel_Tools.pyw.
 1. On the Setup tab, select the folder to scan, or use the restored last folder.
 1. Choose the operation from the list and move the slider or choose the channel it reads, if it has a parameter; the rule line under the controls says exactly what will run.
-1. Leave the mode on Dry Run for the first pass.
+1. Choose Dry Run for the first pass; the tool opens in Live Update.
 1. Click **Apply Channels**.
 1. Watch the Processing tab while the run works through the folder.
 1. Read the Results tab for the counters, then open the run report with **View Log**.
@@ -107,15 +107,15 @@ A 5.1 file whose container reports no channel layout is still folded when you ch
 
 ![The Processing tab part-way through a Dry Run: the progress bar, the file counter and one status line per finished file](images/processing.png)
 
-The tab shows the status line, a progress bar over the files in the run, a counter and the worker grid. Every finished file adds one line in the shared in-place shape: `[FOUND] name -> rule` for a file a Dry Run would change, `[FIXED] name -> rule` for one a live run rewrote, `[SKIP] name -> reason` for one the rule left alone, and `[ERROR] name: message` for one that could not be read.
+The tab shows the status line, a progress bar over the files in the run and a counter. Every finished file adds one line in the shared in-place shape: `[FOUND] name -> rule` for a file a Dry Run would change, `[FIXED] name -> rule` for one a live run rewrote, `[SKIP] name -> reason` for one the rule left alone, and `[ERROR] name: message` for one that could not be read.
 
 The counter reads `Files: processed/total | Errors: n`, so a long folder shows progress even while the status line is static.
 
 ## Results Tab
 
-![The Results tab after a Dry Run: the counters, the rule that ran and the View Log and Open Folder buttons](images/results.png)
+![The Results tab after a Dry Run: the counters, the rule that ran, the report line and the action buttons](images/results.png)
 
-The completion heading is **Channel Edit Complete!**, over five lines: the files scanned, the files changed, the files left unchanged, the errors, and the rule that ran. **View Log** opens the run report, and **Open Folder** opens the folder that was scanned.
+The completion heading is **Channel Edit Complete!**, over five lines: the files scanned, the files changed, the files left unchanged, the errors, and the rule that ran. **View Log** opens the run report, **Open Folder** opens the folder that was scanned, **Undo This Run** puts back the files a live run rewrote, and **Report Folder...** chooses where later run reports go.
 
 A Dry Run counts a file it *would* change as changed, so its counters read the same way as a live run's.
 
@@ -159,7 +159,7 @@ python -m audio_suite_shared.cli_app channels "D:\Music\Sample Album" --operatio
 - `--invert` takes `left`, `right` or `both` and is read by `invert_phase` only.
 - `--recursive` / `--no-recursive` selects the scan scope; omitting it uses the
   saved choice.
-- `--dry` / `--live` selects the mode; the default is a live run, the opposite of the window's.
+- `--dry` / `--live` selects the mode; the default is a live run, the same as the window's opening mode.
 - `--json` / `--text` selects the output shape. The JSON payload carries the tool and command names, the mode, `total`, `processed`, `succeeded`, `skipped`, `errors` and the per-file log lines.
 
 Text mode prints one summary line and the rule, and the command exits 1 when any file failed and 0 otherwise.
@@ -200,9 +200,9 @@ In place means exactly that, so run a Dry Run first and keep backups of anything
   ask, because nobody is at the window to answer.
 - **Quick Help: **The button opens a short help page inside the window, so it
   works without a word processor. Help still opens this guide.
-- **Undo This Run: **The Results tab has this button. It puts back the tags
-  this run wrote, asks before it changes anything, and is greyed out when the
-  run wrote nothing to undo.
+- **Undo This Run: **The Results tab has this button. It puts back the files
+  this run rewrote, audio and tags alike, asks before it changes anything, and
+  is greyed out when the run wrote nothing to undo.
 - **Closing during a run: **Closing the window asks first. Yes stops the run,
   writes its report and closes the window; No returns to the run.
 - **Report Folder...: **The Results tab has this button. It picks one folder

@@ -29,7 +29,7 @@ The analyser uses the shared Audio Suite supported-format list, including MP3, F
 
 Setup contains the directory picker, mode, BPM range, analysis duration, subfolder scope, optional parallel processing, worker count, presets, and the start button. The GUI restores the last directory and the subfolder scope, and saves parallel settings through shared suite configuration.
 
-![The Setup tab: source directory, Dry Run mode, BPM range, analysis duration, worker settings and presets](images/setup.png)
+![The Setup tab: the one-line run summary, source directory, Dry Run mode, BPM range, analysis duration, worker settings and presets](images/setup.png)
 
 - **BPM Range: **Two sliders on one row, with the minimum and maximum shown above their tracks and the span at the row's right. The minimum spans 40 to 300 BPM and the maximum 60 to 400, the same limits the run enforces. The ends cannot be dragged past each other. Defaults are 75 to 175.
 - **Analysis Duration: **A slider from 10 to 300 seconds in 10-second steps, with the chosen length above its track and the span at its right. It defaults to 30 seconds in the GUI, the Master Driver and the command line, because 30 seconds is the window the beat-detection floor was calibrated on. A longer window analyses more of a track but lowers the periodicity score on music that changes feel, and can refuse a track that has a real beat.
@@ -58,13 +58,13 @@ For each file, librosa loads mono audio for the configured maximum duration usin
 
 Processing shows a worker-slot label per logical CPU (at most eight), a progress bar, processed/skipped/error counts, and per-file status lines.
 
-![The Processing tab during a Dry Run: worker slots, the progress bar, the processed/skipped/error counts and one status line per finished file](images/processing.png)
+![The Processing tab during a Dry Run: worker slots, the progress bar, the processed/skipped/error counts, one status line per finished file and the Stop button](images/processing.png)
 
 Results reports total files, analysed or tagged files, skipped files, errors, and elapsed time. The completion label distinguishes Analysis Complete from BPM Tagging Complete.
 
 BPM Analyzer does not treat an out-of-range detection as a skip: the value is tagged as measured and its line names the configured range. Skips are reserved for files with no discernible beat, and errors for files that could not be read.
 
-![The Results tab after a finished Dry Run: totals, the Outside BPM range row, elapsed time, and the View Log and Open Folder buttons](images/results.png)
+![The Results tab after a finished Dry Run: the Analysis Complete! heading, totals, the Outside BPM range row, elapsed time, the report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
 When any file lands outside the range, the Results summary and the run log add an Outside BPM range line, for example 1 of 12 tracks (band 75-175), and the Master Driver's batch note reports the same count after the step.
 

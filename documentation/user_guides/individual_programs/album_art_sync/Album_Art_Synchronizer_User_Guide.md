@@ -34,7 +34,7 @@ The search logs the sources queried and records the source ultimately selected. 
 ## Quick Start: GUI
 
 1. Open Album_Art_Synch.pyw from the AudioSuite-Pro folder.
-1. On Setup, select the directory containing the album's MP3, FLAC, OGG, M4A, MP4, or Opus files.
+1. On Setup, select the directory containing the album's supported audio files (MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF/AIF, WavPack, Monkey's Audio, Musepack, Speex or DSF).
 1. Choose Dry Run for a preview or Live Update to write tags.
 1. Move the **Embedded Res** slider to 600, 800, 1000, or 1200 pixels; it snaps to those four sizes.
 1. Set **Min Image Dimension (px)** and **Album Match Threshold** with their sliders; each snaps to the values the command accepts.
@@ -54,7 +54,7 @@ Setup contains the directory control, run mode, the three search settings, the p
 
 - **Embedded Res: **A slider that snaps to 600, 800, 1000, or 1200 pixels, with the current size above its track and the span at its right. The default is 800.
 - **Min Image Dimension (px): **A slider that snaps to 200, 300, 400, 500, 600, 800, or 1000 pixels. A candidate smaller than this on either axis is rejected. The default is 500.
-- **Album Match Threshold: **A slider that snaps to 0.50 through 1.00 in steps of 0.05. A Deezer or iTunes candidate below it is rejected. The default is 0.85.
+- **Album Match Threshold: **A slider that snaps to 0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95 and 1.00. A Deezer or iTunes candidate below it is rejected. The default is 0.85.
 - **Purge Hidden System Art: **When enabled, removes albumartsmall.jpg, folder.jpg, cover.jpg, and files beginning with albumart_ before writing artwork.
 - **Presets: **Save execution mode, embedded resolution, and purge choice under a name, load a saved preset, or delete a preset.
 - **Auto Start / Auto End: **Auto Start begins a driven launch automatically. Auto End closes the window after successful completion, cancellation, or an error after a short delay.
@@ -70,7 +70,7 @@ Processing shows the current search or embedding status, a progress bar, a live 
 
 ![The Results tab after a finished run](images/results.png)
 
-Results reports completion, cancellation, no artwork found, or partial success. View Log opens art_sync_log.txt in the source directory. Open Folder opens the source directory because synchronisation modifies files in place.
+Results reports completion, cancellation, no artwork found, or partial success. The Results tab names this run's report file and carries **View Log**, **Open Folder**, **Undo This Run** and **Report Folder...**. View Log opens art_sync_log.txt in the source directory. Open Folder opens the source directory because synchronisation modifies files in place.
 
 ## Logs and Recovery
 
@@ -91,7 +91,7 @@ When the GUI receives candidates, it opens a modal picker on the main UI thread.
 
 The applier downloads the selected image, creates a folder.jpg copy at up to 1000 x 1000 pixels, and prepares embedded JPEG bytes at the selected embedded size. It then calls the shared artwork tag helper for each supported file. A file-level embedding warning is logged while processing continues with other files; a fatal preparation error produces a failed result.
 
-The supported directory extensions are MP3, FLAC, OGG, M4A, MP4, and Opus. The source lookup identity is taken from the first supported file, while the selected image is applied across all supported files in the directory.
+The directory is scanned for every extension in the shared Audio Suite format list: MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF/AIF, WavPack, Monkey's Audio, Musepack, Speex, DSF, WMA and AAC. The source lookup identity is taken from the first supported file, while the selected image is applied across the files in the directory: the 14 containers the shared tag layer can write receive the artwork, and a WMA or AAC file is logged as a file-level warning because the tag layer has no handler for it.
 
 ## Configuration
 
@@ -100,8 +100,8 @@ Fanart.tv credentials are loaded from one file, `album_art_sync/config/album_art
 If the file is missing, the loader looks for a copy left by an earlier version in `album_art_sync/album_art_config.json` or `album_art_sync/core/album_art_config.json`. When it finds one it copies the file and its `.key` into the config folder and leaves the originals untouched, so you can still recover them by hand. If the file is missing entirely, a template with empty keys is created. Do not place credentials in the guide, source code, or command line.
 
 - **Request timeout: **10 seconds by default.
-- **Minimum candidate dimension: **500 pixels by default; CLI range is 200 through 2000.
-- **Album match threshold: **0.85 by default; CLI range is greater than 0.0 through 1.0.
+- **Minimum candidate dimension: **500 pixels by default; the Master Driver's handshake accepts 200 through 2000 (the plain command line takes any integer).
+- **Album match threshold: **0.85 by default; the Master Driver's handshake accepts greater than 0.0 through 1.0 (the plain command line takes any number).
 - **Folder image size: **1000 pixels.
 
 ## Command Line
@@ -113,7 +113,7 @@ python -m audio_suite_shared.cli_app album-art <folder> --embed-size 1000\
 python -m audio_suite_shared.cli_app album-art <folder> --no-purge --min-dimension 700\
 python -m audio_suite_shared.cli_app album-art <folder> --match-threshold 0.90 --json
 
-CLI options include --embed-size, --purge/--no-purge, --min-dimension, --match-threshold, --dry, and --json. The CLI does not show the interactive picker; it downloads the highest-ranked candidate automatically.
+CLI options include --embed-size, --purge/--no-purge, --min-dimension, --match-threshold, the shared --dry/--live mode switch, --recursive/--no-recursive for the sub-folder scope, and --json. The CLI does not show the interactive picker; it downloads the highest-ranked candidate automatically.
 
 ## Master Driver Use
 
@@ -121,7 +121,7 @@ From the Master Driver, open ENRICH and select Album Art Sync. The driver passes
 
 ## Troubleshooting
 
-- **No supported audio files found: **Check the selected directory and confirm it contains MP3, FLAC, OGG, M4A, MP4, or Opus files.
+- **No supported audio files found: **Check the selected directory and confirm it contains supported audio files.
 - **No artwork found: **The APIs returned no usable candidates, every candidate failed the dimension or album-match guardrails, or the picker was rejected.
 - **Wrong album candidates: **Use accurate Album and Album Artist tags, increase the match threshold, or reject the candidate in the picker.
 - **Fanart.tv is unavailable: **The resolver falls through to Deezer and then iTunes. Check encrypted Fanart configuration and network access if the fallback sources are insufficient.

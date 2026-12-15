@@ -38,19 +38,19 @@ way to check the order and the settings before a long join.
 
 ## Setup Tab
 
-![The Setup tab: the source folder, the segment list with its reorder buttons, the output file, the boundary settings and the join button](images/setup.png)
+![The Setup tab: the source folder, the segment list with its reorder buttons, the output file, the boundary settings, the stream-copy switch and the Join Segments button](images/setup.png)
 
 - **Source folder:** The folder holding the segments. It is read for the supported audio extensions, and the list shows each file with its measured length.
 - **Segment list:** The join order, top to bottom. Move up and Move down reorder the selected entry; Reload re-reads the folder and keeps the order you chose.
 - **Join into:** The file the join is written to. Empty writes the first segment's stem with `_joined` beside it, so no segment is ever replaced. A name the filesystem accepts is used as typed, including commas, apostrophes and brackets; only characters no filesystem can hold are refused, with the offending name in the message.
 - **Gap (ms):** A slider from 0 to 10,000 ms in 100 ms steps, showing the chosen gap above its track and the span at its right. It inserts silence at every boundary.
 - **Crossfade (ms):** A slider from 0 to 10,000 ms in 100 ms steps, showing the chosen overlap above its track and the span at its right. It applies an equal-power overlap at every boundary. The outgoing tail and the incoming head are faded by a cosine and a sine over the same quarter turn, so correlated audio keeps its level instead of dipping.
-- **Stream-copy when every segment already matches:** On by default. It lets a straight join run without re-encoding; turning it off re-encodes anyway.
+- **Stream-copy when every segment already matches the first file:** On by default. It lets a straight join run without re-encoding; turning it off re-encodes anyway.
 - **Dry Run / Live:** Live writes the joined file; Dry Run plans it and writes nothing.
 
 ## Processing Tab
 
-![The Processing tab: the progress bar, the segment counter and one line per segment read](images/processing.png)
+![The Processing tab: the progress bar, the segment counter, one line per segment read and the Stop button](images/processing.png)
 
 The Processing tab reports the run as it happens: a progress bar over the
 segments, a `Segments: done/total | Errors: n` counter, and one line per
@@ -59,7 +59,7 @@ shows that it is working through the order, and where in the order it is.
 
 ## Results Tab
 
-![The Results tab: the completion heading, the time and the join summary](images/results.png)
+![The Results tab: the completion heading, the time, the join summary, the report path and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
 The Results tab shows the completion heading, the total time, and the summary:
 
@@ -69,7 +69,8 @@ The Results tab shows the completion heading, the total time, and the summary:
 - **Errors:** how many segments could not be read.
 
 View Log opens this run's report, and Open Folder opens the folder the join was
-written to.
+written to. The report path is shown beneath the buttons, and the Results tab
+also carries Undo This Run and Report Folder...
 
 ## The Run Report
 
@@ -131,6 +132,14 @@ artist, date, genre, track and disc numbers, and comment. That is the one policy
 that never invents a value: the join is the first segment's recording extended
 by the rest. WAV and AIFF carry no writable tag block, so the report says the
 tags were not written rather than claiming they were.
+
+## Master Driver Use
+
+From the Master Driver, open UTIL and select Audio Joiner. The card carries the
+segment order (**Segments (comma names)**), the **Gap (ms)** and **Crossfade
+(ms)** sliders, an optional **Output file** and the **Stream-copy when every
+segment already matches** switch, and the batch passes those choices to the
+window. A driven launch can auto-start and displays inherited controls.
 
 ## Command Line
 

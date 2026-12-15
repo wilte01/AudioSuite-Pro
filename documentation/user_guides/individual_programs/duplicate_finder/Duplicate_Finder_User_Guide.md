@@ -29,7 +29,7 @@ This tool needs the Chromaprint fingerprint calculator (`fpcalc`), which ships i
 1. Select the folder holding the library. Sub-folders are included.
 1. Leave Dry Run selected and click SCAN FOR DUPLICATES.
 1. Read the report in the Results tab: one **KEEP** line per recording, followed by its duplicates and each one's measured distance.
-1. If the groups look right, choose Live Update and pick **On duplicate** - Move to quarantine, Delete, or Replace with an ASX stub - then run again.
+1. If the groups look right, choose Live Update and pick **On duplicate** from the dropdown - `quarantine`, `delete`, or `asx-stub`; the line beneath the box names the action (Move to quarantine, Delete (Recycle Bin), or Replace with an ASX stub) - then run again.
 
 ## Setup
 
@@ -39,7 +39,7 @@ Setup opens with the shared Run Controls strip — the source folder, **Browse**
 
 - **Exact matching:** `off` (the default) fingerprints only; `only` groups files whose bytes or decoded samples are identical and never runs the fingerprint calculator; `also` reports both kinds in one run. Hashing decodes every file, so `only` and `also` take longer than a fingerprint scan — but they find the copies a fingerprint threshold can miss, such as two identical files whose tags differ.
 - **Similarity threshold:** the maximum bit-error rate at which two fingerprints count as one recording. Lower is stricter. The default **0.10** was measured, not guessed: on the reference set the same recording at different bitrates scored 0.0000–0.0002 and the closest pair that must stay apart scored 0.1580.
-- **On duplicate:** what a live run does with each duplicate. **Move to quarantine** is the default and the only option that uses the quarantine folder. **Delete (Recycle Bin)** sends it to the Recycle Bin. **Replace with an ASX stub** writes a small playlist beside it, then sends the duplicate to the Recycle Bin; the ASX Playlist Extractor can recreate the file from that stub.
+- **On duplicate:** what a live run does with each duplicate. The dropdown lists the three values `quarantine`, `delete` and `asx-stub`, and the hint line under the box spells out the action for the chosen one: `quarantine` is **Move to quarantine** (the default and the only option that uses the quarantine folder), `delete` is **Delete (Recycle Bin)**, and `asx-stub` is **Replace with an ASX stub**, which writes a small playlist beside the duplicate and then sends the duplicate to the Recycle Bin; the ASX Playlist Extractor can recreate the file from that stub.
 - **Quarantine folder:** where Move to quarantine sends duplicates. Leave it blank to use a `duplicate_quarantine` folder inside the scanned directory. The entry is disabled for the two Recycle Bin options.
 - **Presets:** the shared preset row saves the threshold, the quarantine folder, the duplicate handling and the run mode.
 
@@ -65,15 +65,15 @@ Fingerprinting is the slow part of a scan, so each file's fingerprint is stored 
 
 ## Processing and Results
 
-![The Processing tab part-way through a run](images/processing.png)
+![The Processing tab part-way through a run: the progress bar, counters, worker slots, per-file status lines and the Stop button](images/processing.png)
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished run: the summary, report path and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
 
 
 Processing shows one worker slot per logical CPU (at most eight), a progress bar, the shared processed / skipped / error count and one line per file: `[FINGERPRINT]` or `[CACHED]` while scanning, `[EXACT]` when an exact-only run hashes a file, `[SKIP]` for a file without a readable fingerprint, and `[ERROR]` for a file that could not be hashed.
 
-Results shows the completion summary with the group count, how many of those are exact groups, the duplicate count, how many files were quarantined, deleted or stubbed (or would be, in a dry run) and how many had no fingerprint, beside **View Log** and **Open Folder**.
+Results shows the completion summary with the group count, how many of those are exact groups, the duplicate count, how many files were quarantined, deleted or stubbed (or would be, in a dry run) and how many had no fingerprint, beside **View Log**, **Open Folder**, **Undo This Run** and **Report Folder...**, with the report path shown beneath them.
 
 ## Command Line
 

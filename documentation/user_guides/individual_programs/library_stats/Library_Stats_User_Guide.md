@@ -9,7 +9,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 Library Statistics Dashboard scans a music library and aggregates metadata that is already present in audio tags. It is read-only: it does not analyse audio, detect new values, or write tags. The dashboard shows summary counts, charts, missing-data lists, and tag completeness results.
 
-The window has eight tabs: Setup holds the folder, the scan mode, the two optional export paths and the actions; Processing shows the scan's progress and status; Results appears when a scan finishes, with the counters, the run report and the scanned folder; and Summary, Charts, Missing Data, Completeness and Artwork Gaps hold the dashboard itself.
+The window has eight tabs: Setup holds the folder, the scan mode, the four optional export paths and the actions; Processing shows the scan's progress and status; Results appears when a scan finishes, with the counters, the run report and the scanned folder; and Summary, Charts, Missing Data, Completeness and Artwork Gaps hold the dashboard itself.
 
 ## Quick Start
 
@@ -24,7 +24,7 @@ The window has eight tabs: Setup holds the folder, the scan mode, the two option
 
 ## Scanning
 
-![The Setup tab: the folder to scan, the scan mode and the worker settings](images/setup.png)
+![The Setup tab: the folder to scan, the scan mode, the four optional export files, the Camelot column and the action buttons](images/setup.png)
 
 ![The Processing tab during a scan: worker slots, the progress bar and a status line per finished file](images/processing.png)
 
@@ -48,13 +48,13 @@ The strip also carries Auto Start and Auto End, which mirror the Master Driver's
 
 ## Export Paths
 
-The Setup tab's **Export (optional)** group has one row for a CSV file and one for a JSON file. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when the scan finishes, and an empty field writes nothing. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. The Master Driver passes the same two paths, so a batch scan can write both files without opening the window.
+The Setup tab's **Export (optional)** group has one row for each file: **Export CSV**, **Export JSON**, **Export M3U** and **Export HTML**. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when the scan finishes, and an empty field writes nothing. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. The Master Driver passes the same four paths, so a batch scan can write any of them without opening the window.
 
 ## Results Tab
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished scan: the Library Scan Complete! heading, total scan time, total files, albums and artists, the report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
-When a scan finishes, the window switches to the Results tab. It shows the completion heading, the total scan time, the scan's own counts (total files, albums and artists), a View Log button and an Open Folder button. The tag-level figures are on the Summary tab and the tabs after it, described below.
+When a scan finishes, the window switches to the Results tab. It shows the completion heading, the total scan time, the scan's own counts (total files, albums and artists), the report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons. The tag-level figures are on the Summary tab and the tabs after it, described below.
 
 Every scan writes its report into the folder it scanned, as `library_stats_scan_log.txt`. The report opens with `LIBRARY STATISTICS REPORT`, the Mode, the scanned folder, the cache settings and a rule; then the format breakdown and missing-tag counts; and closes with a SUMMARY block holding the counters, the scan time and the elapsed time. Each scan overwrites the previous report. View Log opens it; the program's diagnostic log under `logs/` is a separate file and is not what the button opens.
 

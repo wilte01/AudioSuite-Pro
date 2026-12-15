@@ -6,8 +6,9 @@ that share one driver, one command line and one registry: tag enrichment
 conversion (loudness normalisation, hum/click removal, silence trimming,
 format conversion, enhancement), library utilities (CD ripping, tag-based
 reorganisation, statistics) and a full multi-stage refinery pipeline. Every
-tool has a generated user guide, a card in the Master Driver control panel,
-and an `audiosuite` CLI subcommand where one exists.
+tool has a generated user guide, a place in the Master Driver control panel (a
+card, or the embedded Refinery pipeline for Audio Refinery), and an `audiosuite`
+CLI subcommand where one exists.
 
 ## Prerequisites
 
@@ -197,7 +198,8 @@ the *same* version does — every command warns once per process and names the
 packages, so a matching version is not mistaken for a current install.
 
 The GUI path is the root launcher `Master_Driver.pyw` (a control panel with a
-card per tool); every tool also has its own `<Tool>.pyw` launcher.
+card per tool; the Audio Refinery is its embedded REFINE pipeline); every tool
+also has its own `<Tool>.pyw` launcher.
 
 ## The tools
 
@@ -289,7 +291,8 @@ to convention.
   registered on the shared `audiosuite` group); GUI-only extras live in
   `ui/`.
 * **`master_driver/`** — the control panel: a card per tool
-  (`ui/cards/{tool_id}_card.py`, the manifest `id` is the filename key), an
+  (`ui/cards/{tool_id}_card.py`, the manifest `id` is the filename key; Audio
+  Refinery is the embedded REFINE tab instead), an
   arg builder (`runner/arg_builder.py`), and a batch orchestrator with an
   explicit dependency graph so parallel runs keep enrich → utility ordering.
 * **Undo** — batch tag edits record an undo snapshot (`Undo_Tag_Edits.pyw`

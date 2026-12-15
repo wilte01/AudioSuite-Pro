@@ -31,31 +31,29 @@ Audio Fingerprinter generates Chromaprint fingerprints with the external fpcalc 
 
 Setup contains the directory picker, fpcalc path, API key controls, lookup and tag-writing switches, score threshold, analysis length, and shared run controls. The last-used directory is restored from suite configuration. The settings scroll in their own column when the window is shorter than they are, so the run controls and the **Include subfolders** switch stay above them, and the **START FINGERPRINTING** button stays at the bottom of the tab at any window size.
 
-- **fpcalc Binary: **Leave blank for FPCALC/PATH resolution or browse to an executable. The status line reports the resolved path.
+- **fpcalc Binary (auto-detected if empty): **Leave blank for FPCALC/PATH resolution or browse to an executable. The status line reports the resolved path.
 - **AcoustID API Key: **Enter a key and Save Key to encrypt it into suite configuration, or Clear to remove the stored key.
 - **Include subfolders: **Walks the selected directory's sub-folders, keeping each folder separate for Album Match. Off by default: a run scans only the selected folder unless this is ticked.
-- **Look up tracks: **Queries AcoustID after fingerprint generation; enabled by default and requires a key.
-- **Write AcoustID tags: **Writes match metadata only for a match in Live Update mode; disabled by default.
-- **Write MusicBrainz identifiers: **Adds MUSICBRAINZ_TRACKID, MUSICBRAINZ_ARTISTID and (when one release is unambiguous) MUSICBRAINZ_ALBUMID to the AcoustID tags. Needs the option above and Live Update; disabled by default. The album id is never guessed - a recording is typically released many times, and the id is written only when exactly one release survives the selection criteria below.
-- **MusicBrainz enrichment: **Queries MusicBrainz directly for the matched recording: its ISRCs and its release's date, label and country. Off by default, because MusicBrainz allows one request per second and an album therefore costs one request per unique recording plus one per unique release. A failed lookup never fails a file: the file keeps its AcoustID result and the message names the failure.
-- **Write ISRCs: **Writes the retrieved ISRCs in each format's native convention - the ID3 TSRC frame for MP3/WAV/AIFF/DSF, the ----:com.apple.iTunes:ISRC freeform atom for M4A/MP4, and an ISRC comment/item for FLAC/OGG/Opus/WavPack/APE/Musepack. Needs the enrichment option above, Write AcoustID tags, and Live Update; disabled by default. A lookup that returns no ISRCs never blanks an ISRC the file already had.
-- **Submit ISRCs to MusicBrainz: **Offers the ISRCs each file's own tags carry to MusicBrainz for its matched recording. Needs MusicBrainz enrichment, because that lookup is what tells the run which ISRCs are already registered, so only new codes are sent. Disabled by default. In Dry Run the exact XML payload is written to the log and nothing is posted; a Live Update needs a token.
-- **MusicBrainz Token: **An OAuth access token with the submit_isrc scope, stored encrypted in the suite config. The MUSICBRAINZ_TOKEN environment variable overrides the stored value. The token is never accepted as a command-line argument, because argv is visible in process listings and shell history. The legacy application-token alternative (HTTP Digest) is CLI-only: --mb-auth app-token --mb-user <name>.
+- **Look up tracks in the AcoustID database: **Queries AcoustID after fingerprint generation; enabled by default and requires a key.
+- **Write AcoustID tags to matched files (requires Live Update): **Writes match metadata only for a match in Live Update mode; disabled by default.
+- **Also write MusicBrainz identifiers (track / artist / album) on a match: **Adds MUSICBRAINZ_TRACKID, MUSICBRAINZ_ARTISTID and (when one release is unambiguous) MUSICBRAINZ_ALBUMID to the AcoustID tags. Needs the option above and Live Update; disabled by default. The album id is never guessed - a recording is typically released many times, and the id is written only when exactly one release survives the selection criteria below.
+- **Query MusicBrainz directly: **Queries MusicBrainz directly for the matched recording: its ISRCs and its release's date, label and country. Off by default, because MusicBrainz allows one request per second and an album therefore costs one request per unique recording plus one per unique release. A failed lookup never fails a file: the file keeps its AcoustID result and the message names the failure.
+- **Also write the retrieved ISRCs: **Writes the retrieved ISRCs in each format's native convention - the ID3 TSRC frame for MP3/WAV/AIFF/DSF, the ----:com.apple.iTunes:ISRC freeform atom for M4A/MP4, and an ISRC comment/item for FLAC/OGG/Opus/WavPack/APE/Musepack. Needs the enrichment option above, Write AcoustID tags, and Live Update; disabled by default. A lookup that returns no ISRCs never blanks an ISRC the file already had.
+- **Submit the files' own ISRCs to MusicBrainz: **Offers the ISRCs each file's own tags carry to MusicBrainz for its matched recording. Needs MusicBrainz enrichment, because that lookup is what tells the run which ISRCs are already registered, so only new codes are sent. Disabled by default. In Dry Run the exact XML payload is written to the log and nothing is posted; a Live Update needs a token.
+- **MusicBrainz Token (OAuth, scope submit_isrc): **An OAuth access token with the submit_isrc scope, stored encrypted in the suite config. The MUSICBRAINZ_TOKEN environment variable overrides the stored value. The token is never accepted as a command-line argument, because argv is visible in process listings and shell history. The legacy application-token alternative (HTTP Digest) is CLI-only: --mb-auth app-token --mb-user <name>.
 - **MBID Region: **Optional two-letter country code (ISO 3166-1 alpha-2, e.g. GB) stored in suite configuration. It only breaks ties between otherwise identical releases (same track and disc counts, same release group); it can never select a release on its own.
 - **Album Match: **Clusters each folder's lookups by MusicBrainz release group and tags only when the album is decided. A release group forms a cluster when at least three files (the --album-min default) carry candidates in it; the cluster is decided when its score (files voting times average confidence) leads the runner-up by 25 percent. Well-known albums often tie exactly (one test album produced eight clusters at the same score, because a recording appears on every release group containing it); when the files share one album tag and it matches exactly one tied cluster, that cluster is decided - the user's own tag is the evidence, and a match against several clusters still refuses to guess. Ambiguous albums are left untagged with the whole tied set named in the log. Files no decided cluster claims fall back to per-file matching. Disabled by default.
 - **Min Score: **A slider over 0.0 to 1.0 in steps of 0.05, showing the chosen score above its track and the accepted span at its right; default 0.5. Higher values are stricter.
-- **Max Length: **A slider over 1 to 600 seconds, showing the chosen length above its track and the accepted span at its right; default 120. fpcalc still reports full file duration for lookup checks.
+- **Max Length (sec): **A slider over 1 to 600 seconds, showing the chosen length above its track and the accepted span at its right; default 120. fpcalc still reports full file duration for lookup checks.
 - **Dry Run / Live Update: **Dry Run prevents tag writes. Live Update is required for tag writing.
 
 ## Processing and Results
 
-![The Processing tab part-way through a run](images/processing.png)
+![The Processing tab part-way through a run: the progress bar, counters, worker slots, per-file status lines and the Stop button](images/processing.png)
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished run: the counters, elapsed time, report path and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
-
-
-Processing shows total and processed counts, errors, per-file status lines, and a worker-slot label per logical CPU (at most eight). Each file is fingerprinted, optionally looked up, and optionally tagged. Results reports identified matches, no matches, tags written, lookup skips, errors, and elapsed time.
+Processing shows total and processed counts, errors, per-file status lines, and a worker-slot label per logical CPU (at most eight). Each file is fingerprinted, optionally looked up, and optionally tagged. Results reports Total, Identified matches, No Match, Tags Written and Errors, with the elapsed time; it adds an Album Ambiguous count when any folder tied in Album Match mode, and shows the ISRC submission outcome when that ran. Lookup skipped is reported in the run log's SUMMARY.
 
 The GUI writes fingerprint_dry_run_log.txt or fingerprint_live_log.txt in the input directory. Results are sorted by file path when displayed.
 
@@ -63,7 +61,7 @@ In Album Match mode the log starts with one [ALBUM] line per folder summarising 
 
 ## Fingerprinting Pipeline
 
-1. Discover supported audio files recursively below the selected directory.
+1. Discover supported audio files below the selected directory, walking sub-folders only when **Include subfolders** is ticked (off by default).
 1. Resolve fpcalc using the explicit path, FPCALC, or PATH.
 1. Run fpcalc with the selected maximum length and parse DURATION and FINGERPRINT.
 1. Skip lookup when disabled or when no key is available.
@@ -132,7 +130,7 @@ Options include --recursive/--no-recursive (walk sub-folders; off by default), -
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Audio Fingerprinter. The driver passes the directory, mode, the card's **Include subfolders** switch, start/end behaviour, and fingerprint options through the launch handshake. A driven launch can auto-start and displays inherited controls.
+From the Master Driver, open ENRICH and select Audio Fingerprinter. The card carries its own **Include subfolders** switch, **Lookup matches via AcoustID**, **Write fingerprint tags to files**, **Enrich matches from MusicBrainz (ISRCs, release facts)**, **Write ISRC tags (needs MusicBrainz + tags + Live)**, **Score Threshold** and **Max Analysis Length (s)** sliders, an optional **fpcalc Path** and an **AcoustID API Key** field. The driver passes the directory, mode, start/end behaviour and those choices through the launch handshake. A driven launch can auto-start and displays inherited controls.
 
 ## Troubleshooting
 

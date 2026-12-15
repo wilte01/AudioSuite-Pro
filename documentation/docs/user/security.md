@@ -12,8 +12,11 @@ Every program that runs another process goes through one wrapper
 everywhere and there is nothing to configure.
 
 - **Executables are allow-listed.** Only the Python interpreters the suite
-  understands and the audio tools it ships against (`ffmpeg`, `ffprobe`) may be
-  launched. Anything else is refused before it starts.
+  understands, the audio tools it ships against (`ffmpeg`, `ffprobe`,
+  `fpcalc`), the operating system's file openers (`open`, `xdg-open`,
+  `explorer`) and the two system utilities the suite calls (`icacls` for key
+  file permissions, `eject` for a CD tray) may be launched. Anything else is
+  refused before it starts.
 - **Scripts must be first-party.** Script paths must end in `.py` or `.pyw` and
   must exist; the path is resolved first, so a symlink or `..` segment cannot
   redirect the suite to another file.
@@ -36,19 +39,30 @@ ampersands and accented or non-Latin characters are all valid.
 
 ## API keys are encrypted
 
-Keys you enter for an online service (Fanart.tv is the one that needs them) are
-encrypted with Fernet symmetric encryption before they are written to disk.
+Credentials you enter for an online service are encrypted with Fernet
+symmetric encryption before they are written to disk. Two stores exist:
 
-- On first use the module creates a key file (`album_art_config.key`) next to
-  the configuration file. API keys are stored encrypted in
-  `album_art_config.json`. Both live in one place,
+- **Album Art Sync:** the Fanart.tv key, in `album_art_config.json`.
+- **Audio Fingerprinter:** the AcoustID API key (`acoustid_api_key`) and the
+  MusicBrainz submission token (`musicbrainz_token`), in the shared
+  `audio_suite_config.json`.
+
+For Album Art Sync, on first use the module creates a key file
+(`album_art_config.key`) next to the configuration file. API keys are stored
+encrypted in `album_art_config.json`. Both live in one place,
   `album_art_sync/config/`, and every entry point — the window and the
   command-line or batch runs — reads that same file. An installation from an
   earlier version may still hold a copy beside the module or in its `core/`
   folder; the first load copies it and its `.key` into `config/` and leaves the
   originals in place.
-- Both files are git-ignored and must never be committed or shared. A backup
-  copy of a replaced key file (`*.key.bak`) is secret-class too.
+
+The shared store's key file is `audio_suite_config.key`, beside
+`audio_suite_config.json`; the `KeyManager` derives it from the config file's
+own path (`<config path>.key`).
+
+- Every one of these files is git-ignored and must never be committed or
+  shared. A backup copy of a replaced key file (`*.key.bak`) is secret-class
+  too.
 - If the key file is ever replaced, values encrypted under the old key stop
   decrypting and must be re-entered; the module logs a WARNING saying so at
   launch. Before overwriting a key file it copies the old one to
@@ -63,18 +77,22 @@ writes a decrypted key to a log, a report or a screenshot-visible field.
 
 ## Safe file selection
 
-Use the built-in folder browser. It validates what you picked before any tool
-touches it.
+Use the built-in folder browser. The Master Driver checks the folder you pick
+with the shared validator before it keeps the path.
 
 | Input | Result |
 |---|---|
 | `D:\Audio Files\Collection` | valid |
 | `/home/user/music` | valid |
 | `C:\..\Windows\System32` | refused: directory traversal |
-| `C:\My<Files>Music` | refused: characters the shell would read as syntax |
+| `C:\My<Files>Music` | refused: characters outside the allowed path set |
 | `CON` | refused: reserved Windows device name |
 
-A refused path shows a dialog naming the reason; nothing is written.
+A refused folder shows an **Invalid Path** warning — "Selected folder path is
+invalid or potentially unsafe." — and the field keeps its previous value;
+nothing is written. A folder reached through a symlink that resolves outside
+your home or temporary folder is logged as a warning and still allowed, so a
+library on a secondary drive keeps working.
 
 ## Network connections
 
@@ -114,9 +132,8 @@ for where the files live.
 | `Executable not allowed` | something tried to launch a program outside the allow-list | run the suite's own programs; if a first-party tool triggers this, report it |
 | `Control character in argument` | a value contained a NUL character, which an argument cannot carry | rename the file; semicolons, pipes, angle brackets, backticks, quotes and `&` are all fine |
 | `Path too long` | the full path exceeds the platform limit | shorten the folder name or move the library closer to the drive root |
-| `Directory traversal detected` | a path contained `..` | pick the folder with the browser instead of typing it |
 | `Script file does not exist` | a program file is missing or was moved | reinstall or repair the suite |
-| `Invalid path selected` | the folder no longer exists or is unreadable | re-select it in the browser |
+| `Invalid Path` | the folder was refused by the path check: a `..` segment, a reserved Windows device name, a character outside the allowed set, or a path over the platform limit | pick the folder with the browser instead of typing it, or move the library to a plain path |
 | SSL certificate error | wrong system clock, or a proxy intercepting HTTPS | correct the date/time, then check the network |
 | API keys stopped working | the key file was replaced | restore the `.bak` key file (see above) and re-enter the keys |
 
@@ -127,8 +144,9 @@ against someone who already has that account. It also does not manage your
 backups. Practically:
 
 1. **Back up the config directory.** Copy `audio_suite_config.json`,
-   `album_art_config.json` and `album_art_config.key` together; a key without
-   its config is useless and vice versa.
+   `audio_suite_config.key`, `album_art_config.json` and
+   `album_art_config.key` together; a key without its config is useless and
+   vice versa.
 2. **Keep the key files private.** Restrict who can read them, and never paste
    one into a ticket or a chat.
 3. **Rotate keys you have exposed.** Replace a key at the provider, then

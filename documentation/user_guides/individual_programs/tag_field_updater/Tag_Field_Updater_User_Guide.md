@@ -159,7 +159,7 @@ A parsed genre goes through the same slash rule as the original mode, so `Rock/P
 
 ## Using the GUI
 
-Double-click Tag_Field_Updater.pyw to launch the graphical interface. The window has the same three tabs as every other tool in the suite — **1. Setup**, **2. Processing** and **3. Results** — with a **Help** button at the top right that opens this guide, and it grows with the window so a deep library path and a long pattern list are read in place rather than cut off.
+Double-click Tag_Field_Updater.pyw to launch the graphical interface. The window has the same three tabs as every other tool in the suite — **1. Setup**, **2. Processing** and **3. Results** — with **Glossary**, **Help** and **Quick Help** buttons at the top right (Help opens this guide, Glossary opens the suite glossary and Quick Help opens a short help page inside the window), and it grows with the window so a deep library path and a long pattern list are read in place rather than cut off.
 
 ### 1. Setup tab
 
@@ -227,12 +227,14 @@ Options:\
     --save-action-group NAME  Save this run's patterns under this name\
     --list-action-groups List the saved action groups and exit\
     --only-fill-blanks / --overwrite  Keep an existing tag (default) or replace it\
-    --log-level LEVEL    Logging verbosity: DEBUG, INFO, WARNING, ERROR\
+    --end / --no-end     Close the console window when the run finishes (the default), or keep it open until you close it\
+
+`--log-level LEVEL` (DEBUG, INFO, WARNING, ERROR) is an option of the `audiosuite` group, so put it before the command name.\
 
 Examples:\
 \
     audiosuite tag-update D:\Music --dry --json\
-    audiosuite tag-update /home/user/music --log-level DEBUG\
+    audiosuite --log-level DEBUG tag-update /home/user/music\
     audiosuite tag-update D:\Music --pattern "%track%. %artist% - %title%" --dry\
     audiosuite tag-update D:\Music --pattern "%artist% - %title%" --live\
     audiosuite tag-update D:\Music --action-group Bandcamp --live\
@@ -267,7 +269,7 @@ Files are skipped (not errored) for several reasons. The log records the specifi
 - **No ID3 tags: **MP3 file with no ID3 tag header
 - **No target tags found: **File has tags but none of the target fields contain a slash
 
-Search the log file for "Skipped file" to see all skip reasons.
+Search the log file for "Skipped " to see all skip reasons.
 
 ## Safety Features
 
@@ -317,8 +319,7 @@ The tool is structured as a clean Python package with separated concerns:
 - **core/filename_tags.py: **Writes parsed fields through the shared editable-tag API
 - **core/processor.py: **TagProcessor orchestrating directory scanning and file dispatch, selecting the source, and `run_scan`, the GUI's entry point that publishes the progress/completion/error callbacks and builds the run report
 - **utils/config.py: **Action groups in the shared `audio_suite_config.json`
-- **ui/app.py: **Tkinter GUI application, on the suite's shared analysis/tag scaffold
-- **ui/setup_tab.py, ui/processing_tab.py, ui/results_tab.py: **The three tabs, built from the suite's shared widgets
+- **ui/app.py, ui/setup_tab.py: **The window and its Setup tab, built from the suite's shared widgets on the shared `SuiteApp` shell, which owns the Processing and Results tabs
 - **utils/cli_args.py: **The Master Driver's launcher handshake
 - **cli.py: **Click CLI command registered under the audiosuite group
 

@@ -67,9 +67,9 @@ Major keys are displayed without a suffix, while minor keys end in m. Common fla
 
 ## Processing and Results
 
-![The Processing tab part-way through a run](images/processing.png)
+![The Processing tab part-way through a Dry Run: the worker slots, the progress bar, the counters, one status line per finished file and the Stop button](images/processing.png)
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished Dry Run: the Analysis Complete! heading, elapsed time, summary counters, report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
 
 

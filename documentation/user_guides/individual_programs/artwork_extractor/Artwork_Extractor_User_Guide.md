@@ -40,7 +40,7 @@ run would write — and what it would keep — before anything on disk changes.
 - **Sidecar name:** The base name of the written file. The extension is chosen from the image's own bytes, so `cover` produces `cover.jpg` for a JPEG and `cover.png` for a PNG. A name carrying a path is refused: a sidecar must land in the album folder it belongs to.
 - **Replace an existing sidecar:** Off by default. An existing `cover.jpg` is reported as kept and is left exactly as it is, bytes and timestamp alike — overwriting a curated cover destroys the better copy. Tick this to replace it.
 - **Also read sub-folders:** Off by default, because each folder is its own album. Tick it to extract across a library tree; each picture is still written beside the file it came from.
-- **Dry Run / Live:** Live writes the sidecars; Dry Run writes only the report.
+- **Mode:** Dry Run or Live Update. The window opens on Live Update; Live Update writes the sidecars, and Dry Run writes only the report.
 
 ## What Gets Written
 
@@ -65,7 +65,7 @@ The Results tab shows the completion heading, the total time, and the summary:
 - **Mode:** Written or Dry run.
 - **Errors:** files whose picture could not be read or written.
 
-View Log opens this run's report, and Open Folder opens the scanned folder.
+The Results tab names this run's report file and carries **View Log**, **Open Folder**, **Undo This Run** and **Report Folder...**. View Log opens this run's report, and Open Folder opens the scanned folder.
 
 ## The Run Report
 

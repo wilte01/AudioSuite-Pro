@@ -98,15 +98,15 @@ A pattern that resolves to a `.` or `..` path component, a drive-qualified value
 
 ## Processing Tab
 
-![The Processing tab part-way through a run](images/processing.png)
+![The Processing tab part-way through a run: the current file, progress bar, counters and one line per resolved path](images/processing.png)
 
 The Processing tab reports the current file in its status line, `Current File: <name>`, a progress bar that fills as scanned files are processed, and the counter line `Scanned: 0 | Processed: 0 | Skipped: 0 | Errors: 0`, which fills in as the run proceeds. Each resolved destination path, skip notice or pattern error is appended to the path list below the counters, and the same lines make up the body of the run report. Skips include files with no usable album/title tags, files whose pattern resolves to an empty path, and files whose destination path already exists. Pattern parsing failures and operating-system/value errors increment Errors.
 
 ## Results
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished run: the counters, report path and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
-When an execute run finishes, the window switches to the Results tab. It shows the completion heading, the total time, the four final counters, a View Log button for this run's report and an Open Folder button for the destination directory. A preview leaves the window on the Processing tab so its planned paths stay visible.
+When an execute run finishes, the window switches to the Results tab. It shows the completion heading, the total time, the four final counters, the report path, a View Log button for this run's report, an Open Folder button for the destination directory, an Undo This Run button and a Report Folder... button. A preview leaves the window on the Processing tab so its planned paths stay visible.
 
 Every run writes its report into the Source Music Directory, beside the files it scanned:
 
@@ -130,7 +130,7 @@ CLI options include --output-dir, --action copy|move, --dry/--live, --specific-p
 
 ## Master Driver Use
 
-From the Master Driver, open UTIL and select Tag-Based File Reorganizer. The utility is standalone and opens its own workflow in the same three tabs. The selected directory, the Mode and the Auto Start / Auto End options are passed through the driver launch context and appear in the Run Controls strip, which is locked while the tool is driven; use the reorganizer's Destination, Action, Pattern Templates, Preview, Execute and Stop controls for the operation.
+From the Master Driver, open UTIL and select Tag-Based File Reorganizer. The utility is standalone and opens its own workflow in the same three tabs. The card carries its own **Output Directory** (required, marked with a red required caption), **Action** (`copy` or `move`), **Specific Artist Pattern** and **Various Artists Pattern** fields, and the batch passes them as `--output-dir`, `--action`, `--specific-pattern` and `--various-pattern`. A blank Output Directory marks the step Blocked before launch with the message "Output Directory is required — choose a destination folder." The selected directory, the Mode and the Auto Start / Auto End options also pass through the driver launch context and appear in the Run Controls strip, which is locked while the tool is driven.
 
 ## Troubleshooting
 

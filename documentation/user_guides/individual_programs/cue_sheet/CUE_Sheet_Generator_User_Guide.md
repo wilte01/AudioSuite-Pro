@@ -92,11 +92,14 @@ The window is on the Master Driver's UTIL tab, in the **Convert & Import**
 section. Tick its card and the driver's batch schedules it as its own step: the
 step hands the window the folder the driver is pointed at, the driver's
 Live/Dry choice and its **Auto Start** / **Auto End** pair, so a batch run
-starts on its own, writes `album.cue` and the run report, then closes. The
-sheet target and the album fields are left at their window defaults, so a batch
-writes `album.cue` beside the tracks with no album-level title or artist. The
-step is a leaf: it reads tags and writes one sheet, so no other step has to run
-before it and nothing it writes feeds another tool.
+starts on its own, writes the sheet and the run report, then closes. The card
+also carries the window's three album fields - **Sheet file (optional)**, **Album
+title** and **Album artist** - and the batch passes them as `--output`,
+`--album-title` and `--album-artist`. Leave them blank and a batch writes
+`album.cue` beside the tracks with no album-level title or artist. The card's
+run-order sentence places the step after the CD ripper, writing the folder's
+sheet from the tracks already present; it reads tags and writes one sheet, so
+nothing it writes feeds another tool.
 
 There is no second command behind the batch step: it is the same window, and
 the window writes the sheet through the same builder `audiosuite cue generate`

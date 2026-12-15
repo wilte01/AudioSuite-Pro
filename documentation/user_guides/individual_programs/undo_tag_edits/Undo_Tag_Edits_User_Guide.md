@@ -15,7 +15,7 @@ Undo Tag Edits is a safety net for anyone using the Audio Suite tagging tools. E
 
 \1. Open the Master Driver.\
 2. Click the UTIL button on the left.\
-3. Scroll to the bottom of the Utilities list to the Undo Tag Edits card.\
+3. In the Utilities list, open the **Tags & Artwork** section and find the Undo Tag Edits card.\
 4. Click Open Undo.\
 5. In the window that opens, select a run from the Recent runs list.\
 6. Read the preview to confirm it is the run you want to undo.\
@@ -32,7 +32,7 @@ Undo history is recorded automatically by the tools that change tag metadata, by
 - **In-place audio repairs: **files repaired by Noise Reduction or Pop & Click Remover are put back exactly as they were before the run — the original audio, byte for byte, along with the tags that were in the file at the time. The preview line for these runs reads 'Restore original audio' rather than 'Restore tags'.
 - **File moves: **files that a reorganiser run moved are moved back to their original folder.
 - **File copies: **copies created by a reorganiser run are removed from the destination folder.
-- **Deletions: **files deleted by a Metadata Scrubber restore run are brought back with their original content.
+- **Deletions: **files removed by a Music Format Converter run with delete-originals ticked are brought back with their original content.
 
 No extra setup is needed. The snapshots are created automatically in the background while a tool runs — you never have to remember to turn anything on.
 
@@ -61,6 +61,8 @@ When you select a run, this panel explains exactly what undoing it will do, for 
 **Refresh: **Re-reads the undo history. Use it after running another tag tool so the new run appears in the list.
 
 **Help: **Opens this guide.
+
+**Glossary: **Opens the suite's glossary page of audio words.
 
 ## The Confirmation Step
 

@@ -38,13 +38,13 @@ before a long run.
 
 ## Setup Tab
 
-![The Setup tab: the Change row chooses Tempo or Pitch, the two value sliders, the setting line and the Process Files button](images/setup.png)
+![The Setup tab: the Mode dropdown, the Change row choosing Tempo or Pitch, the two value sliders, the setting line and the Process Files button](images/setup.png)
 
 - **Source folder:** The folder holding the files. Every supported audio file directly inside it is processed; subfolders are not searched.
 - **Change:** Tempo changes the length at the same pitch; Pitch changes the pitch at the same length. The mode and the value together are the setting, and a run uses exactly one of them.
 - **Tempo rate (factor):** How many times faster the result plays. `1.25` plays a `1.000 s` file in `0.800 s`; `0.8` plays it in `1.250 s`. Set it on the slider, which shows the current value above the track and the accepted range, `0.25` to `4.0`, to its right.
 - **Pitch shift (semitones):** How far the pitch moves. `12` is an octave up and `-12` an octave down; fractions such as `0.5` are accepted. Set it on the slider, which shows the current value above the track and the accepted range, `-24` to `24`, to its right.
-- **Dry Run / Live:** Live writes the results; Dry Run reads, measures and reports without writing.
+- **Mode:** **Dry Run** or **Live Update**. Live Update writes the results; Dry Run reads, measures and reports without writing. The tool opens in Live Update.
 
 The setting line under the sliders shows the setting the run would use, and says
 so when it asks for no change. A neutral setting (rate `1.0`, or `0` semitones)
@@ -69,10 +69,12 @@ The Results tab shows the completion heading, the total time, and the summary:
 - **Skipped:** how many files were left alone, with the reason in the report.
 - **Errors:** how many files could not be read or written.
 
-View Log opens this run's report, and Open Folder opens the folder the results
-were written to.
+View Log opens this run's report, Open Folder opens the folder the results were
+written to, the `Report:` line names this run's report, Undo This Run stays
+greyed out because Pitch / Time writes new files rather than rewriting them in
+place, and Report Folder... chooses where later reports go.
 
-![The Results tab after a finished run: the completion heading, the elapsed time, the written and skipped counts, and the View Log and Open Folder buttons](images/results.png)
+![The Results tab after a finished run: the completion heading, the elapsed time, the written and skipped counts, the report line and the action buttons](images/results.png)
 
 ## The Run Report
 

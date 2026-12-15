@@ -141,7 +141,7 @@ Displays:
 
 ### 3. Results
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished Dry Run: the Analysis Complete! heading, elapsed time, summary, report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
 Displays the final summary after processing completes:
 
@@ -338,7 +338,7 @@ audiosuite tempo <directory> [--dry|--live] [--json|--text]
 | Argument / Option | Description |
 | --- | --- |
 | directory | Required positional path to the music directory. The directory must already exist. |
-| --dry / --live | Preview only, or write TEMPO tags. Omitting the flag is equivalent to --dry. |
+| --dry / --live | Preview only, or write TEMPO tags. Omitting the flag is equivalent to --live. |
 | --json / --text | Emit machine-readable JSON (default) or a one-line text summary. |
 | --scheme <name> | Scheme to apply. Omitting the flag uses the saved scheme, else Italian. |
 | --recursive / --no-recursive | Also scan sub-folders (each file keeps its path relative to the selected folder), or keep to one level. Default: --no-recursive. |

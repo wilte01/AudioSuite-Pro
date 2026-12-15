@@ -33,7 +33,7 @@ It also restores a file that Duplicate Finder replaced with a suite stub: the ke
 
 ### Setup
 
-![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
+![The Setup tab, filled in for a Dry Run with the sample folder: source folder, run controls, presets, Include subfolders, auto-end and START EXTRACTION](images/setup.png)
 
 Setup contains the target directory, action mode, shared run controls, presets, and the start button. The last-used directory can be restored from shared suite configuration. A Master Driver launch can provide the directory and inherited control values through the launcher handshake.
 
@@ -47,15 +47,15 @@ Setup contains the target directory, action mode, shared run controls, presets, 
 
 ### Processing
 
-![The Processing tab part-way through a run](images/processing.png)
+![The Processing tab part-way through a run: the progress bar, counters, per-playlist status lines and the Stop button](images/processing.png)
 
 The Processing tab is the suite's shared run display: a progress bar over the playlists in the selected folder, a counters line (**Extracted** and **Failed**), and one line per playlist as it is parsed and verified. Each playlist is classified as a success or failure during parsing and verification. Permanent extraction may reclassify a parsed success as a failure if copying or ASX removal fails.
 
 ### Results
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished run: the counters, report path and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
-Results shows the completion heading, the run's total, extracted and failed counts, and how long it took, with View Log and Open Folder. View Log opens Extraction_Log.txt, the report the run wrote in the selected directory. Open Folder opens that directory, because extracted audio is copied there.
+Results shows the completion heading, the run's total, extracted and failed counts, and how long it took, with View Log, Open Folder, Undo This Run and Report Folder..., and the report path shown beneath the buttons. View Log opens Extraction_Log.txt, the report the run wrote in the selected directory. Open Folder opens that directory, because extracted audio is copied there.
 
 ## ASX Parsing Rules
 

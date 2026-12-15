@@ -69,7 +69,7 @@ Four surfaces exist, and each has a first-party host that really calls it:
 | Surface | First-party host |
 | --- | --- |
 | `tool` | `audio_suite_shared.tool_plugin` (the tool registry), `audiosuite <cli_command>` and the Master Driver (toggle, arguments, card, launcher) |
-| `tool.ui` | `master_driver.ui.utilities_window` / `enrich_tab`, which call the plugin's own card builder |
+| `ui` (declared as the manifest table `[tool.ui]`) | `master_driver.ui.utilities_window` / `enrich_tab`, which call the plugin's own card builder |
 | `tag_processor` | `tag_field_updater.core.processor.TagProcessor`, once per file during `audiosuite tag-update` |
 | `analysis` | `library_stats.core.file_processor.scan_directory`, once per file during `audiosuite stats` |
 

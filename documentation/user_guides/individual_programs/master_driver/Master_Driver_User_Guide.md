@@ -30,7 +30,7 @@ Use this sequence for a normal batch operation:
 
 ## The Main Window
 
-![The Master Driver window: the module cards, the shared run controls and the log panel](images/window.png)
+![The Master Driver window with the REFINE tab open: the shared run controls, the Best Audio row and the Refinery stage panels, with the SETTINGS tab below the three work tabs](images/window.png)
 
 ### REFINE
 
@@ -67,7 +67,7 @@ The Help menu opens the documents and notices that ship with the installation:
 - **What's New: **Shows the changes recorded for the installed version.
 - **Full Changelog: **Shows every released version's changes, and reports when the installation carries no changelog to read.
 - **Licences: **Opens a read-only window listing the licence texts this copy ships, so you can read them without browsing the install folder.
-- **About: **Shows the version of the copy you run, for example Version 3.3.1. Select Copy to put that line on the clipboard, so you can paste it into a message. A short Copied. under the buttons says the copy worked.
+- **About: **Shows the version of the copy you run, for example Version 3.4.0. Select Copy to put that line on the clipboard, so you can paste it into a message. A short Copied. under the buttons says the copy worked.
 
 Licences shows the suite's own GPL-3.0 licence and its third-party notices, plus the GNU LGPL 2.1 text, Chromaprint's notice and the provenance record for the two bundled binaries that the LGPL text covers, fpcalc.exe and discid.dll. The list is what the copy actually carries: an installed build reads its licenses folder, and a source checkout reads the same files from the packaging folder, so the entry works before an installer exists. A text that is present but cannot be opened is reported rather than silently skipped, and a build that carries no texts says so instead of opening an empty window. The window itself is read-only. Open in default app hands the selected file to your usual viewer if you want to keep or print it, and the command line can print the same texts with audiosuite licences.
 
@@ -114,7 +114,7 @@ Each card header shows its step number in that order and marks the step Ready or
 - **Album Art Normalizer: **Resizes and normalises embedded artwork with a selectable target size and supports folder.jpg normalisation.
 - **Tag Editor: **Edits common tags in an interactive grid. The driver passes its directory, mode, auto-start and auto-end settings to the window, so a batch cannot be rewritten mid-run.
 - **Tag Field Updater: **Scans and updates tag fields. The card also tags from filenames: its box holds one pattern per line, in the order they are tried, a Saved group list fills the box from a saved set, and a fill-blanks choice decides whether an empty field is filled or every field is written.
-- **Undo Tag Edits: **Restores tags from snapshots recorded before batch edits.
+- **Undo Tag Edits: **Restores files and tags from snapshots recorded before batch edits, including the in-place audio writes.
 
 ### Analysis & Inspection
 
@@ -151,7 +151,7 @@ A step whose required step did not succeed is skipped rather than started, in bo
 
 A step is reported as refused when another run was already processing its folder. The step did nothing at all, so its line carries the reason rather than a failure, and any step that needed it is skipped in the same way.
 
-While a batch runs, the control strip shows the current step (for example, Step 2 of 6: Mood Analyzer), a progress bar, and the elapsed time with an estimate of the rest. The estimate is the average duration of the steps that have already finished multiplied by the number still to run; after a first batch, the per-tool durations the driver records in audio_suite_config.json (under tool_durations) let it show an estimate before any step has finished on later runs. The progress widgets appear when the batch starts and hide when it completes.
+While a batch runs, the control strip shows one line per step (for example, `[2/6] Mood Analyzer ▶ running  (0:12)`), an overall line with the completed count, the elapsed time and an estimate of the rest (for example, `Overall: 1/6 completed · 1 running · Elapsed: 0:12 · ETA: 0:45`), and a progress bar. The estimate is the average duration of the steps that have already finished multiplied by the number still to run; after a first batch, the per-tool durations the driver records in audio_suite_config.json (under tool_durations) let it show an estimate before any step has finished on later runs. The progress widgets appear when the batch starts and hide when it completes.
 
 ## Safe Operating Practices
 
@@ -160,7 +160,7 @@ While a batch runs, the control strip shows the current step (for example, Step 
 - Confirm the directory path before launching. The driver validates that required directories exist.
 - For conversion, review the detected input format, output format, quality, output directory, and delete-originals setting.
 - Do not close the application while a batch is running unless you accept that child processes may be interrupted.
-- Use Undo Tag Edits for supported tag-edit snapshots after a batch run; it does not undo audio processing or file moves.
+- Use Undo Tag Edits to restore batch changes; it restores in-place audio writes byte for byte as well as tag edits, but it does not undo file moves.
 
 ## Troubleshooting
 

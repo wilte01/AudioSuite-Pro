@@ -79,9 +79,9 @@ The shared tag writer stores REPLAYGAIN_TRACK_GAIN, REPLAYGAIN_ALBUM_GAIN, REPLA
 
 ## Processing and Results
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished Dry Run: the Analysis Complete! heading, elapsed time, summary counters, report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
-Processing shows the overall status line, the progress bar, the **Processed:** and **Errors:** counter, and the **Active Workers** panel with one **W1…Wn** slot per worker (one per logical CPU, at most eight). Each finished folder adds one line per file to the shared file list, giving the file name, its LUFS, its track gain, the folder's album gain and its status. Results shows **ReplayGain Analysis Complete!**, the elapsed time, the summary counters, and the **View Log** and **Open Folder** buttons.
+Processing shows the overall status line, the progress bar, the **Processed:** and **Errors:** counter, and the **Active Workers** panel with one **W1…Wn** slot per worker (one per logical CPU, at most eight). Each finished folder adds one line per file to the shared file list, giving the file name, its LUFS, its track gain, the folder's album gain and its status. Results shows **Analysis Complete!** in a Dry Run or **ReplayGain Tagging Complete!** in Live Update, the elapsed time, the summary counters, the report path, and the **View Log**, **Open Folder**, **Undo This Run** and **Report Folder...** buttons.
 
 ## Logs
 

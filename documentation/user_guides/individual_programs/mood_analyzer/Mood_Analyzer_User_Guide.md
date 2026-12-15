@@ -31,7 +31,7 @@ The analyser uses the shared Audio Suite supported audio extensions, including M
 
 Setup contains the directory picker, run mode, analysis duration, scope switch, parallel worker controls, presets, and shared run controls. The last-used directory, the scope switch and the parallel settings are stored in shared suite configuration.
 
-- **Analysis Duration: **Defaults to 90 seconds in the GUI, the Master Driver and the command line. All three accept 10 through 600 seconds; shorter values are faster but sample less of each track.
+- **Analysis Duration: **Defaults to 90 seconds in the GUI, the Master Driver and the command line. The Master Driver's slider and the command line accept 10 through 600 seconds; the GUI's typed field has no range check, so the run uses the number you enter. Shorter values are faster but sample less of each track.
 - **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is analysed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
 - **Parallel Processing: **When enabled, CPU-bound mood analysis uses ProcessPoolExecutor; otherwise the thread-based path is used.
 - **Workers: **Sets the maximum worker count; the default is one worker per logical CPU, capped at 8.
@@ -67,9 +67,9 @@ The signal mood engine scores two axes. Arousal represents energy versus calm an
 
 ## Processing and Results
 
-![The Results tab after a finished run](images/results.png)
+![The Results tab after a finished Dry Run: the Analysis Complete! heading, elapsed time, summary counters, report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
-Processing shows one worker slot per logical CPU (at most eight), progress, processed/skipped/error counts, and per-file status messages. Results reports total files, analysed/tagged files, skipped files, errors, and elapsed time. The tool can open the source folder and the generated log.
+Processing shows one worker slot per logical CPU (at most eight), progress, processed/skipped/error counts, and per-file status messages. Results reports total files, analysed/tagged files, skipped files, errors, and elapsed time, and names the report it wrote. **View Log** opens the report, **Open Folder** opens the scanned folder, and the **Undo This Run** and **Report Folder...** buttons sit below them.
 
 ## Logs
 

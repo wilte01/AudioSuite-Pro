@@ -60,10 +60,12 @@ On a Live Update when a source is resolved, Genre Sync writes the selected value
 
 ## Status Categories
 
-- **UPDATED: **Live Update changed the genre fields, or the corresponding dry-run entry says Would set.
-- **DRY RUN: **A usable source was selected and the file would be updated in Live Update.
+Each Processing line opens with one of these status tokens in square brackets:
+
+- **UPDATED: **Live Update changed the genre fields.
+- **DRY_RUN: **A usable source was selected and the file would be updated in Live Update; the line says Would set.
 - **SKIPPED: **The current standard Genre already equals the resolved genre.
-- **NO GENRE: **No usable custom genre field matched the rules.
+- **NO_CHANGE: **No usable custom genre field matched the rules, so there is nothing to set.
 - **ERROR: **Tag reading, resolution, or writing raised an error for the file.
 
 ## Processing and Results
@@ -74,7 +76,7 @@ On a Live Update when a source is resolved, Genre Sync writes the selected value
 
 
 
-Processing shows one worker slot per logical CPU (at most eight), a progress bar, processed count, updated count, already-correct skips, no-genre count, errors, and per-file decision text. Work is retried through the shared processor recovery path. Results reports the same counts and elapsed time, then opens the Results tab when complete.
+Processing shows one worker slot per logical CPU (at most eight), a progress bar, the processed, updated, skipped and error counts, and per-file decision text. Work is retried through the shared processor recovery path. Results reports the total, updated, skipped, no-genre and error counts with the elapsed time, then opens the Results tab when complete.
 
 ## Logs
 

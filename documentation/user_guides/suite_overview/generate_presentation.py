@@ -56,6 +56,12 @@ Changed in 2.8.0: the deck's tool prose and counts follow the 32-tool registry.
 
 Changed in 3.0.0: Spectral Repair joins the format table and the single-file
 slide, and the counts follow the 33-tool registry.
+
+Changed in 3.4.0: the deck describes the current app - the Master Driver's
+fourth Settings tab, the full pipeline order (EQ, Dynamics and the Plugins
+chain included), Mood Analyzer's subfolder switch, the Album Art Sync and
+Lyrics Manager order, the real launch button names, and the current format
+lists for the Metadata Scrubber and Tag Field Updater.
 """
 
 from __future__ import annotations
@@ -457,7 +463,7 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Plus WAV, AIFF/AIF - no WMA",
+        "Plus WAV, AIFF/AIF, Speex, WavPack, APE, Musepack, DSF - no WMA or AAC",
     ],
     [
         "Album Genre Tagger",
@@ -514,7 +520,7 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Plus WAV, AIFF/AIF",
+        "Plus WAV, AIFF/AIF, WavPack, APE, Musepack, Speex, DSF",
     ],
     [
         "Music Format Converter",
@@ -751,7 +757,8 @@ ENRICH_ROWS: list[list[str]] = [
     [
         "5",
         "Genre Sync",
-        "Reads the tags Album Genre Tagger just wrote; resolves them into TCON",
+        "Reads the tags Album Genre Tagger just wrote; resolves them into the "
+        "standard Genre field (TCON on ID3)",
     ],
     [
         "6",
@@ -769,7 +776,8 @@ ENRICH_ROWS: list[list[str]] = [
     [
         "10",
         "Album Art Sync",
-        "Runs last so artwork is not disturbed by any later tag rewrite",
+        "Runs after the tag rewrites and before Lyrics Manager, so artwork is "
+        "not disturbed by an earlier rewrite",
     ],
     [
         "11",
@@ -796,14 +804,23 @@ PIPELINE_ROWS: list[list[str]] = [
         "Removes silence using a dBFS threshold; optional fade-in and fade-out",
     ],
     ["5 - Reduce Noise", "Optional removal of mains hum and/or broadband noise"],
-    ["6 - Enhance", "Mild, Moderate, Aggressive, or Custom DSP preset"],
-    ["7 - Export", "Processed audio written once with format-appropriate encoding"],
     [
-        "8 - Normalise",
+        "6 - Parametric EQ",
+        "Each chosen band boosts or cuts by its gain at its frequency and Q",
+    ],
+    ["7 - Dynamics", "Compressor and true-peak limiter across the file"],
+    ["8 - Enhance", "Mild, Moderate, Aggressive, or Custom DSP preset"],
+    [
+        "9 - Plugins",
+        "Optional VST3/AU chain, rendered in its own worker before the write",
+    ],
+    ["10 - Export", "Processed audio written once with format-appropriate encoding"],
+    [
+        "11 - Normalise",
         "Loudness measured; configured LUFS target and tolerance applied",
     ],
     [
-        "9 - Finish",
+        "12 - Finish",
         "Tags restored, undo snapshot recorded, output atomically replaced or created",
     ],
 ]
@@ -1104,9 +1121,10 @@ def slide_master_driver(prs: Presentation, number: int) -> None:
                 accent=NAVY,
             ),
             Line(
-                "Three tabs: REFINE (the full Audio Refinery pipeline, "
-                "embedded), ENRICH (the tag and metadata modules), and "
-                "UTIL (the remaining utilities).",
+                "Four tabs: REFINE (the full Audio Refinery pipeline, "
+                "embedded), ENRICH (the tag and metadata modules), UTIL (the "
+                "remaining utilities), and the gear-button SET tab for "
+                "palette, theme and fonts.",
                 size=14,
                 space_after=9,
                 marker="\u2022",
@@ -1232,8 +1250,8 @@ def slide_refinery(prs: Presentation, number: int) -> None:
                 accent=REFINE,
             ),
             Line(
-                "FFmpeg on PATH is required for the Normalise stage; the "
-                "other six stages run via pydub/pedalboard.",
+                "FFmpeg on PATH is required to decode and export audio and "
+                "for the Normalise stage; pedalboard hosts the Plugins chain.",
                 size=14,
                 space_after=9,
                 marker="\u2022",
@@ -1533,7 +1551,7 @@ def slide_mood_chain(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Processes one directory (no subfolders)",
+                "Include subfolders scans a whole library tree in one run",
                 marker="\u2022",
             ),
         ],
@@ -1551,8 +1569,8 @@ def slide_mood_chain(prs: Presentation, number: int) -> None:
         "Formats",
         [
             Line(
-                "Both tools support all shared suite formats: MP3, FLAC, OGG, "
-                "M4A, MP4, Opus, WAV, and AIFF variants.",
+                "Mood Analyzer supports all shared suite formats: MP3, FLAC, "
+                "OGG, M4A, MP4, Opus, WAV, and AIFF variants.",
             )
         ],
         NAVY,
@@ -1610,9 +1628,9 @@ def slide_genre_chain(prs: Presentation, number: int) -> None:
         "Genre Sync",
         [
             Line(
-                "Populates the standard TCON field using a priority "
-                "system across title, artist, and album-level custom "
-                "genre fields",
+                "Populates the standard Genre field (TCON on ID3) using a "
+                "priority system across title, artist, and album-level "
+                "custom genre fields",
                 marker="\u2022",
             ),
             Line(
@@ -1620,7 +1638,8 @@ def slide_genre_chain(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Makes your curated taxonomy visible to players that only read TCON",
+                "Makes your curated taxonomy visible to players that only read "
+                "the standard genre tag",
                 marker="\u2022",
             ),
             Line(
@@ -1653,7 +1672,8 @@ def slide_genre_chain(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Supports MP3, FLAC, MP4/M4A, OGG, Opus, WAV, and AIFF/AIF",
+                "Supports MP3, FLAC, MP4/M4A, OGG, Opus, WAV, AIFF/AIF, "
+                "WavPack, APE, Musepack, Speex and DSF",
                 marker="\u2022",
             ),
         ],
@@ -1683,7 +1703,7 @@ def slide_cleaning(prs: Presentation, number: int) -> None:
         [
             Line(
                 "Cleans tag clutter across all supported formats "
-                "(except WMA) while always preserving Artist, "
+                "(except WMA and AAC) while always preserving Artist, "
                 "Album, and Title",
                 marker="\u2022",
             ),
@@ -1728,7 +1748,7 @@ def slide_cleaning(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Runs last in the ENRICH sequence",
+                "Runs after the tag rewrites and before Lyrics Manager",
                 marker="\u2022",
             ),
         ],
@@ -2170,7 +2190,8 @@ def slide_getting_started(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Click Run - Auto-Start/Auto-End make it hands-off",
+                "Click LAUNCH REFINERY, LAUNCH ENRICH PROCESS or LAUNCH UTILITY "
+                "PROCESS - Auto-Start/Auto-End make it hands-off",
                 marker="\u2022",
             ),
             Line(
