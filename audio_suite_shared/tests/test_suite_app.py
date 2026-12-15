@@ -1229,3 +1229,69 @@ class TestUndoThisRun:
 
         assert window._undo_batch_id is None
         window.undo_button.config.assert_called_once_with(state="disabled")
+
+
+class TestUndoLastRun:
+    """Undoing this run reports the revert outcome and keeps failures retryable."""
+
+    def _window(self, batch_id: str = "batch-1") -> _Window:
+        window = _window()
+        window._undo_batch_id = batch_id
+        window.undo_button = MagicMock()
+        return window
+
+    def test_a_revert_reports_reverted_and_skipped_files(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared.undo_records import RevertResult
+
+        window = self._window()
+        showinfo = MagicMock()
+        showwarning = MagicMock()
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", lambda *a: True)
+        monkeypatch.setattr(suite_app.messagebox, "showinfo", showinfo)
+        monkeypatch.setattr(suite_app.messagebox, "showwarning", showwarning)
+        monkeypatch.setattr(
+            suite_app,
+            "revert_batch_by_id",
+            lambda batch: RevertResult(batch_id=batch, reverted=2, skipped=1),
+        )
+
+        SuiteApp._undo_last_run(window)
+
+        showinfo.assert_called_once_with(
+            "Undo Complete", "Restored 2 file(s). 1 skipped."
+        )
+        showwarning.assert_not_called()
+        window.undo_button.config.assert_called_once_with(state=tk.DISABLED)
+        assert window._undo_batch_id is None
+
+    def test_failed_records_show_a_warning_and_keep_the_batch(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared.undo_records import RevertResult
+
+        window = self._window()
+        errors = ["[record 2] b.mp3: Permission denied"]
+        showinfo = MagicMock()
+        showwarning = MagicMock()
+        monkeypatch.setattr(suite_app.messagebox, "askyesno", lambda *a: True)
+        monkeypatch.setattr(suite_app.messagebox, "showinfo", showinfo)
+        monkeypatch.setattr(suite_app.messagebox, "showwarning", showwarning)
+        monkeypatch.setattr(
+            suite_app,
+            "revert_batch_by_id",
+            lambda batch: RevertResult(
+                batch_id=batch, reverted=1, failed=1, errors=errors
+            ),
+        )
+
+        SuiteApp._undo_last_run(window)
+
+        showinfo.assert_not_called()
+        title, message = showwarning.call_args.args
+        assert title == "Undo Incomplete"
+        assert "Restored 1 file(s). 1 could not be restored." in message
+        assert errors[0] in message
+        window.undo_button.config.assert_not_called()
+        assert window._undo_batch_id == "batch-1"

@@ -1099,15 +1099,20 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
                 "The run could not be undone. See the log for details.",
             )
             return
-        restored = getattr(result, "restored", None)
-        skipped = getattr(result, "skipped", None)
-        summary = (
-            f"Restored {restored} file(s)."
-            if restored is not None
-            else "The run was undone."
-        )
-        if skipped:
-            summary += f" {skipped} could not be restored."
+        summary = f"Restored {result.reverted} file(s)."
+        if result.failed:
+            summary += f" {result.failed} could not be restored."
+        if result.skipped:
+            summary += f" {result.skipped} skipped."
+        if result.failed or result.errors:
+            for error in result.errors:
+                logger.error("Could not undo batch %s: %s", batch_id, error)
+            if result.errors:
+                summary += "\n\n" + "\n".join(result.errors[:3])
+                if len(result.errors) > 3:
+                    summary += f"\n... and {len(result.errors) - 3} more; see the log."
+            messagebox.showwarning("Undo Incomplete", summary)
+            return
         messagebox.showinfo("Undo Complete", summary)
         button = getattr(self, "undo_button", None)
         if button is not None:

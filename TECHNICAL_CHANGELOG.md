@@ -187,9 +187,17 @@ used once, and every bullet belongs to exactly one of them.
   engine snapshots an existing destination with
   `record_audio_overwrite_snapshot` or records a new result with
   `record_file_reorg_snapshot(source, dest, "copy")`; the GUI worker wraps
-  `active_batch("pitch_time", UNDO_OPERATION)` and the base `start_processing`
-  supplies the baseline. Tests in `pitch_time/tests/test_app.py` and
-  `test_engine.py`.
+  `active_batch("pitch_time", UNDO_OPERATION)`, and `_start_run` clears the old
+  batch id and records the undo baseline after the live-write confirmation.
+  `pitch_time/tests/test_app.py::TestUndoThisRun` checks the batch boundaries
+  and the baseline; `test_engine.py` covers the undo records.
+- **Undo This Run reports the real `RevertResult` outcome.**
+  `SuiteApp._undo_last_run` reads `reverted`, `failed`, `skipped` and `errors`
+  instead of the nonexistent `restored` field. It reports restored and skipped
+  counts, logs each error, shows the first errors in an `Undo Incomplete`
+  warning, and keeps the button and batch id when a revert fails so the user
+  can retry. `audio_suite_shared/tests/test_suite_app.py::TestUndoLastRun`
+  covers success with skipped files and a failed partial restore.
 - **Spectral Repair adds an Undo Save action beside Save.** `SpectralRepairApp`
   remembers the last save's batch id, adds `undo_save_button`, asks before
   `restore(batch_id)`, reloads the restored file and clears the button;

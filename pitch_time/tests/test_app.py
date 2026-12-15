@@ -217,3 +217,28 @@ class TestUndoThisRun:
         app._worker(str(tmp_path), PitchTimeSettings(rate=1.25), False)
         assert seen["batch"]
         assert get_active_batch_id() is None
+
+    def test_start_records_the_undo_baseline(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import pitch_time.app as module
+
+        app = _app(rate="1.25")
+        app.folder_path = _var(str(tmp_path))
+        app.run_mode = _var(module.LIVE_MODE)
+        app.start_btn = MagicMock()
+        app.progress = {}
+        app.stats_label = MagicMock()
+        app._thread = None
+        app._live_write_confirmed = MagicMock(return_value=True)
+        app._poll_events = MagicMock()
+        app._record_undo_baseline = MagicMock()
+        app._undo_batch_id = "old-batch"
+        monkeypatch.setattr(module, "discover", lambda path: [])
+        monkeypatch.setattr(module.threading, "Thread", MagicMock())
+
+        app._start_run()
+
+        app._live_write_confirmed.assert_called_once_with(is_live=True)
+        app._record_undo_baseline.assert_called_once()
+        assert app._undo_batch_id is None

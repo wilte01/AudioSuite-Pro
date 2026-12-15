@@ -82,7 +82,9 @@ used once, and every bullet belongs to exactly one of them.
   run changed or removes the files it created; Spectral Repair adds an `Undo
   Save` button beside `Save` that puts back the file as it was before the last
   save, stays greyed out until a save, and reloads the restored file; the
-  Restoration, Pitch / Time and Spectral Repair guides are updated.
+  Restoration, Pitch / Time and Spectral Repair guides are updated. Undo This
+  Run now reports skipped files and names restore failures in a warning, and a
+  failed undo keeps the button available to retry.
 - **Audio Refinery's Undo This Run restores rewritten audio as well as tags.**
   Each in-place snapshot now stores the file's bytes before the write, so undo
   puts back the audio and its tags. The Audio Refinery guide is updated.

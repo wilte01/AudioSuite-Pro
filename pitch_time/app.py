@@ -329,6 +329,9 @@ class PitchTimeApp(SuiteApp):
         # Changed in 3.4.0: ask before a live run writes.
         if not self._live_write_confirmed(is_live=not dry_run):
             return
+        # Remember the undo batches that predate this run.
+        self._undo_batch_id = None
+        self._record_undo_baseline()
         self._log_path = str(Path(folder) / REPORT_NAMES[dry_run])
         self.start_btn.config(state="disabled", text="Processing...")
         self.progress["mode"] = "determinate"
