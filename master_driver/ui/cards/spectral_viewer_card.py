@@ -11,6 +11,10 @@ viewer's own list, so a batch renders the image the window would.
 
 Changed in 3.4.0: the card also has the window's Time window start and end and
 its Max frequency, so a batch renders the slice the card shows.
+
+Changed in 3.4.0: the FFT and colour-range bounds come from the tool's parser
+module, the typed window and frequency are checked against the viewer's own
+rule, and a batch with an export folder runs the headless export path.
 """
 
 import tkinter as tk
@@ -22,17 +26,19 @@ if TYPE_CHECKING:
 
 from audio_suite_shared import styles
 from master_driver.ui.cards._card_base import (
+    add_card_message,
     add_folder_row,
     add_slider_row,
     build_card_shell,
 )
 from spectral_viewer.core.spectrogram import CMAP_CHOICES
-
-#: ``spectral_viewer.utils.cli_args`` refuses values outside these bounds.
-_MIN_N_FFT = 256
-_MAX_N_FFT = 16384
-_MIN_DB_RANGE = 10
-_MAX_DB_RANGE = 140
+from spectral_viewer.utils.cli_args import (
+    MAX_DB_RANGE,
+    MAX_N_FFT,
+    MIN_DB_RANGE,
+    MIN_N_FFT,
+    window_error,
+)
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -46,9 +52,9 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
         tk.Label(
             body,
-            text="Renders an FFT spectrogram for each audio file. In a batch the\n"
-            "window opens on the folder's first file; run `audiosuite spectrogram`\n"
-            "to export a whole folder without the GUI.",
+            text="Renders an FFT spectrogram for each audio file. With an export\n"
+            "folder a batch writes one image per file; without one the window\n"
+            "opens on the folder's first file.",
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_SUB,
@@ -67,8 +73,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state,
             "FFT size (samples):",
             "spectral_n_fft",
-            from_=_MIN_N_FFT,
-            to=_MAX_N_FFT,
+            from_=MIN_N_FFT,
+            to=MAX_N_FFT,
             resolution=256,
         )
         add_slider_row(
@@ -76,8 +82,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state,
             "Colour range (dB):",
             "spectral_db_range",
-            from_=_MIN_DB_RANGE,
-            to=_MAX_DB_RANGE,
+            from_=MIN_DB_RANGE,
+            to=MAX_DB_RANGE,
             resolution=5,
         )
 
@@ -110,6 +116,19 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         _typed_row("Time window start (s):", "spectral_start_s")
         _typed_row("Time window end (s):", "spectral_end_s")
         _typed_row("Max frequency (Hz):", "spectral_max_freq")
+        add_card_message(
+            body,
+            lambda: window_error(
+                state.spectral_start_s.get(),
+                state.spectral_end_s.get(),
+                state.spectral_max_freq.get(),
+            ),
+            [
+                state.spectral_start_s,
+                state.spectral_end_s,
+                state.spectral_max_freq,
+            ],
+        )
 
         row = tk.Frame(body, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=1)

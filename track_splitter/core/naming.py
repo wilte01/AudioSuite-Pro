@@ -4,6 +4,8 @@ The pattern is a pure function of the track and its album tags, so the naming
 surface is testable without a window or a file.
 
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E4).
+Changed in 3.4.0: ``pattern_error`` exposes the tool's pattern rule as the
+message the Master Driver card and the launcher both show.
 """
 
 from __future__ import annotations
@@ -48,6 +50,28 @@ def _check_pattern(pattern: str) -> None:
                 f"Unknown naming field {{{root}}} in {pattern!r}; use {allowed}.",
                 context={"pattern": pattern, "field": root},
             )
+
+
+def pattern_error(pattern: str) -> str:
+    """Return why *pattern* is unusable, or an empty string when it is valid.
+
+    The card and the launcher both ask this one function before a run, so a
+    typed pattern is refused by the same rule the splitter uses.
+
+    Args:
+        pattern: Filename pattern to check.
+
+    Returns:
+        The user-facing reason, or ``""`` for a usable pattern.
+    """
+    try:
+        _check_pattern(pattern)
+        pattern.format(track=1, title="Title", album="Album", artist="Artist")
+    except AudioConfigValueError as exc:
+        return str(exc)
+    except (ValueError, KeyError, IndexError) as exc:
+        return f"Invalid naming pattern: {exc}"
+    return ""
 
 
 def safe_stem(name: str) -> str:

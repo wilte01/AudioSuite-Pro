@@ -80,6 +80,19 @@ from noise_reduction.core.models import NEURAL_ENGINE
 from ..state.app_state import AppState
 
 
+class BlockedArgs(list[str]):
+    """An empty argument list that remembers why the step cannot run.
+
+    The list stays equal to ``[]`` for callers that treat an empty list as
+    "not configured", while the launch gate reads ``reason`` and names the
+    missing field instead of printing a generic sentence.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__()
+        self.reason = reason
+
+
 class _AlwaysOn:
     """Placeholder toggle that is always truthy — no tkinter dependency."""
 
@@ -425,27 +438,8 @@ def _build_utility_tool_args(
                 else []
             )
         ),
-        "track_splitter": lambda: (
-            [path, mode_flag, start_flag, end_flag]
-            + (
-                ["--output-dir", state.track_splitter_output_dir.get()]
-                if state.track_splitter_output_dir.get()
-                else []
-            )
-            + [
-                "--min-silence",
-                state.track_splitter_min_silence.get() or "700",
-                "--silence-db",
-                state.track_splitter_silence_db.get() or "-45",
-                "--min-track",
-                state.track_splitter_min_track.get() or "5000",
-                "--boundary",
-                state.track_splitter_boundary.get() or "midpoint",
-                # Changed in 3.4.0: the card's naming pattern reaches the run.
-                "--naming",
-                state.track_splitter_naming.get(),
-            ]
-            + ([] if state.track_splitter_cue.get() else ["--no-cue"])
+        "track_splitter": lambda: _build_track_splitter_args(
+            path, mode_flag, start_flag, end_flag, state
         ),
         "audio_joiner": lambda: (
             [path, mode_flag, start_flag, end_flag]
@@ -477,35 +471,8 @@ def _build_utility_tool_args(
                 else ["--semitones", state.pitch_time_semitones.get() or "0.0"]
             )
         ),
-        "spectral_viewer": lambda: (
-            [
-                path,
-                mode_flag,
-                start_flag,
-                end_flag,
-            ]
-            + (
-                ["--output-dir", state.spectral_output_dir.get()]
-                if state.spectral_output_dir.get()
-                else []
-            )
-            + [
-                "--n-fft",
-                state.spectral_n_fft.get(),
-                "--db-range",
-                state.spectral_db_range.get(),
-                # Changed in 3.4.0: the card's colour map reaches the renderer.
-                "--cmap",
-                state.spectral_cmap.get(),
-                # Changed in 3.4.0: the time window and the frequency ceiling
-                # travel too, so the batch renders the slice the card shows.
-                "--start-s",
-                state.spectral_start_s.get() or "0",
-                "--end-s",
-                state.spectral_end_s.get() or "0",
-                "--max-freq",
-                state.spectral_max_freq.get() or "0",
-            ]
+        "spectral_viewer": lambda: _build_spectral_viewer_args(
+            path, mode_flag, start_flag, end_flag, state
         ),
         # Changed in 3.0.0: the spectral repair editor's saved operation
         # (F-M2 order #5).
@@ -560,14 +527,16 @@ def _build_utility_tool_args(
     }
     builder = builders.get(tool_id)
     if builder is None:
-        return []
+        return BlockedArgs("This utility produced no launcher arguments.")
     args = builder()
     # An empty list is the builder's "this tool cannot run as configured"
     # answer, and the caller and the card both read it as such.  Appending the
     # display flags would make it non-empty, so a tool with a missing required
     # field would launch with flags that name no directory.
     if not args:
-        return []
+        if isinstance(args, BlockedArgs):
+            return args
+        return BlockedArgs("This utility produced no launcher arguments.")
     return args + _driver_display_flags(state.util_clear_logs_var, state.parallel_var)
 
 
@@ -587,7 +556,9 @@ def _build_file_reorganizer_args(
     """
     output = state.file_reorg_output_dir.get().strip()
     if not output:
-        return []
+        return BlockedArgs(
+            "Output Directory is required — choose a destination folder."
+        )
     args = [path, mode_flag, start_flag, end_flag, "--output-dir", output]
     args += ["--action", state.file_reorg_action.get()]
     if state.file_reorg_specific_pattern.get():
@@ -623,7 +594,9 @@ def _build_tag_field_updater_args(
             if line.strip()
         ]
         if not patterns:
-            return []
+            return BlockedArgs(
+                "Filename patterns are required when Tag from filenames is ticked."
+            )
         for pattern in patterns:
             args += ["--pattern", pattern]
     group = state.tag_field_updater_action_group.get().strip()
@@ -1123,7 +1096,7 @@ def _build_stem_separator_args(
     """
     output = state.stem_separator_output_dir.get().strip()
     if not output:
-        return []
+        return BlockedArgs("Output Folder is required — choose a destination folder.")
     stems = [
         name
         for name, var in (
@@ -1135,7 +1108,9 @@ def _build_stem_separator_args(
         if var.get()
     ]
     if not stems:
-        return []
+        return BlockedArgs(
+            "At least one stem must be ticked (Vocals, Drums, Bass or Other)."
+        )
     args = [
         path,
         mode_flag,
@@ -1154,6 +1129,88 @@ def _build_stem_separator_args(
         args.append("--mix")
     args.append("--recursive" if state.stem_recursive.get() else "--no-recursive")
     return args
+
+
+def _build_track_splitter_args(
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+    state: AppState,
+) -> list[str]:
+    """Return the Track Splitter argv after checking its naming pattern."""
+    from track_splitter.core.naming import pattern_error
+
+    naming_error = pattern_error(state.track_splitter_naming.get())
+    if naming_error:
+        return BlockedArgs(naming_error)
+    return (
+        [path, mode_flag, start_flag, end_flag]
+        + (
+            ["--output-dir", state.track_splitter_output_dir.get()]
+            if state.track_splitter_output_dir.get()
+            else []
+        )
+        + [
+            "--min-silence",
+            state.track_splitter_min_silence.get() or "700",
+            "--silence-db",
+            state.track_splitter_silence_db.get() or "-45",
+            "--min-track",
+            state.track_splitter_min_track.get() or "5000",
+            "--boundary",
+            state.track_splitter_boundary.get() or "midpoint",
+            # Changed in 3.4.0: the card's naming pattern reaches the run.
+            "--naming",
+            state.track_splitter_naming.get(),
+        ]
+        + ([] if state.track_splitter_cue.get() else ["--no-cue"])
+    )
+
+
+def _build_spectral_viewer_args(
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+    state: AppState,
+) -> list[str]:
+    """Return the Spectral Viewer argv after checking its typed window fields."""
+    from spectral_viewer.utils.cli_args import window_error
+
+    window_problem = window_error(
+        state.spectral_start_s.get() or "0",
+        state.spectral_end_s.get() or "0",
+        state.spectral_max_freq.get() or "0",
+    )
+    if window_problem:
+        return BlockedArgs(window_problem)
+    return [
+        path,
+        mode_flag,
+        start_flag,
+        end_flag,
+        *(
+            ["--output-dir", state.spectral_output_dir.get()]
+            if state.spectral_output_dir.get()
+            else []
+        ),
+        "--n-fft",
+        state.spectral_n_fft.get(),
+        "--db-range",
+        state.spectral_db_range.get(),
+        # Changed in 3.4.0: the card's colour map reaches the renderer.
+        "--cmap",
+        state.spectral_cmap.get(),
+        # Changed in 3.4.0: the time window and the frequency ceiling travel
+        # too, so the batch renders the slice the card shows.
+        "--start-s",
+        state.spectral_start_s.get() or "0",
+        "--end-s",
+        state.spectral_end_s.get() or "0",
+        "--max-freq",
+        state.spectral_max_freq.get() or "0",
+    ]
 
 
 def _build_cd_ripper_args(

@@ -19,6 +19,9 @@ Positional + named-flag layout:
                         --parallel-run|--no-parallel-run
 
 BaseCLIArgs provides: folder_path, live_mode, auto_start, auto_end.
+
+Changed in 3.4.0: the validator and parser read ``QUALITY_PRESETS`` from the
+core, so the accepted qualities cannot drift from the window or card.
 """
 
 import os
@@ -35,7 +38,11 @@ from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
 
-from ..core.ffmpeg_params import BIT_DEPTH_PRESETS, SAMPLE_RATE_PRESETS
+from ..core.ffmpeg_params import (
+    BIT_DEPTH_PRESETS,
+    QUALITY_PRESETS,
+    SAMPLE_RATE_PRESETS,
+)
 
 # Byte-exact per-tool handshake subset: the pre-change ladder handled --start
 # but had no --no-start branch (that token skipped the loop), mirrored here so
@@ -90,7 +97,7 @@ def validate_args(args: ConverterArgs) -> list[str]:
                 f"Invalid output format: {args.output_format}. "
                 f"Valid formats: {', '.join(ALL_FORMATS)}"
             )
-    if args.quality and args.quality not in ("highest", "high", "medium", "low"):
+    if args.quality and args.quality not in QUALITY_PRESETS:
         errors.append(f"Invalid quality: {args.quality}.")
     if args.sample_rate and args.sample_rate not in SAMPLE_RATE_PRESETS:
         errors.append(
@@ -134,7 +141,7 @@ def parse(argv: list[str] | None = None) -> ConverterArgs:
             i += 1
         elif arg == "--quality" and i + 1 < len(argv):
             q = argv[i + 1].lower()
-            if q in ("highest", "high", "medium", "low"):
+            if q in QUALITY_PRESETS:
                 args.quality = q
             i += 2
         elif arg == "--sample-rate" and i + 1 < len(argv):

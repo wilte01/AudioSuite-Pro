@@ -6,6 +6,9 @@ across most tools, plus shared preset-management helpers. Tools with unique
 requirements (ASX Extractor, ReplayGain, Album Art Sync) keep their own tab
 implementations.
 
+Changed in 3.4.0: re-exports ``update_choice_slider`` from ``ui_rows`` so the
+Master Driver cards and tool setup panels share one in-place slider update.
+
 Changed in 3.3.0: ``BaseSetupFrame`` packs the options every tab shares - the
 *Include subfolders* switch and the preset row - above a tab's own settings,
 so every Setup tab reads control strip, global options, local options, start
@@ -76,6 +79,7 @@ from .ui_rows import discrete_slider_row as discrete_slider_row
 from .ui_rows import path_row as path_row
 from .ui_rows import slider_pair_row as slider_pair_row
 from .ui_rows import slider_row as slider_row
+from .ui_rows import update_choice_slider as update_choice_slider
 from .ui_tabs import _default_open_log as _default_open_log
 from .ui_tabs import build_processing_tab as build_processing_tab
 from .ui_tabs import build_results_tab as build_results_tab

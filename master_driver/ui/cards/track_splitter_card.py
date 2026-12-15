@@ -8,6 +8,9 @@ offers the shared Browse button.
 Changed in 3.4.0: the card offers the naming pattern its window offers, and the
 two length sliders step at the window's own values (10 ms, 100 ms) so a drag
 lands on the same settings either way.
+
+Changed in 3.4.0: the boundary list and the naming-pattern rule come from the
+tool's core, and a bad pattern shows the tool's reason on the card.
 """
 
 import tkinter as tk
@@ -19,10 +22,13 @@ if TYPE_CHECKING:
 
 from audio_suite_shared import styles
 from master_driver.ui.cards._card_base import (
+    add_card_message,
     add_folder_row,
     add_slider_row,
     build_card_shell,
 )
+from track_splitter.core.models import BOUNDARY_RULES
+from track_splitter.core.naming import pattern_error
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -87,7 +93,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state="readonly",
             width=12,
             font=styles.FONT_BODY,
-            values=("midpoint", "start", "end"),
+            values=BOUNDARY_RULES,
         ).pack(side=tk.LEFT, padx=6)
 
         row = tk.Frame(body, bg=styles.BG_WHITE)
@@ -109,6 +115,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             fg=styles.FG_MAIN,
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, fill="x", expand=True, padx=6)
+        add_card_message(
+            body,
+            lambda: pattern_error(state.track_splitter_naming.get()),
+            [state.track_splitter_naming],
+        )
 
         add_folder_row(
             body,

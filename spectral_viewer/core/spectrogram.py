@@ -28,6 +28,10 @@ quantization and Hann scalloping account for the remaining 1.2 dB.
 
 Changed in 3.4.0: ``CMAP_CHOICES`` is declared here, beside the default, so the
 window, the command and the Master Driver card offer one list.
+
+Changed in 3.4.0: ``render_folder`` is the one batch-export loop shared by the
+``audiosuite spectrogram`` command and a Master Driver batch with an export
+folder.
 """
 
 from __future__ import annotations
@@ -47,7 +51,11 @@ from audio_suite_shared.analysis_loader import (
     librosa_load_with_fallback,
 )
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
-from audio_suite_shared.exceptions import AudioAnalysisError, AudioCodecError
+from audio_suite_shared.exceptions import (
+    AudioAnalysisError,
+    AudioCodecError,
+    AudioSuiteError,
+)
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
 
@@ -411,6 +419,71 @@ def iter_audio_files(path: str | os.PathLike[str]) -> list[str]:
             if name.lower().endswith(SUPPORTED_EXTENSIONS):
                 found.append(os.path.join(root, name))
     return sorted(found)
+
+
+@dataclass(frozen=True)
+class BatchImage:
+    """One result from :func:`render_folder`."""
+
+    source: str
+    destination: str
+    status: str
+    error: str = ""
+
+
+def render_folder(
+    path: str | os.PathLike[str],
+    output_dir: str | os.PathLike[str] | None = None,
+    *,
+    dry_run: bool = False,
+    start: float = 0.0,
+    end: float = 0.0,
+    n_fft: int = DEFAULT_N_FFT,
+    hop_length: int = DEFAULT_HOP_LENGTH,
+    max_freq: float = 0.0,
+    dynamic_range_db: float = DEFAULT_DB_RANGE,
+    cmap: str = DEFAULT_CMAP,
+) -> list[BatchImage]:
+    """Render every audio file under *path* into one PNG per file.
+
+    Args:
+        path: An audio file or a directory to scan recursively.
+        output_dir: Destination directory; defaults to each source's folder.
+        dry_run: Plan every image without writing it.
+        start: Window start in seconds.
+        end: Window end in seconds (``0`` = to the end, capped).
+        n_fft: FFT window size in samples.
+        hop_length: Samples between frames.
+        max_freq: Highest frequency to keep in Hz (``0`` = Nyquist).
+        dynamic_range_db: Colour floor relative to the peak, in dB.
+        cmap: Matplotlib colour map name.
+
+    Returns:
+        One result per source, in the order the files were found.
+    """
+    results: list[BatchImage] = []
+    for source in iter_audio_files(path):
+        destination = str(output_path_for(source, output_dir))
+        if dry_run:
+            results.append(BatchImage(source, destination, "planned"))
+            continue
+        try:
+            render_spectrogram(
+                source,
+                destination,
+                start=start,
+                end=end,
+                n_fft=n_fft,
+                hop_length=hop_length,
+                max_freq=max_freq,
+                dynamic_range_db=dynamic_range_db,
+                cmap=cmap,
+            )
+        except (AudioSuiteError, OSError, ValueError) as exc:
+            results.append(BatchImage(source, destination, "failed", str(exc)))
+            continue
+        results.append(BatchImage(source, destination, "written"))
+    return results
 
 
 def render_spectrogram(

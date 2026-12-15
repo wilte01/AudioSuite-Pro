@@ -925,6 +925,73 @@ class TestSuiteConfigCrossOp:
         assert data["palette"] == "Red"
 
 
+class TestCardSettingsPersistence:
+    """Changed in 3.4.0: every card setting survives a save and a fresh state."""
+
+    def test_values_save_and_restore_into_a_fresh_state(
+        self, state, cfg_path, root
+    ) -> None:
+        state.file_reorg_output_dir.set("/music/organised")
+        state.converter_output_format.set("wav")
+        state.converter_quality.set("medium")
+        state.converter_dither.set(False)
+        state.spectral_start_s.set("1.5")
+        state.tag_field_updater_patterns.set("%artist% - %title%")
+        state.duplicate_threshold.set("0.25")
+        state.module_toggles["converter"].set(True)
+        state.module_toggles["file_reorganizer"].set(True)
+
+        suite_config.save_card_settings(state)
+        fresh = AppState()
+        suite_config.load_card_settings(fresh)
+
+        assert fresh.file_reorg_output_dir.get() == "/music/organised"
+        assert fresh.converter_output_format.get() == "wav"
+        assert fresh.converter_quality.get() == "medium"
+        assert fresh.converter_dither.get() is False
+        assert fresh.spectral_start_s.get() == "1.5"
+        assert fresh.tag_field_updater_patterns.get() == "%artist% - %title%"
+        assert fresh.duplicate_threshold.get() == "0.25"
+        assert fresh.module_toggles["converter"].get() is True
+        assert fresh.module_toggles["file_reorganizer"].get() is True
+
+    def test_missing_card_keys_keep_the_defaults(self, state, cfg_path, root) -> None:
+        cfg_path.write_text(json.dumps({"card_settings": {"converter_quality": "low"}}))
+        fresh = AppState()
+        suite_config.load_card_settings(fresh)
+
+        assert fresh.converter_quality.get() == "low"
+        assert fresh.converter_output_format.get() == "mp3"
+        assert fresh.file_reorg_output_dir.get() == ""
+
+    def test_bad_types_are_ignored(self, state, cfg_path, root) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "converter_dither": "no",
+                        "converter_quality": 3,
+                        "module_toggles": {"converter": "yes"},
+                    }
+                }
+            )
+        )
+        fresh = AppState()
+        before_toggle = fresh.module_toggles["converter"].get()
+        suite_config.load_card_settings(fresh)
+
+        assert fresh.converter_dither.get() is True
+        assert fresh.converter_quality.get() == "highest"
+        assert fresh.module_toggles["converter"].get() is before_toggle
+
+    def test_save_app_state_writes_the_card_settings(self, state, cfg_path) -> None:
+        state.file_reorg_output_dir.set("/saved/with/state")
+        suite_config.save_app_state(state)
+        data = json.loads(cfg_path.read_text())
+
+        assert data["card_settings"]["file_reorg_output_dir"] == "/saved/with/state"
+
+
 class TestEnrichRecursive:
     """The ENRICH tab's global scope reads the shared constant (Q-2 follow-up)."""
 

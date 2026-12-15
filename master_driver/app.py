@@ -32,6 +32,8 @@ count in the overall summary - so a batch that lost a step to the folder guard
 cannot read as one where every step ran (2026-11-29).
 Changed in 3.3.1: About names the running version, read from pyproject.toml,
 and copies it.
+Changed in 3.4.0: the saved card settings are restored before the tabs are
+built, and ``save_app_state`` writes the cards back on close.
 """
 
 import logging
@@ -59,6 +61,7 @@ from .tool_launcher import (
     launch_utility,
 )
 from .ui import enrich_tab, refinery_tab, settings_tab, utilities_window
+from .ui.card_order import format_run_order
 from .ui_panels import build_control_strip, build_header, build_sidebar
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
@@ -127,6 +130,7 @@ class AudioSuiteDriver(UIHelperMixin):
         _set_palette(palette_name)
         styles.set_theme_mode(theme_mode)
         styles.set_active_typography(font_family, font_sizes)
+        _suite_config.load_card_settings(self.state)
 
         self.style = ttk.Style()
         styles.apply_styles(self.style)
@@ -708,7 +712,8 @@ class AudioSuiteDriver(UIHelperMixin):
             # them into one line; it is empty while running and for a run that
             # recorded nothing, and then this report is exactly as it was.
             verdict = progress.verdict
-            body = "\n".join(lines)
+            order_line = format_run_order(name for _tid, name, _state in progress.steps)
+            body = "\n".join(([order_line] if order_line else []) + lines)
             if verdict:
                 body += "\n" + verdict
 

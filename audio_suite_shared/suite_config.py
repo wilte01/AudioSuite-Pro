@@ -21,6 +21,10 @@ Keys currently used::
 
 Changed in 1.4.1: documents ``save_font_sizes`` and renders the path and key
 notes as literal blocks, so the API reference shows them verbatim (PLAN D98).
+Changed in 3.4.0: the Master Driver's card settings and module toggles are
+saved and restored through ``save_card_settings`` / ``load_card_settings``,
+and inside ``save_app_state`` / ``load_app_state``; a missing key keeps the
+card's default.
 Changed in 2.1.6: ``_save``'s promise to swallow write failures is restored on
 a host where the config directory is unreadable. Two sites escaped it:
 ``_cleanup_stale_tmps`` globbed the directory outside any handler, and the
@@ -451,6 +455,73 @@ def save_batch_durations(durations: dict[str, float]) -> None:
         save_tool_duration(tool_id, secs)
 
 
+def _card_var_values(state: object) -> dict[str, Any]:
+    """Return the current value of every card variable the state exposes."""
+    names = getattr(state, "card_setting_names", ())
+    values: dict[str, Any] = {}
+    for name in names:
+        var = getattr(state, name, None)
+        if var is None or not hasattr(var, "get"):
+            continue
+        values[name] = var.get()
+    toggles = getattr(state, "module_toggles", None)
+    if isinstance(toggles, dict):
+        values["module_toggles"] = {
+            key: bool(var.get()) for key, var in toggles.items() if hasattr(var, "get")
+        }
+    return values
+
+
+def _apply_card_var_values(state: object, saved: object) -> None:
+    """Restore only cards variables present in *saved* and of the right type."""
+    if not isinstance(saved, dict):
+        return
+    names = getattr(state, "card_setting_names", ())
+    for name in names:
+        if name not in saved:
+            continue
+        var = getattr(state, name, None)
+        value = saved[name]
+        if var is None or not hasattr(var, "get") or not hasattr(var, "set"):
+            continue
+        try:
+            current = var.get()
+        except Exception as exc:  # noqa: BLE001 - a broken variable cannot stop startup
+            _logger.debug("load_card_settings: %s unavailable: %s", name, exc)
+            continue
+        if isinstance(current, bool):
+            if isinstance(value, bool):
+                var.set(value)
+        elif isinstance(current, int):
+            if isinstance(value, int) and not isinstance(value, bool):
+                var.set(value)
+        elif isinstance(current, float):
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                var.set(float(value))
+        elif isinstance(current, str):
+            if isinstance(value, str):
+                var.set(value)
+    toggles = getattr(state, "module_toggles", None)
+    saved_toggles = saved.get("module_toggles")
+    if isinstance(toggles, dict) and isinstance(saved_toggles, dict):
+        for key, value in saved_toggles.items():
+            if key in toggles and isinstance(value, bool):
+                toggles[key].set(value)
+
+
+def save_card_settings(state: object) -> None:
+    """Persist every Master Driver card setting and module toggle."""
+    with _file_lock():
+        data = _load()
+        data["card_settings"] = _card_var_values(state)
+        _save(data)
+
+
+def load_card_settings(state: object) -> None:
+    """Restore saved card settings, leaving missing or bad values at default."""
+    _apply_card_var_values(state, _load().get("card_settings"))
+
+
 def load_app_state(state: AppState) -> None:
     """Populate a master-driver AppState from the shared config.
 
@@ -482,6 +553,7 @@ def load_app_state(state: AppState) -> None:
                 var.set(sizes[k])
     except AttributeError as exc:
         _logger.debug("load_app_state: font_sizes_vars not available: %s", exc)
+    _apply_card_var_values(state, data.get("card_settings"))
 
 
 def save_app_state(state: AppState) -> None:
@@ -515,4 +587,5 @@ def save_app_state(state: AppState) -> None:
             data["font_sizes"] = saved_sizes
         except AttributeError as exc:
             _logger.debug("save_app_state: font_sizes_vars not available: %s", exc)
+        data["card_settings"] = _card_var_values(state)
         _save(data)

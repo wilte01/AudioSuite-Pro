@@ -17,6 +17,76 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Card settings persistence shares one variable list and one config
+  section.** `AppState` carries a `CARD_SETTING_NAMES` tuple beside
+  `module_toggles`, and `suite_config.save_card_settings` and
+  `load_card_settings` write and read those keys with type checks, keeping a
+  missing key's default and embedding the same block in `save_app_state` /
+  `load_app_state`. The driver loads the block after theme setup and saves on
+  close. `TestCardSettingsPersistence` sets, saves, reloads into a fresh state
+  and covers a missing key and a wrong-typed value.
+- **A blocked utility builder carries its field reason with the empty list.**
+  `BlockedArgs` subclasses `list` in `master_driver/runner/arg_builder.py`, so
+  the File Reorganizer, Tag Field Updater and Stem Separator builders keep
+  their field-specific sentence while still comparing equal to `[]`.
+  `_build_utility_tool_args` preserves it, and the Settings Required dialog in
+  `master_driver/tool_launcher.py` prints one `Name: reason` line per step;
+  tests in `test_tool_launcher.py` and `test_runner.py`.
+- **A sweep test now walks every utility parser option.**
+  `tests/test_utility_card_option_parity.py` maps every long option in each
+  utility's `utils/cli_args.py` to a card variable, a shared Run Controls
+  variable or a declared not-offered reason, asserts each declared map is
+  non-empty, rejects an unlisted option, and gives the two parser-less tools
+  (`undo_tag_edits`, `example_tool`) a declared reason.
+- **Cards import the tool's own option sets and share the in-place slider.**
+  Converter quality presets live only in the converter's `ffmpeg_params.py`
+  (`QUALITY_PRESETS`); CD Ripper formats come from
+  `CD_RIPPER_FORMATS` in `metadata_resolver.py` with `FORMAT_DISPLAY` derived
+  from it; Track Splitter imports `BOUNDARY_RULES`; Tempo imports
+  `TEMPO_SCHEMES`; Spectral Viewer bounds come from `utils/cli_args.py`. The
+  shared `update_choice_slider` in `audio_suite_shared/ui_rows.py` (re-exported
+  by `ui_common.py`) moves an existing Scale without rebuilding it, and the
+  Converter and CD Ripper panels follow their format variable through a write
+  trace. Tests cover each card set and the no-event slider update.
+- **Card rows return their caption and required lines share the wrapping
+  caption.** `_add_browse_row` and `add_folder_row` return `(entry, button,
+  label)`; the Duplicate Finder card uses the caption directly instead of
+  searching labels. `add_card_message` and `add_required_caption` use
+  `add_wrapping_caption` and `rewrap_caption`, so the File Reorganizer and Tag
+  Field Updater required lines hide when filled and rewrap to the card's wider
+  width. Tests cover the caption return, both hints and a 700-pixel resize.
+- **Utility cells now track readiness and run-order notes.** `_CardCell` holds
+  `card_step`, `card_ready`, `card_watchers` and `card_run_note`;
+  `master_driver/ui/utilities_window.py` reads the builder's answer for the
+  Ready/Blocked mark and traces every state variable plus module toggles to
+  refresh it. `master_driver/ui/card_order.py` holds one `RUN_ORDER_NOTES`
+  sentence per built-in utility and `format_run_order`, the cards render their
+  sentence and the driver's run report prepends the `Order:` line. Tests in
+  `test_utilities_window.py` and `test_app.py`.
+- **Spectral Viewer batch export and typed validation are shared helpers.**
+  `spectral_viewer/core/spectrogram.py` gains `render_folder` and
+  `BatchImage`, used by both the CLI and `app.export_batch`; `main()` exports
+  the folder only when `--output-dir` is set and the launch came from the
+  driver, otherwise it opens the window. `window_error` in
+  `spectral_viewer/utils/cli_args.py` holds the numeric bounds shared by the
+  CLI validator, the card message and the builder; `pattern_error` in
+  `track_splitter/core/naming.py` is shared by the card, builder and parser.
+  `spectral_viewer/tests/test_app.py` covers PNG output, dry-run silence and
+  the no-folder window; `test_runner.py` covers the low and high bounds.
+- **Two existing parity fixtures now follow the new card rules.**
+  `tests/test_driver_handshake_contract.py` gives the Spectral Viewer fixture
+  zero window bounds so its builder emits argv, and
+  `tests/test_tag_field_updater_patterns_parity.py` clears the pattern before
+  the build so the required line is showing; both keep their original
+  assertions.
+- **The Start Menu notice catch is a named BLE001 boundary.** The best-effort
+  `shower` call in `audio_suite_shared/venv_bootstrap.py` now carries
+  `# noqa: BLE001 - the notice is best-effort`, because a missing display must
+  never stop the wrong interpreter from exiting; `ruff check .` is clean.
+- **The theme contrast lock covers the required captions in both palettes.**
+  `tests/test_theme_contrast.py` builds a required caption under all four
+  light/dark states, asserts at least 4.5:1 contrast, and includes a guard
+  that a deliberately low-contrast pair fails the same measurement.
 - **A change note now names the release that shipped it.** The commits after
   `v3.3.1` added 205 note lines that still read `Changed in 3.3.1`, although
   that work shipped in 3.4.0, so each line now reads `Changed in 3.4.0`. A

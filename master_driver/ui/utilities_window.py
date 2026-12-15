@@ -32,6 +32,9 @@ Processing, Organise & File Handling, then Plugins last - so nineteen flat
 cards read as six short lists.  A caption is a full-width row above its cards,
 and the displayed order stays the sequential batch order, so the tab and a run
 never disagree about what comes first (PLAN_2026-11-08_util_card_grouping.md).
+
+Changed in 3.4.0: every card cell carries its step number, a readiness mark
+that follows the argument builder, and its one-sentence run-order note.
 """
 
 from __future__ import annotations
@@ -41,7 +44,7 @@ import logging
 import os
 import tkinter as tk
 from tkinter import filedialog
-from typing import Callable
+from typing import Any, Callable
 
 from audio_suite_shared import styles
 from audio_suite_shared.plugin_system import get_plugins
@@ -52,6 +55,8 @@ from audio_suite_shared.tool_plugin import (
 )
 
 from ..state.app_state import AppState
+from .card_order import format_run_order as format_run_order
+from .card_order import run_order_note
 from .group_caption import GroupCaption
 
 _log = logging.getLogger(__name__)
@@ -76,9 +81,21 @@ class _CardCell(tk.Frame):
     full width without every card file learning about the layout.
     """
 
-    def __init__(self, parent: tk.Misc, on_card_expand: Callable[[bool], None]) -> None:
+    def __init__(
+        self,
+        parent: tk.Misc,
+        on_card_expand: Callable[[bool], None],
+        *,
+        step: int = 0,
+        ready: Callable[[], bool] | None = None,
+        run_note: str = "",
+    ) -> None:
         super().__init__(parent, bg=styles.BG_APP)
         self.on_card_expand = on_card_expand
+        self.card_step = step
+        self.card_ready = ready
+        self.card_watchers: list[Callable[[], None]] = []
+        self.card_run_note = run_note
 
 
 def build(
@@ -180,7 +197,29 @@ def build(
         # scroll frame's own size, so the scrollregion is refreshed explicitly.
         canvas.after_idle(_sync_scrollregion)
 
-    def _add_cell() -> _CardCell:
+    def _card_is_ready(tool_id: str) -> bool:
+        """Return whether a ticked card's builder accepts its current settings."""
+        toggle = state.module_toggles.get(tool_id)
+        if toggle is not None and not toggle.get():
+            return True
+        from ..runner import arg_builder
+
+        mode_flag = (
+            "--live" if state.util_global_mode.get() == "Live Update" else "--dry"
+        )
+        start_flag = "--start" if state.util_auto_start.get() else "--no-start"
+        end_flag = "--end" if state.util_auto_end.get() else "--no-end"
+        args = arg_builder._build_utility_tool_args(
+            tool_id,
+            state.dir_path.get(),
+            mode_flag,
+            start_flag,
+            end_flag,
+            state,
+        )
+        return bool(args)
+
+    def _add_cell(step: int, tool_id: str) -> _CardCell:
         """Create the next cell, wired to reflow the grid when its card opens."""
         holder: list[_CardCell] = []
 
@@ -189,7 +228,16 @@ def build(
             expanded[opened] = is_open
             _relayout()
 
-        cell = _CardCell(grid_host, _on_card_expand)
+        def _ready(tid: str = tool_id) -> bool:
+            return _card_is_ready(tid)
+
+        cell = _CardCell(
+            grid_host,
+            _on_card_expand,
+            step=step,
+            ready=_ready,
+            run_note=run_order_note(tool_id),
+        )
         holder.append(cell)
         cells.append(cell)
         expanded[cell] = False
@@ -200,11 +248,13 @@ def build(
     # rather than an empty one; a section whose every card failed to build is
     # dropped with them, never left as a caption over nothing.
     registry = get_registry()
+    step_number = 0
     for heading, manifests in utility_sections(registry.driver_by_category("utility")):
         caption = GroupCaption(grid_host, heading)
         section: list[_CardCell] = []
         for manifest in manifests:
-            cell = _add_cell()
+            step_number += 1
+            cell = _add_cell(step_number, manifest.id)
             if manifest.id == "converter":
                 # converter card has extra callbacks — handle specially
                 _build_converter_card(cell, state)
@@ -228,6 +278,30 @@ def build(
             # Every card in the section failed to build; a caption over
             # nothing would read as a broken group.
             caption.destroy()
+
+    # One update path for every readiness mark: a trace on every live state
+    # variable, so a typed field, a slider, a checkbox or a pre-fill all refresh
+    # the card header the same way.
+    def _refresh_marks() -> None:
+        """Re-ask every cell's builder whether its card is ready."""
+        for cell in cells:
+            for refresh in list(cell.card_watchers):
+                refresh()
+
+    watched: list[Any] = []
+    for value in vars(state).values():
+        if isinstance(value, tk.Variable):
+            watched.append(value)
+    toggles_value: Any = getattr(state, "module_toggles", {})
+    if isinstance(toggles_value, dict):
+        watched.extend(
+            var for var in toggles_value.values() if isinstance(var, tk.Variable)
+        )
+    for variable in watched:
+        try:
+            variable.trace_add("write", lambda *_args: _refresh_marks())
+        except tk.TclError:
+            pass
 
     _relayout()
 

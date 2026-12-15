@@ -12,6 +12,10 @@ field.
 Changed in 3.4.0: the sample-rate and bit-depth lists come from the tool's own
 presets, so a card launch cannot pick a rate the validator rejects, and the
 card has the window's Dither switch, wired to ``--no-dither``.
+
+Changed in 3.4.0: the quality list comes from the tool's own presets, the
+bit-depth row follows a write trace on the output format, and the card says
+when it resets a depth the chosen format cannot carry.
 """
 
 import tkinter as tk
@@ -21,11 +25,17 @@ from typing import TYPE_CHECKING, Callable, Optional
 from audio_suite_shared import styles
 from music_format_converter.core.ffmpeg_params import (
     BIT_DEPTH_PRESETS,
+    QUALITY_PRESETS,
     SAMPLE_RATE_PRESETS,
 )
 from music_format_converter.core.formats import supports_bit_depth
 
-from ._card_base import add_choice_slider_row, add_slider_row, build_card_shell
+from ._card_base import (
+    add_choice_slider_row,
+    add_slider_row,
+    add_wrapping_caption,
+    build_card_shell,
+)
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
@@ -104,7 +114,7 @@ def _build_rows(
         state="readonly",
         width=12,
         font=styles.FONT_BODY,
-        values=("highest", "high", "medium", "low"),
+        values=QUALITY_PRESETS,
     ).pack(side=tk.LEFT, padx=6)
 
     # Changed in 3.4.0: the window's own presets, so the card offers no rate
@@ -131,17 +141,29 @@ def _build_rows(
 
     # Changed in 3.4.0: the card mirrors the standalone window, so a format
     # that cannot carry a chosen depth greys the control instead of leaving a
-    # value the run ignores.
-    def _sync_bit_depth_state() -> None:
+    # value the run ignores, and it says when it had to reset the depth.
+    depth_note = add_wrapping_caption(body, "", pady=(0, 2))
+    depth_note.config(fg=styles.AMBER)
+
+    def _sync_bit_depth_state(*_args: object) -> None:
         """Enable Bit Depth only for a format whose output carries one."""
-        enabled = supports_bit_depth(state.converter_output_format.get())
+        fmt = state.converter_output_format.get()
+        enabled = supports_bit_depth(fmt)
         bit_depth_combo.config(state="normal" if enabled else "disabled")
         if not enabled and state.converter_bit_depth.get() != "auto":
+            chosen = state.converter_bit_depth.get()
             state.converter_bit_depth.set("auto")
+            depth_note.config(
+                text=(
+                    f"Bit depth {chosen} reset to auto \u2014 "
+                    f"{fmt.upper() or 'this format'} does not store a "
+                    "selectable bit depth."
+                )
+            )
+        else:
+            depth_note.config(text="")
 
-    state._converter_format_menu.bind(
-        "<<ComboboxSelected>>", lambda _event: _sync_bit_depth_state()
-    )
+    state.converter_output_format.trace_add("write", _sync_bit_depth_state)
     _sync_bit_depth_state()
 
     add_slider_row(

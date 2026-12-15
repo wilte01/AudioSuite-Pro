@@ -49,13 +49,18 @@ own width instead of a fixed number, because a card is half the window wide in
 the grid and both columns wide when its Settings are open; a fixed
 ``wraplength`` looked right in one of those layouts and wrapped early in the
 other.
+Changed in 3.4.0: ``add_folder_row`` also returns its caption label, so the
+Duplicate Finder card does not search the row's children for it, and the shared
+``add_required_caption`` marks a required field with the same self-wrapping
+caption as the rest of the card.  A card cell that carries a step number,
+readiness mark and run-order note renders them in its header and body.
 """
 
 from __future__ import annotations
 
 import os
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from tkinter import filedialog, ttk
 from typing import TYPE_CHECKING, Any
@@ -77,6 +82,12 @@ _EXPAND_LABEL = "\u25bc  Settings"
 
 #: Attribute a host frame exposes to learn that a card's body opened or closed.
 _EXPAND_HOOK_ATTR = "on_card_expand"
+
+#: Attributes the Utilities cell exposes for the grid's step order and state.
+_CARD_STEP_ATTR = "card_step"
+_CARD_READY_ATTR = "card_ready"
+_CARD_WATCHERS_ATTR = "card_watchers"
+_CARD_RUN_NOTE_ATTR = "card_run_note"
 
 #: The one label every card's scan-scope switch carries.
 SCOPE_TEXT = "Include subfolders"
@@ -105,6 +116,55 @@ def _expansion_hook(parent: tk.Misc) -> "Callable[[bool], None] | None":
     """
     hook = getattr(parent, _EXPAND_HOOK_ATTR, None)
     return hook if callable(hook) else None
+
+
+def _add_header_status(header: tk.Frame, parent: tk.Misc) -> None:
+    """Pack the cell's step number and readiness mark into *header*.
+
+    A card built outside the Utilities tab (a test's plain frame) has no step
+    or readiness hook, so nothing is added there.
+    """
+    step = getattr(parent, _CARD_STEP_ATTR, None)
+    if step is None:
+        return
+    tk.Label(
+        header,
+        text=f"{step}.",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_LIGHT,
+        fg=styles.FG_SUB,
+    ).pack(side=tk.LEFT, padx=(2, 4))
+    ready_fn = getattr(parent, _CARD_READY_ATTR, None)
+    if not callable(ready_fn):
+        return
+    mark = tk.Label(
+        header,
+        text="",
+        font=styles.FONT_CAPTION_B,
+        bg=styles.BG_LIGHT,
+        fg=styles.FG_SUB,
+    )
+    mark.pack(side=tk.LEFT, padx=(4, 0))
+
+    def _refresh() -> None:
+        """Show whether the card's current settings can run."""
+        ready = bool(ready_fn())
+        mark.config(
+            text="Ready" if ready else "Blocked",
+            fg=styles.FG_SUB if ready else styles.COLOR_ERROR,
+        )
+
+    _refresh()
+    watchers = getattr(parent, _CARD_WATCHERS_ATTR, None)
+    if isinstance(watchers, list):
+        watchers.append(_refresh)
+
+
+def _add_run_note(body: tk.Frame, parent: tk.Misc) -> None:
+    """Pack the card's one-sentence place in the batch run, when the cell has one."""
+    note = getattr(parent, _CARD_RUN_NOTE_ATTR, "")
+    if isinstance(note, str) and note:
+        add_wrapping_caption(body, note, pady=(6, 0))
 
 
 # ── Body-row spec records ─────────────────────────────────────────────────────
@@ -303,6 +363,8 @@ def build_simple_card(
         disabledforeground=styles.FG_SUB,
     ).pack(side=tk.LEFT)
 
+    _add_header_status(header, parent)
+
     tk.Label(
         header,
         text=spec.title,
@@ -454,6 +516,8 @@ def build_simple_card(
                 label_width=row.label_width,
                 length=row.length,
             )
+
+    _add_run_note(body, parent)
 
     def _toggle() -> None:
         is_open = not expanded[0]
@@ -702,7 +766,7 @@ def _add_browse_row(
     browse: Callable[[], None],
     label_width: int | None = 26,
     pady: int | tuple[int, int] = 1,
-) -> tuple[tk.Entry, tk.Button]:
+) -> tuple[tk.Entry, tk.Button, tk.Label]:
     """Pack a caption, a path entry and the shared Browse button.
 
     The output-folder field and the output-file field differ only in the dialog
@@ -717,7 +781,8 @@ def _add_browse_row(
         pady: Pack padding for the row.
 
     Returns:
-        The entry and the Browse button, for a card that changes their state.
+        The entry, the Browse button and the caption label, for a card that
+        changes their state.
     """
     row = tk.Frame(body, bg=styles.BG_WHITE)
     row.pack(fill="x", pady=pady)
@@ -730,7 +795,8 @@ def _add_browse_row(
     }
     if label_width is not None:
         label_kwargs["width"] = label_width
-    tk.Label(row, **label_kwargs).pack(side=tk.LEFT)
+    caption = tk.Label(row, **label_kwargs)
+    caption.pack(side=tk.LEFT)
 
     entry = tk.Entry(
         row,
@@ -750,7 +816,7 @@ def _add_browse_row(
         fg="white",
     )
     button.pack(side=tk.LEFT)
-    return entry, button
+    return entry, button, caption
 
 
 def add_file_row(
@@ -1008,14 +1074,19 @@ def add_wrapping_caption(
     )
     label.pack(fill="x", pady=pady)
 
-    def _rewrap(event: "tk.Event[tk.Misc]") -> None:
+    def _on_configure(event: "tk.Event[tk.Misc]") -> None:
         """Keep the wrap equal to the width this caption now has."""
-        wanted = caption_wraplength(event.width)
-        if int(str(label.cget("wraplength"))) != wanted:
-            label.config(wraplength=wanted)
+        rewrap_caption(label, event.width)
 
-    label.bind("<Configure>", _rewrap)
+    label.bind("<Configure>", _on_configure)
     return label
+
+
+def rewrap_caption(label: tk.Label, width: int) -> None:
+    """Set *label*'s wraplength from its new *width* in pixels."""
+    wanted = caption_wraplength(width)
+    if int(str(label.cget("wraplength"))) != wanted:
+        label.config(wraplength=wanted)
 
 
 def add_folder_row(
@@ -1027,7 +1098,7 @@ def add_folder_row(
     title: str,
     label_width: int | None = 26,
     pady: int | tuple[int, int] = 1,
-) -> tuple[tk.Entry, tk.Button]:
+) -> tuple[tk.Entry, tk.Button, tk.Label]:
     """Pack an output-directory field with the shared Browse button.
 
     The entry still accepts a typed path; Browse opens a folder dialog at the
@@ -1044,8 +1115,9 @@ def add_folder_row(
         pady: Pack padding for the row.
 
     Returns:
-        The entry and the Browse button, so a card can change their state (the
-        Duplicate Finder card greys the row when a run would not use it).
+        The entry, the Browse button and the caption label, so a card can change
+        their state (the Duplicate Finder card greys the row when a run would
+        not use it).
     """
     var = getattr(state, var_attr)
 
@@ -1061,6 +1133,73 @@ def add_folder_row(
 
     return _add_browse_row(
         body, var, label, browse=_browse, label_width=label_width, pady=pady
+    )
+
+
+def add_card_message(
+    body: tk.Frame,
+    message_for_state: Callable[[], str],
+    variables: Sequence[tk.Variable],
+    *,
+    pady: int | tuple[int, int] = (2, 4),
+) -> tk.Label:
+    """Pack a self-wrapping caption that follows *variables*.
+
+    The label's text is recomputed on every write to any variable and once on
+    build, so a validation message or required-field hint is right whichever
+    route changed the setting (typing, a trace set from code, a prefill).
+
+    Args:
+        body: The card's body frame.
+        message_for_state: Returns the caption text (empty to hide the line).
+        variables: Variables whose writes refresh the caption.
+        pady: Pack padding for the caption.
+
+    Returns:
+        The Label, for a test that reads its text and colour back.
+    """
+    label = add_wrapping_caption(body, message_for_state(), pady=pady)
+    label.config(fg=styles.COLOR_ERROR)
+
+    def _refresh(*_args: object) -> None:
+        text = message_for_state()
+        if str(label.cget("text")) != text:
+            label.config(text=text)
+
+    for var in variables:
+        var.trace_add("write", _refresh)
+    return label
+
+
+def add_required_caption(
+    body: tk.Frame,
+    text: str,
+    is_required: Callable[[], bool],
+    variables: Sequence[tk.Variable],
+    *,
+    pady: int | tuple[int, int] = (2, 4),
+) -> tk.Label:
+    """Pack a required-field hint that shows only while the field is needed.
+
+    Uses the same self-wrapping caption as every other card note and reads the
+    card's error colour, so the hint clears itself as soon as the field is
+    filled or the requirement no longer applies.
+
+    Args:
+        body: The card's body frame.
+        text: The required-field sentence.
+        is_required: Returns whether the hint must show right now.
+        variables: Variables whose writes refresh the hint.
+        pady: Pack padding for the hint.
+
+    Returns:
+        The Label, for a test that reads its text and colour back.
+    """
+    return add_card_message(
+        body,
+        lambda: text if is_required() else "",
+        variables,
+        pady=pady,
     )
 
 
@@ -1137,6 +1276,8 @@ def build_card_shell(
             toggle.configure(command=toggle_command)
         toggle.pack(side=tk.LEFT)
 
+    _add_header_status(header, parent)
+
     tk.Label(
         header,
         text=title,
@@ -1150,6 +1291,7 @@ def build_card_shell(
     body = tk.Frame(outer, bg=styles.BG_WHITE, padx=12, pady=8)
 
     body_builder(body)
+    _add_run_note(body, parent)
 
     def _toggle() -> None:
         is_open = not expanded[0]

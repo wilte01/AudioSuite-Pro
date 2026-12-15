@@ -101,11 +101,13 @@ Licences shows the suite's own GPL-3.0 licence and its third-party notices, plus
 
 The cards are grouped under six captions, in workflow order: Convert & Import, Tags & Artwork, Analysis & Inspection, Repair & Processing, Organise & File Handling, and Plugins last. Cards are alphabetical inside a group, and a caption always starts a fresh row. The order on screen is the order a sequential batch runs its steps in.
 
+Each card header shows its step number in that order and marks the step Ready or Blocked as its fields change; a tool whose switch is off counts as Ready. Every card also prints one sentence about where its step sits in the run. A blocked step names the missing field in the Settings Required dialog, and the run report opens with the order used (for example, Order: Metadata Scrubber → Music Format Converter). Every card setting, including which tools are ticked, is saved when Master Driver closes and restored at the next launch.
+
 ### Convert & Import
 
 - **ASX Playlist Extractor: **Extracts audio streams from ASX playlist files, restores files replaced by a Duplicate Finder stub, and can include subfolders; Live Update uses permanent extraction.
-- **CD Ripper: **Rips CDs to WAV, MP3, FLAC, OGG, M4A, or Opus with MusicBrainz metadata lookup. Card options cover the output directory, output format, the output quality for that format, the verification mode, a specific track list, and CUE sheet generation.
-- **Music Format Converter: **Detects the input format, then converts to a selected output format and quality. Card options add sample rate, bit depth, MP3 normalisation target LUFS, a TPDF dither switch, an optional output directory, and delete-originals. The sample-rate and bit-depth lists are the tool's own, so every value a card offers is one the converter accepts. Bit Depth is greyed out unless the output format is WAV, and the card resets it to auto when you pick another format. Subfolders are scanned and mixed source formats are accepted, and the output-format list narrows to what the detected inputs can actually reach.
+- **CD Ripper: **Rips CDs to WAV, MP3, FLAC, OGG, M4A, or Opus with MusicBrainz metadata lookup. Card options cover the output directory, output format, the output quality for that format, the verification mode, a specific track list, and CUE sheet generation. The quality choices and format list follow a format change at once, including a pre-filled format, and the slider keeps its place while the choices change.
+- **Music Format Converter: **Detects the input format, then converts to a selected output format and quality. Card options add sample rate, bit depth, MP3 normalisation target LUFS, a TPDF dither switch, an optional output directory, and delete-originals. The sample-rate and bit-depth lists are the tool's own, so every value a card offers is one the converter accepts. Bit Depth is greyed out unless the output format is WAV, the card follows the format as soon as it changes, including a pre-filled one, and it resets the depth to auto when you pick another format and says so beside the field. Subfolders are scanned and mixed source formats are accepted, and the output-format list narrows to what the detected inputs can actually reach.
 
 ### Tags & Artwork
 
@@ -117,7 +119,7 @@ The cards are grouped under six captions, in workflow order: Convert & Import, T
 ### Analysis & Inspection
 
 - **Library Statistics Dashboard: **Reads existing tags and presents read-only library statistics. Card options select an Incremental, Full or Direct scan, a Camelot column in the CSV and HTML exports, and CSV, JSON, M3U or HTML export paths.
-- **Spectral Viewer: **Renders and exports FFT spectrograms of the selected files. The card sets the time window start and end, the maximum frequency, the FFT size, colour range, colour map and export folder, so a batch renders the same slice a hand run does.
+- **Spectral Viewer: **Renders and exports FFT spectrograms of the selected files. The card sets the time window start and end, the maximum frequency, the FFT size, colour range, colour map and export folder, so a batch renders the same slice a hand run does. A batch with an export folder writes one PNG per file without opening a window, while a batch with no folder keeps the window. The card checks the time window and maximum frequency before launch, and a bad value marks the step Blocked with the viewer's reason.
 
 ### Repair & Processing
 
@@ -131,7 +133,7 @@ The cards are grouped under six captions, in workflow order: Convert & Import, T
 
 - **Audio Joiner: **Joins a folder's files into one output in the order you set, with gaps or equal-power crossfades at the boundaries. The card sets the output file, segment order, gap or crossfade and the stream-copy choice.
 - **Tag-Based File Reorganizer: **Moves or copies files into a folder hierarchy based on tags, with configurable output directory, action, and artist-specific and Various Artists patterns. Both pattern editors start at the templates the window pre-fills.
-- **Track Splitter: **Splits recordings into tracks at their silent gaps. The card sets the gap sliders, boundary, naming pattern, output folder and CUE choice, at the window's own slider steps.
+- **Track Splitter: **Splits recordings into tracks at their silent gaps. The card sets the gap sliders, boundary, naming pattern, output folder and CUE choice, at the window's own slider steps. A bad naming pattern marks the step Blocked before launch and gives the tool's reason.
 
 ### Plugins
 
@@ -141,7 +143,7 @@ The cards are grouped under six captions, in workflow order: Convert & Import, T
 
 The driver builds a step for every selected registered tool. In sequential mode, steps run in the displayed order. In Parallel mode, independent steps may run together, while declared dependencies are held until their required step completes. Tempo depends on BPM when both are selected. Standalone tools are marked as skipped by the parallel batch path because they open their own interface.
 
-Each step reports pending, waiting, running, completed, refused, failed, or skipped status. The orchestrator retries failed subprocess steps using the suite's retry policy. The final report includes totals, failed and skipped counts, individual step results, and elapsed time.
+Each step reports pending, waiting, running, completed, refused, failed, or skipped status. The orchestrator retries failed subprocess steps using the suite's retry policy. The final report opens with the order the steps ran in, and includes totals, failed and skipped counts, individual step results, and elapsed time.
 
 A step that fails with a transient file-system error (a permission or input-output error) is retried twice: the driver waits two seconds, then four, before trying again. After the second retry the step is marked failed and the batch carries on with the next step, so one locked or unreadable file cannot abandon the rest of the run. A step that never completed shows as failed and carries no note, because there is no finished work to caveat. The one ordering the driver imposes is declared rather than learned: Tempo waits for BPM when both are selected.
 

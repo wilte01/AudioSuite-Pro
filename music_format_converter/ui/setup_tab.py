@@ -18,6 +18,9 @@ Changed in 3.3.0: the target loudness, sample rate and bit depth are sliders.
 The two preset lists keep every value they offered (including ``source`` and
 ``auto``), and the bit-depth slider is disabled for non-WAV output exactly as
 its drop-down was.
+
+Changed in 3.4.0: the quality menu reads ``QUALITY_PRESETS`` from the tool's
+core, so the window and the Master Driver card offer one list.
 """
 
 import tkinter as tk
@@ -27,7 +30,11 @@ from typing import Any, Callable
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
-from ..core.ffmpeg_params import BIT_DEPTH_PRESETS, SAMPLE_RATE_PRESETS
+from ..core.ffmpeg_params import (
+    BIT_DEPTH_PRESETS,
+    QUALITY_PRESETS,
+    SAMPLE_RATE_PRESETS,
+)
 from ..core.formats import format_info, supports_bit_depth
 
 
@@ -266,7 +273,7 @@ class _SetupFrame(BaseSetupFrame):
             state="readonly",
             font=styles.FONT_BODY,
         )
-        quality_menu["values"] = ("highest", "high", "medium", "low")
+        quality_menu["values"] = QUALITY_PRESETS
         quality_menu.pack(fill="x", pady=3)
         tk.Label(
             self.options_target,

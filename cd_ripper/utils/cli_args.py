@@ -25,6 +25,9 @@ its own scanner (WP-4, C-M8).
 
 Changed in 3.4.0: reads ``--quality`` and ``--verify``, so the level and the
 verification the Master Driver card shows are the ones the rip uses.
+
+Changed in 3.4.0: ``FORMAT_DISPLAY`` is derived from the core format list, so
+the lower-case names and the GUI names cannot drift apart.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from cd_ripper.core.metadata_resolver import FORMAT_OPTIONS
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -67,14 +71,7 @@ _VALUE_OPTIONS: dict[str, str] = {
 }
 
 #: Lowercase format name → GUI display name.
-FORMAT_DISPLAY: dict[str, str] = {
-    "wav": "WAV",
-    "mp3": "MP3",
-    "flac": "FLAC",
-    "ogg": "OGG",
-    "m4a": "M4A",
-    "opus": "Opus",
-}
+FORMAT_DISPLAY: dict[str, str] = {name.lower(): name for name in FORMAT_OPTIONS}
 
 
 @dataclass

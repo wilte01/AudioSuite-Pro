@@ -11,6 +11,9 @@ only, while the window tries each line in turn and reloads a saved set by name.
 Changed in 3.4.0: a ticked filename source with an empty box says a pattern is
 required, and the batch builder returns an empty list for that state, so the
 launch gate reports the module instead of opening a window that warns.
+
+Changed in 3.4.0: the required hint uses the shared self-wrapping caption and
+hides until the filename source is ticked with an empty box.
 """
 
 import tkinter as tk
@@ -21,7 +24,10 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from master_driver.ui.cards._card_base import build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_required_caption,
+    build_card_shell,
+)
 from tag_field_updater.utils import config as action_config
 
 
@@ -98,19 +104,22 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activeforeground=styles.FG_MAIN,
         ).pack(anchor="w")
 
-        tk.Label(
+        add_required_caption(
             body,
-            text=(
+            (
                 "Required when Tag from filenames is ticked \u2014 at least one "
                 "filename pattern:"
             ),
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.COLOR_ERROR,
-            anchor="w",
-            wraplength=460,
-            justify=tk.LEFT,
-        ).pack(anchor="w", pady=(4, 0))
+            lambda: (
+                bool(state.tag_field_updater_filename_mode.get())
+                and not state.tag_field_updater_patterns.get().strip()
+            ),
+            [
+                state.tag_field_updater_filename_mode,
+                state.tag_field_updater_patterns,
+            ],
+            pady=(4, 0),
+        )
 
         tk.Label(
             body,

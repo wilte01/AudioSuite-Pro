@@ -782,7 +782,10 @@ class TestBatchProgressUI:
         drv.root.after.call_args.args[1]()
         inserted = drv._batch_status_text.insert.call_args.args[1]
 
-        assert inserted == f"[1/1] {'Metadata Scrubber':<25s} \u2713 completed\n"
+        assert inserted == (
+            "Order: Metadata Scrubber\n"
+            f"[1/1] {'Metadata Scrubber':<25s} \u2713 completed\n"
+        )
 
     def test_the_finished_report_closes_with_the_verdict(self):
         """One closing line folds both notes, so the run is judged at a glance."""

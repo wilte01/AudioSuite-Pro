@@ -10,6 +10,9 @@ Changed in 2.5.0: ``_safe_filename`` renders the name through
 ``InputValidator.sanitize_filename`` - the illegal-character set and the
 trailing-dot/space rule are declared once, in the security package - and keeps
 only the CD ripper's own directory-reference rule on top.
+
+Changed in 3.4.0: ``CD_RIPPER_FORMATS`` is declared beside ``FORMAT_OPTIONS``,
+so the CLI choice, the window and the Master Driver card read one list.
 """
 
 import logging as _logging
@@ -35,6 +38,11 @@ FORMAT_OPTIONS = {
     "WAV": {"ext": "wav", "codec_args": ["-c:a", "pcm_s16le"]},
     "Opus": {"ext": "opus", "codec_args": ["-c:a", "libopus", "-b:a", "192k"]},
 }
+
+#: Output formats the ripper accepts, in the order its windows offer them.
+#: The CLI choice, the window's format combo and the Master Driver card read
+#: this one tuple instead of keeping copies.
+CD_RIPPER_FORMATS: tuple[str, ...] = tuple(name.lower() for name in FORMAT_OPTIONS)
 
 #: The verification modes the ripper accepts, in the order the windows offer
 #: them.  These are ``RipVerificationMode``'s values; the CLI's ``--verify``

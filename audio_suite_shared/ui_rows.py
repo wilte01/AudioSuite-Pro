@@ -21,6 +21,9 @@ keeps a pair's ends from crossing, so the Master Driver's cards build their
 two-ended range from the same pieces as the standalone tools.
 """
 # Changed in 3.3.1: the value above a slider is a box the user can type into.
+# Changed in 3.4.0: a choice slider can be updated in place with
+# ``update_choice_slider``, so a format-dependent quality row keeps one Scale
+# instead of rebuilding its widgets on every format change.
 
 import tkinter as tk
 from collections.abc import Sequence
@@ -491,6 +494,41 @@ def level_label(
     ).pack(anchor="w")
 
 
+#: Attribute a choice slider carries its in-place updater under.
+_CHOICE_UPDATER_ATTR = "_choice_slider_update"
+
+
+def update_choice_slider(
+    scale: tk.Scale,
+    choices: Sequence[str],
+    *,
+    range_text: str = "",
+) -> None:
+    """Point an existing :func:`choice_slider_row` scale at new choices.
+
+    The Scale keeps its widget identity: its ``to`` bound moves to the new
+    list's last index, the caption is rewritten and the variable jumps to the
+    first choice when its current value is not in the new list.  This is how a
+    format-dependent quality row follows its format without destroying and
+    rebuilding its widgets.
+
+    Args:
+        scale: The Scale :func:`choice_slider_row` returned.
+        choices: The new labels, in display order; must not be empty.
+        range_text: New span caption; empty derives one from the choices.
+
+    Raises:
+        ValueError: If *choices* is empty or *scale* was not built by
+            :func:`choice_slider_row`.
+    """
+    updater = getattr(scale, _CHOICE_UPDATER_ATTR, None)
+    if not callable(updater):
+        raise ValueError(
+            "update_choice_slider: scale was not built by choice_slider_row"
+        )
+    updater(choices, range_text)
+
+
 def choice_slider_row(
     parent: tk.Misc,
     label: str,
@@ -526,18 +564,19 @@ def choice_slider_row(
     """
     if not choices:
         raise ValueError("choice_slider_row: choices must not be empty")
+    choices_list = list(choices)
 
     def _match(value: str) -> int | None:
         """Return the index closest to *value*, or ``None`` if it is text."""
         text = value.strip()
-        if text in choices:
-            return list(choices).index(text)
+        if text in choices_list:
+            return choices_list.index(text)
         try:
             number = float(text)
         except (TypeError, ValueError):
             return None
         numeric: list[tuple[int, float]] = []
-        for index, choice in enumerate(choices):
+        for index, choice in enumerate(choices_list):
             try:
                 numeric.append((index, abs(float(choice) - number)))
             except (TypeError, ValueError):
@@ -548,7 +587,7 @@ def choice_slider_row(
 
     matched = _match(var.get())
     initial = 0 if matched is None else matched
-    var.set(choices[initial])
+    var.set(choices_list[initial])
     index_var = tk.IntVar(value=initial)
 
     def _from_var(*_trace: object) -> None:
@@ -560,9 +599,9 @@ def choice_slider_row(
     trace_id = var.trace_add("write", _from_var)
 
     def _on_move(raw_index: str) -> None:
-        index = max(0, min(int(round(float(raw_index))), len(choices) - 1))
-        if var.get() != choices[index]:
-            var.set(choices[index])
+        index = max(0, min(int(round(float(raw_index))), len(choices_list) - 1))
+        if var.get() != choices_list[index]:
+            var.set(choices_list[index])
 
     row = tk.Frame(parent, bg=styles.BG_WHITE)
     row.pack(fill="x", pady=1)
@@ -583,13 +622,36 @@ def choice_slider_row(
         row,
         index_var,
         0,
-        len(choices) - 1,
+        len(choices_list) - 1,
         1,
         length=length,
         value_var=var,
-        range_text=range_text or f"{choices[0]} to {choices[-1]}",
+        range_text=range_text or f"{choices_list[0]} to {choices_list[-1]}",
     )
     scale.configure(command=_on_move)
+
+    range_label: tk.Label | None = None
+    for child in scale.master.winfo_children():
+        if isinstance(child, tk.Label):
+            range_label = child
+            break
+
+    def _set_choices(new_choices: Sequence[str], new_range_text: str = "") -> None:
+        """Retarget this slider at *new_choices* without new widgets."""
+        if not new_choices:
+            raise ValueError("choice_slider_row: choices must not be empty")
+        choices_list[:] = list(new_choices)
+        matched_index = _match(var.get())
+        new_initial = 0 if matched_index is None else matched_index
+        index_var.set(new_initial)
+        var.set(choices_list[new_initial])
+        scale.configure(to=len(choices_list) - 1)
+        if range_label is not None:
+            range_label.config(
+                text=new_range_text or f"{choices_list[0]} to {choices_list[-1]}"
+            )
+
+    setattr(scale, _CHOICE_UPDATER_ATTR, _set_choices)
 
     def _drop_trace(_event: object = None) -> None:
         """Remove the write trace when the slider is rebuilt away."""

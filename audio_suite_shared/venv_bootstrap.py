@@ -181,7 +181,7 @@ def refuse_installed_launch(
     shower: Callable[[str, str], object] = dialog or _default_notice
     try:
         shower("AudioSuite-Pro", INSTALLED_LAUNCH_NOTICE)
-    except Exception:
+    except Exception:  # noqa: BLE001 - the notice is best-effort
         # No display, or Tk is missing: the exit still stops the wrong
         # interpreter, and the warning above is the record of why.
         logger.warning("Could not show the Start Menu notice", exc_info=True)

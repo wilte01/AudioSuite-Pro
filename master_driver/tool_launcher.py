@@ -14,6 +14,9 @@ Changed in 2.3.1 (U-03, released in 2.6.0): the validation gate classifies
 against ``driver_by_category``.  It read every utility manifest and indexed
 ``module_toggles`` by id, which raised ``KeyError`` as soon as a tool shipped
 without a card - the five DSP tools REFINE absorbed.
+
+Changed in 3.4.0: the Settings Required dialog prints one line per blocked
+step with the tool's name and the field reason its builder reported.
 """
 
 from __future__ import annotations
@@ -44,8 +47,8 @@ def _after(root: tk.Tk, func: Callable[[], object]) -> None:
 
 def _unconfigured(
     specs: Sequence[tuple[bool, ToolManifest, list[str], dict[str, str] | None]],
-) -> list[ToolManifest]:
-    """Return the enabled modules whose builder produced no argument list.
+) -> list[tuple[ToolManifest, str]]:
+    """Return each enabled module that cannot run, with its blocker reason.
 
     ``arg_builder`` returns an empty list when a module cannot run as
     configured — the Stem Separator with no output folder or no stem ticked.
@@ -59,27 +62,33 @@ def _unconfigured(
         specs: Resolved specs from :func:`_resolved_specs`.
 
     Returns:
-        The manifests of the enabled modules with an empty argument list.
+        Pairs of the blocked manifest and the field reason its builder gave.
     """
-    return [
-        manifest for enabled, manifest, args, *_rest in specs if enabled and not args
-    ]
+    blocked: list[tuple[ToolManifest, str]] = []
+    for enabled, manifest, args, *_rest in specs:
+        if enabled and not args:
+            reason = getattr(args, "reason", "")
+            blocked.append((manifest, str(reason) or "its settings are incomplete."))
+    return blocked
 
 
-def _show_unconfigured(root: tk.Tk, blocked: Sequence[ToolManifest]) -> None:
+def _show_unconfigured(
+    root: tk.Tk, blocked: Sequence[tuple[ToolManifest, str]]
+) -> None:
     """Tell the user which selected modules still need their settings.
 
     Args:
         root: Window the dialog is parented to.
-        blocked: Manifests whose argument list came back empty.
+        blocked: Blocked manifests paired with the field reason.
     """
-    names = "\n".join(f"  \u2022 {manifest.name}" for manifest in blocked)
+    names = "\n".join(
+        f"  \u2022 {manifest.name}: {reason}" for manifest, reason in blocked
+    )
     ui_common.show_message(
         root,
         "Settings Required",
         f"These modules are selected but not ready to run:\n\n{names}\n\n"
-        "Open each one's Settings on its card and fill in what it requires "
-        "(the Stem Separator needs an output folder and at least one stem), "
+        "Open each one's Settings on its card, fill in the named field, "
         "then launch again.",
         icon="\u26a0",
         icon_color="#d97706",

@@ -18,6 +18,8 @@ exits 1.
 Changed in 3.4.0: the format name is resolved through
 ``metadata_resolver.format_key`` (one lookup, shared with the quality presets
 and the Master Driver card) instead of an inline scan of ``FORMAT_OPTIONS``.
+Changed in 3.4.0: the ``--format`` choice reads ``CD_RIPPER_FORMATS`` from the
+core instead of keeping its own list of names.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ import click
 
 from audio_suite_shared.cli_base import RunFailure, _echo, cli, finish_batch
 from audio_suite_shared.cli_schema import build_payload
-from cd_ripper.core.metadata_resolver import VERIFY_MODES
+from cd_ripper.core.metadata_resolver import CD_RIPPER_FORMATS, VERIFY_MODES
 
 
 def _rip_payload(
@@ -128,7 +130,7 @@ def _offset_payload(
     "--format",
     "fmt",
     default="flac",
-    type=click.Choice(["wav", "mp3", "flac", "ogg", "m4a", "opus"]),
+    type=click.Choice(list(CD_RIPPER_FORMATS)),
     help="Output audio format.",
 )
 @click.option(

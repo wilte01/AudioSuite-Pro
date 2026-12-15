@@ -73,6 +73,7 @@ def test_the_card_says_a_pattern_is_required(parent: tk.Frame) -> None:
     frame = tk.Frame(parent)
     frame.pack()
     state = _State(parent)
+    state.tag_field_updater_patterns.set("")
     tag_field_updater_card.build(frame, state)
 
     required = [

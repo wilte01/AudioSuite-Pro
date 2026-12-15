@@ -248,7 +248,18 @@ def _make_state(
         state.spectral_n_fft,
         state.spectral_db_range,
         state.spectral_cmap,
-    ) = (_str_var(""), _str_var("2048"), _str_var("80"), _str_var("magma"))
+        state.spectral_start_s,
+        state.spectral_end_s,
+        state.spectral_max_freq,
+    ) = (
+        _str_var(""),
+        _str_var("2048"),
+        _str_var("80"),
+        _str_var("magma"),
+        _str_var("0"),
+        _str_var("0"),
+        _str_var("0"),
+    )
     (
         state.spectral_repair_op,
         state.spectral_repair_band,
@@ -991,6 +1002,60 @@ class TestBuildUtilityArgs:
         args = next(e for e in args_list if e[1].id == "track_splitter")[2]
         assert args[args.index("--naming") + 1] == "{track} {title}"
 
+    def test_track_splitter_bad_naming_reports_its_reason(self):
+        """Changed in 3.4.0: a bad naming pattern blocks with the tool's reason."""
+        state = _make_state()
+        state.track_splitter_naming = _str_var("{unknown}")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "track_splitter")[2]
+        assert args == []
+        assert "Unknown naming field" in args.reason
+
+    def test_spectral_viewer_bad_window_reports_its_reason(self):
+        """Changed in 3.4.0: typed bounds block with the viewer's reason."""
+        state = _make_state()
+        state.spectral_start_s = _str_var("-1")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args == []
+        assert args.reason == "Start must be 0 or greater."
+
+        state.spectral_start_s = _str_var("0")
+        state.spectral_end_s = _str_var("5")
+        state.spectral_start_s = _str_var("5")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args.reason == "End must be later than start."
+
+        state.spectral_start_s = _str_var("0")
+        state.spectral_end_s = _str_var("601")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args.reason == "End must be 600 seconds or less."
+
+        state.spectral_start_s = _str_var("601")
+        state.spectral_end_s = _str_var("0")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args.reason == "Start must be 600 seconds or less."
+
+        state.spectral_start_s = _str_var("0")
+        state.spectral_max_freq = _str_var("-10")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args.reason == "Max frequency must be 0 or greater."
+
+        state.spectral_max_freq = _str_var("not-a-number")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args.reason == "Start, end and max frequency must be numbers."
+
+        state.spectral_max_freq = _str_var("0")
+        state.spectral_end_s = _str_var("600")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "spectral_viewer")[2]
+        assert args[:4] == ["/music", "--dry", "--no-start", "--no-end"]
+
     def test_spectral_viewer_cmap_in_args(self):
         """Changed in 3.4.0: the card's colour map reaches the renderer."""
         state = _make_state()
@@ -1050,6 +1115,7 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
         assert args == []
+        assert "Filename patterns are required" in args.reason
 
     def test_tag_field_updater_pattern_is_off_by_default(self):
         state = _make_state()
@@ -1092,6 +1158,7 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
         assert reorg_entry[2] == []
+        assert "Output Directory" in reorg_entry[2].reason
 
         state.file_reorg_output_dir = _str_var("/tmp/out")
         args_list = build_utility_args(state)
@@ -1173,6 +1240,7 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         entry = next(e for e in args_list if "Stem Separator" in e[1].name)
         assert entry[2] == []
+        assert "Output Folder is required" in entry[2].reason
 
     def test_stem_separator_needs_one_stem(self):
         state = _make_state()
@@ -1182,6 +1250,7 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         entry = next(e for e in args_list if "Stem Separator" in e[1].name)
         assert entry[2] == []
+        assert "At least one stem must be ticked" in entry[2].reason
 
     def test_stem_separator_mix_flag_when_enabled(self):
         state = _make_state()

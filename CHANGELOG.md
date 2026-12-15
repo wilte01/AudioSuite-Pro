@@ -22,7 +22,34 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+### Added
+- **Utility cards remember their settings between sessions.** Every value a
+  card uses for a batch, including which tools are ticked, is saved when Master
+  Driver closes and restored at the next launch. A missing or older saved value
+  falls back to the card's own default.
+- **Each utility card shows its step number and whether it can run.** The
+  header gives the step's place in the batch and marks it Ready or Blocked as
+  the card's fields change, with a switch turned off counting as Ready. Each
+  card also carries one sentence on where its step sits in the run, and the run
+  report opens with the order used.
+- **A Spectral Viewer batch with an export folder writes images without opening
+  a window.** Every file gets its own PNG in the chosen folder, and a dry run
+  writes nothing. A batch with no export folder opens the window as before.
+
 ### Changed
+- **The blocked-run dialog names the field that is missing.** When a step
+  cannot run because a required field is blank, the dialog now lists the tool
+  and the reason, such as the output folder it needs, instead of only the tool
+  name.
+- **The Converter and CD Ripper cards follow a format change at once.** A
+  pre-filled or newly chosen format now updates the Converter's Bit Depth
+  field and the CD Ripper's quality slider and format list without waiting for
+  a click, and the slider stays in place. When the Converter resets a bit depth
+  the chosen format cannot carry, it now says so beside the field instead of
+  changing the value silently.
+- **The Spectral Viewer and Track Splitter cards check typed values before
+  launch.** A bad time window, maximum frequency or naming pattern marks the
+  step Blocked, and the blocked-run dialog gives the tool's own reason.
 - **The Windows installer now installs version 3.4.0.** The new file is
   `AudioSuite-Pro-Setup-3.4.0.exe`, and Help > About in a copy installed from
   it reads `Version 3.4.0`. No tool changes behaviour in this build: it is the

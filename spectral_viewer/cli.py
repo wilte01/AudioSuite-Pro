@@ -16,6 +16,8 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 3.4.0: the render loop comes from ``core.spectrogram.render_folder``,
+shared with a Master Driver batch that has an export folder.
 """
 
 from __future__ import annotations
@@ -28,15 +30,13 @@ import click
 
 from audio_suite_shared.cli_base import RunFailure, _echo, _opt_dry_run, _opt_json, cli
 from audio_suite_shared.cli_schema import build_payload
-from audio_suite_shared.exceptions import AudioSuiteError
 from spectral_viewer.core.spectrogram import (
     DEFAULT_CMAP,
     DEFAULT_DB_RANGE,
     DEFAULT_HOP_LENGTH,
     DEFAULT_N_FFT,
     iter_audio_files,
-    output_path_for,
-    render_spectrogram,
+    render_folder,
 )
 
 
@@ -120,33 +120,41 @@ def spectrogram(
 
     images: list[dict[str, str]] = []
     errors: list[dict[str, str]] = []
-    for source in sources:
-        destination = str(output_path_for(source, output_dir))
+    results = render_folder(
+        path,
+        output_dir,
+        dry_run=dry_run,
+        start=start,
+        end=end,
+        n_fft=n_fft,
+        hop_length=hop_length,
+        max_freq=max_freq,
+        dynamic_range_db=db_range,
+        cmap=cmap,
+    )
+    for result in results:
         # Progress lines go to stderr in JSON mode so stdout stays parseable.
-        if dry_run:
-            _echo(f"  [DRY] would write {destination}", err=json)
+        if result.status == "failed":
+            errors.append({"source": result.source, "error": result.error})
+            _echo(f"  [ERROR] {result.source}: {result.error}", err=True)
+        elif result.status == "planned":
+            _echo(f"  [DRY] would write {result.destination}", err=json)
             images.append(
-                {"source": source, "output": destination, "status": "planned"}
+                {
+                    "source": result.source,
+                    "output": result.destination,
+                    "status": "planned",
+                }
             )
-            continue
-        try:
-            render_spectrogram(
-                source,
-                destination,
-                start=start,
-                end=end,
-                n_fft=n_fft,
-                hop_length=hop_length,
-                max_freq=max_freq,
-                dynamic_range_db=db_range,
-                cmap=cmap,
+        else:
+            _echo(f"  [OK] {result.destination}", err=json)
+            images.append(
+                {
+                    "source": result.source,
+                    "output": result.destination,
+                    "status": "written",
+                }
             )
-        except (AudioSuiteError, OSError, ValueError) as exc:
-            errors.append({"source": source, "error": str(exc)})
-            _echo(f"  [ERROR] {source}: {exc}", err=True)
-            continue
-        _echo(f"  [OK] {destination}", err=json)
-        images.append({"source": source, "output": destination, "status": "written"})
 
     elapsed = time.monotonic() - start_time
     written = sum(1 for image in images if image["status"] == "written")

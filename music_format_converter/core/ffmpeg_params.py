@@ -13,7 +13,13 @@ Changed in 2.1.2: ALAC keeps its ``-codec:a alac`` argument; the container is
 chosen by the `.m4a` extension the processor now writes
 (formats.output_extension), not by a `-f` flag.
 Changed in 1.1.0: added the Ogg Speex (.spx) libspeex codec branch.
+Changed in 3.4.0: ``QUALITY_PRESETS`` is declared here so the validator, the
+window and the Master Driver card offer one list.
 """
+
+#: Quality presets the converter accepts, in display order.  One list for the
+#: validator, the window, the parser and the Master Driver card.
+QUALITY_PRESETS: tuple[str, ...] = ("highest", "high", "medium", "low")
 
 # ── Sample-rate presets ──────────────────────────────────────────────────────
 

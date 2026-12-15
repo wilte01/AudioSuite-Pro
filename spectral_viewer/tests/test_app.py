@@ -13,6 +13,9 @@ bad-number render test drives the still-typed start window.
 
 Changed in 3.4.0: a colour map a Master Driver launch names reaches the figure
 instead of the window always rendering magma.
+
+Changed in 3.4.0: a Master Driver batch with an export folder runs the headless
+export path and writes one image per file; without a folder it keeps the window.
 """
 
 from __future__ import annotations
@@ -395,6 +398,103 @@ class TestExport:
         kwargs = filedialog.asksaveasfilename.call_args.kwargs
         assert Path(kwargs["initialdir"]) == tmp_path / "images"
         assert kwargs["initialfile"] == "alpha_spectrogram.png"
+
+
+class TestDriverBatchExport:
+    """Changed in 3.4.0: a batch with an export folder writes images, no window."""
+
+    @staticmethod
+    def _driver_argv(
+        music_dir: Path, *, output_dir: Path | None, live: bool
+    ) -> list[str]:
+        argv = [
+            "Spectral_Viewer.pyw",
+            str(music_dir),
+            "--live" if live else "--dry",
+            "--no-start",
+            "--no-end",
+        ]
+        if output_dir is not None:
+            argv += ["--output-dir", str(output_dir)]
+        return argv
+
+    def test_a_batch_with_an_export_folder_writes_one_image_per_file(
+        self, monkeypatch: pytest.MonkeyPatch, music_dir: Path, tmp_path: Path
+    ) -> None:
+        import sys
+
+        target = tmp_path / "images"
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            self._driver_argv(music_dir, output_dir=target, live=True),
+        )
+        monkeypatch.setattr(
+            app_module.tk,
+            "Tk",
+            lambda: pytest.fail("a batch export must not open a window"),
+        )
+
+        app_module.main()
+
+        images = sorted(target.glob("*_spectrogram.png"))
+        assert [image.name for image in images] == [
+            "alpha_spectrogram.png",
+            "beta_spectrogram.png",
+        ]
+        for image in images:
+            assert image.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        assert list(music_dir.glob("*.png")) == []
+
+    def test_a_dry_run_batch_writes_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, music_dir: Path, tmp_path: Path
+    ) -> None:
+        import sys
+
+        target = tmp_path / "images"
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            self._driver_argv(music_dir, output_dir=target, live=False),
+        )
+        monkeypatch.setattr(
+            app_module.tk,
+            "Tk",
+            lambda: pytest.fail("a batch export must not open a window"),
+        )
+
+        app_module.main()
+
+        assert not target.exists() or list(target.glob("*.png")) == []
+
+    def test_a_batch_without_a_folder_keeps_the_window(
+        self, monkeypatch: pytest.MonkeyPatch, music_dir: Path
+    ) -> None:
+        import sys
+
+        from audio_suite_shared import styles
+
+        opened: list[dict[str, object]] = []
+
+        class _FakeRoot:
+            def mainloop(self) -> None:
+                opened.append({"mainloop": True})
+
+        monkeypatch.setattr(
+            sys, "argv", self._driver_argv(music_dir, output_dir=None, live=True)
+        )
+        monkeypatch.setattr(app_module.tk, "Tk", lambda: _FakeRoot())
+        monkeypatch.setattr(styles, "bootstrap_theme", lambda: None)
+        monkeypatch.setattr(
+            app_module,
+            "SpectralViewerApp",
+            lambda root, **kwargs: opened.append(kwargs),
+        )
+
+        app_module.main()
+
+        assert any("path" in item for item in opened), opened
+        assert any(item.get("mainloop") is True for item in opened), opened
 
 
 class TestGlossary:

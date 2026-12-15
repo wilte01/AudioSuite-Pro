@@ -10,6 +10,10 @@ Changed in 3.4.0: the card offers the level and the verification the standalone
 window offers. The quality row is rebuilt from the chosen format's own
 presets, the Verify Rips row lists the modes the ripper accepts, and both reach
 the ripper as ``--quality`` and ``--verify``.
+
+Changed in 3.4.0: the format combo reads the ripper's own format list, and one
+quality slider follows a write trace on the format variable; its choices are
+updated in place instead of rebuilding the row on every change.
 """
 
 import tkinter as tk
@@ -20,8 +24,12 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_rows import choice_slider_row
-from cd_ripper.core.metadata_resolver import VERIFY_MODES, quality_options_for_format
+from audio_suite_shared.ui_rows import choice_slider_row, update_choice_slider
+from cd_ripper.core.metadata_resolver import (
+    CD_RIPPER_FORMATS,
+    VERIFY_MODES,
+    quality_options_for_format,
+)
 from master_driver.ui.cards._card_base import add_folder_row, build_card_shell
 
 
@@ -60,44 +68,48 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=26,
             anchor="w",
         ).pack(side=tk.LEFT)
-        format_combo = ttk.Combobox(
+        ttk.Combobox(
             r1,
             textvariable=state.cd_ripper_format,
             state="readonly",
             width=12,
             font=styles.FONT_BODY,
-            values=("wav", "mp3", "flac", "ogg", "m4a", "opus"),
-        )
-        format_combo.pack(side=tk.LEFT, padx=6)
+            values=CD_RIPPER_FORMATS,
+        ).pack(side=tk.LEFT, padx=6)
 
-        # Changed in 3.4.0: the quality row the standalone window has. A
-        # format's levels change with the format, so the row is rebuilt from
-        # the chosen format's own presets (WAV has none, so it offers the one
-        # Default the ripper then ignores).
+        # Changed in 3.4.0: one quality slider the standalone window has. A
+        # format's levels change with the format, so its choices are updated
+        # in place from the chosen format's own presets (WAV has none, so it
+        # offers the one Default the ripper then ignores).
         quality_row = tk.Frame(body, bg=styles.BG_WHITE)
         quality_row.pack(fill="x", pady=row_pady)
+        initial_options = quality_options_for_format(state.cd_ripper_format.get())
+        initial_choices = list(initial_options) if initial_options else ["Default"]
+        if state.cd_ripper_quality.get() not in initial_choices:
+            state.cd_ripper_quality.set(initial_choices[0])
+        quality_scale = choice_slider_row(
+            quality_row,
+            "Quality",
+            state.cd_ripper_quality,
+            initial_choices,
+            range_text=f"{len(initial_choices)} quality option"
+            + ("s" if len(initial_choices) != 1 else ""),
+            label_width=26,
+            length=180,
+        )
 
-        def _rebuild_quality() -> None:
-            """Rebuild the quality slider from the chosen format's presets."""
-            for child in quality_row.winfo_children():
-                child.destroy()
+        def _sync_quality(*_args: object) -> None:
+            """Update the quality slider from the chosen format's presets."""
             options = quality_options_for_format(state.cd_ripper_format.get())
             choices = list(options) if options else ["Default"]
-            if state.cd_ripper_quality.get() not in choices:
-                state.cd_ripper_quality.set(choices[0])
-            choice_slider_row(
-                quality_row,
-                "Quality",
-                state.cd_ripper_quality,
+            update_choice_slider(
+                quality_scale,
                 choices,
                 range_text=f"{len(choices)} quality option"
                 + ("s" if len(choices) != 1 else ""),
-                label_width=26,
-                length=180,
             )
 
-        format_combo.bind("<<ComboboxSelected>>", lambda _event: _rebuild_quality())
-        _rebuild_quality()
+        state.cd_ripper_format.trace_add("write", _sync_quality)
 
         # Changed in 3.4.0: the Verify Rips row the standalone window has.
         r_verify = tk.Frame(body, bg=styles.BG_WHITE)

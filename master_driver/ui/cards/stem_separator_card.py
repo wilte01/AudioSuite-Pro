@@ -25,6 +25,9 @@ sentence about the per-track subfolder and the mix.
 Changed in 3.4.0: the Device row reads the shared ``DEVICE_CHOICES`` and the
 card shows the window's device sentence, refreshed when the choice changes, so
 a batch says up front whether torch will use the GPU.
+
+Changed in 3.4.0: the required hint uses the shared self-wrapping caption and
+hides once an output folder and at least one stem are set.
 """
 
 import tkinter as tk
@@ -38,6 +41,7 @@ from audio_suite_shared import styles
 from audio_suite_shared.gpu_utils import DEVICE_CHOICES, status_line
 from master_driver.ui.cards._card_base import (
     add_folder_row,
+    add_required_caption,
     add_scope_row,
     build_card_shell,
 )
@@ -73,19 +77,29 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             label_width=16,
         )
 
-        tk.Label(
+        add_required_caption(
             body,
-            text=(
+            (
                 "Required \u2014 each track gets its own subfolder here: vocals, "
                 "drums, bass, other. At least one stem must be ticked."
             ),
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.COLOR_ERROR,
-            anchor="w",
-            wraplength=460,
-            justify=tk.LEFT,
-        ).pack(anchor="w", pady=(2, 4))
+            lambda: (
+                not state.stem_separator_output_dir.get().strip()
+                or not (
+                    state.stem_separator_vocals.get()
+                    or state.stem_separator_drums.get()
+                    or state.stem_separator_bass.get()
+                    or state.stem_separator_other.get()
+                )
+            ),
+            [
+                state.stem_separator_output_dir,
+                state.stem_separator_vocals,
+                state.stem_separator_drums,
+                state.stem_separator_bass,
+                state.stem_separator_other,
+            ],
+        )
 
         model_row = _row(body, "Model")
         ttk.Combobox(

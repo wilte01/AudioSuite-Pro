@@ -654,6 +654,53 @@ class TestBuiltSurfacesFollowTheTheme:
             assert styles.FG_MAIN == "#ffffff"
         assert styles.THEME_MODE == theme_before
 
+    @pytest.mark.parametrize(("mode", "os_theme"), _THEME_STATES, ids=_STATE_IDS)
+    def test_the_required_caption_meets_wcag_aa_in_both_palettes(
+        self,
+        root: tk.Tk,
+        monkeypatch: pytest.MonkeyPatch,
+        mode: str,
+        os_theme: str | None,
+    ) -> None:
+        """Changed in 3.4.0: red required text is legible in light and dark."""
+        from master_driver.ui.cards._card_base import add_required_caption
+
+        with _theme(mode, os_theme, monkeypatch):
+            frame = tk.Frame(root)
+            try:
+                label = add_required_caption(
+                    frame, "Required \u2014 choose a destination.", lambda: True, []
+                )
+                measured = _contrast_ratio(
+                    label, str(label.cget("fg")), str(label.cget("bg"))
+                )
+                assert measured >= _MIN_TEXT_CONTRAST, (
+                    f"{_state_label(mode, os_theme)}: required caption "
+                    f"{label.cget('fg')} on {label.cget('bg')} = {measured:.2f}:1"
+                )
+            finally:
+                destroy_tk_tree(frame)
+
+    def test_a_low_contrast_required_colour_would_fail_the_lock(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Guard: the contrast lock measures the pair it is meant to protect."""
+        with _theme("Dark", None, monkeypatch):
+            frame = tk.Frame(root)
+            try:
+                label = tk.Label(
+                    frame,
+                    text="Required",
+                    bg=styles.BG_WHITE,
+                    fg=styles.BG_WHITE,
+                )
+                measured = _contrast_ratio(
+                    label, str(label.cget("fg")), str(label.cget("bg"))
+                )
+            finally:
+                destroy_tk_tree(frame)
+        assert measured < _MIN_TEXT_CONTRAST
+
 
 def _state_label(mode: str, os_theme: str | None) -> str:
     """A readable name for one theme state, for failure messages."""

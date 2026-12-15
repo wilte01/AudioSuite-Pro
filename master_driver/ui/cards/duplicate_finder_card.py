@@ -97,19 +97,12 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             values=EXACT_MODES,
         ).pack(side=tk.LEFT, padx=6)
 
-        quarantine_entry, quarantine_browse = add_folder_row(
+        quarantine_entry, quarantine_browse, quarantine_caption = add_folder_row(
             body,
             state,
             "Quarantine folder (blank: default):",
             "duplicate_quarantine_dir",
             title="Select Quarantine Folder",
-        )
-        # The shared row packs one caption first, so this finds the row's label
-        # without a second copy of the row.
-        quarantine_caption = next(
-            child
-            for child in quarantine_entry.master.winfo_children()
-            if isinstance(child, tk.Label)
         )
 
         def _apply_disposition(value: str) -> None:

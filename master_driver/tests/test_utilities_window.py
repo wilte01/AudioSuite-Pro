@@ -719,3 +719,64 @@ class TestCardsLiveInsideTheirCell:
             stray.destroy()
 
         assert offenders, "a stray frame is a second child of the cell"
+
+
+class TestCardStepReadinessAndRunNote:
+    """Changed in 3.4.0: every card says its step, readiness and run place."""
+
+    @staticmethod
+    def _mark(cell: tk.Frame) -> tk.Label:
+        labels = [
+            widget
+            for widget in _header(cell).winfo_children()
+            if isinstance(widget, tk.Label)
+            and str(widget.cget("text")) in {"Ready", "Blocked"}
+        ]
+        assert len(labels) == 1
+        return labels[0]
+
+    def test_each_card_header_shows_its_step_number(self, tab: _Tab) -> None:
+        for index, cell in enumerate(_cells(tab)):
+            texts = [
+                str(widget.cget("text"))
+                for widget in _header(cell).winfo_children()
+                if isinstance(widget, tk.Label)
+            ]
+            assert f"{index + 1}." in texts, (index, _UTILITY_IDS[index], texts)
+
+    def test_the_ready_mark_follows_the_builder(self, tab: _Tab) -> None:
+        cell = _cell_at(tab, _UTILITY_IDS.index("file_reorganizer"))
+        mark = self._mark(cell)
+        toggle = tab.state.module_toggles["file_reorganizer"]
+        assert str(mark.cget("text")) == "Ready"
+
+        toggle.set(True)
+        assert str(mark.cget("text")) == "Blocked"
+
+        tab.state.file_reorg_output_dir.set("/music/organised")
+        assert str(mark.cget("text")) == "Ready"
+
+        tab.state.file_reorg_output_dir.set("")
+        assert str(mark.cget("text")) == "Blocked"
+
+        toggle.set(False)
+        assert str(mark.cget("text")) == "Ready"
+
+    def test_every_card_carries_its_run_order_sentence(self, tab: _Tab) -> None:
+        from master_driver.ui.card_order import RUN_ORDER_NOTES
+
+        assert set(_UTILITY_IDS) <= set(RUN_ORDER_NOTES)
+        for index, tool_id in enumerate(_UTILITY_IDS):
+            texts = [
+                str(widget.cget("text"))
+                for widget in _find(_cells(tab)[index], tk.Label)
+            ]
+            assert RUN_ORDER_NOTES[tool_id] in texts, (tool_id, texts)
+
+    def test_the_run_report_names_the_order_used(self) -> None:
+        from master_driver.ui.card_order import format_run_order
+
+        assert format_run_order(["ASX Playlist Extractor", "Converter"]) == (
+            "Order: ASX Playlist Extractor \u2192 Converter"
+        )
+        assert format_run_order([]) == ""

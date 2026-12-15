@@ -21,10 +21,14 @@ Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1 / D42).
 Changed in 2.4.1: reads the driver argv through the shared
 ``scan_value_options`` / ``parse_driver_handshake`` grammar instead of
 its own scanner (WP-4, C-M8).
+
+Changed in 3.4.0: ``window_error`` is the one check for the time window and
+frequency ceiling, shared by the parser and the Master Driver card's builder.
 """
 
 from __future__ import annotations
 
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,6 +45,7 @@ from spectral_viewer.core.spectrogram import (
     DEFAULT_CMAP,
     DEFAULT_DB_RANGE,
     DEFAULT_N_FFT,
+    MAX_ANALYSIS_SECONDS,
 )
 
 ACCEPTED_HANDSHAKE = frozenset(
@@ -98,6 +103,49 @@ class SpectralViewerArgs(BaseCLIArgs):
     parallel_run: bool = False
 
 
+def window_error(
+    start_s: float | str,
+    end_s: float | str,
+    max_freq: float | str,
+) -> str:
+    """Return why a typed time window or frequency is invalid, or ``""``.
+
+    The viewer accepts a start and an end from 0 to the analysis cap, an end
+    of 0 meaning "to the end", an end later than a non-zero start, and a
+    non-negative frequency ceiling where 0 means Nyquist.  The card and the
+    argument builder both call this one function.
+
+    Args:
+        start_s: Typed window start in seconds.
+        end_s: Typed window end in seconds (0 = to the end).
+        max_freq: Typed frequency ceiling in Hz (0 = Nyquist).
+
+    Returns:
+        The user-facing reason, or ``""`` when all three are usable.
+    """
+    try:
+        start = float(start_s)
+        end = float(end_s)
+        max_freq_value = float(max_freq)
+    except (TypeError, ValueError):
+        return "Start, end and max frequency must be numbers."
+    if not all(math.isfinite(v) for v in (start, end, max_freq_value)):
+        return "Start, end and max frequency must be finite numbers."
+    if start < 0:
+        return "Start must be 0 or greater."
+    if end < 0:
+        return "End must be 0 or greater."
+    if start > MAX_ANALYSIS_SECONDS:
+        return f"Start must be {MAX_ANALYSIS_SECONDS} seconds or less."
+    if end > MAX_ANALYSIS_SECONDS:
+        return f"End must be {MAX_ANALYSIS_SECONDS} seconds or less."
+    if end > 0 and end <= start:
+        return "End must be later than start."
+    if max_freq_value < 0:
+        return "Max frequency must be 0 or greater."
+    return ""
+
+
 def validate_args(args: SpectralViewerArgs) -> list[str]:
     """Return every problem with *args* as a human-readable message.
 
@@ -121,6 +169,9 @@ def validate_args(args: SpectralViewerArgs) -> list[str]:
             f"Dynamic range must be between {MIN_DB_RANGE:.0f} and "
             f"{MAX_DB_RANGE:.0f} dB, got {args.db_range}"
         )
+    window_problem = window_error(args.start_s, args.end_s, args.max_freq)
+    if window_problem:
+        errors.append(window_problem)
     return errors
 
 

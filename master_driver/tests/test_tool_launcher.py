@@ -147,7 +147,23 @@ class TestLaunchUtilityValidation:
         launch_utility(state, MagicMock(), MagicMock())
 
         assert launch_mocks.show_message.call_args.args[1] == "Settings Required"
-        assert "Stem Separator" in launch_mocks.show_message.call_args.args[2]
+        dialog_text = launch_mocks.show_message.call_args.args[2]
+        assert "Stem Separator" in dialog_text
+        assert "Output Folder is required" in dialog_text
+        launch_mocks.thread.assert_not_called()
+
+    def test_the_blocker_dialog_names_the_missing_field(
+        self, state: AppState, launch_mocks: SimpleNamespace, tmp_path
+    ) -> None:
+        """Changed in 3.4.0: one line per blocked step names the field."""
+        state.dir_path.set(str(tmp_path))
+        state.module_toggles["file_reorganizer"].set(True)
+
+        launch_utility(state, MagicMock(), MagicMock())
+
+        dialog_text = launch_mocks.show_message.call_args.args[2]
+        assert "File Reorganizer" in dialog_text
+        assert "Output Directory is required" in dialog_text
         launch_mocks.thread.assert_not_called()
 
     def test_stem_separator_with_its_folder_launches(

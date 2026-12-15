@@ -4,6 +4,9 @@ Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
 built from the shared default (REC-2).
 
 Changed in 3.3.0: the scope switch leads the body, above the naming scheme.
+
+Changed in 3.4.0: the scheme list reads the tool's own ``TEMPO_SCHEMES``
+instead of keeping a copy.
 """
 
 import tkinter as tk
@@ -17,6 +20,7 @@ from master_driver.ui.cards._card_base import (
     SimpleCardSpec,
     build_simple_card,
 )
+from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
 
 _TEMPO_SPEC = SimpleCardSpec(
     toggle="module_toggles:tempo",
@@ -26,15 +30,7 @@ _TEMPO_SPEC = SimpleCardSpec(
         CardComboRow(
             label="Tempo Naming Scheme:",
             var_attr="tempo_scheme",
-            values=(
-                "Italian",
-                "English",
-                "Descriptive",
-                "Numeric",
-                "Simplified",
-                "Dance",
-                "Running",
-            ),
+            values=tuple(TEMPO_SCHEMES),
             combo_width=15,
             label_width=26,
         ),

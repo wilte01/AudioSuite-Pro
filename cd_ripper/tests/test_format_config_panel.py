@@ -6,6 +6,9 @@ variable still carries the same option label the ripper applies.
 
 Changed in 3.4.0: a Master Driver level and verification mode now move the two
 controls, so the card's choices are the ones the rip uses.
+
+Changed in 3.4.0: a format change updates the existing quality slider through
+a write trace, with no event and without rebuilding the widget.
 """
 
 from __future__ import annotations
@@ -74,6 +77,28 @@ def test_a_driver_verify_mode_is_shown(parent: tk.Frame) -> None:
     panel.apply_verify("accuraterip")
 
     assert panel.verify_var.get() == "accuraterip"
+
+
+def test_a_format_write_updates_the_same_slider_with_no_event(
+    parent: tk.Frame,
+) -> None:
+    """Changed in 3.4.0: a write trace moves the slider; the Scale stays put."""
+    panel = FormatConfigPanel(parent)
+    slider = panel.quality_slider
+    assert slider is not None
+
+    panel.fmt_var.set("MP3")
+
+    assert panel.quality_slider is slider
+    assert panel.quality_var.get() == "VBR V0 (best)"
+    assert float(slider.cget("to")) == 4
+    assert float(slider.get()) == 0.0
+
+    panel.fmt_var.set("WAV")
+
+    assert panel.quality_slider is slider
+    assert panel.quality_var.get() == "Default"
+    assert float(slider.cget("to")) == 0
 
 
 def test_a_format_without_quality_options_offers_only_default(

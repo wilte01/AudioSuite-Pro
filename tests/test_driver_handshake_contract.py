@@ -135,6 +135,9 @@ class _DriverState:
         "library_stats_camelot": False,
         "spectral_output_dir": "",
         "spectral_cmap": "magma",
+        "spectral_start_s": "0",
+        "spectral_end_s": "0",
+        "spectral_max_freq": "0",
         # Changed in 3.4.0: the selection the card now sends.  The generic "1"
         # gives an end equal to the start, which the parser refuses.
         "spectral_repair_start": "0",

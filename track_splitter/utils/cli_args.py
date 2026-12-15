@@ -15,6 +15,8 @@ Master Driver handshake layout::
                            --parallel-run|--no-parallel-run
 
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E4).
+Changed in 3.4.0: ``--naming`` is checked by the same pattern rule the splitter
+uses, so a bad value is refused before the window opens.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from audio_suite_shared.cli_helpers import (
 )
 
 from ..core.models import BOUNDARY_RULES, DEFAULT_BOUNDARY, DEFAULT_NAMING
+from ..core.naming import pattern_error
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -107,6 +110,10 @@ def parse(argv: list[str] | None = None) -> TrackSplitterArgs:
             "Track Splitter",
             f"--boundary must be one of {expected}, got {args.boundary!r}",
         )
+        raise SystemExit(1)
+    naming_error = pattern_error(args.naming)
+    if naming_error:
+        print_tool_usage_error("Track Splitter", naming_error)
         raise SystemExit(1)
     errors = validate_folder_path(args.folder_path)
     if errors:

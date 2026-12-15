@@ -909,6 +909,62 @@ class TestTempoCard:
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.module_toggles["tempo"]) in v for v in variables)
 
+    def test_the_scheme_list_is_the_tool_set(self, parent, root, _import):
+        """Changed in 3.4.0: the card offers the tool's own schemes."""
+        from tkinter import ttk
+
+        from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        combo = next(
+            widget
+            for widget in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(widget.cget("textvariable")) == str(state.tempo_scheme)
+        )
+        assert tuple(combo.cget("values")) == tuple(TEMPO_SCHEMES)
+
+
+class TestTrackSplitterCard:
+    """Changed in 3.4.0: the card reads the splitter's own sets and rules."""
+
+    @staticmethod
+    @pytest.fixture()
+    def _import():
+        from master_driver.ui.cards import track_splitter_card
+
+        return track_splitter_card
+
+    def test_the_boundary_list_is_the_tool_set(self, parent, root, _import):
+        from tkinter import ttk
+
+        from track_splitter.core.models import BOUNDARY_RULES
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        combo = next(
+            widget
+            for widget in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(widget.cget("textvariable")) == str(state.track_splitter_boundary)
+        )
+        assert tuple(combo.cget("values")) == BOUNDARY_RULES
+
+    def test_a_bad_naming_pattern_shows_the_tool_reason(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        message = next(
+            label
+            for label in _find_labels(parent)
+            if str(label.cget("fg")) == styles.COLOR_ERROR
+        )
+        assert str(message.cget("text")) == ""
+
+        state.track_splitter_naming.set("{unknown}")
+        assert "Unknown naming field" in str(message.cget("text"))
+
+        state.track_splitter_naming.set("{track:02d} - {title}")
+        assert str(message.cget("text")) == ""
+
 
 # ---------------------------------------------------------------------------
 # asx_card
@@ -1014,6 +1070,46 @@ class TestCdRipperCard:
         assert tuple(verify_combo.cget("values")) == VERIFY_MODES
         assert state.cd_ripper_verify.get() == "twice"
 
+    def test_the_format_list_is_the_ripper_set(self, parent, root, _import):
+        """Changed in 3.4.0: the format list is the tool's own."""
+        from tkinter import ttk
+
+        from cd_ripper.core.metadata_resolver import CD_RIPPER_FORMATS
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        combo = next(
+            widget
+            for widget in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(widget.cget("textvariable")) == str(state.cd_ripper_format)
+        )
+        assert tuple(combo.cget("values")) == CD_RIPPER_FORMATS
+
+    def test_the_quality_slider_follows_a_write_trace_without_an_event(
+        self, parent, root, _import
+    ):
+        """Changed in 3.4.0: a pre-filled format updates without an event."""
+        from cd_ripper.core.metadata_resolver import (
+            FLAC_QUALITY_ARGS,
+            MP3_QUALITY_ARGS,
+        )
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        slider = _find_widgets_by_class(parent, tk.Scale)[0]
+
+        state.cd_ripper_format.set("mp3")
+
+        assert state.cd_ripper_quality.get() == next(iter(MP3_QUALITY_ARGS))
+        assert float(slider.cget("to")) == len(MP3_QUALITY_ARGS) - 1
+        assert slider.winfo_exists()
+
+        state.cd_ripper_format.set("flac")
+
+        assert state.cd_ripper_quality.get() == next(iter(FLAC_QUALITY_ARGS))
+        assert float(slider.cget("to")) == len(FLAC_QUALITY_ARGS) - 1
+        assert _find_widgets_by_class(parent, tk.Scale) == [slider]
+
 
 # ---------------------------------------------------------------------------
 # tag_field_updater_card
@@ -1031,6 +1127,31 @@ class TestTagFieldUpdaterCard:
     def test_build_does_not_raise(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
+
+    def test_required_hint_hides_and_shows_with_the_fields(self, parent, root, _import):
+        """Changed in 3.4.0: the hint clears when the box has a pattern."""
+        from audio_suite_shared import styles
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        hint = next(
+            label
+            for label in _find_labels(parent)
+            if str(label.cget("fg")) == styles.COLOR_ERROR
+        )
+        assert str(hint.cget("text")) == ""
+
+        state.tag_field_updater_patterns.set("")
+        assert str(hint.cget("text")) == ""
+
+        state.tag_field_updater_filename_mode.set(True)
+        assert str(hint.cget("text")).startswith("Required")
+
+        state.tag_field_updater_patterns.set("%artist% - %title%")
+        assert str(hint.cget("text")) == ""
+
+        state.tag_field_updater_patterns.set("  \n")
+        assert str(hint.cget("text")).startswith("Required")
 
     def test_checkbutton_uses_tag_field_updater_toggle(self, parent, root, _import):
         state = _make_state(root)
@@ -1217,6 +1338,44 @@ class TestConverterCard:
 
         assert str(state._converter_bit_depth_menu.cget("state")) == "disabled"
         assert state.converter_bit_depth.get() == "auto"
+
+    def test_bit_depth_follows_a_write_trace_and_says_what_it_reset(
+        self, parent, root, _import
+    ):
+        """Changed in 3.4.0: no event is needed and the reset is explained."""
+        state = _make_state(root)
+        state.converter_output_format.set("wav")
+        state.converter_bit_depth.set("24")
+        _import.build(parent, state, on_browse_output=lambda: None)
+        assert str(state._converter_bit_depth_menu.cget("state")) == "normal"
+
+        state.converter_output_format.set("mp3")
+
+        assert str(state._converter_bit_depth_menu.cget("state")) == "disabled"
+        assert state.converter_bit_depth.get() == "auto"
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert any("reset to auto" in text and "MP3" in text for text in texts), texts
+
+        state.converter_output_format.set("wav")
+
+        assert str(state._converter_bit_depth_menu.cget("state")) == "normal"
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert not any("reset to auto" in text for text in texts)
+
+    def test_the_quality_list_is_the_tool_set(self, parent, root, _import):
+        """Changed in 3.4.0: the quality list is the tool's own presets."""
+        from tkinter import ttk
+
+        from music_format_converter.core.ffmpeg_params import QUALITY_PRESETS
+
+        state = _make_state(root)
+        _import.build(parent, state, on_browse_output=lambda: None)
+        combo = next(
+            widget
+            for widget in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(widget.cget("textvariable")) == str(state.converter_quality)
+        )
+        assert tuple(combo.cget("values")) == QUALITY_PRESETS
 
     def test_choosing_wav_enables_bit_depth_again(self, parent, root, _import):
         state = _make_state(root)
@@ -1662,6 +1821,32 @@ class TestCardCaptionWrap:
     """Changed in 3.4.0: a caption wraps at its card's width, not a fixed one."""
 
     @staticmethod
+    def test_required_caption_rewraps_after_a_resize(parent, root) -> None:
+        """Changed in 3.4.0: the required line uses the shared wrapping helper."""
+        from master_driver.ui.cards._card_base import (
+            add_required_caption,
+            caption_wraplength,
+            rewrap_caption,
+        )
+
+        label = add_required_caption(
+            parent, "Required \u2014 a destination.", lambda: True, []
+        )
+        assert label.bind("<Configure>")
+        rewrap_caption(label, 700)
+
+        assert int(str(label.cget("wraplength"))) == caption_wraplength(700)
+        assert label.cget("fg") == styles.COLOR_ERROR
+
+    @staticmethod
+    def test_the_required_caption_reads_the_theme_error_colour(parent, root) -> None:
+        from audio_suite_shared import styles
+        from master_driver.ui.cards._card_base import add_required_caption
+
+        label = add_required_caption(parent, "Required", lambda: True, [])
+        assert str(label.cget("fg")) == styles.COLOR_ERROR
+
+    @staticmethod
     def test_the_wrap_follows_the_width_less_a_margin() -> None:
         from master_driver.ui.cards._card_base import caption_wraplength
 
@@ -1907,6 +2092,16 @@ class TestFileReorganizerCardExecuted:
         assert len(required) == 1
         assert "destination" in str(required[0].cget("text")).lower()
         assert str(required[0].cget("fg")) == styles.COLOR_ERROR
+
+        state.file_reorg_output_dir.set("/music/organised")
+        assert str(required[0].cget("text")) == ""
+        state.file_reorg_output_dir.set("")
+        assert str(required[0].cget("text")).startswith("Required")
+
+        from master_driver.ui.cards._card_base import caption_wraplength, rewrap_caption
+
+        rewrap_caption(required[0], 700)
+        assert int(str(required[0].cget("wraplength"))) == caption_wraplength(700)
 
 
 class TestAlbumArtNormalizerCardExecuted:
@@ -2593,6 +2788,62 @@ class TestCardLayoutContract:
 
 class TestSpectralViewerCard:
     """The Spectral Viewer card carries the window's typed fields."""
+
+    def test_the_slider_bounds_are_the_parser_bounds(
+        self, parent, root, _import
+    ) -> None:
+        """Changed in 3.4.0: FFT and dB bounds come from the tool."""
+        from spectral_viewer.utils.cli_args import (
+            MAX_DB_RANGE,
+            MAX_N_FFT,
+            MIN_DB_RANGE,
+            MIN_N_FFT,
+        )
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        scales = _find_widgets_by_class(parent, tk.Scale)
+        bounds = {
+            (float(scale.cget("from")), float(scale.cget("to"))) for scale in scales
+        }
+        assert (float(MIN_N_FFT), float(MAX_N_FFT)) in bounds
+        assert (float(MIN_DB_RANGE), float(MAX_DB_RANGE)) in bounds
+
+    def test_typed_fields_show_the_tool_reason(self, parent, root, _import) -> None:
+        """Changed in 3.4.0: bad typed values show the viewer's own reason."""
+        from spectral_viewer.core.spectrogram import MAX_ANALYSIS_SECONDS
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        messages = [
+            label
+            for label in _find_labels(parent)
+            if str(label.cget("fg")) == styles.COLOR_ERROR
+        ]
+        assert len(messages) == 1
+        message = messages[0]
+        assert str(message.cget("text")) == ""
+
+        state.spectral_start_s.set("-1")
+        assert str(message.cget("text")) == "Start must be 0 or greater."
+
+        state.spectral_start_s.set("0")
+        state.spectral_end_s.set("5")
+        state.spectral_start_s.set("5")
+        assert str(message.cget("text")) == "End must be later than start."
+
+        state.spectral_start_s.set("0")
+        state.spectral_end_s.set(str(MAX_ANALYSIS_SECONDS + 1))
+        assert str(message.cget("text")) == (
+            f"End must be {MAX_ANALYSIS_SECONDS} seconds or less."
+        )
+
+        state.spectral_end_s.set("0")
+        state.spectral_max_freq.set("-10")
+        assert str(message.cget("text")) == "Max frequency must be 0 or greater."
+
+        state.spectral_max_freq.set("0")
+        assert str(message.cget("text")) == ""
 
     @staticmethod
     @pytest.fixture()

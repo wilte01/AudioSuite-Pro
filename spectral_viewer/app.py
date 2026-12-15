@@ -21,11 +21,16 @@ Master Driver card's choice reaches the render instead of always using magma.
 
 Changed in 3.4.0: the time window and the frequency ceiling come from the
 launcher too, so a batch renders the same slice the card shows.
+
+Changed in 3.4.0: a Master Driver batch with an export folder calls
+``export_batch`` and writes one image per file instead of opening the window;
+a batch without a folder keeps the window.
 """
 
 from __future__ import annotations
 
 import os
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from typing import Any
@@ -46,6 +51,7 @@ from spectral_viewer.core.spectrogram import (
     export_image,
     iter_audio_files,
     output_path_for,
+    render_folder,
 )
 from spectral_viewer.ui.controls import ViewerControls, build_controls
 from spectral_viewer.utils import cli_args
@@ -344,11 +350,41 @@ class SpectralViewerApp(UIHelperMixin):
             raise ValueError(f"{label} must be a number, got {raw!r}.") from exc
 
 
+def export_batch(args: cli_args.SpectralViewerArgs) -> int:
+    """Run the tool's export path for a driver batch with an export folder.
+
+    The Master Driver calls the window with its folder and ``--output-dir``;
+    the window then writes one PNG per audio file and exits without opening a
+    window.  A Dry Run (``--dry``, or no ``--live`` flag) writes nothing.
+
+    Args:
+        args: Parsed launcher arguments carrying the folder and options.
+
+    Returns:
+        The number of files that failed to render; zero when all succeeded.
+    """
+    results = render_folder(
+        args.folder_path,
+        args.output_dir,
+        dry_run=not args.live_mode,
+        start=args.start_s,
+        end=args.end_s,
+        n_fft=args.n_fft,
+        max_freq=args.max_freq,
+        dynamic_range_db=args.db_range,
+        cmap=args.cmap,
+    )
+    return sum(1 for result in results if result.status == "failed")
+
+
 def main() -> None:
     """Parses the launcher argv, pre-fills the window and enters the mainloop."""
     from audio_suite_shared.styles import bootstrap_theme
 
     args = parse_cli_args(cli_args.parse)
+    if args.output_dir and cli_args.was_launched_from_driver(sys.argv):
+        export_batch(args)
+        return
     root = tk.Tk()
     bootstrap_theme()
     SpectralViewerApp(
