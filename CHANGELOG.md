@@ -54,10 +54,9 @@ Nothing yet.
 - **The Spectral Viewer and Track Splitter cards check typed values before
   launch.** A bad time window, maximum frequency or naming pattern marks the
   step Blocked, and the blocked-run dialog gives the tool's own reason.
-- **The Windows installer now installs version 3.4.0.** The new file is
-  `AudioSuite-Pro-Setup-3.4.0.exe`, and Help > About in a copy installed from
-  it reads `Version 3.4.0`. No tool changes behaviour in this build: it is the
-  3.4.0 source, installed.
+- **The Windows installer now installs version 3.5.0.** The new file is
+  `AudioSuite-Pro-Setup-3.5.0.exe`, and Help > About in a copy installed from
+  it reads `Version 3.5.0`. It carries the 3.5.0 source and tools.
 
 ### Fixed
 - **Every tool that can write changes now asks `Write Changes?` before a live
