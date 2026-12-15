@@ -22,6 +22,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.5.0] - 2026-12-15
+
 ### Added
 - **Utility cards remember their settings between sessions.** Every value a
   card uses for a batch, including which tools are ticked, is saved when Master

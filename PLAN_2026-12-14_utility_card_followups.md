@@ -1,7 +1,8 @@
 # PLAN_2026-12-14 — Utility card follow-ups
 
-Status: **Not started.** Written on 2026-12-14 from the card review that shipped
-in 3.4.0. No item below is started. A later session picks the next one.
+Status: **Done — released in 3.5.0.** Written on 2026-12-14 from the card
+review that shipped in 3.4.0. All twelve items were built in `9a0c8d9`; the
+release cut is recorded in the decision log.
 Owner: Terry. Reviewer: Buffy.
 
 ## Why this plan exists
@@ -202,7 +203,8 @@ after a resize.
 
 | ID | Date | Decision | Evidence |
 |---|---|---|---|
-| — | — | none yet | — |
+| 3.5.0 cut | 2026-12-15 | The twelve items ship as 3.5.0 with the user-experience fixes. `utilities/release.py 3.5.0` bumped `pyproject.toml`, re-locked `uv.lock`, promoted both changelogs, regenerated the nine version-labelled guides and passed the gate: 14,738 passed, 2 skipped, 35 deselected, coverage 90.25%. | `pyproject.toml`, `uv.lock`, `CHANGELOG.md`, `TECHNICAL_CHANGELOG.md`, guide `.docx` files |
+| Glossary lock | 2026-12-15 | The cut exposed the count lock again: it read only `[Unreleased]` and the newest release, and 3.5.0 carries no glossary bullet. It now checks the newest count statement in the changelog; `TestChangelogCount` covers the cut's shape, and the note budget is re-recorded at 3663 lines across 39 versions. | `tests/test_glossary.py`, `tests/data/changed_in_baseline.json` |
 
 ## Not in this plan
 

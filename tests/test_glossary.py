@@ -38,6 +38,12 @@ paired with the rows it holds.
 Changed in 3.4.0: the changelog count lock reads ``[Unreleased]`` and the newest
 release after it.  The 3.4.0 cut promoted the bullet, and the lock then failed
 on the release commit itself because it looked in ``[Unreleased]`` alone.
+
+Changed in 3.5.0: a release with no glossary change does not restate the count,
+so the lock checks the newest bullet that states it: ``[Unreleased]`` first, then
+the released sections in document order.  The 3.5.0 cut left ``[Unreleased]``
+with the placeholder and the count bullet in 3.4.0, and the lock failed on the
+release commit itself again.
 """
 
 from __future__ import annotations
@@ -686,21 +692,21 @@ class TestChangelogCount:
     """The number a reader is told matches the list they can open."""
 
     def test_the_current_bullet_names_the_real_count(self) -> None:
-        """Changed in 3.4.0: the count survives the cut that promotes it."""
+        """Changed in 3.4.0: the count survives the cut that promotes it.
+
+        Changed in 3.5.0: the newest statement of the count wins - in
+        ``[Unreleased]`` while a cycle is open, or in a released section when a
+        release does not restate it.
+        """
         text = CHANGELOG.read_text(encoding="utf-8")
         assert "## [Unreleased]" in text, "CHANGELOG.md has no [Unreleased] section"
-        unreleased, _, rest = text.split("## [Unreleased]", 1)[1].partition("\n## [")
-        # The bullet sits in [Unreleased] while a cycle is open, and in the
-        # newest release once a cut promotes it.  The newest section that
-        # follows is the only other place it may live, so a stale bullet in an
-        # older release cannot satisfy this check.
-        newest = re.split(r"\n## \[", rest, maxsplit=1)[0]
-        match = re.search(r"holds\s+(\d+)\s+definitions", unreleased)
-        if match is None:
-            match = re.search(r"holds\s+(\d+)\s+definitions", "## [" + newest)
+        # [Unreleased] comes first, then the released sections newest first, so
+        # the first match is the newest count any reader is told.
+        body = text.split("## [Unreleased]", 1)[1]
+        match = re.search(r"holds\s+(\d+)\s+definitions", body)
         assert match is not None, (
-            "[Unreleased] or its newest release must say how many definitions "
-            "the Glossary holds, as 'holds <n> definitions'"
+            "the changelog must say how many definitions the Glossary holds, "
+            "as 'holds <n> definitions', in [Unreleased] or a released section"
         )
         rows = glossary_rows(_text())
         assert int(match.group(1)) == len(rows), (

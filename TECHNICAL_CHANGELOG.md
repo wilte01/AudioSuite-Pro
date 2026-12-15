@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.5.0] - 2026-12-15
+
 ### Changed
 - **Card settings persistence shares one variable list and one config
   section.** `AppState` carries a `CARD_SETTING_NAMES` tuple beside
@@ -234,6 +238,15 @@ used once, and every bullet belongs to exactly one of them.
 - **Changed-in baseline re-recorded after the 3.4.0 notes.**
   `utilities/changed_in_budget.py --record` wrote 3661 note lines across 38
   versions for the files touched by these fixes.
+
+### Fixed
+- **The glossary count lock reads the newest count the changelog states.**
+  The 3.5.0 cut promoted the count bullet into `[3.4.0]` and reopened
+  `[Unreleased]` with the placeholder, so the lock's newest-release-only search
+  failed on the release commit. `TestChangelogCount` now checks the first
+  `holds <n> definitions` sentence in `[Unreleased]` or the released sections,
+  which is the newest count a reader is told. The note budget is re-recorded at
+  3663 lines across 39 versions.
 
 ## [3.4.0] - 2026-12-14
 
