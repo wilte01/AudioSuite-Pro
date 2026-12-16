@@ -26,11 +26,13 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_guide_links.py`, `master_driver/tests/test_app.py`,
   `spectral_repair/tests/test_app.py`, `spectral_viewer/tests/test_app.py`
   and `audio_suite_shared/tests/test_undo_gui.py` lock the entries, buttons,
-  sections and guide wording. `audio_suite_shared/guide_viewer.py` rejects
+  button order, sections and guide wording; `tests/quick_help.py` holds their
+  shared Tk checks. `audio_suite_shared/guide_viewer.py` rejects
   DTD-bearing document XML before parsing, `documentation/docs/api.md` lists
   `guide_links` and `guide_viewer`, and `tests/test_guide_viewer.py` locks the
-  rejection. `audio_suite_shared/styles.py` adds `get_link_color` for readable
-  `GuideLink` text in Dark mode, and `audio_suite_shared/ui_common.py` uses it.
+  rejection. `audio_suite_shared/styles.py` adds `LINK`, refreshed by
+  `set_theme_mode` for the active palette and theme, and
+  `audio_suite_shared/ui_common.py` uses it for `GuideLink` text.
   `tests/test_docs_formats.py` and `.github/workflows/ci.yml` add
   the guide-link and Quick Help locks to the docs-locks job, and bare plan
   citations in `PLAN_2026-12-16_ui_explanations_to_guides.md` become

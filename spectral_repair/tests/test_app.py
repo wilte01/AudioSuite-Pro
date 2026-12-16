@@ -25,6 +25,11 @@ from spectral_repair.app import SpectralRepairApp
 from spectral_repair.core.file_processor import RepairSettings
 from spectral_repair.core.stft import analyse
 from spectral_repair.core.undo import EditHistory
+from tests.quick_help import (
+    assert_quick_help_index,
+    buttons_by_text,
+    packed_button_labels,
+)
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -248,46 +253,26 @@ class TestSave:
         )
 
 
-def _walk(widget):
-    """Yield *widget* and every widget below it."""
-    yield widget
-    for child in widget.winfo_children():
-        yield from _walk(child)
-
-
 class TestQuickHelp:
     """Changed in 3.5.1: Quick Help opens the repair guide section index."""
 
     def test_the_quick_help_button_opens_the_section_index(self, root) -> None:
-        from audio_suite_shared.guide_links import quick_help_targets
-        from audio_suite_shared.ui_common import GuideLink
-
         top = tk.Toplevel(root)
         top.withdraw()
         try:
             app = SpectralRepairApp(top)
-            buttons = {
-                str(widget.cget("text")): widget
-                for widget in _walk(top)
-                if isinstance(widget, tk.Button)
-            }
+            buttons = buttons_by_text(top)
             assert "Quick Help" in buttons, "Spectral Repair has no Quick Help button"
-            before = set(top.winfo_children())
-            buttons["Quick Help"].invoke()
-            windows = [
-                child
-                for child in top.winfo_children()
-                if child not in before and isinstance(child, tk.Toplevel)
+            assert packed_button_labels(buttons["Quick Help"].master) == [
+                "Glossary",
+                "Help",
+                "Quick Help",
             ]
-            assert len(windows) == 1, "Quick Help did not open one window"
-            window = windows[0]
-            try:
-                assert window.title() == "Spectral Repair - Quick Help"
-                links = [w for w in _walk(window) if isinstance(w, GuideLink)]
-                assert [(link.cget("text"), link.target_key) for link in links] == list(
-                    quick_help_targets(app.HELP_GUIDE)
-                )
-            finally:
-                window.destroy()
+            assert_quick_help_index(
+                top,
+                buttons["Quick Help"].invoke,
+                title="Spectral Repair",
+                guide_file=app.HELP_GUIDE,
+            )
         finally:
             destroy_tk_tree(top)

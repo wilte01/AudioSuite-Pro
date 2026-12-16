@@ -69,6 +69,7 @@ from master_driver.app import _ACCENT_POLL_MS, AudioSuiteDriver
 from master_driver.batch_orchestrator import BatchProgress
 from master_driver.runner.arg_builder import build_utility_args
 from master_driver.state.app_state import AppState
+from tests.quick_help import assert_quick_help_index
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -947,13 +948,6 @@ def _help_menu_labels(driver_app) -> list[str]:
     ]
 
 
-def _walk(widget):
-    """Yield *widget* and every widget below it."""
-    yield widget
-    for child in widget.winfo_children():
-        yield from _walk(child)
-
-
 class TestHelpMenuConstruction:
     """The menubar is a plain cascade list, with no Tk tear-off row (2.1.6)."""
 
@@ -1010,14 +1004,9 @@ class TestGlossaryEntry:
 class TestQuickHelpEntry:
     """Help > Quick Help opens the shared section index (3.5.1)."""
 
-    def test_help_menu_lists_quick_help(self, driver_app) -> None:
-        labels = _help_menu_labels(driver_app)
-        assert "Quick Help" in labels, f"Help menu lists {labels}"
-
     def test_the_entry_opens_the_section_index(self, driver_app) -> None:
-        from audio_suite_shared.guide_links import quick_help_targets
-        from audio_suite_shared.ui_common import GuideLink
-
+        labels = _help_menu_labels(driver_app)
+        assert labels.index("Quick Help") == labels.index("Glossary") + 1
         help_menu = _help_menu(driver_app)
         index = next(
             position
@@ -1025,23 +1014,12 @@ class TestQuickHelpEntry:
             if help_menu.type(position) == "command"
             and help_menu.entrycget(position, "label") == "Quick Help"
         )
-        before = set(driver_app.root.winfo_children())
-        help_menu.invoke(index)
-        windows = [
-            child
-            for child in driver_app.root.winfo_children()
-            if child not in before and isinstance(child, tk.Toplevel)
-        ]
-        assert len(windows) == 1, "Quick Help did not open one window"
-        window = windows[0]
-        try:
-            assert window.title() == "Audio Suite Master Driver - Quick Help"
-            links = [w for w in _walk(window) if isinstance(w, GuideLink)]
-            assert [(link.cget("text"), link.target_key) for link in links] == list(
-                quick_help_targets(AudioSuiteDriver.HELP_GUIDE)
-            )
-        finally:
-            window.destroy()
+        assert_quick_help_index(
+            driver_app.root,
+            lambda: help_menu.invoke(index),
+            title="Audio Suite Master Driver",
+            guide_file=AudioSuiteDriver.HELP_GUIDE,
+        )
 
 
 class TestLicencesEntry:

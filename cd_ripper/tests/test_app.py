@@ -20,14 +20,8 @@ import pytest
 
 from audio_suite_shared.run_outcome import read_outcome
 from cd_ripper.app import DRIVER_TOOL_ID, CDRipperApp
+from tests.quick_help import assert_quick_help_index, buttons_by_text
 from tests.tk_cleanup import destroy_tk_tree
-
-
-def _walk(widget: tk.Misc):
-    """Yield *widget* and every widget below it."""
-    yield widget
-    for child in widget.winfo_children():
-        yield from _walk(child)
 
 
 class TestAppConstructionAndTabFlowD3:
@@ -59,11 +53,7 @@ class TestAppConstructionAndTabFlowD3:
         from audio_suite_shared import platform_utils, ui_helpers
 
         CDRipperApp(app_root)
-        buttons = {
-            str(widget.cget("text")): widget
-            for widget in _walk(app_root)
-            if isinstance(widget, tk.Button)
-        }
+        buttons = buttons_by_text(app_root)
         assert "Glossary" in buttons, "the CD Ripper has no Glossary button"
 
         opened: list[tuple[str, object]] = []
@@ -78,35 +68,15 @@ class TestAppConstructionAndTabFlowD3:
         assert opened == [(platform_utils.GLOSSARY_GUIDE, None)]
 
     def test_quick_help_shows_cd_ripper_section_index(self, app_root) -> None:
-        from audio_suite_shared.guide_links import quick_help_targets
-        from audio_suite_shared.ui_common import GuideLink
-
         CDRipperApp(app_root)
-        buttons = {
-            str(widget.cget("text")): widget
-            for widget in _walk(app_root)
-            if isinstance(widget, tk.Button)
-        }
+        buttons = buttons_by_text(app_root)
         assert "Quick Help" in buttons, "the CD Ripper has no Quick Help button"
-
-        before = set(app_root.winfo_children())
-        buttons["Quick Help"].invoke()
-        windows = [
-            child
-            for child in app_root.winfo_children()
-            if child not in before and isinstance(child, tk.Toplevel)
-        ]
-        assert len(windows) == 1, "Quick Help did not open one window"
-        window = windows[0]
-        try:
-            assert window.title() == "CD Ripper - Quick Help"
-            expected = quick_help_targets(CDRipperApp.HELP_GUIDE)
-            links = [w for w in _walk(window) if isinstance(w, GuideLink)]
-            assert [(link.cget("text"), link.target_key) for link in links] == list(
-                expected
-            )
-        finally:
-            window.destroy()
+        assert_quick_help_index(
+            app_root,
+            buttons["Quick Help"].invoke,
+            title="CD Ripper",
+            guide_file=CDRipperApp.HELP_GUIDE,
+        )
 
     def test_ready_to_rip_unlocks_rip_tab(self, app_root) -> None:
         app = CDRipperApp(app_root)

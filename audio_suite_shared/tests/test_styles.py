@@ -16,6 +16,9 @@ Covers:
     • Colour constants are valid hex strings
     • The module-level winaccent fallback guard (D2): executed by importing
       the module without winaccent, not hidden by a coverage exclusion
+
+Changed in 3.5.1: locks ``LINK`` contrast for every palette in Light and Dark
+modes.
 """
 
 from __future__ import annotations
@@ -44,6 +47,23 @@ _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 def is_hex_colour(value: str) -> bool:
     """Return True if value is a valid 6-digit hex colour string."""
     return bool(_HEX_RE.match(value))
+
+
+def _relative_luminance(colour: str) -> float:
+    channels = [int(colour[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+    linear = [
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in channels
+    ]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast_ratio(foreground: str, background: str) -> float:
+    lighter, darker = sorted(
+        (_relative_luminance(foreground), _relative_luminance(background)),
+        reverse=True,
+    )
+    return (lighter + 0.05) / (darker + 0.05)
 
 
 class _RaisingWinAccent:
@@ -183,6 +203,20 @@ class TestSetThemeMode:
         styles.set_theme_mode("Dark")
         dark_error = styles.COLOR_ERROR
         assert light_error != dark_error
+
+    @pytest.mark.parametrize("palette", ["Purple", "Teal", "Slate", "Crimson"])
+    @pytest.mark.parametrize("mode", ["Light", "Dark"])
+    def test_link_colour_is_readable_on_the_active_surface(
+        self, palette: str, mode: str
+    ) -> None:
+        try:
+            styles.set_active_palette(palette)
+            styles.set_theme_mode(mode)
+            assert is_hex_colour(styles.LINK)
+            assert _contrast_ratio(styles.LINK, styles.BG_WHITE) >= 4.5
+        finally:
+            styles.set_active_palette("Purple")
+            styles.set_theme_mode("Light")
 
 
 # ---------------------------------------------------------------------------

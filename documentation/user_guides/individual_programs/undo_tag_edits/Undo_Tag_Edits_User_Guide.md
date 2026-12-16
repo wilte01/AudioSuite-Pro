@@ -62,9 +62,9 @@ When you select a run, this panel explains exactly what undoing it will do, for 
 
 **Refresh: **Re-reads the undo history. Use it after running another tag tool so the new run appears in the list.
 
-**Help: **Opens this guide.
-
 **Glossary: **Opens the suite's glossary page of audio words.
+
+**Help: **Opens this guide.
 
 **Quick Help: **Opens a short help page inside the window with links to Overview, Setup, Results and Troubleshooting. It works without a word processor. Help still opens this guide.
 

@@ -11,8 +11,8 @@ greys (PLAN_restoration_2026-10-31.md T-03).
 Changed in 2.3.1: adds :func:`text_colors`, the keyword set a text-bearing widget
 takes, so a themed ``bg`` cannot arrive without the foreground and disabled
 colours for the states it can be seen in (T-02).
-Changed in 3.5.1: adds :func:`get_link_color`, a readable accent for link text
-on the active card surface in both themes.
+Changed in 3.5.1: adds ``LINK``, a palette-aware accent for link text refreshed
+by :func:`set_theme_mode` so links stay readable on both themes.
 """
 
 import logging
@@ -178,7 +178,6 @@ BG_WHITE = _active["bg_white"]
 
 # Theme Mode state
 THEME_MODE = "Light"  # "Light", "Dark", "System"
-IS_DARK = False
 FG_MAIN = "#000000"
 FG_SUB = "#555555"
 BG_APP = "#f4f4f9"
@@ -225,9 +224,43 @@ def _get_system_theme() -> str:
         return "Light"
 
 
+def _relative_luminance(colour: str) -> float:
+    """Return the WCAG relative luminance of a six-digit hex colour."""
+    channels = [int(colour[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+    linear = [
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in channels
+    ]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast_ratio(foreground: str, background: str) -> float:
+    """Return the WCAG contrast ratio between two hex colours."""
+    lighter, darker = sorted(
+        (_relative_luminance(foreground), _relative_luminance(background)),
+        reverse=True,
+    )
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def _readable_link(accent: str, background: str) -> str:
+    """Adjust *accent* toward black or white until it reaches 4.5:1."""
+    if _contrast_ratio(accent, background) >= 4.5:
+        return accent
+    channels = [int(accent[index : index + 2], 16) for index in (1, 3, 5)]
+    target = 255 if _relative_luminance(background) < 0.5 else 0
+    for step in range(1, 21):
+        blend = step / 20
+        rgb = [round(channel + (target - channel) * blend) for channel in channels]
+        candidate = f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
+        if _contrast_ratio(candidate, background) >= 4.5:
+            return candidate
+    return f"#{target:02x}{target:02x}{target:02x}"
+
+
 def set_theme_mode(mode: str) -> None:
     """Updates the global theme mode and adapts BG/FG colors."""
-    global THEME_MODE, IS_DARK, BG_LIGHT, BG_WHITE, FG_MAIN, FG_SUB
+    global THEME_MODE, LINK, BG_LIGHT, BG_WHITE, FG_MAIN, FG_SUB
     global BG_APP, BG_HEADER, BG_ITEM, BG_READONLY, COLOR_ERROR, COLOR_SUCCESS
     global AMBER
     THEME_MODE = mode
@@ -235,7 +268,6 @@ def set_theme_mode(mode: str) -> None:
     effective_mode = mode
     if mode == "System":
         effective_mode = _get_system_theme()
-    IS_DARK = effective_mode == "Dark"
     if effective_mode == "Dark":
         BG_LIGHT = "#121212"
         BG_WHITE = "#1e1e1e"
@@ -262,6 +294,7 @@ def set_theme_mode(mode: str) -> None:
         COLOR_ERROR = "#cc0000"
         COLOR_SUCCESS = "#28a745"
         AMBER = "#9a4a08"
+    LINK = _readable_link(PURPLE_MAIN, BG_WHITE)
 
 
 from . import suite_config  # noqa: E402
@@ -526,6 +559,9 @@ def text_colors(
 #: measures 6.2:1, and on the dark card that relationship inverts, so no
 #: single fixed value is legible in both themes (T-02).
 AMBER = "#9a4a08"
+#: Readable accent for GuideLink text on the active card surface. Refreshed by
+#: :func:`set_theme_mode` for the active palette and theme.
+LINK = "#7b4db8"
 # BG_APP is now dynamic above
 # BG_WHITE is already defined above as "#ffffff"
 
@@ -533,11 +569,6 @@ AMBER = "#9a4a08"
 def get_main() -> str:
     """Returns the main color of the currently active palette."""
     return PURPLE_MAIN
-
-
-def get_link_color() -> str:
-    """Return a readable accent for link text on the active card surface."""
-    return "#c9a7ff" if IS_DARK else get_main()
 
 
 def get_dark() -> str:

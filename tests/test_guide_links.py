@@ -185,11 +185,10 @@ class TestGuideTargets:
             for _label, key in links:
                 assert key in GUIDE_TARGETS
                 referenced.add(key)
-            if guide_file == "Master_Driver_User_Guide.docx":
-                assert not any(key.endswith(".overview") for _label, key in links)
-            else:
-                assert overview_target_key(guide_file) is not None, guide_file
-                assert any(key.endswith(".overview") for _label, key in links)
+            has_overview = overview_target_key(guide_file) is not None
+            assert (
+                any(key.endswith(".overview") for _label, key in links) == has_overview
+            ), guide_file
         assert guides_with_links == 33, (
             f"expected Quick Help links for 33 guides, got {guides_with_links}"
         )
@@ -216,58 +215,36 @@ class TestGuideTargets:
         )
 
     def test_remaining_windows_quick_help_sections(self) -> None:
-        expected = {
-            "Master_Driver_User_Guide.docx": [
-                "Setup",
-                "Dry Run and Live Update",
-                "Results",
-                "Troubleshooting",
-            ],
-            "Spectral_Repair_User_Guide.docx": [
-                "Overview",
-                "Setup",
-                "Results",
-                "Troubleshooting",
-            ],
-            "Spectral_Viewer_User_Guide.docx": [
-                "Overview",
-                "Setup",
-                "Results",
-                "Troubleshooting",
-            ],
-            "Undo_Tag_Edits_User_Guide.docx": [
-                "Overview",
-                "Setup",
-                "Results",
-                "Troubleshooting",
-            ],
-        }
-        for guide_file, labels in expected.items():
-            assert [label for label, _key in quick_help_targets(guide_file)] == labels
-        _assert_guide_section(
-            "master_driver",
-            "Master_Driver_User_Guide.docx",
-            "Quick Help",
-            required_phrase="Quick Help in the Help menu opens a short index",
-        )
-        for program, guide_file in (
-            ("spectral_repair", "Spectral_Repair_User_Guide.docx"),
-            ("spectral_viewer", "Spectral_Viewer_User_Guide.docx"),
-        ):
-            _assert_guide_section(
-                program,
-                guide_file,
+        cases = (
+            (
+                "master_driver",
+                "Master_Driver_User_Guide.docx",
                 "Quick Help",
-                required_phrase=(
-                    "links to Overview, Setup, Results and Troubleshooting"
-                ),
-            )
-        _assert_guide_section(
-            "undo_tag_edits",
-            "Undo_Tag_Edits_User_Guide.docx",
-            "Buttons",
-            required_phrase="links to Overview, Setup, Results and Troubleshooting",
+                ["Setup", "Dry Run and Live Update", "Results", "Troubleshooting"],
+            ),
+            (
+                "spectral_repair",
+                "Spectral_Repair_User_Guide.docx",
+                "Quick Help",
+                ["Overview", "Setup", "Results", "Troubleshooting"],
+            ),
+            (
+                "spectral_viewer",
+                "Spectral_Viewer_User_Guide.docx",
+                "Quick Help",
+                ["Overview", "Setup", "Results", "Troubleshooting"],
+            ),
+            (
+                "undo_tag_edits",
+                "Undo_Tag_Edits_User_Guide.docx",
+                "Buttons",
+                ["Overview", "Setup", "Results", "Troubleshooting"],
+            ),
         )
+        for program, guide_file, heading, labels in cases:
+            assert [label for label, _key in quick_help_targets(guide_file)] == labels
+            phrase = f"links to {', '.join(labels[:-1])} and {labels[-1]}"
+            _assert_guide_section(program, guide_file, heading, required_phrase=phrase)
 
     def test_master_driver_has_no_overview_target(self) -> None:
         assert overview_target_key("Master_Driver_User_Guide.docx") is None
