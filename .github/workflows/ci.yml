@@ -140,6 +140,8 @@ jobs:
     # future document lock cannot sit outside this job unnoticed: it has to be
     # listed here or deferred with a reason.
     #
+    # Changed in 3.5.1: the guide-link and Quick Help locks join the list, so
+    # the shared guide registry and the Quick Help windows are checked early.
     # Changed in 2.1.7: the guide-claims lock joins the list. A guide that still
     # says "nine suite audio formats" after the shared set widened to fourteen,
     # or "four worker slots" when every tool sizes its grid from the CPU count,
@@ -185,8 +187,10 @@ jobs:
             tests/test_docs_spelling.py \
             tests/test_docs_index.py \
             tests/test_guide_claims.py \
+            tests/test_guide_links.py \
             tests/test_guide_resolution.py \
             tests/test_guide_spelling.py \
+            tests/test_guide_viewer.py \
             tests/test_api_reference.py \
             tests/test_readme.py \
             tests/test_changelog_format.py \

@@ -11,6 +11,8 @@ greys (PLAN_restoration_2026-10-31.md T-03).
 Changed in 2.3.1: adds :func:`text_colors`, the keyword set a text-bearing widget
 takes, so a themed ``bg`` cannot arrive without the foreground and disabled
 colours for the states it can be seen in (T-02).
+Changed in 3.5.1: adds :func:`get_link_color`, a readable accent for link text
+on the active card surface in both themes.
 """
 
 import logging
@@ -176,6 +178,7 @@ BG_WHITE = _active["bg_white"]
 
 # Theme Mode state
 THEME_MODE = "Light"  # "Light", "Dark", "System"
+IS_DARK = False
 FG_MAIN = "#000000"
 FG_SUB = "#555555"
 BG_APP = "#f4f4f9"
@@ -224,7 +227,7 @@ def _get_system_theme() -> str:
 
 def set_theme_mode(mode: str) -> None:
     """Updates the global theme mode and adapts BG/FG colors."""
-    global THEME_MODE, BG_LIGHT, BG_WHITE, FG_MAIN, FG_SUB
+    global THEME_MODE, IS_DARK, BG_LIGHT, BG_WHITE, FG_MAIN, FG_SUB
     global BG_APP, BG_HEADER, BG_ITEM, BG_READONLY, COLOR_ERROR, COLOR_SUCCESS
     global AMBER
     THEME_MODE = mode
@@ -232,7 +235,7 @@ def set_theme_mode(mode: str) -> None:
     effective_mode = mode
     if mode == "System":
         effective_mode = _get_system_theme()
-
+    IS_DARK = effective_mode == "Dark"
     if effective_mode == "Dark":
         BG_LIGHT = "#121212"
         BG_WHITE = "#1e1e1e"
@@ -530,6 +533,11 @@ AMBER = "#9a4a08"
 def get_main() -> str:
     """Returns the main color of the currently active palette."""
     return PURPLE_MAIN
+
+
+def get_link_color() -> str:
+    """Return a readable accent for link text on the active card surface."""
+    return "#c9a7ff" if IS_DARK else get_main()
 
 
 def get_dark() -> str:

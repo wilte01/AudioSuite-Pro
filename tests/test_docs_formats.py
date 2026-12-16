@@ -53,6 +53,9 @@ also writes a ``.json`` sidecar beside its picture, so that suffix is approved
 blanket allowance for data files under ``documentation/``.
 
 Changed in 2.8.0: the tracked sweep skips paths a retirement deleted in the worktree.
+Changed in 3.5.1: ``tests/test_guide_links.py`` and
+``tests/test_guide_viewer.py`` join ``DOCS_LOCKS`` so the guide-link and
+Quick Help locks run in the fast docs job.
 """
 
 from __future__ import annotations
@@ -112,8 +115,10 @@ DOCS_LOCKS: tuple[str, ...] = (
     "tests/test_docs_index.py",
     "tests/test_docs_spelling.py",
     "tests/test_guide_claims.py",
+    "tests/test_guide_links.py",
     "tests/test_guide_resolution.py",
     "tests/test_guide_spelling.py",
+    "tests/test_guide_viewer.py",
     "tests/test_api_reference.py",
     "tests/test_readme.py",
     "tests/test_changelog_format.py",

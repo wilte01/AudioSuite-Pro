@@ -116,7 +116,7 @@ program behaviour; `H` = hints at a parameter or control.
 | SH-01 | `suite_app.py::_quick_help` | `Quick Help` body: "1. Setup: choose the folder and the settings. Dry Run only writes a report and changes no file. / 2. Press Start. The Processing tab shows each file as it is done. / 3. Stop ends the run after the file being written. Nothing else is started. / 4. Results shows what happened. View Log opens the report, and Undo This Run puts the files back as they were. / The Help button opens the full guide, and Glossary explains the audio words." | B | M+L | Master Driver guide, `Stop, Help and Reports` > Quick Help; **G01** |
 | SH-02 | `ui_common.py` shared recursive caption | "(off scans the selected folder only)" | H | L | Each guide, Setup > `Include subfolders` |
 | SH-03 | `ui_common.py::_add_analysis_duration` | "(Lower values = faster processing, less accuracy)" | H | L | Each analysis guide, Setup > `Analysis Duration` |
-| SH-04 | `undo_gui.py:413` intro paragraph | "Every time you run a tag-editing tool, Audio Suite saves a copy of the tags exactly as they were before that run. Tools that repair audio in place (Noise Reduction, Pop & Click Remover) save the whole file instead, so undoing one of those runs brings back the original audio byte for byte. Choose a run below and restore your files to the way they were before it happened." | B | M+L | Undo Tag Edits guide, `What Can Be Undone`; correct retired names; **G02** |
+| SH-04 | `audio_suite_shared/undo_gui.py:413` intro paragraph | "Every time you run a tag-editing tool, Audio Suite saves a copy of the tags exactly as they were before that run. Tools that repair audio in place (Noise Reduction, Pop & Click Remover) save the whole file instead, so undoing one of those runs brings back the original audio byte for byte. Choose a run below and restore your files to the way they were before it happened." | B | M+L | Undo Tag Edits guide, `What Can Be Undone`; correct retired names; **G02** |
 
 ### 1.2 Tool Setup summaries (`run_summary`)
 
@@ -160,7 +160,7 @@ guide already explains the same run in full). Setup keeps a single compact
 | ID | Module / source | Text | Type | Decision | Target / gap |
 |---|---|---|---|---|---|
 | AN-01 | `album_art_normalizer/ui/setup_tab.py:98` | "Select the folder containing .mp3 or .flac files whose embedded artwork you want to resize to a consistent standard." | H | L | Album Art Normalizer > `GUI Tabs > Setup` |
-| AN-02 | `album_art_normalizer/ui/setup_tab.py:121`, `album_art_normalizer_card.py:43` | "Artwork that does not match the chosen size will be centre-cropped and resized. folder.jpg (if present) is always normalised to 1000×1000." | B | L | Album Art Normalizer > `Image Processing Rules` / `folder.jpg` |
+| AN-02 | `album_art_normalizer/ui/setup_tab.py:121`, `master_driver/ui/cards/album_art_normalizer_card.py:43` | "Artwork that does not match the chosen size will be centre-cropped and resized. folder.jpg (if present) is always normalised to 1000×1000." | B | L | Album Art Normalizer > `Image Processing Rules` / `folder.jpg` |
 | AG-01 | `album_genre_tagger/ui/setup_tab.py:120` | "(Minimum percentage of files that must have TITLEGENRE tag)" | H | L | Album Genre Tagger > `GUI Tabs > Setup` |
 | AG-02 | `album_genre_tagger/ui/setup_tab.py:132` | Info panel: "This tool extracts TITLEGENRE tags from every supported audio file (MP3, FLAC, OGG, M4A, MP4, Opus, WAV, AIFF, AIF), consolidates them into unique, sorted values, and writes them to ALBUMGENRE and ALBUMDERIVED tags. Tags used: MP3, WAV, AIFF, AIF - ID3 TXXX:TITLEGENRE / ALBUMGENRE / ALBUMDERIVED FLAC, OGG, Opus - Vorbis TITLEGENRE / ALBUMGENRE / ALBUMDERIVED M4A, MP4 - iTunes freeform TITLEGENRE / ALBUMGENRE / ALBUMDERIVED" | B | L | Album Genre Tagger > `Supported Input and Output` |
 | AE-01 | `artwork_extractor/app.py:222` | "(.jpg or .png follows the image's own format)" | H | L | Artwork Extractor > `Setup Tab > Sidecar name` |
@@ -257,56 +257,56 @@ guide already explains the same run in full). Setup keeps a single compact
 |---|---|---|---|---|---|
 | MD-01 | `master_driver/ui/enrich_tab.py:104` | "applies to every card below" | H | L | Master Driver > `ENRICH` |
 | MD-02 | `master_driver/ui/settings_tab.py:70` | "⚠ Changes take effect when each tool is next opened." | B | L | Master Driver > `SETTINGS` |
-| MD-03 | `card_order.py:19` | "Runs first: extracts the playlist's tracks into the library so every later step sees them." | B | M+L | Master Driver > `Run Order Notes`; **G15** |
-| MD-04 | `card_order.py:23` | "Runs in Convert & Import after ASX extraction, writing ripped tracks before conversion." | B | M+L | Master Driver > `Run Order Notes`; **G16** |
-| MD-05 | `card_order.py:27` | "Runs after the CD ripper, writing the folder's sheet from the tracks already present." | B | M+L | Master Driver > `Run Order Notes`; **G17** |
-| MD-06 | `card_order.py:31` | "Runs before analysis: it writes the converted files that Library Statistics and the viewer then scan." | B | M+L | Master Driver > `Run Order Notes`; **G18** |
-| MD-07 | `card_order.py:35` | "Runs in Tags & Artwork before artwork embedding, resizing the image files the Artwork Extractor then embeds." | B | M+L | Master Driver > `Run Order Notes`; **G19** |
-| MD-08 | `card_order.py:39` | "Runs after album art normalisation, embedding the cover the tag steps expect." | B | M+L | Master Driver > `Run Order Notes`; **G20** |
-| MD-09 | `card_order.py:43` | "Runs before the field updater, so its edits are the tags the later steps read." | B | M+L | Master Driver > `Run Order Notes`; **G21** |
-| MD-10 | `card_order.py:47` | "Runs after Tag Editor and before Undo Tag Edits, updating fields from tags or filenames." | B | M+L | Master Driver > `Run Order Notes`; **G22** |
-| MD-11 | `card_order.py:52` | "Runs in Tags & Artwork as an on-demand undo window and has no batch step of its own." | B | M+L | Master Driver > `Run Order Notes`; **G23** |
-| MD-12 | `card_order.py:56` | "Runs after conversion so its scan sees the converted files and final tags." | B | M+L | Master Driver > `Run Order Notes`; **G24** |
-| MD-13 | `card_order.py:60` | "Runs in Analysis & Inspection after conversion; with an export folder it writes one image per file." | B | M+L | Master Driver > `Run Order Notes`; **G25** |
-| MD-14 | `card_order.py:64` | "Runs in Repair & Processing before duplicate scanning, applying the channel rule to the files." | B | M+L | Master Driver > `Run Order Notes`; **G26** |
-| MD-15 | `card_order.py:68` | "Runs after the repair steps so it compares the final files and can quarantine copies." | B | M+L | Master Driver > `Run Order Notes`; **G27** |
-| MD-16 | `card_order.py:72` | "Runs before restoration, changing speed or pitch on the selected files." | B | M+L | Master Driver > `Run Order Notes`; **G28** |
-| MD-17 | `card_order.py:76` | "Runs after Pitch / Time so restoration cleans the audio that step produced." | B | M+L | Master Driver > `Run Order Notes`; **G29** |
-| MD-18 | `card_order.py:80` | "Runs after Restoration, applying its saved spectral edit to the folder." | B | M+L | Master Driver > `Run Order Notes`; **G30** |
-| MD-19 | `card_order.py:84` | "Runs after the repair steps, writing each track's stems into its own subfolder." | B | M+L | Master Driver > `Run Order Notes`; **G31** |
-| MD-20 | `card_order.py:88` | "Runs in Organise & File Handling before the Reorganizer, joining the files it is given." | B | M+L | Master Driver > `Run Order Notes`; **G32** |
-| MD-21 | `card_order.py:92` | "Runs after Audio Joiner, moving or copying files into the tag-driven folders the splitter then uses." | B | M+L | Master Driver > `Run Order Notes`; **G33** |
-| MD-22 | `card_order.py:96` | "Runs last, splitting the organised recordings into tracks." | B | M+L | Master Driver > `Run Order Notes`; **G34** |
-| MD-23 | `card_order.py:99` | "Runs last as a plugin step, after every built-in utility." | B | M+L | Master Driver > `Run Order Notes`; **G35** |
-| MD-24 | `album_art_normalizer_card.py:33` | "Centre-crops and resizes embedded artwork to a standard resolution." | B | L | Album Art Normalizer > `Overview` |
-| MD-25 | `album_art_normalizer_card.py:50`, `cd_ripper_card.py:172` | "Note: Uses its own mode setting, not the Master Driver Mode option" | Safety/state note | K | Master Driver > `UTIL`; **G13** |
-| MD-26 | `album_genre_card.py:30` | "Consolidates TITLEGENRE tags into ALBUMGENRE & ALBUMDERIVED" | B | L | Album Genre Tagger > `Overview` |
-| MD-27 | `album_genre_card.py:46` | "(min % of files with TITLEGENRE)" | H | L | Album Genre Tagger > `GUI Tabs > Setup` |
-| MD-28 | `artwork_card.py:74` | "Writes each file's embedded cover beside it as cover.jpg or cover.png, chosen from the image's own bytes; an existing sidecar is kept unless replacing is ticked." | B | L | Artwork Extractor > `What Gets Written` |
-| MD-29 | `asx_card.py:23` | "Finds .asx playlists in sub-folders too." | H | L | ASX Playlist Extractor > `GUI Tabs > Setup > Include subfolders` |
-| MD-30 | `audio_joiner_card.py:32` | "Joins a folder's segments end to end, with an optional silence gap or equal-power crossfade at every boundary." | B | L | Audio Joiner > `Overview` |
-| MD-31 | `cd_ripper_card.py:45` | "Rips audio CDs with automatic MusicBrainz metadata lookup." | B | L | CD Ripper > `Overview` |
-| MD-32 | `cue_sheet_card.py:32` | "Writes one album.cue beside the folder's tracks, one FILE block per track, numbered from the track tag or the name." | B | L | CUE Sheet Generator > `Overview` |
-| MD-33 | `file_reorganizer_card.py:34` | "Moves or copies audio files into a folder hierarchy based on their metadata tags using foobar2000-style pattern language." | B | L | File Reorganizer > `Overview` |
-| MD-34 | `file_reorganizer_card.py:53` | "Required — a run copies or moves files into this folder. Choose a destination before you start the batch." | Required-field validation | K | File Reorganizer > `Setup` |
-| MD-35 | `fingerprinter_card.py:37` | "Generates Chromaprint fingerprints with the fpcalc binary and identifies tracks via the AcoustID web service." | B | L | Audio Fingerprinter > `Overview` |
-| MD-36 | `fingerprinter_card.py:91` | "Write ISRC tags (needs MusicBrainz + tags + Live)" | H | L | Audio Fingerprinter > `GUI Setup` / `MusicBrainz Enrichment and ISRCs` |
-| MD-37 | `genre_sync_card.py:22` | "Sets Genre (TCON) from custom fields: • TITLEGENRE (priority 1) • ALBUMGENRE / ARTISTGENRE (Various Artists) • ALBUMGENRE / ALBUMARTISTGENRE (single artist)" | B/H | L | Genre Sync > `Genre Resolution Rules` |
-| MD-38 | `library_stats_card.py:35` | "Scans your music library by reading existing tags and displays the aggregated data in an interactive GUI with charts." | B | L | Library Statistics > `Overview` |
-| MD-39 | `lyrics_manager_card.py:40` | "Fetches synced and plain lyrics from online sources and embeds them into audio tags (synced with plain-text fallback)." | B | L | Lyrics Manager > `Overview` |
-| MD-40 | `pitch_time_card.py:38` | "Changes each file's playback speed (pitch kept) or its pitch (length kept), writing the result beside the source." | B | L | Pitch / Time > `Overview` |
-| MD-41 | `spectral_repair_card.py:56` | "Opens the file's spectrogram. Drag a region, apply a measured repair and save it; `audiosuite spectral` repeats one saved selection across a whole folder." | B/H | L | Spectral Repair > `Overview` / `Making a Selection` |
-| MD-42 | `spectral_viewer_card.py:55` | "Renders an FFT spectrogram for each audio file. With an export folder a batch writes one image per file; without one the window opens on the folder's first file." | B/H | L | Spectral Viewer > `Overview` / `Master Driver Use` |
-| MD-43 | `stem_separator_card.py:83` | "Required — each track gets its own subfolder here: vocals, drums, bass, other. At least one stem must be ticked." | Required-field validation | K | Stem Separator > `Setup` |
-| MD-44 | `tag_editor_card.py:15` | "Opens an editable grid for title, artist, album, album artist, track, year, genre, and comment fields. Writes are undoable through Undo Tag Edits." | B | L | Tag Editor > `Overview` |
-| MD-45 | `tag_field_updater_card.py:84` | "Recursively scans your music library and normalises custom TXXX genre fields (ALBUMARTISTGENRE, ALBUMGENRE, ARTISTGENRE) by replacing '/' separators with '; '." | B | L | Tag Field Updater > `Overview` / `Tag Fields Updated` |
-| MD-46 | `tag_field_updater_card.py:126` | "Filename patterns, one per line (tried in order):" | H | L | Tag Field Updater > `Using the GUI > 1. Setup tab` |
-| MD-47 | `track_splitter_card.py:40` | "Splits each recording into tracks at its silent gaps, naming and (optionally) shelving them with a CUE sheet." | B | L | Track Splitter > `Overview` |
-| MD-48 | `undo_tag_edits_card.py:45` | "Restore the original tags of your audio files to the way they were before a batch edit ran. Every tag-editing tool in the suite records a snapshot automatically, so you can undo a run any time afterwards." | B | L | Undo Tag Edits > `Overview` |
-| MD-49 | `plugin_card.py:53` | "Plugin card (generic): this tool ships no UI entry, so the driver renders this one. Installed from {origin}." | B/trust note | K | Master Driver > `Plugins`; **G14** |
-| MD-50 | `duplicate_finder_card.py:76` | Dynamic disposition hint (the `LABELS` text for the chosen On duplicate action) | Safety/state hint | K | Duplicate Finder > `Handling Duplicates` (guide already covers) |
-| MD-51 | `channel_tools_card.py:97` | Dynamic rule line restating the chosen channel rule | Live control state | K | Channel Tools > `The rule line` (guide already covers) |
-| MD-52 | `tag_field_updater_card.py:192` | "A filename parse runs as a dry run until the Mode row is Live Update." | Safety/state hint | K | Tag Field Updater > `Using the GUI > 1. Setup tab` (guide already covers) |
+| MD-03 | `master_driver/ui/card_order.py:19` | "Runs first: extracts the playlist's tracks into the library so every later step sees them." | B | M+L | Master Driver > `Run Order Notes`; **G15** |
+| MD-04 | `master_driver/ui/card_order.py:23` | "Runs in Convert & Import after ASX extraction, writing ripped tracks before conversion." | B | M+L | Master Driver > `Run Order Notes`; **G16** |
+| MD-05 | `master_driver/ui/card_order.py:27` | "Runs after the CD ripper, writing the folder's sheet from the tracks already present." | B | M+L | Master Driver > `Run Order Notes`; **G17** |
+| MD-06 | `master_driver/ui/card_order.py:31` | "Runs before analysis: it writes the converted files that Library Statistics and the viewer then scan." | B | M+L | Master Driver > `Run Order Notes`; **G18** |
+| MD-07 | `master_driver/ui/card_order.py:35` | "Runs in Tags & Artwork before artwork embedding, resizing the image files the Artwork Extractor then embeds." | B | M+L | Master Driver > `Run Order Notes`; **G19** |
+| MD-08 | `master_driver/ui/card_order.py:39` | "Runs after album art normalisation, embedding the cover the tag steps expect." | B | M+L | Master Driver > `Run Order Notes`; **G20** |
+| MD-09 | `master_driver/ui/card_order.py:43` | "Runs before the field updater, so its edits are the tags the later steps read." | B | M+L | Master Driver > `Run Order Notes`; **G21** |
+| MD-10 | `master_driver/ui/card_order.py:47` | "Runs after Tag Editor and before Undo Tag Edits, updating fields from tags or filenames." | B | M+L | Master Driver > `Run Order Notes`; **G22** |
+| MD-11 | `master_driver/ui/card_order.py:52` | "Runs in Tags & Artwork as an on-demand undo window and has no batch step of its own." | B | M+L | Master Driver > `Run Order Notes`; **G23** |
+| MD-12 | `master_driver/ui/card_order.py:56` | "Runs after conversion so its scan sees the converted files and final tags." | B | M+L | Master Driver > `Run Order Notes`; **G24** |
+| MD-13 | `master_driver/ui/card_order.py:60` | "Runs in Analysis & Inspection after conversion; with an export folder it writes one image per file." | B | M+L | Master Driver > `Run Order Notes`; **G25** |
+| MD-14 | `master_driver/ui/card_order.py:64` | "Runs in Repair & Processing before duplicate scanning, applying the channel rule to the files." | B | M+L | Master Driver > `Run Order Notes`; **G26** |
+| MD-15 | `master_driver/ui/card_order.py:68` | "Runs after the repair steps so it compares the final files and can quarantine copies." | B | M+L | Master Driver > `Run Order Notes`; **G27** |
+| MD-16 | `master_driver/ui/card_order.py:72` | "Runs before restoration, changing speed or pitch on the selected files." | B | M+L | Master Driver > `Run Order Notes`; **G28** |
+| MD-17 | `master_driver/ui/card_order.py:76` | "Runs after Pitch / Time so restoration cleans the audio that step produced." | B | M+L | Master Driver > `Run Order Notes`; **G29** |
+| MD-18 | `master_driver/ui/card_order.py:80` | "Runs after Restoration, applying its saved spectral edit to the folder." | B | M+L | Master Driver > `Run Order Notes`; **G30** |
+| MD-19 | `master_driver/ui/card_order.py:84` | "Runs after the repair steps, writing each track's stems into its own subfolder." | B | M+L | Master Driver > `Run Order Notes`; **G31** |
+| MD-20 | `master_driver/ui/card_order.py:88` | "Runs in Organise & File Handling before the Reorganizer, joining the files it is given." | B | M+L | Master Driver > `Run Order Notes`; **G32** |
+| MD-21 | `master_driver/ui/card_order.py:92` | "Runs after Audio Joiner, moving or copying files into the tag-driven folders the splitter then uses." | B | M+L | Master Driver > `Run Order Notes`; **G33** |
+| MD-22 | `master_driver/ui/card_order.py:96` | "Runs last, splitting the organised recordings into tracks." | B | M+L | Master Driver > `Run Order Notes`; **G34** |
+| MD-23 | `master_driver/ui/card_order.py:99` | "Runs last as a plugin step, after every built-in utility." | B | M+L | Master Driver > `Run Order Notes`; **G35** |
+| MD-24 | `master_driver/ui/cards/album_art_normalizer_card.py:33` | "Centre-crops and resizes embedded artwork to a standard resolution." | B | L | Album Art Normalizer > `Overview` |
+| MD-25 | `master_driver/ui/cards/album_art_normalizer_card.py:50`, `master_driver/ui/cards/cd_ripper_card.py:172` | "Note: Uses its own mode setting, not the Master Driver Mode option" | Safety/state note | K | Master Driver > `UTIL`; **G13** |
+| MD-26 | `master_driver/ui/cards/album_genre_card.py:30` | "Consolidates TITLEGENRE tags into ALBUMGENRE & ALBUMDERIVED" | B | L | Album Genre Tagger > `Overview` |
+| MD-27 | `master_driver/ui/cards/album_genre_card.py:46` | "(min % of files with TITLEGENRE)" | H | L | Album Genre Tagger > `GUI Tabs > Setup` |
+| MD-28 | `master_driver/ui/cards/artwork_card.py:74` | "Writes each file's embedded cover beside it as cover.jpg or cover.png, chosen from the image's own bytes; an existing sidecar is kept unless replacing is ticked." | B | L | Artwork Extractor > `What Gets Written` |
+| MD-29 | `master_driver/ui/cards/asx_card.py:23` | "Finds .asx playlists in sub-folders too." | H | L | ASX Playlist Extractor > `GUI Tabs > Setup > Include subfolders` |
+| MD-30 | `master_driver/ui/cards/audio_joiner_card.py:32` | "Joins a folder's segments end to end, with an optional silence gap or equal-power crossfade at every boundary." | B | L | Audio Joiner > `Overview` |
+| MD-31 | `master_driver/ui/cards/cd_ripper_card.py:45` | "Rips audio CDs with automatic MusicBrainz metadata lookup." | B | L | CD Ripper > `Overview` |
+| MD-32 | `master_driver/ui/cards/cue_sheet_card.py:32` | "Writes one album.cue beside the folder's tracks, one FILE block per track, numbered from the track tag or the name." | B | L | CUE Sheet Generator > `Overview` |
+| MD-33 | `master_driver/ui/cards/file_reorganizer_card.py:34` | "Moves or copies audio files into a folder hierarchy based on their metadata tags using foobar2000-style pattern language." | B | L | File Reorganizer > `Overview` |
+| MD-34 | `master_driver/ui/cards/file_reorganizer_card.py:53` | "Required — a run copies or moves files into this folder. Choose a destination before you start the batch." | Required-field validation | K | File Reorganizer > `Setup` |
+| MD-35 | `master_driver/ui/cards/fingerprinter_card.py:37` | "Generates Chromaprint fingerprints with the fpcalc binary and identifies tracks via the AcoustID web service." | B | L | Audio Fingerprinter > `Overview` |
+| MD-36 | `master_driver/ui/cards/fingerprinter_card.py:91` | "Write ISRC tags (needs MusicBrainz + tags + Live)" | H | L | Audio Fingerprinter > `GUI Setup` / `MusicBrainz Enrichment and ISRCs` |
+| MD-37 | `master_driver/ui/cards/genre_sync_card.py:22` | "Sets Genre (TCON) from custom fields: • TITLEGENRE (priority 1) • ALBUMGENRE / ARTISTGENRE (Various Artists) • ALBUMGENRE / ALBUMARTISTGENRE (single artist)" | B/H | L | Genre Sync > `Genre Resolution Rules` |
+| MD-38 | `master_driver/ui/cards/library_stats_card.py:35` | "Scans your music library by reading existing tags and displays the aggregated data in an interactive GUI with charts." | B | L | Library Statistics > `Overview` |
+| MD-39 | `master_driver/ui/cards/lyrics_manager_card.py:40` | "Fetches synced and plain lyrics from online sources and embeds them into audio tags (synced with plain-text fallback)." | B | L | Lyrics Manager > `Overview` |
+| MD-40 | `master_driver/ui/cards/pitch_time_card.py:38` | "Changes each file's playback speed (pitch kept) or its pitch (length kept), writing the result beside the source." | B | L | Pitch / Time > `Overview` |
+| MD-41 | `master_driver/ui/cards/spectral_repair_card.py:56` | "Opens the file's spectrogram. Drag a region, apply a measured repair and save it; `audiosuite spectral` repeats one saved selection across a whole folder." | B/H | L | Spectral Repair > `Overview` / `Making a Selection` |
+| MD-42 | `master_driver/ui/cards/spectral_viewer_card.py:55` | "Renders an FFT spectrogram for each audio file. With an export folder a batch writes one image per file; without one the window opens on the folder's first file." | B/H | L | Spectral Viewer > `Overview` / `Master Driver Use` |
+| MD-43 | `master_driver/ui/cards/stem_separator_card.py:83` | "Required — each track gets its own subfolder here: vocals, drums, bass, other. At least one stem must be ticked." | Required-field validation | K | Stem Separator > `Setup` |
+| MD-44 | `master_driver/ui/cards/tag_editor_card.py:15` | "Opens an editable grid for title, artist, album, album artist, track, year, genre, and comment fields. Writes are undoable through Undo Tag Edits." | B | L | Tag Editor > `Overview` |
+| MD-45 | `master_driver/ui/cards/tag_field_updater_card.py:84` | "Recursively scans your music library and normalises custom TXXX genre fields (ALBUMARTISTGENRE, ALBUMGENRE, ARTISTGENRE) by replacing '/' separators with '; '." | B | L | Tag Field Updater > `Overview` / `Tag Fields Updated` |
+| MD-46 | `master_driver/ui/cards/tag_field_updater_card.py:126` | "Filename patterns, one per line (tried in order):" | H | L | Tag Field Updater > `Using the GUI > 1. Setup tab` |
+| MD-47 | `master_driver/ui/cards/track_splitter_card.py:40` | "Splits each recording into tracks at its silent gaps, naming and (optionally) shelving them with a CUE sheet." | B | L | Track Splitter > `Overview` |
+| MD-48 | `master_driver/ui/cards/undo_tag_edits_card.py:45` | "Restore the original tags of your audio files to the way they were before a batch edit ran. Every tag-editing tool in the suite records a snapshot automatically, so you can undo a run any time afterwards." | B | L | Undo Tag Edits > `Overview` |
+| MD-49 | `master_driver/ui/cards/plugin_card.py:53` | "Plugin card (generic): this tool ships no UI entry, so the driver renders this one. Installed from {origin}." | B/trust note | K | Master Driver > `Plugins`; **G14** |
+| MD-50 | `master_driver/ui/cards/duplicate_finder_card.py:76` | Dynamic disposition hint (the `LABELS` text for the chosen On duplicate action) | Safety/state hint | K | Duplicate Finder > `Handling Duplicates` (guide already covers) |
+| MD-51 | `master_driver/ui/cards/channel_tools_card.py:97` | Dynamic rule line restating the chosen channel rule | Live control state | K | Channel Tools > `The rule line` (guide already covers) |
+| MD-52 | `master_driver/ui/cards/tag_field_updater_card.py:192` | "A filename parse runs as a dry run until the Mode row is Live Update." | Safety/state hint | K | Tag Field Updater > `Using the GUI > 1. Setup tab` (guide already covers) |
 
 ## 2. Gap list
 

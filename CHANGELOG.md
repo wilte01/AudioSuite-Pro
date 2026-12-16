@@ -23,6 +23,12 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Guide links stay readable in Dark mode.** Guide links now use a lighter
+  accent colour on dark cards, so the text meets the contrast minimum.
+- **Master Driver, Spectral Repair, Spectral Viewer and Undo Tag Edits now
+  have Quick Help.** It opens the same section index as the other tool
+  windows. In Master Driver it is in the Help menu; in the other three windows
+  it is a button beside Help and Glossary. The guides now describe Quick Help.
 - **CD Ripper now has a Quick Help button.** It opens the same section index
   as the other tool windows, with links to Overview, Setup & Lookup, Rip Tab,
   Results and Troubleshooting. Help and Glossary stay beside it. The CD Ripper

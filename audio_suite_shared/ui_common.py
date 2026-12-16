@@ -67,7 +67,8 @@ reads ``Guide: Include Subfolders``, and ``AnalysisSetupFrame`` accepts its
 target key. Phase 4 adds target keys for the parallel row and the tool help
 link so Key Detector and Mood Analyzer show section links instead of captions.
 Follow-up adds the shared Quick Help section-index window used by SuiteApp and
-CD Ripper.
+CD Ripper. ``GuideLink`` uses ``get_link_color`` so link text stays readable
+in Dark mode.
 """
 
 import logging
@@ -195,7 +196,7 @@ class GuideLink(tk.Button):
         """
         get_target(target_key)
         self._target_key = target_key
-        accent = styles.get_main()
+        accent = styles.get_link_color()
         super().__init__(
             parent,
             text=text,

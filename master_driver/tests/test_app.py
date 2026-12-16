@@ -50,7 +50,8 @@ callbacks it registered.
 Changed in 3.3.1: locks the About box's version line, which is read from
 ``pyproject.toml`` and handed to the dialog for copying.
 Changed in 3.5.1: locks the Main folder picker accepting the reported album
-folder (apostrophe, brackets and parentheses) and other legal names.
+folder (apostrophe, brackets and parentheses) and other legal names, and locks
+the Help > Quick Help entry and its section index.
 """
 
 from __future__ import annotations
@@ -946,6 +947,13 @@ def _help_menu_labels(driver_app) -> list[str]:
     ]
 
 
+def _walk(widget):
+    """Yield *widget* and every widget below it."""
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
+
+
 class TestHelpMenuConstruction:
     """The menubar is a plain cascade list, with no Tk tear-off row (2.1.6)."""
 
@@ -997,6 +1005,43 @@ class TestGlossaryEntry:
         help_menu.invoke(index)
 
         assert opened == [(platform_utils.GLOSSARY_GUIDE, None)]
+
+
+class TestQuickHelpEntry:
+    """Help > Quick Help opens the shared section index (3.5.1)."""
+
+    def test_help_menu_lists_quick_help(self, driver_app) -> None:
+        labels = _help_menu_labels(driver_app)
+        assert "Quick Help" in labels, f"Help menu lists {labels}"
+
+    def test_the_entry_opens_the_section_index(self, driver_app) -> None:
+        from audio_suite_shared.guide_links import quick_help_targets
+        from audio_suite_shared.ui_common import GuideLink
+
+        help_menu = _help_menu(driver_app)
+        index = next(
+            position
+            for position in range(help_menu.index("end") + 1)
+            if help_menu.type(position) == "command"
+            and help_menu.entrycget(position, "label") == "Quick Help"
+        )
+        before = set(driver_app.root.winfo_children())
+        help_menu.invoke(index)
+        windows = [
+            child
+            for child in driver_app.root.winfo_children()
+            if child not in before and isinstance(child, tk.Toplevel)
+        ]
+        assert len(windows) == 1, "Quick Help did not open one window"
+        window = windows[0]
+        try:
+            assert window.title() == "Audio Suite Master Driver - Quick Help"
+            links = [w for w in _walk(window) if isinstance(w, GuideLink)]
+            assert [(link.cget("text"), link.target_key) for link in links] == list(
+                quick_help_targets(AudioSuiteDriver.HELP_GUIDE)
+            )
+        finally:
+            window.destroy()
 
 
 class TestLicencesEntry:

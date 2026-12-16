@@ -97,3 +97,7 @@ The window logs to logs/spectral_viewer.log and the suite administrator log logs
 ## Read-Only Safety
 
 Spectral Viewer opens audio files for reading only. It never writes tags, never re-encodes, and never deletes or moves a source file. Exporting writes a PNG; a dry run writes nothing at all.
+
+## Quick Help
+
+- **Quick Help: **The button opens a short help page inside the window with links to Overview, Setup, Results and Troubleshooting. It works without a word processor. Help still opens this guide.

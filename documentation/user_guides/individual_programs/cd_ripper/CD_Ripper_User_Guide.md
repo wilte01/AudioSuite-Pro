@@ -3,7 +3,7 @@ title: CD Ripper - User Guide
 subtitle: Based on the current CD Ripper implementation
 ---
 
-Some words in this guide may be new to you. The Glossary explains them. To open it, use the Glossary button or Help > Glossary in the Master Driver.
+Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
 
 ## Overview
 

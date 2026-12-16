@@ -8,7 +8,8 @@ messages that never raise, the reader's window buttons, and the Quick Help
 index on real Tk widgets.
 
 Changed in 3.5.1: new file - reader, widget and Quick Help locks for Phase 1
-(PLAN_2026-12-16_ui_explanations_to_guides.md).
+(PLAN_2026-12-16_ui_explanations_to_guides.md). Follow-up locks the rejection
+of DTD-bearing document XML.
 """
 
 from __future__ import annotations
@@ -153,6 +154,17 @@ class TestDocxExtraction:
         bad = read_docx(broken, "Details")
         assert bad.section is None
         assert "could not be read" in bad.error
+
+    def test_dtd_bearing_document_xml_is_rejected(self, tmp_path: Path) -> None:
+        path = tmp_path / "dtd.docx"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(
+                "word/document.xml",
+                "<!DOCTYPE x [<!ENTITY e 'x'>]><w:document/>",
+            )
+        result = read_docx(path, "Details")
+        assert result.section is None
+        assert "could not be read" in result.error
 
     def test_reader_source_uses_only_the_standard_library(self) -> None:
         source = (REPO_ROOT / "audio_suite_shared" / "guide_viewer.py").read_text(

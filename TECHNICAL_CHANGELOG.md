@@ -17,6 +17,25 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Quick Help reaches the remaining standalone windows.**
+  `master_driver/app.py` adds Help > Quick Help; `spectral_repair/app.py`,
+  `spectral_viewer/app.py` and `audio_suite_shared/undo_gui.py` add a Quick
+  Help button beside Help and Glossary. `audio_suite_shared/guide_links.py`
+  adds their section lists (33 guides with Quick Help). Their guides add
+  Quick Help text and the `.docx` files are regenerated;
+  `tests/test_guide_links.py`, `master_driver/tests/test_app.py`,
+  `spectral_repair/tests/test_app.py`, `spectral_viewer/tests/test_app.py`
+  and `audio_suite_shared/tests/test_undo_gui.py` lock the entries, buttons,
+  sections and guide wording. `audio_suite_shared/guide_viewer.py` rejects
+  DTD-bearing document XML before parsing, `documentation/docs/api.md` lists
+  `guide_links` and `guide_viewer`, and `tests/test_guide_viewer.py` locks the
+  rejection. `audio_suite_shared/styles.py` adds `get_link_color` for readable
+  `GuideLink` text in Dark mode, and `audio_suite_shared/ui_common.py` uses it.
+  `tests/test_docs_formats.py` and `.github/workflows/ci.yml` add
+  the guide-link and Quick Help locks to the docs-locks job, and bare plan
+  citations in `PLAN_2026-12-16_ui_explanations_to_guides.md` become
+  repo-root-relative. `utilities/changed_in_budget.py --record` re-records the
+  3.5.1 note budget.
 - **CD Ripper gains Quick Help.** `audio_suite_shared/ui_common.py` adds
   `open_quick_help`, the shared section-index window that `SuiteApp` now
   delegates to; `audio_suite_shared/guide_links.py` adds the `cd_ripper`

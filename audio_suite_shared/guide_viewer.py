@@ -11,7 +11,8 @@ Changed in 3.5.1: new module - standard-library section reader and fallback
 window for the shared Guide link (PLAN_2026-12-16_ui_explanations_to_guides.md,
 Phase 1).
 Changed in 3.5.1: the highlighted anchor line uses explicit dark text on its
-pale-yellow fill, so the line stays readable in Dark mode.
+pale-yellow fill, so the line stays readable in Dark mode. The reader rejects
+DTD-bearing document XML before parsing.
 """
 
 from __future__ import annotations
@@ -172,8 +173,24 @@ def read_docx(path: Path, heading: str, anchor: str = "") -> SectionRead:
         )
     try:
         with zipfile.ZipFile(path) as archive:
-            document = ET.fromstring(archive.read("word/document.xml"))
-    except (OSError, zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+            xml_bytes = archive.read("word/document.xml")
+    except (OSError, zipfile.BadZipFile, KeyError) as exc:
+        return SectionRead(
+            None,
+            f"The guide file could not be read:\n{path}\n\n{exc}\n\n"
+            "Open the full guide to read this section.",
+        )
+    upper = xml_bytes.upper()
+    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+        return SectionRead(
+            None,
+            f"The guide file could not be read:\n{path}\n\n"
+            "DTD-bearing document XML rejected\n\n"
+            "Open the full guide to read this section.",
+        )
+    try:
+        document = ET.fromstring(xml_bytes)  # nosec B314 - DTD/entity guard above
+    except ET.ParseError as exc:
         return SectionRead(
             None,
             f"The guide file could not be read:\n{path}\n\n{exc}\n\n"

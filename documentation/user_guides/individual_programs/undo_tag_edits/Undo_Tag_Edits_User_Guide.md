@@ -66,6 +66,8 @@ When you select a run, this panel explains exactly what undoing it will do, for 
 
 **Glossary: **Opens the suite's glossary page of audio words.
 
+**Quick Help: **Opens a short help page inside the window with links to Overview, Setup, Results and Troubleshooting. It works without a word processor. Help still opens this guide.
+
 ## The Confirmation Step
 
 Undoing a run permanently overwrites the current contents of the files in that run with the saved pre-run versions. For a tag run that means the tags; for an in-place audio repair it means the whole file, audio included. Because this cannot be undone, the tool asks you to confirm before it makes any changes. Read the message carefully and click Yes only if you are sure.

@@ -25,6 +25,9 @@ launcher too, so a batch renders the same slice the card shows.
 Changed in 3.4.0: a Master Driver batch with an export folder calls
 ``export_batch`` and writes one image per file instead of opening the window;
 a batch without a folder keeps the window.
+
+Changed in 3.5.1: adds the shared Quick Help section index beside Help and
+Glossary.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from audio_suite_shared import styles, suite_config
 from audio_suite_shared.app_bootstrap import bootstrap_tool_app
 from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.launcher import parse_cli_args
+from audio_suite_shared.ui_common import open_quick_help
 from audio_suite_shared.ui_helpers import UIHelperMixin, show_error_from_exception
 from spectral_viewer.core.spectrogram import (
     DEFAULT_CMAP,
@@ -146,6 +150,16 @@ class SpectralViewerApp(UIHelperMixin):
         help_row.place(relx=1.0, rely=1.0, anchor="se")
         tk.Button(
             help_row,
+            text="Quick Help",
+            command=self._quick_help,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_LIGHT,
+            fg=styles.FG_MAIN,
+            relief="flat",
+            padx=8,
+        ).pack(side=tk.RIGHT, padx=(0, 6))
+        tk.Button(
+            help_row,
             text="Help",
             command=lambda: self._open_help_standard(self.HELP_GUIDE),
             font=styles.FONT_CAPTION,
@@ -175,6 +189,16 @@ class SpectralViewerApp(UIHelperMixin):
             padx=12,
             pady=4,
         ).pack(fill="x")
+
+    def _quick_help(self) -> None:
+        """Show the Spectral Viewer guide section index."""
+        open_quick_help(
+            self.root,
+            title="Spectral Viewer",
+            guide_file=self.HELP_GUIDE,
+            open_help=lambda: self._open_help_standard(self.HELP_GUIDE),
+            open_glossary=self._open_glossary_standard,
+        )
 
     # ── Actions ───────────────────────────────────────────────────────────
 

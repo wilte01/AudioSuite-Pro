@@ -13,6 +13,8 @@ operation over the analysed grid - and a folder batch is the CLI's job.
 
 Changed in 3.0.0: new module — the interactive editor and its save/undo path
 (F-M2 order #5).
+Changed in 3.5.1: adds the shared Quick Help section index beside Help and
+Glossary.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from audio_suite_shared import styles
 from audio_suite_shared.app_bootstrap import bootstrap_tool_app
 from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.launcher import parse_cli_args
+from audio_suite_shared.ui_common import open_quick_help
 from audio_suite_shared.ui_helpers import UIHelperMixin, show_error_from_exception
 from spectral_repair.core.file_processor import (
     RepairSettings,
@@ -186,6 +189,16 @@ class SpectralRepairApp(UIHelperMixin):
         help_row.place(relx=1.0, rely=1.0, anchor="se")
         tk.Button(
             help_row,
+            text="Quick Help",
+            command=self._quick_help,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_LIGHT,
+            fg=styles.FG_MAIN,
+            relief="flat",
+            padx=8,
+        ).pack(side=tk.RIGHT, padx=(0, 6))
+        tk.Button(
+            help_row,
             text="Help",
             command=lambda: self._open_help_standard(self.HELP_GUIDE),
             font=styles.FONT_CAPTION,
@@ -204,6 +217,16 @@ class SpectralRepairApp(UIHelperMixin):
             relief="flat",
             padx=8,
         ).pack(side=tk.RIGHT)
+
+    def _quick_help(self) -> None:
+        """Show the Spectral Repair guide section index."""
+        open_quick_help(
+            self.root,
+            title="Spectral Repair",
+            guide_file=self.HELP_GUIDE,
+            open_help=lambda: self._open_help_standard(self.HELP_GUIDE),
+            open_glossary=self._open_glossary_standard,
+        )
 
     # ── Opening ───────────────────────────────────────────────────────────────
 

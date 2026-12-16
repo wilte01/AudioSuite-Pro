@@ -177,3 +177,7 @@ result.
   about the change. Select a narrower band, or use Heal instead of Attenuate.
 - **The file sounds different from the picture:** check Before to compare with
   the original, and Undo to step back. Nothing is written until Save.
+
+## Quick Help
+
+- **Quick Help: **The button opens a short help page inside the window with links to Overview, Setup, Results and Troubleshooting. It works without a word processor. Help still opens this guide.

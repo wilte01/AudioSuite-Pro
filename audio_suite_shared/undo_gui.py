@@ -41,7 +41,8 @@ root empty.
 Changed in 3.2.0: the retired tool's friendly name leaves the map (REC-5).
 Changed in 3.5.1: the intro paragraph becomes a Guide link to What Can Be
 Undone, with the retired tool names removed from the UI and guide (Phase 1 of
-PLAN_2026-12-16_ui_explanations_to_guides.md).
+PLAN_2026-12-16_ui_explanations_to_guides.md). Follow-up adds the shared
+Quick Help section index beside Help and Glossary.
 """
 
 from __future__ import annotations
@@ -384,13 +385,25 @@ class UndoTagEditsApp:
     def _open_glossary(self) -> None:
         """Open the suite glossary (Help > Glossary).
 
-        Changed in 3.4.0: this window has Help and no Quick Help, so the
-        glossary sits beside Help and follows the one shared route.
+        Changed in 3.4.0: this window has Help, so the glossary sits beside
+        Help and follows the one shared route.
         """
         from .platform_utils import GLOSSARY_GUIDE
         from .ui_helpers import open_help_guide
 
         open_help_guide(GLOSSARY_GUIDE, None)
+
+    def _quick_help(self) -> None:
+        """Show the Undo Tag Edits guide section index."""
+        from .ui_common import open_quick_help
+
+        open_quick_help(
+            self.root,
+            title="Undo Tag Edits",
+            guide_file=self.HELP_GUIDE,
+            open_help=self._open_help,
+            open_glossary=self._open_glossary,
+        )
 
     def build(self) -> None:
         """Construct the window's widget tree."""
@@ -504,16 +517,6 @@ class UndoTagEditsApp:
             command=self.refresh,
         ).pack(side="left", padx=(0, 8))
 
-        tk.Button(
-            control_row,
-            text="Help",
-            font=styles.FONT_BUTTON,
-            bg=styles.BG_LIGHT,
-            fg=styles.FG_MAIN,
-            relief=tk.RAISED,
-            cursor="hand2",
-            command=self._open_help,
-        ).pack(side="left")
         # Changed in 3.4.0: the glossary sits beside Help, as every other
         # window with a Help control now does.
         tk.Button(
@@ -525,6 +528,26 @@ class UndoTagEditsApp:
             relief=tk.RAISED,
             cursor="hand2",
             command=self._open_glossary,
+        ).pack(side="left")
+        tk.Button(
+            control_row,
+            text="Help",
+            font=styles.FONT_BUTTON,
+            bg=styles.BG_LIGHT,
+            fg=styles.FG_MAIN,
+            relief=tk.RAISED,
+            cursor="hand2",
+            command=self._open_help,
+        ).pack(side="left", padx=(8, 0))
+        tk.Button(
+            control_row,
+            text="Quick Help",
+            font=styles.FONT_BUTTON,
+            bg=styles.BG_LIGHT,
+            fg=styles.FG_MAIN,
+            relief=tk.RAISED,
+            cursor="hand2",
+            command=self._quick_help,
         ).pack(side="left", padx=(8, 0))
 
         self._status_label = tk.Label(

@@ -455,6 +455,16 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
+## Guides
+
+```{automodule} audio_suite_shared.guide_links
+:members:
+```
+
+```{automodule} audio_suite_shared.guide_viewer
+:members:
+```
+
 ## Tk helpers
 
 ```{automodule} audio_suite_shared.suite_app

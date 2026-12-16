@@ -34,6 +34,7 @@ Changed in 3.3.1: About names the running version, read from pyproject.toml,
 and copies it.
 Changed in 3.4.0: the saved card settings are restored before the tabs are
 built, and ``save_app_state`` writes the cards back on close.
+Changed in 3.5.1: Help gains Quick Help, opening the shared section index.
 """
 
 import logging
@@ -534,6 +535,7 @@ class AudioSuiteDriver(UIHelperMixin):
         # Changed in 3.4.0: the glossary sits beside the User Guide entry, where
         # the guides' pointer sentence sends a reader ("Help > Glossary").
         help_menu.add_command(label="Glossary", command=self._open_glossary_standard)
+        help_menu.add_command(label="Quick Help", command=self._quick_help)
         help_menu.add_command(label="What's New", command=self._show_whats_new)
         help_menu.add_command(label="Full Changelog", command=self._show_full_changelog)
         help_menu.add_command(label="Licences", command=self._open_licences)
@@ -558,6 +560,16 @@ class AudioSuiteDriver(UIHelperMixin):
 
     def _open_help(self) -> None:
         self._open_help_standard(self.HELP_GUIDE)
+
+    def _quick_help(self) -> None:
+        """Show the Master Driver guide section index."""
+        ui_common.open_quick_help(
+            self.root,
+            title="Audio Suite Master Driver",
+            guide_file=self.HELP_GUIDE,
+            open_help=self._open_help,
+            open_glossary=self._open_glossary_standard,
+        )
 
     def _show_whats_new(self) -> None:
         """Open the release notes for the running version on demand."""

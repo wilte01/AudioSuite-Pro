@@ -16,6 +16,8 @@ instead of the window always rendering magma.
 
 Changed in 3.4.0: a Master Driver batch with an export folder runs the headless
 export path and writes one image per file; without a folder it keeps the window.
+
+Changed in 3.5.1: locks the Quick Help button and its section index.
 """
 
 from __future__ import annotations
@@ -529,6 +531,40 @@ def _walk(widget):
     yield widget
     for child in widget.winfo_children():
         yield from _walk(child)
+
+
+class TestQuickHelp:
+    """Changed in 3.5.1: Quick Help opens the viewer's section index."""
+
+    def test_the_quick_help_button_opens_the_section_index(
+        self, app: app_module.SpectralViewerApp
+    ) -> None:
+        from audio_suite_shared.guide_links import quick_help_targets
+        from audio_suite_shared.ui_common import GuideLink
+
+        buttons = {
+            str(widget.cget("text")): widget
+            for widget in _walk(app.root)
+            if isinstance(widget, tkinter.Button)
+        }
+        assert "Quick Help" in buttons, "the Spectral Viewer has no Quick Help button"
+        before = set(app.root.winfo_children())
+        buttons["Quick Help"].invoke()
+        windows = [
+            child
+            for child in app.root.winfo_children()
+            if child not in before and isinstance(child, tkinter.Toplevel)
+        ]
+        assert len(windows) == 1, "Quick Help did not open one window"
+        window = windows[0]
+        try:
+            assert window.title() == "Spectral Viewer - Quick Help"
+            links = [w for w in _walk(window) if isinstance(w, GuideLink)]
+            assert [(link.cget("text"), link.target_key) for link in links] == list(
+                quick_help_targets(app.HELP_GUIDE)
+            )
+        finally:
+            window.destroy()
 
 
 class TestGuide:

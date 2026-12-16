@@ -7,11 +7,13 @@ built on the shared Tk root by accident.
 Changed in 3.0.0: new locks for the editor's settings and dirty state
 (F-M2 order #5).
 Changed in 3.5.1: Save and the undo-save failure paths are locked, and the
-single-item ``with`` in the restore test is simplified.
+single-item ``with`` in the restore test is simplified. Follow-up locks the
+Quick Help button and its section index.
 """
 
 from __future__ import annotations
 
+import tkinter as tk
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -23,6 +25,7 @@ from spectral_repair.app import SpectralRepairApp
 from spectral_repair.core.file_processor import RepairSettings
 from spectral_repair.core.stft import analyse
 from spectral_repair.core.undo import EditHistory
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _app(**values: str) -> SpectralRepairApp:
@@ -243,3 +246,48 @@ class TestSave:
         assert (
             app._results.status.call_args.args[0] == "The repair could not be written."
         )
+
+
+def _walk(widget):
+    """Yield *widget* and every widget below it."""
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
+
+
+class TestQuickHelp:
+    """Changed in 3.5.1: Quick Help opens the repair guide section index."""
+
+    def test_the_quick_help_button_opens_the_section_index(self, root) -> None:
+        from audio_suite_shared.guide_links import quick_help_targets
+        from audio_suite_shared.ui_common import GuideLink
+
+        top = tk.Toplevel(root)
+        top.withdraw()
+        try:
+            app = SpectralRepairApp(top)
+            buttons = {
+                str(widget.cget("text")): widget
+                for widget in _walk(top)
+                if isinstance(widget, tk.Button)
+            }
+            assert "Quick Help" in buttons, "Spectral Repair has no Quick Help button"
+            before = set(top.winfo_children())
+            buttons["Quick Help"].invoke()
+            windows = [
+                child
+                for child in top.winfo_children()
+                if child not in before and isinstance(child, tk.Toplevel)
+            ]
+            assert len(windows) == 1, "Quick Help did not open one window"
+            window = windows[0]
+            try:
+                assert window.title() == "Spectral Repair - Quick Help"
+                links = [w for w in _walk(window) if isinstance(w, GuideLink)]
+                assert [(link.cget("text"), link.target_key) for link in links] == list(
+                    quick_help_targets(app.HELP_GUIDE)
+                )
+            finally:
+                window.destroy()
+        finally:
+            destroy_tk_tree(top)

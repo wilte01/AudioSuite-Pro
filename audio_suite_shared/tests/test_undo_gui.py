@@ -15,11 +15,13 @@ shared root (``build`` keeps its content frame as ``_container``), so the
 declaration the module used to need is gone.
 
 Changed in 3.2.0: the retired tool's name mapping test leaves (REC-5).
+Changed in 3.5.1: locks the Quick Help button and its section index.
 """
 
 from __future__ import annotations
 
 import ast
+import tkinter as tk
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -492,6 +494,13 @@ class TestWindowLogic:
 # ── Widget construction (real Tk via session root) ─────────────────────────
 
 
+def _walk(widget):
+    """Yield *widget* and every widget below it."""
+    yield widget
+    for child in widget.winfo_children():
+        yield from _walk(child)
+
+
 class TestWidgetBuild:
     def test_build_creates_undo_button_disabled(self, tk_root) -> None:
         app = object.__new__(UndoTagEditsApp)
@@ -505,6 +514,42 @@ class TestWidgetBuild:
             assert app._batch_list is not None
             assert app._preview_text is not None
             assert app._status_label is not None
+        finally:
+            app._container.destroy()
+
+    def test_build_adds_quick_help_button(self, tk_root) -> None:
+        from audio_suite_shared.guide_links import quick_help_targets
+        from audio_suite_shared.ui_common import GuideLink
+
+        app = object.__new__(UndoTagEditsApp)
+        app.root = tk_root
+        app.refresh = MagicMock()
+        app._on_close = MagicMock()
+        app.build()
+        try:
+            buttons = {
+                str(widget.cget("text")): widget
+                for widget in _walk(app._container)
+                if isinstance(widget, tk.Button)
+            }
+            assert "Quick Help" in buttons, "Undo Tag Edits has no Quick Help button"
+            before = set(tk_root.winfo_children())
+            buttons["Quick Help"].invoke()
+            windows = [
+                child
+                for child in tk_root.winfo_children()
+                if child not in before and isinstance(child, tk.Toplevel)
+            ]
+            assert len(windows) == 1, "Quick Help did not open one window"
+            window = windows[0]
+            try:
+                assert window.title() == "Undo Tag Edits - Quick Help"
+                links = [w for w in _walk(window) if isinstance(w, GuideLink)]
+                assert [(link.cget("text"), link.target_key) for link in links] == list(
+                    quick_help_targets(UndoTagEditsApp.HELP_GUIDE)
+                )
+            finally:
+                window.destroy()
         finally:
             app._container.destroy()
 

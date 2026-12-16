@@ -16,7 +16,7 @@ enrich and tagging tool targets; Phase 3 adds the Audio Refinery and embedded
 DSP stage targets; Phase 4 adds analysis and inspection targets. Follow-up
 fixes add Audio Refinery Quick Help rows, the Master Driver ENRICH target,
 a shared *Include subfolders* target for every tool that offers it, and
-Quick Help sections for CD Ripper.
+Quick Help sections for CD Ripper and the remaining standalone windows.
 """
 
 from __future__ import annotations
@@ -160,6 +160,12 @@ _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
         "results": "Results",
         "troubleshooting": "Troubleshooting",
     },
+    "master_driver": {
+        "setup": "The Main Window",
+        "dry_run": "Shared Run Controls",
+        "results": "Batch Execution",
+        "troubleshooting": "Troubleshooting",
+    },
     "metadata_scrubber": {
         "setup": "Setup",
         "dry_run": "Dry Run and Live Update",
@@ -195,6 +201,16 @@ _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
         "results": "Processing and Results",
         "troubleshooting": "Troubleshooting",
     },
+    "spectral_repair": {
+        "setup": "Making a Selection",
+        "results": "The Repair Report",
+        "troubleshooting": "Troubleshooting",
+    },
+    "spectral_viewer": {
+        "setup": "Settings",
+        "results": "Exporting a PNG",
+        "troubleshooting": "Troubleshooting",
+    },
     "stem_separator": {
         "setup": "Setup",
         "dry_run": "Dry Run and Live Update",
@@ -219,6 +235,11 @@ _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
     "track_splitter": {
         "setup": "Setup Tab",
         "results": "Results and the Run Report",
+        "troubleshooting": "Troubleshooting",
+    },
+    "undo_tag_edits": {
+        "setup": "The Undo Tag Edits Window",
+        "results": "What You See After Undoing",
         "troubleshooting": "Troubleshooting",
     },
 }

@@ -66,6 +66,7 @@ The Help menu opens the documents and notices that ship with the installation:
 
 - **User Guide: **Opens this guide.
 - **Glossary: **Opens the list of the audio words the guides use, in plain English. Every window carries the same entry beside Help.
+- **Quick Help: **Opens a short index of this guide's sections.
 - **What's New: **Shows the changes recorded for the installed version.
 - **Full Changelog: **Shows every released version's changes, and reports when the installation carries no changelog to read.
 - **Licences: **Opens a read-only window listing the licence texts this copy ships, so you can read them without browsing the install folder.
@@ -185,7 +186,7 @@ The five DSP utilities REFINE absorbed are the exception: they no longer have la
 
 ### Quick Help
 
-The Quick Help button opens a short index of this guide's sections.
+Quick Help in the Help menu opens a short index of this guide's sections. It links to The Main Window, Shared Run Controls, Batch Execution and Troubleshooting.
 
 1. Setup: choose the folder and the settings. Dry Run only writes a report and changes no file.
 2. Press Start. The Processing tab shows each file as it is done.
