@@ -14,6 +14,8 @@ launch gate reports the module instead of opening a window that warns.
 
 Changed in 3.4.0: the required hint uses the shared self-wrapping caption and
 hides until the filename source is ticked with an empty box.
+Changed in 3.5.1: the description becomes a Guide link to the Overview, and the
+pattern label keeps only its control words (Phase 6).
 """
 
 import tkinter as tk
@@ -24,6 +26,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_required_caption,
     build_card_shell,
@@ -78,18 +81,11 @@ def _bind_pattern_box(box: tk.Text, state: "AppState") -> None:
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text=(
-                "Recursively scans your music library and normalises custom\n"
-                "TXXX genre fields (ALBUMARTISTGENRE, ALBUMGENRE, ARTISTGENRE)\n"
-                "by replacing '/' separators with '; '."
-            ),
-            font=styles.FONT_CAPTION,
+            "tag_field_updater.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
-            wraplength=480,
         ).pack(anchor="w", pady=(0, 6))
 
         tk.Checkbutton(
@@ -123,7 +119,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
 
         tk.Label(
             body,
-            text="Filename patterns, one per line (tried in order):",
+            text="Filename patterns:",
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,

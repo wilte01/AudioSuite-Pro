@@ -52,11 +52,12 @@ other.
 Changed in 3.4.0: ``add_folder_row`` also returns its caption label, so the
 Duplicate Finder card does not search the row's children for it, and the shared
 ``add_required_caption`` marks a required field with the same self-wrapping
-caption as the rest of the card.  A card cell that carries a step number,
-readiness mark and run-order note renders them in its header and body.
+caption as the rest of the card.  A card cell that carries a step number and
+readiness mark renders them in its header.
 Changed in 3.5.1: ``CardGuideLink`` renders the shared GuideLink in a simple
 card body so a moved card caption keeps its route to the guide section
-(Phase 2 of PLAN_2026-12-16_ui_explanations_to_guides.md).
+(Phase 2 of PLAN_2026-12-16_ui_explanations_to_guides.md). Phase 6 removes the
+per-card run-order note hook because the Master Driver guide holds the table.
 """
 
 from __future__ import annotations
@@ -91,7 +92,6 @@ _EXPAND_HOOK_ATTR = "on_card_expand"
 _CARD_STEP_ATTR = "card_step"
 _CARD_READY_ATTR = "card_ready"
 _CARD_WATCHERS_ATTR = "card_watchers"
-_CARD_RUN_NOTE_ATTR = "card_run_note"
 
 #: The one label every card's scan-scope switch carries.
 SCOPE_TEXT = "Include subfolders"
@@ -162,13 +162,6 @@ def _add_header_status(header: tk.Frame, parent: tk.Misc) -> None:
     watchers = getattr(parent, _CARD_WATCHERS_ATTR, None)
     if isinstance(watchers, list):
         watchers.append(_refresh)
-
-
-def _add_run_note(body: tk.Frame, parent: tk.Misc) -> None:
-    """Pack the card's one-sentence place in the batch run, when the cell has one."""
-    note = getattr(parent, _CARD_RUN_NOTE_ATTR, "")
-    if isinstance(note, str) and note:
-        add_wrapping_caption(body, note, pady=(6, 0))
 
 
 # ── Body-row spec records ─────────────────────────────────────────────────────
@@ -534,8 +527,6 @@ def build_simple_card(
                 label_width=row.label_width,
                 length=row.length,
             )
-
-    _add_run_note(body, parent)
 
     def _toggle() -> None:
         is_open = not expanded[0]
@@ -1309,7 +1300,6 @@ def build_card_shell(
     body = tk.Frame(outer, bg=styles.BG_WHITE, padx=12, pady=8)
 
     body_builder(body)
-    _add_run_note(body, parent)
 
     def _toggle() -> None:
         is_open = not expanded[0]

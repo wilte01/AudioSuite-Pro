@@ -35,6 +35,9 @@ that builds a control into the cell beside itself fails the suite (D-33).
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 3.5.1: the per-card run-order sentences move to the Master Driver
+guide table, so the tests now lock the tab's Guide: Run order link instead
+(Phase 6).
 """
 
 from __future__ import annotations
@@ -721,8 +724,12 @@ class TestCardsLiveInsideTheirCell:
         assert offenders, "a stray frame is a second child of the cell"
 
 
-class TestCardStepReadinessAndRunNote:
-    """Changed in 3.4.0: every card says its step, readiness and run place."""
+class TestCardStepAndReadiness:
+    """Changed in 3.4.0: every card says its step, readiness and run place.
+
+    Changed in 3.5.1: run-order notes move to the Master Driver guide; the tab
+    header carries one Guide: Run order link.
+    """
 
     @staticmethod
     def _mark(cell: tk.Frame) -> tk.Label:
@@ -762,16 +769,35 @@ class TestCardStepReadinessAndRunNote:
         toggle.set(False)
         assert str(mark.cget("text")) == "Ready"
 
-    def test_every_card_carries_its_run_order_sentence(self, tab: _Tab) -> None:
-        from master_driver.ui.card_order import RUN_ORDER_NOTES
+    def test_tab_header_has_one_run_order_guide_link(self, tab: _Tab) -> None:
+        """Changed in 3.5.1: one link on the tab opens the Run Order Notes."""
+        from audio_suite_shared.ui_common import GuideLink
 
-        assert set(_UTILITY_IDS) <= set(RUN_ORDER_NOTES)
+        links = [
+            link
+            for link in _find(tab.frame, GuideLink)
+            if link.target_key == "master_driver.run_order"
+        ]
+        assert len(links) == 1
+        assert str(links[0].cget("text")) == "Guide: Run order"
+
+    def test_cards_do_not_repeat_the_run_order_sentences(self, tab: _Tab) -> None:
+        prefixes = (
+            "Runs first:",
+            "Runs in ",
+            "Runs after ",
+            "Runs before ",
+            "Runs last",
+        )
         for index, tool_id in enumerate(_UTILITY_IDS):
             texts = [
                 str(widget.cget("text"))
                 for widget in _find(_cells(tab)[index], tk.Label)
             ]
-            assert RUN_ORDER_NOTES[tool_id] in texts, (tool_id, texts)
+            assert not any(text.startswith(prefixes) for text in texts), (
+                tool_id,
+                texts,
+            )
 
     def test_the_run_report_names_the_order_used(self) -> None:
         from master_driver.ui.card_order import format_run_order

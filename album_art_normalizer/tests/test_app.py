@@ -1,3 +1,4 @@
+# Changed in 3.5.1: the window mirrors the Master Driver control strip mode.
 # Changed in 3.2.0: the recursive scope's snapshot and report line (REC-2).
 """Tests for album_art_normalizer.app.
 
@@ -71,6 +72,79 @@ class TestRealAppConstructionD3:
         assert app.start_btn is not None
         assert app.folder_path.get() == ""
         assert app.run_mode.get() in {"Dry Run", "Live Update"}
+
+
+class TestDriverModeMirror:
+    """The window mirrors the Master Driver control strip's mode handshake."""
+
+    @staticmethod
+    def _driver_app(
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        mode_flag: str,
+    ) -> Any:
+        monkeypatch.setattr(
+            "album_art_normalizer.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "album_art_normalizer",
+                str(tmp_path),
+                "0",
+                mode_flag,
+                "--no-start",
+                "--no-end",
+                "--size",
+                "800",
+                "--no-recursive",
+                "--no-clear-logs",
+                "--no-parallel-run",
+            ],
+        )
+        return ArtNormalizerApp(app_root)
+
+    def test_live_update_flag_sets_live_mode_and_locks_controls(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app = self._driver_app(app_root, monkeypatch, tmp_path, "--live")
+        assert app.run_mode.get() == "Live Update"
+        assert app.controls_panel.mode_combo.get() == "Live Update"
+        assert str(app.controls_panel.mode_combo.cget("state")) == "disabled"
+
+    def test_dry_flag_sets_dry_mode_and_locks_controls(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app = self._driver_app(app_root, monkeypatch, tmp_path, "--dry")
+        assert app.run_mode.get() == "Dry Run"
+        assert app.controls_panel.mode_combo.get() == "Dry Run"
+        assert str(app.controls_panel.mode_combo.cget("state")) == "disabled"
+
+    @pytest.mark.parametrize(
+        ("mode_flag", "expected_dry"), [("--live", False), ("--dry", True)]
+    )
+    def test_driver_mode_reaches_the_worker(
+        self,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        mode_flag: str,
+        expected_dry: bool,
+    ) -> None:
+        app = self._driver_app(app_root, monkeypatch, tmp_path, mode_flag)
+        fake_threading = MagicMock()
+        monkeypatch.setattr("album_art_normalizer.app.threading", fake_threading)
+        monkeypatch.setattr(
+            "album_art_normalizer.app.suite_config.save_value", MagicMock()
+        )
+        app.claim_folder_run = MagicMock(return_value=True)
+
+        app.start_processing()
+
+        args = fake_threading.Thread.call_args.kwargs["args"]
+        assert args[2] is expected_dry
 
 
 class TestStartProcessingD3:

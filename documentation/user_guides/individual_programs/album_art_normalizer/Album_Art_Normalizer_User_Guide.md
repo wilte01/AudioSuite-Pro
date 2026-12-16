@@ -77,7 +77,7 @@ The --size option is an integer square dimension and defaults to 800. `--recursi
 
 ## Master Driver
 
-In the Master Driver, open UTIL and select Album Art Normalizer. The card uses the shared directory and run controls and launches the tool with the selected path. Its **Embedded Image Resolution** control is a slider over the same four sizes, so the batch gets a value the window accepts. The standalone GUI exposes all four resolution choices. A driver launch can inherit control values and auto-start behaviour.
+In the Master Driver, open UTIL and select Album Art Normalizer. The card uses the shared directory, run mode and run controls and launches the tool with the selected path and mode. Its **Embedded Image Resolution** control is a slider over the same four sizes, so the batch gets a value the window accepts. The standalone GUI exposes all four resolution choices. A driver launch can inherit control values and auto-start behaviour.
 
 ## Safety and Recovery
 

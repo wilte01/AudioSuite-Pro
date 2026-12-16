@@ -11,6 +11,8 @@ lands on the same settings either way.
 
 Changed in 3.4.0: the boundary list and the naming-pattern rule come from the
 tool's core, and a bad pattern shows the tool's reason on the card.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -21,6 +23,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_card_message,
     add_folder_row,
@@ -35,14 +38,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     """Build the card's body and its module toggle."""
 
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text="Splits each recording into tracks at its silent gaps, naming\n"
-            "and (optionally) shelving them with a CUE sheet.",
-            font=styles.FONT_CAPTION,
+            "track_splitter.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
         add_slider_row(

@@ -23,6 +23,16 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Master Driver cards now link descriptions to their User Guides.** The
+  card descriptions and short captions are replaced by one small `Guide` link
+  per card that opens the tool's guide section. The run-order notes move to a
+  table in the Master Driver guide's Run Order Notes section, with one
+  `Guide: Run order` link on the UTIL tab. The Settings footer links to the
+  SETTINGS section, and the ENRICH tab drops its short caption beside the
+  Guide: Include Subfolders link. The own-mode note on CD Ripper and the
+  generic-plugin note stay on their cards. Album Art Normalizer uses the
+  Master Driver Mode option like the other cards, so its card no longer carries
+  an own-mode note. No feature or warning was removed.
 - **Repair, conversion, channel and file-handling tools now link explanations
   to their User Guides.** Restoration, Track Splitter, Channel Tools,
   Duplicate Finder, Music Format Converter, CUE Sheet Generator, Audio Joiner,

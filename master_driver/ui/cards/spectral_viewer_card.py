@@ -15,6 +15,8 @@ its Max frequency, so a batch renders the slice the card shows.
 Changed in 3.4.0: the FFT and colour-range bounds come from the tool's parser
 module, the typed window and frequency are checked against the viewer's own
 rule, and a batch with an export folder runs the headless export path.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -25,6 +27,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_card_message,
     add_folder_row,
@@ -50,15 +53,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     """
 
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text="Renders an FFT spectrogram for each audio file. With an export\n"
-            "folder a batch writes one image per file; without one the window\n"
-            "opens on the folder's first file.",
-            font=styles.FONT_CAPTION,
+            "spectral_viewer.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
         add_folder_row(

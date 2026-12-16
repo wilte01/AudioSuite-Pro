@@ -1,3 +1,4 @@
+# Changed in 3.5.1: the Setup-tab Guide link lock moves here from test_setup_tab.py.
 """Tests for the window's settings mapping and callback seams.
 
 No real window: the setup tab's variables are the only state involved, and the
@@ -10,7 +11,10 @@ Changed in 2.7.0: new module (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S4).
 from __future__ import annotations
 
 import queue
+import sys
+import tkinter as tk
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -21,6 +25,8 @@ from audio_suite_shared.exceptions import AudioConfigValueError
 from pitch_time.app import PitchTimeApp
 from pitch_time.core.engine import REPORT_NAMES, run_pitch_time
 from pitch_time.core.models import MODE_PITCH, MODE_TEMPO, PitchTimeSettings
+from tests.quick_help import guide_link_pairs, iter_widgets
+from tests.tk_cleanup import destroy_tk_tree
 
 SAMPLE_RATE = 44_100
 
@@ -242,3 +248,30 @@ class TestUndoThisRun:
         app._live_write_confirmed.assert_called_once_with(is_live=True)
         app._record_undo_baseline.assert_called_once()
         assert app._undo_batch_id is None
+
+
+@pytest.fixture()
+def app_root(root: tk.Tk) -> Any:
+    top = tk.Toplevel(root)
+    top.withdraw()
+    try:
+        yield top
+    finally:
+        destroy_tk_tree(top)
+
+
+class TestGuideLinks:
+    def test_mode_explanation_is_a_guide_link(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["pitch_time"])
+        monkeypatch.setattr(
+            "pitch_time.app.suite_config.load_last_directory", lambda: ""
+        )
+        PitchTimeApp(app_root)
+        widgets = list(iter_widgets(app_root))
+        assert ("pitch_time.overview_behaviour", "Guide: How it works") in (
+            guide_link_pairs(app_root)
+        )
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert not any("Tempo keeps the pitch and changes" in t for t in texts)

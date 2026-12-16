@@ -14,6 +14,8 @@ tick that duplicated one of them, and its Camelot tick reaches the export.
 
 Changed in 3.4.0: the card offers the window's M3U and HTML exports beside CSV
 and JSON, so a batch writes every file its own Export dialog can write.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -24,20 +26,18 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from library_stats.utils.cli_args import SCAN_MODES
 from master_driver.ui.cards._card_base import add_file_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text="Scans your music library by reading existing tags and displays\n"
-            "the aggregated data in an interactive GUI with charts.",
-            font=styles.FONT_CAPTION,
+            "library_stats.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
         r0 = tk.Frame(body, bg=styles.BG_WHITE)

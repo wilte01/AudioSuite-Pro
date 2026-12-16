@@ -11,6 +11,8 @@ of staying Tk's black default (PLAN_restoration_2026-10-31.md T-01).
 Changed in 3.3.0: the scope switch leads the body, and the request timeout and
 worker count are sliders drawn from the shared card controls, each showing its
 current value above the track and its range to the right.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_check_slider_row,
     add_scope_row,
@@ -35,16 +38,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
         add_scope_row(body, state, "lyrics_recursive")
 
-        tk.Label(
+        GuideLink(
             body,
-            text="Fetches synced and plain lyrics from online sources and embeds "
-            "them into audio tags (synced with plain-text fallback).",
-            font=styles.FONT_CAPTION,
+            "lyrics_manager.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            wraplength=680,
-            justify="left",
-            anchor="w",
         ).pack(anchor="w", pady=(0, 6))
 
         r0 = tk.Frame(body, bg=styles.BG_WHITE)

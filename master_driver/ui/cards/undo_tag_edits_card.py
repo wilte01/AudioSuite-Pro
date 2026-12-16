@@ -9,12 +9,15 @@ Changed in 2.0.0: rendered on the shared card shell and collapsed by default.
 The three-line description used to sit outside any collapsible body, which
 made this the tallest card in the tab (131 px against 35 px) for a control
 opened between batches (PLAN_feature_expansion.md D119).
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
 from typing import TYPE_CHECKING, Callable
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 
 from ._card_base import build_card_shell
 
@@ -36,20 +39,11 @@ def build(
     """
 
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            justify="left",
-            anchor="w",
-            wraplength=680,
-            text=(
-                "Restore the original tags of your audio files to the way they "
-                "were before a batch edit ran.  Every tag-editing tool in the "
-                "suite records a snapshot automatically, so you can undo a run "
-                "any time afterwards."
-            ),
-            font=styles.FONT_CAPTION,
+            "undo_tag_edits.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
         ).pack(anchor="w", pady=(0, 8))
 
         tk.Button(

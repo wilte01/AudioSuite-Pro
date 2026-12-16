@@ -1,5 +1,6 @@
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
-# Guide link; the run summary leaves the window.
+# Guide link; the run summary leaves the window; the run mode follows the
+# Master Driver's --dry/--live handshake.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py — Album Art Normalizer: thin orchestrator that wires UI, core logic,

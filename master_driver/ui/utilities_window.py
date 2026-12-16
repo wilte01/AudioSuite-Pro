@@ -35,6 +35,9 @@ never disagree about what comes first (PLAN_2026-11-08_util_card_grouping.md).
 
 Changed in 3.4.0: every card cell carries its step number, a readiness mark
 that follows the argument builder, and its one-sentence run-order note.
+Changed in 3.5.1: the per-card run-order sentences move to the Master Driver
+guide's Run Order Notes table; the tab header carries one Guide: Run order
+link and each card keeps its step number and readiness mark (Phase 6).
 """
 
 from __future__ import annotations
@@ -53,10 +56,9 @@ from audio_suite_shared.tool_plugin import (
     get_registry,
     utility_sections,
 )
+from audio_suite_shared.ui_common import GuideLink
 
 from ..state.app_state import AppState
-from .card_order import format_run_order as format_run_order
-from .card_order import run_order_note
 from .group_caption import GroupCaption
 
 _log = logging.getLogger(__name__)
@@ -88,14 +90,12 @@ class _CardCell(tk.Frame):
         *,
         step: int = 0,
         ready: Callable[[], bool] | None = None,
-        run_note: str = "",
     ) -> None:
         super().__init__(parent, bg=styles.BG_APP)
         self.on_card_expand = on_card_expand
         self.card_step = step
         self.card_ready = ready
         self.card_watchers: list[Callable[[], None]] = []
-        self.card_run_note = run_note
 
 
 def build(
@@ -134,6 +134,13 @@ def build(
         command=on_run,
     )
     util_run_btn.pack(fill="x", expand=True)
+
+    GuideLink(
+        parent,
+        "master_driver.run_order",
+        text="Guide: Run order",
+        bg=styles.BG_APP,
+    ).pack(side=tk.TOP, anchor="w", padx=20, pady=(6, 0))
 
     canvas = tk.Canvas(parent, bg=styles.BG_APP, highlightthickness=0)
     scrollbar = tk.Scrollbar(parent, orient="vertical", command=canvas.yview)
@@ -236,7 +243,6 @@ def build(
             _on_card_expand,
             step=step,
             ready=_ready,
-            run_note=run_order_note(tool_id),
         )
         holder.append(cell)
         cells.append(cell)

@@ -5,6 +5,8 @@ Changed in 2.6.0: new card (PLAN_2026-11-03_2.6.0_feature_wave_2.md F-E8).
 Changed in 3.4.0: the card offers the three fields the window offers — the
 sheet file, the album title and the album artist — so a batch writes the same
 sheet a hand run does.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -14,6 +16,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import add_file_row, build_card_shell
 
 
@@ -26,19 +29,12 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     """
 
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text=(
-                "Writes one album.cue beside the folder's tracks, one FILE "
-                "block per track, numbered from the track tag or the name."
-            ),
-            font=styles.FONT_CAPTION,
+            "cue_sheet.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            wraplength=320,
-            justify=tk.LEFT,
-            anchor="w",
-        ).pack(fill="x", pady=2)
+        ).pack(anchor="w", pady=2)
 
         add_file_row(
             body,

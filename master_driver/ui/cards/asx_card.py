@@ -3,6 +3,8 @@
 
 Changed in 3.3.0: the scope switch is built by the shared card control, so it
 leads the body like every other card's.
+Changed in 3.5.1: the sub-folder caption becomes a Guide link to the Setup
+Include subfolders section (Phase 6).
 """
 
 import tkinter as tk
@@ -12,20 +14,19 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import add_scope_row, build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
         add_scope_row(body, state, "asx_recursive", pady=(0, 2))
-        tk.Label(
+        GuideLink(
             body,
-            text="Finds .asx playlists in sub-folders too.",
-            font=styles.FONT_CAPTION,
+            "asx_extractor.setup.recursive",
+            text="Guide: Include subfolders",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            anchor="w",
-        ).pack(fill="x")
+        ).pack(anchor="w")
 
     build_card_shell(
         parent,

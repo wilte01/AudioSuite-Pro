@@ -11,7 +11,9 @@ four stops the window's own slider offers, read from the shared size list.
 Changed in 3.4.0: the size row and the caption carry the window's own words, so
 the card and the window describe one setting.
 Changed in 3.5.1: the moved artwork-rules caption becomes a Guide link to the
-Image Processing Rules section (Phase 2).
+Image Processing Rules section (Phase 2). Phase 6 removes the description and
+points the card's single Guide link at the Overview. The stale own-mode note
+is removed because the tool uses the Master Driver Mode option.
 """
 
 import tkinter as tk
@@ -22,7 +24,6 @@ if TYPE_CHECKING:
 
 from audio_suite_shared.constants import ART_EMBED_SIZE_TEXT
 from master_driver.ui.cards._card_base import (
-    CardCaption,
     CardChoiceSliderRow,
     CardGuideLink,
     SimpleCardSpec,
@@ -33,23 +34,16 @@ _ALBUM_ART_NORM_SPEC = SimpleCardSpec(
     toggle="module_toggles:album_art_normalizer",
     title="Album Art Normalizer",
     scope_attr="art_normalizer_recursive",
-    description=("Centre-crops and resizes embedded artwork to a standard resolution."),
     rows=(
+        CardGuideLink(
+            target_key="album_art_normalizer.overview",
+            text="Guide: Overview",
+        ),
         CardChoiceSliderRow(
             label="Embedded Image Resolution",
             var_attr="art_normalizer_size",
             choices=ART_EMBED_SIZE_TEXT,
             range_text="600 to 1200 px",
-        ),
-        CardGuideLink(
-            target_key="album_art_normalizer.setup.rules",
-            text="Guide: Image rules",
-            pady=(4, 0),
-        ),
-        CardCaption(
-            text="Note: Uses its own mode setting, not the Master Driver Mode option",
-            amber=True,
-            pady=(8, 0),
         ),
     ),
 )

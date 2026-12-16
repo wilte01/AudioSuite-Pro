@@ -11,6 +11,8 @@ operation list is the window's (:data:`EDITOR_OPERATIONS`), which leaves out
 ``replace`` because it needs a donor file the card cannot name; the selection's
 start and end, the heal method and the FFT size are rows of their own, so a
 batch repeats exactly the edit the window shows.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -21,6 +23,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import add_slider_row, build_card_shell
 from spectral_repair.ui.setup_tab import EDITOR_METHODS, EDITOR_OPERATIONS
 from spectral_repair.utils.cli_args import MAX_N_FFT, MIN_N_FFT
@@ -51,15 +54,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     """
 
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text="Opens the file's spectrogram. Drag a region, apply a measured\n"
-            "repair and save it; `audiosuite spectral` repeats one saved\n"
-            "selection across a whole folder.",
-            font=styles.FONT_CAPTION,
+            "spectral_repair.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
         ttk.Combobox(

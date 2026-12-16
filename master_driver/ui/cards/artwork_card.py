@@ -12,6 +12,8 @@ the description.
 
 Changed in 3.4.0: the replace switch carries the window's own wording, so the
 card and the window name the same choice.
+Changed in 3.5.1: the description becomes a Guide link to What Gets Written
+(Phase 6).
 """
 
 import tkinter as tk
@@ -21,6 +23,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import add_scope_row, build_card_shell
 
 
@@ -68,20 +71,12 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activeforeground=styles.FG_MAIN,
         ).pack(anchor="w")
 
-        tk.Label(
+        GuideLink(
             body,
-            text=(
-                "Writes each file's embedded cover beside it as cover.jpg or "
-                "cover.png, chosen from the image's own bytes; an existing "
-                "sidecar is kept unless replacing is ticked."
-            ),
-            font=styles.FONT_CAPTION,
+            "artwork_extractor.what_gets_written",
+            text="Guide: What gets written",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            wraplength=320,
-            justify=tk.LEFT,
-            anchor="w",
-        ).pack(fill="x", pady=2)
+        ).pack(anchor="w", pady=2)
 
     build_card_shell(
         parent,

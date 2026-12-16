@@ -7,6 +7,8 @@ settings are set the same way as every other card's.
 
 Changed in 3.4.0: the output file row is the shared file control, so its Browse
 button picks the file the joiner writes instead of leaving the path typed.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -16,6 +18,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_file_row,
     add_slider_row,
@@ -27,14 +30,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     """Build the card's body and its module toggle."""
 
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text="Joins a folder's segments end to end, with an optional\n"
-            "silence gap or equal-power crossfade at every boundary.",
-            font=styles.FONT_CAPTION,
+            "audio_joiner.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
         row = tk.Frame(body, bg=styles.BG_WHITE)

@@ -57,6 +57,8 @@ Changed in 3.4.0: the card fixtures carry the controls the audit found missing
 — the CUE sheet fields, the Track Splitter naming pattern, the Spectrum Viewer
 colour map, the Spectral Repair selection, the Library Statistics Camelot tick
 and the Tag Field Updater filename source.
+Changed in 3.5.1: each card carries one Guide link to its guide section
+(Phase 6).
 """
 
 import sys
@@ -136,6 +138,7 @@ def _make_state(root_widget):
             "pitch_time",
             "track_splitter",
             "channel_tools",
+            "cue_sheet",
         )
     }
 
@@ -2116,18 +2119,6 @@ class TestAlbumArtNormalizerCardExecuted:
         state = _make_state(root)
         _import.build(parent, state)
 
-    def test_rules_caption_is_guide_link(self, parent, root, _import):
-        """Changed in 3.5.1: the moved caption opens the rules section."""
-        from audio_suite_shared.ui_common import GuideLink
-
-        _import.build(parent, _make_state(root))
-        links = _find_widgets_by_class(parent, GuideLink)
-        assert any(
-            link.target_key == "album_art_normalizer.setup.rules"
-            and str(link.cget("text")) == "Guide: Image rules"
-            for link in links
-        )
-
     def test_checkbutton_uses_album_art_normalizer_toggle(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
@@ -2142,6 +2133,13 @@ class TestAlbumArtNormalizerCardExecuted:
         _import.build(parent, state)
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.art_normalizer_recursive) in v for v in variables)
+
+    def test_no_own_mode_note(self, parent, root, _import):
+        """The card follows the Master Driver Mode option; no own-mode note."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")).lower() for label in _find_labels(parent)]
+        assert not any("own mode" in text for text in labels)
 
     def test_size_is_a_slider_over_the_four_stops(self, parent, root, _import):
         """Changed in 3.3.0: Target Size is a slider, not a drop-down."""
@@ -2586,6 +2584,57 @@ def _build_card(card_name: str, parent: tk.Frame, state) -> None:
         card.build(parent, state, on_browse_output=lambda: None)
         return
     card.build(parent, state)
+
+
+#: Card module -> the one guide section its small Guide link opens (Phase 6).
+_GUIDE_LINK_CARDS: dict[str, str] = {
+    "album_art_normalizer": "album_art_normalizer.overview",
+    "album_genre": "album_genre_tagger.overview",
+    "artwork": "artwork_extractor.what_gets_written",
+    "asx": "asx_extractor.setup.recursive",
+    "audio_joiner": "audio_joiner.overview",
+    "cd_ripper": "cd_ripper.overview",
+    "cue_sheet": "cue_sheet.overview",
+    "file_reorganizer": "file_reorganizer.overview",
+    "fingerprinter": "audio_fingerprinter.overview",
+    "genre_sync": "genre_sync.setup.rules",
+    "library_stats": "library_stats.overview",
+    "lyrics_manager": "lyrics_manager.overview",
+    "pitch_time": "pitch_time.overview",
+    "spectral_repair": "spectral_repair.overview",
+    "spectral_viewer": "spectral_viewer.overview",
+    "tag_editor": "tag_editor.overview",
+    "tag_field_updater": "tag_field_updater.overview",
+    "track_splitter": "track_splitter.overview",
+    "undo_tag_edits": "undo_tag_edits.overview",
+}
+
+
+class TestCardGuideLinks:
+    """Changed in 3.5.1: a card's description becomes one small Guide link."""
+
+    @pytest.mark.parametrize(
+        ("card_name", "target_key"),
+        sorted(_GUIDE_LINK_CARDS.items()),
+        ids=sorted(_GUIDE_LINK_CARDS),
+    )
+    def test_each_card_has_one_guide_link_to_its_section(
+        self, parent, root, card_name: str, target_key: str
+    ) -> None:
+        from audio_suite_shared.ui_common import GuideLink
+
+        state = _make_state(root)
+        if card_name == "undo_tag_edits":
+            from master_driver.ui.cards import undo_tag_edits_card
+
+            undo_tag_edits_card.build(parent, state, on_open=lambda: None)
+        else:
+            _build_card(card_name, parent, state)
+
+        links = _find_widgets_by_class(parent, GuideLink)
+        assert len(links) == 1, (card_name, [link.target_key for link in links])
+        assert links[0].target_key == target_key
+        assert str(links[0].cget("text")).startswith("Guide: ")
 
 
 class TestCardLayoutContract:

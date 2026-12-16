@@ -14,6 +14,8 @@ the ripper as ``--quality`` and ``--verify``.
 Changed in 3.4.0: the format combo reads the ripper's own format list, and one
 quality slider follows a write trace on the format variable; its choices are
 updated in place instead of rebuilding the row on every change.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -24,6 +26,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_rows import choice_slider_row, update_choice_slider
 from cd_ripper.core.metadata_resolver import (
     CD_RIPPER_FORMATS,
@@ -40,12 +43,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         # between Format and Tracks.
         row_pady = 3
 
-        tk.Label(
+        GuideLink(
             body,
-            text="Rips audio CDs with automatic MusicBrainz metadata lookup.",
-            font=styles.FONT_CAPTION,
+            "cd_ripper.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
         ).pack(anchor="w", pady=(0, row_pady))
 
         add_folder_row(

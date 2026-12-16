@@ -1,3 +1,4 @@
+# Changed in 3.5.1: the Setup-tab Guide link lock moves here from test_setup_tab.py.
 # Changed in 3.2.0: the recursive scope's save and worker hand-off (REC-2).
 # Changed in 2.7.0: a driver launch runs only when Auto Start asked (F-E6).
 """The window's non-display half: settings, and the three callback seams.
@@ -11,6 +12,8 @@ Changed in 2.5.0: new file (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
 from __future__ import annotations
 
 import queue
+import sys
+import tkinter as tk
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -22,6 +25,8 @@ from audio_suite_shared.exceptions import AudioConfigValueError
 from channel_tools.app import OPERATION_LABELS, ChannelToolsApp
 from channel_tools.core.models import ChannelSettings
 from channel_tools.core.processor import run_channels
+from tests.quick_help import guide_link_pairs, iter_widgets
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _var(value: Any) -> MagicMock:
@@ -338,3 +343,30 @@ class TestUndoThisRun:
 
         app._record_undo_baseline.assert_called_once()
         assert app._undo_batch_id is None
+
+
+@pytest.fixture()
+def app_root(root: tk.Tk) -> Any:
+    top = tk.Toplevel(root)
+    top.withdraw()
+    try:
+        yield top
+    finally:
+        destroy_tk_tree(top)
+
+
+class TestGuideLinks:
+    def test_in_place_rules_explanation_is_a_guide_link(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["channel_tools"])
+        monkeypatch.setattr(
+            "channel_tools.app.suite_config.load_last_directory", lambda: ""
+        )
+        ChannelToolsApp(app_root, operation="mono_mean", recursive=False)
+        widgets = list(iter_widgets(app_root))
+        assert ("channel_tools.setup.intro", "Guide: In-place rules") in (
+            guide_link_pairs(app_root)
+        )
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert not any("rewritten in place through the shared" in t for t in texts)

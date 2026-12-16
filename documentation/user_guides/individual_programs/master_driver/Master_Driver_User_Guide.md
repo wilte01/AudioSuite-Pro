@@ -48,11 +48,11 @@ ENRICH displays the registered tag and metadata tools as cards in a scrollable l
 
 Check a card to include it, expand Settings when a card has options, and click LAUNCH ENRICH PROCESS. The order on screen is the order a sequential batch runs its steps in, and the captions never change that order: Tempo Analyzer runs after BPM Analyzer because it reads the BPM tag, and the artwork tools run last so a later tag rewrite cannot disturb the artwork. The shared directory bar supplies the folder to process. Tools that open their own window are launched separately from the batch subprocesses.
 
-Above the cards, **Include subfolders** is one switch for the whole tab: ticking it ticks every ENRICH card's own Include subfolders option, and clearing it clears them all, in the same way SELECT ALL works. It changes only the ENRICH cards - a utility's or the Refinery's scope keeps its own setting - and it starts off. Each card also puts its own **Include subfolders** option first, above its description and its tool-specific settings, so the scope is always in the same place. Numeric settings are sliders rather than typed fields: a range such as the BPM range has two sliders whose ends cannot cross, and a bounded value such as the analysis duration, a threshold or a worker count is dragged between its limits. Text that a slider cannot express - a filename pattern, a provider name, an API key or a path - stays a typed field.
+Above the cards, **Include subfolders** is one switch for the whole tab: ticking it ticks every ENRICH card's own Include subfolders option, and clearing it clears them all, in the same way SELECT ALL works. It changes only the ENRICH cards - a utility's or the Refinery's scope keeps its own setting - and it starts off. Each card also puts its own **Include subfolders** option first, above any description or Guide link and its tool-specific settings, so the scope is always in the same place. Numeric settings are sliders rather than typed fields: a range such as the BPM range has two sliders whose ends cannot cross, and a bounded value such as the analysis duration, a threshold or a worker count is dragged between its limits. Text that a slider cannot express - a filename pattern, a provider name, an API key or a path - stays a typed field.
 
 ### UTIL
 
-UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard, Tag-Based File Reorganizer and Undo Tag Edits open their own window or workflow. Undo Tag Edits is opened with its Open Undo button and is not part of a batch run. The cards follow the same layout as ENRICH: where a card scans a folder, **Include subfolders** is its first option; its numeric settings are sliders; and any folder the card writes to has a **Browse** button, including CD Ripper's output directory, Track Splitter's output folder, the Tag-Based File Reorganizer's output directory, Spectral Viewer's export folder and Duplicate Finder's quarantine folder. A card that depends on a choice also says what the choice does: it prints the rule or the hint under the choice, and it greys a control that a run would not use.
+UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard, Tag-Based File Reorganizer and Undo Tag Edits open their own window or workflow. Undo Tag Edits is opened with its Open Undo button and is not part of a batch run. The cards follow the same layout as ENRICH: where a card scans a folder, **Include subfolders** is its first option; its numeric settings are sliders; and any folder the card writes to has a **Browse** button, including CD Ripper's output directory, Track Splitter's output folder, the Tag-Based File Reorganizer's output directory, Spectral Viewer's export folder and Duplicate Finder's quarantine folder. A card that depends on a choice also says what the choice does: it prints the rule or the hint under the choice, and it greys a control that a run would not use. Only the CD Ripper card uses its own mode setting, not the Master Driver Mode option.
 
 Five audio-processing utilities are no longer shipped as separate tools: Pop & Click Remover, Silence Trimmer, Noise Reduction, Audio Enhancer, and Audio Normalizer were retired, so neither their windows nor their launchers nor their own commands exist any more. REFINE runs their work as the declick, trim, reduce noise, enhance, and normalise stages; it also carries the Parametric EQ and Dynamics stages those tools never had. REFINE's Dry Run reports what each enabled stage would change. The stages carry the controls those tools had - including the normalise stage's true-peak ceiling, loudness-range target and lossless mode - so nothing needs a second window to be reached.
 
@@ -104,7 +104,7 @@ Licences shows the suite's own GPL-3.0 licence and its third-party notices, plus
 
 The cards are grouped under six captions, in workflow order: Convert & Import, Tags & Artwork, Analysis & Inspection, Repair & Processing, Organise & File Handling, and Plugins last. Cards are alphabetical inside a group, and a caption always starts a fresh row. The order on screen is the order a sequential batch runs its steps in.
 
-Each card header shows its step number in that order and marks the step Ready or Blocked as its fields change; a tool whose switch is off counts as Ready. Every card also prints one sentence about where its step sits in the run. A blocked step names the missing field in the Settings Required dialog, and the run report opens with the order used (for example, Order: Metadata Scrubber → Music Format Converter). Every card setting, including which tools are ticked, is saved when Master Driver closes and restored at the next launch.
+Each card header shows its step number in that order and marks the step Ready or Blocked as its fields change; a tool whose switch is off counts as Ready. The Run Order Notes table below gives each card's place in the run, and the tab's Guide: Run order link opens it. A blocked step names the missing field in the Settings Required dialog, and the run report opens with the order used (for example, Order: Metadata Scrubber → Music Format Converter). Every card setting, including which tools are ticked, is saved when Master Driver closes and restored at the next launch.
 
 ### Convert & Import
 
@@ -141,6 +141,34 @@ Each card header shows its step number in that order and marks the step Ready or
 ### Plugins
 
 - **Example Tool: **The bundled example plugin's card, kept as a worked demonstration of the plugin system. It is enabled by default; turn it off in the plugin preferences if you do not want it in the tab.
+
+A plugin with no UI entry is rendered as a generic card, with its installed origin shown.
+
+### Run Order Notes
+
+| Card id | Run order note |
+|---|---|
+| asx_extractor | Runs first: extracts the playlist's tracks into the library so every later step sees them. |
+| cd_ripper | Runs in Convert & Import after ASX extraction, writing ripped tracks before conversion. |
+| cue_sheet | Runs after the CD ripper, writing the folder's sheet from the tracks already present. |
+| converter | Runs before analysis: it writes the converted files that Library Statistics and the viewer then scan. |
+| album_art_normalizer | Runs in Tags & Artwork before artwork embedding, resizing the image files the Artwork Extractor then embeds. |
+| artwork | Runs after album art normalisation, embedding the cover the tag steps expect. |
+| tag_editor | Runs before the field updater, so its edits are the tags the later steps read. |
+| tag_field_updater | Runs after Tag Editor and before Undo Tag Edits, updating fields from tags or filenames. |
+| undo_tag_edits | Runs in Tags & Artwork as an on-demand undo window and has no batch step of its own. |
+| library_stats | Runs after conversion so its scan sees the converted files and final tags. |
+| spectral_viewer | Runs in Analysis & Inspection after conversion; with an export folder it writes one image per file. |
+| channel_tools | Runs in Repair & Processing before duplicate scanning, applying the channel rule to the files. |
+| duplicate_finder | Runs after the repair steps so it compares the final files and can quarantine copies. |
+| pitch_time | Runs before restoration, changing speed or pitch on the selected files. |
+| restoration | Runs after Pitch / Time so restoration cleans the audio that step produced. |
+| spectral_repair | Runs after Restoration, applying its saved spectral edit to the folder. |
+| stem_separator | Runs after the repair steps, writing each track's stems into its own subfolder. |
+| audio_joiner | Runs in Organise & File Handling before the Reorganizer, joining the files it is given. |
+| file_reorganizer | Runs after Audio Joiner, moving or copying files into the tag-driven folders the splitter then uses. |
+| track_splitter | Runs last, splitting the organised recordings into tracks. |
+| example_tool | Runs last as a plugin step, after every built-in utility. |
 
 ## Batch Execution
 

@@ -17,6 +17,27 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Master Driver shell and card explanations move into the guides (Phase 6).**
+  `master_driver/ui/enrich_tab.py` removes the caption above the cards,
+  `master_driver/ui/settings_tab.py` replaces the footer note with a
+  `GuideLink`, and `master_driver/ui/utilities_window.py` adds one
+  `Guide: Run order` link on the UTIL tab. `master_driver/ui/cards/*` replaces
+  the card descriptions with one Guide link to the tool guide and removes the
+  per-card run-order note hook from `_card_base.py`; `card_order.py` keeps
+  `format_run_order`. `audio_suite_shared/guide_links.py` adds the
+  `master_driver.settings` and `master_driver.run_order` targets. The Master
+  Driver guide adds the CD Ripper own-mode note, the Plugins generic-card note
+  and the 21-row Run Order Notes table; its `.docx` is regenerated. The
+  Album Art Normalizer card drops its own-mode note because the tool follows
+  the Master Driver Mode option; `master_driver/tests/test_runner.py` and
+  `album_art_normalizer/tests/test_app.py` lock the control-strip mode reaching
+  the child, and the Album Art Normalizer guide says the batch uses the selected
+  mode.
+  `tests/data/guide_text_moves.tsv` adds the 45 Phase 6 rows;
+  `tests/test_guide_links.py` locks the Phase 6 ids and G13/G14 coverage;
+  `master_driver/tests/test_ui_cards.py` and `test_utilities_window.py` lock
+  the card links and tab link. `utilities/changed_in_budget.py --record`
+  re-records the 3.5.1 note budget.
 - **Repair, conversion, channel and file-handling explanations move into the
   guides (Phase 5).** `audio_suite_shared/guide_links.py` registers the 23
   Phase 5 targets. `restoration/ui/setup_tab.py`, `track_splitter/app.py`,
@@ -29,9 +50,9 @@ used once, and every bullet belongs to exactly one of them.
   G11/G12/G09 wording, and their `.docx` files are regenerated.
   `tests/data/guide_text_moves.tsv` adds the 25 Phase 5 rows;
   `tests/test_guide_links.py` locks the Phase 5 ids and the G09/G11/G12 and
-  kept-notice coverage; focused Setup-tab tests follow the links, including new
-  `test_setup_tab.py` modules for Track Splitter, Channel Tools, CUE Sheet
-  Generator, Audio Joiner and Pitch / Time. The review pass keeps one MP3
+  kept-notice coverage; focused Setup-tab tests follow the links in each tool's
+  `test_app.py` for Track Splitter, Channel Tools, CUE Sheet Generator,
+  Audio Joiner and Pitch / Time. The review pass keeps one MP3
   loudness link, trims duplicated guide phrasing from the added Track Splitter
   sentence and the Restoration Setup bullet, and moves the repeated link
   lookup into `tests/quick_help.py`.

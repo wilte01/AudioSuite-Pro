@@ -12,8 +12,10 @@ Phase 1 (PLAN_2026-12-16_ui_explanations_to_guides.md). Phase 3 adds the
 Audio Refinery ledger rows and the G07 matplotlib coverage lock. Phase 4 adds
 the analysis/inspection ledger rows, the grouped Target keys and the G04/G10
 coverage locks. Phase 5 adds the repair, conversion, channel and file-handling
-ledger rows and the G09/G11/G12 coverage locks. Follow-up adds Quick Help locks
-for CD Ripper and the remaining standalone windows.
+ledger rows and the G09/G11/G12 coverage locks. Phase 6 adds the Master Driver
+shell and card ledger rows, the G13/G14 coverage locks and the run-order table
+lock. Follow-up adds Quick Help locks for CD Ripper and the remaining
+standalone windows.
 """
 
 from __future__ import annotations
@@ -378,7 +380,7 @@ class TestMovedTextLedger:
         nodes.sort(key=lambda node: (node.lineno, node.col_offset))
         return " ".join(normalize_text(node.value) for node in nodes)
 
-    def test_phase_1_to_5_ledger_rows_are_present(self) -> None:
+    def test_phase_1_to_6_ledger_rows_are_present(self) -> None:
         rows = self._rows()
         ids = [row["id"] for row in rows]
         assert len(ids) == len(set(ids)), "duplicate ledger ids"
@@ -422,9 +424,11 @@ class TestMovedTextLedger:
             | {"MFC-02", "MFC-03", "MFC-04"}
             | {f"MFC-{number:02d}" for number in range(6, 11)}
         )
-        expected = phase_1 | phase_2 | phase_3 | phase_4 | phase_5
+        kept = {"MD-25", "MD-34", "MD-43", "MD-49", "MD-50", "MD-51", "MD-52"}
+        phase_6 = {f"MD-{number:02d}" for number in range(1, 53)} - kept
+        expected = phase_1 | phase_2 | phase_3 | phase_4 | phase_5 | phase_6
         assert expected <= set(ids), (
-            f"Phase 1/2/3/4/5 ledger rows missing: {sorted(expected - set(ids))}"
+            f"Phase 1/2/3/4/5/6 ledger rows missing: {sorted(expected - set(ids))}"
         )
 
     def test_every_ledger_row_lands_in_its_guide(self) -> None:
@@ -566,6 +570,44 @@ class TestMovedTextLedger:
             "Boundary Rules",
             required_phrase="cut sample-accurately by re-encoding",
         )
+
+    def test_g13_cd_ripper_keeps_its_own_mode_note(self) -> None:
+        """The own-mode warning stays on the CD Ripper card and reaches the UTIL
+        guide; the Album Art Normalizer card follows the Master Driver Mode."""
+        _assert_guide_section(
+            "master_driver",
+            "Master_Driver_User_Guide.docx",
+            "UTIL",
+            required_phrase=(
+                "Only the CD Ripper card uses its own mode setting, not the "
+                "Master Driver Mode option"
+            ),
+        )
+        note = normalize_text(
+            "Note: Uses its own mode setting, not the Master Driver Mode option"
+        )
+        assert note in self._source_strings(
+            REPO_ROOT / "master_driver/ui/cards/cd_ripper_card.py"
+        ), "the kept own-mode note must stay in the CD Ripper card"
+        assert note not in self._source_strings(
+            REPO_ROOT / "master_driver/ui/cards/album_art_normalizer_card.py"
+        ), "the Album Art Normalizer card must not claim an own-mode setting"
+
+    def test_g14_generic_plugin_card_note_stays(self) -> None:
+        """The generic-card provenance note stays and the Plugins guide covers it."""
+        _assert_guide_section(
+            "master_driver",
+            "Master_Driver_User_Guide.docx",
+            "Plugins",
+            required_phrase=(
+                "A plugin with no UI entry is rendered as a generic card, with "
+                "its installed origin shown."
+            ),
+        )
+        source_path = REPO_ROOT / "master_driver" / "ui" / "cards" / "plugin_card.py"
+        source_text = source_path.read_text(encoding="utf-8")
+        assert "Plugin card (generic)" in source_text
+        assert "driver renders this one" in source_text
 
     def test_music_format_converter_keeps_its_safety_and_ffmpeg_notices(self) -> None:
         source_path = REPO_ROOT / "music_format_converter" / "ui" / "setup_tab.py"

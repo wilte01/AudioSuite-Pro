@@ -5,6 +5,8 @@ built from the shared default (Q-2's album-grouping follow-up).
 
 Changed in 3.3.0: the scope switch leads the body, above the description, and
 the minimum coverage is a slider.
+Changed in 3.5.1: the description and coverage caption become one Guide link
+to the Overview (Phase 6).
 """
 
 import tkinter as tk
@@ -14,6 +16,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_scope_row,
     add_slider_row,
@@ -25,12 +28,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
         add_scope_row(body, state, "album_genre_recursive")
 
-        tk.Label(
+        GuideLink(
             body,
-            text="Consolidates TITLEGENRE tags into ALBUMGENRE & ALBUMDERIVED",
-            font=styles.FONT_CAPTION,
+            "album_genre_tagger.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
         ).pack(anchor="w", pady=(0, 6))
 
         add_slider_row(
@@ -41,14 +43,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             from_=0,
             to=100,
         )
-        tk.Label(
-            body,
-            text="(min % of files with TITLEGENRE)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
-            bg=styles.BG_WHITE,
-            anchor="w",
-        ).pack(anchor="w", fill="x")
 
     build_card_shell(
         parent,

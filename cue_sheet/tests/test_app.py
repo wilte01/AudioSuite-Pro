@@ -1,3 +1,4 @@
+# Changed in 3.5.1: the Setup-tab Guide link lock moves here from test_setup_tab.py.
 """Tests for the CUE Sheet Generator window (``cue_sheet.app``).
 
 Changed in 2.6.0: new module (PLAN_2026-11-03_2.6.0_feature_wave_2.md F-E8).
@@ -6,13 +7,19 @@ Changed in 2.6.0: new module (PLAN_2026-11-03_2.6.0_feature_wave_2.md F-E8).
 from __future__ import annotations
 
 import queue
+import sys
+import tkinter as tk
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
+
 from cue_sheet.app import CueSheetApp
 from cue_sheet.core.export import run_export
 from cue_sheet.utils import cli_args
+from tests.quick_help import guide_link_pairs, iter_widgets
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _silent_wav(path: Path) -> None:
@@ -175,3 +182,30 @@ class TestCompletionSeam:
         report = Path(queued["report_path"])
         assert report.name == "cue_sheet_dry_run_log.txt"
         assert "Mode: DRY RUN" in report.read_text(encoding="utf-8")
+
+
+@pytest.fixture()
+def app_root(root: tk.Tk) -> Any:
+    top = tk.Toplevel(root)
+    top.withdraw()
+    try:
+        yield top
+    finally:
+        destroy_tk_tree(top)
+
+
+class TestGuideLinks:
+    def test_sheet_explanation_is_a_guide_link(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["cue_sheet"])
+        monkeypatch.setattr(
+            "cue_sheet.app.suite_config.load_last_directory", lambda: ""
+        )
+        CueSheetApp(app_root)
+        widgets = list(iter_widgets(app_root))
+        assert ("cue_sheet.overview_content", "Guide: CUE sheet") in (
+            guide_link_pairs(app_root)
+        )
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert not any("One FILE block is written per track" in t for t in texts)

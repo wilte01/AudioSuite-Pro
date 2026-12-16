@@ -12,6 +12,8 @@ built from the shared default (REC-2).
 Changed in 3.3.0: the scope switch leads the body, above the description, and
 the score threshold and analysis window are sliders bounded by the parser's own
 accepted ranges.
+Changed in 3.5.1: the description becomes a Guide link to the Overview, and the
+ISRC switch keeps its control words without the parenthetical hint (Phase 6).
 """
 
 import tkinter as tk
@@ -21,6 +23,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_scope_row,
     add_slider_row,
@@ -32,14 +35,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
         add_scope_row(body, state, "fingerprinter_recursive")
 
-        tk.Label(
+        GuideLink(
             body,
-            text="Generates Chromaprint fingerprints with the fpcalc binary and\n"
-            "identifies tracks via the AcoustID web service.",
-            font=styles.FONT_CAPTION,
+            "audio_fingerprinter.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
         r0b = tk.Frame(body, bg=styles.BG_WHITE)
@@ -88,7 +88,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         r1c.pack(fill="x", pady=1)
         tk.Checkbutton(
             r1c,
-            text="Write ISRC tags (needs MusicBrainz + tags + Live)",
+            text="Write ISRC tags",
             variable=state.fingerprinter_write_isrc,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,

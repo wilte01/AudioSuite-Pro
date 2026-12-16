@@ -1,3 +1,4 @@
+# Changed in 3.5.1: the Setup-tab Guide link lock moves here from test_setup_tab.py.
 """Tests for the window's settings mapping and callback seams.
 
 No real window: the setup tab's variables are the only state involved, and the
@@ -10,7 +11,10 @@ Changed in 2.5.0: new module (F-E4).
 from __future__ import annotations
 
 import queue
+import sys
+import tkinter as tk
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -18,6 +22,8 @@ import pytest
 from pydub import AudioSegment
 
 from audio_suite_shared.exceptions import AudioConfigValueError
+from tests.quick_help import guide_link_pairs, iter_widgets
+from tests.tk_cleanup import destroy_tk_tree
 from track_splitter.app import BOUNDARY_LABELS, TrackSplitterApp
 from track_splitter.core.models import SplitSettings
 from track_splitter.core.splitter import REPORT_NAME, run_split
@@ -174,3 +180,30 @@ class TestCompletionSeam:
         )
         _kind, payload = app._events.get_nowait()
         assert payload["future_field"] == "x"
+
+
+@pytest.fixture()
+def app_root(root: tk.Tk) -> Any:
+    top = tk.Toplevel(root)
+    top.withdraw()
+    try:
+        yield top
+    finally:
+        destroy_tk_tree(top)
+
+
+class TestGuideLinks:
+    def test_boundary_explanation_is_a_guide_link(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["track_splitter"])
+        monkeypatch.setattr(
+            "track_splitter.app.suite_config.load_last_directory", lambda: ""
+        )
+        TrackSplitterApp(app_root)
+        widgets = list(iter_widgets(app_root))
+        assert ("track_splitter.boundary", "Guide: Boundary Rules") in (
+            guide_link_pairs(app_root)
+        )
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert not any("Silence is measured by FFmpeg" in text for text in texts)

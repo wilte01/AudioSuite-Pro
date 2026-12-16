@@ -18,6 +18,7 @@ adds repair, conversion, channel and file-handling targets. Follow-up
 fixes add Audio Refinery Quick Help rows, the Master Driver ENRICH target,
 a shared *Include subfolders* target for every tool that offers it, and
 Quick Help sections for CD Ripper and the remaining standalone windows.
+Phase 6 adds the Master Driver settings target and the Run Order Notes target.
 """
 
 from __future__ import annotations
@@ -370,6 +371,19 @@ def _build_registry() -> None:
         "ENRICH",
         anchor="Above the cards,",
         label="Include subfolders",
+    )
+    _add_target(
+        "master_driver.settings",
+        "master_driver",
+        "SETTINGS",
+        anchor="SETTINGS contains the Colour Palette",
+        label="Settings",
+    )
+    _add_target(
+        "master_driver.run_order",
+        "master_driver",
+        "Run Order Notes",
+        label="Run order",
     )
 
     # Phase 2: enrich and tagging tools.

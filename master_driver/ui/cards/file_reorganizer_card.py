@@ -10,6 +10,8 @@ of opening a window that stops with "No Destination".
 
 Changed in 3.4.0: the required hint uses the shared self-wrapping caption and
 hides once the output directory is filled.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_folder_row,
     add_required_caption,
@@ -29,14 +32,11 @@ from master_driver.ui.cards._card_base import (
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text="Moves or copies audio files into a folder hierarchy based on\n"
-            "their metadata tags using foobar2000-style pattern language.",
-            font=styles.FONT_CAPTION,
+            "file_reorganizer.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
         add_folder_row(

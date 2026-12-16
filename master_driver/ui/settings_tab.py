@@ -6,11 +6,14 @@ audio_suite_config.json and takes effect when each tool is next launched.
 
 Changed in 2.3.1: the footer note takes its grey from the theme instead of a
 hardcoded #999999, which measured 2.50:1 on the light footer (T-02).
+Changed in 3.5.1: the footer note becomes a Guide link to the Master Driver
+SETTINGS section (Phase 6).
 """
 
 import tkinter as tk
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 
 from ..state.app_state import AppState
 from .cards import palette_card, theme_card, typography_card
@@ -51,7 +54,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     theme_card.build(scroll_frame, state)
     typography_card.build(scroll_frame, state)
 
-    # ── Footer note + Save button ───────────────────────────────────────────
+    # ── Footer link + Save button ───────────────────────────────────────────
     footer_frame = tk.Frame(scroll_frame, bg=styles.BG_APP)
     footer_frame.pack(fill="x", pady=20, padx=2)
 
@@ -65,11 +68,10 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     )
     footer.pack(fill="x")
 
-    tk.Label(
+    GuideLink(
         footer,
-        text="⚠  Changes take effect when each tool is next opened.",
-        font=styles.FONT_BODY,
-        fg=styles.FG_SUB,
+        "master_driver.settings",
+        text="Guide: Settings",
         bg=styles.BG_LIGHT,
     ).pack(side="left", anchor="w")
 

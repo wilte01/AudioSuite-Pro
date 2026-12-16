@@ -23,7 +23,7 @@ Changed in 3.3.0: Album Art Sync gains its scope card, so
 ``art_sync_recursive`` joins the set the global switch writes
 (``PLAN_2026-12-06_3.3.0_album_grouping.md``).
 Changed in 3.5.1: the global *Include subfolders* switch links to its
-Master Driver guide section.
+Master Driver guide section. Phase 6 removes its short explanatory caption.
 """
 
 from __future__ import annotations
@@ -102,13 +102,6 @@ def build(parent: tk.Frame, state: AppState, on_run: "Callable[[], None]") -> tk
         activebackground=styles.BG_APP,
         selectcolor=styles.BG_APP,
     ).pack(side=tk.LEFT)
-    tk.Label(
-        scope_bar,
-        text="applies to every card below",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_APP,
-        fg=styles.FG_SUB,
-    ).pack(side=tk.LEFT, padx=(10, 0))
     GuideLink(
         scope_bar,
         "master_driver.enrich.include_subfolders",

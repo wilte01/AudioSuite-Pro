@@ -238,8 +238,8 @@ guide already explains the same run in full). Setup keeps a single compact
 | REST-01 | `restoration/ui/setup_tab.py:185` | "One run applies one mode. `declip` rebuilds flat-topped peaks lost to a limiter; `decrackle` removes impulse clicks; `wowflutter` corrects pitch drift; `dereverb` removes a room's tail. The settings of the mode not chosen are ignored, so a file that needs several is several runs, each undoable on its own." | B | L | Restoration > `Overview` / `Setup` |
 | REST-02 | `restoration/ui/setup_tab.py:208` | "A plateau is only repaired when the samples either side are cleaner than it, and only when the reconstruction can rise above it without exceeding full scale. Everything else is reported as skipped and left byte-identical, so a file with no clipping is never rewritten." | B | L | Restoration > `How Detection Works` / `How the Repair Works` |
 | REST-03 | `restoration/ui/setup_tab.py:232` | "A click is a sample that stands 4x above the local median (+12 dB), ends within the width shown, and is louder than the audio either side of it — which is why a drum hit is not a click. The run reports the impulse count and the peak residual it measured before and after, and a repair that does not beat the source is not written." | B/H | L | Restoration > `De-crackle` |
-| REST-04 | `restoration/ui/setup_tab.py:254` | "Wow and flutter are pitch modulation, so the repair time-warps the audio to a steady speed and reports the pitch drift it measured before and after. A file whose drift is below the value shown is left untouched: there is nothing to correct, and resampling it would only cost quality." | B | M+L | Restoration > `Wow and flutter > How it corrects`; **G11** |
-| REST-05 | `restoration/ui/setup_tab.py:276` | "The room's decay, as the time its tail takes to fall 60 dB. The repair subtracts the tail it predicts from that decay and reports the late/early ratio, the tilt and the pre-echo it measured. A file with no decaying tail - a dry recording, or a sustained pad - is left untouched." | B | L | Restoration > `De-reverb` |
+| REST-04 | `restoration/ui/setup_tab.py` | "Wow and flutter are pitch modulation, so the repair time-warps the audio to a steady speed and reports the pitch drift it measured before and after. A file whose drift is below the value shown is left untouched: there is nothing to correct, and resampling it would only cost quality." | B | M+L | Restoration > `Wow and flutter > How it corrects`; **G11** |
+| REST-05 | `restoration/ui/setup_tab.py` | "The room's decay, as the time its tail takes to fall 60 dB. The repair subtracts the tail it predicts from that decay and reports the late/early ratio, the tilt and the pre-echo it measured. A file with no decaying tail - a dry recording, or a sustained pad - is left untouched." | B | L | Restoration > `De-reverb` |
 | REST-06 | `restoration/ui/setup_tab.py:293-296` | "Defaults: threshold 0.98 of the file's own peak, plateau width 50 ms, click ratio 4.0, click width 2.0 ms, drift 3.0 cents, reverb time 0.6 s." | H | L | Restoration > `Setup` |
 | SP-01 | `spectral_repair/ui/results_tab.py:102` | "Open an audio file to begin." | Empty-state status | K | Spectral Repair > `Quick Start` |
 | SP-02 | `spectral_repair/ui/setup_tab.py:308` | "Drag on the spectrogram to select a region, or type a band and time window. Apply measures the repair; Save writes it over the file and records one undoable step. Scroll the canvas to zoom." | B/H | L | Spectral Repair > `Making a Selection` / `Quick Start` |
@@ -257,29 +257,29 @@ guide already explains the same run in full). Setup keeps a single compact
 |---|---|---|---|---|---|
 | MD-01 | `master_driver/ui/enrich_tab.py:104` | "applies to every card below" | H | L | Master Driver > `ENRICH` |
 | MD-02 | `master_driver/ui/settings_tab.py:70` | "⚠ Changes take effect when each tool is next opened." | B | L | Master Driver > `SETTINGS` |
-| MD-03 | `master_driver/ui/card_order.py:19` | "Runs first: extracts the playlist's tracks into the library so every later step sees them." | B | M+L | Master Driver > `Run Order Notes`; **G15** |
-| MD-04 | `master_driver/ui/card_order.py:23` | "Runs in Convert & Import after ASX extraction, writing ripped tracks before conversion." | B | M+L | Master Driver > `Run Order Notes`; **G16** |
-| MD-05 | `master_driver/ui/card_order.py:27` | "Runs after the CD ripper, writing the folder's sheet from the tracks already present." | B | M+L | Master Driver > `Run Order Notes`; **G17** |
-| MD-06 | `master_driver/ui/card_order.py:31` | "Runs before analysis: it writes the converted files that Library Statistics and the viewer then scan." | B | M+L | Master Driver > `Run Order Notes`; **G18** |
-| MD-07 | `master_driver/ui/card_order.py:35` | "Runs in Tags & Artwork before artwork embedding, resizing the image files the Artwork Extractor then embeds." | B | M+L | Master Driver > `Run Order Notes`; **G19** |
-| MD-08 | `master_driver/ui/card_order.py:39` | "Runs after album art normalisation, embedding the cover the tag steps expect." | B | M+L | Master Driver > `Run Order Notes`; **G20** |
-| MD-09 | `master_driver/ui/card_order.py:43` | "Runs before the field updater, so its edits are the tags the later steps read." | B | M+L | Master Driver > `Run Order Notes`; **G21** |
-| MD-10 | `master_driver/ui/card_order.py:47` | "Runs after Tag Editor and before Undo Tag Edits, updating fields from tags or filenames." | B | M+L | Master Driver > `Run Order Notes`; **G22** |
-| MD-11 | `master_driver/ui/card_order.py:52` | "Runs in Tags & Artwork as an on-demand undo window and has no batch step of its own." | B | M+L | Master Driver > `Run Order Notes`; **G23** |
-| MD-12 | `master_driver/ui/card_order.py:56` | "Runs after conversion so its scan sees the converted files and final tags." | B | M+L | Master Driver > `Run Order Notes`; **G24** |
-| MD-13 | `master_driver/ui/card_order.py:60` | "Runs in Analysis & Inspection after conversion; with an export folder it writes one image per file." | B | M+L | Master Driver > `Run Order Notes`; **G25** |
-| MD-14 | `master_driver/ui/card_order.py:64` | "Runs in Repair & Processing before duplicate scanning, applying the channel rule to the files." | B | M+L | Master Driver > `Run Order Notes`; **G26** |
-| MD-15 | `master_driver/ui/card_order.py:68` | "Runs after the repair steps so it compares the final files and can quarantine copies." | B | M+L | Master Driver > `Run Order Notes`; **G27** |
-| MD-16 | `master_driver/ui/card_order.py:72` | "Runs before restoration, changing speed or pitch on the selected files." | B | M+L | Master Driver > `Run Order Notes`; **G28** |
-| MD-17 | `master_driver/ui/card_order.py:76` | "Runs after Pitch / Time so restoration cleans the audio that step produced." | B | M+L | Master Driver > `Run Order Notes`; **G29** |
-| MD-18 | `master_driver/ui/card_order.py:80` | "Runs after Restoration, applying its saved spectral edit to the folder." | B | M+L | Master Driver > `Run Order Notes`; **G30** |
-| MD-19 | `master_driver/ui/card_order.py:84` | "Runs after the repair steps, writing each track's stems into its own subfolder." | B | M+L | Master Driver > `Run Order Notes`; **G31** |
-| MD-20 | `master_driver/ui/card_order.py:88` | "Runs in Organise & File Handling before the Reorganizer, joining the files it is given." | B | M+L | Master Driver > `Run Order Notes`; **G32** |
-| MD-21 | `master_driver/ui/card_order.py:92` | "Runs after Audio Joiner, moving or copying files into the tag-driven folders the splitter then uses." | B | M+L | Master Driver > `Run Order Notes`; **G33** |
-| MD-22 | `master_driver/ui/card_order.py:96` | "Runs last, splitting the organised recordings into tracks." | B | M+L | Master Driver > `Run Order Notes`; **G34** |
-| MD-23 | `master_driver/ui/card_order.py:99` | "Runs last as a plugin step, after every built-in utility." | B | M+L | Master Driver > `Run Order Notes`; **G35** |
+| MD-03 | `master_driver/ui/card_order.py` | "Runs first: extracts the playlist's tracks into the library so every later step sees them." | B | M+L | Master Driver > `Run Order Notes`; **G15** |
+| MD-04 | `master_driver/ui/card_order.py` | "Runs in Convert & Import after ASX extraction, writing ripped tracks before conversion." | B | M+L | Master Driver > `Run Order Notes`; **G16** |
+| MD-05 | `master_driver/ui/card_order.py` | "Runs after the CD ripper, writing the folder's sheet from the tracks already present." | B | M+L | Master Driver > `Run Order Notes`; **G17** |
+| MD-06 | `master_driver/ui/card_order.py` | "Runs before analysis: it writes the converted files that Library Statistics and the viewer then scan." | B | M+L | Master Driver > `Run Order Notes`; **G18** |
+| MD-07 | `master_driver/ui/card_order.py` | "Runs in Tags & Artwork before artwork embedding, resizing the image files the Artwork Extractor then embeds." | B | M+L | Master Driver > `Run Order Notes`; **G19** |
+| MD-08 | `master_driver/ui/card_order.py` | "Runs after album art normalisation, embedding the cover the tag steps expect." | B | M+L | Master Driver > `Run Order Notes`; **G20** |
+| MD-09 | `master_driver/ui/card_order.py` | "Runs before the field updater, so its edits are the tags the later steps read." | B | M+L | Master Driver > `Run Order Notes`; **G21** |
+| MD-10 | `master_driver/ui/card_order.py` | "Runs after Tag Editor and before Undo Tag Edits, updating fields from tags or filenames." | B | M+L | Master Driver > `Run Order Notes`; **G22** |
+| MD-11 | `master_driver/ui/card_order.py` | "Runs in Tags & Artwork as an on-demand undo window and has no batch step of its own." | B | M+L | Master Driver > `Run Order Notes`; **G23** |
+| MD-12 | `master_driver/ui/card_order.py` | "Runs after conversion so its scan sees the converted files and final tags." | B | M+L | Master Driver > `Run Order Notes`; **G24** |
+| MD-13 | `master_driver/ui/card_order.py` | "Runs in Analysis & Inspection after conversion; with an export folder it writes one image per file." | B | M+L | Master Driver > `Run Order Notes`; **G25** |
+| MD-14 | `master_driver/ui/card_order.py` | "Runs in Repair & Processing before duplicate scanning, applying the channel rule to the files." | B | M+L | Master Driver > `Run Order Notes`; **G26** |
+| MD-15 | `master_driver/ui/card_order.py` | "Runs after the repair steps so it compares the final files and can quarantine copies." | B | M+L | Master Driver > `Run Order Notes`; **G27** |
+| MD-16 | `master_driver/ui/card_order.py` | "Runs before restoration, changing speed or pitch on the selected files." | B | M+L | Master Driver > `Run Order Notes`; **G28** |
+| MD-17 | `master_driver/ui/card_order.py` | "Runs after Pitch / Time so restoration cleans the audio that step produced." | B | M+L | Master Driver > `Run Order Notes`; **G29** |
+| MD-18 | `master_driver/ui/card_order.py` | "Runs after Restoration, applying its saved spectral edit to the folder." | B | M+L | Master Driver > `Run Order Notes`; **G30** |
+| MD-19 | `master_driver/ui/card_order.py` | "Runs after the repair steps, writing each track's stems into its own subfolder." | B | M+L | Master Driver > `Run Order Notes`; **G31** |
+| MD-20 | `master_driver/ui/card_order.py` | "Runs in Organise & File Handling before the Reorganizer, joining the files it is given." | B | M+L | Master Driver > `Run Order Notes`; **G32** |
+| MD-21 | `master_driver/ui/card_order.py` | "Runs after Audio Joiner, moving or copying files into the tag-driven folders the splitter then uses." | B | M+L | Master Driver > `Run Order Notes`; **G33** |
+| MD-22 | `master_driver/ui/card_order.py` | "Runs last, splitting the organised recordings into tracks." | B | M+L | Master Driver > `Run Order Notes`; **G34** |
+| MD-23 | `master_driver/ui/card_order.py` | "Runs last as a plugin step, after every built-in utility." | B | M+L | Master Driver > `Run Order Notes`; **G35** |
 | MD-24 | `master_driver/ui/cards/album_art_normalizer_card.py:33` | "Centre-crops and resizes embedded artwork to a standard resolution." | B | L | Album Art Normalizer > `Overview` |
-| MD-25 | `master_driver/ui/cards/album_art_normalizer_card.py:50`, `master_driver/ui/cards/cd_ripper_card.py:172` | "Note: Uses its own mode setting, not the Master Driver Mode option" | Safety/state note | K | Master Driver > `UTIL`; **G13** |
+| MD-25 | `master_driver/ui/cards/cd_ripper_card.py:174` | "Note: Uses its own mode setting, not the Master Driver Mode option" | Safety/state note | K | Master Driver > `UTIL`; **G13** |
 | MD-26 | `master_driver/ui/cards/album_genre_card.py:30` | "Consolidates TITLEGENRE tags into ALBUMGENRE & ALBUMDERIVED" | B | L | Album Genre Tagger > `Overview` |
 | MD-27 | `master_driver/ui/cards/album_genre_card.py:46` | "(min % of files with TITLEGENRE)" | H | L | Album Genre Tagger > `GUI Tabs > Setup` |
 | MD-28 | `master_driver/ui/cards/artwork_card.py:74` | "Writes each file's embedded cover beside it as cover.jpg or cover.png, chosen from the image's own bytes; an existing sidecar is kept unless replacing is ticked." | B | L | Artwork Extractor > `What Gets Written` |
@@ -331,7 +331,7 @@ explanation so the guide is complete.
 | G10 | LS-02 | If matplotlib is missing, install it with `pip install matplotlib` | Library Statistics guide: `Charts Tab` and `Troubleshooting` | K (notice stays) |
 | G11 | REST-04 | A below-threshold drift file is left untouched because there is nothing to correct, and resampling would only cost quality | Restoration guide: `Wow and flutter > How it corrects` | M+L |
 | G12 | TRACK-01 | Each track is cut sample-accurately by re-encoding (not stream-copied) | Track Splitter guide: `Boundary Rules` | M+L |
-| G13 | MD-25 | Album Art Normalizer and CD Ripper cards use their own mode setting, not the Master Driver Mode option | Master Driver guide: `UTIL` | K (warning stays) |
+| G13 | MD-25 | Only the CD Ripper card uses its own mode setting, not the Master Driver Mode option | Master Driver guide: `UTIL` | K (warning stays) |
 | G14 | MD-49 | A plugin with no UI entry is rendered as a generic card, with its installed origin shown | Master Driver guide: `Plugins` | K (provenance note stays) |
 
 ### 2.2 Master Driver run-order notes (21 gaps, G15–G35)
@@ -664,7 +664,7 @@ end of every phase; run the full AGENTS.md gate in Phase 7.
 ### Phase 6 — Master Driver shell and cards
 
 - **Items:** MD-01 to MD-52. Gaps G13, G14, G15–G35 (G01 already Phase 1).
-- **Guide changes:** Master Driver guide: `UTIL` own-mode note, `Plugins`
+- **Guide changes:** Master Driver guide: `UTIL` CD Ripper own-mode note, `Plugins`
   generic-card note, new `### Run Order Notes` table under `Utility Tools`;
   card descriptions link to tool guides.
 - **Done means:** cards show titles, step number, controls and at most one

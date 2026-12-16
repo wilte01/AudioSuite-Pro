@@ -1,3 +1,4 @@
+# Changed in 3.5.1: the Album Art Normalizer batch step follows the UTIL Mode.
 # Changed in 3.2.0: the Channel Tools entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Restoration entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Lyrics Manager entry's sub-folder pair (REC-2).
@@ -2775,6 +2776,26 @@ class TestAlbumArtNormalizerRecursive:
         state = _make_state()
         state.art_normalizer_recursive = _bool_var(False)
         assert "--no-recursive" in self._args(state)
+
+
+class TestAlbumArtNormalizerMode:
+    """The Album Art Normalizer batch step follows the UTIL Mode control strip."""
+
+    @staticmethod
+    def _args(state):
+        return next(
+            e for e in build_utility_args(state) if "Album Art Normalizer" in e[1].name
+        )[2]
+
+    def test_live_update_emits_the_live_flag(self):
+        args = self._args(_make_state(util_global_mode="Live Update"))
+        assert "--live" in args
+        assert "--dry" not in args
+
+    def test_dry_run_emits_the_dry_flag(self):
+        args = self._args(_make_state(util_global_mode="Dry Run"))
+        assert "--dry" in args
+        assert "--live" not in args
 
 
 class TestLyricsManagerRecursive:

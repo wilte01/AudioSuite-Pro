@@ -11,6 +11,8 @@ limits, so neither can be dragged outside what the tool accepts.
 
 Changed in 3.4.0: the pitch slider steps by 0.1 semitone, the window's own
 step, so a drag can land on the same shift either way.
+Changed in 3.5.1: the description becomes a Guide link to the Overview
+(Phase 6).
 """
 
 import tkinter as tk
@@ -26,6 +28,7 @@ from audio_suite_shared.dsp_time_pitch import (
     MIN_RATE,
     MIN_SEMITONES,
 )
+from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import add_slider_row, build_card_shell
 
 
@@ -33,14 +36,11 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     """Build the card's body and its module toggle."""
 
     def _body(body: tk.Frame) -> None:
-        tk.Label(
+        GuideLink(
             body,
-            text="Changes each file's playback speed (pitch kept) or its\n"
-            "pitch (length kept), writing the result beside the source.",
-            font=styles.FONT_CAPTION,
+            "pitch_time.overview",
+            text="Guide: Overview",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 6))
 
         add_slider_row(
