@@ -39,6 +39,9 @@ so a test that builds the real widget tree can destroy it and leave the shared
 root empty.
 
 Changed in 3.2.0: the retired tool's friendly name leaves the map (REC-5).
+Changed in 3.5.1: the intro paragraph becomes a Guide link to What Can Be
+Undone, with the retired tool names removed from the UI and guide (Phase 1 of
+PLAN_2026-12-16_ui_explanations_to_guides.md).
 """
 
 from __future__ import annotations
@@ -404,25 +407,15 @@ class UndoTagEditsApp:
         )
         title.pack(anchor="w")
 
-        explain = tk.Label(
+        from .ui_common import GuideLink
+
+        GuideLink(
             container,
-            justify="left",
-            anchor="w",
-            wraplength=700,
-            text=(
-                "Every time you run a tag-editing tool, Audio Suite saves a "
-                "copy of the tags exactly as they were before that run. Tools "
-                "that repair audio in place (Noise Reduction, Pop & Click "
-                "Remover) save the whole file instead, so undoing one of those "
-                "runs brings back the original audio byte for byte. Choose a "
-                "run below and restore your files to the way they were before "
-                "it happened."
-            ),
-            font=styles.FONT_BODY,
+            "undo_tag_edits.what_can_be_undone",
+            text="Guide: What can be undone",
             bg=styles.BG_APP,
-            fg=styles.FG_SUB,
-        )
-        explain.pack(fill="x", pady=(4, 10))
+            font=styles.FONT_BODY,
+        ).pack(anchor="w", pady=(4, 10))
 
         # ── Recent runs list ──────────────────────────────────────────────
         list_label = tk.Label(

@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.2.0: the saved sub-folder scope and its worker hand-off (REC-2).
 # Changed in 3.3.0: the Setup tab reads control strip, the run-wide
 # *Include subfolders* switch, the operation rows, the explanation and the
@@ -80,11 +82,6 @@ class ChannelToolsApp(SuiteApp):
     program_name = "channel_tools"
     guide_name = "Channel_Tools_User_Guide.docx"
     completion_text = "Channel Edit Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Applies one channel change (swap, mono, left or right) to every file "
-        "in the folder, in place."
-    )
 
     def __init__(
         self,

@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -94,11 +96,6 @@ class KeyDetectorApp(SuiteApp):
     #: The heading the Results tab shows before the first run; a finished run
     #: replaces it with the dry/live text above.
     completion_text = "Key Detection Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Reads the musical key of each file from its audio. "
-        "Dry Run only reports; Live Update writes the key tag."
-    )
 
     def __init__(self, root: tk.Tk) -> None:
         # ── Tk variables ──────────────────────────────────────────────────────

@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
+# guide (Phase 1).
 """
 setup_tab.py
 Builds the Setup tab widgets for BPM Analyzer.
@@ -133,7 +135,12 @@ class _SetupFrame(BaseSetupFrame):
         self._analysis_duration = analysis_duration
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
-        super().__init__(parent, recursive_var=recursive, **kwargs)
+        super().__init__(
+            parent,
+            recursive_var=recursive,
+            recursive_target="bpm_analyzer.setup.recursive",
+            **kwargs,
+        )
 
     def _build_options(self) -> None:
         # --- BPM Range ---

@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -80,11 +82,6 @@ class GenreConsolidatorApp(SuiteApp):
     guide_name = HELP_GUIDE
     #: Replaced per run: a dry run analyses, a live run consolidates.
     completion_text = "Analysis Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Reads each album's genres and writes one shared genre in Live Update. "
-        "Dry Run only shows what it would write."
-    )
     processing_stats_text = "Processed: 0 | With Genre: 0 | Errors: 0"
     #: The consolidated genre string the Results tab shows under the summary.
     result_extra_labels = ("genre_label",)

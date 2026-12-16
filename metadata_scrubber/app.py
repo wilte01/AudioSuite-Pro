@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py — MetadataScrubberApp orchestrator.
@@ -87,11 +89,6 @@ class MetadataScrubberApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Metadata_Scrubber_User_Guide.docx"
     completion_text = "Metadata Scrubbing Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Removes the tags you do not keep from each file. Dry Run reports what "
-        "it would remove; Live Update writes the change."
-    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" 1. Setup ", " 2. Processing ", " 3. Results ")
 

@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """app.py — the CUE Sheet Generator window.
 
 The window is a ``SuiteApp``: the shell supplies the Help bar, the notebook,
@@ -54,11 +56,6 @@ class CueSheetApp(SuiteApp):
     program_name = "cue_sheet"
     guide_name = "CUE_Sheet_Generator_User_Guide.docx"
     completion_text = "CUE Sheet Written!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Writes one CUE sheet that lists the folder's tracks in order. It "
-        "writes the sheet file only; your audio files are not changed."
-    )
 
     def __init__(
         self,

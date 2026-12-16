@@ -1,0 +1,367 @@
+"""Stable links from a window control to one section of a user guide.
+
+Every guide link in the suite names a key in :data:`GUIDE_TARGETS`; no window
+builds a guide path or a heading itself.  The target stores the guide filename,
+the exact Markdown heading and an optional visible leading phrase (the anchor)
+used by the in-app section reader to select the right line.
+
+The guide filename map lives once in
+:mod:`audio_suite_shared.platform_utils` (``guide_to_program``), so this module
+does not keep a second copy of the folder layout.
+
+Changed in 3.5.1: new module - stable guide section targets for the shared
+Guide link, Quick Help section index, shared Setup captions and Undo window
+(PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .platform_utils import guide_to_program
+
+
+@dataclass(frozen=True)
+class GuideTarget:
+    """One section of one shipped user guide.
+
+    Attributes:
+        guide: Tool folder id under ``documentation/user_guides/individual_programs``.
+        guide_file: Shipped ``.docx`` filename the reader and Help button use.
+        heading: Exact heading text in the Markdown guide.
+        anchor: Optional visible leading text of the target paragraph or bullet.
+        label: Optional short section label for the link button.
+    """
+
+    guide: str
+    guide_file: str
+    heading: str
+    anchor: str = ""
+    label: str = ""
+
+
+#: Reverse of the single filename-to-folder map in ``platform_utils``.
+_PROGRAM_GUIDE_FILES: dict[str, str] = {
+    program: filename for filename, program in guide_to_program.items()
+}
+
+#: Guide folder ids that have no ``Overview`` heading.  The Master Driver guide
+#: opens with "What the Master Driver Does" instead.
+_NO_OVERVIEW: frozenset[str] = frozenset({"master_driver"})
+
+#: One heading for each Quick Help concept, for each shell tool.  Only headings
+#: that exist in the guide are listed; the section index uses them directly.
+_QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
+    "album_art_normalizer": {
+        "setup": "Setup",
+        "results": "Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "album_art_sync": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "album_genre_tagger": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "artwork_extractor": {
+        "setup": "Setup Tab",
+        "results": "Results Tab",
+        "troubleshooting": "Troubleshooting",
+    },
+    "asx_extractor": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Permanent Extraction",
+        "results": "Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "audio_fingerprinter": {
+        "setup": "GUI Setup",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "audio_joiner": {
+        "setup": "Setup Tab",
+        "results": "Results Tab",
+        "troubleshooting": "Troubleshooting",
+    },
+    "bpm_analyzer": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "channel_tools": {
+        "setup": "Setup Tab",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Results Tab",
+        "troubleshooting": "Troubleshooting",
+    },
+    "cue_sheet": {
+        "setup": "Setup Tab",
+        "results": "Results Tab",
+        "troubleshooting": "Troubleshooting",
+    },
+    "duplicate_finder": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "file_reorganizer": {
+        "setup": "Setup and Actions",
+        "dry_run": "Dry Run, Copy, and Move",
+        "results": "Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "genre_sync": {
+        "setup": "Setup",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "key_detector": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "library_stats": {
+        "setup": "Scanning",
+        "results": "Results Tab",
+        "troubleshooting": "Troubleshooting",
+    },
+    "lyrics_manager": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "metadata_scrubber": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "mood_analyzer": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "music_format_converter": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "pitch_time": {
+        "setup": "Setup Tab",
+        "results": "Results Tab",
+        "troubleshooting": "Troubleshooting",
+    },
+    "replaygain_analyzer": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "restoration": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "stem_separator": {
+        "setup": "Setup",
+        "dry_run": "Dry Run and Live Update",
+        "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "tag_editor": {
+        "setup": "The Window",
+        "results": "Run Reports",
+    },
+    "tag_field_updater": {
+        "setup": "Using the GUI",
+        "dry_run": "Dry Run Is the Default",
+        "results": "3. Results tab",
+        "troubleshooting": "Troubleshooting",
+    },
+    "tempo_analyzer": {
+        "setup": "Interface Overview",
+        "results": "3. Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "track_splitter": {
+        "setup": "Setup Tab",
+        "results": "Results and the Run Report",
+        "troubleshooting": "Troubleshooting",
+    },
+}
+
+#: Tools that show the shared recursive caption in ``BaseSetupFrame`` and the
+#: Setup heading that holds its explanation.
+_RECURSIVE_HEADINGS: dict[str, str] = {
+    "album_art_normalizer": "Setup",
+    "album_genre_tagger": "Setup",
+    "audio_fingerprinter": "GUI Setup",
+    "bpm_analyzer": "Setup",
+    "genre_sync": "Setup",
+    "lyrics_manager": "Setup",
+    "replaygain_analyzer": "Setup",
+    "restoration": "Setup",
+    "stem_separator": "Setup",
+    "tempo_analyzer": "1. Setup",
+}
+
+#: Tools that show the shared analysis-duration caption in
+#: ``AnalysisSetupFrame``.
+_DURATION_HEADINGS: dict[str, str] = {
+    "key_detector": "Setup",
+    "mood_analyzer": "Setup",
+}
+
+_QUICK_LABELS: dict[str, str] = {
+    "overview": "Overview",
+    "setup": "Setup",
+    "dry_run": "Dry Run and Live Update",
+    "results": "Results",
+    "troubleshooting": "Troubleshooting",
+}
+
+#: Stable key -> target.  New links add an entry here; UI code only names a key.
+GUIDE_TARGETS: dict[str, GuideTarget] = {}
+
+#: Guide filename -> ordered ``(button label, target key)`` pairs for Quick Help.
+_QUICK_HELP_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {}
+
+
+def _add_target(
+    key: str,
+    program: str,
+    heading: str,
+    anchor: str = "",
+    label: str = "",
+) -> None:
+    """Register one target under *key* using the one filename map.
+
+    Args:
+        key: Stable dictionary key named by UI code.
+        program: Tool folder id in ``guide_to_program``.
+        heading: Exact guide heading text.
+        anchor: Optional visible leading text inside that section.
+        label: Optional short section label.
+
+    Raises:
+        KeyError: If *program* has no registered guide filename.
+    """
+    guide_file = _PROGRAM_GUIDE_FILES.get(program)
+    if guide_file is None:
+        raise KeyError(f"No guide file is registered for {program!r}")
+    GUIDE_TARGETS[key] = GuideTarget(
+        guide=program,
+        guide_file=guide_file,
+        heading=heading,
+        anchor=anchor,
+        label=label,
+    )
+
+
+def _build_registry() -> None:
+    """Populate the overview, Quick Help, setup-caption and Undo targets."""
+    for program in sorted(_PROGRAM_GUIDE_FILES):
+        if program not in _NO_OVERVIEW:
+            _add_target(f"{program}.overview", program, "Overview")
+
+    for program, sections in _QUICK_HELP_HEADINGS.items():
+        rows: list[tuple[str, str]] = []
+        overview_key = f"{program}.overview"
+        if overview_key in GUIDE_TARGETS:
+            rows.append((_QUICK_LABELS["overview"], overview_key))
+        for kind in ("setup", "dry_run", "results", "troubleshooting"):
+            heading = sections.get(kind)
+            if heading is None:
+                continue
+            key = f"{program}.quick.{kind}"
+            _add_target(key, program, heading)
+            rows.append((_QUICK_LABELS[kind], key))
+        guide_file = _PROGRAM_GUIDE_FILES[program]
+        _QUICK_HELP_TARGETS[guide_file] = tuple(rows)
+
+    for program, heading in _RECURSIVE_HEADINGS.items():
+        _add_target(
+            f"{program}.setup.recursive",
+            program,
+            heading,
+            anchor="Include subfolders",
+        )
+
+    for program, heading in _DURATION_HEADINGS.items():
+        _add_target(
+            f"{program}.setup.duration",
+            program,
+            heading,
+            anchor="Analysis Duration",
+        )
+
+    _add_target(
+        "undo_tag_edits.what_can_be_undone",
+        "undo_tag_edits",
+        "What Can Be Undone",
+        anchor="Every time you run a tag-editing tool",
+        label="What can be undone",
+    )
+
+
+_build_registry()
+
+
+def get_target(key: str) -> GuideTarget:
+    """Return the target registered under *key*.
+
+    Args:
+        key: Stable target key named by UI code.
+
+    Returns:
+        The matching :class:`GuideTarget`.
+
+    Raises:
+        KeyError: If the key is not in :data:`GUIDE_TARGETS`.
+    """
+    try:
+        return GUIDE_TARGETS[key]
+    except KeyError as exc:
+        raise KeyError(f"Unknown guide target: {key!r}") from exc
+
+
+def overview_target_key(guide_file: str) -> str | None:
+    """Return the target key for *guide_file*'s Overview, if it has one.
+
+    Args:
+        guide_file: Shipped guide filename, such as ``BPM_Analyzer_User_Guide.docx``.
+
+    Returns:
+        The stable overview target key, or ``None`` for a guide with no Overview.
+    """
+    for key, target in GUIDE_TARGETS.items():
+        if target.guide_file == guide_file and key.endswith(".overview"):
+            return key
+    return None
+
+
+def quick_help_targets(guide_file: str) -> tuple[tuple[str, str], ...]:
+    """Return the ordered Quick Help links for *guide_file*.
+
+    Args:
+        guide_file: Shipped guide filename.
+
+    Returns:
+        ``(button label, target key)`` pairs for sections that exist in the
+        guide.  An unknown guide yields an empty tuple.
+    """
+    return _QUICK_HELP_TARGETS.get(guide_file, ())

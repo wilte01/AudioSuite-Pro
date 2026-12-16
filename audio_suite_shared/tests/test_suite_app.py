@@ -44,6 +44,8 @@ folder and reads the status the process really exits with.
 Changed in 3.2.0: the tag-writing window census drops the retired window (REC-5).
 """
 # Changed in 3.3.1: locks the UX phase 1 change.
+# Changed in 3.5.1: the Setup caption lock now checks the Guide link key under
+# the heading instead of the removed run_summary sentence (Phase 1).
 
 from __future__ import annotations
 
@@ -68,6 +70,7 @@ from audio_suite_shared.run_lock import (
     single_instance,
 )
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
+from audio_suite_shared.ui_common import GuideLink
 from tests.launcher_run import prepare_driver_launch
 
 
@@ -933,32 +936,35 @@ class TestEveryTagWritingWindowClaimsItsFolder:
         assert "def releases_folder_run(" in shell
 
 
-class TestRunSummaryCaption:
-    """A Setup tab says what a run does, directly under its heading."""
+class TestSetupGuideLink:
+    """A Setup tab opens the tool guide's Overview under its heading."""
 
-    def test_the_sentence_sits_under_the_heading(self, parent: tk.Frame) -> None:
-        heading = tk.Label(parent, text="BPM Analyzer", bg="#ffffff")
+    def test_the_link_sits_under_the_heading(self, parent: tk.Frame) -> None:
+        heading = tk.Label(parent, text="Tempo Analyzer", bg="#ffffff")
         heading.pack(anchor="w")
         window = object.__new__(_Window)
-        window.run_summary = "Reads the tempo of each file."
+        window.guide_name = "Tempo_Analyzer_User_Guide.docx"
 
         SuiteApp._setup_summary(window, parent)
 
         packed = parent.pack_slaves()
-        captions = [
+        links = [
             index
             for index, widget in enumerate(packed)
-            if isinstance(widget, tk.Label)
-            and str(widget.cget("text")) == "Reads the tempo of each file."
+            if isinstance(widget, GuideLink)
         ]
-        assert captions, "the run sentence was not shown on the Setup tab"
-        assert captions[0] == packed.index(heading) + 1, (
-            "the sentence must read directly below the heading"
+        assert links, "the Overview Guide link was not shown on the Setup tab"
+        link = packed[links[0]]
+        assert isinstance(link, GuideLink)
+        assert link.target_key == "tempo_analyzer.overview"
+        assert str(link.cget("text")) == "Guide"
+        assert links[0] == packed.index(heading) + 1, (
+            "the Guide link must read directly below the heading"
         )
 
-    def test_a_window_without_a_sentence_adds_no_label(self, parent: tk.Frame) -> None:
+    def test_a_window_without_a_guide_adds_no_link(self, parent: tk.Frame) -> None:
         window = object.__new__(_Window)
-        window.run_summary = ""
+        window.guide_name = ""
         before = len(parent.winfo_children())
 
         SuiteApp._setup_summary(window, parent)

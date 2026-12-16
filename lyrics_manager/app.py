@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -98,11 +100,6 @@ class LyricsManagerApp(SuiteApp):
     #: The heading the tab shows before a run; a finished run replaces it with
     #: the wording for its mode, which starts here.
     completion_text: str = DRY_COMPLETE_LABEL
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Looks up lyrics for each file and saves them in the tags in Live "
-        "Update. Dry Run only reports what it finds."
-    )
     #: The preset keys this tool has always written (``lyrics_preset_<name>``).
     PRESET_KEY_PREFIX: ClassVar[str] = "lyrics"
 

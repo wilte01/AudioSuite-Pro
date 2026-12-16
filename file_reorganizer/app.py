@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """
 app.py
 Tkinter GUI for Tag-Based File Reorganizer.
@@ -136,11 +138,6 @@ class FileReorganizerApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "File_Reorganizer_User_Guide.docx"
     completion_text = "Reorganization Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Copies files into folders built from their tags. "
-        "Dry Run shows the plan; Live Update copies or moves the files."
-    )
 
     #: The key these presets live under in the shared store.
     TOOL_ID = _TOOL_ID

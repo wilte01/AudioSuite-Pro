@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """
 app.py
 MusicFormatConverterApp — thin orchestrator.
@@ -83,11 +85,6 @@ class MusicFormatConverterApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = HELP_GUIDE
     completion_text = "Conversion Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Converts each file in the folder to the format you choose. Your "
-        "original files stay unless you tick Delete originals."
-    )
 
     #: The key these presets live under in the shared store.
     TOOL_ID = TOOL_ID

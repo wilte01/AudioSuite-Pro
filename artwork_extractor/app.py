@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """app.py — the Artwork Extractor window.
 
 A ``SuiteApp``: the shell supplies the Help bar, the notebook, the Processing
@@ -61,11 +63,6 @@ class ArtworkExtractorApp(SuiteApp):
     program_name = "artwork_extractor"
     guide_name = "Artwork_Extractor_User_Guide.docx"
     completion_text = "Artwork Extracted!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Writes each file's embedded cover beside it as a separate image "
-        "file. Dry Run only reports what it would write."
-    )
 
     def __init__(
         self,

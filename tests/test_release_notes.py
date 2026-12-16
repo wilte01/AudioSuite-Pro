@@ -413,6 +413,10 @@ EXCEPTION_SUFFIXES: tuple[str, ...] = (
     # with no comment syntax, so it is exempted exactly like the
     # ``.docx``/``.pptx`` pair above rather than annotated.
     ".pdf",
+    # 3.5.1 guide-move ledger (tests/data/guide_text_moves.tsv): tab-separated
+    # test data has no comment syntax; tests/test_guide_links.py locks its
+    # header, rows and source-guide checks.
+    ".tsv",
 )
 
 #: Categories asserted non-empty below - a comment-less or regenerated-binary

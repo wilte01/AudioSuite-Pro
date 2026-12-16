@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """Tkinter window for the Restoration (declip) tool.
 
 Built on ``SuiteApp`` — the suite's one window shell — so the notebook, the
@@ -81,11 +83,6 @@ class RestorationApp(SuiteApp):
     HELP_GUIDE = "Restoration_User_Guide.docx"
     guide_name = HELP_GUIDE
     completion_text = "Declip Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Repairs clipped peaks and crackle in each file. "
-        "Dry Run only reports; Live Update rewrites the file in place."
-    )
     #: Every file the run visits is attempted and the ones it rewrote are
     #: "repaired"; the report and the stats line both use that word.
     TAGGED_LABEL = "Repaired"

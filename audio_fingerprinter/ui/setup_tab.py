@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
+# guide (Phase 1).
 """
 setup_tab.py — Setup tab for Audio Fingerprinter.
 
@@ -164,7 +166,11 @@ class _SetupFrame(BaseSetupFrame):
         self._on_save_mb_token = on_save_mb_token
         self._on_clear_mb_token = on_clear_mb_token
         super().__init__(
-            parent, recursive_var=self._recursive_var, scrollable_options=True, **kwargs
+            parent,
+            recursive_var=self._recursive_var,
+            recursive_target="audio_fingerprinter.setup.recursive",
+            scrollable_options=True,
+            **kwargs,
         )
 
     def _build_options(self) -> None:

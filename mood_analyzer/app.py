@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -110,11 +112,6 @@ class MoodAnalyzerApp(SuiteApp):
     #: The heading the Results tab shows before the first run; a finished run
     #: replaces it with the dry/live text above.
     completion_text = "Mood Analysis Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Reads a mood from each file's audio. "
-        "Dry Run only reports; Live Update writes the mood tag."
-    )
 
     def __init__(self, root: tk.Tk) -> None:
         # ── Tk variables ──────────────────────────────────────────────────────

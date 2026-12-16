@@ -8,6 +8,8 @@ own settings - or its preset row above the run controls - breaks that order for
 one window only, which is exactly the drift this lock exists to stop.
 
 Changed in 3.3.0: new module.
+Changed in 3.5.1: the shared scope caption becomes a Guide link and the test
+passes a registered recursive_target key (Phase 1).
 
 Two shapes are covered without opening a window:
 
@@ -25,7 +27,7 @@ import tkinter as tk
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -78,6 +80,7 @@ def _build_tab(parent: tk.Misc, **overrides: object) -> BaseSetupFrame:
         "auto_start_var": vars_["auto_start"],
         "auto_end_var": vars_["auto_end"],
         "recursive_var": vars_["scope"],
+        "recursive_target": "bpm_analyzer.setup.recursive",
         "preset_names": ["Preset A"],
         "on_save_preset": MagicMock(),
         "on_delete_preset": MagicMock(),
@@ -147,14 +150,17 @@ class TestSharedSkeletonOrder:
         ]
         assert "Include subfolders" not in texts
 
-    def test_the_caption_is_the_shared_one(self, parent: tk.Frame) -> None:
+    def test_the_caption_is_a_shared_guide_link(self, parent: tk.Frame) -> None:
         frame = _build_tab(parent)
-        texts = [
-            str(child.cget("text"))
-            for child in _scope_row(frame).winfo_children()
-            if isinstance(child, tk.Label)
+        children = _scope_row(frame).winfo_children()
+        labels = [
+            str(child.cget("text")) for child in children if isinstance(child, tk.Label)
         ]
-        assert "(off scans the selected folder only)" in texts
+        assert "(off scans the selected folder only)" not in labels
+        links = [child for child in children if isinstance(child, GuideLink)]
+        assert len(links) == 1
+        assert links[0].cget("text") == "Guide"
+        assert links[0].target_key == "bpm_analyzer.setup.recursive"
 
 
 class TestNoToolEmitsTheGlobalOptionsItself:

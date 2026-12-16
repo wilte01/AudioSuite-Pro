@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """app.py — the Pitch / Time window.
 
 The shell (Help bar, notebook, Processing and Results tabs) comes from
@@ -74,11 +76,6 @@ class PitchTimeApp(SuiteApp):
     program_name = "pitch_time"
     guide_name = "Pitch_Time_User_Guide.docx"
     completion_text = "Pitch / Time Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Changes the speed or the pitch of each file and writes a new copy beside it. "
-        "The original files stay as they are."
-    )
 
     def __init__(
         self,

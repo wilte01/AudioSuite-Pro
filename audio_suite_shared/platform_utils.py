@@ -31,13 +31,15 @@ Changed in 2.8.0: the guide mapping loses the retired denoiser.
 Changed in 3.2.0: the retired batch tagger's guide leaves the map (REC-5).
 """
 # Changed in 3.3.1: a window is fitted to the screen it opens on.
-# Changed in 3.3.1: a failed geometry save is logged, never raised into Tk.
+# Changed in 3.5.1: one shared guide locator feeds open_help and the in-app
+# section reader; the filename map moves to module level.
 
 import logging
 import re
 import subprocess
 import sys
 import tkinter as tk
+from dataclasses import dataclass
 from pathlib import Path
 from tkinter import messagebox
 from typing import Any
@@ -137,6 +139,121 @@ def docx_handler_available() -> bool:
         return False
 
 
+#: Guide filename -> tool folder under
+#: ``documentation/user_guides/individual_programs/``.
+#: This is the one guide-filename map; ``guide_links`` derives its targets from it.
+guide_to_program = {
+    "Album_Art_Normalizer_User_Guide.docx": "album_art_normalizer",
+    "Album_Art_Synchronizer_User_Guide.docx": "album_art_sync",
+    "AlbumGenre_Tagger_User_Guide.docx": "album_genre_tagger",
+    "ASX_Playlist_Extractor_User_Guide.docx": "asx_extractor",
+    "Artwork_Extractor_User_Guide.docx": "artwork_extractor",
+    "Audio_Fingerprinter_User_Guide.docx": "audio_fingerprinter",
+    "Audio_Refinery_User_Guide.docx": "audio_refinery",
+    "BPM_Analyzer_User_Guide.docx": "bpm_analyzer",
+    "CD_Ripper_User_Guide.docx": "cd_ripper",
+    "CUE_Sheet_Generator_User_Guide.docx": "cue_sheet",
+    "File_Reorganizer_User_Guide.docx": "file_reorganizer",
+    "Genre_Sync_User_Guide.docx": "genre_sync",
+    "Key_Detector_User_Guide.docx": "key_detector",
+    "Library_Stats_User_Guide.docx": "library_stats",
+    "Lyrics_Manager_User_Guide.docx": "lyrics_manager",
+    "Master_Driver_User_Guide.docx": "master_driver",
+    "Audio_Joiner_User_Guide.docx": "audio_joiner",
+    "Pitch_Time_User_Guide.docx": "pitch_time",
+    "Channel_Tools_User_Guide.docx": "channel_tools",
+    "Metadata_Scrubber_User_Guide.docx": "metadata_scrubber",
+    "Mood_Analyzer_User_Guide.docx": "mood_analyzer",
+    "Music_Format_Converter_User_Guide.docx": "music_format_converter",
+    "ReplayGain_Analyzer_User_Guide.docx": "replaygain_analyzer",
+    "Duplicate_Finder_User_Guide.docx": "duplicate_finder",
+    "Restoration_User_Guide.docx": "restoration",
+    "Spectral_Repair_User_Guide.docx": "spectral_repair",
+    "Spectral_Viewer_User_Guide.docx": "spectral_viewer",
+    "Stem_Separator_User_Guide.docx": "stem_separator",
+    "Tag_Field_Updater_User_Guide.docx": "tag_field_updater",
+    "Tag_Editor_User_Guide.docx": "tag_editor",
+    "Tempo_Analyzer_User_Guide.docx": "tempo_analyzer",
+    "Track_Splitter_User_Guide.docx": "track_splitter",
+    "Undo_Tag_Edits_User_Guide.docx": "undo_tag_edits",
+}
+
+
+@dataclass(frozen=True)
+class GuideLocation:
+    """Where a guide filename resolves inside one installation root.
+
+    Attributes:
+        path: Existing guide path, or the primary candidate when missing;
+            ``None`` for an unknown filename.
+        folder: Human-readable folder named by the missing-file warning.
+        is_glossary: True for the suite-level glossary reference page.
+    """
+
+    path: Path | None
+    folder: str = ""
+    is_glossary: bool = False
+
+
+def locate_guide(guide_filename: str) -> GuideLocation:
+    """Resolve *guide_filename* under the installation root.
+
+    Args:
+        guide_filename: Shipped guide filename.
+
+    Returns:
+        The guide location.  An unknown filename has ``path=None``; a known but
+        absent file keeps its primary candidate path so the Help warning can
+        name it.
+    """
+    # Changed in 2.5.0: the installation root, not the working directory.
+    # The old walk looked for a folder *named* AudioSuite-Pro, so a renamed
+    # checkout, a shortcut started elsewhere or any packaged build reported
+    # the guide missing while it sat exactly where it was installed (D-44).
+    current_dir = suite_root()
+    if guide_filename == GLOSSARY_GUIDE:
+        help_file = (
+            current_dir / "documentation" / "user_guides" / "reference" / guide_filename
+        )
+        return GuideLocation(help_file, "documentation/user_guides/reference/", True)
+
+    program_name = guide_to_program.get(guide_filename)
+    if not program_name:
+        return GuideLocation(None)
+
+    help_file = (
+        current_dir
+        / "documentation"
+        / "user_guides"
+        / "individual_programs"
+        / program_name
+        / guide_filename
+    )
+    folder = f"documentation/user_guides/individual_programs/{program_name}/"
+    if not help_file.exists():
+        program_dir = Path(str(current_dir)) / program_name.replace("_", "")
+        if program_dir.exists():
+            old_help_file = program_dir / guide_filename
+            if old_help_file.exists():
+                help_file = old_help_file
+    return GuideLocation(help_file, folder)
+
+
+def resolve_guide_path(guide_filename: str) -> Path | None:
+    """Return the existing path of *guide_filename*, or ``None``.
+
+    Args:
+        guide_filename: Shipped guide filename.
+
+    Returns:
+        The resolved guide path when the file exists; otherwise ``None``.
+    """
+    location = locate_guide(guide_filename)
+    if location.path is None or not location.path.exists():
+        return None
+    return location.path
+
+
 def open_help(guide_filename: str) -> None:
     """
     Open the named user-guide document from ``documentation/user_guides/``.
@@ -146,93 +263,16 @@ def open_help(guide_filename: str) -> None:
         guide_filename: Filename of the user guide
             (e.g. 'BPM_Analyzer_User_Guide.docx').
     """
-    # Changed in 2.5.0: the installation root, not the working directory.
-    # The old walk looked for a folder *named* AudioSuite-Pro, so a renamed
-    # checkout, a shortcut started elsewhere or any packaged build reported
-    # the guide missing while it sat exactly where it was installed (D-44).
-    current_dir = suite_root()
-
-    # Determine program name from guide filename (most reliable approach)
-    program_name = None
-
-    # Map guide filenames to program names
-    guide_to_program = {
-        "Album_Art_Normalizer_User_Guide.docx": "album_art_normalizer",
-        "Album_Art_Synchronizer_User_Guide.docx": "album_art_sync",
-        "AlbumGenre_Tagger_User_Guide.docx": "album_genre_tagger",
-        "ASX_Playlist_Extractor_User_Guide.docx": "asx_extractor",
-        # Changed in 2.6.0: the Artwork Extractor's guide (F-E10 follow-up).
-        "Artwork_Extractor_User_Guide.docx": "artwork_extractor",
-        "Audio_Fingerprinter_User_Guide.docx": "audio_fingerprinter",
-        "Audio_Refinery_User_Guide.docx": "audio_refinery",
-        "BPM_Analyzer_User_Guide.docx": "bpm_analyzer",
-        "CD_Ripper_User_Guide.docx": "cd_ripper",
-        "CUE_Sheet_Generator_User_Guide.docx": "cue_sheet",
-        "File_Reorganizer_User_Guide.docx": "file_reorganizer",
-        "Genre_Sync_User_Guide.docx": "genre_sync",
-        "Key_Detector_User_Guide.docx": "key_detector",
-        "Library_Stats_User_Guide.docx": "library_stats",
-        "Lyrics_Manager_User_Guide.docx": "lyrics_manager",
-        "Master_Driver_User_Guide.docx": "master_driver",
-        "Audio_Joiner_User_Guide.docx": "audio_joiner",
-        # Changed in 2.7.0: the pitch/time tool's guide (F-S4).
-        "Pitch_Time_User_Guide.docx": "pitch_time",
-        "Channel_Tools_User_Guide.docx": "channel_tools",
-        "Metadata_Scrubber_User_Guide.docx": "metadata_scrubber",
-        "Mood_Analyzer_User_Guide.docx": "mood_analyzer",
-        "Music_Format_Converter_User_Guide.docx": "music_format_converter",
-        "ReplayGain_Analyzer_User_Guide.docx": "replaygain_analyzer",
-        "Duplicate_Finder_User_Guide.docx": "duplicate_finder",
-        "Restoration_User_Guide.docx": "restoration",
-        # Changed in 3.0.0: the spectral repair editor's guide (F-M2 order #5).
-        "Spectral_Repair_User_Guide.docx": "spectral_repair",
-        "Spectral_Viewer_User_Guide.docx": "spectral_viewer",
-        "Stem_Separator_User_Guide.docx": "stem_separator",
-        "Tag_Field_Updater_User_Guide.docx": "tag_field_updater",
-        "Tag_Editor_User_Guide.docx": "tag_editor",
-        "Tempo_Analyzer_User_Guide.docx": "tempo_analyzer",
-        "Track_Splitter_User_Guide.docx": "track_splitter",
-        "Undo_Tag_Edits_User_Guide.docx": "undo_tag_edits",
-    }
-
-    if guide_filename == GLOSSARY_GUIDE:
-        # Changed in 3.4.0: one explicit route for the suite glossary. It is not
-        # in guide_to_program, because that map names a folder per tool, so an
-        # unknown filename still reaches the warning below unchanged.
-        help_file = (
-            current_dir / "documentation" / "user_guides" / "reference" / guide_filename
+    location = locate_guide(guide_filename)
+    if location.path is None:
+        messagebox.showwarning(
+            "Help File Not Found",
+            f"Unknown help guide: {guide_filename}\n\n"
+            f"Please ensure the guide filename is correct.",
         )
-        folder = "documentation/user_guides/reference/"
-    else:
-        program_name = guide_to_program.get(guide_filename)
-
-        if not program_name:
-            messagebox.showwarning(
-                "Help File Not Found",
-                f"Unknown help guide: {guide_filename}\n\n"
-                f"Please ensure the guide filename is correct.",
-            )
-            return
-
-        # Check the new centralized location first
-        help_file = (
-            current_dir
-            / "documentation"
-            / "user_guides"
-            / "individual_programs"
-            / program_name
-            / guide_filename
-        )
-        folder = f"documentation/user_guides/individual_programs/{program_name}/"
-
-        # Fallback to old location if not found in new location
-        if not help_file.exists():
-            program_dir = Path(str(current_dir)) / program_name.replace("_", "")
-            if program_dir.exists():
-                old_help_file = program_dir / guide_filename
-                if old_help_file.exists():
-                    help_file = old_help_file
-
+        return
+    help_file = location.path
+    folder = location.folder
     if not help_file.exists():
         messagebox.showwarning(
             "Help File Not Found",

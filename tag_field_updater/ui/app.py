@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """Tkinter UI for Tag Field Updater.
 
@@ -138,11 +140,6 @@ class TagFieldUpdaterApp(SuiteApp):
     #: The heading the tab shows before a run; a finished run replaces it with
     #: the wording for its mode, which starts here.
     completion_text: str = DRY_COMPLETE_LABEL
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Fills tag fields from the rule you set. Dry Run shows the changes "
-        "first; Live Update writes them to the files."
-    )
 
     #: The manifest id the window has always declared (tests and the driver read
     #: it); ``program_name`` above is the shell's copy of the same value.

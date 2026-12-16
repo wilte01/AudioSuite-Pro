@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
+# guide (Phase 1).
 """Setup tab for the Restoration tool.
 
 The mode selector picks the repair; each mode's settings sit under it, and the
@@ -155,7 +157,11 @@ class _SetupFrame(BaseSetupFrame):
         self._wow_drift = wow_drift
         self._dereverb_rt60 = dereverb_rt60
         super().__init__(
-            parent, recursive_var=recursive, scrollable_options=True, **kwargs
+            parent,
+            recursive_var=recursive,
+            recursive_target="restoration.setup.recursive",
+            scrollable_options=True,
+            **kwargs,
         )
 
     def _build_options(self) -> None:

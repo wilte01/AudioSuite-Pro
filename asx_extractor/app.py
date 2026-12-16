@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
 """
 app.py
@@ -68,11 +70,6 @@ class ASXExtractorTool(SuiteApp):
     DRY_COMPLETE_LABEL = "Dry Run Complete!"
     LIVE_COMPLETE_LABEL = "Extraction Complete!"
     completion_text = DRY_COMPLETE_LABEL
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Reads .asx playlist files and copies the audio they list into one "
-        "folder. Dry Run only lists what it finds."
-    )
     #: This window counts playlists extracted and playlists that failed.
     processing_stats_text = "Extracted: 0 | Failed: 0"
 

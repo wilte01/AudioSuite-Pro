@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """
 app.py — LibraryStatsApp GUI dashboard.
 
@@ -149,11 +151,6 @@ class LibraryStatsApp(SuiteApp):
     program_name = "library_stats"
     guide_name = "Library_Stats_User_Guide.docx"
     completion_text = "Library Scan Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Reads the tags of every file and counts what the library holds. "
-        "It changes no file."
-    )
     tab_labels = (
         " 1. Setup ",
         " 2. Processing ",

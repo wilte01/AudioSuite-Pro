@@ -180,3 +180,14 @@ The five DSP utilities REFINE absorbed are the exception: they no longer have la
 
 - **Window size: **The window opens at a size the screen can hold. A size saved
   on a bigger screen is cut down to fit, so the start button stays on the screen.
+
+### Quick Help
+
+The Quick Help button opens a short index of this guide's sections.
+
+1. Setup: choose the folder and the settings. Dry Run only writes a report and changes no file.
+2. Press Start. The Processing tab shows each file as it is done.
+3. Stop ends the run after the file being written. Nothing else is started.
+4. Results shows what happened. View Log opens the report, and Undo This Run puts the files back as they were.
+
+The Help button opens the full guide, and Glossary explains the audio words.

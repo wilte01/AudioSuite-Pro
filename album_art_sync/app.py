@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py — AudioSuiteV6 orchestrator for Album Art Sync.
@@ -109,11 +111,6 @@ class AudioSuiteV6(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Album_Art_Synchronizer_User_Guide.docx"
     completion_text = "Album Art Sync Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Finds album art for each album and embeds it in the files. "
-        "Dry Run only reports; Live Update writes the art."
-    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" Setup ", " Processing ", " Results ")
 

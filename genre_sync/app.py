@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -73,11 +75,6 @@ class GenreSetterApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Genre_Sync_User_Guide.docx"
     completion_text = "Processing Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Picks one genre for each album from its artist and album genres, then "
-        "writes it to every file. Dry Run only reports the choice."
-    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" 1. Setup ", " 2. Processing ", " 3. Results ")
     # The counters this tool reports; a run overwrites the line from its ticks.

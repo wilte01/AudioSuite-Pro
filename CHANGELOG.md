@@ -22,6 +22,18 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+### Changed
+- **Explanations now live in the User Guides, with a Guide link where they
+  used to sit.** Each shell window shows a short `Guide` link under its Setup
+  heading that opens the guide's Overview in a small reader window, with
+  buttons for the full guide and the Glossary. Quick Help now lists links to
+  the guide's sections instead of repeating the four shared steps, and the
+  shared `Include subfolders` and `Analysis Duration` captions are Guide
+  links. The Undo Tag Edits window links to a corrected `What Can Be Undone`
+  section that names the current tools that write audio in place, and the
+  Master Driver guide now holds the Quick Help steps. No feature or warning
+  was removed.
+
 ### Fixed
 - **Folder pickers accept legal names with apostrophes, brackets, parentheses,
   commas, ampersands and accented letters.** A folder named

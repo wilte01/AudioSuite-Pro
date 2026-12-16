@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -90,11 +92,6 @@ class TempoAnalyzerApp(SuiteApp):
     guide_name = HELP_GUIDE
     # The heading the Results tab opens with; a finished run sets its own.
     completion_text = "Tempo Analysis Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Reads the tempo of each file in the folder. Dry Run only reports it; "
-        "Live Update writes the tempo to the file's tags."
-    )
 
     #: The key these presets live under in the shared store.
     TOOL_ID = TOOL_ID

@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """
 app.py
 StemSeparatorApp — thin orchestrator for the Stem Separator.
@@ -75,11 +77,6 @@ class StemSeparatorApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Stem_Separator_User_Guide.docx"
     completion_text = "Stem Separation Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Splits each file into separate instrument stems and writes them to "
-        "the output folder. Your source files are not changed."
-    )
     # The labels this window has always shown; the shell does not renumber them.
     tab_labels = (" Setup ", " Processing ", " Results ")
 

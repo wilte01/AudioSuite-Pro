@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -88,11 +90,6 @@ class ReplayGainAnalyzerApp(SuiteApp):
     guide_name = HELP_GUIDE
     # The heading the Results tab opens with; a finished run sets its own.
     completion_text = "ReplayGain Analysis Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Measures how loud each file is. Dry Run only reports the result; "
-        "Live Update writes the loudness tags the player reads."
-    )
     # The counters this tool reports; a run overwrites the line from its ticks.
     processing_stats_text = "Processed: 0 | Errors: 0"
 

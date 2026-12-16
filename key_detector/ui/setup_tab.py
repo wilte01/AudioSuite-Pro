@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
+# guide (Phase 1).
 """
 setup_tab.py - Setup tab for Key Detector & Tagger.
 
@@ -55,6 +57,7 @@ def build(
         on_delete_preset=on_delete_preset,
         on_preset_selected=on_preset_selected,
         analysis_duration=analysis_duration,
+        duration_target="key_detector.setup.duration",
         parallel_mode=parallel_mode,
         max_workers=max_workers,
         recursive_var=recursive,

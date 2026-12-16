@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 2.6.0: exact-duplicate mode (F-E9) — the Setup control, the driver
 # flag that mirrors it, and the run it configures.
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
@@ -120,11 +122,6 @@ class DuplicateFinderApp(SuiteApp):
     #: The heading the tab shows before a run; a finished run replaces it with
     #: the wording for its mode, which starts here.
     completion_text: str = DRY_COMPLETE_LABEL
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Finds duplicate files by audio fingerprint and shows the groups. "
-        "Live Update applies the handling you choose below."
-    )
 
     #: Config-key prefix for the shared preset methods.  A ``ClassVar`` on the
     #: old base, so it must stay one here: an instance annotation is an

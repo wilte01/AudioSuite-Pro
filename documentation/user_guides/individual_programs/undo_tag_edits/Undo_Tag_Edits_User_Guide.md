@@ -26,10 +26,12 @@ You can also launch Undo Tag Edits directly by double-clicking Undo_Tag_Edits.py
 
 ## What Can Be Undone
 
+Every time you run a tag-editing tool, Audio Suite saves a copy of the tags exactly as they were before that run. Tools that rewrite audio in place (for example Audio Refinery, Channel Tools, Restoration and Spectral Repair) save the whole file instead, so undoing one of those runs brings back the original audio byte for byte. Choose a run below and restore your files to the way they were before it happened.
+
 Undo history is recorded automatically by the tools that change tag metadata, by the tools that repair audio in place, and by the Tag-Based File Reorganizer. Typical examples:
 
 - **Tag edits: **anything written by a batch tag run, such as BPM, tempo, key, mood, genre, ReplayGain tags or embedded album artwork — the original tags (or cover image) are restored.
-- **In-place audio repairs: **files repaired by Noise Reduction or Pop & Click Remover are put back exactly as they were before the run — the original audio, byte for byte, along with the tags that were in the file at the time. The preview line for these runs reads 'Restore original audio' rather than 'Restore tags'.
+- **In-place audio writes: **files rewritten in place by Audio Refinery, Channel Tools, Restoration or Spectral Repair are put back exactly as they were before the run — the original audio, byte for byte, along with the tags that were in the file at the time. The preview line for these runs reads 'Restore original audio' rather than 'Restore tags'.
 - **File moves: **files that a reorganiser run moved are moved back to their original folder.
 - **File copies: **copies created by a reorganiser run are removed from the destination folder.
 - **Deletions: **files removed by a Music Format Converter run with delete-originals ticked are brought back with their original content.

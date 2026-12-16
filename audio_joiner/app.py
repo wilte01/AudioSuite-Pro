@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """app.py — the Audio Joiner window.
 
 The shell (Help bar, notebook, Processing and Results tabs) comes from
@@ -70,11 +72,6 @@ class AudioJoinerApp(SuiteApp):
     program_name = "audio_joiner"
     guide_name = "Audio_Joiner_User_Guide.docx"
     completion_text = "Join Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Joins the folder's segments, in the order set below, into one file. "
-        "The source files are left alone."
-    )
 
     def __init__(
         self,

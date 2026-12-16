@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
+# guide (Phase 1).
 """
 setup_tab.py
 Setup tab for Album Genre Tagger.
@@ -103,7 +105,12 @@ class _SetupFrame(BaseSetupFrame):
         **kwargs: Any,
     ) -> None:
         self._min_coverage = min_coverage
-        super().__init__(parent, recursive_var=recursive, **kwargs)
+        super().__init__(
+            parent,
+            recursive_var=recursive,
+            recursive_target="album_genre_tagger.setup.recursive",
+            **kwargs,
+        )
 
     def _build_options(self) -> None:
         # Minimum coverage

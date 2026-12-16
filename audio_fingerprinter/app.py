@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -142,11 +144,6 @@ class FingerprinterApp(SuiteApp):
     tab_labels = (" 1. Setup ", " 2. Processing ", " 3. Results ")
     #: The heading the Results tab shows when a run finishes.
     completion_text = "Fingerprinting Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Reads an audio fingerprint of each file and looks it up online. "
-        "Dry Run only reports; Live Update writes the matches it finds into the tags."
-    )
     #: This window counts processed files, identified matches and errors.
     processing_stats_text = "Processed: 0 | Identified: 0 | Errors: 0"
     #: The ISRC submission outcome sits below the Results summary; the shell

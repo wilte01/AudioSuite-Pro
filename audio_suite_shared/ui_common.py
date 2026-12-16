@@ -58,6 +58,11 @@ Changed in 2.4.3: split into ``ui_tabs`` (Results/Processing tabs),
 ``ui_presets`` (preset helpers); every moved name is re-exported here, so an
 existing ``from audio_suite_shared.ui_common import ...`` is unchanged
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
+
+Changed in 3.5.1: ``GuideLink`` replaces explanatory captions with a link to
+one guide section; ``BaseSetupFrame`` and ``AnalysisSetupFrame`` take the
+tool's target key instead of repeating the old captions (Phase 1 of
+PLAN_2026-12-16_ui_explanations_to_guides.md).
 """
 
 import logging
@@ -68,6 +73,7 @@ from typing import Any, Callable, cast
 
 from . import styles
 from .constants import cap_workers_to_slot_grid
+from .guide_links import get_target
 from .optional_deps import InstallOutcome, Requirement, ensure
 from .ui_dialogs import show_message as show_message
 from .ui_driver_controls import DriverControlsPanel
@@ -152,6 +158,72 @@ class ScrolledBody(tk.Frame):
             self.canvas.yview_scroll(int(-event.delta / 120), "units")
 
 
+class GuideLink(tk.Button):
+    """Flat one-line button that opens one guide section in the in-app reader.
+
+    The button carries a stable target key from
+    :data:`audio_suite_shared.guide_links.GUIDE_TARGETS`; it never builds a
+    guide path or heading itself.  It has keyboard focus and opens on Return or
+    Space, and it reads like a link rather than a second full-width button.
+    """
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        target_key: str,
+        *,
+        text: str = "Guide",
+        bg: str = styles.BG_WHITE,
+        font: Any = None,
+    ) -> None:
+        """Build the link for *target_key*.
+
+        Args:
+            parent: Row or frame that owns the link.
+            target_key: Stable key in ``GUIDE_TARGETS``.
+            text: Button label; defaults to ``Guide``.
+            bg: Background colour matching the row.
+            font: Optional font override; defaults to the caption font.
+
+        Raises:
+            KeyError: If *target_key* is not registered.
+        """
+        get_target(target_key)
+        self._target_key = target_key
+        accent = styles.get_main()
+        super().__init__(
+            parent,
+            text=text,
+            command=self._open_target,
+            font=font or styles.FONT_CAPTION,
+            bg=bg,
+            fg=accent,
+            activebackground=bg,
+            activeforeground=accent,
+            relief=tk.FLAT,
+            borderwidth=0,
+            highlightthickness=1,
+            highlightbackground=bg,
+            highlightcolor=accent,
+            padx=0,
+            pady=0,
+            cursor="hand2",
+            takefocus=True,
+        )
+        self.bind("<Return>", lambda _event: self._open_target())
+
+    @property
+    def target_key(self) -> str:
+        """Return the stable guide target key this link opens."""
+        return self._target_key
+
+    def _open_target(self) -> None:
+        """Open the link's section in the shared reader."""
+        from .guide_viewer import open_target
+
+        open_target(self._target_key, parent=self.winfo_toplevel())
+
+
 class BaseSetupFrame(tk.Frame):
     """Shared skeleton for tool Setup tabs.
 
@@ -184,7 +256,8 @@ class BaseSetupFrame(tk.Frame):
         on_preset_selected: Callable[[str], None] | None = None,
         preset_row_always: bool = False,
         recursive_var: tk.BooleanVar | None = None,
-        recursive_caption: str | None = "(off scans the selected folder only)",
+        recursive_caption: str | None = None,
+        recursive_target: str = "",
         browse_text: str = "Browse...",
         modes: tuple[str, ...] | None = None,
         include_controls_panel: bool = True,
@@ -222,8 +295,11 @@ class BaseSetupFrame(tk.Frame):
             recursive_var: The run's *Include subfolders* variable; the switch
                 renders above the tool's own settings when supplied, and no
                 switch renders when None.
-            recursive_caption: Caption beside the scope switch; None renders
-                the switch alone.
+            recursive_caption: Optional literal caption beside the scope switch;
+                None renders the shared Guide link when ``recursive_target`` is
+                given, or the switch alone when it is not.
+            recursive_target: Guide target key for the scope switch's shared
+                explanation; the tool supplies its own key.
             browse_text: Text for the Browse button.
             modes: Custom mode labels for the run-controls panel; None keeps
                 the panel's default ("Dry Run", "Live Update").
@@ -261,6 +337,7 @@ class BaseSetupFrame(tk.Frame):
         self._preset_row_always = preset_row_always
         self._recursive_var = recursive_var
         self._recursive_caption = recursive_caption
+        self._recursive_target = recursive_target
         self._browse_text = browse_text
         self._modes = modes
         self._include_controls_panel = include_controls_panel
@@ -301,7 +378,11 @@ class BaseSetupFrame(tk.Frame):
         the same way down the page.
         """
         if self._recursive_var is not None:
-            self.add_recursive_row(self._recursive_var, self._recursive_caption)
+            self.add_recursive_row(
+                self._recursive_var,
+                self._recursive_caption,
+                self._recursive_target,
+            )
         self._add_preset_row()
 
     def _add_options_and_start(self) -> None:
@@ -504,14 +585,16 @@ class BaseSetupFrame(tk.Frame):
     def add_recursive_row(
         self,
         recursive_var: tk.BooleanVar,
-        caption: str | None = "(off scans the selected folder only)",
+        caption: str | None = None,
+        target: str = "",
     ) -> None:
         """Add the standard *Include subfolders* switch.
 
         Args:
             recursive_var: BooleanVar holding the run's scan scope.
-            caption:       Explanatory caption shown to the right; ``None``
-                renders the switch alone.
+            caption:       Optional literal caption shown to the right.
+            target:        Guide target key shown as a Guide link when
+                *caption* is None; neither renders the switch alone.
         """
         # The scan scope is a run-level choice, so it stays outside the
         # scrolling settings column and is always visible (3.3.0).
@@ -536,6 +619,8 @@ class BaseSetupFrame(tk.Frame):
                 bg=styles.BG_WHITE,
                 fg=styles.FG_SUB,
             ).pack(side=tk.LEFT, padx=10)
+        elif target:
+            GuideLink(row, target, bg=styles.BG_WHITE).pack(side=tk.LEFT, padx=10)
 
     # ── Public API ─────────────────────────────────────────────────────────
 
@@ -604,6 +689,7 @@ class AnalysisSetupFrame(BaseSetupFrame):
         parallel_mode: tk.BooleanVar | None = None,
         max_workers: tk.IntVar | None = None,
         parallel_caption: str = "",
+        duration_target: str = "",
         help_heading: str | None = None,
         help_text: str | None = None,
         help_wraplength: int = 520,
@@ -621,6 +707,8 @@ class AnalysisSetupFrame(BaseSetupFrame):
                 ``max_workers`` are supplied.
             max_workers: IntVar holding the worker count.
             parallel_caption: Caption shown next to the parallel row.
+            duration_target: Guide target key for the shared analysis-duration
+                explanation; empty renders no caption beside the entry.
             help_heading: Optional bold heading above the help text
                 (e.g. "How Mood Is Determined:").
             help_text: Optional explanatory paragraph. Omitted entirely
@@ -632,6 +720,7 @@ class AnalysisSetupFrame(BaseSetupFrame):
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
         self._parallel_caption = parallel_caption
+        self._duration_target = duration_target
         self._help_heading = help_heading
         self._help_text = help_text
         self._help_wraplength = help_wraplength
@@ -660,13 +749,8 @@ class AnalysisSetupFrame(BaseSetupFrame):
             insertbackground=styles.FG_MAIN,
             width=10,
         ).pack(anchor="w", pady=5)
-        tk.Label(
-            self,
-            text="(Lower values = faster processing, less accuracy)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w")
+        if self._duration_target:
+            GuideLink(self, self._duration_target, bg=styles.BG_WHITE).pack(anchor="w")
 
     def _build_options(self) -> None:
         """Duration block, optional parallel row, help block."""

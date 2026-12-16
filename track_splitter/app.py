@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 """app.py — the Track Splitter window.
 
 The shell (Help bar, notebook, Processing and Results tabs) comes from
@@ -64,11 +66,6 @@ class TrackSplitterApp(SuiteApp):
     program_name = "track_splitter"
     guide_name = "Track_Splitter_User_Guide.docx"
     completion_text = "Split Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Finds the silent gaps in each recording and writes one new file per "
-        "track. Your source files are left as they are."
-    )
 
     def __init__(
         self,

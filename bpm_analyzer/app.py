@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py
@@ -103,11 +105,6 @@ class BPMAnalyzerApp(SuiteApp):
     HELP_GUIDE: str = "BPM_Analyzer_User_Guide.docx"
     guide_name = HELP_GUIDE
     completion_text: str = "BPM Analysis Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Measures the tempo of each file. Dry Run only writes the report; "
-        "Live Update writes the BPM tag."
-    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" 1. Setup ", " 2. Processing ", " 3. Results ")
 

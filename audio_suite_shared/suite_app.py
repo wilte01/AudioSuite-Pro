@@ -136,6 +136,9 @@ whole batch; that exit status is also what reports the step as refused rather
 than completed.
 """
 # Changed in 3.3.1: run_summary and the report path on the Results tab.
+# Changed in 3.5.1: the Setup tab opens Guide (Overview) instead of the run
+# summary, and Quick Help is a compact section index (Phase 1 of
+# PLAN_2026-12-16_ui_explanations_to_guides.md).
 
 from __future__ import annotations
 
@@ -155,11 +158,13 @@ from .app_bootstrap import bootstrap_tool_app
 from .batch_undo import list_recent_batches, revert_batch_by_id
 from .event_pump import pump_events
 from .exceptions import map_to_audio_error
+from .guide_links import overview_target_key, quick_help_targets
 from .run_lock import REFUSED_EXIT_CODE, FolderRunLock, describe_holder
 from .run_report import summary_lines
 from .run_stop import clear_stop, request_stop
 from .ui_audition import AuditionMixin
 from .ui_common import (
+    GuideLink,
     build_processing_tab,
     build_results_tab,
     cap_typed_workers,
@@ -310,10 +315,6 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
     guide_name: str = ""
     #: Completion heading the Results tab shows.
     completion_text: str = "Complete!"
-    #: One plain sentence on the Setup tab saying what the run does, shown by
-    #: ``_setup_summary``.  Empty means the tab shows no sentence, so an
-    #: adopter that sets nothing looks exactly as it did before.
-    run_summary: str = ""
     #: Whether a live run asks "Write these changes?" before it starts.  A
     #: driver launch never asks: the batch is already unattended.
     CONFIRM_LIVE_WRITE: ClassVar[bool] = True
@@ -513,20 +514,19 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         )
 
     def _setup_summary(self, parent: tk.Misc) -> None:
-        """Show :attr:`run_summary` directly under the Setup tab's heading.
+        """Show one Guide link to Overview under the Setup tab's heading.
 
-        The shell calls this once after the tool has built its Setup tab, so a
-        first-time user reads what the run will do before choosing a folder,
-        and every tool shows the sentence in the same place.  The heading is
-        the label whose text is :attr:`title`; the sentence is packed after it,
-        in that label's own container and colour, so a tab that draws its
-        heading inside a panel keeps the sentence with it.  Nothing is packed
-        when the tool sets no sentence.
+        The shell calls this once after the tool has built its Setup tab.  The
+        heading is the label whose text is :attr:`title`; the link is packed
+        after it, in that label's own container and colour, so a tab that draws
+        its heading inside a panel keeps the link with it.  A window without a
+        registered guide adds nothing.
 
         Args:
             parent: The built Setup tab frame.
         """
-        if not self.run_summary:
+        target_key = overview_target_key(self.guide_name)
+        if target_key is None:
             return
         heading = _find_heading(parent, self.title)
         container = heading.master if heading is not None else parent
@@ -536,20 +536,16 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
                 background = str(heading.cget("bg"))
             except tk.TclError:
                 background = styles.BG_LIGHT
-        caption = tk.Label(
+        link = GuideLink(
             container,
-            text=self.run_summary,
-            font=styles.FONT_CAPTION,
+            target_key,
             bg=background,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
+            font=styles.FONT_CAPTION,
         )
         if heading is not None:
-            caption.pack(anchor="w", padx=4, pady=(0, 8), after=heading)
+            link.pack(anchor="w", padx=4, pady=(0, 8), after=heading)
         else:
-            caption.pack(anchor="w", padx=4, pady=(0, 8))
+            link.pack(anchor="w", padx=4, pady=(0, 8))
 
     def _build_processing_tab(self, parent: tk.Frame) -> None:
         """Build the shared Processing tab, including the worker grid."""
@@ -1155,31 +1151,42 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         return str(target_dir / Path(path).name)
 
     def _quick_help(self) -> None:
-        """Show the short help page: what the tabs do, in plain words."""
+        """Show a compact section index for this window's guide."""
         window = tk.Toplevel(self.root)
         window.title(f"{self.title} - Quick Help")
         window.geometry("620x400")
-        lines = [
-            self.title,
-            "",
-            self.run_summary,
-            "",
-            "1. Setup: choose the folder and the settings. Dry Run only writes "
-            "a report and changes no file.",
-            "2. Press Start. The Processing tab shows each file as it is done.",
-            "3. Stop ends the run after the file being written. Nothing else "
-            "is started.",
-            "4. Results shows what happened. View Log opens the report, and "
-            "Undo This Run puts the files back as they were.",
-            "",
-            "The Help button opens the full guide, and Glossary explains the "
-            "audio words.",
-        ]
-        body = tk.Text(window, wrap="word", bg=styles.BG_WHITE, fg=styles.FG_MAIN)
-        body.insert("1.0", "\n".join(line for line in lines if line is not None))
-        body.configure(state=tk.DISABLED)
+        window.configure(bg=styles.BG_WHITE)
+        body = tk.Frame(window, bg=styles.BG_WHITE)
         body.pack(fill="both", expand=True, padx=12, pady=12)
-        tk.Button(window, text="Close", command=window.destroy).pack(pady=(0, 12))
+        links = quick_help_targets(self.guide_name)
+        for label, target_key in links:
+            GuideLink(
+                body,
+                target_key,
+                text=label,
+                bg=styles.BG_WHITE,
+                font=styles.FONT_BODY,
+            ).pack(anchor="w", pady=2)
+        buttons = tk.Frame(window, bg=styles.BG_WHITE)
+        buttons.pack(fill="x", padx=12, pady=(0, 12))
+        tk.Button(
+            buttons,
+            text="Full guide",
+            command=self._open_help,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        tk.Button(
+            buttons,
+            text="Glossary",
+            command=self._open_glossary_standard,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=(6, 0))
+        tk.Button(
+            buttons,
+            text="Close",
+            command=window.destroy,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.RIGHT)
 
     # ── Auto End ──────────────────────────────────────────────────────────────
 

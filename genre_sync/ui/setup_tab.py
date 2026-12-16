@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
+# guide (Phase 1).
 """setup_tab.py — Setup tab for Genre Sync.
 
 Changed in 2.9.0: ``build`` takes the window's title, so the shell and the
@@ -92,7 +94,12 @@ class _SetupFrame(BaseSetupFrame):
     """Genre Sync Setup tab built on the shared BaseSetupFrame."""
 
     def __init__(self, parent: tk.Frame, **kwargs: Any) -> None:
-        super().__init__(parent, recursive_var=kwargs.pop("recursive", None), **kwargs)
+        super().__init__(
+            parent,
+            recursive_var=kwargs.pop("recursive", None),
+            recursive_target="genre_sync.setup.recursive",
+            **kwargs,
+        )
 
     def _build_options(self) -> None:
         # Description / rules

@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
+# guide (Phase 1).
 """
 setup_tab.py — Setup tab for Tempo Analyzer & Tagger.
 
@@ -105,7 +107,12 @@ class _SetupFrame(BaseSetupFrame):
         self._tempo_scheme = tempo_scheme
         self._scheme_names = scheme_names
         self._on_scheme_change = on_scheme_change
-        super().__init__(parent, recursive_var=recursive, **kwargs)
+        super().__init__(
+            parent,
+            recursive_var=recursive,
+            recursive_target="tempo_analyzer.setup.recursive",
+            **kwargs,
+        )
 
     def refresh_preset_list(self, names: list[str] | None = None) -> None:
         """Reload the preset combobox, selecting the first entry if any."""

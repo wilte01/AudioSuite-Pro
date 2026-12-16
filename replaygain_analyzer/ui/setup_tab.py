@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
+# guide (Phase 1).
 """
 setup_tab.py
 Setup tab for ReplayGain Analyzer.
@@ -117,7 +119,12 @@ class _SetupFrame(BaseSetupFrame):
     ) -> None:
         self._target_lufs = target_lufs
         self._apply_lossless_gain_var = apply_lossless_gain_var
-        super().__init__(parent, recursive_var=recursive, **kwargs)
+        super().__init__(
+            parent,
+            recursive_var=recursive,
+            recursive_target="replaygain_analyzer.setup.recursive",
+            **kwargs,
+        )
 
     def refresh_preset_list(self, names: list[str] | None = None) -> None:
         """Reload the preset combobox, selecting the first entry if any."""

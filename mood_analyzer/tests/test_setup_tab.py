@@ -16,6 +16,8 @@ Changed in 2.9.0: the heading is the window's title, so the shared shell's
 
 Changed in 3.2.0: the *Include subfolders* switch is bound to the variable it is
 built from, and a caller without one renders no switch (REC-2).
+Changed in 3.5.1: the analysis-duration hint becomes a Guide link to the guide
+section (Phase 1).
 """
 
 import tkinter as tk
@@ -24,6 +26,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from mood_analyzer.ui import setup_tab
 
@@ -78,6 +81,14 @@ def _find_checkbuttons(widget: tk.Widget) -> list[tk.Checkbutton]:
     return found
 
 
+def _descendants(widget: tk.Widget) -> list[tk.Widget]:
+    found: list[tk.Widget] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
+
+
 def _descendant_texts(widget: tk.Widget) -> list[str]:
     texts = []
     for child in widget.winfo_children():
@@ -115,8 +126,15 @@ class TestDistinctToolsurfaces:
         texts = _descendant_texts(parent)
         assert "Mood Analyzer & Tagger" in texts
         assert "Analysis Duration (seconds):" in texts
-        assert "(Lower values = faster processing, less accuracy)" in texts
+        assert "(Lower values = faster processing, less accuracy)" not in texts
         assert "How Mood Is Determined:" in texts
+
+    def test_duration_hint_is_a_guide_link(self, parent: tk.Frame) -> None:
+        _build(parent)
+        links = [
+            child for child in _descendants(parent) if isinstance(child, GuideLink)
+        ]
+        assert any(link.target_key == "mood_analyzer.setup.duration" for link in links)
 
     def test_help_text_content_is_mood_proprietary(self, parent: tk.Frame) -> None:
         _, _ = _build(parent)

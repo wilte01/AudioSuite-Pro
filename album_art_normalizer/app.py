@@ -1,3 +1,5 @@
+# Changed in 3.5.1: the Setup heading opens the guide's Overview through a
+# Guide link; the run summary leaves the window.
 # Changed in 3.0.0: the run claims the folder, so no other run tags that album.
 """
 app.py — Album Art Normalizer: thin orchestrator that wires UI, core logic,
@@ -106,11 +108,6 @@ class ArtNormalizerApp(SuiteApp):
     program_name = TOOL_ID
     guide_name = "Album_Art_Normalizer_User_Guide.docx"
     completion_text = "Artwork Normalization Complete!"
-    #: One plain sentence on the Setup tab saying what a run does.
-    run_summary = (
-        "Rewrites each file's embedded cover art at the size you choose. "
-        "Dry Run only writes the report; Live Update changes the images."
-    )
     # The labels this window has always shown; the shell does not renumber.
     tab_labels = (" Setup ", " Processing ", " Results ")
 

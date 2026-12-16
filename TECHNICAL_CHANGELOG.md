@@ -21,6 +21,23 @@ used once, and every bullet belongs to exactly one of them.
   now `94c740f` and NOTE_MARKER is `Changed in 3.5.1`, so the 3.5.0 notes stay
   as each file's own history; `utilities/changed_in_budget.py --record` adds
   the 3.5.1 window to the baseline.
+- **Guide links share one target registry, one section reader and one moved-text
+  ledger.** `audio_suite_shared/guide_links.py` derives stable section targets
+  from `platform_utils.guide_to_program`; `audio_suite_shared/guide_viewer.py`
+  reads a section from the shipped `.docx` with `zipfile` and
+  `xml.etree.ElementTree` and never imports `python-docx`;
+  `audio_suite_shared.ui_common.GuideLink` is the shared button;
+  `platform_utils.locate_guide` and `resolve_guide_path` feed both Help and the
+  reader. The 27 shell windows drop `run_summary` for one Overview link and
+  Quick Help becomes a section index; the shared scope and analysis-duration
+  captions are passed per-tool target keys. `tests/data/guide_text_moves.tsv`
+  starts the moved-text ledger with the 31 Phase 1 rows, and
+  `tests/test_guide_links.py` and `tests/test_guide_viewer.py` lock targets, UI
+  keys, moved text, extraction, fallbacks and the Quick Help index.
+  `tests/test_release_notes.py` declares `.tsv` as a comment-less test-data
+  exception, and the Setup, shell and Mood Analyzer tests follow the link.
+  `utilities/changed_in_budget.py --record` re-records the 3.5.1 note budget
+  for the Phase 1 release lines.
 
 ### Fixed
 - **The CD Ripper guide's `.docx` embeds its current screenshots.**

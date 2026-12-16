@@ -1,0 +1,423 @@
+"""Locks for guide section targets, moved text and the UI link keys.
+
+Phase 1 of PLAN_2026-12-16_ui_explanations_to_guides.md adds a stable target
+registry, one in-app section reader and a Guide link widget.  These locks keep
+the registry honest: every target exists in the Markdown source and in the
+rendered ``.docx`` (heading and optional anchor), every target key used by UI
+code is registered, and every moved block is absent from its old source while
+its replacement phrase is present in its guide section.
+
+Changed in 3.5.1: new file - target, UI-key and moved-text ledger locks for
+Phase 1 (PLAN_2026-12-16_ui_explanations_to_guides.md).
+"""
+
+from __future__ import annotations
+
+import ast
+import csv
+import re
+from pathlib import Path
+
+import pytest
+
+from audio_suite_shared import platform_utils
+from audio_suite_shared.guide_links import (
+    GUIDE_TARGETS,
+    GuideTarget,
+    overview_target_key,
+    quick_help_targets,
+)
+from audio_suite_shared.guide_viewer import normalize_text, read_docx
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+GUIDE_ROOT = REPO_ROOT / "documentation" / "user_guides" / "individual_programs"
+LEDGER = REPO_ROOT / "tests" / "data" / "guide_text_moves.tsv"
+PROGRAM_GUIDE_FILES = {
+    program: filename for filename, program in platform_utils.guide_to_program.items()
+}
+HEADING_RE = re.compile(r"^(#{2,4})\s+(.+?)\s*$")
+LIST_PREFIX_RE = re.compile(r"^\s*(?:-\s+|\d+\.\s+)")
+
+
+def _guide_dir(program: str, guide_file: str) -> Path:
+    return GUIDE_ROOT / program / guide_file
+
+
+def _markdown_section(path: Path, heading: str) -> str | None:
+    """Return the Markdown body under *heading* (same/higher heading ends it)."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    collecting = False
+    target_level = 0
+    body: list[str] = []
+    for line in lines:
+        match = HEADING_RE.match(line)
+        if match:
+            level = len(match.group(1))
+            title = match.group(2).strip()
+            if collecting and level <= target_level:
+                break
+            if not collecting and normalize_text(title) == normalize_text(heading):
+                collecting = True
+                target_level = level
+                continue
+        elif collecting:
+            body.append(line)
+    return "\n".join(body) if collecting else None
+
+
+def _plain_markdown(text: str) -> str:
+    """Remove inline emphasis/code markers and normalise whitespace."""
+    plain = text.replace("**", "").replace("`", "")
+    return normalize_text(plain)
+
+
+def _markdown_has_anchor(section_body: str, anchor: str) -> bool:
+    wanted = normalize_text(anchor)
+    for raw_line in section_body.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("|") or line.startswith("!["):
+            continue
+        line = LIST_PREFIX_RE.sub("", line)
+        if _plain_markdown(line).startswith(wanted):
+            return True
+    return False
+
+
+def _assert_guide_section(
+    program: str,
+    guide_file: str,
+    heading: str,
+    anchor: str = "",
+    required_phrase: str = "",
+) -> None:
+    """Assert one target or phrase exists in both the Markdown and the docx."""
+    md_path = _guide_dir(program, guide_file).with_suffix(".md")
+    docx_path = _guide_dir(program, guide_file)
+    assert md_path.is_file(), f"missing guide source: {md_path}"
+    assert docx_path.is_file(), f"missing rendered guide: {docx_path}"
+
+    markdown_body = _markdown_section(md_path, heading)
+    assert markdown_body is not None, (
+        f"{md_path.name}: heading {heading!r} was not found"
+    )
+    if anchor:
+        assert _markdown_has_anchor(markdown_body, anchor), (
+            f"{md_path.name} > {heading}: anchor {anchor!r} was not found"
+        )
+    if required_phrase:
+        assert normalize_text(required_phrase) in _plain_markdown(markdown_body), (
+            f"{md_path.name} > {heading}: required phrase is missing: "
+            f"{required_phrase!r}"
+        )
+
+    result = read_docx(docx_path, heading, anchor)
+    assert result.section is not None, f"{docx_path.name} > {heading}: {result.error}"
+    if anchor:
+        assert result.section.anchor_found, (
+            f"{docx_path.name} > {heading}: docx anchor {anchor!r} was not found"
+        )
+    if required_phrase:
+        docx_text = " ".join(
+            [result.section.heading, *(block.text for block in result.section.blocks)]
+        )
+        assert normalize_text(required_phrase) in normalize_text(docx_text), (
+            f"{docx_path.name} > {heading}: required phrase is missing in docx: "
+            f"{required_phrase!r}"
+        )
+
+
+def _production_modules() -> list[Path]:
+    excluded = {
+        ".git",
+        ".venv",
+        "__pycache__",
+        "build",
+        "dist",
+        "documentation",
+        "tests",
+        "utilities",
+    }
+    return [
+        path
+        for path in sorted(REPO_ROOT.rglob("*.py"))
+        if not excluded & set(path.relative_to(REPO_ROOT).parts)
+    ]
+
+
+class TestGuideTargets:
+    """Every registered target resolves to a real guide section."""
+
+    def test_registry_is_not_empty_and_has_no_dead_guides(self) -> None:
+        assert len(GUIDE_TARGETS) >= 100, (
+            f"only {len(GUIDE_TARGETS)} targets found; the registry is incomplete"
+        )
+        known_files = set(platform_utils.guide_to_program)
+        for target in GUIDE_TARGETS.values():
+            assert target.guide_file in known_files, (
+                f"{target.guide_file} is not in platform_utils.guide_to_program"
+            )
+            assert PROGRAM_GUIDE_FILES[target.guide] == target.guide_file
+
+    @pytest.mark.parametrize("key", sorted(GUIDE_TARGETS))
+    def test_target_exists_in_markdown_and_docx(self, key: str) -> None:
+        target: GuideTarget = GUIDE_TARGETS[key]
+        _assert_guide_section(
+            target.guide,
+            target.guide_file,
+            target.heading,
+            target.anchor,
+        )
+
+    def test_quick_help_targets_cover_the_27_shell_guides(self) -> None:
+        quick_keys = {key for key in GUIDE_TARGETS if ".quick." in key}
+        assert quick_keys, "no Quick Help section targets were registered"
+        referenced: set[str] = set()
+        guides_with_links = 0
+        for guide_file in platform_utils.guide_to_program:
+            links = quick_help_targets(guide_file)
+            if not links:
+                continue
+            guides_with_links += 1
+            for _label, key in links:
+                assert key in GUIDE_TARGETS
+                referenced.add(key)
+            assert overview_target_key(guide_file) is not None, guide_file
+            assert any(key.endswith(".overview") for _label, key in links)
+        assert guides_with_links == 27, (
+            f"expected Quick Help links for 27 shell guides, got {guides_with_links}"
+        )
+        assert quick_keys <= referenced, (
+            f"unreferenced Quick Help targets: {sorted(quick_keys - referenced)}"
+        )
+
+    def test_master_driver_has_no_overview_target(self) -> None:
+        assert overview_target_key("Master_Driver_User_Guide.docx") is None
+
+
+class TestUiTargetKeys:
+    """UI modules name registered keys and never construct a guide path."""
+
+    @staticmethod
+    def _scan() -> tuple[list[str], list[str], list[str]]:
+        keys: list[str] = []
+        inline_paths: list[str] = []
+        bad_links: list[str] = []
+        for path in _production_modules():
+            relative = path.relative_to(REPO_ROOT).as_posix()
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            path_candidates: list[str] = []
+            uses_guide_api = False
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    if "documentation/user_guides" in node.value:
+                        path_candidates.append(relative)
+                if not isinstance(node, ast.Call):
+                    continue
+                function = node.func
+                name = (
+                    function.id
+                    if isinstance(function, ast.Name)
+                    else function.attr
+                    if isinstance(function, ast.Attribute)
+                    else ""
+                )
+                if name == "GuideLink":
+                    uses_guide_api = True
+                    for keyword in node.keywords:
+                        if keyword.arg in {"guide_file", "heading"}:
+                            bad_links.append(relative)
+                        if (
+                            keyword.arg == "target_key"
+                            and isinstance(keyword.value, ast.Constant)
+                            and isinstance(keyword.value.value, str)
+                        ):
+                            keys.append(keyword.value.value)
+                    if (
+                        len(node.args) > 1
+                        and isinstance(node.args[1], ast.Constant)
+                        and isinstance(node.args[1].value, str)
+                    ):
+                        keys.append(node.args[1].value)
+                for keyword in node.keywords:
+                    if keyword.arg in {
+                        "recursive_target",
+                        "duration_target",
+                    }:
+                        uses_guide_api = True
+                        if isinstance(keyword.value, ast.Constant) and isinstance(
+                            keyword.value.value, str
+                        ):
+                            keys.append(keyword.value.value)
+            if uses_guide_api:
+                inline_paths.extend(path_candidates)
+        return keys, inline_paths, bad_links
+
+    def test_every_ui_target_key_is_registered(self) -> None:
+        keys, inline_paths, bad_links = self._scan()
+        assert len(keys) >= 13, f"only {len(keys)} UI target keys found; scan broken"
+        unknown = sorted({key for key in keys if key not in GUIDE_TARGETS})
+        assert not unknown, f"UI modules name unknown guide targets: {unknown}"
+        assert not bad_links, (
+            "GuideLink calls must not pass guide_file/heading inline: "
+            f"{sorted(set(bad_links))}"
+        )
+        assert not inline_paths, (
+            "UI modules construct a guide path outside platform_utils: "
+            f"{sorted(set(inline_paths))}"
+        )
+
+    def test_every_shared_caption_target_is_passed_by_a_tool(self) -> None:
+        keys, _inline, _bad = self._scan()
+        expected = {
+            key
+            for key in GUIDE_TARGETS
+            if key.endswith(".setup.recursive") or key.endswith(".setup.duration")
+        }
+        used = {
+            key
+            for key in keys
+            if key.endswith(".setup.recursive") or key.endswith(".setup.duration")
+        }
+        assert expected, "no shared caption targets were registered"
+        assert used == expected, (
+            f"shared caption targets differ; missing={sorted(expected - used)}, "
+            f"extra={sorted(used - expected)}"
+        )
+
+    def test_undo_window_uses_its_registered_target(self) -> None:
+        keys, _inline, _bad = self._scan()
+        assert "undo_tag_edits.what_can_be_undone" in keys
+
+
+class TestMovedTextLedger:
+    """Every moved block leaves its source and lands in the named guide section."""
+
+    @staticmethod
+    def _rows() -> list[dict[str, str]]:
+        with LEDGER.open(encoding="utf-8", newline="") as handle:
+            reader = csv.DictReader(handle, delimiter="\t")
+            assert reader.fieldnames == [
+                "id",
+                "source",
+                "removed_text",
+                "guide",
+                "guide_file",
+                "heading",
+                "anchor",
+                "required_phrase",
+            ]
+            return list(reader)
+
+    @staticmethod
+    def _source_strings(path: Path) -> str:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        nodes = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        nodes.sort(key=lambda node: (node.lineno, node.col_offset))
+        return " ".join(normalize_text(node.value) for node in nodes)
+
+    def test_phase_1_ledger_rows_are_present(self) -> None:
+        rows = self._rows()
+        ids = [row["id"] for row in rows]
+        assert len(ids) == len(set(ids)), "duplicate ledger ids"
+        expected = {"SH-01", "SH-02", "SH-03", "SH-04"} | {
+            f"RS-{number:02d}" for number in range(1, 28)
+        }
+        assert expected <= set(ids), (
+            f"Phase 1 ledger rows missing: {sorted(expected - set(ids))}"
+        )
+
+    def test_every_ledger_row_lands_in_its_guide(self) -> None:
+        for row in self._rows():
+            _assert_guide_section(
+                row["guide"],
+                row["guide_file"],
+                row["heading"],
+                row["anchor"],
+                row["required_phrase"],
+            )
+
+    def test_every_removed_text_is_gone(self) -> None:
+        for row in self._rows():
+            source = REPO_ROOT / row["source"]
+            assert source.is_file(), f"missing source file: {source}"
+            source_text = self._source_strings(source)
+            assert normalize_text(row["removed_text"]) not in source_text, (
+                f"{row['id']}: old text is still in {row['source']}"
+            )
+
+    def test_shared_caption_rows_cover_every_registered_target(self) -> None:
+        rows = {row["id"]: row for row in self._rows()}
+        for row_id, suffix in (
+            ("SH-02", ".setup.recursive"),
+            ("SH-03", ".setup.duration"),
+        ):
+            target_keys = [key for key in GUIDE_TARGETS if key.endswith(suffix)]
+            assert target_keys, f"no targets registered for {suffix}"
+            phrase = rows[row_id]["required_phrase"]
+            for key in target_keys:
+                target = GUIDE_TARGETS[key]
+                _assert_guide_section(
+                    target.guide,
+                    target.guide_file,
+                    target.heading,
+                    target.anchor,
+                    phrase,
+                )
+
+    def test_shared_quick_help_steps_are_in_master_driver_guide(self) -> None:
+        # The Quick Help section is not an overview target; validate it directly.
+        _assert_guide_section(
+            "master_driver",
+            "Master_Driver_User_Guide.docx",
+            "Quick Help",
+            required_phrase="Dry Run only writes a report and changes no file.",
+        )
+        _assert_guide_section(
+            "master_driver",
+            "Master_Driver_User_Guide.docx",
+            "Quick Help",
+            required_phrase="Stop ends the run after the file being written.",
+        )
+
+    def test_undo_guide_no_longer_names_retired_tools(self) -> None:
+        md_path = _guide_dir("undo_tag_edits", "Undo_Tag_Edits_User_Guide.docx")
+        md_text = md_path.with_suffix(".md").read_text(encoding="utf-8")
+        docx_result = read_docx(
+            md_path, "What Can Be Undone", "Every time you run a tag-editing tool"
+        )
+        assert docx_result.section is not None
+        docx_text = " ".join(
+            [docx_result.section.heading]
+            + [block.text for block in docx_result.section.blocks]
+        )
+        for retired in ("Noise Reduction", "Pop & Click Remover"):
+            assert retired not in md_text, f"retired name remains in guide: {retired}"
+            assert retired not in docx_text, f"retired name remains in docx: {retired}"
+
+
+class TestKeepRoutes:
+    """Shared controls and help routes stay reachable after the text moves."""
+
+    def test_shared_controls_and_help_routes_remain(self) -> None:
+        sources = "\n".join(
+            path.read_text(encoding="utf-8") for path in _production_modules()
+        )
+        for phrase in ("Dry Run", "Live Update", "Guide", "Glossary", "Help"):
+            assert phrase in sources, f"shared control or route vanished: {phrase}"
+        viewer = (REPO_ROOT / "audio_suite_shared" / "guide_viewer.py").read_text(
+            encoding="utf-8"
+        )
+        assert "platform_utils.open_help(guide_file)" in viewer
+        assert "ui_helpers.open_help_guide(" in viewer
+
+
+def test_all_registered_guides_have_one_rendered_docx() -> None:
+    """Every registered guide filename resolves under its single folder."""
+    for target in GUIDE_TARGETS.values():
+        path = platform_utils.locate_guide(target.guide_file)
+        assert path.path is not None, target.guide_file
+        assert path.path.is_file(), f"guide file missing: {path.path}"
