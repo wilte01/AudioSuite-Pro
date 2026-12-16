@@ -12,8 +12,7 @@ from typing import Any
 
 import pytest
 
-from audio_suite_shared.ui_common import GuideLink
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
 from track_splitter.app import TrackSplitterApp
 
@@ -38,11 +37,8 @@ class TestGuideLinks:
         )
         TrackSplitterApp(app_root)
         widgets = list(iter_widgets(app_root))
-        links = [w for w in widgets if isinstance(w, GuideLink)]
-        assert any(
-            link.target_key == "track_splitter.boundary"
-            and str(link.cget("text")) == "Guide: Boundary Rules"
-            for link in links
+        assert ("track_splitter.boundary", "Guide: Boundary Rules") in (
+            guide_link_pairs(app_root)
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("Silence is measured by FFmpeg" in text for text in texts)

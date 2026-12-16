@@ -51,7 +51,7 @@ Setup opens with the shared Run Controls strip — source folder, **Browse**, th
 - **Clipping threshold:** how close to the file's own peak a sample must be to count as a clipping candidate. The default **0.98** means "within 2 % of the loudest sample in this file", which finds a ceiling the source was limited to as well as a full-scale one. Lowering it widens the candidate search; the flat-top test below still decides what is actually repaired.
 - **Max plateau width (ms):** the longest flat top the repair will attempt. The default is **50 ms**. A wider plateau is counted and reported but never invented, because it is more likely to be the waveform itself — a square wave, a synthesised pad, an edit — than a clipped peak.
 - **De-crackle settings:** **Click ratio over median** (default **4.0**, i.e. +12 dB above the local median) and **Max click width** (default **2 ms**). Both are explained under *De-crackle* below.
-- **Wow/flutter settings:** **Minimum drift (cents)** (default **3.0**): a file whose measured drift is below it is left untouched, because there is nothing to correct. Explained under *Wow and flutter* below.
+- **Wow/flutter settings:** **Minimum drift (cents)** (default **3.0**): a file whose measured drift is below it is left untouched. Explained under *Wow and flutter* below.
 - **De-reverb settings:** **Reverb time (s)** (default **0.6**): the room decay the repair assumes. Explained under *De-reverb* below.
 - **Include subfolders:** Also reads the selected folder's sub-folders. Off (the
   default) scans the selected folder only. The choice is saved for the next run,

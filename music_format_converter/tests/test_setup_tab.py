@@ -34,7 +34,7 @@ from music_format_converter.core.ffmpeg_params import (
 )
 from music_format_converter.core.formats import ALL_FORMATS
 from music_format_converter.ui import setup_tab
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 
 
 def _make_vars(parent: tk.Frame) -> dict[str, tk.Variable]:
@@ -478,11 +478,7 @@ class TestGuideLinks:
     def test_explanations_are_guide_links(self, parent: tk.Frame) -> None:
         _build(parent)
         widgets = list(iter_widgets(parent))
-        links = [
-            (widget.target_key, str(widget.cget("text")))
-            for widget in widgets
-            if isinstance(widget, GuideLink)
-        ]
+        links = guide_link_pairs(parent)
         assert (
             "music_format_converter.setup.output",
             "Guide: Output Directory",
@@ -500,10 +496,7 @@ class TestGuideLinks:
             "music_format_converter.setup.mp3_loudness",
             "Guide: MP3 loudness",
         ) in links
-        assert (
-            "music_format_converter.setup.mp3_loudness",
-            "Guide: MP3 output only",
-        ) in links
+        assert len([link for link in links if link[0].endswith("mp3_loudness")]) == 1
         assert (
             "music_format_converter.setup.dither",
             "Guide: Dither (TPDF)",

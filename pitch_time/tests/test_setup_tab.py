@@ -12,9 +12,8 @@ from typing import Any
 
 import pytest
 
-from audio_suite_shared.ui_common import GuideLink
 from pitch_time.app import PitchTimeApp
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -38,11 +37,8 @@ class TestGuideLinks:
         )
         PitchTimeApp(app_root)
         widgets = list(iter_widgets(app_root))
-        links = [w for w in widgets if isinstance(w, GuideLink)]
-        assert any(
-            link.target_key == "pitch_time.overview_behaviour"
-            and str(link.cget("text")) == "Guide: How it works"
-            for link in links
+        assert ("pitch_time.overview_behaviour", "Guide: How it works") in (
+            guide_link_pairs(app_root)
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("Tempo keeps the pitch and changes" in t for t in texts)

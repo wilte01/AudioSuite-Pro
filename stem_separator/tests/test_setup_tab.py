@@ -15,10 +15,9 @@ from __future__ import annotations
 import tkinter as tk
 
 from audio_suite_shared.suite_app import SuiteApp
-from audio_suite_shared.ui_common import GuideLink
 from stem_separator.core.models import STEM_NAMES
 from stem_separator.ui import setup_tab
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 
 
 def _checkbuttons(widget: tk.Misc) -> list[tk.Checkbutton]:
@@ -108,11 +107,7 @@ class TestGuideLinks:
     def test_explanations_are_guide_links(self, parent: tk.Frame) -> None:
         _build(parent, None)
         widgets = list(iter_widgets(parent))
-        links = {
-            widget.target_key: str(widget.cget("text"))
-            for widget in widgets
-            if isinstance(widget, GuideLink)
-        }
+        links = dict(guide_link_pairs(parent))
         assert links["stem_separator.output_layout"] == "Guide: Output layout"
         assert links["stem_separator.setup.mix"] == "Guide: Mix file"
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]

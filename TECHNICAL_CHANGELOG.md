@@ -31,7 +31,10 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_guide_links.py` locks the Phase 5 ids and the G09/G11/G12 and
   kept-notice coverage; focused Setup-tab tests follow the links, including new
   `test_setup_tab.py` modules for Track Splitter, Channel Tools, CUE Sheet
-  Generator, Audio Joiner and Pitch / Time.
+  Generator, Audio Joiner and Pitch / Time. The review pass keeps one MP3
+  loudness link, trims duplicated guide phrasing from the added Track Splitter
+  sentence and the Restoration Setup bullet, and moves the repeated link
+  lookup into `tests/quick_help.py`.
   `utilities/changed_in_budget.py --record` re-records the 3.5.1 note budget.
 - **Quick Help reaches the remaining standalone windows.**
   `master_driver/app.py` adds Help > Quick Help; `spectral_repair/app.py`,

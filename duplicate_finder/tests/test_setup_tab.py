@@ -16,11 +16,10 @@ import tkinter as tk
 from unittest.mock import MagicMock
 
 from audio_suite_shared.suite_app import SuiteApp
-from audio_suite_shared.ui_common import GuideLink
 from duplicate_finder.core.disposition import DEFAULT_DISPOSITION
 from duplicate_finder.core.models import DEFAULT_THRESHOLD
 from duplicate_finder.ui import setup_tab
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 
 
 def _build(parent: tk.Frame) -> dict[str, object]:
@@ -91,11 +90,7 @@ class TestGuideLinks:
     def test_explanations_are_guide_links(self, parent: tk.Frame) -> None:
         _build(parent)
         widgets = list(iter_widgets(parent))
-        links = {
-            widget.target_key: str(widget.cget("text"))
-            for widget in widgets
-            if isinstance(widget, GuideLink)
-        }
+        links = dict(guide_link_pairs(parent))
         assert links["duplicate_finder.setup.threshold"] == (
             "Guide: Similarity threshold"
         )

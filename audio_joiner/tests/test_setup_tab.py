@@ -13,8 +13,7 @@ from typing import Any
 import pytest
 
 from audio_joiner.app import AudioJoinerApp
-from audio_suite_shared.ui_common import GuideLink
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -38,11 +37,8 @@ class TestGuideLinks:
         )
         AudioJoinerApp(app_root)
         widgets = list(iter_widgets(app_root))
-        links = [w for w in widgets if isinstance(w, GuideLink)]
-        assert any(
-            link.target_key == "audio_joiner.join_behaviour"
-            and str(link.cget("text")) == "Guide: Join behaviour"
-            for link in links
+        assert ("audio_joiner.join_behaviour", "Guide: Join behaviour") in (
+            guide_link_pairs(app_root)
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("A straight join is a stream copy" in t for t in texts)

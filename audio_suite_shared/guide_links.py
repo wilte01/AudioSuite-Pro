@@ -797,7 +797,7 @@ def _build_registry() -> None:
         "track_splitter.boundary",
         "track_splitter",
         "Boundary Rules",
-        anchor="The silence level is measured by FFmpeg",
+        anchor="Each track is cut sample-accurately by re-encoding",
         label="Boundary Rules",
     )
     _add_target(

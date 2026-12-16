@@ -1,7 +1,8 @@
 """Shared checks for Quick Help buttons and section indexes.
 
 Changed in 3.5.1: new helper for the remaining-windows Quick Help review. It
-removes repeated Tk walks and window assertions from the window tests.
+removes repeated Tk walks and window assertions from the window tests. Phase 5
+adds ``guide_link_pairs`` for the Setup-tab Guide link checks.
 """
 
 from __future__ import annotations
@@ -18,6 +19,15 @@ def iter_widgets(widget: tk.Misc) -> Iterator[tk.Misc]:
     yield widget
     for child in widget.winfo_children():
         yield from iter_widgets(child)
+
+
+def guide_link_pairs(root: tk.Misc) -> list[tuple[str, str]]:
+    """Return ``(target key, label)`` for every Guide link under *root*."""
+    return [
+        (widget.target_key, str(widget.cget("text")))
+        for widget in iter_widgets(root)
+        if isinstance(widget, GuideLink)
+    ]
 
 
 def buttons_by_text(root: tk.Misc) -> dict[str, tk.Button]:

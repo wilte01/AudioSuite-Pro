@@ -71,7 +71,7 @@ where:
 - **Start: **The cut lands at the gap's first sample, so the silence stays with the track before it. Use it when the recording is a set of takes and the trailing silence belongs to the take.
 - **End: **The cut lands at the gap's last sample, so the silence opens the following track. Use it when a track's count-in matters.
 
-The silence level is measured by FFmpeg at the **Silence threshold** you set, relative to full scale. Each track is cut sample-accurately by re-encoding, not stream-copied.
+Each track is cut sample-accurately by re-encoding, not stream-copied.
 
 Whatever the rule, the cuts partition the audio: the track durations plus the
 discarded leading and trailing silence add up to the source's length, so no

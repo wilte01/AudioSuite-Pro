@@ -12,9 +12,8 @@ from typing import Any
 
 import pytest
 
-from audio_suite_shared.ui_common import GuideLink
 from channel_tools.app import ChannelToolsApp
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -38,11 +37,8 @@ class TestGuideLinks:
         )
         ChannelToolsApp(app_root, operation="mono_mean", recursive=False)
         widgets = list(iter_widgets(app_root))
-        links = [w for w in widgets if isinstance(w, GuideLink)]
-        assert any(
-            link.target_key == "channel_tools.setup.intro"
-            and str(link.cget("text")) == "Guide: In-place rules"
-            for link in links
+        assert ("channel_tools.setup.intro", "Guide: In-place rules") in (
+            guide_link_pairs(app_root)
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("rewritten in place through the shared" in t for t in texts)

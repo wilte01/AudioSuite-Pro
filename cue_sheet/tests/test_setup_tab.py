@@ -12,9 +12,8 @@ from typing import Any
 
 import pytest
 
-from audio_suite_shared.ui_common import GuideLink
 from cue_sheet.app import CueSheetApp
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -38,11 +37,8 @@ class TestGuideLinks:
         )
         CueSheetApp(app_root)
         widgets = list(iter_widgets(app_root))
-        links = [w for w in widgets if isinstance(w, GuideLink)]
-        assert any(
-            link.target_key == "cue_sheet.overview_content"
-            and str(link.cget("text")) == "Guide: CUE sheet"
-            for link in links
+        assert ("cue_sheet.overview_content", "Guide: CUE sheet") in (
+            guide_link_pairs(app_root)
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("One FILE block is written per track" in t for t in texts)

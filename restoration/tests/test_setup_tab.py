@@ -17,9 +17,8 @@ import tkinter as tk
 from typing import Any
 
 from audio_suite_shared.suite_app import SuiteApp
-from audio_suite_shared.ui_common import GuideLink
 from restoration.ui import setup_tab
-from tests.quick_help import iter_widgets
+from tests.quick_help import guide_link_pairs, iter_widgets
 
 MODE_GROUPS = (
     "Repair mode",
@@ -121,11 +120,7 @@ class TestGuideLinks:
     def test_explanations_are_guide_links(self, parent: tk.Frame) -> None:
         _build(parent)
         widgets = list(iter_widgets(parent))
-        links = {
-            widget.target_key: str(widget.cget("text"))
-            for widget in widgets
-            if isinstance(widget, GuideLink)
-        }
+        links = dict(guide_link_pairs(parent))
         assert links["restoration.overview.modes"] == "Guide: Repair modes"
         assert links["restoration.declip.plateau"] == "Guide: Plateau rules"
         assert links["restoration.decrackle"] == "Guide: De-crackle"

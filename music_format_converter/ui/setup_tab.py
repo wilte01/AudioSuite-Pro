@@ -394,12 +394,6 @@ class _SetupFrame(BaseSetupFrame):
             label_width=24,
             length=200,
         )
-        ui_common.GuideLink(
-            self.options_target,
-            "music_format_converter.setup.mp3_loudness",
-            text="Guide: MP3 output only",
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w")
         dither_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         dither_row.pack(fill="x", pady=(8, 0))
         tk.Checkbutton(
