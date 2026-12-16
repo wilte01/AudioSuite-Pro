@@ -10,6 +10,7 @@ and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
 
 Changed in 3.3.0: the coverage gate is locked to a slider, not a typed field.
+Changed in 3.5.1: the moved explanations are locked as Guide links (Phase 2).
 """
 
 import tkinter as tk
@@ -19,6 +20,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from album_genre_tagger.ui import setup_tab
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 
@@ -175,21 +177,33 @@ class TestLegacyRowsRemoved:
         assert "Presets:" in texts
 
 
-class TestInfoBoxFormatAware:
-    """The info box must describe the format-aware tag model, not MP3-only."""
+def _guide_links(widget: tk.Widget) -> list[GuideLink]:
+    found: list[GuideLink] = []
+    if isinstance(widget, GuideLink):
+        found.append(widget)
+    for child in widget.winfo_children():
+        found.extend(_guide_links(child))
+    return found
 
-    def test_no_stale_mp3_only_wording(self, parent: tk.Frame) -> None:
-        _, _ = _build(parent)
-        info = "\n".join(_descendant_texts(parent))
-        assert "from MP3 files" not in info
-        assert "every supported audio file" in info
 
-    def test_documents_per_format_tag_storage(self, parent: tk.Frame) -> None:
-        _, _ = _build(parent)
+class TestGuideLinks:
+    """The moved coverage and supported-format explanations open their guide."""
+
+    def test_moved_explanations_are_guide_links(self, parent: tk.Frame) -> None:
+        _build(parent)
+        links = {
+            link.target_key: str(link.cget("text")) for link in _guide_links(parent)
+        }
+        assert links["album_genre_tagger.setup.min_coverage"] == "Guide: Coverage"
+        assert links["album_genre_tagger.supported"] == "Guide: Supported formats"
+
+    def test_old_explanation_text_is_gone(self, parent: tk.Frame) -> None:
+        _build(parent)
         info = "\n".join(_descendant_texts(parent))
-        assert "TXXX:TITLEGENRE" in info
-        assert "Vorbis TITLEGENRE" in info
-        assert "iTunes freeform TITLEGENRE" in info
+        assert "every supported audio file" not in info
+        assert "TXXX:TITLEGENRE" not in info
+        assert "Vorbis TITLEGENRE" not in info
+        assert "iTunes freeform TITLEGENRE" not in info
 
 
 def _checkbuttons(widget: tk.Widget) -> list[tk.Checkbutton]:

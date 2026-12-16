@@ -21,7 +21,7 @@ from collections.abc import Callable
 from typing import Any
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_common import BaseSetupFrame, choice_slider_row
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, choice_slider_row
 
 from ..core.art_processor import RESOLUTION_LABELS
 
@@ -99,14 +99,10 @@ class _SetupFrame(BaseSetupFrame):
         )
 
     def _build_options(self) -> None:
-        tk.Label(
+        GuideLink(
             self,
-            text=(
-                "Select the folder containing .mp3 or .flac files whose embedded\n"
-                "artwork you want to resize to a consistent standard."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "album_art_normalizer.setup.intro",
+            text="Guide: Setup",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 20))
 
@@ -122,14 +118,9 @@ class _SetupFrame(BaseSetupFrame):
             length=160,
         )
 
-        tk.Label(
+        GuideLink(
             self,
-            text=(
-                "Artwork that does not match the chosen size will be centre-cropped\n"
-                "and resized. folder.jpg (if present) is"
-                " always normalised to 1000×1000."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "album_art_normalizer.setup.rules",
+            text="Guide: Image rules",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 30))

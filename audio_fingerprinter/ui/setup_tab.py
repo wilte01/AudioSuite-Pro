@@ -28,7 +28,7 @@ import tkinter as tk
 from typing import Any, Callable, cast
 
 from audio_suite_shared import styles, ui_common
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
 
 def build(
@@ -255,20 +255,11 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
             wraplength=700,
         ).pack(anchor="w")
-        tk.Label(
+        GuideLink(
             self.options_target,
-            text=(
-                "Get a free application key by registering an application at "
-                "https://acoustid.org/my-applications (the key shown at "
-                "acoustid.org/api-key is the per-user key, only for fingerprint "
-                "submission). Keys are stored encrypted in the suite config; the "
-                "ACOUSTID_API_KEY environment variable overrides the stored value."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "audio_fingerprinter.setup.api_key",
+            text="Guide: API key",
             bg=styles.BG_WHITE,
-            wraplength=700,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(2, 0))
 
         # ── Lookup + write options ────────────────────────────────────────────
@@ -283,9 +274,11 @@ class _SetupFrame(BaseSetupFrame):
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
+        write_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        write_row.pack(fill="x", pady=2)
         tk.Checkbutton(
-            self.options_target,
-            text="Write AcoustID tags to matched files (requires Live Update)",
+            write_row,
+            text="Write AcoustID tags to matched files",
             variable=self._write_tags_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -293,13 +286,19 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=2)
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            write_row,
+            "audio_fingerprinter.setup.write_tags",
+            text="Guide: Tag writing",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
+        mbids_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        mbids_row.pack(fill="x", pady=2)
         tk.Checkbutton(
-            self.options_target,
+            mbids_row,
             text=(
-                "Also write MusicBrainz identifiers (track / artist / album) "
-                "on a match — needs the option above and Live Update. The album "
-                "ID is written only when one release is unambiguous"
+                "Also write MusicBrainz identifiers (track / artist / album) on a match"
             ),
             variable=self._write_mbids_var,
             bg=styles.BG_WHITE,
@@ -308,17 +307,20 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-            wraplength=700,
+            wraplength=520,
             justify=tk.LEFT,
-        ).pack(anchor="w", pady=2)
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            mbids_row,
+            "audio_fingerprinter.setup.mbids",
+            text="Guide: MusicBrainz tags",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
+        musicbrainz_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        musicbrainz_row.pack(fill="x", pady=2)
         tk.Checkbutton(
-            self.options_target,
-            text=(
-                "Query MusicBrainz directly — retrieve the recording's ISRCs "
-                "and release facts, and let MusicBrainz break an AcoustID "
-                "near-tie the file's own tags could not settle (one request "
-                "per second)"
-            ),
+            musicbrainz_row,
+            text="Query MusicBrainz directly",
             variable=self._musicbrainz_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -326,15 +328,18 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-            wraplength=700,
-            justify=tk.LEFT,
-        ).pack(anchor="w", pady=2)
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            musicbrainz_row,
+            "audio_fingerprinter.setup.musicbrainz",
+            text="Guide: MusicBrainz lookup",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
+        write_isrc_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        write_isrc_row.pack(fill="x", pady=2)
         tk.Checkbutton(
-            self.options_target,
-            text=(
-                "Also write the retrieved ISRCs — needs MusicBrainz lookup and "
-                "tag writing above, and Live Update"
-            ),
+            write_isrc_row,
+            text="Also write the retrieved ISRCs",
             variable=self._write_isrc_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -342,16 +347,18 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-            wraplength=700,
-            justify=tk.LEFT,
-        ).pack(anchor="w", pady=2)
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            write_isrc_row,
+            "audio_fingerprinter.setup.write_isrc",
+            text="Guide: ISRC write",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
+        submit_isrc_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        submit_isrc_row.pack(fill="x", pady=2)
         tk.Checkbutton(
-            self.options_target,
-            text=(
-                "Submit the files' own ISRCs to MusicBrainz — needs the "
-                "MusicBrainz lookup above; a Dry Run shows the exact XML "
-                "payload instead of posting it"
-            ),
+            submit_isrc_row,
+            text="Submit the files' own ISRCs to MusicBrainz",
             variable=self._submit_isrc_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -359,9 +366,13 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-            wraplength=700,
-            justify=tk.LEFT,
-        ).pack(anchor="w", pady=2)
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            submit_isrc_row,
+            "audio_fingerprinter.setup.submit_isrc",
+            text="Guide: ISRC submission",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         # ── MusicBrainz submission token ─────────────────────────────────────
         tk.Label(
@@ -407,30 +418,18 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
             wraplength=700,
         ).pack(anchor="w")
-        tk.Label(
+        GuideLink(
             self.options_target,
-            text=(
-                "A submission creates a pending edit in your MusicBrainz "
-                "account: new edits stay open for review for 7 days and the "
-                "account's email must be verified. Only ISRCs the files' tags "
-                "already carry are sent, minus those already registered. The "
-                "token is stored encrypted; the MUSICBRAINZ_TOKEN environment "
-                "variable overrides it."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "audio_fingerprinter.setup.isrc_rules",
+            text="Guide: Submission rules",
             bg=styles.BG_WHITE,
-            wraplength=700,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(2, 0))
 
+        album_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        album_row.pack(fill="x", pady=2)
         tk.Checkbutton(
-            self.options_target,
-            text=(
-                "Album Match — cluster each folder's lookups by MusicBrainz "
-                "release group; tag only when the album is decided "
-                "(ambiguous albums are left untagged)"
-            ),
+            album_row,
+            text="Album Match",
             variable=self._album_mode_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -438,9 +437,13 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-            wraplength=700,
-            justify=tk.LEFT,
-        ).pack(anchor="w", pady=2)
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            album_row,
+            "audio_fingerprinter.setup.album_match",
+            text="Guide: Album Match",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         ui_common.slider_row(
             self.options_target,

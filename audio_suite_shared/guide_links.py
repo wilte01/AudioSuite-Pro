@@ -11,7 +11,8 @@ does not keep a second copy of the folder layout.
 
 Changed in 3.5.1: new module - stable guide section targets for the shared
 Guide link, Quick Help section index, shared Setup captions and Undo window
-(PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1).
+(PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1). Phase 2 adds the
+enrich and tagging tool targets.
 """
 
 from __future__ import annotations
@@ -315,6 +316,169 @@ def _build_registry() -> None:
         "What Can Be Undone",
         anchor="Every time you run a tag-editing tool",
         label="What can be undone",
+    )
+
+    # Phase 2: enrich and tagging tools.
+    _add_target(
+        "album_art_normalizer.setup.intro",
+        "album_art_normalizer",
+        "Setup",
+        anchor="Setup contains the folder picker",
+        label="Setup",
+    )
+    _add_target(
+        "album_art_normalizer.setup.rules",
+        "album_art_normalizer",
+        "Image Processing Rules",
+        anchor="Artwork is converted to RGB",
+        label="Image rules",
+    )
+    _add_target(
+        "album_genre_tagger.setup.min_coverage",
+        "album_genre_tagger",
+        "Setup",
+        anchor="Minimum Coverage",
+        label="Coverage",
+    )
+    _add_target(
+        "album_genre_tagger.supported",
+        "album_genre_tagger",
+        "Supported Input and Output",
+        anchor="Input tag: TITLEGENRE",
+        label="Supported formats",
+    )
+    _add_target(
+        "artwork_extractor.setup.sidecar",
+        "artwork_extractor",
+        "Setup Tab",
+        anchor="Sidecar name",
+        label="Sidecar name",
+    )
+    _add_target(
+        "artwork_extractor.what_gets_written",
+        "artwork_extractor",
+        "What Gets Written",
+        anchor="A picture the suite can name",
+        label="What gets written",
+    )
+    _add_target(
+        "audio_fingerprinter.setup.api_key",
+        "audio_fingerprinter",
+        "GUI Setup",
+        anchor="AcoustID API Key",
+        label="API key",
+    )
+    _add_target(
+        "audio_fingerprinter.setup.write_tags",
+        "audio_fingerprinter",
+        "GUI Setup",
+        anchor="Write AcoustID tags to matched files",
+        label="Tag writing",
+    )
+    _add_target(
+        "audio_fingerprinter.setup.mbids",
+        "audio_fingerprinter",
+        "GUI Setup",
+        anchor="Also write MusicBrainz identifiers",
+        label="MusicBrainz tags",
+    )
+    _add_target(
+        "audio_fingerprinter.setup.musicbrainz",
+        "audio_fingerprinter",
+        "MusicBrainz Enrichment and ISRCs",
+        anchor="Enrichment is an addition to the AcoustID result",
+        label="MusicBrainz lookup",
+    )
+    _add_target(
+        "audio_fingerprinter.setup.write_isrc",
+        "audio_fingerprinter",
+        "GUI Setup",
+        anchor="Also write the retrieved ISRCs",
+        label="ISRC write",
+    )
+    _add_target(
+        "audio_fingerprinter.setup.submit_isrc",
+        "audio_fingerprinter",
+        "Submitting ISRCs to MusicBrainz",
+        anchor="Submission is the reverse direction of enrichment",
+        label="ISRC submission",
+    )
+    _add_target(
+        "audio_fingerprinter.setup.isrc_rules",
+        "audio_fingerprinter",
+        "Submitting ISRCs to MusicBrainz",
+        anchor="A submission is an edit in your account",
+        label="Submission rules",
+    )
+    _add_target(
+        "audio_fingerprinter.setup.album_match",
+        "audio_fingerprinter",
+        "GUI Setup",
+        anchor="Album Match",
+        label="Album Match",
+    )
+    _add_target(
+        "genre_sync.setup.rules",
+        "genre_sync",
+        "Genre Resolution Rules",
+        anchor="For each file, the resolver applies these rules in order",
+        label="Resolution rules",
+    )
+    _add_target(
+        "lyrics_manager.setup.lyric_source",
+        "lyrics_manager",
+        "Setup",
+        anchor="Lyric Source",
+        label="Lyric matching",
+    )
+    _add_target(
+        "lyrics_manager.setup.skip_existing",
+        "lyrics_manager",
+        "Setup",
+        anchor="Skip files that already have lyrics",
+        label="Skip existing",
+    )
+    _add_target(
+        "lyrics_manager.setup.plain_fallback",
+        "lyrics_manager",
+        "Setup",
+        anchor="Store unsynced lyrics when no synced lyrics are available",
+        label="Plain-text storage",
+    )
+    _add_target(
+        "replaygain_analyzer.setup.target",
+        "replaygain_analyzer",
+        "Setup",
+        anchor="Target LUFS Level",
+        label="Target levels",
+    )
+    _add_target(
+        "replaygain_analyzer.setup.mp3_gain",
+        "replaygain_analyzer",
+        "Setup",
+        anchor="Apply track gain losslessly to MP3 files",
+        label="MP3 track gain",
+    )
+    _add_target(
+        "tag_field_updater.setup.fields",
+        "tag_field_updater",
+        "1. Setup tab",
+        anchor="The tool targets",
+        label="Tag fields",
+    )
+    _add_target(
+        "tag_field_updater.setup.filename",
+        "tag_field_updater",
+        "1. Setup tab",
+        anchor="Pattern box",
+        label="Filename patterns",
+    )
+    _add_target(
+        "tag_field_updater.setup.only_fill_blanks",
+        "tag_field_updater",
+        "1. Setup tab",
+        anchor="Only fill blank tags",
+        label="Only fill blanks",
     )
 
 

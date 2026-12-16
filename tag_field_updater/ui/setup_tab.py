@@ -10,6 +10,9 @@ peer uses (maintenance item U4), with the tool-specific options emitted by
 
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.5.1: the Setup explanations become Guide links to the guide
+sections (Phase 2).
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
 from ..core.filename_patterns import DEFAULT_PATTERNS
 
@@ -157,23 +160,13 @@ class _SetupFrame(BaseSetupFrame):
         self._build_filename_frame()
 
         # A pointer at the guide, not a copy of it: the rules and the field
-        # list live in one document the Help button opens.
-        tk.Label(
+        # list live in one document the Guide link opens.
+        GuideLink(
             self,
-            text=(
-                "Tag Fields to Update: the custom TXXX fields ALBUMARTISTGENRE, "
-                "ALBUMGENRE and ARTISTGENRE, plus the standard TIT1 (content "
-                "group) and TCON (genre).\nThe replacement rules — a bare '/' "
-                "becomes '; ' while ' / ' is preserved, and only fields that "
-                "already exist are touched — are in the Help guide."
-            ),
-            font=styles.FONT_CAPTION,
+            "tag_field_updater.setup.fields",
+            text="Guide: Tag fields",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(6, 4))
+        ).pack(anchor="w", pady=(6, 4))
 
         # Stop sits above the shared full-width start button: a scan is
         # cooperative, so stopping must not require switching tabs.
@@ -204,9 +197,11 @@ class _SetupFrame(BaseSetupFrame):
         )
         frame.pack(fill="both", expand=True, pady=(0, 10))
 
+        filename_row = tk.Frame(frame, bg=styles.BG_WHITE)
+        filename_row.pack(fill="x", anchor="w")
         tk.Checkbutton(
-            frame,
-            text="Tag from filenames (patterns below, one per line, tried in order)",
+            filename_row,
+            text="Tag from filenames",
             variable=self._filename_mode,
             command=self._on_filename_mode_toggled,
             bg=styles.BG_WHITE,
@@ -216,7 +211,13 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY,
             anchor="w",
             activeforeground=styles.FG_MAIN,
-        ).pack(fill="x", anchor="w")
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            filename_row,
+            "tag_field_updater.setup.filename",
+            text="Guide: Filename patterns",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         # The box grows with the window and scrolls: a long pattern list is
         # read in place instead of being cut at a fixed height, and Tk's word
@@ -243,9 +244,11 @@ class _SetupFrame(BaseSetupFrame):
         pattern_scroll.pack(side=tk.RIGHT, fill="y")
         self.patterns_text.insert("1.0", "\n".join(DEFAULT_PATTERNS))
 
+        only_blanks_row = tk.Frame(frame, bg=styles.BG_WHITE)
+        only_blanks_row.pack(fill="x", anchor="w")
         tk.Checkbutton(
-            frame,
-            text="Only fill blank tags (never overwrite an existing value)",
+            only_blanks_row,
+            text="Only fill blank tags",
             variable=self._only_fill_blanks,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -254,7 +257,13 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY,
             anchor="w",
             activeforeground=styles.FG_MAIN,
-        ).pack(fill="x", anchor="w")
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            only_blanks_row,
+            "tag_field_updater.setup.only_fill_blanks",
+            text="Guide: Only fill blanks",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         group_row = tk.Frame(frame, bg=styles.BG_WHITE)
         group_row.pack(fill="x", pady=(6, 0))

@@ -54,6 +54,9 @@ Duplicate Finder card does not search the row's children for it, and the shared
 ``add_required_caption`` marks a required field with the same self-wrapping
 caption as the rest of the card.  A card cell that carries a step number,
 readiness mark and run-order note renders them in its header and body.
+Changed in 3.5.1: ``CardGuideLink`` renders the shared GuideLink in a simple
+card body so a moved card caption keeps its route to the guide section
+(Phase 2 of PLAN_2026-12-16_ui_explanations_to_guides.md).
 """
 
 from __future__ import annotations
@@ -66,6 +69,7 @@ from tkinter import filedialog, ttk
 from typing import TYPE_CHECKING, Any
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_rows import (
     choice_slider_row,
     discrete_slider_row,
@@ -179,6 +183,15 @@ class CardCaption:
     text: str
     amber: bool = False
     wraplength: int | None = None
+    pady: tuple[int, int] = (0, 0)
+
+
+@dataclass(frozen=True)
+class CardGuideLink:
+    """A compact Guide link row that opens a registered guide section."""
+
+    target_key: str
+    text: str = "Guide"
     pady: tuple[int, int] = (0, 0)
 
 
@@ -306,6 +319,7 @@ class SimpleCardSpec:
     description_wraplength: int = 480
     rows: tuple[
         CardCaption
+        | CardGuideLink
         | CardEntryRow
         | CardComboRow
         | CardCheckRow
@@ -402,6 +416,10 @@ def build_simple_card(
             if row.wraplength is not None:
                 caption_kwargs["wraplength"] = row.wraplength
             tk.Label(body, **caption_kwargs).pack(anchor="w", pady=row.pady)
+        elif isinstance(row, CardGuideLink):
+            GuideLink(body, row.target_key, text=row.text, bg=styles.BG_WHITE).pack(
+                anchor="w", pady=row.pady
+            )
         elif isinstance(row, CardEntryRow):
             entry_frame = tk.Frame(body, bg=styles.BG_WHITE)
             entry_frame.pack(fill="x", pady=row.row_pady)

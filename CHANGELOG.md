@@ -33,6 +33,15 @@ used once, and every bullet belongs to exactly one of them.
   section that names the current tools that write audio in place, and the
   Master Driver guide now holds the Quick Help steps. No feature or warning
   was removed.
+- **Enrich and tagging tools now link settings explanations to their User
+  Guides.** Album Art Normalizer, Album Genre Tagger, Artwork Extractor,
+  Audio Fingerprinter, Genre Sync, Lyrics Manager, ReplayGain Analyzer and Tag
+  Field Updater replace inline Setup explanations and captions with `Guide`
+  links that open the matching guide section. The Album Art Normalizer card in
+  the Master Driver has the same link for its image rules. The Audio
+  Fingerprinter guide now explains how to register an AcoustID application key,
+  what the per-user API key is for, how keys are stored and how to override
+  them. No feature or warning was removed.
 
 ### Fixed
 - **Folder pickers accept legal names with apostrophes, brackets, parentheses,

@@ -221,7 +221,7 @@ class TestUiTargetKeys:
                     if isinstance(function, ast.Attribute)
                     else ""
                 )
-                if name == "GuideLink":
+                if name in {"GuideLink", "CardGuideLink"}:
                     uses_guide_api = True
                     for keyword in node.keywords:
                         if keyword.arg in {"guide_file", "heading"}:
@@ -319,15 +319,23 @@ class TestMovedTextLedger:
         nodes.sort(key=lambda node: (node.lineno, node.col_offset))
         return " ".join(normalize_text(node.value) for node in nodes)
 
-    def test_phase_1_ledger_rows_are_present(self) -> None:
+    def test_phase_1_and_phase_2_ledger_rows_are_present(self) -> None:
         rows = self._rows()
         ids = [row["id"] for row in rows]
         assert len(ids) == len(set(ids)), "duplicate ledger ids"
-        expected = {"SH-01", "SH-02", "SH-03", "SH-04"} | {
+        phase_1 = {"SH-01", "SH-02", "SH-03", "SH-04"} | {
             f"RS-{number:02d}" for number in range(1, 28)
         }
+        phase_2 = (
+            {"AN-01", "AN-02", "AG-01", "AG-02", "AE-01", "AE-02", "GS-01"}
+            | {f"AF-{number:02d}" for number in range(1, 9)}
+            | {f"LM-{number:02d}" for number in range(1, 4)}
+            | {f"RG-{number:02d}" for number in range(1, 3)}
+            | {f"TFU-{number:02d}" for number in range(1, 4)}
+        )
+        expected = phase_1 | phase_2
         assert expected <= set(ids), (
-            f"Phase 1 ledger rows missing: {sorted(expected - set(ids))}"
+            f"Phase 1/2 ledger rows missing: {sorted(expected - set(ids))}"
         )
 
     def test_every_ledger_row_lands_in_its_guide(self) -> None:
@@ -342,12 +350,14 @@ class TestMovedTextLedger:
 
     def test_every_removed_text_is_gone(self) -> None:
         for row in self._rows():
-            source = REPO_ROOT / row["source"]
-            assert source.is_file(), f"missing source file: {source}"
-            source_text = self._source_strings(source)
-            assert normalize_text(row["removed_text"]) not in source_text, (
-                f"{row['id']}: old text is still in {row['source']}"
-            )
+            sources = [part.strip() for part in row["source"].split(";")]
+            removed = normalize_text(row["removed_text"])
+            for relative_source in sources:
+                source = REPO_ROOT / relative_source
+                assert source.is_file(), f"missing source file: {source}"
+                assert removed not in self._source_strings(source), (
+                    f"{row['id']}: old text is still in {relative_source}"
+                )
 
     def test_shared_caption_rows_cover_every_registered_target(self) -> None:
         rows = {row["id"]: row for row in self._rows()}
@@ -382,6 +392,27 @@ class TestMovedTextLedger:
             "Quick Help",
             required_phrase="Stop ends the run after the file being written.",
         )
+
+    def test_g03_acoustid_key_guidance_in_both_sections(self) -> None:
+        facts = (
+            "Get a free application key by registering an application at "
+            "https://acoustid.org/my-applications",
+            "per-user key, only for fingerprint submission",
+            "Keys are stored encrypted",
+            "ACOUSTID_API_KEY environment variable overrides the stored value",
+        )
+        for heading, anchor in (
+            ("Prerequisites", ""),
+            ("GUI Setup", "AcoustID API Key"),
+        ):
+            for phrase in facts:
+                _assert_guide_section(
+                    "audio_fingerprinter",
+                    "Audio_Fingerprinter_User_Guide.docx",
+                    heading,
+                    anchor,
+                    phrase,
+                )
 
     def test_undo_guide_no_longer_names_retired_tools(self) -> None:
         md_path = _guide_dir("undo_tag_edits", "Undo_Tag_Edits_User_Guide.docx")

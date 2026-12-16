@@ -32,7 +32,7 @@ The GUI also checks for folder.jpg directly inside the selected directory. When 
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the folder picker, the **Embedded Image Resolution:** slider, run mode, and shared controls. The folder must exist and be a directory, and a caption says "Select the folder containing .mp3 or .flac files whose embedded artwork you want to resize to a consistent standard." The slider snaps to 600×600, 800×800, 1000×1000 and 1200×1200, opens at 800×800, and prints the chosen size above its track with the 600 to 1200 pixel span at its right. Its caption reads "Artwork that does not match the chosen size will be centre-cropped and resized. folder.jpg (if present) is always normalised to 1000×1000." The last-used directory can be restored from the shared suite configuration.
+Setup contains the folder picker, the **Embedded Image Resolution:** slider, run mode, and shared controls. The folder must exist and be a directory. Select the folder containing .mp3 or .flac files whose embedded artwork you want to resize to a consistent standard. The slider snaps to 600×600, 800×800, 1000×1000 and 1200×1200, opens at 800×800, and prints the chosen size above its track with the 600 to 1200 pixel span at its right. The last-used directory can be restored from the shared suite configuration.
 
 - **Dry Run: **Use for a preview pass before writing artwork changes.
 - **Live Update: **Permits resized embedded artwork to be saved to audio files.
@@ -55,7 +55,7 @@ Results shows total time, files examined, images updated, skipped files, and err
 
 ## Image Processing Rules
 
-Artwork is converted to RGB, centre-cropped to the largest possible square, resized with Lanczos resampling, and encoded as an optimized JPEG using the suite JPEG quality setting. The crop avoids stretching but removes pixels from the longer dimension of a non-square image.
+Artwork is converted to RGB, centre-cropped to the largest possible square, resized with Lanczos resampling, and encoded as an optimized JPEG using the suite JPEG quality setting. The crop avoids stretching but removes pixels from the longer dimension of a non-square image. Artwork that does not match the chosen size will be centre-cropped and resized. folder.jpg (if present) is always normalised to 1000×1000 (see **folder.jpg** below).
 
 - **Already at target size: **Skipped without rewriting.
 - **No embedded artwork: **Skipped because there is no artwork to update.

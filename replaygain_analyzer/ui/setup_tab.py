@@ -21,7 +21,7 @@ import tkinter as tk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_common import BaseSetupFrame, discrete_slider_row
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, discrete_slider_row
 from audio_suite_shared.ui_driver_controls import (
     DriverControlsPanel as DriverControlsPanel,
 )
@@ -150,18 +150,19 @@ class _SetupFrame(BaseSetupFrame):
             var=self._target_lufs,
             values=_LUFS_VALUES,
         )
-        tk.Label(
+        GuideLink(
             self,
-            text="(-23.0 LUFS = broadcast standard, -14.0 LUFS = streaming loudness)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "replaygain_analyzer.setup.target",
+            text="Guide: Target levels",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
         if self._apply_lossless_gain_var is not None:
+            mp3_row = tk.Frame(self, bg=styles.BG_WHITE)
+            mp3_row.pack(fill="x", pady=(10, 0))
             tk.Checkbutton(
-                self,
-                text="Apply track gain losslessly to MP3 files (MP3Gain-style)",
+                mp3_row,
+                text="Apply track gain losslessly to MP3 files",
                 font=styles.FONT_BODY,
                 bg=styles.BG_WHITE,
                 fg=styles.FG_MAIN,
@@ -170,4 +171,10 @@ class _SetupFrame(BaseSetupFrame):
                 selectcolor=styles.BG_WHITE,
                 disabledforeground=styles.FG_SUB,
                 variable=self._apply_lossless_gain_var,
-            ).pack(anchor="w", pady=(10, 0))
+            ).pack(side=tk.LEFT)
+            GuideLink(
+                mp3_row,
+                "replaygain_analyzer.setup.mp3_gain",
+                text="Guide: MP3 track gain",
+                bg=styles.BG_WHITE,
+            ).pack(side=tk.LEFT, padx=(8, 0))

@@ -43,6 +43,7 @@ from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.run_stop import clear_stop, request_stop
 from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 from .core.extract import report_name, run_extraction
@@ -214,13 +215,12 @@ class ArtworkExtractorApp(SuiteApp):
             fg=styles.FG_MAIN,
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=6)
-        tk.Label(
+        GuideLink(
             row,
-            text="(.jpg or .png follows the image's own format)",
-            font=styles.FONT_CAPTION,
+            "artwork_extractor.setup.sidecar",
+            text="Guide: Sidecar name",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-        ).pack(side=tk.LEFT)
+        ).pack(side=tk.LEFT, padx=(6, 0))
 
         for text, variable in (
             ("Replace an existing sidecar", self.force_var),
@@ -249,24 +249,14 @@ class ArtworkExtractorApp(SuiteApp):
             padx=12,
         )
         # Changed in 3.3.0: bottom-packed, so the launch button comes after
-        # every option and the explanation below it.
+        # every option and the Guide link below it.
         self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(8, 8))
 
-        tk.Label(
+        GuideLink(
             frame,
-            text=(
-                "Each file's embedded cover is written beside it as "
-                "'cover.jpg' or 'cover.png', chosen from the image's own bytes "
-                "rather than the container's claim. An existing sidecar is kept "
-                "unless 'Replace an existing sidecar' is ticked, because "
-                "overwriting a curated cover destroys the better copy. A dry "
-                "run writes the report and no sidecar."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "artwork_extractor.what_gets_written",
+            text="Guide: What gets written",
             bg=styles.BG_WHITE,
-            wraplength=760,
-            justify=tk.LEFT,
         ).pack(anchor="w")
 
     # ── User actions ──────────────────────────────────────────────────────────

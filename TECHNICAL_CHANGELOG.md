@@ -38,6 +38,19 @@ used once, and every bullet belongs to exactly one of them.
   exception, and the Setup, shell and Mood Analyzer tests follow the link.
   `utilities/changed_in_budget.py --record` re-records the 3.5.1 note budget
   for the Phase 1 release lines.
+- **Enrich and tagging tool explanations move into their guides (Phase 2).**
+  `audio_suite_shared/guide_links.py` registers the 23 Phase 2 targets;
+  `master_driver/ui/cards/_card_base.py` adds `CardGuideLink` and
+  `album_art_normalizer_card.py` uses it. The eight Setup modules replace
+  inline explanations with `GuideLink` targets.
+  `tests/data/guide_text_moves.tsv` adds 23 rows and
+  `tests/test_guide_links.py` locks Phase 2 ids, multi-source ledger rows,
+  `CardGuideLink` keys and the Audio Fingerprinter G03 key guidance;
+  `album_genre_tagger/tests/test_setup_tab.py`,
+  `tag_field_updater/tests/test_app.py` and
+  `master_driver/tests/test_ui_cards.py` follow the links. The eight guide
+  `.docx` files are regenerated, and `utilities/changed_in_budget.py --record`
+  re-records the 3.5.1 note budget for the six new release lines.
 
 ### Fixed
 - **The CD Ripper guide's `.docx` embeds its current screenshots.**

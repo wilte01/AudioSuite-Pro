@@ -21,7 +21,7 @@ import tkinter as tk
 from typing import Any, Callable
 
 from audio_suite_shared import styles, ui_common
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
 
 def build(
@@ -122,36 +122,16 @@ class _SetupFrame(BaseSetupFrame):
             100,
             1,
         )
-        tk.Label(
+        GuideLink(
             self,
-            text="(Minimum percentage of files that must have TITLEGENRE tag)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "album_genre_tagger.setup.min_coverage",
+            text="Guide: Coverage",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
-        # Info box
-        info_frame = tk.Frame(self, bg=styles.BG_LIGHT, relief=tk.RIDGE, borderwidth=1)
-        info_frame.pack(fill="x", pady=(20, 10))
-        tk.Label(
-            info_frame,
-            text=(
-                "This tool extracts TITLEGENRE tags from every supported audio "
-                "file (MP3, FLAC, OGG, M4A, MP4, Opus, WAV, AIFF, AIF), "
-                "consolidates them into unique, sorted values, and writes them "
-                "to ALBUMGENRE and ALBUMDERIVED tags.\n\n"
-                "Tags used:\n"
-                "  MP3, WAV, AIFF, AIF - ID3 TXXX:TITLEGENRE / ALBUMGENRE / "
-                "ALBUMDERIVED\n"
-                "  FLAC, OGG, Opus - Vorbis TITLEGENRE / ALBUMGENRE / "
-                "ALBUMDERIVED\n"
-                "  M4A, MP4 - iTunes freeform TITLEGENRE / ALBUMGENRE / "
-                "ALBUMDERIVED"
-            ),
-            font=styles.FONT_BODY,
-            bg=styles.BG_LIGHT,
-            fg=styles.FG_MAIN,
-            justify=tk.LEFT,
-            padx=15,
-            pady=15,
-        ).pack()
+        GuideLink(
+            self,
+            "album_genre_tagger.supported",
+            text="Guide: Supported formats",
+            bg=styles.BG_WHITE,
+        ).pack(anchor="w", pady=(20, 10))

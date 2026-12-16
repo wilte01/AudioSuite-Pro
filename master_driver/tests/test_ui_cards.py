@@ -2116,6 +2116,18 @@ class TestAlbumArtNormalizerCardExecuted:
         state = _make_state(root)
         _import.build(parent, state)
 
+    def test_rules_caption_is_guide_link(self, parent, root, _import):
+        """Changed in 3.5.1: the moved caption opens the rules section."""
+        from audio_suite_shared.ui_common import GuideLink
+
+        _import.build(parent, _make_state(root))
+        links = _find_widgets_by_class(parent, GuideLink)
+        assert any(
+            link.target_key == "album_art_normalizer.setup.rules"
+            and str(link.cget("text")) == "Guide: Image rules"
+            for link in links
+        )
+
     def test_checkbutton_uses_album_art_normalizer_toggle(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)

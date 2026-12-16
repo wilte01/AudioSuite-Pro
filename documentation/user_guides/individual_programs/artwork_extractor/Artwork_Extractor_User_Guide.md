@@ -52,7 +52,7 @@ For each supported audio file:
 - **An existing sidecar** is `[KEPT]` unless **Replace an existing sidecar** is ticked, in which case it is `[EXTRACTED]` again.
 
 One file's failure never stops the run: a corrupt file is counted as an error
-and the next file is read.
+and the next file is read. A dry run writes the report and no sidecar.
 
 ## Results Tab
 

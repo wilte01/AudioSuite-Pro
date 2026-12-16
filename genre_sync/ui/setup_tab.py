@@ -16,7 +16,7 @@ import tkinter as tk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 from audio_suite_shared.ui_driver_controls import (
     DriverControlsPanel as DriverControlsPanel,
 )
@@ -102,21 +102,9 @@ class _SetupFrame(BaseSetupFrame):
         )
 
     def _build_options(self) -> None:
-        # Description / rules
-        desc = (
-            "This tool sets the Genre (TCON) field based on custom genre fields.\n\n"
-            "Priority Rules:\n"
-            "1. TITLE GENRE (always used if present)\n"
-            "2. If Album Artist = 'Various Artists':\n"
-            "   → Use ARTIST GENRE, or fallback to ALBUM GENRE\n"
-            "3. If Album Artist ≠ 'Various Artists':\n"
-            "   → Use ALBUM GENRE, or fallback to ALBUM ARTIST GENRE"
-        )
-        tk.Label(
+        GuideLink(
             self,
-            text=desc,
+            "genre_sync.setup.rules",
+            text="Guide: Resolution rules",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
         ).pack(pady=(0, 20), anchor="w")

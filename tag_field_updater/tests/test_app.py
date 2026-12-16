@@ -263,17 +263,35 @@ class TestConstructorWiring:
         assert app.HELP_GUIDE.endswith(".docx")
 
     def test_the_rules_panel_points_at_the_guide(self, app_root) -> None:
-        """The field list stays; the rules themselves live in the Help guide."""
+        """Changed in 3.5.1: the moved field list and rules are Guide links."""
+        from audio_suite_shared.ui_common import GuideLink
+
         app = _ui_app_module().TagFieldUpdaterApp(app_root)
 
         texts = _labels(app.root)
         joined = "".join(texts)
-        # The fields it touches are still named in the window.
-        for field in ("ALBUMARTISTGENRE", "ALBUMGENRE", "ARTISTGENRE", "TIT1"):
-            assert field in joined, (field, joined)
-        # The duplicated rule prose is gone, replaced by a pointer.
-        assert "DO NOT replace ' / '" not in joined, joined
-        assert "Help guide" in joined, joined
+        # The moved prose is gone from the window, replaced by Guide links.
+        for moved in (
+            "ALBUMARTISTGENRE",
+            "ALBUMGENRE",
+            "ARTISTGENRE",
+            "TIT1",
+            "DO NOT replace ' / '",
+            "patterns below",
+            "never overwrite an existing value",
+            "Help guide",
+        ):
+            assert moved not in joined, (moved, joined)
+        links = {
+            link.target_key: str(link.cget("text"))
+            for link in _widgets(app.root, GuideLink)
+        }
+        assert links["tag_field_updater.setup.fields"] == "Guide: Tag fields"
+        assert links["tag_field_updater.setup.filename"] == "Guide: Filename patterns"
+        assert (
+            links["tag_field_updater.setup.only_fill_blanks"]
+            == "Guide: Only fill blanks"
+        )
 
 
 def _run_scheduled(app: Any, name: str) -> None:

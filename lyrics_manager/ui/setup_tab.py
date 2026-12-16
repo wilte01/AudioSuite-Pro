@@ -21,7 +21,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles, ui_common
-from audio_suite_shared.ui_common import BaseSetupFrame, load_preset_names
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, load_preset_names
 
 from ..core.providers import get_provider_names
 
@@ -159,11 +159,10 @@ class _SetupFrame(BaseSetupFrame):
             width=25,
         )
         provider_combo.pack(anchor="w", pady=5)
-        tk.Label(
+        GuideLink(
             self,
-            text="(Files are matched by their artist and title tags)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "lyrics_manager.setup.lyric_source",
+            text="Guide: Lyric matching",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
@@ -189,11 +188,10 @@ class _SetupFrame(BaseSetupFrame):
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY_B,
         ).pack(anchor="w", pady=(15, 0))
-        tk.Label(
+        GuideLink(
             self,
-            text="(Most tracks already contain lyrics; untick to overwrite)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "lyrics_manager.setup.skip_existing",
+            text="Guide: Skip existing",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
@@ -209,14 +207,10 @@ class _SetupFrame(BaseSetupFrame):
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY_B,
         ).pack(anchor="w", pady=(15, 0))
-        tk.Label(
+        GuideLink(
             self,
-            text=(
-                "(Plain text is stored via USLT / LYRICS / \u00a9lyr; "
-                "M4A/MP4 cannot hold synced LRC text)"
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "lyrics_manager.setup.plain_fallback",
+            text="Guide: Plain-text storage",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 

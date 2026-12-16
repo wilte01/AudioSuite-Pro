@@ -12,7 +12,7 @@ Audio Fingerprinter generates Chromaprint fingerprints with the external fpcalc 
 ## Prerequisites
 
 - **fpcalc: **Install Chromaprint fpcalc, add it to PATH, set FPCALC, or choose its executable in Setup.
-- **AcoustID application key: **Required when lookup is enabled. It can be stored encrypted in suite configuration or supplied through ACOUSTID_API_KEY or a one-run CLI option.
+- **AcoustID application key: **Required when lookup is enabled. Get a free application key by registering an application at https://acoustid.org/my-applications. The key shown at acoustid.org/api-key is the per-user key, only for fingerprint submission, not an application key. Keys are stored encrypted in suite configuration; the ACOUSTID_API_KEY environment variable overrides the stored value, and a one-run CLI option can supply a key for that run.
 - **Network access: **Lookup mode contacts AcoustID with a default 30-second timeout and a one-request-per-second rate limit.
 
 ## Quick Start
@@ -32,7 +32,7 @@ Audio Fingerprinter generates Chromaprint fingerprints with the external fpcalc 
 Setup contains the directory picker, fpcalc path, API key controls, lookup and tag-writing switches, score threshold, analysis length, and shared run controls. The last-used directory is restored from suite configuration. The settings scroll in their own column when the window is shorter than they are, so the run controls and the **Include subfolders** switch stay above them, and the **START FINGERPRINTING** button stays at the bottom of the tab at any window size.
 
 - **fpcalc Binary (auto-detected if empty): **Leave blank for FPCALC/PATH resolution or browse to an executable. The status line reports the resolved path.
-- **AcoustID API Key: **Enter a key and Save Key to encrypt it into suite configuration, or Clear to remove the stored key.
+- **AcoustID API Key: **Enter a key and Save Key to encrypt it into suite configuration, or Clear to remove the stored key. Get a free application key by registering an application at https://acoustid.org/my-applications (the key shown at acoustid.org/api-key is the per-user key, only for fingerprint submission). Keys are stored encrypted in the suite config; the ACOUSTID_API_KEY environment variable overrides the stored value.
 - **Include subfolders: **Walks the selected directory's sub-folders, keeping each folder separate for Album Match. Off by default: a run scans only the selected folder unless this is ticked.
 - **Look up tracks in the AcoustID database: **Queries AcoustID after fingerprint generation; enabled by default and requires a key.
 - **Write AcoustID tags to matched files (requires Live Update): **Writes match metadata only for a match in Live Update mode; disabled by default.
@@ -92,7 +92,7 @@ The effective API key is resolved from ACOUSTID_API_KEY first, then the encrypte
 
 ## MusicBrainz Enrichment and ISRCs
 
-Enrichment is an addition to the AcoustID result, never a replacement for it. Each run creates one rate-limited MusicBrainz client with a per-entity cache, so an album of twelve tracks on one release costs twelve recording requests and one release request - not twenty-four. Requests are spaced to MusicBrainz's documented one per second limit, so an album run takes noticeably longer with enrichment enabled.
+Enrichment is an addition to the AcoustID result, never a replacement for it. Each run creates one rate-limited MusicBrainz client with a per-entity cache, so an album of twelve tracks on one release costs twelve recording requests and one release request - not twenty-four. Requests are spaced to MusicBrainz's documented one per second limit, so an album run takes noticeably longer with enrichment enabled. MusicBrainz lookup can also break an AcoustID near-tie that the file's own tags cannot settle (see **AcoustID Matching**).
 
 ISRCs are validated and normalised before the write: values are upper-cased (ISO 3901 ISRCs are case-insensitive) and duplicates dropped. The write is additive to the AcoustID tags: it happens only after those tags land successfully, only in Live Update, and only when Write AcoustID tags and Write ISRCs are both enabled. Every write is recorded in the batch undo log with the other tag edits.
 
@@ -102,9 +102,9 @@ Release-level facts (date, label, country) are reported in the run log and the J
 
 Submission is the reverse direction of enrichment: it uploads ISRCs the files already carry, which usually means the codes a CD rip wrote, to the recording AcoustID matched. Codes MusicBrainz already has for that recording, and codes another file in the same batch already contributed, are dropped, so the payload contains only work the service can act on. A file whose tags carry an ISRC MusicBrainz considers invalid is reported and skipped; a bad code never blocks the rest of the run.
 
-A submission is an edit in your account, not a write: MusicBrainz keeps new edits open for review for seven days, and the account's email address must be verified. Always run Dry Run first. The payload shown there is generated by the same function that builds the live request, and the codes and recordings are sorted, so the document you review is byte-for-byte what a Live Update posts.
+A submission is an edit in your account, not a write: MusicBrainz keeps new edits open for review for seven days, and the account's email address must be verified. Always run Dry Run first. In Dry Run the exact XML payload is written to the log and nothing is posted. The payload shown there is generated by the same function that builds the live request, and the codes and recordings are sorted, so the document you review is byte-for-byte what a Live Update posts.
 
-The request goes to the recording endpoint with the mandatory client parameter, as application/xml; charset=UTF-8. Authentication is an OAuth bearer token with the submit_isrc scope or, for accounts that generated one, a legacy application token over HTTP Digest. Digest is deprecated by MusicBrainz and is scheduled for removal; prefer OAuth.
+The request goes to the recording endpoint with the mandatory client parameter, as application/xml; charset=UTF-8. Authentication is an OAuth bearer token with the submit_isrc scope or, for accounts that generated one, a legacy application token over HTTP Digest. Digest is deprecated by MusicBrainz and is scheduled for removal; prefer OAuth. The token is stored encrypted in the suite config; the MUSICBRAINZ_TOKEN environment variable overrides the stored value.
 
 A refusal is reported, never retried: HTTP 401/403 means the token lacks the scope, expired, or the account's email is unverified; HTTP 400 means the service rejected the payload as invalid; a network or throttling failure leaves nothing submitted. No submission outcome changes a file's result status, because the files are already tagged.
 
