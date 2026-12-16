@@ -114,10 +114,8 @@ KEEP_LIST_FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 KEEP_LIST_IDS = frozenset(KEEP_LIST_TEXT) | frozenset(KEEP_LIST_FRAGMENTS)
 
-#: Long control labels and validation requirements that are not explanations.
-CONTROL_TEXT_ALLOWLIST: tuple[str, ...] = (
-    "Stream-copy when every segment already matches the first file",
-    "Best Audio - measure each file and let the ticked stages choose",
+#: Long validation captions that state a requirement, not an explanation.
+VALIDATION_CAPTION_ALLOWLIST: tuple[str, ...] = (
     "Required when Tag from filenames is ticked — at least one filename pattern:",
 )
 
@@ -790,6 +788,11 @@ class TestNoProseCreep:
     """New static explanatory labels/captions stay short or keep-listed."""
 
     MAX_STATIC_UI_TEXT = 59
+    CAPTION_CALLS = {
+        "CardCaption",
+        "add_wrapping_caption",
+        "add_required_caption",
+    }
 
     @staticmethod
     def _touched_modules() -> set[str]:
@@ -808,8 +811,10 @@ class TestNoProseCreep:
         modules = self._touched_modules()
         assert len(modules) >= 80, f"only {len(modules)} touched UI modules found"
         allowed = {normalize_text(phrase) for _src, phrase in KEEP_LIST_TEXT.values()}
-        allowed.update(normalize_text(phrase) for phrase in CONTROL_TEXT_ALLOWLIST)
-        assert normalize_text(KEEP_LIST_TEXT["AR-18"][1]) in allowed
+        allowed.update(
+            normalize_text(phrase) for phrase in VALIDATION_CAPTION_ALLOWLIST
+        )
+        checked: set[str] = set()
         offenders: list[str] = []
         for relative in sorted(modules):
             path = REPO_ROOT / relative
@@ -826,31 +831,36 @@ class TestNoProseCreep:
                     if isinstance(function, ast.Attribute)
                     else ""
                 )
-                candidates: list[str] = []
-                for keyword in node.keywords:
-                    if (
-                        keyword.arg == "text"
-                        and isinstance(keyword.value, ast.Constant)
-                        and isinstance(keyword.value.value, str)
+                if name == "Label":
+                    arguments = [
+                        keyword.value
+                        for keyword in node.keywords
+                        if keyword.arg == "text"
+                    ]
+                elif name in self.CAPTION_CALLS:
+                    arguments = list(node.args) + [
+                        keyword.value
+                        for keyword in node.keywords
+                        if keyword.arg == "text"
+                    ]
+                else:
+                    continue
+                for argument in arguments:
+                    if not (
+                        isinstance(argument, ast.Constant)
+                        and isinstance(argument.value, str)
                     ):
-                        candidates.append(keyword.value.value)
-                if name in {
-                    "CardCaption",
-                    "add_wrapping_caption",
-                    "add_required_caption",
-                }:
-                    for argument in node.args:
-                        if isinstance(argument, ast.Constant) and isinstance(
-                            argument.value, str
-                        ):
-                            candidates.append(argument.value)
-                for text in candidates:
+                        continue
+                    text = argument.value
                     normalized = normalize_text(text)
+                    checked.add(normalized)
                     if (
                         len(normalized) > self.MAX_STATIC_UI_TEXT
                         and normalized not in allowed
                     ):
                         offenders.append(f"{relative}:{node.lineno}: {text[:100]!r}")
+        assert normalize_text(KEEP_LIST_TEXT["AR-18"][1]) in checked
+        assert normalize_text(KEEP_LIST_TEXT["MD-34"][1]) in checked
         assert not offenders, (
             "new static explanatory label/caption exceeds 59 characters; put the "
             "explanation in its guide and use a Guide link, or add a deliberate "
