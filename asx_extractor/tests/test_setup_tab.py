@@ -7,12 +7,15 @@ DriverControlsPanel builds genuine widgets.
 Changed in 2.9.0: ``parent`` is the test's own frame on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
+
+Changed in 3.5.1: the *Include subfolders* switch links to its guide section.
 """
 
 import tkinter as tk
 from unittest.mock import MagicMock
 
 from asx_extractor.ui import setup_tab
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 
@@ -145,6 +148,26 @@ class TestDriverOnlyMirrorState:
         assert parent.tk.eval(str(panel.parallel_btn) + " cget -variable") == str(
             vars_["parallel"]
         )
+
+
+class TestScopeGuideLink:
+    def test_scope_switch_links_to_its_guide_section(self, parent: tk.Frame) -> None:
+        _build(parent)
+        links: list[GuideLink] = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, GuideLink):
+                    links.append(child)
+                _walk(child)
+
+        _walk(parent)
+        assert any(
+            link.target_key == "asx_extractor.setup.recursive"
+            and str(link.cget("text")) == "Guide: Include Subfolders"
+            for link in links
+        )
+        assert "find .asx playlists in sub-folders" not in _descendant_texts(parent)
 
 
 class TestLegacyRowsRemoved:

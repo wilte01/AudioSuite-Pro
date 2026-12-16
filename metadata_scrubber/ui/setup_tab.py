@@ -11,6 +11,9 @@ the window passes its scope variable (REC-4).
 
 Changed in 3.3.0: the switch packs directly under the control strip, above the
 preset row and the preservation toggles.
+
+Changed in 3.5.1: the switch carries the shared *Include subfolders* Guide
+link.
 """
 
 import tkinter as tk
@@ -18,6 +21,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 
@@ -79,8 +83,10 @@ class SetupTab:
         # Changed in 3.3.0: the scan scope is a run-wide option, so it packs
         # above the presets and the preservation toggles that follow it.
         if recursive_var is not None:
+            scope_row = tk.Frame(frame, bg=styles.BG_WHITE)
+            scope_row.pack(anchor="w", pady=(10, 0))
             tk.Checkbutton(
-                frame,
+                scope_row,
                 text="Include subfolders",
                 variable=recursive_var,
                 bg=styles.BG_WHITE,
@@ -89,7 +95,13 @@ class SetupTab:
                 activebackground=styles.BG_WHITE,
                 activeforeground=styles.FG_MAIN,
                 font=styles.FONT_BODY_B,
-            ).pack(anchor="w", pady=(10, 0))
+            ).pack(side=tk.LEFT)
+            GuideLink(
+                scope_row,
+                "metadata_scrubber.setup.recursive",
+                text="Guide: Include Subfolders",
+                bg=styles.BG_WHITE,
+            ).pack(side=tk.LEFT, padx=(10, 0))
 
         # ── Presets ────────────────────────────────────────────────────────────
         if on_save_preset is not None:

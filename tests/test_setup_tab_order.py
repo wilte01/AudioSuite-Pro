@@ -159,7 +159,7 @@ class TestSharedSkeletonOrder:
         assert "(off scans the selected folder only)" not in labels
         links = [child for child in children if isinstance(child, GuideLink)]
         assert len(links) == 1
-        assert links[0].cget("text") == "Guide"
+        assert links[0].cget("text") == "Guide: Include Subfolders"
         assert links[0].target_key == "bpm_analyzer.setup.recursive"
 
 

@@ -1,5 +1,5 @@
 # Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
-# guide (Phase 1).
+# guide (Phase 1); *Include subfolders* also links to its Setup section.
 """
 setup_tab.py - Setup tab for Mood Analyzer.
 
@@ -78,6 +78,7 @@ def build(
         parallel_mode=parallel_mode,
         max_workers=max_workers,
         recursive_var=recursive,
+        recursive_target="mood_analyzer.setup.recursive",
         parallel_caption="(ProcessPoolExecutor bypasses GIL for CQT / FFT)",
         help_heading="How Mood Is Determined:",
         help_text=_HELP_TEXT,

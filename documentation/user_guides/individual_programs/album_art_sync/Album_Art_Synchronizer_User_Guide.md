@@ -52,6 +52,7 @@ The search logs the sources queried and records the source ultimately selected. 
 
 Setup contains the directory control, run mode, the three search settings, the purge option, presets, and the start button. The application validates that the directory exists and contains supported audio files before searching. The last directory can be restored through shared suite configuration.
 
+- **Include subfolders: **Off by default, which reads only the selected folder as one album. When ticked, every folder beneath the selected folder is treated as its own album, with its own lookup and cover.
 - **Embedded Res: **A slider that snaps to 600, 800, 1000, or 1200 pixels, with the current size above its track and the span at its right. The default is 800.
 - **Min Image Dimension (px): **A slider that snaps to 200, 300, 400, 500, 600, 800, or 1000 pixels. A candidate smaller than this on either axis is rejected. The default is 500.
 - **Album Match Threshold: **A slider that snaps to 0.50, 0.60, 0.70, 0.80, 0.85, 0.90, 0.95 and 1.00. A Deezer or iTunes candidate below it is rejected. The default is 0.85.

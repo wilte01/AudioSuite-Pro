@@ -1,3 +1,4 @@
+# Changed in 3.5.1: *Include subfolders* carries the shared Guide link.
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
 # Changed in 3.3.0: the start button packs to the bottom (`start_side` left at
 # its "bottom" default) rather than after the options with a top parcel, and
@@ -105,6 +106,6 @@ class _SetupFrame(BaseSetupFrame):
         super().__init__(
             parent,
             recursive_var=self._recursive_var,
-            recursive_caption="find .asx playlists in sub-folders",
+            recursive_target="asx_extractor.setup.recursive",
             **kwargs,
         )

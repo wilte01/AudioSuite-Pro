@@ -13,7 +13,8 @@ Changed in 3.5.1: new module - stable guide section targets for the shared
 Guide link, Quick Help section index, shared Setup captions and Undo window
 (PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1). Phase 2 adds the
 enrich and tagging tool targets; Phase 3 adds the Audio Refinery and embedded
-DSP stage targets.
+DSP stage targets. The review adds Audio Refinery Quick Help rows and a
+shared *Include subfolders* target for every tool that offers it.
 """
 
 from __future__ import annotations
@@ -90,6 +91,12 @@ _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
     "audio_joiner": {
         "setup": "Setup Tab",
         "results": "Results Tab",
+        "troubleshooting": "Troubleshooting",
+    },
+    "audio_refinery": {
+        "setup": "The Setup Tab",
+        "dry_run": "Dry Run and Output Safety",
+        "results": "The Results Tab",
         "troubleshooting": "Troubleshooting",
     },
     "bpm_analyzer": {
@@ -210,11 +217,17 @@ _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
 #: Setup heading that holds its explanation.
 _RECURSIVE_HEADINGS: dict[str, str] = {
     "album_art_normalizer": "Setup",
+    "album_art_sync": "Setup",
     "album_genre_tagger": "Setup",
+    "asx_extractor": "Setup",
     "audio_fingerprinter": "GUI Setup",
     "bpm_analyzer": "Setup",
+    "channel_tools": "Setup Tab",
     "genre_sync": "Setup",
+    "key_detector": "Setup",
     "lyrics_manager": "Setup",
+    "metadata_scrubber": "Setup",
+    "mood_analyzer": "Setup",
     "replaygain_analyzer": "Setup",
     "restoration": "Setup",
     "stem_separator": "Setup",

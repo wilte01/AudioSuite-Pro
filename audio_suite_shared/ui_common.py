@@ -62,7 +62,9 @@ existing ``from audio_suite_shared.ui_common import ...`` is unchanged
 Changed in 3.5.1: ``GuideLink`` replaces explanatory captions with a link to
 one guide section; ``BaseSetupFrame`` and ``AnalysisSetupFrame`` take the
 tool's target key instead of repeating the old captions (Phase 1 of
-PLAN_2026-12-16_ui_explanations_to_guides.md).
+PLAN_2026-12-16_ui_explanations_to_guides.md). The shared recursive link now
+reads ``Guide: Include Subfolders``, and ``AnalysisSetupFrame`` accepts its
+target key.
 """
 
 import logging
@@ -620,7 +622,12 @@ class BaseSetupFrame(tk.Frame):
                 fg=styles.FG_SUB,
             ).pack(side=tk.LEFT, padx=10)
         elif target:
-            GuideLink(row, target, bg=styles.BG_WHITE).pack(side=tk.LEFT, padx=10)
+            GuideLink(
+                row,
+                target,
+                text="Guide: Include Subfolders",
+                bg=styles.BG_WHITE,
+            ).pack(side=tk.LEFT, padx=10)
 
     # ── Public API ─────────────────────────────────────────────────────────
 
@@ -690,6 +697,7 @@ class AnalysisSetupFrame(BaseSetupFrame):
         max_workers: tk.IntVar | None = None,
         parallel_caption: str = "",
         duration_target: str = "",
+        recursive_target: str = "",
         help_heading: str | None = None,
         help_text: str | None = None,
         help_wraplength: int = 520,
@@ -709,6 +717,8 @@ class AnalysisSetupFrame(BaseSetupFrame):
             parallel_caption: Caption shown next to the parallel row.
             duration_target: Guide target key for the shared analysis-duration
                 explanation; empty renders no caption beside the entry.
+            recursive_target: Guide target key for the shared *Include
+                subfolders* explanation; empty renders the switch alone.
             help_heading: Optional bold heading above the help text
                 (e.g. "How Mood Is Determined:").
             help_text: Optional explanatory paragraph. Omitted entirely
@@ -728,6 +738,7 @@ class AnalysisSetupFrame(BaseSetupFrame):
             parent,
             recursive_var=recursive_var,
             recursive_caption=None,
+            recursive_target=recursive_target,
             **kwargs,
         )
 

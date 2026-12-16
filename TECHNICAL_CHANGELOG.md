@@ -67,6 +67,20 @@ used once, and every bullet belongs to exactly one of them.
   re-records the 3.5.1 note budget for the six new release lines.
 
 ### Fixed
+- **Audio Refinery Quick Help and every *Include subfolders* link are wired.**
+  `audio_suite_shared/guide_links.py` adds the Audio Refinery Quick Help
+  headings (raising the linked shell guides from 27 to 28) and registers
+  shared *Include subfolders* targets for `metadata_scrubber`,
+  `album_art_sync`, `asx_extractor`, `channel_tools`, `key_detector` and
+  `mood_analyzer`. `ui_common.BaseSetupFrame.add_recursive_row` labels the
+  shared link `Guide: Include Subfolders`, and `AnalysisSetupFrame` accepts a
+  `recursive_target` key. Metadata Scrubber, Album Art Sync, ASX Playlist
+  Extractor, Channel Tools, Key Detector and Mood Analyzer pass or render
+  their target; the Audio Refinery link uses the shared label. The Album Art
+  Sync guide adds the Setup bullet and its `.docx` is regenerated.
+  `tests/test_guide_links.py` expects 28 Quick Help guides;
+  `tests/test_setup_tab_order.py` and the five affected tool Setup tests lock
+  the links.
 - **The guide reader's anchor highlight has an explicit foreground.**
   `audio_suite_shared/guide_viewer.py` configures the anchor tag with
   `ANCHOR_BACKGROUND` and `ANCHOR_FOREGROUND` and sets explicit selection

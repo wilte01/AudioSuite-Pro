@@ -10,6 +10,8 @@ and the fixture destroys it after each test, so the module no longer declares
 
 Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable (REC-2).
+
+Changed in 3.5.1: the *Include subfolders* switch links to its guide section.
 """
 
 import tkinter as tk
@@ -18,6 +20,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from key_detector.ui import setup_tab
 
@@ -168,6 +171,25 @@ class TestDriverOnlyMirrorState:
         texts = _descendant_texts(widgets["start_btn"].master)
         assert "Parallel Processing" in texts
         assert "Workers:" in texts
+
+
+class TestScopeGuideLink:
+    def test_scope_switch_links_to_its_guide_section(self, parent: tk.Frame) -> None:
+        _build(parent, recursive=tk.BooleanVar(master=parent, value=False))
+        links: list[GuideLink] = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, GuideLink):
+                    links.append(child)
+                _walk(child)
+
+        _walk(parent)
+        assert any(
+            link.target_key == "key_detector.setup.recursive"
+            and str(link.cget("text")) == "Guide: Include Subfolders"
+            for link in links
+        )
 
 
 class TestLegacyRowsRemoved:

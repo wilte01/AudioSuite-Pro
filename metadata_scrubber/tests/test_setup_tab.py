@@ -5,12 +5,15 @@ Uses the session-scoped real Tk root from conftest.py.
 
 Changed in 3.2.0: the optional *Include subfolders* switch and its absence
 (REC-4).
+
+Changed in 3.5.1: the *Include subfolders* switch links to its guide section.
 """
 
 import tkinter as tk
 
 import pytest
 
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from metadata_scrubber.ui.setup_tab import SetupTab
 from tests.tk_cleanup import destroy_tk_tree
@@ -171,3 +174,20 @@ class TestScopeSwitch:
     ) -> None:
         make_tab(recursive_var=None)
         assert not _find_labels(parent, "Include subfolders")
+
+    def test_the_switch_links_to_its_guide_section(self, make_tab, parent) -> None:
+        make_tab()
+        links = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, GuideLink):
+                    links.append(child)
+                _walk(child)
+
+        _walk(parent)
+        assert any(
+            link.target_key == "metadata_scrubber.setup.recursive"
+            and str(link.cget("text")) == "Guide: Include Subfolders"
+            for link in links
+        )

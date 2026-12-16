@@ -1,5 +1,5 @@
 # Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
-# guide (Phase 1).
+# guide (Phase 1); *Include subfolders* also links to its Setup section.
 """
 setup_tab.py - Setup tab for Key Detector & Tagger.
 
@@ -61,6 +61,7 @@ def build(
         parallel_mode=parallel_mode,
         max_workers=max_workers,
         recursive_var=recursive,
+        recursive_target="key_detector.setup.recursive",
         parallel_caption="(ProcessPoolExecutor bypasses GIL for chroma CQT)",
     )
     return frame.get_widgets()

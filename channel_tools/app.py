@@ -1,5 +1,6 @@
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
-# Guide link; the run summary leaves the window.
+# Guide link; the run summary leaves the window; *Include subfolders* links
+# to its Setup Tab guide section.
 # Changed in 3.2.0: the saved sub-folder scope and its worker hand-off (REC-2).
 # Changed in 3.3.0: the Setup tab reads control strip, the run-wide
 # *Include subfolders* switch, the operation rows, the explanation and the
@@ -252,7 +253,13 @@ class ChannelToolsApp(SuiteApp):
             activeforeground=styles.FG_MAIN,
             activebackground=styles.BG_WHITE,
             selectcolor=styles.BG_WHITE,
-        ).pack(anchor="w")
+        ).pack(side=tk.LEFT)
+        ui_common.GuideLink(
+            scope_row,
+            "channel_tools.setup.recursive",
+            text="Guide: Include Subfolders",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(10, 0))
 
         self._build_operation_row(frame)
         self._build_parameter_rows(frame)

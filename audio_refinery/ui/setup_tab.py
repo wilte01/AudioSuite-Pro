@@ -635,7 +635,7 @@ def build(
     GuideLink(
         scope_row,
         "audio_refinery.setup.subfolders",
-        text="Guide: Subfolders",
+        text="Guide: Include Subfolders",
         bg=styles.BG_WHITE,
     ).pack(side=tk.LEFT, padx=(12, 0))
 

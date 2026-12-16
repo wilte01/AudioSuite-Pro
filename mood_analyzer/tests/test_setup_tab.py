@@ -135,6 +135,11 @@ class TestDistinctToolsurfaces:
             child for child in _descendants(parent) if isinstance(child, GuideLink)
         ]
         assert any(link.target_key == "mood_analyzer.setup.duration" for link in links)
+        assert any(
+            link.target_key == "mood_analyzer.setup.recursive"
+            and str(link.cget("text")) == "Guide: Include Subfolders"
+            for link in links
+        )
 
     def test_help_text_content_is_mood_proprietary(self, parent: tk.Frame) -> None:
         _, _ = _build(parent)

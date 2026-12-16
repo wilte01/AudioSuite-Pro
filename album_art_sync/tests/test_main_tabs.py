@@ -14,6 +14,8 @@ Changed in 3.3.0: the embedded resolution is locked as a slider over the same
 four sizes the drop-down offered, and the minimum candidate dimension and the
 album match threshold are sliders over their own valid stops, so the tab shows
 every option the Master Driver card passes.
+
+Changed in 3.5.1: the *Include subfolders* switch links to its guide section.
 """
 
 import tkinter as tk
@@ -23,6 +25,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from album_art_sync.ui import main_tabs
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 
@@ -187,6 +190,25 @@ class TestWiredWidgets:
         _walk(parent)
         assert "Include subfolders" in _descendant_texts(parent)
         assert any(str(scope) in v for v in variables)
+
+    def test_scope_checkbox_links_to_its_guide_section(self, parent: tk.Frame) -> None:
+        scope = tk.BooleanVar(master=parent, value=False)
+        _build(parent, recursive_var=scope)
+
+        links: list[GuideLink] = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, GuideLink):
+                    links.append(child)
+                _walk(child)
+
+        _walk(parent)
+        assert any(
+            link.target_key == "album_art_sync.setup.recursive"
+            and str(link.cget("text")) == "Guide: Include Subfolders"
+            for link in links
+        )
 
 
 class TestStandaloneMode:

@@ -1,3 +1,4 @@
+# Changed in 3.5.1: *Include subfolders* carries the shared Guide link.
 """
 main_tabs.py — Builds the Album Art Sync Setup tab.
 
@@ -25,7 +26,11 @@ from audio_suite_shared.constants import (
     ART_MATCH_THRESHOLD_CHOICES,
     ART_MIN_DIMENSION_CHOICES,
 )
-from audio_suite_shared.ui_common import choice_slider_row, discrete_slider_row
+from audio_suite_shared.ui_common import (
+    GuideLink,
+    choice_slider_row,
+    discrete_slider_row,
+)
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 from ..utils.cli_args import VALID_EMBED_SIZES
@@ -105,6 +110,12 @@ def build_setup_tab(
             activeforeground=styles.FG_MAIN,
             variable=recursive_var,
         ).pack(side=tk.LEFT)
+        GuideLink(
+            s_f,
+            "album_art_sync.setup.recursive",
+            text="Guide: Include Subfolders",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(10, 0))
 
     cfg = tk.LabelFrame(
         setup_frame,
