@@ -66,6 +66,8 @@ PLAN_2026-12-16_ui_explanations_to_guides.md). The shared recursive link now
 reads ``Guide: Include Subfolders``, and ``AnalysisSetupFrame`` accepts its
 target key. Phase 4 adds target keys for the parallel row and the tool help
 link so Key Detector and Mood Analyzer show section links instead of captions.
+Follow-up adds the shared Quick Help section-index window used by SuiteApp and
+CD Ripper.
 """
 
 import logging
@@ -76,7 +78,7 @@ from typing import Any, Callable, cast
 
 from . import styles
 from .constants import cap_workers_to_slot_grid
-from .guide_links import get_target
+from .guide_links import get_target, quick_help_targets
 from .optional_deps import InstallOutcome, Requirement, ensure
 from .ui_dialogs import show_message as show_message
 from .ui_driver_controls import DriverControlsPanel
@@ -225,6 +227,63 @@ class GuideLink(tk.Button):
         from .guide_viewer import open_target
 
         open_target(self._target_key, parent=self.winfo_toplevel())
+
+
+def open_quick_help(
+    parent: tk.Misc,
+    *,
+    title: str,
+    guide_file: str,
+    open_help: Callable[[], None],
+    open_glossary: Callable[[], None],
+) -> tk.Toplevel:
+    """Show a compact section index for *guide_file*.
+
+    Args:
+        parent: Tk parent window.
+        title: Window title prefix.
+        guide_file: Shipped guide filename.
+        open_help: Callback to open the full guide.
+        open_glossary: Callback to open the suite glossary.
+
+    Returns:
+        The opened Quick Help window.
+    """
+    window = tk.Toplevel(parent)
+    window.title(f"{title} - Quick Help")
+    window.geometry("620x400")
+    window.configure(bg=styles.BG_WHITE)
+    body = tk.Frame(window, bg=styles.BG_WHITE)
+    body.pack(fill="both", expand=True, padx=12, pady=12)
+    for label, target_key in quick_help_targets(guide_file):
+        GuideLink(
+            body,
+            target_key,
+            text=label,
+            bg=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+        ).pack(anchor="w", pady=2)
+    buttons = tk.Frame(window, bg=styles.BG_WHITE)
+    buttons.pack(fill="x", padx=12, pady=(0, 12))
+    tk.Button(
+        buttons,
+        text="Full guide",
+        command=open_help,
+        font=styles.FONT_BODY,
+    ).pack(side=tk.LEFT)
+    tk.Button(
+        buttons,
+        text="Glossary",
+        command=open_glossary,
+        font=styles.FONT_BODY,
+    ).pack(side=tk.LEFT, padx=(6, 0))
+    tk.Button(
+        buttons,
+        text="Close",
+        command=window.destroy,
+        font=styles.FONT_BODY,
+    ).pack(side=tk.RIGHT)
+    return window
 
 
 class BaseSetupFrame(tk.Frame):

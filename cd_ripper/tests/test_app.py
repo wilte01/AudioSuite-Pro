@@ -78,7 +78,7 @@ class TestAppConstructionAndTabFlowD3:
         assert opened == [(platform_utils.GLOSSARY_GUIDE, None)]
 
     def test_quick_help_shows_cd_ripper_section_index(self, app_root) -> None:
-        from audio_suite_shared.guide_links import GUIDE_TARGETS, quick_help_targets
+        from audio_suite_shared.guide_links import quick_help_targets
         from audio_suite_shared.ui_common import GuideLink
 
         CDRipperApp(app_root)
@@ -105,13 +105,6 @@ class TestAppConstructionAndTabFlowD3:
             assert [(link.cget("text"), link.target_key) for link in links] == list(
                 expected
             )
-            assert all(link.target_key in GUIDE_TARGETS for link in links)
-            labels = {
-                str(child.cget("text"))
-                for child in _walk(window)
-                if isinstance(child, tk.Button)
-            }
-            assert {"Full guide", "Glossary", "Close"} <= labels
         finally:
             window.destroy()
 

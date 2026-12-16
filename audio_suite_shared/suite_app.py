@@ -138,8 +138,8 @@ than completed.
 # Changed in 3.3.1: run_summary and the report path on the Results tab.
 # Changed in 3.5.1: the Setup tab opens Guide (Overview) instead of the run
 # summary, Quick Help is a compact section index (Phase 1 of
-# PLAN_2026-12-16_ui_explanations_to_guides.md), and Phase 4 uses the shared
-# guide_viewer Quick Help window so CD Ripper shows the same index.
+# PLAN_2026-12-16_ui_explanations_to_guides.md), and the follow-up uses the
+# shared ui_common Quick Help window so CD Ripper shows the same index.
 
 from __future__ import annotations
 
@@ -160,7 +160,6 @@ from .batch_undo import list_recent_batches, revert_batch_by_id
 from .event_pump import pump_events
 from .exceptions import map_to_audio_error
 from .guide_links import overview_target_key
-from .guide_viewer import open_quick_help
 from .run_lock import REFUSED_EXIT_CODE, FolderRunLock, describe_holder
 from .run_report import summary_lines
 from .run_stop import clear_stop, request_stop
@@ -170,6 +169,7 @@ from .ui_common import (
     build_processing_tab,
     build_results_tab,
     cap_typed_workers,
+    open_quick_help,
 )
 from .ui_helpers import UIHelperMixin
 from .ui_presets import (

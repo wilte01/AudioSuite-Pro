@@ -24,9 +24,9 @@ from typing import Any
 
 from audio_suite_shared import styles
 from audio_suite_shared.app_bootstrap import bootstrap_tool_app
-from audio_suite_shared.guide_viewer import open_quick_help
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.run_outcome import record_caveats, shortfall
+from audio_suite_shared.ui_common import open_quick_help
 from audio_suite_shared.ui_helpers import UIHelperMixin
 from cd_ripper.ui.results_tab import ResultsTab
 from cd_ripper.ui.rip_tab import RipTab

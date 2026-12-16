@@ -108,6 +108,7 @@ _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
         "results": "Processing and Results",
         "troubleshooting": "Troubleshooting",
     },
+    # CD Ripper has a Rip tab instead of a dry-run section.
     "cd_ripper": {
         "setup": "Setup & Lookup",
         "rip": "Rip Tab",

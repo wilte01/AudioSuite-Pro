@@ -3,7 +3,7 @@ title: CD Ripper - User Guide
 subtitle: Based on the current CD Ripper implementation
 ---
 
-Some words in this guide may be new to you. The Glossary explains them. To open it, use Help > Glossary in the Master Driver.
+Some words in this guide may be new to you. The Glossary explains them. To open it, use the Glossary button or Help > Glossary in the Master Driver.
 
 ## Overview
 
@@ -162,6 +162,6 @@ CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live,
 
 Verify metadata and output settings before ripping a full disc. The raw extraction uses low-level drive access and requires administrator rights. Keep the original CD available until all tracks and metadata have been reviewed. A failed, cancelled, or verification-mismatched track does not produce a completed output file, and temporary WAV files are cleaned up after each task.
 
-## Help and Quick Help
+## Quick Help
 
-- **Quick Help: **The button opens a short help page inside the window with links to Overview, Setup & Lookup, Rip Tab, Results and Troubleshooting. It works without a word processor. Help still opens this guide.
+- **Quick Help: **The button opens a short help page inside the window with links to Overview, Setup, Rip Tab, Results and Troubleshooting. It works without a word processor. Help still opens this guide.

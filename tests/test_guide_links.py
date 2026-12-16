@@ -202,6 +202,14 @@ class TestGuideTargets:
             "Results",
             "Troubleshooting",
         ]
+        _assert_guide_section(
+            "cd_ripper",
+            "CD_Ripper_User_Guide.docx",
+            "Quick Help",
+            required_phrase=(
+                "links to Overview, Setup, Rip Tab, Results and Troubleshooting"
+            ),
+        )
 
     def test_master_driver_has_no_overview_target(self) -> None:
         assert overview_target_key("Master_Driver_User_Guide.docx") is None
