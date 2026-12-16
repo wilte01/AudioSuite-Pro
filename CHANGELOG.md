@@ -54,13 +54,13 @@ used once, and every bullet belongs to exactly one of them.
 - **Audio Refinery Quick Help shows its guide sections again.** Quick Help for
   Audio Refinery now lists Overview, Setup, Dry Run and Output Safety, Results
   and Troubleshooting instead of opening an empty window.
-- **Every Include subfolders switch has a `Guide: Include Subfolders` link.**
-  Metadata Scrubber, Album Art Sync, ASX Playlist Extractor, Channel Tools,
-  Key Detector and Mood Analyzer now show the link beside the switch. The
-  Master Driver ENRICH tab also links its global switch to the guide. The
-  shared switch in the other tools names the option in the link too, instead
-  of the shorter `Guide` label. The Album Art Sync guide now explains the
-  switch in its Setup section.
+- **Include subfolders switches in the standalone tools and the Master Driver
+  ENRICH tab now have a `Guide: Include Subfolders` link.** Metadata Scrubber,
+  Album Art Sync, ASX Playlist Extractor, Channel Tools, Key Detector and
+  Mood Analyzer now show the link beside the switch. The Master Driver ENRICH
+  tab links its global switch to the guide. The switches that already had a
+  link now name the option, instead of the shorter `Guide` label. The Album
+  Art Sync guide now explains the switch in its Setup section.
 - **Guide links keep the highlighted line readable in Dark mode.** The line
   that a Guide link opens now uses dark text on its pale-yellow highlight
   instead of white text, so it can be read in Dark mode.

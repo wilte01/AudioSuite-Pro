@@ -67,7 +67,8 @@ used once, and every bullet belongs to exactly one of them.
   re-records the 3.5.1 note budget for the six new release lines.
 
 ### Fixed
-- **Audio Refinery Quick Help and every *Include subfolders* link are wired.**
+- **Audio Refinery Quick Help and the tool and ENRICH *Include subfolders*
+  links are wired.**
   `audio_suite_shared/guide_links.py` adds the Audio Refinery Quick Help
   headings (raising the linked shell guides from 27 to 28) and registers
   shared *Include subfolders* targets for `metadata_scrubber`,

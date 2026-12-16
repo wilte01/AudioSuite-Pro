@@ -129,7 +129,7 @@ class TestDistinctToolsurfaces:
         assert "(Lower values = faster processing, less accuracy)" not in texts
         assert "How Mood Is Determined:" in texts
 
-    def test_duration_hint_is_a_guide_link(self, parent: tk.Frame) -> None:
+    def test_duration_and_scope_hints_are_guide_links(self, parent: tk.Frame) -> None:
         _build(parent)
         links = [
             child for child in _descendants(parent) if isinstance(child, GuideLink)

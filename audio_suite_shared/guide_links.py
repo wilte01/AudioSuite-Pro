@@ -13,8 +13,9 @@ Changed in 3.5.1: new module - stable guide section targets for the shared
 Guide link, Quick Help section index, shared Setup captions and Undo window
 (PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1). Phase 2 adds the
 enrich and tagging tool targets; Phase 3 adds the Audio Refinery and embedded
-DSP stage targets. The review adds Audio Refinery Quick Help rows and a
-shared *Include subfolders* target for every tool that offers it.
+DSP stage targets. Follow-up fixes add Audio Refinery Quick Help rows, the
+Master Driver ENRICH target and a shared *Include subfolders* target for
+every tool that offers it.
 """
 
 from __future__ import annotations
