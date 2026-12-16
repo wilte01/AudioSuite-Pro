@@ -23,6 +23,24 @@ used once, and every bullet belongs to exactly one of them.
   the 3.5.1 window to the baseline.
 
 ### Fixed
+- **The CD Ripper guide's `.docx` embeds its current screenshots.**
+  Regenerating `CD_Ripper_User_Guide.docx` makes the guide's embedded Setup &
+  Lookup and Rip pictures match the committed screenshot files again, so
+  `tests/test_user_guide_hygiene.py::test_artefacts_match_their_sources` passes.
+- **Path validation accepts every legal path name.**
+  `InputValidator.validate_file_path` replaced the ASCII `SAFE_PATH_PATTERN`
+  allowlist with the shared `ILLEGAL_FILENAME_PATTERN` checked on each path
+  component except the drive/root anchor, so brackets, parentheses,
+  apostrophes, commas, ampersands and accented letters pass while traversal,
+  reserved device names, control characters and forbidden characters stay
+  refused. `audio_suite_shared/tests/test_input_validator.py` and
+  `tests/security/test_input_validator.py` cover the reported album folder and
+  the legal and illegal cases; `master_driver/tests/test_app.py::TestBrowseValidation`
+  and `master_driver/tests/test_refinery_tab.py::TestRefineBrowseActions` prove
+  the Master Driver and Refinery pickers accept the reported path.
+  `documentation/docs/user/security.md` now describes the rule without the old
+  allowed-path-set wording. The old test that required a non-ASCII path to be
+  rejected was replaced with positive contracts.
 - **CD Ripper selects a multi-disc release's matching medium.**
   `cd_ripper/core/disc.py::_select_medium` picks the medium whose `disc-list`
   holds the drive's disc ID, then the medium whose track count matches the TOC

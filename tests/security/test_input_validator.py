@@ -11,6 +11,11 @@ Run:
 
 Changed in 2.4.1: the security gate now accepts ``.wma`` because the
 shared format matrix declares it; a non-audio ``.webm`` stays rejected.
+
+Changed in 3.5.1: path cases accept the reported album folder and other legal
+names (apostrophes, brackets, parentheses, commas, ampersands and accented
+letters) while traversal, illegal and control characters and reserved names
+stay refused.
 """
 
 from __future__ import annotations
@@ -24,6 +29,16 @@ from unittest.mock import patch
 import pytest
 
 from audio_suite_shared.security.input_validator import InputValidator
+
+REPORTED_ALBUM_FOLDER = (
+    r"D:\Users\Public\Music\Ripped\Teddy Swims"
+    r"\[2025] I've Tried Everything But Therapy (Complete Edition)"
+    if os.name == "nt"
+    else (
+        "/Users/Public/Music/Ripped/Teddy Swims/"
+        "[2025] I've Tried Everything But Therapy (Complete Edition)"
+    )
+)
 
 # ===========================================================================
 # validate_file_path
@@ -68,6 +83,37 @@ class TestValidateFilePath:
         p = str(tmp_path / "2022 - NOW #1s_ 70 Years of the Official Singles Chart")
         assert InputValidator.validate_file_path(p) is True
 
+    def test_reported_album_folder_accepted(self):
+        assert InputValidator.validate_file_path(REPORTED_ALBUM_FOLDER) is True
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Don't Stop",
+            "Album [Deluxe Edition]",
+            "Track (Live)",
+            "Johnny, Don't Do It",
+            "Rock & Roll",
+            "café música",
+            "Sigur Rós - Ágætis byrjun",
+            "A & B [Live] (2025), Pt. 1 - Café",
+        ],
+    )
+    def test_legal_names_accepted(self, tmp_path, name):
+        assert InputValidator.validate_file_path(str(tmp_path / name)) is True
+
+    @pytest.mark.parametrize("character", ["<", ">", ":", '"', "|", "?", "*", "\x07"])
+    def test_illegal_name_characters_rejected(self, tmp_path, character):
+        p = str(tmp_path / f"file{character}bad")
+        assert InputValidator.validate_file_path(p) is False
+
+    def test_reserved_name_under_absolute_root_rejected(self, tmp_path):
+        assert InputValidator.validate_file_path(str(tmp_path / "CON")) is False
+
+    def test_control_character_rejected(self, tmp_path):
+        p = str(tmp_path / "bad\x00name")
+        assert InputValidator.validate_file_path(p) is False
+
 
 # ===========================================================================
 # validate_directory_path  — regression tests for the fixed bug
@@ -87,6 +133,14 @@ class TestValidateDirectoryPath:
 
     def test_existing_directory_accepted(self, tmp_path):
         assert InputValidator.validate_directory_path(str(tmp_path)) is True
+
+    def test_reported_album_folder_accepted(self):
+        assert InputValidator.validate_directory_path(REPORTED_ALBUM_FOLDER) is True
+
+    def test_legal_names_accepted(self, tmp_path):
+        folder = tmp_path / "A & B [Live] (2025), Pt. 1 - Café"
+        folder.mkdir()
+        assert InputValidator.validate_directory_path(str(folder)) is True
 
     def test_non_existent_path_returns_true(self, tmp_path):
         # Not-yet-created directories are allowed — caller may create them.

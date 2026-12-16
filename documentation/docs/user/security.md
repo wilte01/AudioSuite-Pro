@@ -84,9 +84,13 @@ with the shared validator before it keeps the path.
 |---|---|
 | `D:\Audio Files\Collection` | valid |
 | `/home/user/music` | valid |
+| `D:\Music\Rock [Live] (2025) - Don't Stop & Café` | valid |
 | `C:\..\Windows\System32` | refused: directory traversal |
-| `C:\My<Files>Music` | refused: characters outside the allowed path set |
+| `C:\My<Files>Music` | refused: a character a file name cannot contain |
 | `CON` | refused: reserved Windows device name |
+
+Folder and file names with apostrophes, brackets, parentheses, commas,
+ampersands and accented letters are valid, because Windows accepts them.
 
 A refused folder shows an **Invalid Path** warning — "Selected folder path is
 invalid or potentially unsafe." — and the field keeps its previous value;
@@ -133,7 +137,7 @@ for where the files live.
 | `Control character in argument` | a value contained a NUL character, which an argument cannot carry | rename the file; semicolons, pipes, angle brackets, backticks, quotes and `&` are all fine |
 | `Path too long` | the full path exceeds the platform limit | shorten the folder name or move the library closer to the drive root |
 | `Script file does not exist` | a program file is missing or was moved | reinstall or repair the suite |
-| `Invalid Path` | the folder was refused by the path check: a `..` segment, a reserved Windows device name, a character outside the allowed set, or a path over the platform limit | pick the folder with the browser instead of typing it, or move the library to a plain path |
+| `Invalid Path` | the folder was refused by the path check: a `..` segment, a reserved Windows device name, a character a file name cannot contain (such as `<` or `|`), a control character, or a path over the platform limit | pick the folder with the browser, or rename the folder with characters Windows accepts |
 | SSL certificate error | wrong system clock, or a proxy intercepting HTTPS | correct the date/time, then check the network |
 | API keys stopped working | the key file was replaced | restore the `.bak` key file (see above) and re-enter the keys |
 

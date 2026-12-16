@@ -49,6 +49,8 @@ suite; the helper frees the same tree in one call and still removes the
 callbacks it registered.
 Changed in 3.3.1: locks the About box's version line, which is read from
 ``pyproject.toml`` and handed to the dialog for copying.
+Changed in 3.5.1: locks the Main folder picker accepting the reported album
+folder (apostrophe, brackets and parentheses) and other legal names.
 """
 
 from __future__ import annotations
@@ -1168,4 +1170,51 @@ class TestBrowseValidation:
             driver._browse()
         driver.state.dir_path.set.assert_called_once_with(str(tmp_path))
         saved.assert_called_once_with(str(tmp_path))
+        warned.assert_not_called()
+
+    def test_browse_keeps_the_reported_album_folder(self):
+        folder = (
+            r"D:\Users\Public\Music\Ripped\Teddy Swims"
+            r"\[2025] I've Tried Everything But Therapy (Complete Edition)"
+            if os.name == "nt"
+            else (
+                "/Users/Public/Music/Ripped/Teddy Swims/"
+                "[2025] I've Tried Everything But Therapy (Complete Edition)"
+            )
+        )
+        driver = _driver()
+        driver.state = MagicMock()
+        driver.state.dir_path.get.return_value = ""
+        driver.state.converter_toggle.get.return_value = False
+        with (
+            patch(
+                "master_driver.app.filedialog.askdirectory",
+                return_value=folder,
+            ),
+            patch("master_driver.app.messagebox.showwarning") as warned,
+            patch("master_driver.app._suite_config.save_last_directory") as saved,
+        ):
+            driver._browse()
+        driver.state.dir_path.set.assert_called_once_with(folder)
+        saved.assert_called_once_with(folder)
+        warned.assert_not_called()
+
+    def test_browse_keeps_a_folder_with_punctuation_and_accents(self, tmp_path):
+        folder = tmp_path / "Rock & Roll, Vol. 1 [Deluxe] (2025) - Café"
+        folder.mkdir()
+        driver = _driver()
+        driver.state = MagicMock()
+        driver.state.dir_path.get.return_value = ""
+        driver.state.converter_toggle.get.return_value = False
+        with (
+            patch(
+                "master_driver.app.filedialog.askdirectory",
+                return_value=str(folder),
+            ),
+            patch("master_driver.app.messagebox.showwarning") as warned,
+            patch("master_driver.app._suite_config.save_last_directory") as saved,
+        ):
+            driver._browse()
+        driver.state.dir_path.set.assert_called_once_with(str(folder))
+        saved.assert_called_once_with(str(folder))
         warned.assert_not_called()

@@ -5,6 +5,12 @@ Changed in 2.5.0: the filename cases now assert the contract the operating
 system has - a comma, apostrophe, bracket or non-Latin letter is legal - and
 ``TestSanitizeFilename`` covers the one declared illegal set.
 
+Changed in 3.5.1: path cases accept the reported album folder and other legal
+names (apostrophes, brackets, parentheses, commas, ampersands and accented
+letters) while traversal, illegal and control characters and reserved names
+stay refused; the old test that required a non-ASCII path to be rejected was
+the defect and is removed.
+
 Covers all 7 public methods of InputValidator:
     • validate_file_path
     • sanitize_input
@@ -21,6 +27,7 @@ rejected-extension case moved to ``.webm``/``.m4b``/``.m3u``.
 from __future__ import annotations
 
 import logging
+import os
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -77,9 +84,62 @@ class TestValidateFilePath:
         d.mkdir()
         assert InputValidator.validate_file_path(str(d)) is True
 
-    def test_unicode_path_rejected(self) -> None:
-        """Non-ASCII chars are not in SAFE_PATH_PATTERN; must be rejected."""
-        assert InputValidator.validate_file_path("C:\\música") is False
+    def test_reported_album_folder_path_returns_true(self) -> None:
+        """The exact folder picked with Browse: apostrophe, brackets, parens."""
+        path = (
+            r"D:\Users\Public\Music\Ripped\Teddy Swims"
+            r"\[2025] I've Tried Everything But Therapy (Complete Edition)"
+            if os.name == "nt"
+            else (
+                "/Users/Public/Music/Ripped/Teddy Swims/"
+                "[2025] I've Tried Everything But Therapy (Complete Edition)"
+            )
+        )
+        assert InputValidator.validate_file_path(path) is True
+        assert InputValidator.validate_directory_path(path) is True
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Don't Stop",
+            "Album [Deluxe Edition]",
+            "Track (Live)",
+            "Johnny, Don't Do It",
+            "Rock & Roll",
+            "café música",
+            "Sigur Rós - Ágætis byrjun",
+            "A & B [Live] (2025), Pt. 1 - Café",
+        ],
+    )
+    def test_legal_folder_names_return_true(self, tmp_path: Path, name: str) -> None:
+        folder = tmp_path / name
+        folder.mkdir()
+        assert InputValidator.validate_file_path(str(folder)) is True
+        assert InputValidator.validate_directory_path(str(folder)) is True
+        audio = folder / "01 - Track.mp3"
+        audio.write_bytes(b"data")
+        assert InputValidator.validate_audio_file_path(str(audio)) is True
+
+    @pytest.mark.parametrize("character", ["<", ">", ":", '"', "|", "?", "*", "\x07"])
+    def test_illegal_name_characters_return_false(
+        self, tmp_path: Path, character: str
+    ) -> None:
+        path = str(tmp_path / f"file{character}bad")
+        assert InputValidator.validate_file_path(path) is False
+        assert InputValidator.validate_directory_path(path) is False
+
+    def test_directory_traversal_under_an_absolute_root_returns_false(
+        self, tmp_path: Path
+    ) -> None:
+        traversal = str(tmp_path / ".." / "etc")
+        assert InputValidator.validate_file_path(traversal) is False
+        assert InputValidator.validate_directory_path(traversal) is False
+
+    def test_reserved_device_name_under_an_absolute_root_returns_false(
+        self, tmp_path: Path
+    ) -> None:
+        assert InputValidator.validate_file_path(str(tmp_path / "CON")) is False
+        assert InputValidator.validate_directory_path(str(tmp_path / "NUL")) is False
 
     def test_oserror_during_validation_returns_false(self) -> None:
         with patch("pathlib.Path.is_absolute", side_effect=OSError("bad")):

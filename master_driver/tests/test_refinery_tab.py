@@ -1,5 +1,7 @@
 # Changed in 2.7.0: select-all reads the model's stage list.
 # Changed in 3.2.0: the embedded tab's scope switch is the Driver's var (REC-3).
+# Changed in 3.5.1: browse checks accept the reported album folder and other
+# legal names (apostrophes, brackets, parentheses, commas, ampersands, accents).
 """Tests for master_driver.ui.refinery_tab (REFINE tab single-strip layout).
 
 The REFINE tab must show exactly one control bar: the shared
@@ -23,6 +25,7 @@ with it and the module no longer declares ``clean_shared_root``.
 
 from __future__ import annotations
 
+import os
 import time
 import tkinter as tk
 from collections.abc import Callable
@@ -36,6 +39,19 @@ from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from master_driver.state.app_state import AppState
 from master_driver.ui import refinery_tab
 from master_driver.ui.refinery_tab import _inject_select_all
+
+
+def _reported_album_folder() -> str:
+    """The folder Terry picked, made absolute for the host platform."""
+    if os.name == "nt":
+        return (
+            r"D:\Users\Public\Music\Ripped\Teddy Swims"
+            r"\[2025] I've Tried Everything But Therapy (Complete Edition)"
+        )
+    return (
+        "/Users/Public/Music/Ripped/Teddy Swims/"
+        "[2025] I've Tried Everything But Therapy (Complete Edition)"
+    )
 
 
 def _build(
@@ -396,6 +412,20 @@ class TestRefineBrowseActions:
         self._invoke_browse(panel)
         assert state.refinery_source.get() == str(tmp_path)
 
+    def test_browse_src_keeps_the_reported_album_folder(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        _parent, state, result = _build(parent)
+        panel = result[2]["controls_panel"]
+        folder = _reported_album_folder()
+        monkeypatch.setattr(
+            refinery_tab.filedialog,
+            "askdirectory",
+            lambda **_kw: folder,
+        )
+        self._invoke_browse(panel)
+        assert state.refinery_source.get() == folder
+
     def test_browse_src_warns_on_invalid_path(
         self, parent: tk.Frame, monkeypatch: Any
     ) -> None:
@@ -435,6 +465,21 @@ class TestRefineBrowseActions:
         )
         output_btn.invoke()
         assert state.refinery_output.get() == str(tmp_path)
+
+    def test_browse_output_keeps_the_reported_album_folder(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        parent, state, result = _build(parent)
+        output_btn = _find_button(parent, "Browse")
+        assert output_btn is not None
+        folder = _reported_album_folder()
+        monkeypatch.setattr(
+            refinery_tab.filedialog,
+            "askdirectory",
+            lambda **_kw: folder,
+        )
+        output_btn.invoke()
+        assert state.refinery_output.get() == folder
 
 
 class TestResetProgress:

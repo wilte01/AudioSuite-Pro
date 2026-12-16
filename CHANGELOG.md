@@ -23,6 +23,12 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Fixed
+- **Folder pickers accept legal names with apostrophes, brackets, parentheses,
+  commas, ampersands and accented letters.** A folder named
+  `[2025] I've Tried Everything But Therapy (Complete Edition)` is now kept
+  when you pick it with Browse. Paths that contain `..`, a reserved Windows
+  device name, a control character or a character Windows forbids are still
+  refused.
 - **CD Ripper shows the right tracks for each disc of a multi-disc set.**
   Read Disc now picks the MusicBrainz disc that matches the disc in the drive,
   so disc 1 of a two-disc release shows disc 1's tracks instead of disc 2's

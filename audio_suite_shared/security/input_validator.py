@@ -14,6 +14,13 @@ Changed in 2.5.0: the illegal-filename set is declared once here
 it, and ``validate_filename`` rejects on that set instead of an ASCII
 allowlist that called legal names unsafe. The Track Splitter, the CUE splitter
 and the Audio Joiner all use these methods (``tests/test_filename_safety.py``).
+
+Changed in 3.5.1: ``validate_file_path`` now screens every path component with
+the declared ``ILLEGAL_FILENAME_PATTERN`` instead of the ASCII
+``SAFE_PATH_PATTERN`` allowlist, so legal folder names with brackets,
+parentheses, apostrophes, commas, ampersands or accented letters are accepted
+while illegal characters, control characters, traversal and reserved device
+names stay refused.
 """
 
 import logging
@@ -30,9 +37,6 @@ logger = logging.getLogger(f"audio_suite.{__name__}")
 
 class InputValidator:
     """Validates and sanitises user inputs for security."""
-
-    # Allowed characters for file paths.
-    SAFE_PATH_PATTERN = re.compile(r"^[a-zA-Z0-9_\-./\\: ,\'&!+()#~]+$")
 
     # The audio extensions this validator accepts. Derived from the suite's
     # single declared source of truth (audio_suite_shared.audio_formats) so a
@@ -83,6 +87,12 @@ class InputValidator:
         removing it would leave those checks and ``validate_audio_file_path``
         with no path screen.
 
+        Changed in 3.5.1: every path component is checked against the shared
+        ``ILLEGAL_FILENAME_PATTERN`` instead of the old ASCII allowlist, so
+        legal names with brackets, parentheses, apostrophes, commas, ampersands
+        or accented letters pass while illegal, control and reserved names stay
+        refused.
+
         Args:
             file_path: File path to validate.
 
@@ -97,15 +107,6 @@ class InputValidator:
             if re.search(pattern, file_path, re.IGNORECASE):
                 return False
 
-        # Reject reserved Windows device names in any path component.
-        for part in Path(file_path).parts:
-            if part.upper().rstrip(".") in cls._RESERVED_NAMES:
-                return False
-
-        # Reject characters outside the safe set.
-        if not cls.SAFE_PATH_PATTERN.match(file_path):
-            return False
-
         try:
             path = Path(file_path)
             if not path.is_absolute():
@@ -113,6 +114,23 @@ class InputValidator:
 
             if len(str(path)) > cls.MAX_PATH_LENGTH:
                 return False
+
+            # Reject characters no filesystem accepts in any path component.
+            # The anchor is skipped because its colon belongs to the drive
+            # letter; separators never appear inside a component.  This is the
+            # suite's single declared illegal-filename set, not a second copy.
+            anchor = path.anchor
+            if any(
+                cls.ILLEGAL_FILENAME_PATTERN.search(part)
+                for part in path.parts
+                if part != anchor
+            ):
+                return False
+
+            # Reject reserved Windows device names in any path component.
+            for part in path.parts:
+                if part.upper().rstrip(".") in cls._RESERVED_NAMES:
+                    return False
 
             # Additional Windows-specific reserved-name checks.
             if os.name == "nt":
