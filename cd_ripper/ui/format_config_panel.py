@@ -12,6 +12,9 @@ Driver launch names, so the card's two choices reach the rip.
 
 Changed in 3.4.0: the format combo reads the core's format list and the quality
 slider is updated in place, following a write trace on the format variable.
+
+Changed in 3.5.1: Phase 4 replaces the verification hint with a Guide link to
+Rip Verification.
 """
 
 import os
@@ -20,7 +23,11 @@ from tkinter import filedialog, ttk
 from typing import Any
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_common import choice_slider_row, update_choice_slider
+from audio_suite_shared.ui_common import (
+    GuideLink,
+    choice_slider_row,
+    update_choice_slider,
+)
 from cd_ripper.core.cd_ripper_config import get_output_dir, set_output_dir
 from cd_ripper.core.metadata_resolver import FORMAT_OPTIONS
 
@@ -116,14 +123,10 @@ class FormatConfigPanel:
             state="readonly",
             width=14,
         ).pack(side="left", padx=(5, 0))
-        tk.Label(
+        GuideLink(
             verify_row,
-            text=(
-                "Twice (re-read, no internet) · AccurateRip (DB cross-check) · "
-                "Off (no check)"
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "cd_ripper.setup.verification",
+            text="Guide: Rip Verification",
             bg=styles.BG_WHITE,
         ).pack(side="left", padx=(8, 0))
 

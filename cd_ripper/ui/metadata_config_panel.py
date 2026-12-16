@@ -6,6 +6,9 @@ tk.Event for Python 3.11 compatibility (Event is not subscriptable in 3.11).
 
 Changed in 3.5.1: the Album Metadata area shows the disc number and total disc
 count from the matched release (for example, Disc: 1 of 2).
+
+Changed in 3.5.1: Phase 4 replaces the track editing hint with a Guide link to
+Setup & Lookup > Track metadata.
 """
 
 import tkinter as tk
@@ -13,6 +16,7 @@ from tkinter import ttk
 from typing import Any
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.core.disc import format_duration
 
 
@@ -100,13 +104,21 @@ class MetadataConfigPanel:
         ).grid(row=5, column=1, sticky="w", pady=(4, 0))
 
         # Track list
+        track_header = tk.Frame(self.frame, bg=styles.BG_WHITE)
+        track_header.pack(fill="x", pady=(8, 0))
         tk.Label(
-            self.frame,
-            text="Tracks (double-click Title or Artist to edit):",
+            track_header,
+            text="Tracks:",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(8, 0))
+        ).pack(side="left")
+        GuideLink(
+            track_header,
+            "cd_ripper.setup.tracks",
+            text="Guide: Track metadata",
+            bg=styles.BG_WHITE,
+        ).pack(side="left", padx=(8, 0))
         tree_frame = tk.Frame(self.frame, bg=styles.BG_WHITE)
         tree_frame.pack(fill="x", pady=3)
 

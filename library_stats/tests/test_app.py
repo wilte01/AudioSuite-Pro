@@ -39,6 +39,8 @@ button are locked, including the argv prefill a Master Driver launch uses.
 
 Changed in 3.4.0: the batch CSV honours the Camelot tick, so a driver scan and
 a hand export write the same columns.
+
+Changed in 3.5.1: Phase 4 locks the read-only Setup Guide link.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import library_stats.app as app_module
+from audio_suite_shared.ui_common import GuideLink
 from library_stats.core.artwork_gaps import (
     STATUS_EXTRACTED,
     AlbumArtworkGap,
@@ -1262,6 +1265,20 @@ class TestSetupExportOptions:
         # Changed in 3.4.0: the two playlist exports the card now offers.
         assert "Export M3U:" in texts
         assert "Export HTML:" in texts
+
+    def test_read_only_note_is_a_guide_link(
+        self, app: app_module.LibraryStatsApp
+    ) -> None:
+        links = self._find(app.notebook, GuideLink)
+        assert any(
+            link.target_key == "library_stats.setup.read_only"
+            and str(link.cget("text")) == "Guide: Read-only scan and report"
+            for link in links
+        )
+        texts = self._texts(app.notebook)
+        assert not any(
+            "Read-only: the scan reads existing tags" in text for text in texts
+        )
 
     def test_driver_paths_prefill_the_fields(
         self,

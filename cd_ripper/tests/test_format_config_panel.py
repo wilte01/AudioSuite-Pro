@@ -9,12 +9,15 @@ controls, so the card's choices are the ones the rip uses.
 
 Changed in 3.4.0: a format change updates the existing quality slider through
 a write trace, with no event and without rebuilding the widget.
+
+Changed in 3.5.1: Phase 4 locks the Rip Verification Guide link.
 """
 
 from __future__ import annotations
 
 import tkinter as tk
 
+from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.ui.format_config_panel import FormatConfigPanel
 
 
@@ -111,3 +114,23 @@ def test_a_format_without_quality_options_offers_only_default(
     assert panel.quality_var.get() == "Default"
     assert panel.quality_slider is not None
     assert float(panel.quality_slider.cget("to")) == 0
+
+
+def test_verification_hint_is_a_guide_link(parent: tk.Frame) -> None:
+    panel = FormatConfigPanel(parent)
+    widgets: list[tk.Widget] = []
+
+    def _walk(widget: tk.Misc) -> None:
+        for child in widget.winfo_children():
+            widgets.append(child)
+            _walk(child)
+
+    _walk(panel.frame)
+    links = [w for w in widgets if isinstance(w, GuideLink)]
+    assert any(
+        link.target_key == "cd_ripper.setup.verification"
+        and str(link.cget("text")) == "Guide: Rip Verification"
+        for link in links
+    )
+    texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+    assert not any("DB cross-check" in text for text in texts)

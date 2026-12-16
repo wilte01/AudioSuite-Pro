@@ -10,6 +10,9 @@ and the fixture destroys it after each test, so the module no longer declares
 
 Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable (REC-2).
+
+Changed in 3.5.1: Phase 4 locks the Prerequisite Guide link and asserts the
+subtitle is gone.
 """
 
 import tkinter as tk
@@ -18,6 +21,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
 from tempo_analyzer.ui import setup_tab
@@ -57,6 +61,14 @@ def _build(parent: tk.Frame, **overrides):
     kwargs.update(overrides)
     widgets = setup_tab.build(parent, **kwargs)
     return kwargs, widgets
+
+
+def _descendants(widget: tk.Widget) -> list[tk.Widget]:
+    found: list[tk.Widget] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
 
 
 def _descendant_texts(widget: tk.Widget) -> list[str]:
@@ -223,3 +235,18 @@ class TestIncludeSubfolders:
         _build(parent)
         texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
         assert "Include subfolders" not in texts
+
+
+class TestPrerequisiteGuideLink:
+    def test_subtitle_is_a_guide_link(self, parent: tk.Frame) -> None:
+        _build(parent)
+        links = [
+            child for child in _descendants(parent) if isinstance(child, GuideLink)
+        ]
+        assert any(
+            link.target_key == "tempo_analyzer.prerequisite"
+            and str(link.cget("text")) == "Guide: BPM tags required"
+            for link in links
+        )
+        texts = "\n".join(_descendant_texts(parent))
+        assert "BPM tags must already exist in your files." not in texts

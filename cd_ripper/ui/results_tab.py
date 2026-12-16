@@ -9,6 +9,8 @@ Changed in 2.1.4: eject and reveal go through ``core/drive_control`` - no
 PowerShell command string, no raw ``subprocess.Popen`` (audit R-08, plan C3).
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
+
+Changed in 3.5.1: Phase 4 replaces the Results hint with a Guide link.
 """
 
 import os
@@ -19,6 +21,7 @@ from typing import Any
 from audio_suite_shared import styles
 from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.secure_subprocess import run_secure_subprocess
+from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.core.drive_control import eject_drive, reveal_in_file_manager
 
 
@@ -104,15 +107,10 @@ class ResultsTab:
         )
         self._rerip_btn.pack(side="left", padx=(8, 0))
 
-        tk.Label(
+        GuideLink(
             outer,
-            text=(
-                "Double-click a row to reveal the file in Explorer. "
-                "Re-rip runs only the flagged tracks — nothing is retried "
-                "automatically."
-            ),
-            font=styles.FONT_CAPTION,
-            fg="gray",
+            "cd_ripper.results",
+            text="Guide: Results and Re-rip",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 

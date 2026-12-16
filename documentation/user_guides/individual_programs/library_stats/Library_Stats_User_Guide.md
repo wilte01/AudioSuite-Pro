@@ -68,7 +68,7 @@ Summary shows total files, distinct albums, album artists, track artists, and sc
 
 ![The Charts tab after a scan: the top-genre pie, the BPM distribution, the top-key bars, the release-year bars, the Artwork Coverage panel and the completeness trend over six recorded scans](images/charts.png)
 
-When matplotlib is installed, Charts displays a top-genre pie chart, BPM distribution histogram, top-key bar chart, and release-year distribution, plus an Artwork Coverage panel and the completeness trend. Artwork Coverage counts the files that embed a cover picture against the rest of the library and prints the percentage, so a gap in the artwork is visible beside the tag distributions; it uses the counts the scan already measured, so it costs no second read. Click that panel to jump straight to the Artwork Gaps tab, which lists the albums behind the figure. If matplotlib is unavailable, the tab reports the installation requirement instead.
+When matplotlib is installed, Charts displays a top-genre pie chart, BPM distribution histogram, top-key bar chart, and release-year distribution, plus an Artwork Coverage panel and the completeness trend. Artwork Coverage counts the files that embed a cover picture against the rest of the library and prints the percentage, so a gap in the artwork is visible beside the tag distributions; it uses the counts the scan already measured, so it costs no second read. Click that panel to jump straight to the Artwork Gaps tab, which lists the albums behind the figure. If matplotlib is unavailable, the tab reports the installation requirement instead; install it with `pip install matplotlib`.
 
 ## Missing Data Tab
 
@@ -205,7 +205,7 @@ Options include --incremental, --refresh, --export-csv, --export-json, --export 
 ## Troubleshooting
 
 - **No files found: **Select the correct folder and confirm it contains supported audio files in the directory tree.
-- **Charts are unavailable: **Install matplotlib in the active environment; Summary, Missing Data, and Completeness do not depend on charts.
+- **Charts are unavailable: **Install matplotlib in the active environment with `pip install matplotlib`; Summary, Missing Data, and Completeness do not depend on charts.
 - **Counts look stale: **Click Refresh to clear the selected directory's cache and rebuild it from current files.
 - **A tag appears missing: **The dashboard only reports existing readable tags; run the relevant analyser or tagger first if the field has not been created.
 - **Export is disabled: **Complete a scan before exporting. Empty reports cannot be exported from the GUI.

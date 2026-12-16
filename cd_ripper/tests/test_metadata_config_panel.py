@@ -11,6 +11,9 @@ so suite teardown is shorter and nothing a test asserts changes.
 
 Changed in 3.5.1: locks the read-only Disc field showing the matched release's
 disc number and total disc count.
+
+Changed in 3.5.1: Phase 4 locks the Track metadata Guide link and keeps the
+Tracks label.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.ui.metadata_config_panel import MetadataConfigPanel
 from tests.tk_cleanup import destroy_tk_tree
 
@@ -63,6 +67,26 @@ class TestConstruction:
     def test_treeview_has_expected_columns(self, panel_root: tk.Toplevel) -> None:
         panel = MetadataConfigPanel(panel_root)
         assert panel._tree["columns"] == ("#", "Title", "Artist", "Duration")
+
+    def test_track_hint_is_a_guide_link(self, panel_root: tk.Toplevel) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        widgets: list[tk.Widget] = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                widgets.append(child)
+                _walk(child)
+
+        _walk(panel.frame)
+        links = [w for w in widgets if isinstance(w, GuideLink)]
+        assert any(
+            link.target_key == "cd_ripper.setup.tracks"
+            and str(link.cget("text")) == "Guide: Track metadata"
+            for link in links
+        )
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert "Tracks:" in texts
+        assert not any("double-click Title or Artist" in text for text in texts)
 
 
 class TestPopulateAlbumFields:

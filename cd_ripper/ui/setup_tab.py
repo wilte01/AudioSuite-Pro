@@ -9,6 +9,9 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.4.0: the CLI pre-fill also sets the quality level and the
 verification mode, so a Master Driver launch rips with the values its card
 shows.
+
+Changed in 3.5.1: Phase 4 replaces the Setup info panel with a Guide link to
+Setup & Lookup.
 """
 
 import os
@@ -101,25 +104,12 @@ class SetupTab:
         self._fmt_panel = FormatConfigPanel(outer)
         self._fmt_panel.frame.pack(fill="x")
 
-        info_frame = tk.Frame(outer, bg=styles.BG_HEADER, relief=tk.RIDGE, bd=1)
-        info_frame.pack(fill="x", pady=8)
-        tk.Label(
-            info_frame,
-            text=(
-                "ℹ Insert a CD and click Read Disc to read the TOC and look up "
-                "metadata.\n"
-                "• Double-click any track title or artist name to edit it inline.\n"
-                "• Use Apply to all tracks to push album/artist/year/genre to every "
-                "track.\n"
-                "• Administrator rights are required for raw CD audio extraction."
-            ),
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_HEADER,
-            fg=styles.FG_MAIN,
-            disabledforeground=styles.FG_SUB,
-            justify=tk.LEFT,
-            wraplength=700,
-        ).pack(padx=10, pady=6)
+        ui_common.GuideLink(
+            outer,
+            "cd_ripper.setup.lookup",
+            text="Guide: Setup & Lookup",
+            bg=styles.BG_WHITE,
+        ).pack(anchor="w", pady=8)
 
         self._drive_panel.refresh_drives()
 

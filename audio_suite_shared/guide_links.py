@@ -13,9 +13,9 @@ Changed in 3.5.1: new module - stable guide section targets for the shared
 Guide link, Quick Help section index, shared Setup captions and Undo window
 (PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1). Phase 2 adds the
 enrich and tagging tool targets; Phase 3 adds the Audio Refinery and embedded
-DSP stage targets. Follow-up fixes add Audio Refinery Quick Help rows, the
-Master Driver ENRICH target and a shared *Include subfolders* target for
-every tool that offers it.
+DSP stage targets; Phase 4 adds analysis and inspection targets. Follow-up
+fixes add Audio Refinery Quick Help rows, the Master Driver ENRICH target and
+a shared *Include subfolders* target for every tool that offers it.
 """
 
 from __future__ import annotations
@@ -621,6 +621,98 @@ def _build_registry() -> None:
         "Audio Enhancer",
         anchor="Changes in the Custom DSP editor apply immediately",
         label="Custom DSP editor",
+    )
+
+    # Phase 4: analysis and inspection.
+    _add_target(
+        "bpm_analyzer.setup.bpm_range",
+        "bpm_analyzer",
+        "Detection Behaviour",
+        anchor="Outside-range tempo",
+        label="BPM range",
+    )
+    _add_target(
+        "bpm_analyzer.setup.analysis_duration",
+        "bpm_analyzer",
+        "Setup",
+        anchor="Analysis Duration",
+        label="Analysis Duration",
+    )
+    _add_target(
+        "key_detector.setup.parallel",
+        "key_detector",
+        "Setup",
+        anchor="Parallel Processing",
+        label="Parallel Processing",
+    )
+    _add_target(
+        "mood_analyzer.model",
+        "mood_analyzer",
+        "Mood Model",
+        anchor="The signal mood engine scores two axes.",
+        label="Mood Model",
+    )
+    _add_target(
+        "mood_analyzer.setup.parallel",
+        "mood_analyzer",
+        "Setup",
+        anchor="Parallel Processing",
+        label="Parallel Processing",
+    )
+    _add_target(
+        "tempo_analyzer.prerequisite",
+        "tempo_analyzer",
+        "Prerequisite - BPM tags required",
+        label="BPM tags required",
+    )
+    _add_target(
+        "cd_ripper.setup.verification",
+        "cd_ripper",
+        "Rip Verification",
+        anchor="When verification is enabled",
+        label="Rip Verification",
+    )
+    _add_target(
+        "cd_ripper.setup.tracks",
+        "cd_ripper",
+        "Setup & Lookup",
+        anchor="Track metadata",
+        label="Track metadata",
+    )
+    _add_target(
+        "cd_ripper.setup.lookup",
+        "cd_ripper",
+        "Setup & Lookup",
+        anchor="The Rip and Results tabs",
+        label="Setup & Lookup",
+    )
+    _add_target(
+        "cd_ripper.results",
+        "cd_ripper",
+        "Results",
+        anchor="Results shows succeeded and failed counts",
+        label="Results",
+    )
+    _add_target(
+        "cd_ripper.c2.diagnostic",
+        "cd_ripper",
+        "C2 Reliability Diagnostic",
+        anchor="Test C2 Reliability reads a small region twice",
+        label="C2 Reliability Diagnostic",
+    )
+    _add_target(
+        "library_stats.setup.read_only",
+        "library_stats",
+        "Overview",
+        anchor="Library Statistics Dashboard scans a music library",
+        label="Read-only scan and report",
+    )
+    _add_target(
+        "spectral_repair.making_a_selection",
+        "spectral_repair",
+        "Making a Selection",
+        anchor="You can select a region in either of two ways",
+        label="Making a Selection",
     )
 
 

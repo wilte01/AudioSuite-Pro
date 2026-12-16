@@ -13,6 +13,9 @@ bound and pre-filled from the window's own variable (REC-2).
 
 Changed in 3.3.0: the BPM range and analysis duration are locked to sliders,
 not typed fields.
+
+Changed in 3.5.1: Phase 4 locks the BPM range and duration Guide links and
+asserts the stale captions are gone.
 """
 
 import tkinter as tk
@@ -21,6 +24,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from bpm_analyzer.ui import setup_tab
 
@@ -65,6 +69,14 @@ def _build(parent: tk.Frame, **overrides):
     kwargs.update(overrides)
     widgets = setup_tab.build(parent, **kwargs)
     return kwargs, widgets
+
+
+def _descendants(widget: tk.Widget) -> list[tk.Widget]:
+    found: list[tk.Widget] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
 
 
 def _descendant_texts(widget: tk.Widget) -> list[str]:
@@ -269,3 +281,24 @@ class TestNumericSliders:
         )
         scale.tk.call(scale.cget("command"), "100")
         assert int(kwargs["bpm_range_max"].get()) >= int(kwargs["bpm_range_min"].get())
+
+
+class TestGuideLinks:
+    def test_range_and_duration_captions_are_guide_links(self, parent) -> None:
+        _build(parent)
+        texts = _descendant_texts(parent)
+        assert "(Detected BPM will be constrained to this range)" not in texts
+        assert "(Lower values = faster processing, less accuracy)" not in texts
+        links = [
+            child for child in _descendants(parent) if isinstance(child, GuideLink)
+        ]
+        assert any(
+            link.target_key == "bpm_analyzer.setup.bpm_range"
+            and str(link.cget("text")) == "Guide: BPM Range"
+            for link in links
+        )
+        assert any(
+            link.target_key == "bpm_analyzer.setup.analysis_duration"
+            and str(link.cget("text")) == "Guide: Analysis Duration"
+            for link in links
+        )

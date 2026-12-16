@@ -9,22 +9,15 @@ adopter's (C1 stage 3, D54).
 
 Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
 window's own variable so the choice is restored, preset and mirrored (REC-2).
+
+Changed in 3.5.1: Phase 4 replaces the mood help paragraph and parallel
+caption with Guide links to Mood Model and Setup > Parallel Processing.
 """
 
 import tkinter as tk
 from typing import Any, Callable
 
 from audio_suite_shared.ui_common import AnalysisSetupFrame
-
-_HELP_TEXT = (
-    "Mood is determined from the audio signal itself: tempo, spectral flux, "
-    "zero-crossing rate and RMS energy estimate arousal; musical mode "
-    "(major/minor), spectral brightness and low-band energy estimate valence. "
-    "The valence\u2013arousal point selects the 3 most-fitted mood words "
-    "(e.g. \u201cEnergetic;Bright;Confident\u201d) plus a 0\u20131 confidence "
-    "score and a 1\u20136 energy band. Files that cannot be decoded or are "
-    "near-silent are skipped; the rest are analysed in full."
-)
 
 
 def build(
@@ -79,8 +72,8 @@ def build(
         max_workers=max_workers,
         recursive_var=recursive,
         recursive_target="mood_analyzer.setup.recursive",
-        parallel_caption="(ProcessPoolExecutor bypasses GIL for CQT / FFT)",
-        help_heading="How Mood Is Determined:",
-        help_text=_HELP_TEXT,
+        parallel_target="mood_analyzer.setup.parallel",
+        help_target="mood_analyzer.model",
+        help_target_text="Guide: Mood Model",
     )
     return frame.get_widgets()

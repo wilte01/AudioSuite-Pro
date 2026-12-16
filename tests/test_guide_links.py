@@ -9,7 +9,9 @@ its replacement phrase is present in its guide section.
 
 Changed in 3.5.1: new file - target, UI-key and moved-text ledger locks for
 Phase 1 (PLAN_2026-12-16_ui_explanations_to_guides.md). Phase 3 adds the
-Audio Refinery ledger rows and the G07 matplotlib coverage lock.
+Audio Refinery ledger rows and the G07 matplotlib coverage lock. Phase 4 adds
+the analysis/inspection ledger rows, the grouped Target keys and the G04/G10
+coverage locks.
 """
 
 from __future__ import annotations
@@ -243,6 +245,8 @@ class TestUiTargetKeys:
                     if keyword.arg in {
                         "recursive_target",
                         "duration_target",
+                        "parallel_target",
+                        "help_target",
                     }:
                         uses_guide_api = True
                         if isinstance(keyword.value, ast.Constant) and isinstance(
@@ -320,7 +324,7 @@ class TestMovedTextLedger:
         nodes.sort(key=lambda node: (node.lineno, node.col_offset))
         return " ".join(normalize_text(node.value) for node in nodes)
 
-    def test_phase_1_and_phase_2_ledger_rows_are_present(self) -> None:
+    def test_phase_1_to_4_ledger_rows_are_present(self) -> None:
         rows = self._rows()
         ids = [row["id"] for row in rows]
         assert len(ids) == len(set(ids)), "duplicate ledger ids"
@@ -339,9 +343,19 @@ class TestMovedTextLedger:
             "ANo-01",
             "POP-01",
         }
-        expected = phase_1 | phase_2 | phase_3
+        phase_4 = {
+            "BP-01",
+            "BP-02",
+            "KD-01",
+            "LS-01",
+            "MO-01",
+            "MO-02",
+            "SP-02",
+            "TEMPO-01",
+        } | {f"CD-{number:02d}" for number in range(1, 8)}
+        expected = phase_1 | phase_2 | phase_3 | phase_4
         assert expected <= set(ids), (
-            f"Phase 1/2/3 ledger rows missing: {sorted(expected - set(ids))}"
+            f"Phase 1/2/3/4 ledger rows missing: {sorted(expected - set(ids))}"
         )
 
     def test_every_ledger_row_lands_in_its_guide(self) -> None:
@@ -421,6 +435,37 @@ class TestMovedTextLedger:
         assert (
             normalize_text(
                 "matplotlib is not installed, so the response curve is unavailable."
+            )
+            in source_text
+        ), "the kept matplotlib notice must stay in the panel"
+
+    def test_g04_mood_parallel_bypasses_gil_in_setup(self) -> None:
+        _assert_guide_section(
+            "mood_analyzer",
+            "Mood_Analyzer_User_Guide.docx",
+            "Setup",
+            "Parallel Processing",
+            "bypass the Python GIL for CQT / FFT work",
+        )
+
+    def test_g10_matplotlib_install_command_in_both_sections(self) -> None:
+        for heading in ("Charts Tab", "Troubleshooting"):
+            _assert_guide_section(
+                "library_stats",
+                "Library_Stats_User_Guide.docx",
+                heading,
+                required_phrase="pip install matplotlib",
+            )
+        source_path = REPO_ROOT / "library_stats" / "app.py"
+        tree = ast.parse(source_path.read_text(encoding="utf-8"))
+        source_text = " ".join(
+            normalize_text(node.value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        )
+        assert (
+            normalize_text(
+                "matplotlib not installed.\nInstall with: pip install matplotlib"
             )
             in source_text
         ), "the kept matplotlib notice must stay in the panel"

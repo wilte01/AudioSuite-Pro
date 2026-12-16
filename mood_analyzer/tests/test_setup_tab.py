@@ -18,6 +18,9 @@ Changed in 3.2.0: the *Include subfolders* switch is bound to the variable it is
 built from, and a caller without one renders no switch (REC-2).
 Changed in 3.5.1: the analysis-duration hint becomes a Guide link to the guide
 section (Phase 1).
+
+Changed in 3.5.1: Phase 4 replaces the mood help paragraph and parallel
+caption with Guide links.
 """
 
 import tkinter as tk
@@ -127,7 +130,7 @@ class TestDistinctToolsurfaces:
         assert "Mood Analyzer & Tagger" in texts
         assert "Analysis Duration (seconds):" in texts
         assert "(Lower values = faster processing, less accuracy)" not in texts
-        assert "How Mood Is Determined:" in texts
+        assert "How Mood Is Determined:" not in texts
 
     def test_duration_and_scope_hints_are_guide_links(self, parent: tk.Frame) -> None:
         _build(parent)
@@ -140,20 +143,30 @@ class TestDistinctToolsurfaces:
             and str(link.cget("text")) == "Guide: Include Subfolders"
             for link in links
         )
+        assert any(
+            link.target_key == "mood_analyzer.setup.parallel"
+            and str(link.cget("text")) == "Guide: Parallel Processing"
+            for link in links
+        )
+        assert any(
+            link.target_key == "mood_analyzer.model"
+            and str(link.cget("text")) == "Guide: Mood Model"
+            for link in links
+        )
 
-    def test_help_text_content_is_mood_proprietary(self, parent: tk.Frame) -> None:
-        _, _ = _build(parent)
-        texts = _descendant_texts(parent)
-        joined = "\n".join(texts)
-        assert "arousal" in joined
-        assert "valence" in joined
+    def test_help_text_is_a_guide_link(self, parent: tk.Frame) -> None:
+        _build(parent)
+        texts = "\n".join(_descendant_texts(parent))
+        assert "Mood is determined from the audio signal itself" not in texts
+        assert "arousal" not in texts
+        assert "valence" not in texts
 
-    def test_parallel_row_present_with_caption(self, parent: tk.Frame) -> None:
+    def test_parallel_row_present_with_guide_link(self, parent: tk.Frame) -> None:
         _, widgets = _build(parent)
         texts = _descendant_texts(widgets["start_btn"].master)
         assert "Parallel Processing" in texts
         assert "Workers:" in texts
-        assert "(ProcessPoolExecutor bypasses GIL for CQT / FFT)" in texts
+        assert "(ProcessPoolExecutor bypasses GIL for CQT / FFT)" not in texts
 
 
 class TestLegacyRowsRemoved:

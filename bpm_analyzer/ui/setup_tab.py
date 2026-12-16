@@ -13,6 +13,9 @@ in the shared global-options stage every Setup tab opens with.  The BPM range
 and analysis duration are sliders: the range's two thumbs cannot cross, and
 each slider prints its value above the track and its span to the right.  Their
 bounds come from the shared constants the window validates against.
+
+Changed in 3.5.1: Phase 4 replaces the stale BPM range and analysis duration
+captions with Guide links to the matching guide sections.
 """
 
 from __future__ import annotations
@@ -156,11 +159,10 @@ class _SetupFrame(BaseSetupFrame):
             low_to=BPM_MIN_CEILING,
             high_from=BPM_MAX_FLOOR,
         )
-        tk.Label(
+        ui_common.GuideLink(
             self,
-            text="(Detected BPM will be constrained to this range)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "bpm_analyzer.setup.bpm_range",
+            text="Guide: BPM Range",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
@@ -174,11 +176,10 @@ class _SetupFrame(BaseSetupFrame):
             10,
             label_width=24,
         )
-        tk.Label(
+        ui_common.GuideLink(
             self,
-            text="(Lower values = faster processing, less accuracy)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "bpm_analyzer.setup.analysis_duration",
+            text="Guide: Analysis Duration",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 

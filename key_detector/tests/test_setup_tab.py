@@ -12,6 +12,9 @@ Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable (REC-2).
 
 Changed in 3.5.1: the *Include subfolders* switch links to its guide section.
+
+Changed in 3.5.1: Phase 4 locks the parallel row Guide link and asserts the
+old caption is gone.
 """
 
 import tkinter as tk
@@ -190,6 +193,29 @@ class TestScopeGuideLink:
             and str(link.cget("text")) == "Guide: Include Subfolders"
             for link in links
         )
+
+    def test_parallel_row_links_to_its_guide_section(self, parent: tk.Frame) -> None:
+        _build(
+            parent,
+            parallel_mode=tk.BooleanVar(master=parent, value=True),
+            max_workers=tk.IntVar(master=parent, value=4),
+        )
+        links: list[GuideLink] = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, GuideLink):
+                    links.append(child)
+                _walk(child)
+
+        _walk(parent)
+        assert any(
+            link.target_key == "key_detector.setup.parallel"
+            and str(link.cget("text")) == "Guide: Parallel Processing"
+            for link in links
+        )
+        texts = _descendant_texts(parent)
+        assert "(ProcessPoolExecutor bypasses GIL for chroma CQT)" not in texts
 
 
 class TestLegacyRowsRemoved:

@@ -7,12 +7,15 @@ Changed in 3.4.0: locks the Undo Save button.
 Changed in 3.3.0: the attenuation and FFT size are locked to sliders bounded
 by the command's ranges, while the band and the absolute time window stay
 entries.
+
+Changed in 3.5.1: Phase 4 locks the Making a Selection Guide link.
 """
 
 from __future__ import annotations
 
 import tkinter as tk
 
+from audio_suite_shared.ui_common import GuideLink
 from spectral_repair.ui.setup_tab import (
     EDITOR_METHODS,
     EDITOR_OPERATIONS,
@@ -83,3 +86,22 @@ class TestPanel:
         assert isinstance(controls.band_entry, tk.Entry)
         assert isinstance(controls.start_entry, tk.Entry)
         assert isinstance(controls.end_entry, tk.Entry)
+
+    def test_selection_hint_is_a_guide_link(self, parent) -> None:
+        _panel(parent)
+        widgets: list[tk.Widget] = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                widgets.append(child)
+                _walk(child)
+
+        _walk(parent)
+        links = [w for w in widgets if isinstance(w, GuideLink)]
+        assert any(
+            link.target_key == "spectral_repair.making_a_selection"
+            and str(link.cget("text")) == "Guide: Making a Selection"
+            for link in links
+        )
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert not any("Drag on the spectrogram" in text for text in texts)

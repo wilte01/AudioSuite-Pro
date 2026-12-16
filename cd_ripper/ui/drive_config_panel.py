@@ -3,6 +3,9 @@ cd_ripper/ui/drive_config_panel.py — Drive selection, disc read, C2 diagnostic
 
 Changed in 3.4.0: the status line sits under the drive buttons and wraps, so
 its text is not clipped at the 900 px window width.
+
+Changed in 3.5.1: Phase 4 shortens the C2 result summaries and adds a Guide
+link to the C2 Reliability Diagnostic section.
 """
 
 import threading
@@ -10,7 +13,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Any
 
-from audio_suite_shared import styles
+from audio_suite_shared import styles, ui_common
 from audio_suite_shared.exceptions import AudioIOError, AudioSuiteError
 from cd_ripper.core.cd_ripper_config import get_log_path
 from cd_ripper.core.disc import (
@@ -115,6 +118,13 @@ class DriveConfigPanel:
             wraplength=760,
         )
         self._status_lbl.pack(fill="x", pady=(4, 0))
+        self._c2_guide = ui_common.GuideLink(
+            self.frame,
+            "cd_ripper.c2.diagnostic",
+            text="Guide: C2 Reliability Diagnostic",
+            bg=styles.BG_WHITE,
+        )
+        self._c2_guide.pack(anchor="w")
 
         self._read_progress = ttk.Progressbar(
             self.frame, mode="indeterminate", style="Suite.Horizontal.TProgressbar"
@@ -223,22 +233,20 @@ class DriveConfigPanel:
         assert result is not None
         if result.c2_appears_honest:
             summary = (
-                "Drive appears to populate C2 error flags rather than "
-                "zero-filling them (weak positive evidence -- not certainty)."
+                "Drive appears to populate C2 error flags "
+                "(weak positive evidence -- not certainty)."
             )
         elif result.c2_flags_all_zero:
             summary = (
-                "C2 field was all-zero on this test. That's consistent with "
-                "either a clean read or a drive that doesn't really support "
-                "C2 -- this result alone can't tell them apart. Treat C2 as "
-                "unreliable on this drive unless a later test on a "
-                "known-bad disc returns non-zero flags."
+                "C2 field was all-zero on this test; the result is inconclusive. "
+                "Test another track or disc unless a known-bad disc returns "
+                "non-zero flags."
             )
         else:
             summary = (
-                "Audio data differed between the two test reads -- this "
-                "location wasn't a valid test spot (or there's a real read "
-                "problem here). Try again on a different disc/track."
+                "Audio data differed between the two test reads; the test spot "
+                "was invalid or there is a read problem. Try again on a "
+                "different track or disc."
             )
 
         self.set_status(summary, error=not result.c2_appears_honest)

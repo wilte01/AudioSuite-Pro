@@ -5,6 +5,9 @@ setup_tab.py - Setup tab for Key Detector & Tagger.
 
 Changed in 3.2.0: the tab offers the *Include subfolders* switch, bound to the
 window's own variable so the choice is restored, preset and mirrored (REC-2).
+
+Changed in 3.5.1: Phase 4 replaces the parallel caption with a Guide link to
+Setup > Parallel Processing.
 """
 
 import tkinter as tk
@@ -62,6 +65,6 @@ def build(
         max_workers=max_workers,
         recursive_var=recursive,
         recursive_target="key_detector.setup.recursive",
-        parallel_caption="(ProcessPoolExecutor bypasses GIL for chroma CQT)",
+        parallel_target="key_detector.setup.parallel",
     )
     return frame.get_widgets()

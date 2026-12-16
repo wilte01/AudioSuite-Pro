@@ -13,6 +13,9 @@ ranges the command validates, each printing its value above the track and its
 range to the right; the band and the absolute time window stay typed fields.
 
 Changed in 3.4.0: adds the Undo Save button beside Apply and Save.
+
+Changed in 3.5.1: Phase 4 replaces the selection and save hint with a Guide
+link to Making a Selection.
 """
 
 from __future__ import annotations
@@ -302,18 +305,11 @@ def build_controls(
     undo_button.config(state="disabled")
     redo_button.config(state="disabled")
 
-    tk.Label(
+    ui_common.GuideLink(
         panel,
-        text=(
-            "Drag on the spectrogram to select a region, or type a band and "
-            "time window. Apply measures the repair; Save writes it over the "
-            "file and records one undoable step. Scroll the canvas to zoom."
-        ),
-        font=styles.FONT_CAPTION,
+        "spectral_repair.making_a_selection",
+        text="Guide: Making a Selection",
         bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-        wraplength=PANEL_WIDTH - 20,
-        justify=tk.LEFT,
     ).pack(anchor="w", pady=(12, 0))
 
     return EditorControls(

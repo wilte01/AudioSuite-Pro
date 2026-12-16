@@ -33,7 +33,7 @@ Setup contains the directory picker, run mode, analysis duration, scope switch, 
 
 - **Analysis Duration: **Defaults to 90 seconds in the GUI, the Master Driver and the command line. The Master Driver's slider, the command line and the GUI accept 10 through 600 seconds; a value outside that range shows a message and the run does not start. Shorter values are faster but sample less of each track.
 - **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is analysed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
-- **Parallel Processing: **When enabled, CPU-bound mood analysis uses ProcessPoolExecutor; otherwise the thread-based path is used.
+- **Parallel Processing: **When enabled, CPU-bound mood analysis uses ProcessPoolExecutor to bypass the Python GIL for CQT / FFT work; otherwise the thread-based path is used.
 - **Workers: **Sets the maximum worker count; the default is one worker per logical CPU, capped at 8.
 - **Presets: **Save and restore directory, mode, duration, subfolder scope, parallel mode, and worker count.
 - **Dry Run / Live Update: **Dry Run reports without writing. Live Update writes the derived values to files.

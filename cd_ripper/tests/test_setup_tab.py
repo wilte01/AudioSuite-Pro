@@ -7,6 +7,8 @@ so a value the window merely displays cannot pass it.
 
 Changed in 3.5.1: the Setup tab shows the read-only Disc number and total from
 the matched release.
+
+Changed in 3.5.1: Phase 4 locks the Setup & Lookup and C2 Guide links.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.core.disc import DiscInfo
 from cd_ripper.core.ripper import get_quality_options
 from cd_ripper.ui import setup_tab as setup_tab_module
@@ -76,3 +79,20 @@ def test_multi_disc_read_shows_the_matching_disc_and_disc_number(
     assert tab._meta_panel._disc_var.get() == "1 of 2"
     values = tab._meta_panel._tree.item("1", "values")
     assert str(values[1]) == "Disc 1 Track 01"
+
+
+def test_setup_and_c2_guide_links_are_present(parent: tk.Frame) -> None:
+    tab = SetupTab(parent, {"tracks": []}, ready_cb=lambda: None)
+    widgets: list[tk.Widget] = []
+
+    def _walk(widget: tk.Misc) -> None:
+        for child in widget.winfo_children():
+            widgets.append(child)
+            _walk(child)
+
+    _walk(tab.frame)
+    links = [w for w in widgets if isinstance(w, GuideLink)]
+    assert any(link.target_key == "cd_ripper.setup.lookup" for link in links)
+    assert any(link.target_key == "cd_ripper.c2.diagnostic" for link in links)
+    texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+    assert not any("Administrator rights are required" in text for text in texts)

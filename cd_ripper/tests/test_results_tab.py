@@ -14,6 +14,8 @@ Changed in 1.2.0: covers the confidence wording and the manual
 Changed in 2.1.4: eject and reveal are delegated to ``core.drive_control``, so
 this file asserts the delegation (and that no subprocess call is left in the
 tab) while the platform argv is asserted in ``test_drive_control.py``.
+
+Changed in 3.5.1: Phase 4 locks the Results Guide link.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from audio_suite_shared.exceptions import AudioSuiteError
+from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.ui import results_tab as results_mod
 from cd_ripper.ui.results_tab import ResultsTab
 
@@ -48,6 +51,25 @@ def tab(root: tk.Tk) -> Any:
         yield t
     finally:
         t.frame.destroy()
+
+
+def test_results_hint_is_a_guide_link(tab: ResultsTab) -> None:
+    widgets: list[tk.Widget] = []
+
+    def _walk(widget: tk.Misc) -> None:
+        for child in widget.winfo_children():
+            widgets.append(child)
+            _walk(child)
+
+    _walk(tab.frame)
+    links = [w for w in widgets if isinstance(w, GuideLink)]
+    assert any(
+        link.target_key == "cd_ripper.results"
+        and str(link.cget("text")) == "Guide: Results and Re-rip"
+        for link in links
+    )
+    texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+    assert not any("Re-rip runs only the flagged tracks" in text for text in texts)
 
 
 class TestRefresh:

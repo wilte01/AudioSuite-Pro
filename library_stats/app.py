@@ -61,6 +61,9 @@ Changed in 3.4.0: ``--camelot`` ticks the Camelot box, so a batch and a hand
 run export the same CSV columns.  A typed name with no folder is written
 beside the scanned folder, and the expected extension is added when it is
 missing.
+
+Changed in 3.5.1: Phase 4 replaces the read-only Setup note with a Guide link
+to Overview; the missing-matplotlib runtime notice stays.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -85,6 +88,7 @@ from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.platform_utils import open_path
 from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from audio_suite_shared.ui_helpers import show_error_from_exception
 from library_stats.core.artwork_gaps import (
@@ -406,17 +410,11 @@ class LibraryStatsApp(SuiteApp):
             activeforeground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=(10, 0))
 
-        tk.Label(
+        GuideLink(
             frame,
-            text=(
-                "Read-only: the scan reads existing tags and writes no audio or "
-                "tag data. Each scan writes its report beside the scanned folder."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "library_stats.setup.read_only",
+            text="Guide: Read-only scan and report",
             bg=styles.BG_WHITE,
-            wraplength=760,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(10, 0))
 
     def _build_export_options(self, frame: tk.Frame) -> None:

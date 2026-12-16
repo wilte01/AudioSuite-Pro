@@ -51,6 +51,7 @@ The Rip and Results tabs, and PROCEED TO RIP, stay disabled until a disc has bee
 - **Track metadata: **Double-click a track Title or Artist to edit it inline. Track number and duration are not inline-editable.
 - **Output Directory: **Required before proceeding; the last configured location is retained by the tool preferences.
 - **Verify Rips: **Choose the per-track verification level before ripping. Twice (the default) re-reads each extracted track and compares the two independent reads. AccurateRip additionally looks up the disc's AccurateRip database records and cross-checks the rip against them over the network. Off disables verification entirely and only encodes the single extraction.
+- **Administrator rights: **Raw CD audio extraction requires administrator rights.
 
 ## MusicBrainz Lookup
 
@@ -149,6 +150,7 @@ CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live,
 - **Disc cannot be read: **Check administrator rights, disc condition, drive access, FFmpeg/ffprobe availability, and the CD ripper log.
 - **No MusicBrainz match: **Use the fallback track data and enter album, artist, year, genre, title, and artist values manually.
 - **C2 diagnostic is inconclusive: **An all-zero C2 field is not proof of either reliable or unreliable C2 support; test another track or known-problem disc.
+- **C2 test reads differ: **That test spot is not valid, or the drive may have a real read problem; try again on a different track or disc.
 - **Encoding failed: **Check FFmpeg availability, selected quality, output permissions, disk space, and the per-track status message.
 - **Track was not written: **A failed extraction, cancellation, missing TOC entry, failed encode, or a verification failure prevents a successful output file.
 - **A track reports Not accurate: **The re-read differed from the first extraction or the AccurateRip checksum disagreed. Try cleaning the disc, or press Re-rip flagged tracks on the Results tab to re-run just that track; switching to Verify Rips = Twice is the right choice for drives with an audio offset.

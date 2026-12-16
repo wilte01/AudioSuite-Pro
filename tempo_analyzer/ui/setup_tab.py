@@ -14,6 +14,9 @@ window's own variable so the choice is restored, preset and mirrored (REC-2).
 
 Changed in 3.3.0: the switch packs above the tempo-scheme selector, in the
 shared global-options stage every Setup tab opens with.
+
+Changed in 3.5.1: Phase 4 replaces the explanatory subtitle with a Guide link
+to the Prerequisite - BPM tags required section.
 """
 
 import tkinter as tk
@@ -21,7 +24,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 from tempo_analyzer.core.tempo_schemes import MarkingList
 
 
@@ -124,18 +127,12 @@ class _SetupFrame(BaseSetupFrame):
         combo.set(values[0] if values else "")
 
     def _build_options(self) -> None:
-        # Informational subtitle
-        info = (
-            "This tool analyzes BPM values and tags files with tempo markings.\n"
-            "BPM tags must already exist in your files."
-        )
-        tk.Label(
+        # Prerequisite link
+        GuideLink(
             self,
-            text=info,
-            font=styles.FONT_BODY,
-            fg=styles.FG_SUB,
+            "tempo_analyzer.prerequisite",
+            text="Guide: BPM tags required",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
         ).pack(anchor="w", pady=(0, 15))
 
         # Scheme selector

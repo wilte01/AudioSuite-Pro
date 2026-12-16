@@ -1,13 +1,20 @@
 """Locks for ``ui/results_tab.py``: the report names every measured figure.
 
 Changed in 3.0.0: new locks for the repair report pane (F-M2 order #5).
+
+Changed in 3.5.1: Phase 4 locks the SP-01 empty-state status string.
 """
 
 from __future__ import annotations
 
 from spectral_repair.core.file_processor import RepairSettings
 from spectral_repair.core.ops import RenderedBand, RepairReport
-from spectral_repair.ui.results_tab import format_report
+from spectral_repair.ui.results_tab import build_results, format_report
+
+
+def test_the_empty_state_status_stays(parent) -> None:
+    pane = build_results(parent)
+    assert str(pane.status_label.cget("text")) == "Open an audio file to begin."
 
 
 def test_the_report_prints_what_was_measured() -> None:

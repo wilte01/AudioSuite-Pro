@@ -64,7 +64,8 @@ one guide section; ``BaseSetupFrame`` and ``AnalysisSetupFrame`` take the
 tool's target key instead of repeating the old captions (Phase 1 of
 PLAN_2026-12-16_ui_explanations_to_guides.md). The shared recursive link now
 reads ``Guide: Include Subfolders``, and ``AnalysisSetupFrame`` accepts its
-target key.
+target key. Phase 4 adds target keys for the parallel row and the tool help
+link so Key Detector and Mood Analyzer show section links instead of captions.
 """
 
 import logging
@@ -538,7 +539,8 @@ class BaseSetupFrame(tk.Frame):
         self,
         parallel_mode: tk.BooleanVar,
         max_workers: tk.IntVar,
-        caption: str,
+        caption: str = "",
+        target: str = "",
     ) -> None:
         """Add the standard Parallel Processing / Workers row.
 
@@ -546,6 +548,8 @@ class BaseSetupFrame(tk.Frame):
             parallel_mode: BooleanVar toggling parallel worker usage.
             max_workers:   IntVar holding the worker count.
             caption:       Explanatory caption shown to the right.
+            target:        Guide target key shown as a Guide link when
+                *caption* is empty.
         """
         par_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         par_frame.pack(fill="x", pady=(10, 0))
@@ -576,13 +580,21 @@ class BaseSetupFrame(tk.Frame):
             fg=styles.FG_MAIN,
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT)
-        tk.Label(
-            par_frame,
-            text=caption,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-        ).pack(side=tk.LEFT, padx=10)
+        if caption:
+            tk.Label(
+                par_frame,
+                text=caption,
+                font=styles.FONT_CAPTION,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_SUB,
+            ).pack(side=tk.LEFT, padx=10)
+        elif target:
+            GuideLink(
+                par_frame,
+                target,
+                text="Guide: Parallel Processing",
+                bg=styles.BG_WHITE,
+            ).pack(side=tk.LEFT, padx=10)
 
     def add_recursive_row(
         self,
@@ -696,8 +708,11 @@ class AnalysisSetupFrame(BaseSetupFrame):
         parallel_mode: tk.BooleanVar | None = None,
         max_workers: tk.IntVar | None = None,
         parallel_caption: str = "",
+        parallel_target: str = "",
         duration_target: str = "",
         recursive_target: str = "",
+        help_target: str = "",
+        help_target_text: str = "Guide",
         help_heading: str | None = None,
         help_text: str | None = None,
         help_wraplength: int = 520,
@@ -715,10 +730,15 @@ class AnalysisSetupFrame(BaseSetupFrame):
                 ``max_workers`` are supplied.
             max_workers: IntVar holding the worker count.
             parallel_caption: Caption shown next to the parallel row.
+            parallel_target: Guide target key for the parallel row; renders a
+                Guide link instead of the caption when given.
             duration_target: Guide target key for the shared analysis-duration
                 explanation; empty renders no caption beside the entry.
             recursive_target: Guide target key for the shared *Include
                 subfolders* explanation; empty renders the switch alone.
+            help_target: Guide target key for a section link in place of the
+                help heading and paragraph.
+            help_target_text: Label for the help section link.
             help_heading: Optional bold heading above the help text
                 (e.g. "How Mood Is Determined:").
             help_text: Optional explanatory paragraph. Omitted entirely
@@ -730,7 +750,10 @@ class AnalysisSetupFrame(BaseSetupFrame):
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
         self._parallel_caption = parallel_caption
+        self._parallel_target = parallel_target
         self._duration_target = duration_target
+        self._help_target = help_target
+        self._help_target_text = help_target_text
         self._help_heading = help_heading
         self._help_text = help_text
         self._help_wraplength = help_wraplength
@@ -772,9 +795,17 @@ class AnalysisSetupFrame(BaseSetupFrame):
                 self._parallel_mode,
                 self._max_workers,
                 self._parallel_caption,
+                target=self._parallel_target,
             )
 
-        if self._help_heading is not None:
+        if self._help_target:
+            GuideLink(
+                self,
+                self._help_target,
+                text=self._help_target_text,
+                bg=styles.BG_WHITE,
+            ).pack(anchor="w", pady=(20, 2))
+        elif self._help_heading is not None:
             tk.Label(
                 self,
                 text=self._help_heading,

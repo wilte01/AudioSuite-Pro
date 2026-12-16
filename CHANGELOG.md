@@ -23,6 +23,19 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Analysis and inspection tools now link explanations to their User
+  Guides.** BPM Analyzer replaces its BPM range and analysis duration captions
+  with Guide links, and the wrong BPM range constraint hint is gone. Key
+  Detector, Mood Analyzer and Tempo Analyzer link their parallel, mood-model
+  and BPM prerequisite text to the guides. CD Ripper links Setup, track
+  editing, verification, results and C2 diagnostic explanations; its C2 result
+  messages are shorter and link to the C2 Reliability Diagnostic section.
+  Library Statistics links its read-only note and still shows the
+  missing-matplotlib message, which the guide now explains. Spectral Repair
+  links its selection hint to Making a Selection. The Mood Analyzer guide now
+  explains that parallel analysis bypasses the GIL, and the CD Ripper guide
+  adds the administrator-rights and C2 retry notes. No feature or warning was
+  removed.
 - **Audio Refinery and its stage panels now link explanations to the Audio
   Refinery guide.** The Refinery Setup and Results tabs, the Plugins card, the
   Audio Normaliser tolerance row and the Pop & Click Remover dry-run caption

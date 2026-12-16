@@ -17,6 +17,23 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Analysis and inspection explanations move into the guides (Phase 4).**
+  `audio_suite_shared/guide_links.py` registers the 13 Phase 4 targets.
+  `audio_suite_shared/ui_common.py` adds `parallel_target`, `help_target` and
+  `help_target_text` to `AnalysisSetupFrame` and a target option to
+  `add_parallel_row`. `bpm_analyzer/ui/setup_tab.py`,
+  `key_detector/ui/setup_tab.py`, `mood_analyzer/ui/setup_tab.py`,
+  `tempo_analyzer/ui/setup_tab.py`,
+  `cd_ripper/ui/format_config_panel.py`, `metadata_config_panel.py`,
+  `results_tab.py`, `setup_tab.py`, `drive_config_panel.py`,
+  `library_stats/app.py` and `spectral_repair/ui/setup_tab.py` replace inline
+  text with `GuideLink` widgets and shorten C2 summaries. The Mood Analyzer,
+  Library Statistics, CD Ripper and Tempo Analyzer guides add their G04/G10
+  and destination wording, and their `.docx` files are regenerated.
+  `tests/data/guide_text_moves.tsv` adds the 15 Phase 4 rows;
+  `tests/test_guide_links.py` locks the Phase 4 ids and G04/G10 coverage;
+  focused tool tests follow the links and lock SP-01.
+  `utilities/changed_in_budget.py --record` re-records the 3.5.1 note budget.
 - **Audio Refinery explanations move into the guide (Phase 3).**
   `audio_suite_shared/guide_links.py` registers the 17 Phase 3 targets.
   `audio_refinery/ui/setup_tab.py`, `plugins_panel.py`, `results_tab.py`,
