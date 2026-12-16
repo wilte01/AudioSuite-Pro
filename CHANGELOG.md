@@ -23,6 +23,13 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Audio Refinery and its stage panels now link explanations to the Audio
+  Refinery guide.** The Refinery Setup and Results tabs, the Plugins card, the
+  Audio Normaliser tolerance row and the Pop & Click Remover dry-run caption
+  replace inline explanations with `Guide` links. The guide now explains the
+  empty plugin-parameter state, the Best Audio and Preview decision rules, the
+  missing-matplotlib response-curve notice, and the Custom DSP editor's
+  BEGIN REFINERY instruction. No feature or warning was removed.
 - **Explanations now live in the User Guides, with a Guide link where they
   used to sit.** Each shell window shows a short `Guide` link under its Setup
   heading that opens the guide's Overview in a small reader window, with

@@ -9,6 +9,8 @@ of hard-coded.
 
 Changed in 3.3.0: the target LUFS preset slider prints its value above the
 track and the accepted preset span to its right, like every shared slider row.
+Changed in 3.5.1: the tolerance caption becomes a Guide link to the Audio
+Refinery guide's Audio Normaliser section (PLAN_2026-12-16, Phase 3).
 """
 
 import tkinter as tk
@@ -17,7 +19,7 @@ from typing import Any, Callable, cast
 
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.cli_dataclasses import VALID_TARGET_LUFS_VALUES
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
 
 def _closest_lufs_index(value: float) -> int:
@@ -266,11 +268,10 @@ def build_config_panel(
     # Tolerance
     ui_common.slider_row(parent, "Tolerance (LUFS)", tolerance, 0.1, 2.0, 0.1)
 
-    tk.Label(
+    GuideLink(
         parent,
-        text="(Files within ± tolerance of target will be skipped)",
-        font=styles.FONT_CAPTION,
-        fg=styles.FG_SUB,
+        "audio_refinery.normalise.tolerance",
+        text="Guide: Tolerance",
         bg=styles.BG_WHITE,
     ).pack(anchor="w", padx=5)
 

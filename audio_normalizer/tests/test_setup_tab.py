@@ -17,6 +17,7 @@ slider's track now sits under the block that prints its value and range.  The
 Target LUFS preset test builds on the session root's ``parent`` frame instead
 of a second ``Tk``, so driving the slider runs its command and the test asserts
 the preset it writes rather than skipping.
+Changed in 3.5.1: Phase 3 locks the tolerance caption's Guide link.
 """
 
 from __future__ import annotations
@@ -34,6 +35,16 @@ from audio_normalizer.ui.setup_tab import (
     build_config_panel,
 )
 from audio_suite_shared.cli_dataclasses import VALID_TARGET_LUFS_VALUES
+from audio_suite_shared.ui_common import GuideLink
+
+
+def _descendants(widget: tk.Misc) -> list[tk.Misc]:
+    """Return every descendant widget of *widget*."""
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
 
 
 def _has_display() -> bool:
@@ -154,6 +165,27 @@ class TestTargetLufsSlider:
         target_lufs = tk.DoubleVar(master=parent, value=-23.0)
         tolerance = tk.DoubleVar(master=parent, value=0.5)
         build_config_panel(parent, None, target_lufs, tolerance)
+
+    def test_tolerance_caption_is_a_guide_link(self, parent: tk.Frame) -> None:
+        build_config_panel(
+            parent,
+            None,
+            tk.DoubleVar(master=parent, value=-16.0),
+            tk.DoubleVar(master=parent, value=0.5),
+        )
+        links = [
+            widget for widget in _descendants(parent) if isinstance(widget, GuideLink)
+        ]
+        assert [
+            link.target_key
+            for link in links
+            if link.target_key == "audio_refinery.normalise.tolerance"
+        ] == ["audio_refinery.normalise.tolerance"]
+        assert not any(
+            "± tolerance of target" in str(widget.cget("text"))
+            for widget in _descendants(parent)
+            if isinstance(widget, tk.Label)
+        )
 
 
 @requires_display

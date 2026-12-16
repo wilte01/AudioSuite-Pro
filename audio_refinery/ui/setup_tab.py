@@ -70,6 +70,9 @@ Changed in 2.8.0: the Noise Reduction panel gains an engine choice - the STFT
 gate or the RNNoise model - with the neural blend and the 16-bit acceptance.
 All three write through one update function, and ``state["noise_widgets"]``
 lets a preset or a Driver launch show the engine it restored.
+Changed in 3.5.1: inline stage explanations become Guide links to the Audio
+Refinery guide, and compound checkbox labels keep only the control words
+(PLAN_2026-12-16, Phase 3).
 """
 
 from __future__ import annotations
@@ -130,6 +133,7 @@ from audio_suite_shared.dsp_models import (
 )
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_dialogs import show_text_window
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from noise_reduction.core.models import (
@@ -511,13 +515,11 @@ def build(
             fg=styles.FG_MAIN,
         ).pack(pady=(0, 4))
 
-        tk.Label(
+        GuideLink(
             frame,
-            text="Single-pass pipeline: Declick  →  Trim  →  Noise Reduction  "
-            "→  EQ  →  Dynamics  →  Enhance  →  Normalise",
-            font=styles.FONT_CAPTION,
+            "audio_refinery.overview.stage_order",
+            text="Guide: Stage order",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
         ).pack(pady=(0, 12))
 
     _state: dict[str, Any] = {"frame": frame}
@@ -630,12 +632,11 @@ def build(
         selectcolor=styles.BG_WHITE,
         anchor="w",
     ).pack(side=tk.LEFT)
-    tk.Label(
+    GuideLink(
         scope_row,
-        text="scan every folder beneath the chosen one (off = this folder only)",
-        font=styles.FONT_CAPTION,
+        "audio_refinery.setup.subfolders",
+        text="Guide: Subfolders",
         bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
     ).pack(side=tk.LEFT, padx=(12, 0))
 
     # Output path (only add if provided)
@@ -676,12 +677,11 @@ def build(
         anchor="w",
     ).pack(side=tk.LEFT)
 
-    tk.Label(
+    GuideLink(
         auto_row,
-        text="Never changes a stage switch, a preset or a delivery target",
-        font=styles.FONT_CAPTION,
+        "audio_refinery.best_audio",
+        text="Guide: Best Audio",
         bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
     ).pack(side=tk.LEFT, padx=(12, 0))
 
     # Changed in 2.9.0: a read-only preview, the shape the Noise panel's
@@ -1110,7 +1110,7 @@ def _build_trim_panel(
         copy_row.pack(fill="x", pady=(4, 0))
         tk.Checkbutton(
             copy_row,
-            text="Stream copy (frame-accurate, no re-encode)",
+            text="Stream copy",
             variable=copy_var,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -1120,20 +1120,12 @@ def _build_trim_panel(
             selectcolor=styles.BG_WHITE,
             anchor="w",
         ).pack(side=tk.LEFT, padx=5)
-        tk.Label(
-            body,
-            text=(
-                "Exact keeps the range you enter: start plus end, or start plus "
-                "duration. A stream copy keeps the source's own frames, so the "
-                "cut lands on a frame boundary and it cannot run beside the "
-                "other stages."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+        GuideLink(
+            copy_row,
+            "audio_refinery.trim.stream_copy",
+            text="Guide: Stream copy",
             bg=styles.BG_WHITE,
-            wraplength=520,
-            justify="left",
-        ).pack(anchor="w", padx=5)
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
     _stage_panel(
         parent,
@@ -1386,17 +1378,11 @@ def _build_noise_reduction_panel(
         profile_var.trace_add(
             "write", lambda *_: setattr(p, "profile_auto", bool(profile_var.get()))
         )
-        tk.Label(
+        GuideLink(
             spectral_frame,
-            text=(
-                "Auto measures each file and names the stretch in the run report; "
-                "untick it to keep the region below."
-            ),
-            font=styles.FONT_CAPTION,
+            "audio_refinery.noise.profile",
+            text="Guide: Auto profile",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            wraplength=520,
-            justify="left",
         ).pack(anchor="w")
 
         start_var = tk.IntVar(value=p.noise_start_ms)
@@ -1424,9 +1410,11 @@ def _build_noise_reduction_panel(
         # explicit opt-in that lets a wider source be narrowed, and the run line
         # then states the depth the written file carries.
         allow_wide_var = tk.BooleanVar(value=p.allow_16bit_output)
+        allow_row = tk.Frame(neural_frame, bg=styles.BG_WHITE)
+        allow_row.pack(anchor="w", pady=(2, 0))
         tk.Checkbutton(
-            neural_frame,
-            text="Allow 16-bit output (narrow a wider source)",
+            allow_row,
+            text="Allow 16-bit output",
             variable=allow_wide_var,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,
@@ -1434,25 +1422,17 @@ def _build_noise_reduction_panel(
             selectcolor=styles.BG_WHITE,
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=(2, 0))
+        ).pack(side=tk.LEFT)
         allow_wide_var.trace_add(
             "write",
             lambda *_: setattr(p, "allow_16bit_output", bool(allow_wide_var.get())),
         )
-        tk.Label(
-            neural_frame,
-            text=(
-                "The model is trained on speech, so it attenuates tonal content: "
-                "lower the amount to blend the source back in. It writes 16-bit "
-                "audio, so a wider source is refused unless the opt-in above is "
-                "ticked; the spectral engine keeps the source's bit depth."
-            ),
-            font=styles.FONT_CAPTION,
+        GuideLink(
+            allow_row,
+            "audio_refinery.noise.neural",
+            text="Guide: Neural engine",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            wraplength=520,
-            justify="left",
-        ).pack(anchor="w", pady=(2, 0))
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         for var in (engine_var, amount_var):
             var.trace_add("write", lambda *_: _apply_engine())
@@ -1638,7 +1618,7 @@ class _EqEditor:
         bypass_row.pack(fill="x", pady=(2, 4))
         tk.Checkbutton(
             bypass_row,
-            text="Bypass (keep the bands, leave the signal unchanged)",
+            text="Bypass",
             variable=self.bypass_var,
             command=self.on_bypass,
             bg=styles.BG_WHITE,
@@ -1649,6 +1629,12 @@ class _EqEditor:
             font=styles.FONT_CAPTION,
             anchor="w",
         ).pack(side=tk.LEFT, padx=5)
+        GuideLink(
+            bypass_row,
+            "audio_refinery.eq.bypass",
+            text="Guide: Bypass",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         entry_row = tk.Frame(body, bg=styles.BG_WHITE)
         entry_row.pack(fill="x", pady=(2, 0))
@@ -2123,18 +2109,11 @@ def _build_dynamics_panel(
             LIMIT_MAX_RELEASE_MS,
             1.0,
         )
-        tk.Label(
+        GuideLink(
             body,
-            text=(
-                "The run log reports the reduction it measured, not the "
-                "reduction these settings ask for, and an out-of-range value "
-                "is refused here before any file is touched."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "audio_refinery.dynamics",
+            text="Guide: Dynamics",
             bg=styles.BG_WHITE,
-            wraplength=520,
-            justify="left",
         ).pack(anchor="w", padx=5, pady=(6, 0))
         tk.Label(
             body,
@@ -2268,20 +2247,11 @@ def _build_normalise_panel(
             0.1,
             label_width=28,
         )
-        tk.Label(
+        GuideLink(
             body,
-            text=(
-                "Playlist loudness targets integrated loudness in LUFS. Peak "
-                "targets the true peak in dBTP with one static gain, so the "
-                "file's dynamics stay as they are; a gain that would pass full "
-                "scale is limited rather than clipped. Peak mode and album "
-                "loudness cannot be combined."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "audio_refinery.normalise.target_mode",
+            text="Guide: Target mode",
             bg=styles.BG_WHITE,
-            wraplength=520,
-            justify="left",
         ).pack(anchor="w", padx=5)
 
         strategy_row = tk.Frame(body, bg=styles.BG_WHITE)
@@ -2303,17 +2273,11 @@ def _build_normalise_panel(
             font=styles.FONT_CAPTION,
             width=30,
         ).pack(side=tk.LEFT, padx=6)
-        tk.Label(
+        GuideLink(
             body,
-            text=(
-                "Lossless rewrites an MP3's global gain and re-encodes nothing; "
-                "other formats fall back to the loudnorm re-encode."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "audio_refinery.normalise.strategy",
+            text="Guide: Strategy",
             bg=styles.BG_WHITE,
-            wraplength=520,
-            justify="left",
         ).pack(anchor="w", padx=5)
 
         # Changed in 2.5.0: album mode (F-E1).  The checkbox writes the flag
@@ -2325,7 +2289,7 @@ def _build_normalise_panel(
         album_row.pack(fill="x", pady=(6, 0))
         tk.Checkbutton(
             album_row,
-            text="Album loudness (one gain for the whole folder)",
+            text="Album loudness",
             variable=album_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -2335,20 +2299,12 @@ def _build_normalise_panel(
             font=styles.FONT_CAPTION,
             anchor="w",
         ).pack(side=tk.LEFT, padx=5)
-        tk.Label(
-            body,
-            text=(
-                "Measures the folder as one album and moves every track by that "
-                "single gain, so the album's relative levels survive. A track "
-                "that would exceed the true-peak ceiling is limited on its own "
-                "and named in the run log."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+        GuideLink(
+            album_row,
+            "audio_refinery.normalise.album",
+            text="Guide: Album loudness",
             bg=styles.BG_WHITE,
-            wraplength=520,
-            justify="left",
-        ).pack(anchor="w", padx=5)
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
     _stage_panel(
         parent,

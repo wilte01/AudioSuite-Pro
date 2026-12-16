@@ -19,7 +19,7 @@ The refinery discovers the shared Audio Suite audio extensions, including MP3, F
 
 ## System Requirements
 
-This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decodes and encodes the audio formats the suite reads and writes; ffprobe reads stream metadata (duration, codec, bitrate) for analysis tools. The suite shows a startup warning naming any missing binary and how to install it.
+This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decodes and encodes the audio formats the suite reads and writes; ffprobe reads stream metadata (duration, codec, bitrate) for analysis tools. The suite shows a startup warning naming any missing binary and how to install it. The Parametric EQ response curve needs matplotlib. When matplotlib is not installed, the panel reports that the response curve is unavailable; the EQ controls and the run still work without the curve.
 
 - Windows: winget install Gyan.FFmpeg
 - macOS:   brew install ffmpeg
@@ -78,7 +78,7 @@ At least one stage must be enabled. The window opens with Pop & Click Remover, S
 **Plugins** hosts third-party VST3 (Windows and macOS) and Audio Unit (macOS) plugins: the bundles your DAW uses, not the suite's own Python extensions. The suite ships no plugin binaries and downloads none, so the chain is empty until you add one.
 
 - **Add…** picks a `.vst3` or `.component` bundle and appends it. The list is the render order; **Up** and **Down** move a plugin, **Remove** takes it out, and **Bypass** leaves it in the chain without rendering it.
-- **Parameters…** lists the plugin's parameters - the ones the last **Scan plugins…** read, plus any value you pinned earlier - and saves them with the chain. There is no bespoke editor per plugin: this generic list is the whole parameter surface.
+- **Parameters…** lists the plugin's parameters - the ones the last **Scan plugins…** read, plus any value you pinned earlier - and saves them with the chain. There is no bespoke editor per plugin: this generic list is the whole parameter surface. If no parameters are known for a plugin yet, the dialog says so; **Scan plugins…** reads the ones a metadata loader reports.
 - **Scan plugins…** finds the bundles installed in the standard folders so their parameters can be listed. Scanning reads the folders; it never processes a file and never renders anything.
 - **Safe mode** bypasses every plugin in one action. Unticking it restores exactly the switches it changed, so a plugin you had already bypassed stays bypassed.
 
@@ -102,6 +102,8 @@ What it measures, stage by stage:
 While a stage's **Auto** box is ticked, that stage's manual entries are greyed out with a caption saying why, and the values you typed stay in them. The Noise Reduction card's **Analyse noise** button stays live, because it measures and reports what the stage would decide rather than setting anything. Untick Auto and the entries come back, editable, exactly as you left them. Nothing is hidden and no switch is changed: a stage still runs only when its own checkbox is ticked, and Best Audio only decides the parameters inside it.
 
 **Preview decisions** measures the first files in the source folder without writing anything, and names the file and the time each measurement came from. It is a report, not a run: no file is touched, no progress is recorded and no report is written.
+
+Neither **Best Audio** nor **Preview decisions** ever changes a stage switch, a saved preset or a delivery target.
 
 Decisions are taken in pipeline order, on the signal each stage will receive. When the trim decides to cut, the rest is measured on the trimmed audio - otherwise a stretch of leading silence would look like the quietest, flattest noise profile in the file and switch the gate on for a stretch that will not exist by the time the stage runs.
 
@@ -183,7 +185,7 @@ Tick **Parametric EQ** and open its **Settings**:
 
 - **Kind, Hz, dB and Q:** choose the kind, set the other three with their sliders, then press **Add / Update**. Each slider prints the value it holds above the track and the range it accepts to its right; the frequency slider is logarithmic, so the low end of the spectrum is not squeezed into the first few pixels.
 - **Editing a band:** selecting a row loads it back into those fields, so Add / Update replaces that band rather than adding a second copy of it, and **Remove** deletes the selected one.
-- **The curve:** drawn under the table from the same filters the run applies, by measuring their impulse response, so it shows the shape the file will have. The panel writes each edit straight into the run's configuration, which is why the curve and the audio cannot disagree.
+- **The curve:** drawn under the table from the same filters the run applies, by measuring their impulse response, so it shows the shape the file will have. The panel writes each edit straight into the run's configuration, which is why the curve and the audio cannot disagree. The curve needs matplotlib. When matplotlib is not installed, the panel reports that the response curve is unavailable, and the rest of the stage still works.
 - **Bypass:** keeps the bands in the panel and in a saved preset while leaving the signal untouched, and an empty rack does the same.
 
 **Reading the curve**
@@ -299,6 +301,8 @@ It can only reduce what is there. A master that was already compressed hard has 
 
 - **Preset: **Mild, Moderate, Aggressive, or Custom. Selecting Custom shows a Configure Custom DSP button that opens the stage's own non-modal editor, so the stage itself stays compact and every control is reachable; changes apply to the run as you make them. When Audio Normaliser is active, the refinery suppresses enhancement output gain so final loudness is controlled by the normaliser, and the Output Gain control is hidden because it has no effect.
 - **Enhancement effects: **Relevant to the Custom preset: Reverse audio, Karaoke (centre-vocal removal with a 0.0-1.0 strength), Phaser, Flanger, and Chorus. Each is off by default, and the built-in Mild, Moderate, and Aggressive presets leave them off.
+
+Changes in the Custom DSP editor apply immediately. Close the editor and press **BEGIN REFINERY** in the main window when you are happy with them.
 
 #### Audio Normaliser
 

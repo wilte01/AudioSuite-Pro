@@ -17,6 +17,20 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Audio Refinery explanations move into the guide (Phase 3).**
+  `audio_suite_shared/guide_links.py` registers the 17 Phase 3 targets.
+  `audio_refinery/ui/setup_tab.py`, `plugins_panel.py`, `results_tab.py`,
+  `audio_enhancer/ui/setup_tab.py`, `audio_normalizer/ui/setup_tab.py` and
+  `pop_click_remover/ui/setup_tab.py` replace inline explanations with
+  `GuideLink` widgets and shorten compound checkbox labels. The Audio Refinery
+  guide adds the G05–G08 coverage and its `.docx` is regenerated.
+  `tests/data/guide_text_moves.tsv` adds the 20 Phase 3 rows;
+  `tests/test_guide_links.py` locks the Phase 3 ids and G07 coverage;
+  `audio_refinery/tests/test_setup_tab.py`, `test_plugins.py`,
+  `test_results_tab.py`, `audio_enhancer/tests/test_setup_tab.py`,
+  `audio_normalizer/tests/test_setup_tab.py` and
+  `pop_click_remover/tests/test_setup_tab.py` follow the links.
+  `utilities/changed_in_budget.py --record` re-records the 3.5.1 note budget.
 - **The per-file change-note lock is re-baselined for 3.5.1.** BASE_COMMIT is
   now `94c740f` and NOTE_MARKER is `Changed in 3.5.1`, so the 3.5.0 notes stay
   as each file's own history; `utilities/changed_in_budget.py --record` adds

@@ -13,6 +13,8 @@ Changes from original
 Changed in 3.3.0: the tab packs through the shared stages - control strip,
 presets, the tool's settings, start button - so the preset row follows the Run
 Controls panel and the button keeps its place at the bottom of the tab.
+Changed in 3.5.1: the dry-run caption becomes a Guide link to the Audio
+Refinery guide's Dry Run and Output Safety section (PLAN_2026-12-16, Phase 3).
 
 Note on sensitivity semantics
 -----------------------------
@@ -30,7 +32,7 @@ from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles, ui_common
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
 
 def build(
@@ -177,11 +179,10 @@ def build_config_panel(
         mode_menu["values"] = ("Dry Run", "Live Update")
         mode_menu.pack(side=tk.LEFT, padx=10)
 
-        tk.Label(
+        GuideLink(
             mode_row,
-            text="Dry Run detects clicks without modifying files.",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "audio_refinery.dry_run.clicks",
+            text="Guide: Dry run",
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(0, 5))
 

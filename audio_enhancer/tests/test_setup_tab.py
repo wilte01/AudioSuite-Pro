@@ -22,6 +22,7 @@ landed in 536e327, so the release-note lock flagged its absence).
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 3.5.1: Phase 3 locks the Custom DSP dialog's Guide link.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ import pytest
 
 from audio_enhancer.ui import setup_tab
 from audio_suite_shared.dsp_models import PRESETS, EnhancementParams, PresetName
+from audio_suite_shared.ui_common import GuideLink
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -531,5 +533,26 @@ class TestCustomDspDialog:
             reopened = built.panel.variable("compressor_ratio")
             assert reopened is not None
             assert reopened.get() == pytest.approx(6.5)
+        finally:
+            _close(built)
+
+    def test_dialog_header_links_to_the_guide(self, root: tk.Tk) -> None:
+        built = _build(root)
+        try:
+            dialog = built.panel.open()
+            links = [
+                widget
+                for widget in _find_all(dialog, GuideLink)
+                if isinstance(widget, GuideLink)
+            ]
+            assert any(
+                link.target_key == "audio_refinery.enhance.editor" for link in links
+            )
+            labels = [
+                str(widget.cget("text"))
+                for widget in _find_all(dialog, tk.Label)
+                if isinstance(widget, tk.Label)
+            ]
+            assert not any("BEGIN ENHANCEMENT" in text for text in labels)
         finally:
             _close(built)

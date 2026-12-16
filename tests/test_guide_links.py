@@ -8,7 +8,8 @@ code is registered, and every moved block is absent from its old source while
 its replacement phrase is present in its guide section.
 
 Changed in 3.5.1: new file - target, UI-key and moved-text ledger locks for
-Phase 1 (PLAN_2026-12-16_ui_explanations_to_guides.md).
+Phase 1 (PLAN_2026-12-16_ui_explanations_to_guides.md). Phase 3 adds the
+Audio Refinery ledger rows and the G07 matplotlib coverage lock.
 """
 
 from __future__ import annotations
@@ -333,9 +334,14 @@ class TestMovedTextLedger:
             | {f"RG-{number:02d}" for number in range(1, 3)}
             | {f"TFU-{number:02d}" for number in range(1, 4)}
         )
-        expected = phase_1 | phase_2
+        phase_3 = {f"AR-{number:02d}" for number in range(1, 18)} | {
+            "AR-19",
+            "ANo-01",
+            "POP-01",
+        }
+        expected = phase_1 | phase_2 | phase_3
         assert expected <= set(ids), (
-            f"Phase 1/2 ledger rows missing: {sorted(expected - set(ids))}"
+            f"Phase 1/2/3 ledger rows missing: {sorted(expected - set(ids))}"
         )
 
     def test_every_ledger_row_lands_in_its_guide(self) -> None:
@@ -392,6 +398,32 @@ class TestMovedTextLedger:
             "Quick Help",
             required_phrase="Stop ends the run after the file being written.",
         )
+
+    def test_g07_matplotlib_response_curve_in_both_sections(self) -> None:
+        for heading in ("System Requirements", "Parametric EQ"):
+            for phrase in (
+                "matplotlib is not installed",
+                "response curve is unavailable",
+            ):
+                _assert_guide_section(
+                    "audio_refinery",
+                    "Audio_Refinery_User_Guide.docx",
+                    heading,
+                    required_phrase=phrase,
+                )
+        source_path = REPO_ROOT / "audio_refinery" / "ui" / "setup_tab.py"
+        tree = ast.parse(source_path.read_text(encoding="utf-8"))
+        source_text = " ".join(
+            normalize_text(node.value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        )
+        assert (
+            normalize_text(
+                "matplotlib is not installed, so the response curve is unavailable."
+            )
+            in source_text
+        ), "the kept matplotlib notice must stay in the panel"
 
     def test_g03_acoustid_key_guidance_in_both_sections(self) -> None:
         facts = (

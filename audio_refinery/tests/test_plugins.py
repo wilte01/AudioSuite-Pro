@@ -8,6 +8,8 @@ binary is bundled, downloaded or loaded (F-M1 §2.3, D-2).
 Changed in 3.0.0: new locks for the Refinery's plugin stage, the chain resolver,
 the settings round-trip, the Driver's argument hand-off and the chain panel
 (F-M1 order-of-work #3).
+Changed in 3.5.1: Phase 3 locks the Plugins card's Guide links for the worker
+caption and the empty parameter dialog.
 """
 
 from __future__ import annotations
@@ -663,3 +665,45 @@ class TestPanel:
         assert config.plugins is not None
         assert config.plugins.slots[0].bypass is True
         assert "turn it off" in panel["status"].get()
+
+    def test_the_worker_caption_is_a_guide_link(self, root: tk.Tk) -> None:
+        from audio_suite_shared.ui_common import GuideLink
+
+        config = StageConfig(plugins=PluginChain((_slot("Alpha"),)))
+        panel = self._build(root, config)
+        panel["toggle"]()
+        links = [
+            widget
+            for widget in _descendants(panel["frame"])
+            if isinstance(widget, GuideLink)
+        ]
+        assert any(link.target_key == "audio_refinery.plugins.worker" for link in links)
+
+    def test_the_empty_parameter_dialog_links_to_the_guide(self, root: tk.Tk) -> None:
+        from audio_suite_shared.ui_common import GuideLink
+
+        config = StageConfig(plugins=PluginChain((_slot("Alpha"),)))
+        panel = self._build(root, config)
+        panel["listbox"].selection_set(0)
+        panel["parameters"]()
+        dialogs = [
+            widget for widget in _descendants(root) if isinstance(widget, tk.Toplevel)
+        ]
+        assert len(dialogs) == 1
+        links = [
+            widget
+            for widget in _descendants(dialogs[0])
+            if isinstance(widget, GuideLink)
+        ]
+        assert any(
+            link.target_key == "audio_refinery.plugins.parameters" for link in links
+        )
+
+
+def _descendants(widget: tk.Misc) -> list[tk.Misc]:
+    """Return every descendant widget of *widget*."""
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found

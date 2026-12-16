@@ -23,6 +23,8 @@ Changed in 3.3.0: locks the scrolling stage column - the eight cards sit in it,
 the launch row is reserved before it so BEGIN REFINERY keeps its height, and
 the tab fits the 850x950 window it opens at.  The Dynamics and EQ cards are
 locked to sliders for every bounded number, with no typed field left behind.
+Changed in 3.5.1: Phase 3 moves the stage explanations into the guide and
+locks the Guide links and short control labels.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ import pytest
 
 from audio_suite_shared import ui_common
 from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
 _MODE_VAR_IDS = itertools.count()
@@ -987,23 +990,17 @@ class TestDynamicsPanel:
             entries["ceiling_dbtp"].get() == f"{config.limiter_params.ceiling_dbtp:g}"
         )
 
-    def test_the_pipeline_line_names_the_stage_in_its_place(
-        self, parent: tk.Frame
-    ) -> None:
-        """The window's own subtitle must name every stage it now shows."""
+    def test_the_pipeline_order_is_a_guide_link(self, parent: tk.Frame) -> None:
+        """The stage-order subtitle becomes a Guide link to the guide."""
         from audio_refinery.core.models import StageConfig
 
         self._build(parent, StageConfig())
-        state_label = next(
-            label
-            for label in _walk_labels(parent)
-            if str(label.cget("text")).startswith("Single-pass pipeline")
+        links = _walk(parent, GuideLink)
+        assert any(
+            link.target_key == "audio_refinery.overview.stage_order" for link in links
         )
-        line = str(state_label.cget("text"))
-
-        assert line.index("EQ") < line.index("Dynamics") < line.index("Enhance")
-        for stage in ("Declick", "Trim", "Noise Reduction", "Normalise"):
-            assert stage in line
+        labels = [str(label.cget("text")) for label in _walk_labels(parent)]
+        assert not any(text.startswith("Single-pass pipeline") for text in labels)
 
     def test_an_edit_writes_the_pair_the_pipeline_renders(
         self, parent: tk.Frame
@@ -1059,6 +1056,66 @@ class TestDynamicsPanel:
 
         assert config.compressor_params == before
         assert "number" in state["dynamics_status"].get()
+
+
+class TestPhase3GuideLinks:
+    """The Setup tab links each moved stage explanation to its guide section."""
+
+    def _build(self, parent: tk.Frame, config: Any) -> dict[str, Any]:
+        from audio_refinery.ui import setup_tab
+
+        return setup_tab.build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=None,
+            config=config,
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+        )
+
+    def test_every_stage_explanation_has_its_guide_link(self, parent: tk.Frame) -> None:
+        from audio_refinery.core.models import StageConfig
+
+        self._build(parent, StageConfig())
+        keys = {link.target_key for link in _walk(parent, GuideLink)}
+        expected = {
+            "audio_refinery.overview.stage_order",
+            "audio_refinery.setup.subfolders",
+            "audio_refinery.best_audio",
+            "audio_refinery.trim.stream_copy",
+            "audio_refinery.noise.profile",
+            "audio_refinery.noise.neural",
+            "audio_refinery.eq.bypass",
+            "audio_refinery.dynamics",
+            "audio_refinery.normalise.target_mode",
+            "audio_refinery.normalise.strategy",
+            "audio_refinery.normalise.album",
+            "audio_refinery.normalise.tolerance",
+            "audio_refinery.plugins.worker",
+        }
+        assert expected <= keys, f"missing guide links: {sorted(expected - keys)}"
+
+    def test_compound_control_labels_keep_only_the_control_words(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import StageConfig
+
+        self._build(parent, StageConfig())
+        texts = {
+            str(widget.cget("text"))
+            for widget in _walk(parent, tk.Checkbutton)
+            if widget.cget("text")
+        }
+        assert {
+            "Stream copy",
+            "Allow 16-bit output",
+            "Bypass",
+            "Album loudness",
+        } <= texts
+        assert not any("frame-accurate" in text for text in texts)
+        assert not any("one gain for the whole folder" in text for text in texts)
 
 
 class TestNoiseEnginePanel:

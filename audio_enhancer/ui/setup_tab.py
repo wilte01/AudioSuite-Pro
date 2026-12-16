@@ -51,6 +51,8 @@ host locks the row (PLAN_2026-11-18_2.9.0_best_audio.md D-24).
 
 Changed in 3.3.0: the preset row comes from the shared global-options stage, so
 the tab keeps the suite's order: control strip, presets, settings, button.
+Changed in 3.5.1: the Custom DSP dialog caption becomes a Guide link to the
+Audio Refinery guide's Audio Enhancer section (PLAN_2026-12-16, Phase 3).
 """
 
 from __future__ import annotations
@@ -68,7 +70,7 @@ from audio_suite_shared.dsp_models import (
     PresetName,
     preset_text,
 )
-from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
 #: Editor window sizing. The height is capped to the display so the dialog also
 #: opens usably on a short screen, where its scroll region takes over.
@@ -431,17 +433,12 @@ class CustomDspPanel:
             bg=styles.BG_WHITE,
             anchor="w",
         ).pack(fill="x")
-        tk.Label(
+        GuideLink(
             header,
-            text=(
-                "Changes apply immediately \u2014 press BEGIN ENHANCEMENT in the "
-                "main window when you are happy with them."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "audio_refinery.enhance.editor",
+            text="Guide: Custom DSP editor",
             bg=styles.BG_WHITE,
-            anchor="w",
-        ).pack(fill="x", pady=(2, 0))
+        ).pack(anchor="w", pady=(2, 0))
 
         footer = tk.Frame(dialog, bg=styles.BG_WHITE, padx=16, pady=10)
         footer.pack(side=tk.BOTTOM, fill="x")

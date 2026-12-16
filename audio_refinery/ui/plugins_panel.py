@@ -29,6 +29,9 @@ Changed in 3.0.0: the panel is a collapsed card like the other stage panels, so
 it does not push the tab's launch button off a laptop screen.
 Changed in 3.0.0: Safe mode remembers its switches by bundle, not by row, and
 re-applies them when a reload replaces the chain.
+Changed in 3.5.1: the worker-isolation caption and the empty parameter message
+become Guide links to the Audio Refinery guide (PLAN_2026-12-16,
+Phase 3).
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ from audio_refinery.core.models import StageConfig
 from audio_refinery.core.plugins import parameter_rows
 from audio_suite_shared import styles
 from audio_suite_shared.plugin_host.chain import PluginChain, PluginSlot
+from audio_suite_shared.ui_common import GuideLink
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +189,7 @@ class _ChainCard:
         self._build_footer()
 
     def _build_footer(self) -> None:
-        """Add Safe mode, the scan button and the worker-isolation caption."""
+        """Add Safe mode, the scan button and the guide link."""
         footer = tk.Frame(self.body, bg=styles.BG_WHITE)
         footer.pack(fill="x", pady=(4, 0))
         tk.Checkbutton(
@@ -203,16 +207,12 @@ class _ChainCard:
         tk.Button(footer, text="Scan plugins…", command=self.scan).pack(
             side=tk.LEFT, padx=8
         )
-        tk.Label(
+        GuideLink(
             footer,
-            text=(
-                "Each plugin renders in its own worker; a failure skips it "
-                "for the rest of the run."
-            ),
-            font=styles.FONT_CAPTION,
+            "audio_refinery.plugins.worker",
+            text="Guide: Plugins",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-        ).pack(side=tk.LEFT)
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
     # ── State ────────────────────────────────────────────────────────────────
 
@@ -488,15 +488,17 @@ def _open_parameters(
     frame = tk.Frame(window, padx=12, pady=10)
     frame.pack(fill="both", expand=True)
     if not rows:
+        empty_row = tk.Frame(frame)
+        empty_row.pack(anchor="w")
         tk.Label(
-            frame,
-            text=(
-                "No parameters known for this plugin yet - Scan plugins… reads "
-                "the ones a metadata loader reports."
-            ),
-            wraplength=360,
-            justify="left",
-        ).pack(anchor="w")
+            empty_row,
+            text="No parameters known for this plugin yet.",
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            empty_row,
+            "audio_refinery.plugins.parameters",
+            text="Guide: Plugin parameters",
+        ).pack(side=tk.LEFT, padx=(8, 0))
     for name, value in rows:
         row = tk.Frame(frame)
         row.pack(fill="x", pady=2)

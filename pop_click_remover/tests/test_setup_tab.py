@@ -6,6 +6,7 @@ DriverControlsPanel builds genuine widgets.
 Changed in 2.9.0: ``parent`` is the test's own frame on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
+Changed in 3.5.1: Phase 3 locks the dry-run caption's Guide link.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import tkinter as tk
 from tkinter import ttk
 from unittest.mock import MagicMock
 
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from pop_click_remover.ui import setup_tab
 
@@ -140,3 +142,35 @@ class TestLegacyRowsRemoved:
         texts = _descendant_texts(parent)
         assert texts.count("Source Music Directory:") == 1
         assert "Music Directory:" not in texts
+
+
+class TestPhase3GuideLinks:
+    """The embedded panel's dry-run caption links to the Refinery guide."""
+
+    def test_dry_run_caption_is_a_guide_link(self, parent: tk.Frame) -> None:
+        setup_tab.build_config_panel(
+            parent,
+            tk.StringVar(master=parent, value="Dry Run"),
+            tk.DoubleVar(master=parent, value=0.31),
+            tk.IntVar(master=parent, value=2),
+        )
+        links = [
+            widget for widget in _descendants(parent) if isinstance(widget, GuideLink)
+        ]
+        assert [
+            link.target_key
+            for link in links
+            if link.target_key == "audio_refinery.dry_run.clicks"
+        ] == ["audio_refinery.dry_run.clicks"]
+        assert (
+            "Dry Run detects clicks without modifying files."
+            not in _descendant_texts(parent)
+        )
+
+
+def _descendants(widget: tk.Widget) -> list[tk.Widget]:
+    found: list[tk.Widget] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found

@@ -12,7 +12,8 @@ does not keep a second copy of the folder layout.
 Changed in 3.5.1: new module - stable guide section targets for the shared
 Guide link, Quick Help section index, shared Setup captions and Undo window
 (PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1). Phase 2 adds the
-enrich and tagging tool targets.
+enrich and tagging tool targets; Phase 3 adds the Audio Refinery and embedded
+DSP stage targets.
 """
 
 from __future__ import annotations
@@ -479,6 +480,126 @@ def _build_registry() -> None:
         "1. Setup tab",
         anchor="Only fill blank tags",
         label="Only fill blanks",
+    )
+
+    # Phase 3: Audio Refinery and embedded DSP stages.
+    _add_target(
+        "audio_refinery.plugins.worker",
+        "audio_refinery",
+        "Plugins",
+        anchor="The chain renders in a separate worker process",
+        label="Plugins",
+    )
+    _add_target(
+        "audio_refinery.plugins.parameters",
+        "audio_refinery",
+        "Plugins",
+        anchor="Parameters…",
+        label="Plugin parameters",
+    )
+    _add_target(
+        "audio_refinery.results.album",
+        "audio_refinery",
+        "The Results Tab",
+        anchor="An album run adds the album report table",
+        label="Album report",
+    )
+    _add_target(
+        "audio_refinery.setup.subfolders",
+        "audio_refinery",
+        "Include Subfolders",
+        anchor="Off by default.",
+        label="Subfolders",
+    )
+    _add_target(
+        "audio_refinery.best_audio",
+        "audio_refinery",
+        "Best Audio",
+        anchor="Neither Best Audio nor Preview decisions ever changes",
+        label="Best Audio",
+    )
+    _add_target(
+        "audio_refinery.overview.stage_order",
+        "audio_refinery",
+        "Overview",
+        anchor="Audio Refinery is a single-pass audio processing pipeline",
+        label="Stage order",
+    )
+    _add_target(
+        "audio_refinery.trim.stream_copy",
+        "audio_refinery",
+        "Silence Trimmer / Fader",
+        anchor="Exact trim accuracy",
+        label="Stream copy",
+    )
+    _add_target(
+        "audio_refinery.noise.profile",
+        "audio_refinery",
+        "Noise Reduction",
+        anchor="Engine - Spectral gate (profile)",
+        label="Auto profile",
+    )
+    _add_target(
+        "audio_refinery.noise.neural",
+        "audio_refinery",
+        "Noise Reduction",
+        anchor="Engine - Neural (RNNoise)",
+        label="Neural engine",
+    )
+    _add_target(
+        "audio_refinery.eq.bypass",
+        "audio_refinery",
+        "Parametric EQ",
+        anchor="Bypass:",
+        label="Bypass",
+    )
+    _add_target(
+        "audio_refinery.dynamics",
+        "audio_refinery",
+        "Dynamics",
+        label="Dynamics",
+    )
+    _add_target(
+        "audio_refinery.normalise.target_mode",
+        "audio_refinery",
+        "Audio Normaliser",
+        anchor="Target:",
+        label="Target mode",
+    )
+    _add_target(
+        "audio_refinery.normalise.strategy",
+        "audio_refinery",
+        "Audio Normaliser",
+        anchor="Strategy:",
+        label="Strategy",
+    )
+    _add_target(
+        "audio_refinery.normalise.album",
+        "audio_refinery",
+        "Audio Normaliser",
+        anchor="Album loudness:",
+        label="Album loudness",
+    )
+    _add_target(
+        "audio_refinery.normalise.tolerance",
+        "audio_refinery",
+        "Audio Normaliser",
+        anchor="Tolerance:",
+        label="Tolerance",
+    )
+    _add_target(
+        "audio_refinery.dry_run.clicks",
+        "audio_refinery",
+        "Dry Run and Output Safety",
+        anchor="In Dry Run, each valid file is loaded",
+        label="Dry run",
+    )
+    _add_target(
+        "audio_refinery.enhance.editor",
+        "audio_refinery",
+        "Audio Enhancer",
+        anchor="Changes in the Custom DSP editor apply immediately",
+        label="Custom DSP editor",
     )
 
 

@@ -11,6 +11,8 @@ only the album table and the window adds it to the tab the shell built (C1).
 Changed in 3.2.0: a recursive album run plans several folders, so the table
 adds a ``folder`` column - only when the run planned more than one album - and
 the window reconfigures the tree for each run (REC-3).
+Changed in 3.5.1: the caption becomes a Guide link to the Results Tab section
+(PLAN_2026-12-16, Phase 3).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from tkinter import ttk
 from typing import Any
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_common import GuideLink
 
 #: The album table's columns, in the order ``refinery_album.csv`` writes them.
 ALBUM_COLUMNS: tuple[tuple[str, str], ...] = (
@@ -85,25 +88,19 @@ def build_album_table(parent: tk.Frame) -> dict[str, Any]:
         parent: The notebook's Results tab frame.
 
     Returns:
-        ``album_frame``, ``album_tree`` and ``album_caption``.  The frame is not
+        ``album_frame``, ``album_tree`` and ``album_link``.  The frame is not
         packed: a run that planned no album has nothing to show, and the
         completion handler packs it only when it has rows.
     """
     panel = tk.Frame(parent, bg=styles.BG_WHITE, padx=40)
 
-    caption = tk.Label(
+    link = GuideLink(
         panel,
-        text=(
-            "Album report — every track measured once, before the run.  "
-            "The same table is written to refinery_album.csv."
-        ),
-        font=styles.FONT_CAPTION,
+        "audio_refinery.results.album",
+        text="Guide: Album report",
         bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-        justify=tk.LEFT,
-        anchor="w",
     )
-    caption.pack(fill="x")
+    link.pack(anchor="w")
 
     tree = ttk.Treeview(
         panel,
@@ -118,4 +115,4 @@ def build_album_table(parent: tk.Frame) -> dict[str, Any]:
     tree.pack(side=tk.LEFT, fill="x", expand=True)
     scroll.pack(side=tk.RIGHT, fill="y")
 
-    return {"album_frame": panel, "album_tree": tree, "album_caption": caption}
+    return {"album_frame": panel, "album_tree": tree, "album_link": link}
