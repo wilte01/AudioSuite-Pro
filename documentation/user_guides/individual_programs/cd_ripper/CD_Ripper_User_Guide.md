@@ -161,3 +161,7 @@ CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live,
 ## Safety and Recovery
 
 Verify metadata and output settings before ripping a full disc. The raw extraction uses low-level drive access and requires administrator rights. Keep the original CD available until all tracks and metadata have been reviewed. A failed, cancelled, or verification-mismatched track does not produce a completed output file, and temporary WAV files are cleaned up after each task.
+
+## Help and Quick Help
+
+- **Quick Help: **The button opens a short help page inside the window with links to Overview, Setup & Lookup, Rip Tab, Results and Troubleshooting. It works without a word processor. Help still opens this guide.

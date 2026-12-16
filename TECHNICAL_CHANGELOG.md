@@ -17,6 +17,15 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **CD Ripper gains Quick Help.** `audio_suite_shared/guide_viewer.py` adds
+  `open_quick_help`, the shared section-index window that `SuiteApp` now
+  delegates to; `audio_suite_shared/guide_links.py` adds the `cd_ripper`
+  Quick Help sections and the `rip` label (29 guides with Quick Help).
+  `cd_ripper/app.py` adds the Quick Help button. The CD Ripper guide adds
+  `Help and Quick Help` and its `.docx` is regenerated;
+  `tests/test_guide_links.py` and `cd_ripper/tests/test_app.py` lock the
+  sections and button. `utilities/changed_in_budget.py --record` re-records
+  the 3.5.1 note budget.
 - **Analysis and inspection explanations move into the guides (Phase 4).**
   `audio_suite_shared/guide_links.py` registers the 13 Phase 4 targets.
   `audio_suite_shared/ui_common.py` adds `parallel_target`, `help_target` and

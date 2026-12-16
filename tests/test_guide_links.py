@@ -171,7 +171,7 @@ class TestGuideTargets:
             target.anchor,
         )
 
-    def test_quick_help_targets_cover_the_28_shell_guides(self) -> None:
+    def test_quick_help_targets_cover_the_29_guides(self) -> None:
         quick_keys = {key for key in GUIDE_TARGETS if ".quick." in key}
         assert quick_keys, "no Quick Help section targets were registered"
         referenced: set[str] = set()
@@ -186,12 +186,22 @@ class TestGuideTargets:
                 referenced.add(key)
             assert overview_target_key(guide_file) is not None, guide_file
             assert any(key.endswith(".overview") for _label, key in links)
-        assert guides_with_links == 28, (
-            f"expected Quick Help links for 28 shell guides, got {guides_with_links}"
+        assert guides_with_links == 29, (
+            f"expected Quick Help links for 29 guides, got {guides_with_links}"
         )
         assert quick_keys <= referenced, (
             f"unreferenced Quick Help targets: {sorted(quick_keys - referenced)}"
         )
+
+    def test_cd_ripper_quick_help_sections(self) -> None:
+        links = quick_help_targets("CD_Ripper_User_Guide.docx")
+        assert [label for label, _key in links] == [
+            "Overview",
+            "Setup",
+            "Rip Tab",
+            "Results",
+            "Troubleshooting",
+        ]
 
     def test_master_driver_has_no_overview_target(self) -> None:
         assert overview_target_key("Master_Driver_User_Guide.docx") is None

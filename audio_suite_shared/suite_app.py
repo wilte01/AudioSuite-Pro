@@ -137,8 +137,9 @@ than completed.
 """
 # Changed in 3.3.1: run_summary and the report path on the Results tab.
 # Changed in 3.5.1: the Setup tab opens Guide (Overview) instead of the run
-# summary, and Quick Help is a compact section index (Phase 1 of
-# PLAN_2026-12-16_ui_explanations_to_guides.md).
+# summary, Quick Help is a compact section index (Phase 1 of
+# PLAN_2026-12-16_ui_explanations_to_guides.md), and Phase 4 uses the shared
+# guide_viewer Quick Help window so CD Ripper shows the same index.
 
 from __future__ import annotations
 
@@ -158,7 +159,8 @@ from .app_bootstrap import bootstrap_tool_app
 from .batch_undo import list_recent_batches, revert_batch_by_id
 from .event_pump import pump_events
 from .exceptions import map_to_audio_error
-from .guide_links import overview_target_key, quick_help_targets
+from .guide_links import overview_target_key
+from .guide_viewer import open_quick_help
 from .run_lock import REFUSED_EXIT_CODE, FolderRunLock, describe_holder
 from .run_report import summary_lines
 from .run_stop import clear_stop, request_stop
@@ -1152,41 +1154,13 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
 
     def _quick_help(self) -> None:
         """Show a compact section index for this window's guide."""
-        window = tk.Toplevel(self.root)
-        window.title(f"{self.title} - Quick Help")
-        window.geometry("620x400")
-        window.configure(bg=styles.BG_WHITE)
-        body = tk.Frame(window, bg=styles.BG_WHITE)
-        body.pack(fill="both", expand=True, padx=12, pady=12)
-        links = quick_help_targets(self.guide_name)
-        for label, target_key in links:
-            GuideLink(
-                body,
-                target_key,
-                text=label,
-                bg=styles.BG_WHITE,
-                font=styles.FONT_BODY,
-            ).pack(anchor="w", pady=2)
-        buttons = tk.Frame(window, bg=styles.BG_WHITE)
-        buttons.pack(fill="x", padx=12, pady=(0, 12))
-        tk.Button(
-            buttons,
-            text="Full guide",
-            command=self._open_help,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        tk.Button(
-            buttons,
-            text="Glossary",
-            command=self._open_glossary_standard,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=(6, 0))
-        tk.Button(
-            buttons,
-            text="Close",
-            command=window.destroy,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.RIGHT)
+        open_quick_help(
+            self.root,
+            title=self.title,
+            guide_file=self.guide_name,
+            open_help=self._open_help,
+            open_glossary=self._open_glossary_standard,
+        )
 
     # ── Auto End ──────────────────────────────────────────────────────────────
 

@@ -14,8 +14,9 @@ Guide link, Quick Help section index, shared Setup captions and Undo window
 (PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1). Phase 2 adds the
 enrich and tagging tool targets; Phase 3 adds the Audio Refinery and embedded
 DSP stage targets; Phase 4 adds analysis and inspection targets. Follow-up
-fixes add Audio Refinery Quick Help rows, the Master Driver ENRICH target and
-a shared *Include subfolders* target for every tool that offers it.
+fixes add Audio Refinery Quick Help rows, the Master Driver ENRICH target,
+a shared *Include subfolders* target for every tool that offers it, and
+Quick Help sections for CD Ripper.
 """
 
 from __future__ import annotations
@@ -53,8 +54,9 @@ _PROGRAM_GUIDE_FILES: dict[str, str] = {
 #: opens with "What the Master Driver Does" instead.
 _NO_OVERVIEW: frozenset[str] = frozenset({"master_driver"})
 
-#: One heading for each Quick Help concept, for each shell tool.  Only headings
-#: that exist in the guide are listed; the section index uses them directly.
+#: One heading for each Quick Help concept, for each tool with Quick Help.
+#: Only headings that exist in the guide are listed; the section index uses
+#: them directly.
 _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
     "album_art_normalizer": {
         "setup": "Setup",
@@ -104,6 +106,12 @@ _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
         "setup": "Setup",
         "dry_run": "Dry Run and Live Update",
         "results": "Processing and Results",
+        "troubleshooting": "Troubleshooting",
+    },
+    "cd_ripper": {
+        "setup": "Setup & Lookup",
+        "rip": "Rip Tab",
+        "results": "Results",
         "troubleshooting": "Troubleshooting",
     },
     "channel_tools": {
@@ -245,6 +253,7 @@ _DURATION_HEADINGS: dict[str, str] = {
 _QUICK_LABELS: dict[str, str] = {
     "overview": "Overview",
     "setup": "Setup",
+    "rip": "Rip Tab",
     "dry_run": "Dry Run and Live Update",
     "results": "Results",
     "troubleshooting": "Troubleshooting",
@@ -299,7 +308,7 @@ def _build_registry() -> None:
         overview_key = f"{program}.overview"
         if overview_key in GUIDE_TARGETS:
             rows.append((_QUICK_LABELS["overview"], overview_key))
-        for kind in ("setup", "dry_run", "results", "troubleshooting"):
+        for kind in ("setup", "rip", "dry_run", "results", "troubleshooting"):
             heading = sections.get(kind)
             if heading is None:
                 continue

@@ -12,6 +12,8 @@ window for the shared Guide link (PLAN_2026-12-16_ui_explanations_to_guides.md,
 Phase 1).
 Changed in 3.5.1: the highlighted anchor line uses explicit dark text on its
 pale-yellow fill, so the line stays readable in Dark mode.
+Changed in 3.5.1: ``open_quick_help`` is the shared Quick Help section-index
+window, used by SuiteApp and CD Ripper.
 """
 
 from __future__ import annotations
@@ -20,11 +22,13 @@ import re
 import tkinter as tk
 import xml.etree.ElementTree as ET
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import platform_utils, styles, ui_helpers
-from .guide_links import GuideTarget, get_target
+from .guide_links import GuideTarget, get_target, quick_help_targets
+from .ui_common import GuideLink
 
 _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _NS = {"w": _W_NS}
@@ -441,3 +445,60 @@ def open_target(target_key: str, *, parent: tk.Misc) -> GuideSectionWindow:
         The opened :class:`GuideSectionWindow`.
     """
     return GuideSectionWindow(parent, get_target(target_key))
+
+
+def open_quick_help(
+    parent: tk.Misc,
+    *,
+    title: str,
+    guide_file: str,
+    open_help: Callable[[], None],
+    open_glossary: Callable[[], None],
+) -> tk.Toplevel:
+    """Show a compact section index for *guide_file*.
+
+    Args:
+        parent: Tk parent window.
+        title: Window title prefix.
+        guide_file: Shipped guide filename.
+        open_help: Callback to open the full guide.
+        open_glossary: Callback to open the suite glossary.
+
+    Returns:
+        The opened Quick Help window.
+    """
+    window = tk.Toplevel(parent)
+    window.title(f"{title} - Quick Help")
+    window.geometry("620x400")
+    window.configure(bg=styles.BG_WHITE)
+    body = tk.Frame(window, bg=styles.BG_WHITE)
+    body.pack(fill="both", expand=True, padx=12, pady=12)
+    for label, target_key in quick_help_targets(guide_file):
+        GuideLink(
+            body,
+            target_key,
+            text=label,
+            bg=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+        ).pack(anchor="w", pady=2)
+    buttons = tk.Frame(window, bg=styles.BG_WHITE)
+    buttons.pack(fill="x", padx=12, pady=(0, 12))
+    tk.Button(
+        buttons,
+        text="Full guide",
+        command=open_help,
+        font=styles.FONT_BODY,
+    ).pack(side=tk.LEFT)
+    tk.Button(
+        buttons,
+        text="Glossary",
+        command=open_glossary,
+        font=styles.FONT_BODY,
+    ).pack(side=tk.LEFT, padx=(6, 0))
+    tk.Button(
+        buttons,
+        text="Close",
+        command=window.destroy,
+        font=styles.FONT_BODY,
+    ).pack(side=tk.RIGHT)
+    return window

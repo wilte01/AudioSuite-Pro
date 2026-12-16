@@ -23,6 +23,10 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **CD Ripper now has a Quick Help button.** It opens the same section index
+  as the other tool windows, with links to Overview, Setup & Lookup, Rip Tab,
+  Results and Troubleshooting. Help and Glossary stay beside it. The CD Ripper
+  guide now describes Quick Help.
 - **Analysis and inspection tools now link explanations to their User
   Guides.** BPM Analyzer replaces its BPM range and analysis duration captions
   with Guide links, and the wrong BPM range constraint hint is gone. Key

@@ -7,6 +7,8 @@ Driver batch report (the tracks that did not rip).
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+
+Changed in 3.5.1: locks the Quick Help button and its CD Ripper section index.
 """
 
 import tkinter as tk
@@ -74,6 +76,44 @@ class TestAppConstructionAndTabFlowD3:
         buttons["Glossary"].invoke()
 
         assert opened == [(platform_utils.GLOSSARY_GUIDE, None)]
+
+    def test_quick_help_shows_cd_ripper_section_index(self, app_root) -> None:
+        from audio_suite_shared.guide_links import GUIDE_TARGETS, quick_help_targets
+        from audio_suite_shared.ui_common import GuideLink
+
+        CDRipperApp(app_root)
+        buttons = {
+            str(widget.cget("text")): widget
+            for widget in _walk(app_root)
+            if isinstance(widget, tk.Button)
+        }
+        assert "Quick Help" in buttons, "the CD Ripper has no Quick Help button"
+
+        before = set(app_root.winfo_children())
+        buttons["Quick Help"].invoke()
+        windows = [
+            child
+            for child in app_root.winfo_children()
+            if child not in before and isinstance(child, tk.Toplevel)
+        ]
+        assert len(windows) == 1, "Quick Help did not open one window"
+        window = windows[0]
+        try:
+            assert window.title() == "CD Ripper - Quick Help"
+            expected = quick_help_targets(CDRipperApp.HELP_GUIDE)
+            links = [w for w in _walk(window) if isinstance(w, GuideLink)]
+            assert [(link.cget("text"), link.target_key) for link in links] == list(
+                expected
+            )
+            assert all(link.target_key in GUIDE_TARGETS for link in links)
+            labels = {
+                str(child.cget("text"))
+                for child in _walk(window)
+                if isinstance(child, tk.Button)
+            }
+            assert {"Full guide", "Glossary", "Close"} <= labels
+        finally:
+            window.destroy()
 
     def test_ready_to_rip_unlocks_rip_tab(self, app_root) -> None:
         app = CDRipperApp(app_root)

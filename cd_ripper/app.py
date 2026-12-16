@@ -13,6 +13,9 @@ Master Driver batch reports it on the CD Ripper step.
 
 Changed in 3.4.0: a driver launch carries its quality level and verification
 mode into the Setup tab, so the card's two choices reach the rip.
+
+Changed in 3.5.1: adds the shared Quick Help section index beside Help and
+Glossary.
 """
 
 import tkinter as tk
@@ -21,6 +24,7 @@ from typing import Any
 
 from audio_suite_shared import styles
 from audio_suite_shared.app_bootstrap import bootstrap_tool_app
+from audio_suite_shared.guide_viewer import open_quick_help
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.run_outcome import record_caveats, shortfall
 from audio_suite_shared.ui_helpers import UIHelperMixin
@@ -97,6 +101,14 @@ class CDRipperApp(UIHelperMixin):
         # Help button
         help_frame = tk.Frame(self.root, bg=styles.BG_LIGHT)
         help_frame.pack(fill="x", padx=12, pady=(12, 0))
+        tk.Button(
+            help_frame,
+            text="Quick Help",
+            font=styles.FONT_BODY,
+            padx=10,
+            pady=3,
+            command=self._quick_help,
+        ).pack(side=tk.RIGHT, padx=(0, 6))
         tk.Button(
             help_frame,
             text="Help",
@@ -220,6 +232,16 @@ class CDRipperApp(UIHelperMixin):
     def _open_help(self) -> None:
         """Open help file with enhanced error handling."""
         self._open_help_standard(self.HELP_GUIDE)
+
+    def _quick_help(self) -> None:
+        """Show the CD Ripper guide section index."""
+        open_quick_help(
+            self.root,
+            title="CD Ripper",
+            guide_file=self.HELP_GUIDE,
+            open_help=self._open_help,
+            open_glossary=self._open_glossary_standard,
+        )
 
 
 def main() -> None:
