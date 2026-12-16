@@ -23,6 +23,10 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **File Reorganizer's action area now links its Mode explanation to the
+  User Guide.** The inline note beside Copy and Move is replaced by a
+  `Guide: Mode` link that opens the Setup and Actions section. The Mode
+  choices and the Preview-first workflow are unchanged.
 - **Master Driver cards now link descriptions to their User Guides.** The
   card descriptions and short captions are replaced by one small `Guide` link
   per card that opens the tool's guide section. The run-order notes move to a

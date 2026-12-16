@@ -1,8 +1,8 @@
 # PLAN_2026-12-16 — Guides own the explanations: move UI help text behind section links
 
-Status: **Approved by Terry (2026-12-16).** Phase 1 is implemented in this
-change set; Phases 2–7 remain pending. No program was launched; every finding
-below was read from the tree and existing tests on 2026-12-16.
+Status: **Approved by Terry (2026-12-16).** Phases 1–7 are implemented.
+Every inventory finding below was read from the tree and existing tests on
+2026-12-16.
 Owner: Terry. Reviewer: Buffy.
 
 Terry's goal is two things at once: free desktop space in the windows, and make
@@ -728,3 +728,4 @@ end of every phase; run the full AGENTS.md gate in Phase 7.
 |---|---|---|
 | 2026-12-16 | Plan drafted; no implementation changes. | 174 items inventoried; 35 gaps (31 M+L, 4 K+guide); 13 kept; link design proposed as in-app `.docx` section reader. |
 | 2026-12-16 | Follow-up defects fixed: Audio Refinery Quick Help was empty, and several *Include subfolders* switches lacked a labelled Guide link, including the Master Driver ENRICH tab global switch. | Added Audio Refinery Quick Help headings, a shared `Guide: Include Subfolders` label, missing scope targets for Metadata Scrubber, Album Art Sync, ASX Playlist Extractor, Channel Tools, Key Detector, Mood Analyzer and the Master Driver ENRICH tab, plus tests and guide Setup coverage for Album Art Sync. |
+| 2026-12-16 | Phase 7 lock complete: 161-row ledger, 13-entry keep-list lock and prose-creep guard enabled. | Added AX-01 and FR-01 rows, the File Reorganizer Setup target and Guide link, and guard tests over the touched UI modules; no temporary scanners remain. |

@@ -15,7 +15,8 @@ coverage locks. Phase 5 adds the repair, conversion, channel and file-handling
 ledger rows and the G09/G11/G12 coverage locks. Phase 6 adds the Master Driver
 shell and card ledger rows, the G13/G14 coverage locks and the run-order table
 lock. Follow-up adds Quick Help locks for CD Ripper and the remaining
-standalone windows.
+standalone windows. Phase 7 completes the 161-row ledger, adds the 13-entry
+keep-list lock and enables the prose-creep guard over the touched UI modules.
 """
 
 from __future__ import annotations
@@ -39,6 +40,87 @@ from audio_suite_shared.guide_viewer import normalize_text, read_docx
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GUIDE_ROOT = REPO_ROOT / "documentation" / "user_guides" / "individual_programs"
 LEDGER = REPO_ROOT / "tests" / "data" / "guide_text_moves.tsv"
+
+#: The 13 kept inventory rows; their text must stay in the named UI module.
+KEEP_LIST_TEXT: dict[str, tuple[str, str]] = {
+    "AR-18": (
+        "audio_refinery/ui/setup_tab.py",
+        "matplotlib is not installed, so the response curve is unavailable.",
+    ),
+    "LS-02": (
+        "library_stats/app.py",
+        "matplotlib not installed.\nInstall with: pip install matplotlib",
+    ),
+    "MS-01": (
+        "metadata_scrubber/ui/setup_tab.py",
+        "No custom tags found.",
+    ),
+    "MFC-01": (
+        "music_format_converter/ui/setup_tab.py",
+        "⚠ FFmpeg not found! Please install FFmpeg to use this converter.",
+    ),
+    "MFC-05": (
+        "music_format_converter/ui/setup_tab.py",
+        "⚠ Warning: Original files will be permanently deleted!",
+    ),
+    "SP-01": (
+        "spectral_repair/ui/results_tab.py",
+        "Open an audio file to begin.",
+    ),
+    "MD-25": (
+        "master_driver/ui/cards/cd_ripper_card.py",
+        "Note: Uses its own mode setting, not the Master Driver Mode option",
+    ),
+    "MD-34": (
+        "master_driver/ui/cards/file_reorganizer_card.py",
+        "Required — a run copies or moves files into this folder. Choose a "
+        "destination before you start the batch.",
+    ),
+    "MD-43": (
+        "master_driver/ui/cards/stem_separator_card.py",
+        "Required — each track gets its own subfolder here: vocals, drums, "
+        "bass, other. At least one stem must be ticked.",
+    ),
+    "MD-52": (
+        "master_driver/ui/cards/tag_field_updater_card.py",
+        "A filename parse runs as a dry run until the Mode row is Live Update.",
+    ),
+}
+
+#: Kept rows whose UI text is built or formatted at runtime.
+KEEP_LIST_FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "MD-49": (
+        "master_driver/ui/cards/plugin_card.py",
+        (
+            "Plugin card (generic): this tool ships no UI entry, so the ",
+            "driver renders this one. Installed from {origin}.",
+        ),
+    ),
+    "MD-50": (
+        "master_driver/ui/cards/duplicate_finder_card.py",
+        (
+            "disposition_hint = add_wrapping_caption(",
+            "LABELS[DEFAULT_DISPOSITION]",
+            "disposition_hint.config(text=LABELS[canonical])",
+        ),
+    ),
+    "MD-51": (
+        "master_driver/ui/cards/channel_tools_card.py",
+        (
+            "rule_label = add_wrapping_caption",
+            "rule_label.config(text=settings.rule)",
+        ),
+    ),
+}
+KEEP_LIST_IDS = frozenset(KEEP_LIST_TEXT) | frozenset(KEEP_LIST_FRAGMENTS)
+
+#: Long control labels and validation requirements that are not explanations.
+CONTROL_TEXT_ALLOWLIST: tuple[str, ...] = (
+    "Stream-copy when every segment already matches the first file",
+    "Best Audio - measure each file and let the ticked stages choose",
+    "Required when Tag from filenames is ticked — at least one filename pattern:",
+)
+
 PROGRAM_GUIDE_FILES = {
     program: filename for filename, program in platform_utils.guide_to_program.items()
 }
@@ -380,10 +462,11 @@ class TestMovedTextLedger:
         nodes.sort(key=lambda node: (node.lineno, node.col_offset))
         return " ".join(normalize_text(node.value) for node in nodes)
 
-    def test_phase_1_to_6_ledger_rows_are_present(self) -> None:
+    def test_complete_161_row_ledger_is_present(self) -> None:
         rows = self._rows()
         ids = [row["id"] for row in rows]
         assert len(ids) == len(set(ids)), "duplicate ledger ids"
+        assert len(rows) == 161, f"expected 161 ledger rows, got {len(rows)}"
         phase_1 = {"SH-01", "SH-02", "SH-03", "SH-04"} | {
             f"RS-{number:02d}" for number in range(1, 28)
         }
@@ -426,10 +509,32 @@ class TestMovedTextLedger:
         )
         kept = {"MD-25", "MD-34", "MD-43", "MD-49", "MD-50", "MD-51", "MD-52"}
         phase_6 = {f"MD-{number:02d}" for number in range(1, 53)} - kept
-        expected = phase_1 | phase_2 | phase_3 | phase_4 | phase_5 | phase_6
-        assert expected <= set(ids), (
-            f"Phase 1/2/3/4/5/6 ledger rows missing: {sorted(expected - set(ids))}"
+        phase_7 = {"AX-01", "FR-01"}
+        expected = phase_1 | phase_2 | phase_3 | phase_4 | phase_5 | phase_6 | phase_7
+        assert set(ids) == expected, (
+            f"ledger rows differ; missing={sorted(expected - set(ids))}, "
+            f"extra={sorted(set(ids) - expected)}"
         )
+
+    def test_keep_list_rows_stay_in_source(self) -> None:
+        rows = self._rows()
+        ledger_ids = {row["id"] for row in rows}
+        assert len(KEEP_LIST_IDS) == 13
+        assert not (KEEP_LIST_IDS & ledger_ids), "kept ids must not be ledger rows"
+        for row_id, (source, phrase) in KEEP_LIST_TEXT.items():
+            source_path = REPO_ROOT / source
+            assert source_path.is_file(), f"{row_id}: missing source {source}"
+            assert normalize_text(phrase) in self._source_strings(source_path), (
+                f"{row_id}: kept text is missing from {source}"
+            )
+        for row_id, (source, fragments) in KEEP_LIST_FRAGMENTS.items():
+            source_path = REPO_ROOT / source
+            assert source_path.is_file(), f"{row_id}: missing source {source}"
+            raw = source_path.read_text(encoding="utf-8")
+            for fragment in fragments:
+                assert fragment in raw, (
+                    f"{row_id}: kept fragment {fragment!r} is missing from {source}"
+                )
 
     def test_every_ledger_row_lands_in_its_guide(self) -> None:
         for row in self._rows():
@@ -627,6 +732,10 @@ class TestMovedTextLedger:
             normalize_text("⚠ Warning: Original files will be permanently deleted!")
             in source_text
         ), "the kept delete-originals warning must stay in the panel"
+        assert (
+            normalize_text("Delete original files after successful conversion")
+            in source_text
+        ), "the kept delete-originals control label must stay in the panel"
 
     def test_cd_c2_mismatch_retry_guidance_in_troubleshooting(self) -> None:
         _assert_guide_section(
@@ -675,6 +784,78 @@ class TestMovedTextLedger:
         for retired in ("Noise Reduction", "Pop & Click Remover"):
             assert retired not in md_text, f"retired name remains in guide: {retired}"
             assert retired not in docx_text, f"retired name remains in docx: {retired}"
+
+
+class TestNoProseCreep:
+    """New static explanatory labels/captions stay short or keep-listed."""
+
+    MAX_STATIC_UI_TEXT = 59
+
+    @staticmethod
+    def _touched_modules() -> set[str]:
+        rows = TestMovedTextLedger._rows()
+        modules = {
+            source.strip()
+            for row in rows
+            for source in row["source"].split(";")
+            if source.strip().endswith(".py")
+        }
+        modules.update(source for source, _phrase in KEEP_LIST_TEXT.values())
+        modules.update(source for source, _fragments in KEEP_LIST_FRAGMENTS.values())
+        return modules
+
+    def test_no_new_long_static_explanatory_text(self) -> None:
+        modules = self._touched_modules()
+        assert len(modules) >= 80, f"only {len(modules)} touched UI modules found"
+        allowed = {normalize_text(phrase) for _src, phrase in KEEP_LIST_TEXT.values()}
+        allowed.update(normalize_text(phrase) for phrase in CONTROL_TEXT_ALLOWLIST)
+        assert normalize_text(KEEP_LIST_TEXT["AR-18"][1]) in allowed
+        offenders: list[str] = []
+        for relative in sorted(modules):
+            path = REPO_ROOT / relative
+            assert path.is_file(), f"touched UI module missing: {relative}"
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                function = node.func
+                name = (
+                    function.id
+                    if isinstance(function, ast.Name)
+                    else function.attr
+                    if isinstance(function, ast.Attribute)
+                    else ""
+                )
+                candidates: list[str] = []
+                for keyword in node.keywords:
+                    if (
+                        keyword.arg == "text"
+                        and isinstance(keyword.value, ast.Constant)
+                        and isinstance(keyword.value.value, str)
+                    ):
+                        candidates.append(keyword.value.value)
+                if name in {
+                    "CardCaption",
+                    "add_wrapping_caption",
+                    "add_required_caption",
+                }:
+                    for argument in node.args:
+                        if isinstance(argument, ast.Constant) and isinstance(
+                            argument.value, str
+                        ):
+                            candidates.append(argument.value)
+                for text in candidates:
+                    normalized = normalize_text(text)
+                    if (
+                        len(normalized) > self.MAX_STATIC_UI_TEXT
+                        and normalized not in allowed
+                    ):
+                        offenders.append(f"{relative}:{node.lineno}: {text[:100]!r}")
+        assert not offenders, (
+            "new static explanatory label/caption exceeds 59 characters; put the "
+            "explanation in its guide and use a Guide link, or add a deliberate "
+            "keep-list entry:\n  " + "\n  ".join(offenders)
+        )
 
 
 class TestKeepRoutes:

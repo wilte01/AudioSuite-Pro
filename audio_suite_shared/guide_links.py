@@ -927,6 +927,15 @@ def _build_registry() -> None:
         label="Mix file",
     )
 
+    # Phase 7: the File Reorganizer action caption.
+    _add_target(
+        "file_reorganizer.setup.dry_run",
+        "file_reorganizer",
+        "Setup and Actions",
+        anchor="Mode:",
+        label="Mode",
+    )
+
 
 _build_registry()
 

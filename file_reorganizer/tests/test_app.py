@@ -43,6 +43,7 @@ tests assert those seams rather than the deleted widgets.
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 3.5.1: locks the action caption's Guide link (Phase 7).
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ import pytest
 
 from file_reorganizer.app import FileReorganizerApp
 from file_reorganizer.core.engine import ReorganizerStats
+from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -865,3 +867,15 @@ class TestCloseLifecycle:
         app = _shell_app()
         app.run()
         app.root.mainloop.assert_called_once_with()
+
+
+class TestGuideLinks:
+    def test_mode_explanation_is_a_guide_link(
+        self, real_app: FileReorganizerApp, app_root: Any
+    ) -> None:
+        widgets = list(iter_widgets(app_root))
+        assert ("file_reorganizer.setup.dry_run", "Guide: Mode") in (
+            guide_link_pairs(app_root)
+        )
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert not any("Dry Run previews" in text for text in texts)

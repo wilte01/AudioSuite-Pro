@@ -17,6 +17,18 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Guide-link move closes with the complete ledger, keep-list and prose-creep
+  guard (Phase 7).** `tests/data/guide_text_moves.tsv` adds AX-01 and FR-01,
+  reaching 161 rows; `audio_suite_shared/guide_links.py` adds
+  `file_reorganizer.setup.dry_run`; `file_reorganizer/app.py` replaces the
+  action caption with a `Guide: Mode` link and `file_reorganizer/tests/test_app.py`
+  locks it. `tests/test_guide_links.py` now locks all 161 rows, the 13-entry
+  keep-list, the essential control labels and the prose-creep guard over the
+  touched UI modules. Audit follow-ups move the five package Setup-link locks
+  into each tool's `test_app.py` to satisfy the test-naming lock, drop stale
+  line numbers from moved plan citations, and re-wrap one technical changelog
+  line. `utilities/changed_in_budget.py --record` re-records the 3.5.1 note
+  budget.
 - **Master Driver shell and card explanations move into the guides (Phase 6).**
   `master_driver/ui/enrich_tab.py` removes the caption above the cards,
   `master_driver/ui/settings_tab.py` replaces the footer note with a

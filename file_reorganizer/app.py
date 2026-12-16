@@ -1,5 +1,6 @@
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
-# Guide link; the run summary leaves the window.
+# Guide link; the run summary leaves the window; the action caption becomes a
+# Guide: Mode link.
 """
 app.py
 Tkinter GUI for Tag-Based File Reorganizer.
@@ -317,13 +318,12 @@ class FileReorganizerApp(SuiteApp):
                 font=styles.FONT_BODY,
             ).pack(side=tk.LEFT, padx=(0, 15))
 
-        tk.Label(
+        ui_common.GuideLink(
             action_frame,
-            text="(Dry Run previews; switch Mode to Live Update to write)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "file_reorganizer.setup.dry_run",
+            text="Guide: Mode",
             bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT)
+        ).pack(side=tk.LEFT, padx=(15, 0))
 
         # ── Pattern templates ─────────────────────────────────────────────────
         pattern_frame = tk.LabelFrame(
