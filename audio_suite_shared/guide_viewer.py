@@ -10,6 +10,8 @@ guide and the glossary.
 Changed in 3.5.1: new module - standard-library section reader and fallback
 window for the shared Guide link (PLAN_2026-12-16_ui_explanations_to_guides.md,
 Phase 1).
+Changed in 3.5.1: the highlighted anchor line uses explicit dark text on its
+pale-yellow fill, so the line stays readable in Dark mode.
 """
 
 from __future__ import annotations
@@ -33,6 +35,10 @@ _HEADING_STYLE = re.compile(r"Heading(\d+)$")
 ANCHOR_MISSING_NOTE = (
     "Target line not found in this section; opened at the section start."
 )
+
+#: Anchor highlight: pale-yellow fill with dark text in both themes.
+ANCHOR_BACKGROUND = "#fff3b0"
+ANCHOR_FOREGROUND = "#000000"
 
 
 @dataclass(frozen=True)
@@ -373,6 +379,8 @@ class GuideSectionWindow:
             wrap="word",
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
+            selectbackground=styles.get_main(),
+            selectforeground="#ffffff",
             font=styles.FONT_BODY,
             yscrollcommand=scroll.set,
             padx=8,
@@ -388,7 +396,11 @@ class GuideSectionWindow:
             start = f"1.0 + {span[0]} chars"
             end = f"1.0 + {span[1]} chars"
             self.text.tag_add("anchor", start, end)
-            self.text.tag_configure("anchor", background="#fff3b0")
+            self.text.tag_configure(
+                "anchor",
+                background=ANCHOR_BACKGROUND,
+                foreground=ANCHOR_FOREGROUND,
+            )
             self.text.tag_add("sel", start, end)
             self.text.see(start)
         self.text.configure(state=tk.DISABLED)

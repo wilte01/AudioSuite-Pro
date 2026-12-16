@@ -53,6 +53,12 @@ used once, and every bullet belongs to exactly one of them.
   re-records the 3.5.1 note budget for the six new release lines.
 
 ### Fixed
+- **The guide reader's anchor highlight has an explicit foreground.**
+  `audio_suite_shared/guide_viewer.py` configures the anchor tag with
+  `ANCHOR_BACKGROUND` and `ANCHOR_FOREGROUND` and sets explicit selection
+  colours on the text widget, so dark-mode text does not become white on the
+  pale-yellow highlight. `tests/test_guide_viewer.py` locks the anchor tag
+  colours with a white theme foreground.
 - **The CD Ripper guide's `.docx` embeds its current screenshots.**
   Regenerating `CD_Ripper_User_Guide.docx` makes the guide's embedded Setup &
   Lookup and Rip pictures match the committed screenshot files again, so

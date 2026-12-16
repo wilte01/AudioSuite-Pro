@@ -44,6 +44,9 @@ used once, and every bullet belongs to exactly one of them.
   them. No feature or warning was removed.
 
 ### Fixed
+- **Guide links keep the highlighted line readable in Dark mode.** The line
+  that a Guide link opens now uses dark text on its pale-yellow highlight
+  instead of white text, so it can be read in Dark mode.
 - **Folder pickers accept legal names with apostrophes, brackets, parentheses,
   commas, ampersands and accented letters.** A folder named
   `[2025] I've Tried Everything But Therapy (Complete Edition)` is now kept

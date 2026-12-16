@@ -21,7 +21,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from audio_suite_shared import guide_viewer, platform_utils, ui_helpers
+from audio_suite_shared import guide_viewer, platform_utils, styles, ui_helpers
 from audio_suite_shared.guide_links import GUIDE_TARGETS, get_target, quick_help_targets
 from audio_suite_shared.guide_viewer import (
     ANCHOR_MISSING_NOTE,
@@ -223,7 +223,10 @@ class TestGuideLinkAndReaderWindow:
             if window.window in tk_root.winfo_children():
                 window.window.destroy()
 
-    def test_reader_window_highlights_the_anchor(self, tk_root: tk.Tk) -> None:
+    def test_reader_window_highlights_the_anchor(
+        self, tk_root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(styles, "FG_MAIN", "#ffffff")
         window = GuideSectionWindow(
             tk_root, get_target("album_art_normalizer.setup.recursive")
         )
@@ -232,6 +235,8 @@ class TestGuideLinkAndReaderWindow:
             assert "Include subfolders" in text
             ranges = window.text.tag_ranges("anchor")
             assert ranges, "the anchor line should be highlighted"
+            assert window.text.tag_cget("anchor", "background") == "#fff3b0"
+            assert window.text.tag_cget("anchor", "foreground") == "#000000"
         finally:
             if window.window in tk_root.winfo_children():
                 window.window.destroy()
