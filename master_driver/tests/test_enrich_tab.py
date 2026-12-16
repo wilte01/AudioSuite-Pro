@@ -16,6 +16,7 @@ Changed in 3.3.0: Album Art Sync's card joins the frozen map when its own album
 grouping item landed (PLAN_2026-12-06_3.3.0_album_grouping.md).
 Changed in 3.3.0: the scope lock reads all three declarations a card can use -
 ``add_scope_row``, ``SimpleCardSpec.scope_attr`` and a literal Checkbutton.
+Changed in 3.5.1: the global scope switch links to the Master Driver guide.
 """
 
 from __future__ import annotations
@@ -325,6 +326,17 @@ class TestGlobalSubfolderSwitch:
         assert str(self._global_switch(tab).cget("variable")) == str(
             tab.state.enrich_recursive
         )
+
+    def test_it_links_to_the_guide_explanation(self, tab: _Tab) -> None:
+        from audio_suite_shared.ui_common import GuideLink
+
+        bar = self._global_switch(tab).master
+        links = [
+            child for child in bar.winfo_children() if isinstance(child, GuideLink)
+        ]
+        assert len(links) == 1
+        assert links[0].target_key == "master_driver.enrich.include_subfolders"
+        assert str(links[0].cget("text")) == "Guide: Include Subfolders"
 
     def test_checking_it_checks_every_card_switch(self, tab: _Tab) -> None:
         self._global_switch(tab).invoke()

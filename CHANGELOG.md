@@ -57,6 +57,7 @@ used once, and every bullet belongs to exactly one of them.
 - **Every Include subfolders switch has a `Guide: Include Subfolders` link.**
   Metadata Scrubber, Album Art Sync, ASX Playlist Extractor, Channel Tools,
   Key Detector and Mood Analyzer now show the link beside the switch. The
+  Master Driver ENRICH tab also links its global switch to the guide. The
   shared switch in the other tools names the option in the link too, instead
   of the shorter `Guide` label. The Album Art Sync guide now explains the
   switch in its Setup section.

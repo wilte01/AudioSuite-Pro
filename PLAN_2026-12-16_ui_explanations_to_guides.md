@@ -727,3 +727,4 @@ end of every phase; run the full AGENTS.md gate in Phase 7.
 | Date | Decision | Notes |
 |---|---|---|
 | 2026-12-16 | Plan drafted; no implementation changes. | 174 items inventoried; 35 gaps (31 M+L, 4 K+guide); 13 kept; link design proposed as in-app `.docx` section reader. |
+| 2026-12-16 | Follow-up defects fixed: Audio Refinery Quick Help was empty, and several *Include subfolders* switches lacked a labelled Guide link, including the Master Driver ENRICH tab global switch. | Added Audio Refinery Quick Help headings, a shared `Guide: Include Subfolders` label, missing scope targets for Metadata Scrubber, Album Art Sync, ASX Playlist Extractor, Channel Tools, Key Detector, Mood Analyzer and the Master Driver ENRICH tab, plus tests and guide Setup coverage for Album Art Sync. |

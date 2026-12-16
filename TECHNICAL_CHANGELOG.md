@@ -76,11 +76,14 @@ used once, and every bullet belongs to exactly one of them.
   shared link `Guide: Include Subfolders`, and `AnalysisSetupFrame` accepts a
   `recursive_target` key. Metadata Scrubber, Album Art Sync, ASX Playlist
   Extractor, Channel Tools, Key Detector and Mood Analyzer pass or render
-  their target; the Audio Refinery link uses the shared label. The Album Art
-  Sync guide adds the Setup bullet and its `.docx` is regenerated.
-  `tests/test_guide_links.py` expects 28 Quick Help guides;
-  `tests/test_setup_tab_order.py` and the five affected tool Setup tests lock
-  the links.
+  their target; the Audio Refinery link uses the shared label.
+  `master_driver/ui/enrich_tab.py` adds the shared link to the global ENRICH
+  switch through the new `master_driver.enrich.include_subfolders` target.
+  The Master Driver guide splits the ENRICH scope explanation into its own
+  paragraph, and the Album Art Sync guide adds the Setup bullet; both `.docx`
+  files are regenerated. `tests/test_guide_links.py` expects 28 Quick Help guides;
+  `tests/test_setup_tab_order.py`, `master_driver/tests/test_enrich_tab.py` and
+  the five affected tool Setup tests lock the links.
 - **The guide reader's anchor highlight has an explicit foreground.**
   `audio_suite_shared/guide_viewer.py` configures the anchor tag with
   `ANCHOR_BACKGROUND` and `ANCHOR_FOREGROUND` and sets explicit selection

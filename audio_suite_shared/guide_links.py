@@ -331,6 +331,13 @@ def _build_registry() -> None:
         anchor="Every time you run a tag-editing tool",
         label="What can be undone",
     )
+    _add_target(
+        "master_driver.enrich.include_subfolders",
+        "master_driver",
+        "ENRICH",
+        anchor="Above the cards,",
+        label="Include subfolders",
+    )
 
     # Phase 2: enrich and tagging tools.
     _add_target(

@@ -22,6 +22,8 @@ enrich card's own scope, the way SELECT ALL sets their module toggles
 Changed in 3.3.0: Album Art Sync gains its scope card, so
 ``art_sync_recursive`` joins the set the global switch writes
 (``PLAN_2026-12-06_3.3.0_album_grouping.md``).
+Changed in 3.5.1: the global *Include subfolders* switch links to its
+Master Driver guide section.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from typing import Callable, cast
 from audio_suite_shared import styles
 from audio_suite_shared.plugin_system import get_plugins
 from audio_suite_shared.tool_plugin import enrich_sections, get_registry
+from audio_suite_shared.ui_common import GuideLink
 
 from ..state.app_state import AppState
 from .group_caption import GroupCaption
@@ -106,6 +109,12 @@ def build(parent: tk.Frame, state: AppState, on_run: "Callable[[], None]") -> tk
         bg=styles.BG_APP,
         fg=styles.FG_SUB,
     ).pack(side=tk.LEFT, padx=(10, 0))
+    GuideLink(
+        scope_bar,
+        "master_driver.enrich.include_subfolders",
+        text="Guide: Include Subfolders",
+        bg=styles.BG_APP,
+    ).pack(side=tk.LEFT, padx=(16, 0))
 
     canvas = tk.Canvas(parent, bg=styles.BG_APP, highlightthickness=0)
     scrollbar = tk.Scrollbar(parent, orient="vertical", command=canvas.yview)
