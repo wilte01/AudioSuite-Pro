@@ -689,9 +689,9 @@ class AnalysisSetupFrame(BaseSetupFrame):
 
     Builds the shared *Include subfolders* switch above the tab's settings, the
     shared analysis-duration widget block, the optional Parallel Processing /
-    Workers row with a tool caption, and an optional explanatory help block. Only the
-    labels, ranges, defaults and help text differ per tool — the geometry
-    lives here once
+    Workers row with a Guide link, and an optional help Guide link. Only the
+    labels, ranges, defaults and targets differ per tool — the geometry lives
+    here once
     (iteration-7 B3: third shared-seam customer after noise/pop and
     key/mood file processors).
 
@@ -707,15 +707,11 @@ class AnalysisSetupFrame(BaseSetupFrame):
         recursive_var: tk.BooleanVar | None = None,
         parallel_mode: tk.BooleanVar | None = None,
         max_workers: tk.IntVar | None = None,
-        parallel_caption: str = "",
         parallel_target: str = "",
         duration_target: str = "",
         recursive_target: str = "",
         help_target: str = "",
         help_target_text: str = "Guide",
-        help_heading: str | None = None,
-        help_text: str | None = None,
-        help_wraplength: int = 520,
         **kwargs: Any,
     ) -> None:
         """Populate the analysis Setup tab.
@@ -729,34 +725,23 @@ class AnalysisSetupFrame(BaseSetupFrame):
                 parallel row is rendered only when both this and
                 ``max_workers`` are supplied.
             max_workers: IntVar holding the worker count.
-            parallel_caption: Caption shown next to the parallel row.
             parallel_target: Guide target key for the parallel row; renders a
-                Guide link instead of the caption when given.
+                Guide link when given.
             duration_target: Guide target key for the shared analysis-duration
-                explanation; empty renders no caption beside the entry.
+                explanation; empty renders no link beside the entry.
             recursive_target: Guide target key for the shared *Include
                 subfolders* explanation; empty renders the switch alone.
-            help_target: Guide target key for a section link in place of the
-                help heading and paragraph.
+            help_target: Guide target key for a section link below the settings.
             help_target_text: Label for the help section link.
-            help_heading: Optional bold heading above the help text
-                (e.g. "How Mood Is Determined:").
-            help_text: Optional explanatory paragraph. Omitted entirely
-                (e.g. key_detector) when None.
-            help_wraplength: Pixel wrap width of the help caption.
             **kwargs: Forwarded to :class:`BaseSetupFrame`.
         """
         self._analysis_duration = analysis_duration
         self._parallel_mode = parallel_mode
         self._max_workers = max_workers
-        self._parallel_caption = parallel_caption
         self._parallel_target = parallel_target
         self._duration_target = duration_target
         self._help_target = help_target
         self._help_target_text = help_target_text
-        self._help_heading = help_heading
-        self._help_text = help_text
-        self._help_wraplength = help_wraplength
         super().__init__(
             parent,
             recursive_var=recursive_var,
@@ -766,7 +751,7 @@ class AnalysisSetupFrame(BaseSetupFrame):
         )
 
     def _add_analysis_duration(self) -> None:
-        """The standard Analysis Duration label / entry / caption block."""
+        """The standard Analysis Duration label / entry / Guide link block."""
         tk.Label(
             self,
             text="Analysis Duration (seconds):",
@@ -794,7 +779,6 @@ class AnalysisSetupFrame(BaseSetupFrame):
             self.add_parallel_row(
                 self._parallel_mode,
                 self._max_workers,
-                self._parallel_caption,
                 target=self._parallel_target,
             )
 
@@ -805,24 +789,6 @@ class AnalysisSetupFrame(BaseSetupFrame):
                 text=self._help_target_text,
                 bg=styles.BG_WHITE,
             ).pack(anchor="w", pady=(20, 2))
-        elif self._help_heading is not None:
-            tk.Label(
-                self,
-                text=self._help_heading,
-                font=styles.FONT_BODY,
-                fg=styles.FG_MAIN,
-                bg=styles.BG_WHITE,
-            ).pack(anchor="w", pady=(20, 2))
-        if self._help_text is not None:
-            tk.Label(
-                self,
-                text=self._help_text,
-                font=styles.FONT_CAPTION,
-                fg=styles.FG_SUB,
-                bg=styles.BG_WHITE,
-                justify="left",
-                wraplength=self._help_wraplength,
-            ).pack(anchor="w")
 
 
 def cap_typed_workers(

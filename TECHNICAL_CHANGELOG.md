@@ -20,8 +20,9 @@ used once, and every bullet belongs to exactly one of them.
 - **Analysis and inspection explanations move into the guides (Phase 4).**
   `audio_suite_shared/guide_links.py` registers the 13 Phase 4 targets.
   `audio_suite_shared/ui_common.py` adds `parallel_target`, `help_target` and
-  `help_target_text` to `AnalysisSetupFrame` and a target option to
-  `add_parallel_row`. `bpm_analyzer/ui/setup_tab.py`,
+  `help_target_text` to `AnalysisSetupFrame`, removes its unused caption and
+  help-paragraph parameters, and adds a target option to `add_parallel_row`.
+  `bpm_analyzer/ui/setup_tab.py`,
   `key_detector/ui/setup_tab.py`, `mood_analyzer/ui/setup_tab.py`,
   `tempo_analyzer/ui/setup_tab.py`,
   `cd_ripper/ui/format_config_panel.py`, `metadata_config_panel.py`,

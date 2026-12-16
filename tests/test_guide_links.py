@@ -470,6 +470,18 @@ class TestMovedTextLedger:
             in source_text
         ), "the kept matplotlib notice must stay in the panel"
 
+    def test_cd_c2_mismatch_retry_guidance_in_troubleshooting(self) -> None:
+        _assert_guide_section(
+            "cd_ripper",
+            "CD_Ripper_User_Guide.docx",
+            "Troubleshooting",
+            required_phrase=(
+                "C2 test reads differ: That test spot is not valid, or the drive "
+                "may have a real read problem; try again on a different track "
+                "or disc."
+            ),
+        )
+
     def test_g03_acoustid_key_guidance_in_both_sections(self) -> None:
         facts = (
             "Get a free application key by registering an application at "
