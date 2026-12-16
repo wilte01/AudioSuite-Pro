@@ -11,8 +11,9 @@ Changed in 3.5.1: new file - target, UI-key and moved-text ledger locks for
 Phase 1 (PLAN_2026-12-16_ui_explanations_to_guides.md). Phase 3 adds the
 Audio Refinery ledger rows and the G07 matplotlib coverage lock. Phase 4 adds
 the analysis/inspection ledger rows, the grouped Target keys and the G04/G10
-coverage locks. Follow-up adds Quick Help locks for CD Ripper and the remaining
-standalone windows.
+coverage locks. Phase 5 adds the repair, conversion, channel and file-handling
+ledger rows and the G09/G11/G12 coverage locks. Follow-up adds Quick Help locks
+for CD Ripper and the remaining standalone windows.
 """
 
 from __future__ import annotations
@@ -377,7 +378,7 @@ class TestMovedTextLedger:
         nodes.sort(key=lambda node: (node.lineno, node.col_offset))
         return " ".join(normalize_text(node.value) for node in nodes)
 
-    def test_phase_1_to_4_ledger_rows_are_present(self) -> None:
+    def test_phase_1_to_5_ledger_rows_are_present(self) -> None:
         rows = self._rows()
         ids = [row["id"] for row in rows]
         assert len(ids) == len(set(ids)), "duplicate ledger ids"
@@ -406,9 +407,24 @@ class TestMovedTextLedger:
             "SP-02",
             "TEMPO-01",
         } | {f"CD-{number:02d}" for number in range(1, 8)}
-        expected = phase_1 | phase_2 | phase_3 | phase_4
+        phase_5 = (
+            {f"REST-{number:02d}" for number in range(1, 7)}
+            | {
+                "TRACK-01",
+                "CT-01",
+                "CS-01",
+                "AJ-01",
+                "PT-01",
+                "STEM-01",
+                "STEM-02",
+            }
+            | {f"DF-{number:02d}" for number in range(1, 5)}
+            | {"MFC-02", "MFC-03", "MFC-04"}
+            | {f"MFC-{number:02d}" for number in range(6, 11)}
+        )
+        expected = phase_1 | phase_2 | phase_3 | phase_4 | phase_5
         assert expected <= set(ids), (
-            f"Phase 1/2/3/4 ledger rows missing: {sorted(expected - set(ids))}"
+            f"Phase 1/2/3/4/5 ledger rows missing: {sorted(expected - set(ids))}"
         )
 
     def test_every_ledger_row_lands_in_its_guide(self) -> None:
@@ -522,6 +538,53 @@ class TestMovedTextLedger:
             )
             in source_text
         ), "the kept matplotlib notice must stay in the panel"
+
+    def test_g09_quality_options_says_higher_presets_are_larger(self) -> None:
+        _assert_guide_section(
+            "music_format_converter",
+            "Music_Format_Converter_User_Guide.docx",
+            "Quality Options",
+            required_phrase=(
+                "Higher quality presets give better quality and larger files."
+            ),
+        )
+
+    def test_g11_wow_and_flutter_explains_why_low_drift_is_left_alone(self) -> None:
+        _assert_guide_section(
+            "restoration",
+            "Restoration_User_Guide.docx",
+            "Wow and flutter",
+            required_phrase=(
+                "there is nothing to correct, and resampling it would only cost quality"
+            ),
+        )
+
+    def test_g12_boundary_rules_says_tracks_are_re_encoded(self) -> None:
+        _assert_guide_section(
+            "track_splitter",
+            "Track_Splitter_User_Guide.docx",
+            "Boundary Rules",
+            required_phrase="cut sample-accurately by re-encoding",
+        )
+
+    def test_music_format_converter_keeps_its_safety_and_ffmpeg_notices(self) -> None:
+        source_path = REPO_ROOT / "music_format_converter" / "ui" / "setup_tab.py"
+        tree = ast.parse(source_path.read_text(encoding="utf-8"))
+        source_text = " ".join(
+            normalize_text(node.value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        )
+        assert (
+            normalize_text(
+                "⚠ FFmpeg not found! Please install FFmpeg to use this converter."
+            )
+            in source_text
+        ), "the kept FFmpeg notice must stay in the panel"
+        assert (
+            normalize_text("⚠ Warning: Original files will be permanently deleted!")
+            in source_text
+        ), "the kept delete-originals warning must stay in the panel"
 
     def test_cd_c2_mismatch_retry_guidance_in_troubleshooting(self) -> None:
         _assert_guide_section(

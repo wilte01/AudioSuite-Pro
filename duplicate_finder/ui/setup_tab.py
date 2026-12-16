@@ -18,6 +18,9 @@ shared scrolling column.
 Changed in 3.4.0: the slider reads ``THRESHOLD_MIN``/``THRESHOLD_MAX`` from the
 core models, the same pair the Master Driver card reads, so the card cannot
 offer a range this window does not.
+
+Changed in 3.5.1: the threshold, exact-matching, quarantine and safety
+explanations become Guide links (Phase 5).
 """
 
 from __future__ import annotations
@@ -31,7 +34,6 @@ from audio_suite_shared.ui_common import BaseSetupFrame
 
 from ..core.disposition import DEFAULT_DISPOSITION, DISPOSITIONS, LABELS
 from ..core.models import (
-    DEFAULT_THRESHOLD,
     EXACT_MODES,
     THRESHOLD_MAX,
     THRESHOLD_MIN,
@@ -156,22 +158,12 @@ class _SetupFrame(BaseSetupFrame):
             THRESHOLD_MAX,
             0.01,
         )
-        tk.Label(
+        ui_common.GuideLink(
             group,
-            text=(
-                "Lower is stricter: two files are one recording only when their "
-                "fingerprints agree within this bit-error rate. The default "
-                f"{DEFAULT_THRESHOLD:.2f} was measured on a reference set where "
-                "the same recording at different bitrates scored 0.0000-0.0002 "
-                "and the closest distinct recording scored 0.1580."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "duplicate_finder.setup.threshold",
+            text="Guide: Similarity threshold",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(4, 8))
+        ).pack(anchor="w", pady=(4, 8))
 
         tk.Label(
             group,
@@ -188,22 +180,12 @@ class _SetupFrame(BaseSetupFrame):
             values=EXACT_MODES,
             font=styles.FONT_BODY,
         ).pack(fill="x", pady=(3, 2))
-        tk.Label(
+        ui_common.GuideLink(
             group,
-            text=(
-                "off fingerprints only (the original behaviour). only groups "
-                "files whose bytes or decoded samples are identical and never "
-                "runs the fingerprint calculator. also reports both kinds in one "
-                "run. Hashing decodes every file, so only and also cost more "
-                "time than a fingerprint scan."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "duplicate_finder.setup.exact",
+            text="Guide: Exact matching",
             bg=styles.BG_WHITE,
-            anchor="w",
-            justify=tk.LEFT,
-            wraplength=760,
-        ).pack(fill="x", pady=(0, 8))
+        ).pack(anchor="w", pady=(0, 8))
 
         tk.Label(
             group,
@@ -237,13 +219,21 @@ class _SetupFrame(BaseSetupFrame):
         )
         self._disposition_hint.pack(fill="x", pady=(0, 8))
 
+        quarantine_row = tk.Frame(group, bg=styles.BG_WHITE)
+        quarantine_row.pack(fill="x", pady=(6, 0))
         tk.Label(
-            group,
-            text="Quarantine folder (used only by Move to quarantine):",
+            quarantine_row,
+            text="Quarantine folder:",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(6, 0))
+        ).pack(side=tk.LEFT)
+        ui_common.GuideLink(
+            quarantine_row,
+            "duplicate_finder.setup.quarantine",
+            text="Guide: Quarantine folder",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         row = tk.Frame(group, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=3)
@@ -266,22 +256,12 @@ class _SetupFrame(BaseSetupFrame):
         )
         self._quarantine_browse.pack(side=tk.RIGHT)
 
-        tk.Label(
+        ui_common.GuideLink(
             self.options_target,
-            text=(
-                "A dry run reports every duplicate it found and changes nothing. "
-                "Move to quarantine records the move for Undo Tag Edits; delete "
-                "and the ASX-stub replacement send the duplicate to the Recycle "
-                "Bin, and the stub can be restored by the ASX Playlist Extractor. "
-                "The kept copy is never modified."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "duplicate_finder.safety",
+            text="Guide: Safety and Recovery",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(6, 4))
+        ).pack(anchor="w", pady=(6, 4))
 
     def apply_disposition(self, value: str) -> None:
         """Apply the dependent control state for *value*.

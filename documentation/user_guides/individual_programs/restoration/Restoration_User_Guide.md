@@ -114,7 +114,7 @@ Each analysis frame's loudest bin is refined by interpolating its two neighbours
 
 ### How it corrects
 
-At each frame the ratio between the file's median pitch and the measured pitch is the read speed needed to bring that moment back to the centre pitch. The curve is smoothed over a few frames, bounded to ±10 % (about 165 cents) so one bad reading cannot lurch, and normalised to a mean of 1 before it is integrated — so the warp consumes exactly as much audio as the file holds and the **duration does not change**. Every channel is read through the same curve, so a stereo pair keeps its timing. A file whose drift is below **Minimum drift (cents)** is returned unchanged.
+At each frame the ratio between the file's median pitch and the measured pitch is the read speed needed to bring that moment back to the centre pitch. The curve is smoothed over a few frames, bounded to ±10 % (about 165 cents) so one bad reading cannot lurch, and normalised to a mean of 1 before it is integrated — so the warp consumes exactly as much audio as the file holds and the **duration does not change**. Every channel is read through the same curve, so a stereo pair keeps its timing. A file whose drift is below **Minimum drift (cents)** is left untouched: there is nothing to correct, and resampling it would only cost quality.
 
 ### Measured behaviour
 

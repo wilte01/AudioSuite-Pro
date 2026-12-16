@@ -20,6 +20,8 @@ above it.  The gap and crossfade are sliders, each printing its current value
 above the track and its accepted range to the right.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
+# Changed in 3.5.1: the join-behaviour explanation becomes a Guide link
+# (Phase 5).
 
 from __future__ import annotations
 
@@ -209,20 +211,11 @@ class AudioJoinerApp(SuiteApp):
         # every option and the explanation below it.
         self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(4, 8))
 
-        tk.Label(
+        ui_common.GuideLink(
             frame,
-            text=(
-                "A straight join is a stream copy when every segment shares the "
-                "first file's codec and parameters; otherwise every segment is "
-                "re-encoded to the first file's rate and channel count, and the "
-                "report says so. A gap inserts silence at each boundary; a "
-                "crossfade overlaps them with an equal-power fade."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "audio_joiner.join_behaviour",
+            text="Guide: Join behaviour",
             bg=styles.BG_WHITE,
-            wraplength=760,
-            justify=tk.LEFT,
         ).pack(anchor="w")
 
     def _build_segment_rows(self, parent: tk.Frame) -> None:

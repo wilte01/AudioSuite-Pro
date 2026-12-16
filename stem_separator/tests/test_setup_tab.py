@@ -6,6 +6,8 @@ smoke tests, and draws the switch only when the window passes one.
 Changed in 3.2.0: initial version, covering the *Include subfolders* row.
 Changed in 3.3.0: locks the scrolling settings column - the tab fits the
 850x950 window it opens at, and the start button stays outside the column.
+
+Changed in 3.5.1: Phase 5 locks the output layout and mix file Guide links.
 """
 
 from __future__ import annotations
@@ -13,8 +15,10 @@ from __future__ import annotations
 import tkinter as tk
 
 from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.ui_common import GuideLink
 from stem_separator.core.models import STEM_NAMES
 from stem_separator.ui import setup_tab
+from tests.quick_help import iter_widgets
 
 
 def _checkbuttons(widget: tk.Misc) -> list[tk.Checkbutton]:
@@ -96,3 +100,22 @@ class TestSetupScrolls:
         assert body is not None
         assert tab.start_btn is not None
         assert tab.pack_slaves().index(tab.start_btn) < tab.pack_slaves().index(body)
+
+
+class TestGuideLinks:
+    """The output layout and mix explanations are Guide links (Phase 5)."""
+
+    def test_explanations_are_guide_links(self, parent: tk.Frame) -> None:
+        _build(parent, None)
+        widgets = list(iter_widgets(parent))
+        links = {
+            widget.target_key: str(widget.cget("text"))
+            for widget in widgets
+            if isinstance(widget, GuideLink)
+        }
+        assert links["stem_separator.output_layout"] == "Guide: Output layout"
+        assert links["stem_separator.setup.mix"] == "Guide: Mix file"
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert "Also write mix.wav" in texts
+        assert not any("Also write mix.wav (sum" in text for text in texts)
+        assert not any("Each track gets its own subfolder" in text for text in texts)

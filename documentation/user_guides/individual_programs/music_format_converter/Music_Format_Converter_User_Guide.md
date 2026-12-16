@@ -64,6 +64,8 @@ Setup contains the input directory, output format, quality, sample rate, WAV bit
 
 ## Quality Options
 
+Higher quality presets give better quality and larger files.
+
 - **MP3: **VBR V0 (highest), VBR V2 (high), CBR 192 kbps (medium), or CBR 128 kbps (low).
 - **AAC: **AAC at 320, 256, 192 or 128 kbps (same tiers as M4A).
 - **FLAC: **Always compression level 8; no quality tiers apply.

@@ -1,5 +1,7 @@
 # Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
 # guide (Phase 1).
+# Changed in 3.5.1: the mode, declip, de-crackle, wow/flutter, de-reverb and
+# defaults explanations become Guide links (Phase 5).
 """Setup tab for the Restoration tool.
 
 The mode selector picks the repair; each mode's settings sit under it, and the
@@ -31,7 +33,6 @@ from typing import Any, Callable
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
-from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from ..core.dereverb import DEFAULT_RT60_S
 from ..core.file_processor import MODES
@@ -185,45 +186,24 @@ class _SetupFrame(BaseSetupFrame):
             state="readonly",
             width=14,
         ).pack(side=tk.LEFT, padx=6)
-        tk.Label(
+        ui_common.GuideLink(
             chooser,
-            text=(
-                "One run applies one mode. `declip` rebuilds flat-topped peaks "
-                "lost to a limiter; `decrackle` removes impulse clicks; "
-                "`wowflutter` corrects pitch drift; `dereverb` removes a room's "
-                "tail. The settings of the mode not chosen are ignored, so a "
-                "file that needs several is several runs, each undoable on its "
-                "own."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "restoration.overview.modes",
+            text="Guide: Repair modes",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(2, 4))
+        ).pack(anchor="w", pady=(2, 4))
 
         declip = self.add_config_group("Declip settings")
         ui_common.slider_row(
             declip, "Clipping threshold", self._threshold, 0.50, 1.00, 0.01
         )
         ui_common.slider_row(declip, "Max plateau width (ms)", self._max_run, 1, 100, 1)
-        tk.Label(
+        ui_common.GuideLink(
             declip,
-            text=(
-                "A plateau is only repaired when the samples either side are "
-                "cleaner than it, and only when the reconstruction can rise above "
-                "it without exceeding full scale. Everything else is reported as "
-                "skipped and left byte-identical, so a file with no clipping is "
-                "never rewritten."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "restoration.declip.plateau",
+            text="Guide: Plateau rules",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(4, 4))
+        ).pack(anchor="w", pady=(4, 4))
 
         crackle = self.add_config_group("De-crackle settings")
         ui_common.slider_row(
@@ -232,80 +212,39 @@ class _SetupFrame(BaseSetupFrame):
         ui_common.slider_row(
             crackle, "Max click width (ms)", self._crackle_max, 1.0, 20.0, 0.5
         )
-        tk.Label(
+        ui_common.GuideLink(
             crackle,
-            text=(
-                "A click is a sample that stands 4x above the local median "
-                "(+12 dB), ends within the width shown, and is louder than the "
-                "audio either side of it — which is why a drum hit is not a "
-                "click. The run reports the impulse count and the peak residual "
-                "it measured before and after, and a repair that does not beat "
-                "the source is not written."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "restoration.decrackle",
+            text="Guide: De-crackle",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(4, 4))
+        ).pack(anchor="w", pady=(4, 4))
 
         wow = self.add_config_group("Wow/flutter settings")
         ui_common.slider_row(
             wow, "Minimum drift (cents)", self._wow_drift, 0.5, 20.0, 0.5
         )
-        tk.Label(
+        ui_common.GuideLink(
             wow,
-            text=(
-                "Wow and flutter are pitch modulation, so the repair time-warps "
-                "the audio to a steady speed and reports the pitch drift it "
-                "measured before and after. A file whose drift is below the "
-                "value shown is left untouched: there is nothing to correct, and "
-                "resampling it would only cost quality."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "restoration.wow_flutter",
+            text="Guide: Wow and flutter",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(4, 4))
+        ).pack(anchor="w", pady=(4, 4))
 
         # Changed in 3.0.0: the de-reverb's reverberation-time setting (order #8).
         reverb = self.add_config_group("De-reverb settings")
         ui_common.slider_row(
             reverb, "Reverb time (s)", self._dereverb_rt60, 0.2, 2.0, 0.1
         )
-        tk.Label(
+        ui_common.GuideLink(
             reverb,
-            text=(
-                "The room's decay, as the time its tail takes to fall 60 dB. The "
-                "repair subtracts the tail it predicts from that decay and reports "
-                "the late/early ratio, the tilt and the pre-echo it measured. A "
-                "file with no decaying tail - a dry recording, or a sustained "
-                "pad - is left untouched."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "restoration.dereverb",
+            text="Guide: De-reverb",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(4, 4))
+        ).pack(anchor="w", pady=(4, 4))
 
-        tk.Label(
+        ui_common.GuideLink(
             self,
-            text=(
-                f"Defaults: threshold {DEFAULT_THRESHOLD:.2f} of the file's own "
-                f"peak, plateau width {DEFAULT_MAX_RUN_MS} ms, click ratio "
-                f"{DEFAULT_RATIO:.1f}, click width {DEFAULT_MAX_WIDTH_MS:.1f} ms, "
-                f"drift {DEFAULT_DRIFT_CENTS:.1f} cents, reverb time "
-                f"{DEFAULT_RT60_S:.1f} s."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "restoration.setup.defaults",
+            text="Guide: Defaults",
             bg=styles.BG_WHITE,
-            justify=tk.LEFT,
-            anchor="w",
-            wraplength=760,
-        ).pack(fill="x", pady=(6, 4))
+        ).pack(anchor="w", pady=(6, 4))

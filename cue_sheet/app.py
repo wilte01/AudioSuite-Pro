@@ -1,5 +1,7 @@
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
 # Guide link; the run summary leaves the window.
+# Changed in 3.5.1: the sheet-content explanation becomes a Guide link
+# (Phase 5).
 """app.py — the CUE Sheet Generator window.
 
 The window is a ``SuiteApp``: the shell supplies the Help bar, the notebook,
@@ -30,7 +32,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 from typing import Any
 
-from audio_suite_shared import styles, suite_config
+from audio_suite_shared import styles, suite_config, ui_common
 from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.cue_generator import scan_audio_files
 from audio_suite_shared.event_pump import pump_events
@@ -216,19 +218,11 @@ class CueSheetApp(SuiteApp):
         # every option and the explanation below it.
         self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(4, 8))
 
-        tk.Label(
+        ui_common.GuideLink(
             frame,
-            text=(
-                "One FILE block is written per track, numbered from the file's "
-                "track tag, then its 'NN - Title' name, then its position. "
-                "An existing sheet at the target path is replaced; a dry run "
-                "writes the report and leaves the sheet alone."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "cue_sheet.overview_content",
+            text="Guide: CUE sheet",
             bg=styles.BG_WHITE,
-            wraplength=760,
-            justify=tk.LEFT,
         ).pack(anchor="w")
 
     def _build_path_row(

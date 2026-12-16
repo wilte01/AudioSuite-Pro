@@ -1,6 +1,8 @@
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
 # Guide link; the run summary leaves the window; *Include subfolders* links
 # to its Setup Tab guide section.
+# Changed in 3.5.1: the in-place rules explanation becomes a Guide link
+# (Phase 5).
 # Changed in 3.2.0: the saved sub-folder scope and its worker hand-off (REC-2).
 # Changed in 3.3.0: the Setup tab reads control strip, the run-wide
 # *Include subfolders* switch, the operation rows, the explanation and the
@@ -276,20 +278,11 @@ class ChannelToolsApp(SuiteApp):
         )
         self.rule_label.pack(fill="x", pady=(6, 8))
 
-        tk.Label(
+        ui_common.GuideLink(
             frame,
-            text=(
-                "Files are rewritten in place through the shared workflow: tags "
-                "survive, a lossless source keeps its bit depth, a live write can "
-                "be undone, and an operation that changes nothing writes nothing. "
-                "Mid/side and width need stereo input; a surround file is folded "
-                "only by the documented BS.775 operation, never silently."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "channel_tools.setup.intro",
+            text="Guide: In-place rules",
             bg=styles.BG_WHITE,
-            wraplength=760,
-            justify=tk.LEFT,
         ).pack(anchor="w")
 
     def _build_operation_row(self, parent: tk.Frame) -> None:

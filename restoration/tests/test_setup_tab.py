@@ -6,6 +6,9 @@ shows, so the settings live in the shared skeleton's scrolling column.  These
 tests pin that the tab now fits the window it opens at, that every mode group
 is inside the column, and that the start button and the *Include subfolders*
 switch stay outside it where they cannot scroll away.
+
+Changed in 3.5.1: Phase 5 locks the Repair modes, Plateau rules, De-crackle,
+Wow and flutter, De-reverb and Defaults Guide links.
 """
 
 from __future__ import annotations
@@ -14,7 +17,9 @@ import tkinter as tk
 from typing import Any
 
 from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.ui_common import GuideLink
 from restoration.ui import setup_tab
+from tests.quick_help import iter_widgets
 
 MODE_GROUPS = (
     "Repair mode",
@@ -108,3 +113,26 @@ class TestRestorationSetupHeight:
             and str(child.cget("text")) == "Include subfolders"
         ]
         assert len(switches) == 1
+
+
+class TestGuideLinks:
+    """The mode and settings explanations are single-line Guide links."""
+
+    def test_explanations_are_guide_links(self, parent: tk.Frame) -> None:
+        _build(parent)
+        widgets = list(iter_widgets(parent))
+        links = {
+            widget.target_key: str(widget.cget("text"))
+            for widget in widgets
+            if isinstance(widget, GuideLink)
+        }
+        assert links["restoration.overview.modes"] == "Guide: Repair modes"
+        assert links["restoration.declip.plateau"] == "Guide: Plateau rules"
+        assert links["restoration.decrackle"] == "Guide: De-crackle"
+        assert links["restoration.wow_flutter"] == "Guide: Wow and flutter"
+        assert links["restoration.dereverb"] == "Guide: De-reverb"
+        assert links["restoration.setup.defaults"] == "Guide: Defaults"
+        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        assert not any("Defaults: threshold" in text for text in texts)
+        assert not any("A plateau is only repaired" in text for text in texts)
+        assert not any("One run applies one mode" in text for text in texts)

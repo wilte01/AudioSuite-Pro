@@ -23,6 +23,16 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Repair, conversion, channel and file-handling tools now link explanations
+  to their User Guides.** Restoration, Track Splitter, Channel Tools,
+  Duplicate Finder, Music Format Converter, CUE Sheet Generator, Audio Joiner,
+  Pitch / Time and Stem Separator replace their inline Setup explanations and
+  captions with `Guide` links that open the matching guide section. The
+  Restoration guide now says why a low-drift file is left alone, the Track
+  Splitter guide says each track is cut by re-encoding, and the Music Format
+  Converter guide explains that higher quality presets give larger files. The
+  delete-originals warning, the FFmpeg notice and the duplicate handling hint
+  stay in the windows. No feature or warning was removed.
 - **Guide links stay readable in Dark mode.** Guide links now use a lighter
   accent colour on dark cards, so the text meets the contrast minimum.
 - **Master Driver, Spectral Repair, Spectral Viewer and Undo Tag Edits now

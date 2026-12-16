@@ -24,6 +24,9 @@ under the scope switch and above the button.
 
 Changed in 3.4.0: the Device drop-down reads the shared ``DEVICE_CHOICES``, so
 the tab and the Master Driver card offer one list.
+
+Changed in 3.5.1: the output layout and mix explanations become Guide links
+(Phase 5).
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ from typing import Any, Callable
 
 from audio_suite_shared import styles
 from audio_suite_shared.gpu_utils import DEVICE_CHOICES
-from audio_suite_shared.ui_common import BaseSetupFrame, path_row
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, path_row
 
 from ..core.models import MODEL_CHOICES, STEM_NAMES
 
@@ -128,12 +131,11 @@ class _SetupFrame(BaseSetupFrame):
             self._output_dir,
             self._on_browse_output,
         )
-        tk.Label(
+        GuideLink(
             output_group,
-            text="Each track gets its own subfolder: vocals, drums, bass, other.",
-            font=styles.FONT_CAPTION,
+            "stem_separator.output_layout",
+            text="Guide: Output layout",
             bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
         ).pack(anchor="w", pady=(4, 0))
 
         stems_group = self.add_config_group("Stems")
@@ -151,9 +153,11 @@ class _SetupFrame(BaseSetupFrame):
                 activebackground=styles.BG_WHITE,
                 activeforeground=styles.FG_MAIN,
             ).pack(side=tk.LEFT, padx=(0, 14))
+        mix_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
+        mix_row.pack(fill="x", pady=(6, 0))
         tk.Checkbutton(
-            stems_group,
-            text="Also write mix.wav (sum of the selected stems)",
+            mix_row,
+            text="Also write mix.wav",
             variable=self._write_mix,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,
@@ -161,7 +165,13 @@ class _SetupFrame(BaseSetupFrame):
             selectcolor=styles.BG_WHITE,
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=(6, 0))
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            mix_row,
+            "stem_separator.setup.mix",
+            text="Guide: Mix file",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         model_group = self.add_config_group("Model and device")
         model_row = tk.Frame(model_group, bg=styles.BG_WHITE)

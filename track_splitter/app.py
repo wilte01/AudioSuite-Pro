@@ -19,6 +19,7 @@ of above it.  The three numeric settings are sliders, each printing its value
 above the track and its accepted range to the right.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
+# Changed in 3.5.1: the boundary explanation becomes a Guide link (Phase 5).
 
 from __future__ import annotations
 
@@ -214,19 +215,11 @@ class TrackSplitterApp(SuiteApp):
         # every option and the explanation below it.
         self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(6, 10))
 
-        tk.Label(
+        ui_common.GuideLink(
             frame,
-            text=(
-                "Silence is measured by FFmpeg at the threshold given, relative "
-                "to full scale. A gap's silence stays with the track before it "
-                "(cut at silence end), after it (cut at silence start), or is "
-                "halved. Each track is cut sample-accurately by re-encoding."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "track_splitter.boundary",
+            text="Guide: Boundary Rules",
             bg=styles.BG_WHITE,
-            wraplength=760,
-            justify=tk.LEFT,
         ).pack(anchor="w")
 
     def _build_output_row(self, parent: tk.Frame) -> None:

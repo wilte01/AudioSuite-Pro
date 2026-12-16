@@ -15,6 +15,8 @@ Changed in 3.3.0: locks the scrolling settings column - the tab fits the
 to the bottom edge so it renders below the settings, and the removed
 explanation box does not come back.  The target loudness, sample rate and bit
 depth are locked to sliders; the two preset lists keep every value they had.
+Changed in 3.5.1: Phase 5 locks the Setup Guide links and the shortened
+control labels.
 """
 
 import tkinter as tk
@@ -24,6 +26,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from music_format_converter.core.ffmpeg_params import (
     BIT_DEPTH_PRESETS,
@@ -31,6 +34,7 @@ from music_format_converter.core.ffmpeg_params import (
 )
 from music_format_converter.core.formats import ALL_FORMATS
 from music_format_converter.ui import setup_tab
+from tests.quick_help import iter_widgets
 
 
 def _make_vars(parent: tk.Frame) -> dict[str, tk.Variable]:
@@ -138,7 +142,7 @@ class TestWiredWidgets:
     def test_tool_controls_present(self, parent: tk.Frame) -> None:
         _, _ = _build(parent)
         texts = _descendant_texts(parent)
-        assert "Output Directory (leave empty for same as input):" in texts
+        assert "Output Directory:" in texts
         assert "Output Format:" in texts
         assert "Quality Preset:" in texts
         assert "Sample Rate:" in texts
@@ -466,3 +470,52 @@ class TestSetupScrolls:
         body = tab.scrolled_body
         assert body is not None
         assert tab.pack_slaves().index(start_btn) < tab.pack_slaves().index(body)
+
+
+class TestGuideLinks:
+    """The Setup explanations are single-line Guide links (Phase 5)."""
+
+    def test_explanations_are_guide_links(self, parent: tk.Frame) -> None:
+        _build(parent)
+        widgets = list(iter_widgets(parent))
+        links = [
+            (widget.target_key, str(widget.cget("text")))
+            for widget in widgets
+            if isinstance(widget, GuideLink)
+        ]
+        assert (
+            "music_format_converter.setup.output",
+            "Guide: Output Directory",
+        ) in links
+        assert ("music_format_converter.quality", "Guide: Quality Options") in links
+        assert (
+            "music_format_converter.setup.sample_rate",
+            "Guide: Sample Rate",
+        ) in links
+        assert (
+            "music_format_converter.setup.bit_depth",
+            "Guide: Bit Depth",
+        ) in links
+        assert (
+            "music_format_converter.setup.mp3_loudness",
+            "Guide: MP3 loudness",
+        ) in links
+        assert (
+            "music_format_converter.setup.mp3_loudness",
+            "Guide: MP3 output only",
+        ) in links
+        assert (
+            "music_format_converter.setup.dither",
+            "Guide: Dither (TPDF)",
+        ) in links
+        texts = [
+            str(w.cget("text"))
+            for w in widgets
+            if "text" in w.keys() and not isinstance(w, GuideLink)
+        ]
+        assert not any("Highest = best quality" in text for text in texts)
+        assert not any("source = keep the input" in text for text in texts)
+        assert not any("WAV output only; auto" in text for text in texts)
+        assert not any("lossless, no re-encode" in text for text in texts)
+        assert not any("MP3 output only" in text for text in texts)
+        assert not any("recommended: prevents distortion" in text for text in texts)

@@ -17,6 +17,22 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Repair, conversion, channel and file-handling explanations move into the
+  guides (Phase 5).** `audio_suite_shared/guide_links.py` registers the 23
+  Phase 5 targets. `restoration/ui/setup_tab.py`, `track_splitter/app.py`,
+  `channel_tools/app.py`, `duplicate_finder/ui/setup_tab.py`,
+  `music_format_converter/ui/setup_tab.py`, `cue_sheet/app.py`,
+  `audio_joiner/app.py`, `pitch_time/app.py` and
+  `stem_separator/ui/setup_tab.py` replace inline text with `GuideLink`
+  widgets and shorten the compound labels that keep their control words. The
+  Restoration, Track Splitter and Music Format Converter guides add their
+  G11/G12/G09 wording, and their `.docx` files are regenerated.
+  `tests/data/guide_text_moves.tsv` adds the 25 Phase 5 rows;
+  `tests/test_guide_links.py` locks the Phase 5 ids and the G09/G11/G12 and
+  kept-notice coverage; focused Setup-tab tests follow the links, including new
+  `test_setup_tab.py` modules for Track Splitter, Channel Tools, CUE Sheet
+  Generator, Audio Joiner and Pitch / Time.
+  `utilities/changed_in_budget.py --record` re-records the 3.5.1 note budget.
 - **Quick Help reaches the remaining standalone windows.**
   `master_driver/app.py` adds Help > Quick Help; `spectral_repair/app.py`,
   `spectral_viewer/app.py` and `audio_suite_shared/undo_gui.py` add a Quick

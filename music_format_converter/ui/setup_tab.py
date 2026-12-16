@@ -21,6 +21,9 @@ its drop-down was.
 
 Changed in 3.4.0: the quality menu reads ``QUALITY_PRESETS`` from the tool's
 core, so the window and the Master Driver card offer one list.
+
+Changed in 3.5.1: the Setup explanations become Guide links to the guide
+sections (Phase 5).
 """
 
 import tkinter as tk
@@ -197,13 +200,21 @@ class _SetupFrame(BaseSetupFrame):
         detected_label.pack(anchor="w", pady=(2, 0))
 
         # ── Output folder ─────────────────────────────────────────────────────
+        output_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        output_row.pack(fill="x", pady=(8, 0))
         tk.Label(
-            self.options_target,
-            text="Output Directory (leave empty for same as input):",
+            output_row,
+            text="Output Directory:",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(8, 0))
+        ).pack(side=tk.LEFT)
+        ui_common.GuideLink(
+            output_row,
+            "music_format_converter.setup.output",
+            text="Guide: Output Directory",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
         o_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         o_frame.pack(fill="x", pady=3)
         tk.Entry(
@@ -275,11 +286,10 @@ class _SetupFrame(BaseSetupFrame):
         )
         quality_menu["values"] = QUALITY_PRESETS
         quality_menu.pack(fill="x", pady=3)
-        tk.Label(
+        ui_common.GuideLink(
             self.options_target,
-            text="(Highest = best quality, larger files)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "music_format_converter.quality",
+            text="Guide: Quality Options",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
@@ -293,11 +303,10 @@ class _SetupFrame(BaseSetupFrame):
             label_width=20,
             length=200,
         )
-        tk.Label(
+        ui_common.GuideLink(
             self.options_target,
-            text="(source = keep the input's original sample rate)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "music_format_converter.setup.sample_rate",
+            text="Guide: Sample Rate",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
@@ -323,14 +332,12 @@ class _SetupFrame(BaseSetupFrame):
             _update_format_info()
             _sync_bit_depth_state()
 
-        hint = tk.Label(
+        ui_common.GuideLink(
             self.options_target,
-            text="(WAV output only; auto = preserve the source depth)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "music_format_converter.setup.bit_depth",
+            text="Guide: Bit Depth",
             bg=styles.BG_WHITE,
-        )
-        hint.pack(anchor="w")
+        ).pack(anchor="w")
         format_menu.bind("<<ComboboxSelected>>", _on_format_selected)
 
         tk.Label(
@@ -358,9 +365,11 @@ class _SetupFrame(BaseSetupFrame):
             fg="#cc0000",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
+        mp3_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        mp3_row.pack(fill="x", pady=(8, 0))
         tk.Checkbutton(
-            self.options_target,
-            text="Normalize MP3 output to target loudness (lossless, no re-encode)",
+            mp3_row,
+            text="Normalize MP3 output to target loudness",
             variable=self._normalize_mp3_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -368,7 +377,13 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=(8, 0))
+        ).pack(side=tk.LEFT)
+        ui_common.GuideLink(
+            mp3_row,
+            "music_format_converter.setup.mp3_loudness",
+            text="Guide: MP3 loudness",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
         ui_common.slider_row(
             self.options_target,
             "Target Loudness (LUFS)",
@@ -379,16 +394,17 @@ class _SetupFrame(BaseSetupFrame):
             label_width=24,
             length=200,
         )
-        tk.Label(
+        ui_common.GuideLink(
             self.options_target,
-            text="(MP3 output only)",
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "music_format_converter.setup.mp3_loudness",
+            text="Guide: MP3 output only",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
+        dither_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        dither_row.pack(fill="x", pady=(8, 0))
         tk.Checkbutton(
-            self.options_target,
-            text="Apply TPDF dither when reducing bit depth (WAV/AIFF)",
+            dither_row,
+            text="Apply TPDF dither when reducing bit depth",
             variable=self._dither_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -396,18 +412,13 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=(8, 0))
-        tk.Label(
-            self.options_target,
-            text=(
-                "(recommended: prevents distortion when lowering depth; "
-                "clear only if you need bit-identical legacy output)"
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+        ).pack(side=tk.LEFT)
+        ui_common.GuideLink(
+            dither_row,
+            "music_format_converter.setup.dither",
+            text="Guide: Dither (TPDF)",
             bg=styles.BG_WHITE,
-            wraplength=700,
-        ).pack(anchor="w")
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         # ── Injected-callable factories ───────────────────────────────────────
         def update_detected_label(text: str, is_error: bool = False) -> None:

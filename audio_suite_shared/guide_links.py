@@ -13,7 +13,8 @@ Changed in 3.5.1: new module - stable guide section targets for the shared
 Guide link, Quick Help section index, shared Setup captions and Undo window
 (PLAN_2026-12-16_ui_explanations_to_guides.md, Phase 1). Phase 2 adds the
 enrich and tagging tool targets; Phase 3 adds the Audio Refinery and embedded
-DSP stage targets; Phase 4 adds analysis and inspection targets. Follow-up
+DSP stage targets; Phase 4 adds analysis and inspection targets; Phase 5
+adds repair, conversion, channel and file-handling targets. Follow-up
 fixes add Audio Refinery Quick Help rows, the Master Driver ENRICH target,
 a shared *Include subfolders* target for every tool that offers it, and
 Quick Help sections for CD Ripper and the remaining standalone windows.
@@ -744,6 +745,172 @@ def _build_registry() -> None:
         "Making a Selection",
         anchor="You can select a region in either of two ways",
         label="Making a Selection",
+    )
+
+    # Phase 5: repair, conversion, channel and file-handling utilities.
+    _add_target(
+        "restoration.overview.modes",
+        "restoration",
+        "Overview",
+        anchor="One run applies one mode",
+        label="Repair modes",
+    )
+    _add_target(
+        "restoration.declip.plateau",
+        "restoration",
+        "How Detection Works",
+        anchor="Clean context must exist on both sides",
+        label="Plateau rules",
+    )
+    _add_target(
+        "restoration.decrackle",
+        "restoration",
+        "De-crackle",
+        anchor=(
+            "A click is a sample (or a very short run) that stands far above "
+            "its own neighbourhood."
+        ),
+        label="De-crackle",
+    )
+    _add_target(
+        "restoration.wow_flutter",
+        "restoration",
+        "Wow and flutter",
+        anchor="At each frame the ratio",
+        label="Wow and flutter",
+    )
+    _add_target(
+        "restoration.dereverb",
+        "restoration",
+        "De-reverb",
+        anchor="A room is not a filter you can undo with its inverse",
+        label="De-reverb",
+    )
+    _add_target(
+        "restoration.setup.defaults",
+        "restoration",
+        "Setup",
+        anchor="Clipping threshold:",
+        label="Defaults",
+    )
+    _add_target(
+        "track_splitter.boundary",
+        "track_splitter",
+        "Boundary Rules",
+        anchor="The silence level is measured by FFmpeg",
+        label="Boundary Rules",
+    )
+    _add_target(
+        "channel_tools.setup.intro",
+        "channel_tools",
+        "Overview",
+        anchor="The rule is applied to each file's samples",
+        label="In-place rules",
+    )
+    _add_target(
+        "duplicate_finder.setup.exact",
+        "duplicate_finder",
+        "Setup",
+        anchor="Exact matching:",
+        label="Exact matching",
+    )
+    _add_target(
+        "duplicate_finder.setup.threshold",
+        "duplicate_finder",
+        "Setup",
+        anchor="Similarity threshold:",
+        label="Similarity threshold",
+    )
+    _add_target(
+        "duplicate_finder.setup.quarantine",
+        "duplicate_finder",
+        "Setup",
+        anchor="Quarantine folder:",
+        label="Quarantine folder",
+    )
+    _add_target(
+        "duplicate_finder.safety",
+        "duplicate_finder",
+        "Safety and Recovery",
+        anchor="A dry run changes nothing at all.",
+        label="Safety and Recovery",
+    )
+    _add_target(
+        "music_format_converter.setup.output",
+        "music_format_converter",
+        "Setup",
+        anchor="Output Directory:",
+        label="Output Directory",
+    )
+    _add_target(
+        "music_format_converter.quality",
+        "music_format_converter",
+        "Quality Options",
+        anchor="Higher quality presets give better quality and larger files.",
+        label="Quality Options",
+    )
+    _add_target(
+        "music_format_converter.setup.sample_rate",
+        "music_format_converter",
+        "Setup",
+        anchor="Sample Rate:",
+        label="Sample Rate",
+    )
+    _add_target(
+        "music_format_converter.setup.bit_depth",
+        "music_format_converter",
+        "Setup",
+        anchor="Bit Depth:",
+        label="Bit Depth",
+    )
+    _add_target(
+        "music_format_converter.setup.mp3_loudness",
+        "music_format_converter",
+        "Setup",
+        anchor="Normalise MP3 output to target loudness:",
+        label="MP3 loudness",
+    )
+    _add_target(
+        "music_format_converter.setup.dither",
+        "music_format_converter",
+        "Setup",
+        anchor="Dither (TPDF):",
+        label="Dither (TPDF)",
+    )
+    _add_target(
+        "cue_sheet.overview_content",
+        "cue_sheet",
+        "Overview",
+        anchor="The sheet is the same text",
+        label="CUE sheet",
+    )
+    _add_target(
+        "audio_joiner.join_behaviour",
+        "audio_joiner",
+        "Overview",
+        anchor="A straight join is a stream copy",
+        label="Join behaviour",
+    )
+    _add_target(
+        "pitch_time.overview_behaviour",
+        "pitch_time",
+        "Overview",
+        anchor="Pitch / Time changes one thing about every file in a folder",
+        label="How it works",
+    )
+    _add_target(
+        "stem_separator.output_layout",
+        "stem_separator",
+        "Output Layout",
+        anchor="Each source file writes into its own folder",
+        label="Output layout",
+    )
+    _add_target(
+        "stem_separator.setup.mix",
+        "stem_separator",
+        "Setup",
+        anchor="Also write mix.wav:",
+        label="Mix file",
     )
 
 

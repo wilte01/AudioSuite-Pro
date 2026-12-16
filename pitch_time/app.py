@@ -23,6 +23,8 @@ of above it.  The tempo rate and pitch shift are sliders, each printing its
 current value above the track and its accepted range to the right.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
+# Changed in 3.5.1: the mode and preservation explanation becomes a Guide link
+# (Phase 5).
 
 from __future__ import annotations
 
@@ -198,20 +200,11 @@ class PitchTimeApp(SuiteApp):
         # every option and the explanation below it.
         self.start_btn.pack(side=tk.BOTTOM, anchor="w", pady=(4, 8))
 
-        tk.Label(
+        ui_common.GuideLink(
             frame,
-            text=(
-                "Tempo keeps the pitch and changes the length; Pitch keeps the "
-                "length and changes the pitch. Each result is written beside its "
-                "source under a name that carries the setting, so the original "
-                "file is never replaced. The source's sample rate, channels, "
-                "bit depth and tags are kept."
-            ),
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
+            "pitch_time.overview_behaviour",
+            text="Guide: How it works",
             bg=styles.BG_WHITE,
-            wraplength=760,
-            justify=tk.LEFT,
         ).pack(anchor="w")
 
     def _build_mode_rows(self, parent: tk.Frame) -> None:
