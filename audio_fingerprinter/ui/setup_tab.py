@@ -274,105 +274,67 @@ class _SetupFrame(BaseSetupFrame):
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
         ).pack(anchor="w", pady=(8, 0))
-        write_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        write_row.pack(fill="x", pady=2)
-        tk.Checkbutton(
-            write_row,
-            text="Write AcoustID tags to matched files",
-            variable=self._write_tags_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            write_row,
+
+        def add_guide_checkbutton(
+            text: str,
+            variable: tk.Variable,
+            target_key: str,
+            link_text: str,
+            wraplength: int = 0,
+        ) -> None:
+            row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+            row.pack(fill="x", pady=2)
+            tk.Checkbutton(
+                row,
+                text=text,
+                variable=variable,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                selectcolor=styles.BG_WHITE,
+                activebackground=styles.BG_WHITE,
+                activeforeground=styles.FG_MAIN,
+                font=styles.FONT_BODY,
+                wraplength=wraplength,
+                justify=tk.LEFT,
+            ).pack(side=tk.LEFT)
+            GuideLink(
+                row,
+                target_key,
+                text=link_text,
+                bg=styles.BG_WHITE,
+            ).pack(side=tk.LEFT, padx=(8, 0))
+
+        add_guide_checkbutton(
+            "Write AcoustID tags to matched files",
+            self._write_tags_var,
             "audio_fingerprinter.setup.write_tags",
-            text="Guide: Tag writing",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
-        mbids_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        mbids_row.pack(fill="x", pady=2)
-        tk.Checkbutton(
-            mbids_row,
-            text=(
-                "Also write MusicBrainz identifiers (track / artist / album) on a match"
-            ),
-            variable=self._write_mbids_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-            wraplength=520,
-            justify=tk.LEFT,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            mbids_row,
+            "Guide: Tag writing",
+        )
+        add_guide_checkbutton(
+            "Also write MusicBrainz identifiers (track / artist / album) on a match",
+            self._write_mbids_var,
             "audio_fingerprinter.setup.mbids",
-            text="Guide: MusicBrainz tags",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
-        musicbrainz_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        musicbrainz_row.pack(fill="x", pady=2)
-        tk.Checkbutton(
-            musicbrainz_row,
-            text="Query MusicBrainz directly",
-            variable=self._musicbrainz_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            musicbrainz_row,
+            "Guide: MusicBrainz tags",
+            wraplength=520,
+        )
+        add_guide_checkbutton(
+            "Query MusicBrainz directly",
+            self._musicbrainz_var,
             "audio_fingerprinter.setup.musicbrainz",
-            text="Guide: MusicBrainz lookup",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
-        write_isrc_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        write_isrc_row.pack(fill="x", pady=2)
-        tk.Checkbutton(
-            write_isrc_row,
-            text="Also write the retrieved ISRCs",
-            variable=self._write_isrc_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            write_isrc_row,
+            "Guide: MusicBrainz lookup",
+        )
+        add_guide_checkbutton(
+            "Also write the retrieved ISRCs",
+            self._write_isrc_var,
             "audio_fingerprinter.setup.write_isrc",
-            text="Guide: ISRC write",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
-        submit_isrc_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        submit_isrc_row.pack(fill="x", pady=2)
-        tk.Checkbutton(
-            submit_isrc_row,
-            text="Submit the files' own ISRCs to MusicBrainz",
-            variable=self._submit_isrc_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            submit_isrc_row,
+            "Guide: ISRC write",
+        )
+        add_guide_checkbutton(
+            "Submit the files' own ISRCs to MusicBrainz",
+            self._submit_isrc_var,
             "audio_fingerprinter.setup.submit_isrc",
-            text="Guide: ISRC submission",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
+            "Guide: ISRC submission",
+        )
 
         # ── MusicBrainz submission token ─────────────────────────────────────
         tk.Label(
@@ -425,25 +387,12 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 0))
 
-        album_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        album_row.pack(fill="x", pady=2)
-        tk.Checkbutton(
-            album_row,
-            text="Album Match",
-            variable=self._album_mode_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            album_row,
+        add_guide_checkbutton(
+            "Album Match",
+            self._album_mode_var,
             "audio_fingerprinter.setup.album_match",
-            text="Guide: Album Match",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
+            "Guide: Album Match",
+        )
 
         ui_common.slider_row(
             self.options_target,

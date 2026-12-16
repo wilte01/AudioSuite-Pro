@@ -397,7 +397,7 @@ class TestMovedTextLedger:
         facts = (
             "Get a free application key by registering an application at "
             "https://acoustid.org/my-applications",
-            "per-user key, only for fingerprint submission",
+            "per-user key, only for fingerprint submission, not an application key",
             "Keys are stored encrypted",
             "ACOUSTID_API_KEY environment variable overrides the stored value",
         )

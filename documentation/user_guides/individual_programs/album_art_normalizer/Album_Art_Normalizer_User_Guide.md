@@ -55,7 +55,7 @@ Results shows total time, files examined, images updated, skipped files, and err
 
 ## Image Processing Rules
 
-Artwork is converted to RGB, centre-cropped to the largest possible square, resized with Lanczos resampling, and encoded as an optimized JPEG using the suite JPEG quality setting. The crop avoids stretching but removes pixels from the longer dimension of a non-square image. Artwork that does not match the chosen size will be centre-cropped and resized. folder.jpg (if present) is always normalised to 1000×1000 (see **folder.jpg** below).
+Artwork is converted to RGB; artwork that does not match the chosen size is centre-cropped to the largest possible square, resized with Lanczos resampling, and encoded as an optimized JPEG using the suite JPEG quality setting. folder.jpg (if present) is always normalised to 1000×1000 (see **folder.jpg** below). The crop avoids stretching but removes pixels from the longer dimension of a non-square image.
 
 - **Already at target size: **Skipped without rewriting.
 - **No embedded artwork: **Skipped because there is no artwork to update.

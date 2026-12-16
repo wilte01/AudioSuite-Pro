@@ -50,7 +50,7 @@ A file without tags, without TITLEGENRE, or with an unreadable tag is counted as
 
 Setup contains the directory picker, run mode, the Minimum Coverage slider, shared run controls, presets, and the start button. The selected path must exist and be a directory. The last-used directory is restored from shared suite configuration when no path is supplied.
 
-- **Minimum Coverage (%): **A slider over the integers from 0 through 100, showing the chosen percentage above its track and the span at its right. It sets the minimum percentage of files that must have TITLEGENRE in each album folder; the default is 50, meaning at least half of the audio files must carry TITLEGENRE.
+- **Minimum Coverage (%): **A slider over the integers from 0 through 100, showing the chosen percentage above its track and the span at its right. The default is 50, meaning at least half of the audio files must have TITLEGENRE.
 - **Include subfolders: **Off by default. When ticked, each folder below the selected one is processed as its own album: Phase 1, the coverage gate and the Phase 2 write all apply per folder, and a folder that fails the gate is skipped while the others continue. The choice is remembered for the next run.
 - **Dry Run: **Reads and consolidates the data and reports what would be written without changing tags.
 - **Live Update: **Writes ALBUMGENRE and ALBUMDERIVED to the supported audio files after the coverage gate passes.
