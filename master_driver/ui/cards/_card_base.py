@@ -1,3 +1,4 @@
+# Changed in 3.5.1: build_card_shell can start expanded for the UNDO tab.
 """
 _card_base.py — Shared declarative implementation for the simple tool cards.
 
@@ -1241,6 +1242,7 @@ def build_card_shell(
     body_builder: "Callable[[tk.Frame], None]",
     *,
     toggle_command: "Callable[[], None] | None" = None,
+    start_expanded: bool = False,
 ) -> None:
     """Render the shared collapsible card shell and delegate body content.
 
@@ -1258,6 +1260,9 @@ def build_card_shell(
         body_builder: Callback that populates the collapsible body frame.
         toggle_command: Optional callback for the header Checkbutton, run after
             the variable has changed (the converter re-scans its folder).
+        start_expanded: Open the body on first build.  The default keeps the
+            card collapsed; the UNDO tab opens its single card so the action
+            and guide link are visible at once.
     """
     outer = tk.Frame(
         parent,
@@ -1295,11 +1300,15 @@ def build_card_shell(
         fg=styles.FG_MAIN,
     ).pack(side=tk.LEFT, expand=True, fill="x")
 
-    expand_var = tk.StringVar(value=_COLLAPSE_LABEL)
-    expanded = [False]
+    expand_var = tk.StringVar(
+        value=_EXPAND_LABEL if start_expanded else _COLLAPSE_LABEL
+    )
+    expanded = [start_expanded]
     body = tk.Frame(outer, bg=styles.BG_WHITE, padx=12, pady=8)
 
     body_builder(body)
+    if start_expanded:
+        body.pack(fill="x", padx=4, pady=(0, 4))
 
     def _toggle() -> None:
         is_open = not expanded[0]

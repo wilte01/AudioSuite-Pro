@@ -1,3 +1,4 @@
+# Changed in 3.5.1: launch validation uses the UTIL card population.
 # Changed in 2.7.0: an EQ-only run launches (F-S1 follow-up).
 """
 tool_launcher.py — Standalone processing launchers extracted from AudioSuiteDriver.
@@ -32,7 +33,11 @@ from typing import Any, Callable, Optional, cast
 from audio_refinery.core.models import StageConfig, has_active_stage
 from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared import ui_common
-from audio_suite_shared.tool_plugin import ToolManifest, get_registry
+from audio_suite_shared.tool_plugin import (
+    ToolManifest,
+    get_registry,
+    utility_tab_manifests,
+)
 
 from .batch_orchestrator import BatchProgress
 from .runner import arg_builder, module_runner
@@ -370,7 +375,9 @@ def launch_utility(
     # ``driver_card=False`` and therefore no toggle on the tab (U-03), and a
     # tool the tab does not offer cannot be part of this launch.  Reading the
     # wider population would raise KeyError on its missing toggle.
-    utility_manifests = get_registry().driver_by_category("utility")
+    utility_manifests = utility_tab_manifests(
+        get_registry().driver_by_category("utility")
+    )
     needs_dir = any(
         state.module_toggles[m.id].get() for m in utility_manifests if not m.standalone
     )

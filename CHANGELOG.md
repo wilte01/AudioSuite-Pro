@@ -23,6 +23,12 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Master Driver now opens Undo Tag Edits from its own UNDO tab.** The tab
+  comes after UTIL. Its card opens by default and keeps Open Undo and the guide
+  links. Undo Tag Edits is not part of a batch run, so the UNDO tab has no
+  folder bar, Mode, SELECT ALL, Auto Start, Auto End, Clear Logs or Parallel
+  controls. UTIL keeps every other card, caption, order and control. Undo
+  behaviour is unchanged.
 - **File Reorganizer's action area now links its Mode explanation to the
   User Guide.** The inline note beside Copy and Move is replaced by a
   `Guide: Mode` link that opens the Setup and Actions section. The Mode
@@ -98,6 +104,10 @@ used once, and every bullet belongs to exactly one of them.
   them. No feature or warning was removed.
 
 ### Fixed
+- **Undo Tag Edits now follows the saved colour palette and theme.** Its window
+  uses the same Light, Dark or System theme, colour palette, text sizes and
+  control styles as the other Audio Suite tools. Changing the palette or theme
+  in Master Driver Settings applies the next time Undo Tag Edits opens.
 - **Audio Refinery Quick Help shows its guide sections again.** Quick Help for
   Audio Refinery now lists Overview, Setup, Dry Run and Output Safety, Results
   and Troubleshooting instead of opening an empty window.

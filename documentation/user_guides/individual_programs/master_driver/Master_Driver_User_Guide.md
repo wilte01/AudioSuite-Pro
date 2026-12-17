@@ -27,10 +27,11 @@ Use this sequence for a normal batch operation:
 1. Review Auto Start, Auto End, Clear Logs, and Parallel settings.
 1. Launch the process and monitor the progress area and log output.
 1. Repeat with Live Update only after the dry-run result is acceptable.
+1. To restore files from an earlier saved run, open the UNDO tab and click Open Undo after the batch finishes.
 
 ## The Main Window
 
-![The Master Driver window with the REFINE tab open: the shared run controls, the Best Audio row and the Refinery stage panels, with the SETTINGS tab below the three work tabs](images/window.png)
+![The Master Driver window with the REFINE tab open: the shared run controls, the Best Audio row and the Refinery stage panels, with the SETTINGS tab below the four work tabs](images/window.png)
 
 ### REFINE
 
@@ -52,9 +53,13 @@ Above the cards, **Include subfolders** is one switch for the whole tab: ticking
 
 ### UTIL
 
-UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard, Tag-Based File Reorganizer and Undo Tag Edits open their own window or workflow. Undo Tag Edits is opened with its Open Undo button and is not part of a batch run. The cards follow the same layout as ENRICH: where a card scans a folder, **Include subfolders** is its first option; its numeric settings are sliders; and any folder the card writes to has a **Browse** button, including CD Ripper's output directory, Track Splitter's output folder, the Tag-Based File Reorganizer's output directory, Spectral Viewer's export folder and Duplicate Finder's quarantine folder. A card that depends on a choice also says what the choice does: it prints the rule or the hint under the choice, and it greys a control that a run would not use. Only the CD Ripper card uses its own mode setting, not the Master Driver Mode option.
+UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard and Tag-Based File Reorganizer open their own window or workflow. The cards follow the same layout as ENRICH: where a card scans a folder, **Include subfolders** is its first option; its numeric settings are sliders; and any folder the card writes to has a **Browse** button, including CD Ripper's output directory, Track Splitter's output folder, the Tag-Based File Reorganizer's output directory, Spectral Viewer's export folder and Duplicate Finder's quarantine folder. A card that depends on a choice also says what the choice does: it prints the rule or the hint under the choice, and it greys a control that a run would not use. Only the CD Ripper card uses its own mode setting, not the Master Driver Mode option.
 
 Five audio-processing utilities are no longer shipped as separate tools: Pop & Click Remover, Silence Trimmer, Noise Reduction, Audio Enhancer, and Audio Normalizer were retired, so neither their windows nor their launchers nor their own commands exist any more. REFINE runs their work as the declick, trim, reduce noise, enhance, and normalise stages; it also carries the Parametric EQ and Dynamics stages those tools never had. REFINE's Dry Run reports what each enabled stage would change. The stages carry the controls those tools had - including the normalise stage's true-peak ceiling, loudness-range target and lossless mode - so nothing needs a second window to be reached.
+
+### UNDO
+
+UNDO holds the Undo Tag Edits card and a Guide: Undo Tag Edits link. The card opens by default and shows a Guide: Overview link and the Open Undo button. Open Undo starts the Undo Tag Edits window, where you choose a saved run and restore the files it changed. Undo Tag Edits is not part of a batch run, so this tab has no folder bar, Mode, SELECT ALL, Auto Start, Auto End, Clear Logs or Parallel controls, and its card has no checkbox. Opening Undo does not start or change a batch.
 
 ### SETTINGS
 
@@ -75,6 +80,8 @@ The Help menu opens the documents and notices that ship with the installation:
 Licences shows the suite's own GPL-3.0 licence and its third-party notices, plus the GNU LGPL 2.1 text, Chromaprint's notice and the provenance record for the two bundled binaries that the LGPL text covers, fpcalc.exe and discid.dll. The list is what the copy actually carries: an installed build reads its licenses folder, and a source checkout reads the same files from the packaging folder, so the entry works before an installer exists. A text that is present but cannot be opened is reported rather than silently skipped, and a build that carries no texts says so instead of opening an empty window. The window itself is read-only. Open in default app hands the selected file to your usual viewer if you want to keep or print it, and the command line can print the same texts with audiosuite licences.
 
 ## Shared Run Controls
+
+These controls appear on REFINE, ENRICH and UTIL. The UNDO tab has none of them.
 
 - **Folder: **The shared directory used by ENRICH and directory-based UTIL tools. Use Browse Folder or enter a path, then confirm that it exists.
 - **SELECT ALL: **Selects or clears the available cards in the current batch-oriented area. In REFINE it controls the seven Refinery stages.
@@ -117,7 +124,6 @@ Each card header shows its step number in that order and marks the step Ready or
 - **Album Art Normalizer: **Resizes and normalises embedded artwork with a selectable target size and supports folder.jpg normalisation.
 - **Tag Editor: **Edits common tags in an interactive grid. The driver passes its directory, mode, auto-start and auto-end settings to the window, so a batch cannot be rewritten mid-run.
 - **Tag Field Updater: **Scans and updates tag fields. The card also tags from filenames: its box holds one pattern per line, in the order they are tried, a Saved group list fills the box from a saved set, and a fill-blanks choice decides whether an empty field is filled or every field is written.
-- **Undo Tag Edits: **Restores files and tags from snapshots recorded before batch edits, including the in-place audio writes.
 
 ### Analysis & Inspection
 
@@ -155,8 +161,7 @@ A plugin with no UI entry is rendered as a generic card, with its installed orig
 | album_art_normalizer | Runs in Tags & Artwork before artwork embedding, resizing the image files the Artwork Extractor then embeds. |
 | artwork | Runs after album art normalisation, embedding the cover the tag steps expect. |
 | tag_editor | Runs before the field updater, so its edits are the tags the later steps read. |
-| tag_field_updater | Runs after Tag Editor and before Undo Tag Edits, updating fields from tags or filenames. |
-| undo_tag_edits | Runs in Tags & Artwork as an on-demand undo window and has no batch step of its own. |
+| tag_field_updater | Runs after Tag Editor, updating fields from tags or filenames. |
 | library_stats | Runs after conversion so its scan sees the converted files and final tags. |
 | spectral_viewer | Runs in Analysis & Inspection after conversion; with an export folder it writes one image per file. |
 | channel_tools | Runs in Repair & Processing before duplicate scanning, applying the channel rule to the files. |
@@ -191,13 +196,13 @@ While a batch runs, the control strip shows one line per step (for example, `[2/
 - Confirm the directory path before launching. The driver validates that required directories exist.
 - For conversion, review the detected input format, output format, quality, output directory, and delete-originals setting.
 - Do not close the application while a batch is running unless you accept that child processes may be interrupted.
-- Use Undo Tag Edits to restore batch changes; it restores in-place audio writes byte for byte as well as tag edits, but it does not undo file moves.
+- Open Undo Tag Edits from the UNDO tab to restore batch changes; it restores in-place audio writes byte for byte as well as tag edits, but it does not undo file moves.
 
 ## Troubleshooting
 
 - **The process will not start: **Select the required directory, verify that it exists, and select at least one tool or Refinery stage.
 - **A card is missing: **The card is loaded from the registry and its card module. Check the application log for an import or card-build warning.
-- **A standalone tool does not run in the batch: **Open it from its card. Standalone tools are designed to launch their own window and are not ordinary blocking batch steps.
+- **A standalone tool does not run in the batch: **Open standalone tools from their cards, and open Undo Tag Edits from the UNDO tab. Standalone tools are designed to launch their own window and are not ordinary blocking batch steps.
 - **The output is unchanged: **Confirm that the run was Live Update rather than Dry Run, and check the per-step status and logs for failures or skips.
 - **Startup is blocked: **The launcher pre-flight check found a compile or import-chain problem. Correct the reported source or dependency issue, then start the launcher again.
 

@@ -1,3 +1,4 @@
+# Changed in 3.5.1: adds the UNDO tab button after UTIL.
 """
 ui_panels.py — Pure UI-building helpers extracted from AudioSuiteDriver.
 
@@ -169,11 +170,12 @@ def build_header(parent: tk.Misc, title: str) -> None:
 def build_sidebar(
     parent: tk.Frame, switch_callback: Callable[[str], None]
 ) -> dict[str, tk.Button]:
-    """Build the left-side tab strip with REFINE / ENRICH / UTIL / SETTINGS buttons.
+    """Build the left-side tab strip with REFINE / ENRICH / UTIL / UNDO /
+    SETTINGS buttons.
 
     Returns a dict of the created buttons keyed by tab name::
 
-        refine, enrich, util, settings
+        refine, enrich, util, undo, settings
     """
     tab_strip = tk.Frame(parent, bg=styles.BG_APP, width=90)
     tab_strip.pack(side="left", fill="y")
@@ -232,6 +234,22 @@ def build_sidebar(
     )
     btn_util.pack(fill="x", padx=4, pady=(0, 2))
 
+    btn_undo = tk.Button(
+        tab_strip,
+        text="UNDO",
+        font=styles.FONT_LABEL_B,
+        fg="white",
+        bg=styles.tab_inactive(),
+        relief="flat",
+        bd=0,
+        padx=5,
+        pady=18,
+        cursor="hand2",
+        width=8,
+        command=lambda: switch_callback("undo"),
+    )
+    btn_undo.pack(fill="x", padx=4, pady=(0, 2))
+
     tk.Frame(tab_strip, bg=styles.BG_APP).pack(fill="y", expand=True)
     tk.Frame(tab_strip, bg="#cccccc", height=1).pack(fill="x", padx=4, pady=(0, 4))
 
@@ -255,5 +273,6 @@ def build_sidebar(
         "refine": btn_refine,
         "enrich": btn_enrich,
         "util": btn_util,
+        "undo": btn_undo,
         "settings": btn_settings,
     }

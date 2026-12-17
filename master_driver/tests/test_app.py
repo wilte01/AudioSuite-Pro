@@ -1,3 +1,4 @@
+# Changed in 3.5.1: locks the UNDO tab, its launcher and preserved UTIL state.
 """
 test_app.py — Tests for master_driver/app.py (AudioSuiteDriver).
 
@@ -63,8 +64,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from audio_suite_shared import suite_config
-from audio_suite_shared.tool_plugin import get_registry
+from audio_suite_shared import styles, suite_config
+from audio_suite_shared.tool_plugin import get_registry, utility_tab_manifests
 from master_driver.app import _ACCENT_POLL_MS, AudioSuiteDriver
 from master_driver.batch_orchestrator import BatchProgress
 from master_driver.runner.arg_builder import build_utility_args
@@ -163,7 +164,7 @@ class TestOpenRefineryUi:
 
 
 class TestUtilSelectAll:
-    """The UTIL tab "Select All" checkbox must toggle every utility module
+    """The UTIL tab "Select All" checkbox must toggle every utility card
     checkbox, while never touching Undo Tag Edits (it is opened on demand and
     has no checkbox)."""
 
@@ -179,11 +180,11 @@ class TestUtilSelectAll:
         ) as detect:
             driver._apply_util_select_all(True)
 
-        # ``driver_by_category`` is the tab's population: a manifest retired
-        # with ``driver_card=False`` (U-03) has no checkbox to select.
-        for manifest in get_registry().driver_by_category("utility"):
-            if manifest.id == "undo_tag_edits":
-                continue
+        # ``utility_tab_manifests`` is the tab's population: a retired
+        # manifest (U-03) has no checkbox to select.
+        for manifest in utility_tab_manifests(
+            get_registry().driver_by_category("utility")
+        ):
             assert driver.state.module_toggles[manifest.id].get() is True, manifest.id
         detect.assert_called_once_with(driver.state)
 
@@ -212,9 +213,9 @@ class TestUtilSelectAll:
         with patch("master_driver.app.utilities_window.update_format_detection"):
             driver._apply_util_select_all(False)
 
-        for manifest in get_registry().driver_by_category("utility"):
-            if manifest.id == "undo_tag_edits":
-                continue
+        for manifest in utility_tab_manifests(
+            get_registry().driver_by_category("utility")
+        ):
             assert driver.state.module_toggles[manifest.id].get() is False, manifest.id
 
 
@@ -232,6 +233,7 @@ class TestRefinerySelectAll:
         "_frame_refine",
         "_frame_enrich",
         "_frame_util",
+        "_frame_undo",
         "_frame_settings",
         "_dir_frame",
         "_ctrl_frame",
@@ -239,6 +241,7 @@ class TestRefinerySelectAll:
         "_btn_refine",
         "_btn_enrich",
         "_btn_util",
+        "_btn_undo",
         "_btn_settings",
         "_select_all_btn",
         "_mode_combo",
@@ -357,6 +360,21 @@ def driver_app(app_root, monkeypatch, _isolated_config):
     return AudioSuiteDriver(app_root)
 
 
+def _find_button(widget: tk.Misc, text: str) -> tk.Button:
+    """Return the one button under widget with this label."""
+    found: list[tk.Button] = []
+
+    def walk(current: tk.Misc) -> None:
+        for child in current.winfo_children():
+            if isinstance(child, tk.Button) and str(child.cget("text")) == text:
+                found.append(child)
+            walk(child)
+
+    walk(widget)
+    assert len(found) == 1, text
+    return found[0]
+
+
 class TestDriverConstructor:
     def test_wiring(self, driver_app):
         assert driver_app._active_tab == "refine"
@@ -384,6 +402,8 @@ class TestDriverConstructor:
         assert driver._active_tab == "enrich"
         driver._switch_tab("util")
         assert driver._active_tab == "util"
+        driver._switch_tab("undo")
+        assert driver._active_tab == "undo"
         driver._switch_tab("settings")
         assert driver._active_tab == "settings"
         driver._switch_tab("refine")
@@ -399,6 +419,101 @@ class TestDriverConstructor:
         driver.state.refinery_source.set(str(tmp_path) + "x")
         driver._switch_tab("enrich")
         assert driver.state.dir_path.get() == str(tmp_path) + "x"
+
+
+class TestUndoTab:
+    """UNDO is its own work tab and leaves the shared UTIL state alone."""
+
+    def test_sidebar_order_places_undo_after_util(self, driver_app) -> None:
+        strip = driver_app._btn_undo.master
+        texts = [
+            str(widget.cget("text"))
+            for widget in strip.winfo_children()
+            if isinstance(widget, tk.Button)
+        ]
+        assert texts[:4] == ["REFINE", "ENRICH", "UTIL", "UNDO"]
+        assert texts[-1].endswith("SET")
+
+    def test_undo_tab_hides_shared_chrome_and_preserves_util_state(
+        self, driver_app
+    ) -> None:
+        driver = driver_app
+        state = driver.state
+        driver._switch_tab("util")
+        state.util_select_all_var.set(True)
+        state.module_toggles["converter"].set(True)
+        state.util_global_mode.set("Live Update")
+        state.util_auto_start.set(True)
+        state.util_auto_end.set(True)
+        state.util_clear_logs_var.set(True)
+        state.parallel_var.set(True)
+        state.dir_path.set("C:/music")
+
+        def values() -> tuple[object, ...]:
+            return (
+                state.util_select_all_var.get(),
+                state.module_toggles["converter"].get(),
+                state.util_global_mode.get(),
+                state.util_auto_start.get(),
+                state.util_auto_end.get(),
+                state.util_clear_logs_var.get(),
+                state.parallel_var.get(),
+                state.dir_path.get(),
+            )
+
+        expected = values()
+
+        driver._switch_tab("undo")
+        driver.root.update_idletasks()
+        assert driver._frame_undo.winfo_manager() == "pack"
+        assert driver._frame_util.winfo_manager() == ""
+        for widget in (
+            driver._dir_frame,
+            driver._ctrl_frame,
+            driver._ctrl_rule,
+        ):
+            assert widget.winfo_manager() == ""
+        assert driver._btn_undo.cget("bg") == styles.tab_active()
+        assert driver._btn_util.cget("bg") == styles.tab_inactive()
+        assert values() == expected
+
+        driver._switch_tab("util")
+        driver.root.update_idletasks()
+        assert driver._frame_util.winfo_manager() == "pack"
+        for widget in (driver._dir_frame, driver._ctrl_frame, driver._ctrl_rule):
+            assert widget.winfo_manager() == "pack"
+        bindings = (
+            (driver._select_all_btn, state.util_select_all_var),
+            (driver._auto_start_btn, state.util_auto_start),
+            (driver._auto_end_btn, state.util_auto_end),
+            (driver._clear_logs_btn, state.util_clear_logs_var),
+        )
+        for widget, var in bindings:
+            assert str(widget.cget("variable")) == str(var)
+        assert str(driver._mode_combo.cget("textvariable")) == str(
+            state.util_global_mode
+        )
+        assert values() == expected
+
+    def test_open_undo_button_reaches_the_launcher(self, driver_app) -> None:
+        driver = driver_app
+        driver._switch_tab("undo")
+        button = _find_button(driver._frame_undo, "Open Undo")
+        with (
+            patch("master_driver.app.secure_subprocess.start_python_script") as start,
+            patch("master_driver.app.messagebox.showwarning") as warn,
+        ):
+            button.invoke()
+        warn.assert_not_called()
+        start.assert_called_once()
+        assert os.path.basename(start.call_args.args[0]) == "Undo_Tag_Edits.pyw"
+
+    def test_accent_refresh_handles_the_undo_tab(self, driver_app, monkeypatch) -> None:
+        driver = driver_app
+        driver._switch_tab("undo")
+        monkeypatch.setattr("master_driver.app._set_palette", lambda _name: None)
+        driver._apply_accent_refresh()
+        assert driver._btn_undo.cget("bg") == styles.tab_active()
 
 
 class TestSharedRunMode:

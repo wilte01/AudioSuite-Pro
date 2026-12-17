@@ -1,6 +1,7 @@
+# Changed in 3.5.1: Undo Tag Edits leaves the UTIL grid for the UNDO tab.
 """Tests for ``master_driver.ui.utilities_window`` layout.
 
-The Utilities tab is a grid, not a stack: nineteen cards in two weighted
+The Utilities tab is a grid, not a stack: twenty cards in two weighted
 columns, one full-width caption per group, the card whose Settings are open
 spanning both columns, and the LAUNCH button pinned below the scrolling area.
 These tests build the real tab with the real :class:`AppState` and assert the
@@ -52,7 +53,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from audio_suite_shared.plugin_system import PluginError
-from audio_suite_shared.tool_plugin import ToolManifest, get_registry
+from audio_suite_shared.tool_plugin import (
+    ToolManifest,
+    get_registry,
+    utility_tab_manifests,
+)
 from master_driver.state.app_state import AppState
 from master_driver.ui import utilities_window
 from master_driver.ui.group_caption import GroupCaption
@@ -62,7 +67,8 @@ from tests.tk_cleanup import destroy_tk_tree
 #: population, not every utility manifest: five DSP tools still ship (and are
 #: still in ``by_category``) without a card, because REFINE runs their work.
 _UTILITY_IDS: tuple[str, ...] = tuple(
-    manifest.id for manifest in get_registry().driver_by_category("utility")
+    manifest.id
+    for manifest in utility_tab_manifests(get_registry().driver_by_category("utility"))
 )
 
 #: The Utilities tab's order, frozen.  This is the display order *and* the
@@ -77,7 +83,6 @@ EXPECTED_UTILITY_ORDER: tuple[str, ...] = (
     "artwork",
     "tag_editor",
     "tag_field_updater",
-    "undo_tag_edits",
     "library_stats",
     "spectral_viewer",
     "channel_tools",
@@ -103,7 +108,6 @@ EXPECTED_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "artwork",
             "tag_editor",
             "tag_field_updater",
-            "undo_tag_edits",
         ),
     ),
     (
@@ -142,7 +146,6 @@ class _Tab:
 def _build_tab(
     root: tk.Misc,
     on_run: Callable[[], None] | None = None,
-    on_open_undo: Callable[[], None] | None = None,
 ) -> _Tab:
     """Build the Utilities tab into a fresh frame."""
     frame = tk.Frame(root)
@@ -151,7 +154,6 @@ def _build_tab(
         frame,
         state,
         on_run=on_run if on_run is not None else (lambda: None),
-        on_open_undo=on_open_undo if on_open_undo is not None else (lambda: None),
     )
     frame.update_idletasks()
     return _Tab(frame=frame, state=state, run_button=run_button)
@@ -214,10 +216,6 @@ def _cell_at(tab: _Tab, index: int) -> tk.Frame:
     return _cells(tab)[index]
 
 
-def _undo_cell(tab: _Tab) -> tk.Frame:
-    return _cell_at(tab, _UTILITY_IDS.index("undo_tag_edits"))
-
-
 def _outer(cell: tk.Frame) -> tk.Frame:
     outer: tk.Frame = cell.winfo_children()[0]
     return outer
@@ -252,10 +250,14 @@ def _ancestors(widget: tk.Misc) -> list[tk.Misc]:
 
 
 class TestCardGrid:
-    """Nineteen captioned cards fill two columns, not one row each."""
+    """Twenty captioned cards fill two columns, not one row each."""
 
     def test_one_cell_per_registry_card(self, tab) -> None:
         assert len(_cells(tab)) == len(_UTILITY_IDS)
+
+    def test_undo_card_is_not_in_the_util_grid(self, tab) -> None:
+        assert "undo_tag_edits" not in _UTILITY_IDS
+        assert len(_cells(tab)) == 20
 
     def test_host_has_two_weighted_columns(self, tab) -> None:
         host = _grid_host(tab)
@@ -473,43 +475,6 @@ class TestPinnedLaunchButton:
 
     def test_button_keeps_the_shared_label(self, tab) -> None:
         assert tab.run_button.cget("text") == "LAUNCH UTILITY PROCESS"
-
-
-class TestUndoCard:
-    """Undo is one header row at rest, with its description in the body."""
-
-    def test_undo_card_starts_collapsed(self, tab) -> None:
-        # An unpacked body has no geometry manager; asserting on the manager
-        # rather than winfo_ismapped() keeps this independent of mapping.
-        assert _body(_undo_cell(tab)).winfo_manager() == ""
-
-    def test_undo_card_renders_no_module_checkbox(self, tab) -> None:
-        assert _find(_undo_cell(tab), tk.Checkbutton) == []
-
-    def test_undo_card_is_one_row_tall_at_rest(self, tab) -> None:
-        undo_cell = _undo_cell(tab)
-        neighbour = _cell_at(tab, 0)
-
-        # Both are collapsed headers, so neither may be taller than the other.
-        assert abs(undo_cell.winfo_reqheight() - neighbour.winfo_reqheight()) <= 4
-
-    def test_open_undo_is_reachable_once_expanded(self, root: tk.Misc) -> None:
-        calls: list[str] = []
-        built = _build_tab(root, on_open_undo=lambda: calls.append("open"))
-        try:
-            cell = _undo_cell(built)
-            _expand_button(cell).invoke()
-            built.frame.update_idletasks()
-
-            buttons = [
-                b for b in _find(cell, tk.Button) if b.cget("text") == "Open Undo"
-            ]
-            assert len(buttons) == 1
-            buttons[0].invoke()
-        finally:
-            destroy_tk_tree(built.frame)
-
-        assert calls == ["open"]
 
 
 def _is_descendant(widget: tk.Misc | None, ancestor: tk.Misc) -> bool:

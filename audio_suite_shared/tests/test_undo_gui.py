@@ -15,12 +15,14 @@ shared root (``build`` keeps its content frame as ``_container``), so the
 declaration the module used to need is gone.
 
 Changed in 3.2.0: the retired tool's name mapping test leaves (REC-5).
-Changed in 3.5.1: locks the Quick Help button and its section index.
+Changed in 3.5.1: locks the Quick Help button and its section index. Adds a
+real-window lock that the saved palette, theme and typography are applied.
 """
 
 from __future__ import annotations
 
 import ast
+import tkinter as tk
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -538,6 +540,64 @@ class TestWidgetBuild:
             )
         finally:
             app._container.destroy()
+
+
+class TestWindowTheme:
+    def test_window_loads_saved_theme_palette_and_typography(
+        self, tk_root, monkeypatch
+    ) -> None:
+        from audio_suite_shared import (
+            app_bootstrap,
+            platform_utils,
+            styles,
+            suite_config,
+        )
+        from tests.tk_cleanup import destroy_tk_tree
+
+        monkeypatch.setattr(platform_utils, "setup_window", lambda *a, **k: None)
+        monkeypatch.setattr(
+            app_bootstrap, "offer_pending", lambda *_args, **_kwargs: None
+        )
+        monkeypatch.setattr(suite_config, "load_palette", lambda: "Teal")
+        monkeypatch.setattr(suite_config, "load_theme_mode", lambda: "Dark")
+        monkeypatch.setattr(suite_config, "load_font_family", lambda: "Verdana")
+        monkeypatch.setattr(suite_config, "load_font_sizes", lambda: {"Body": 11})
+        monkeypatch.setattr(
+            "audio_suite_shared.undo_gui.list_recent_batches", lambda: []
+        )
+        theme_before = styles.THEME_MODE
+        palette_before = styles.get_active_palette_name()
+        family_before = styles.FONT_FAMILY_MAIN
+        top = tk.Toplevel(tk_root)
+        top.withdraw()
+        try:
+            app = UndoTagEditsApp(top)
+            assert styles.get_active_palette_name() == "Teal"
+            assert styles.THEME_MODE == "Dark"
+            assert styles.FONT_BODY[0] == "Verdana"
+            assert styles.FONT_BODY[1] == 11
+            assert str(top.cget("bg")).lower() == styles.BG_APP.lower()
+            title = next(
+                child
+                for child in app._container.winfo_children()
+                if isinstance(child, tk.Label)
+                and str(child.cget("text")) == "Undo Tag Edits"
+            )
+            assert str(title.cget("bg")).lower() == styles.BG_APP.lower()
+            assert str(title.cget("fg")).lower() == styles.FG_MAIN.lower()
+            assert app._batch_list is not None
+            assert str(app._batch_list.cget("bg")).lower() == styles.BG_WHITE.lower()
+            buttons = buttons_by_text(app._container)
+            assert (
+                str(buttons["Undo Selected Run"].cget("bg")).lower()
+                == styles.PALETTES["Teal"]["main"].lower()
+            )
+            assert str(buttons["Refresh"].cget("bg")).lower() == styles.BG_LIGHT.lower()
+        finally:
+            destroy_tk_tree(top)
+            styles.set_theme_mode(theme_before)
+            styles.set_active_palette(palette_before)
+            styles.set_active_typography(family_before)
 
 
 # ── Real-engine integration (temp SQLite DB) ────────────────────────────────

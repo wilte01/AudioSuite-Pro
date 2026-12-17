@@ -17,6 +17,19 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Undo Tag Edits moves to its own UNDO tab
+  (PLAN_2026-12-17_master_driver_undo_tag_edits_tab.md).**
+  `master_driver/ui/undo_tab.py` builds the open card and its guide link.
+  `audio_suite_shared/tool_plugin.py::utility_tab_manifests` excludes the
+  on-demand tool from the UTIL grid, Select All, utility launch validation and
+  utility argument building.
+  `master_driver/app.py` and `master_driver/ui_panels.py` add the UNDO tab after
+  UTIL, hide the shared controls there and preserve shared state across tab
+  switches. `build_card_shell` gains `start_expanded`.
+  `audio_suite_shared/guide_links.py` adds `master_driver.undo`; the Master
+  Driver and Undo Tag Edits guides and their `.docx` files are updated; ledger
+  rows MD-10 and MD-11 move their destination. Tests cover the tab, launcher,
+  state preservation, manifest filtering, guide target and ledger.
 - **Guide-link move closes with the complete ledger, keep-list and prose-creep
   guard (Phase 7).** `tests/data/guide_text_moves.tsv` adds AX-01 and FR-01,
   reaching 161 rows; `audio_suite_shared/guide_links.py` adds
@@ -167,6 +180,13 @@ used once, and every bullet belongs to exactly one of them.
   re-records the 3.5.1 note budget for the six new release lines.
 
 ### Fixed
+- **Undo Tag Edits applies the suite theme through the shared bootstrap.**
+  `audio_suite_shared/undo_gui.py::UndoTagEditsApp` now calls
+  `bootstrap_tool_app` instead of configuring the root and calling
+  `setup_window` directly, so it loads the saved theme mode, palette,
+  typography and ttk styles before building its widgets. New Tk tests lock
+  the Teal/Dark state in the window and the repo theme-contrast sweep builds
+  it in all four theme states.
 - **Audio Refinery Quick Help and the tool and ENRICH *Include subfolders*
   links are wired.**
   `audio_suite_shared/guide_links.py` adds the Audio Refinery Quick Help

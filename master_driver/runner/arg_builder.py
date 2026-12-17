@@ -1,3 +1,4 @@
+# Changed in 3.5.1: utility args skip the on-demand UNDO tool.
 # Changed in 2.4.1: every utility builder emits the shared run-mode and
 # start/end handshake; four of them emitted none (F-WP4-1).
 # Changed in 3.2.0: the Mood Analyzer entry emits its sub-folder pair (REC-2).
@@ -70,7 +71,11 @@ from typing import Any
 
 from audio_refinery.core.models import AUTO_STAGES as AUTO_STAGES
 from audio_refinery.core.models import REFINERY_STAGES as REFINERY_STAGES
-from audio_suite_shared.tool_plugin import ToolManifest, get_registry
+from audio_suite_shared.tool_plugin import (
+    ToolManifest,
+    get_registry,
+    utility_tab_manifests,
+)
 from duplicate_finder.core.disposition import (
     DEFAULT_DISPOSITION as DEFAULT_DISPOSITION,
 )
@@ -312,7 +317,7 @@ def build_utility_args(
 
     specs: list[tuple[_ToggleVar, ToolManifest, list[str]]] = []
     registry = get_registry()
-    for manifest in registry.driver_by_category("utility"):
+    for manifest in utility_tab_manifests(registry.driver_by_category("utility")):
         toggle = state.module_toggles[manifest.id]
         args = _build_utility_tool_args(
             manifest.id, path, mode_flag, start_flag, end_flag, state

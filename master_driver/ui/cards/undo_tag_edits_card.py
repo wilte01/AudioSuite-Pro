@@ -1,6 +1,7 @@
+# Changed in 3.5.1: accepts start_expanded for the UNDO tab.
 """Undo Tag Edits card for the Master Driver UI.
 
-Unlike the batch tools in the Utilities tab, Undo Tag Edits is opened on
+Unlike the batch tools on the UTIL tab, Undo Tag Edits is opened on
 demand and is never part of a batch run.  The card therefore shows no module
 checkbox; its collapsible body holds the description and the prominent
 ``Open Undo`` button.
@@ -29,6 +30,8 @@ def build(
     parent: tk.Frame,
     state: "AppState",
     on_open: "Callable[[], None]",
+    *,
+    start_expanded: bool = False,
 ) -> None:
     """Build the Undo Tag Edits card.
 
@@ -36,6 +39,7 @@ def build(
         parent: The parent frame to pack into.
         state:  The shared driver app state (unused by this card).
         on_open: Callback that opens the Undo Tag Edits window.
+        start_expanded: Open the card body on first build (the UNDO tab).
     """
 
     def _body(body: tk.Frame) -> None:
@@ -57,4 +61,6 @@ def build(
             command=on_open,
         ).pack(anchor="w", pady=(2, 2))
 
-    build_card_shell(parent, "Undo Tag Edits", None, _body)
+    build_card_shell(
+        parent, "Undo Tag Edits", None, _body, start_expanded=start_expanded
+    )

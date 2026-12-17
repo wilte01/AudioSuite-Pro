@@ -1,3 +1,4 @@
+# Changed in 3.5.1: launch validation uses the UTIL card population.
 # Changed in 2.7.0: every stage alone launches.
 """
 test_tool_launcher.py — Tests for master_driver/tool_launcher.py.
@@ -107,6 +108,17 @@ class TestLaunchUtilityValidation:
         assert launch_mocks.show_message.call_args.args[1] == "Nothing Selected"
         launch_mocks.thread.assert_not_called()
 
+    def test_undo_toggle_is_not_a_selected_utility(
+        self, state: AppState, launch_mocks: SimpleNamespace
+    ) -> None:
+        """The on-demand Undo toggle has no UTIL card and cannot start a batch."""
+        state.module_toggles["undo_tag_edits"].set(True)
+
+        launch_utility(state, MagicMock(), MagicMock())
+
+        assert launch_mocks.show_message.call_args.args[1] == "Nothing Selected"
+        launch_mocks.thread.assert_not_called()
+
     def test_folder_tool_without_dir_shows_no_directory(
         self, state: AppState, launch_mocks: SimpleNamespace
     ) -> None:
@@ -198,9 +210,15 @@ class TestLaunchUtilityValidation:
         an offered card whose toggle is missing - the KeyError this guards -
         fails here instead of at launch.
         """
-        from audio_suite_shared.tool_plugin import get_registry
+        from audio_suite_shared.tool_plugin import (
+            get_registry,
+            utility_tab_manifests,
+        )
 
-        utility_ids = {m.id for m in get_registry().driver_by_category("utility")}
+        utility_ids = {
+            m.id
+            for m in utility_tab_manifests(get_registry().driver_by_category("utility"))
+        }
         assert utility_ids <= set(state.module_toggles.keys())
 
 

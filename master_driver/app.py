@@ -1,3 +1,4 @@
+# Changed in 3.5.1: moves Undo Tag Edits to its own UNDO tab.
 """
 app.py — AudioSuiteDriver orchestrator.
 
@@ -5,6 +6,7 @@ Tab layout:
   REFINE  — Audio Refinery pipeline (own source/output pickers)
   ENRICH  — Tag & metadata tools (uses shared directory bar)
   UTIL    — Utility tools + audio file tools
+  UNDO    — Undo Tag Edits (opens its own window, not a batch step)
   SETTINGS — Settings
 
 Changed in 1.2.0: a completed step's line in the batch report carries the note
@@ -49,7 +51,10 @@ from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared.project_version import declared_version
 from audio_suite_shared.styles import set_active_palette as _set_palette
 from audio_suite_shared.suite_paths import suite_root
-from audio_suite_shared.tool_plugin import get_registry
+from audio_suite_shared.tool_plugin import (
+    get_registry,
+    utility_tab_manifests,
+)
 from audio_suite_shared.ui_helpers import UIHelperMixin
 
 from .batch_orchestrator import DEPENDENCY_GRAPH, BatchProgress
@@ -61,7 +66,7 @@ from .tool_launcher import (
     launch_refinery,
     launch_utility,
 )
-from .ui import enrich_tab, refinery_tab, settings_tab, utilities_window
+from .ui import enrich_tab, refinery_tab, settings_tab, undo_tab, utilities_window
 from .ui.card_order import format_run_order
 from .ui_panels import build_control_strip, build_header, build_sidebar
 
@@ -229,6 +234,9 @@ class AudioSuiteDriver(UIHelperMixin):
         self._btn_util.config(
             bg=styles.tab_active() if tab == "util" else styles.tab_inactive()
         )
+        self._btn_undo.config(
+            bg=styles.tab_active() if tab == "undo" else styles.tab_inactive()
+        )
         self._btn_settings.config(
             bg=(
                 styles.SETTINGS_TAB_ACTIVE
@@ -291,6 +299,7 @@ class AudioSuiteDriver(UIHelperMixin):
         self._btn_refine = sidebar_btns["refine"]
         self._btn_enrich = sidebar_btns["enrich"]
         self._btn_util = sidebar_btns["util"]
+        self._btn_undo = sidebar_btns["undo"]
         self._btn_settings = sidebar_btns["settings"]
 
         right = tk.Frame(body, bg=styles.BG_APP)
@@ -354,6 +363,7 @@ class AudioSuiteDriver(UIHelperMixin):
         self._frame_refine = tk.Frame(right, bg=styles.BG_APP)
         self._frame_enrich = tk.Frame(right, bg=styles.BG_APP)
         self._frame_util = tk.Frame(right, bg=styles.BG_APP)
+        self._frame_undo = tk.Frame(right, bg=styles.BG_APP)
         self._frame_settings = tk.Frame(right, bg=styles.BG_LIGHT)
 
         self.refine_btn, self._refinery_config, self._refinery_setup_state = (
@@ -371,8 +381,8 @@ class AudioSuiteDriver(UIHelperMixin):
             self._frame_util,
             self.state,
             on_run=self._start_utility_thread,
-            on_open_undo=self._open_undo_ui,
         )
+        undo_tab.build(self._frame_undo, self.state, on_open=self._open_undo_ui)
         settings_tab.build(self._frame_settings, self.state)
 
         self._active_tab: str | None = None
@@ -399,6 +409,7 @@ class AudioSuiteDriver(UIHelperMixin):
             self._frame_refine,
             self._frame_enrich,
             self._frame_util,
+            self._frame_undo,
             self._frame_settings,
         ):
             frame.pack_forget()
@@ -419,6 +430,8 @@ class AudioSuiteDriver(UIHelperMixin):
             self._frame_enrich.pack(fill="both", expand=True)
         elif tab == "util":
             self._frame_util.pack(fill="both", expand=True)
+        elif tab == "undo":
+            self._frame_undo.pack(fill="both", expand=True)
         else:
             self._frame_settings.pack(fill="both", expand=True)
 
@@ -430,6 +443,9 @@ class AudioSuiteDriver(UIHelperMixin):
         )
         self._btn_util.config(
             bg=styles.tab_active() if tab == "util" else styles.tab_inactive()
+        )
+        self._btn_undo.config(
+            bg=styles.tab_active() if tab == "undo" else styles.tab_inactive()
         )
         self._btn_settings.config(
             bg=(
@@ -515,9 +531,9 @@ class AudioSuiteDriver(UIHelperMixin):
         Args:
             v: The value to assign to each utility module toggle.
         """
-        for manifest in get_registry().driver_by_category("utility"):
-            if manifest.id == "undo_tag_edits":
-                continue
+        for manifest in utility_tab_manifests(
+            get_registry().driver_by_category("utility")
+        ):
             toggle = self.state.module_toggles[manifest.id]
             if toggle.get() != v:
                 toggle.set(v)

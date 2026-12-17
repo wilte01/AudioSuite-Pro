@@ -14,13 +14,12 @@ Undo Tag Edits is a safety net for anyone using the Audio Suite tagging tools. E
 ## Quick Start
 
 \1. Open the Master Driver.\
-2. Click the UTIL button on the left.\
-3. In the Utilities list, open the **Tags & Artwork** section and find the Undo Tag Edits card.\
-4. Click Open Undo.\
-5. In the window that opens, select a run from the Recent runs list.\
-6. Read the preview to confirm it is the run you want to undo.\
-7. Click Undo Selected Run and confirm when asked.\
-8. Done — your files are restored to how they were before that run.
+2. Click the UNDO button on the left.\
+3. Click Open Undo.\
+4. In the window that opens, select a run from the Recent runs list.\
+5. Read the preview to confirm it is the run you want to undo.\
+6. Click Undo Selected Run and confirm when asked.\
+7. Done — your files are restored to how they were before that run.
 
 You can also launch Undo Tag Edits directly by double-clicking Undo_Tag_Edits.pyw in the Audio Suite folder.
 

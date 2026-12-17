@@ -1,3 +1,4 @@
+# Changed in 3.5.1: utility args exclude the on-demand UNDO tool.
 # Changed in 3.5.1: the Album Art Normalizer batch step follows the UTIL Mode.
 # Changed in 3.2.0: the Channel Tools entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Restoration entry's sub-folder pair (REC-2).
@@ -761,12 +762,19 @@ class TestBuildUtilityArgs:
         state = _make_state()
         assert isinstance(build_utility_args(state), list)
 
-    def test_returns_six_entries(self):
+    def test_returns_one_spec_per_util_card(self):
         state = _make_state()
-        from audio_suite_shared.tool_plugin import get_registry
+        from audio_suite_shared.tool_plugin import (
+            get_registry,
+            utility_tab_manifests,
+        )
 
-        expected = len(get_registry().driver_by_category("utility"))
-        assert len(build_utility_args(state)) == expected
+        expected = len(
+            utility_tab_manifests(get_registry().driver_by_category("utility"))
+        )
+        specs = build_utility_args(state)
+        assert len(specs) == expected
+        assert all(m.id != "undo_tag_edits" for _t, m, _a in specs)
 
     def test_converter_entry_present(self):
         state = _make_state()

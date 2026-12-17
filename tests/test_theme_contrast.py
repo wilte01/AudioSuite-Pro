@@ -31,6 +31,7 @@ which disabled controls the theme lock measures.
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 3.5.1: builds the Undo Tag Edits window in all four theme states.
 """
 
 from __future__ import annotations
@@ -568,6 +569,38 @@ def _setup_tab(
             frame.destroy()
 
 
+@contextmanager
+def _undo_window(
+    root: tk.Tk, mode: str, os_theme: str | None, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tk.Misc]:
+    """The real Undo Tag Edits window, built inside one theme state."""
+    monkeypatch.setattr(
+        "audio_suite_shared.platform_utils.setup_window", lambda *a, **k: None
+    )
+    monkeypatch.setattr(
+        "audio_suite_shared.app_bootstrap.offer_pending", lambda *_args, **_kwargs: None
+    )
+    monkeypatch.setattr(
+        "audio_suite_shared.suite_config.load_palette", lambda: styles.DEFAULT_PALETTE
+    )
+    monkeypatch.setattr("audio_suite_shared.suite_config.load_theme_mode", lambda: mode)
+    monkeypatch.setattr(
+        "audio_suite_shared.suite_config.load_font_family", lambda: None
+    )
+    monkeypatch.setattr("audio_suite_shared.suite_config.load_font_sizes", lambda: {})
+    monkeypatch.setattr("audio_suite_shared.undo_gui.list_recent_batches", lambda: [])
+    with _theme(mode, os_theme, monkeypatch):
+        from audio_suite_shared.undo_gui import UndoTagEditsApp
+
+        top = tk.Toplevel(root)
+        top.withdraw()
+        try:
+            yield UndoTagEditsApp(top).root
+        finally:
+            destroy_tk_tree(top)
+            styles.set_active_typography()
+
+
 def _assert_surface_follows_the_theme(surface: tk.Misc, state_label: str) -> None:
     """Every widget under *surface* is legible and off Tk's symbolic colours."""
     measured = [
@@ -630,6 +663,17 @@ class TestBuiltSurfacesFollowTheTheme:
         os_theme: str | None,
     ) -> None:
         with _driver_window(root, mode, os_theme, monkeypatch) as window:
+            _assert_surface_follows_the_theme(window, _state_label(mode, os_theme))
+
+    @pytest.mark.parametrize(("mode", "os_theme"), _THEME_STATES, ids=_STATE_IDS)
+    def test_the_undo_tag_edits_window(
+        self,
+        root: tk.Tk,
+        monkeypatch: pytest.MonkeyPatch,
+        mode: str,
+        os_theme: str | None,
+    ) -> None:
+        with _undo_window(root, mode, os_theme, monkeypatch) as window:
             _assert_surface_follows_the_theme(window, _state_label(mode, os_theme))
 
     @pytest.mark.parametrize(("mode", "os_theme"), _THEME_STATES, ids=_STATE_IDS)

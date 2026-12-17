@@ -1,3 +1,4 @@
+# Changed in 3.5.1: adds the master_driver.undo guide target.
 """Stable links from a window control to one section of a user guide.
 
 Every guide link in the suite names a key in :data:`GUIDE_TARGETS`; no window
@@ -384,6 +385,13 @@ def _build_registry() -> None:
         "master_driver",
         "Run Order Notes",
         label="Run order",
+    )
+    _add_target(
+        "master_driver.undo",
+        "master_driver",
+        "UNDO",
+        anchor="UNDO holds the Undo Tag Edits card",
+        label="Undo Tag Edits",
     )
 
     # Phase 2: enrich and tagging tools.

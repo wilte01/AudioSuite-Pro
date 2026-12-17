@@ -1,3 +1,4 @@
+# Changed in 3.5.1: locks the on-demand exclusion from the UTIL card population.
 """
 Tests for audio_suite_shared.tool_plugin (G-NEW — Plugin System).
 
@@ -51,6 +52,7 @@ from audio_suite_shared.tool_plugin import (
     enrich_sections,
     get_registry,
     utility_sections,
+    utility_tab_manifests,
 )
 
 
@@ -356,6 +358,17 @@ class TestDefaultRegistry:
         ]
 
         assert tags_group[-1] == "undo_tag_edits"
+
+    def test_utility_tab_manifests_excludes_only_undo(self):
+        r = get_registry()
+        all_ids = [m.id for m in r.driver_by_category("utility")]
+        cards = utility_tab_manifests(r.driver_by_category("utility"))
+
+        assert cards, "the UTIL tab must never be empty"
+        assert "undo_tag_edits" in all_ids
+        assert [m.id for m in cards] == [
+            tool_id for tool_id in all_ids if tool_id != "undo_tag_edits"
+        ]
 
     def test_registry_is_frozen(self):
         r = get_registry()

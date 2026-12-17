@@ -1,3 +1,4 @@
+# Changed in 3.5.1: locks the UNDO guide target and revised ledger destinations.
 """Locks for guide section targets, moved text and the UI link keys.
 
 Phase 1 of PLAN_2026-12-16_ui_explanations_to_guides.md adds a stable target
@@ -278,6 +279,12 @@ class TestGuideTargets:
         assert quick_keys <= referenced, (
             f"unreferenced Quick Help targets: {sorted(quick_keys - referenced)}"
         )
+
+    def test_master_driver_undo_target(self) -> None:
+        target = GUIDE_TARGETS["master_driver.undo"]
+        assert target.guide == "master_driver"
+        assert target.heading == "UNDO"
+        assert target.anchor == "UNDO holds the Undo Tag Edits card"
 
     def test_cd_ripper_quick_help_sections(self) -> None:
         links = quick_help_targets("CD_Ripper_User_Guide.docx")

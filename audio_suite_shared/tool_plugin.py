@@ -1,3 +1,4 @@
+# Changed in 3.5.1: adds utility_tab_manifests for the UNDO tab split.
 """
 tool_plugin.py — the suite's tool registry, first-party and plugin tools alike.
 
@@ -418,6 +419,27 @@ def grouped_sections(
     if plugins:
         ordered.append((PLUGINS_GROUP_TITLE, plugins))
     return ordered
+
+
+#: Utility manifests that have no batch step and therefore no UTIL card.
+#: Undo Tag Edits opens its own window from the UNDO tab.
+UTILITY_TAB_EXCLUDED_IDS: frozenset[str] = frozenset({"undo_tag_edits"})
+
+
+def utility_tab_manifests(
+    manifests: "Iterable[ToolManifest]",
+) -> list[ToolManifest]:
+    """Return the utility cards shown on the UTIL tab, in display order.
+
+    The registry keeps every tool, including the on-demand Undo Tag Edits
+    window.  It has no checkbox and no batch step, so it belongs to the UNDO
+    tab rather than the UTIL grid, Select All or utility argument building.
+    """
+    return [
+        manifest
+        for manifest in manifests
+        if manifest.id not in UTILITY_TAB_EXCLUDED_IDS
+    ]
 
 
 def utility_sections(

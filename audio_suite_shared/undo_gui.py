@@ -43,6 +43,8 @@ Changed in 3.5.1: the intro paragraph becomes a Guide link to What Can Be
 Undone, with the retired tool names removed from the UI and guide (Phase 1 of
 PLAN_2026-12-16_ui_explanations_to_guides.md). Follow-up adds the shared
 Quick Help section index beside Help and Glossary.
+Changed in 3.5.1: the window uses bootstrap_tool_app, so the saved palette,
+theme mode, typography and ttk styles apply before its widgets are built.
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ from tkinter import messagebox
 from typing import Sequence
 
 from . import styles
+from .app_bootstrap import bootstrap_tool_app
 from .batch_undo import (
     BatchInfo,
     BatchUndoLog,
@@ -213,16 +216,14 @@ class UndoTagEditsApp:
             root: The Tk root window.
         """
         self.root = root
-        self.root.title("Undo Tag Edits")
-        self.root.configure(bg=styles.BG_APP)
-        try:
-            from . import platform_utils, suite_config
-
-            platform_utils.setup_window(
-                root, 760, 620, suite_config, "undo_tag_edits_window"
-            )
-        except Exception:  # noqa: BLE001 - window fit is best-effort
-            _log.debug("Window sizing setup skipped", exc_info=True)
+        bootstrap_tool_app(
+            self.root,
+            "Undo Tag Edits",
+            "undo_tag_edits_window",
+            "undo_tag_edits",
+            width=760,
+            height=620,
+        )
 
         self._batches: list[BatchInfo] = []
         self._selected_batch_id: str | None = None

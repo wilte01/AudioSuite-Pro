@@ -1,3 +1,4 @@
+# Changed in 3.5.1: Undo Tag Edits leaves the UTIL card grid for the UNDO tab.
 """
 utilities_window.py — Builds the Utilities tab card area.
 
@@ -55,6 +56,7 @@ from audio_suite_shared.tool_plugin import (
     ToolManifest,
     get_registry,
     utility_sections,
+    utility_tab_manifests,
 )
 from audio_suite_shared.ui_common import GuideLink
 
@@ -102,7 +104,6 @@ def build(
     parent: tk.Frame,
     state: AppState,
     on_run: "Callable[[], None]",
-    on_open_undo: "Callable[[], None] | None" = None,
 ) -> tk.Button:
     """Build the Utilities tab content. Returns the LAUNCH button.
 
@@ -116,8 +117,6 @@ def build(
         parent: The parent frame to pack into.
         state: The shared driver app state.
         on_run: Callback for the LAUNCH UTILITY PROCESS button.
-        on_open_undo: Callback that opens the Undo Tag Edits window, or
-            ``None`` to render the undo card without a live button.
     """
     # ── Pinned launch button ─────────────────────────────────────────────────
     # Packed first (side=BOTTOM) so the canvas below takes the remaining space;
@@ -255,7 +254,9 @@ def build(
     # dropped with them, never left as a caption over nothing.
     registry = get_registry()
     step_number = 0
-    for heading, manifests in utility_sections(registry.driver_by_category("utility")):
+    for heading, manifests in utility_sections(
+        utility_tab_manifests(registry.driver_by_category("utility"))
+    ):
         caption = GroupCaption(grid_host, heading)
         section: list[_CardCell] = []
         for manifest in manifests:
@@ -264,14 +265,11 @@ def build(
             if manifest.id == "converter":
                 # converter card has extra callbacks — handle specially
                 _build_converter_card(cell, state)
-            elif manifest.id == "undo_tag_edits":
-                # undo card has a dedicated open callback — handle specially
-                _build_undo_card(cell, state, on_open_undo)
             else:
                 _build_card(manifest.id, cell, state)
             if not cell.winfo_children():
-                # No card was built (a failed import, or undo without a
-                # callback).  Drop the cell so the grid keeps no empty slot.
+                # No card was built (a failed import).  Drop the cell so the
+                # grid keeps no empty slot.
                 cells.remove(cell)
                 del expanded[cell]
                 cell.destroy()
@@ -383,19 +381,6 @@ def _build_converter_card(parent: tk.Frame, state: AppState) -> None:
         on_browse_output=lambda: _browse_output(state),
         on_toggle=lambda: update_format_detection(state),
     )
-
-
-def _build_undo_card(
-    parent: tk.Frame,
-    state: AppState,
-    on_open: "Callable[[], None] | None" = None,
-) -> None:
-    """Build the Undo Tag Edits card with its dedicated open callback."""
-    from .cards import undo_tag_edits_card
-
-    if on_open is None:
-        return
-    undo_tag_edits_card.build(parent, state, on_open)
 
 
 def _browse_output(state: AppState) -> None:
