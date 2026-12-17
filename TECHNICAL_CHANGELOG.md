@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.5.1] - 2026-12-17
+
 ### Changed
 - **Undo Tag Edits moves to its own UNDO tab
   (PLAN_2026-12-17_master_driver_undo_tag_edits_tab.md).**

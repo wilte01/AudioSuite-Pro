@@ -22,6 +22,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.5.1] - 2026-12-17
+
 ### Changed
 - **Master Driver now opens Undo Tag Edits from its own UNDO tab.** The tab
   comes after UTIL. Its card opens by default and keeps Open Undo and the guide
