@@ -106,6 +106,9 @@ Nothing yet.
   Fingerprinter guide now explains how to register an AcoustID application key,
   what the per-user API key is for, how keys are stored and how to override
   them. No feature or warning was removed.
+- **The Windows installer now installs version 3.5.1.** The new file is
+  `AudioSuite-Pro-Setup-3.5.1.exe`, and Help > About in a copy installed from
+  it reads `Version 3.5.1`. It carries the 3.5.1 source and tools.
 
 ### Fixed
 - **Undo Tag Edits now follows the saved colour palette and theme.** Its window

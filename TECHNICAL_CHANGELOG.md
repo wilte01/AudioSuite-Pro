@@ -182,6 +182,23 @@ Nothing yet.
   `master_driver/tests/test_ui_cards.py` follow the links. The eight guide
   `.docx` files are regenerated, and `utilities/changed_in_budget.py --record`
   re-records the 3.5.1 note budget for the six new release lines.
+- **The 3.5.1 installer is built from the release-cut tree.** No source line
+  changed for the build: `pyproject.toml` already carried `version = "3.5.1"`
+  from `73a89c8` (`release: cut 3.5.1`), and it stays the single source.
+  `pwsh -File packaging/build_installer.ps1`, run from the repository root
+  with its defaults, read that value, staged 38 packages and 34 user guides
+  from the requirement allowlist, copied the uv-managed
+  python-build-standalone runtime, installed the 20 runtime dependencies into
+  it, and compiled `packaging/dist/AudioSuite-Pro-Setup-3.5.1.exe` with Inno
+  Setup 6. The staged copy reports its own version -
+  `runtime/python.exe -m audio_suite_shared.cli_app --version` prints
+  `audiosuite, version 3.5.1` - which is the line Help > About shows, because
+  both read `project_version.declared_version()`. Every lock that walks the
+  repository already skips `packaging/build`, so `test_auto_end.py`,
+  `test_filename_safety.py`, `test_guide_resolution.py`,
+  `test_shared_code_reuse.py`, `test_tooling_targets.py` and
+  `test_test_file_naming.py` pass with the staging tree present (56 passed).
+  The staging tree is then removed, because it is gitignored build output.
 
 ### Fixed
 - **Undo Tag Edits applies the suite theme through the shared bootstrap.**
