@@ -217,6 +217,8 @@ TOOL_IDS: Final[Mapping[str, str]] = {
     "tag-edit": "tag_editor",
     "tag-update": "tag_field_updater",
     "tempo": "tempo",
+    # Changed in 3.6.0: the waveform editor's command (WP-1).
+    "waveform": "waveform_editor",
 }
 
 #: Commands registered on the CLI that have no ``--json`` payload.  Declared
@@ -351,6 +353,17 @@ EXTRA_TYPES: Final[Mapping[str, Mapping[str, Any]]] = {
         "written": int,
         "images": list,
         "error_messages": list,
+    },
+    # Changed in 3.6.0: the waveform edit script, its options, the written
+    # count and the per-file outcomes (WP-1).
+    "waveform": {
+        "path": str,
+        "edits": list,
+        "output_dir": (str, type(None)),
+        "format": str,
+        "in_place": bool,
+        "written": int,
+        "files": list,
     },
     # Changed in 3.0.0: the saved repair that ran, its selection, and how many
     # files were rewritten (F-M2 order #5).

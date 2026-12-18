@@ -99,6 +99,9 @@ _TOOL_DISPLAY_NAMES: dict[str, str] = {
     "tag_editor": "Tag Editor",
     "tag_field_updater": "Tag Field Updater",
     "tempo_analyzer": "Tempo Analyzer",
+    # Changed in 3.6.0: the Waveform Editor's in-place batches name the tool
+    # (WP-1).
+    "waveform_editor": "Waveform Editor",
 }
 
 _MAX_PREVIEW_RECORDS = 8

@@ -137,6 +137,7 @@ Each card header shows its step number in that order and marks the step Ready or
 - **Restoration (Declip): **Reconstructs flat-topped peaks lost to clipping. The card sets the repair mode, and every slider has the same bounds and step as the window's.
 - **Spectral Repair: **Repairs one frequency band of a spectrogram. The card carries the operation, band, selection start and end, attenuation, heal method and FFT size.
 - **Stem Separator: **Separates tracks into vocals, drums, bass and other stems. The card offers the window's device choices and shows the same sentence about the device the run will use, with a Re-check button, so a batch says whether torch will use the GPU before it starts.
+- **Waveform Editor: **Edits the waveform with a comma-separated script such as `crop:0-60,gain:-3`, writing WAV or FLAC copies beside the source or in an output folder, or rewriting WAV and FLAC sources in place. A blank or malformed script marks the step Blocked before launch, and the card refuses an output folder or explicit format when In-place is ticked.
 
 ### Organise & File Handling
 
@@ -170,6 +171,7 @@ A plugin with no UI entry is rendered as a generic card, with its installed orig
 | restoration | Runs after Pitch / Time so restoration cleans the audio that step produced. |
 | spectral_repair | Runs after Restoration, applying its saved spectral edit to the folder. |
 | stem_separator | Runs after the repair steps, writing each track's stems into its own subfolder. |
+| waveform_editor | Runs after Stem Separator, editing the folder with its saved waveform script. |
 | audio_joiner | Runs in Organise & File Handling before the Reorganizer, joining the files it is given. |
 | file_reorganizer | Runs after Audio Joiner, moving or copying files into the tag-driven folders the splitter then uses. |
 | track_splitter | Runs last, splitting the organised recordings into tracks. |

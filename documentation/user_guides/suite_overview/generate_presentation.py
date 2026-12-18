@@ -62,6 +62,9 @@ fourth Settings tab, the full pipeline order (EQ, Dynamics and the Plugins
 chain included), Mood Analyzer's subfolder switch, the Album Art Sync and
 Lyrics Manager order, the real launch button names, and the current format
 lists for the Metadata Scrubber and Tag Field Updater.
+
+Changed in 3.6.0: the Waveform Editor joins the format table and the task
+chooser, and the launcher line names "30 more" (WP-1).
 """
 
 from __future__ import annotations
@@ -614,6 +617,17 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         "Applies one channel rule in place: mono, dual mono, phase, mid/side, width",
     ],
+    # Changed in 3.6.0: the Waveform Editor row (WP-1).
+    [
+        "Waveform Editor",
+        YES,
+        YES,
+        YES,
+        YES,
+        YES,
+        "Trims, fades, gains and normalises; reads all suite formats "
+        "and writes WAV or FLAC",
+    ],
     [
         "Undo Tag Edits",
         YES,
@@ -727,6 +741,11 @@ CHOOSER_ROWS: list[list[str]] = [
     [
         "Pull out a vocal or make a karaoke track",
         "Stem Separator - vocals, drums, bass and other",
+    ],
+    # Changed in 3.6.0: the Waveform Editor chooser row (WP-1).
+    [
+        "Trim, fade or normalise one recording's waveform",
+        "Waveform Editor - audiosuite waveform or the UTIL card",
     ],
 ]
 
@@ -2214,7 +2233,7 @@ def slide_getting_started(prs: Presentation, number: int) -> None:
         [
             Line(
                 "Every tool has its own launcher - Audio_Refinery.pyw, "
-                "BPM_Analyzer.pyw, Library_Stats.pyw, and 29 more",
+                "BPM_Analyzer.pyw, Library_Stats.pyw, and 30 more",
                 marker="\u2022",
             ),
             Line(

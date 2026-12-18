@@ -7,6 +7,7 @@ with a reason.  A new option in a parser fails here until it is listed, and
 each tool's declared option map must be non-empty.
 
 Changed in 3.4.0: initial version — the utility card option sweep.
+Changed in 3.6.0: the Waveform Editor parser joins the sweep (WP-1).
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ PARSER_PACKAGES: dict[str, str] = {
     "tag_field_updater": "tag_field_updater",
     "library_stats": "library_stats",
     "spectral_viewer": "spectral_viewer",
+    # Changed in 3.6.0: the Waveform Editor parser (WP-1).
+    "waveform_editor": "waveform_editor",
     "channel_tools": "channel_tools",
     "duplicate_finder": "duplicate_finder",
     "pitch_time": "pitch_time",
@@ -171,6 +174,12 @@ OPTION_MAP: dict[str, dict[str, Mapping]] = {
         "--start-s": _card("spectral_start_s"),
         "--end-s": _card("spectral_end_s"),
         "--max-freq": _card("spectral_max_freq"),
+    },
+    "waveform_editor": {
+        "--edit": _card("waveform_edits"),
+        "--output-dir": _card("waveform_output_dir"),
+        "--format": _card("waveform_format"),
+        "--in-place": _card("waveform_in_place"),
     },
     "channel_tools": {
         "--operation": _card("channel_tools_operation"),

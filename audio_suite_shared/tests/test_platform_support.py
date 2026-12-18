@@ -71,6 +71,7 @@ CHANGELOG.md and TECHNICAL_CHANGELOG.md).
 Changed in 2.5.0: the portable-core counts cover 29 tools (F-E4 splitter, F-E5 joiner).
 Changed in 2.7.0: the counts cover 33 tools / 30 with a subcommand (F-S4).
 Changed in 2.8.0: 32 tools / 29 with a subcommand; the denoiser is retired.
+Changed in 3.6.0: 33 tools / 30 with a subcommand (Waveform Editor, WP-1).
 """
 
 from __future__ import annotations
@@ -405,7 +406,8 @@ class TestToolTiers:
         # 32 since 2.8.0: the denoiser is retired.  The five DSP tools REFINE
         # runs as stages stopped shipping their own launcher and command (U-04).
         # Changed in 3.0.0: 33, with Spectral Repair (F-M2 order #5).
-        assert len(tools) == 32
+        # Changed in 3.6.0: 33 first-party tools, with Waveform Editor (WP-1).
+        assert len(tools) == 33
         for manifest in tools:
             assert tool_tier(manifest.id) in TIERS
 
@@ -564,10 +566,10 @@ class TestPortableCoreCLI:
             "artwork",
             "undo_tag_edits",
         ]
-        # Changed in 3.0.0: 30 commands, 29 portable-core (Spectral Repair).
-        assert len(with_cli) == 29
+        # Changed in 3.6.0: 30 commands, 29 portable-core (Waveform Editor).
+        assert len(with_cli) == 30
         # 29 of the 30 are portable-core; cd-rip is the Windows-only one.
-        assert len(self._portable_commands()) == 28
+        assert len(self._portable_commands()) == 29
 
     @pytest.mark.parametrize("command", _portable_commands())
     def test_portable_tool_help_resolves_under_a_non_windows_platform(

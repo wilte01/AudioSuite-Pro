@@ -63,6 +63,7 @@ refusal leaves.  A refused step satisfies no dependency, so its dependants are
 skipped exactly as a failed step's are.
 
 Changed in 3.2.0: the retired tool leaves the leaf table (REC-5).
+Changed in 3.6.0: the waveform editor is a graph leaf (WP-1).
 """
 
 from __future__ import annotations
@@ -326,6 +327,9 @@ DEPENDENCY_GRAPH: dict[str, list[str]] = {
     # files, so no other step has to run before it (F-M2 order #5).
     "spectral_repair": [],
     "spectral_viewer": [],
+    # Changed in 3.6.0: the waveform editor reads and rewrites its own files,
+    # so no other step has to run before it (WP-1).
+    "waveform_editor": [],
     "file_reorganizer": [],
     "lyrics_manager": [],
     "audio_refinery": [],

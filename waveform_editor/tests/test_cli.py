@@ -1,0 +1,404 @@
+"""Tests for the ``audiosuite waveform`` command and the headless entry point.
+
+Changed in 3.6.0: new tests for the Waveform Editor CLI and app entry (WP-1).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import math
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+import soundfile as sf
+from click.testing import CliRunner
+
+from audio_suite_shared.batch_undo import list_recent_batches, revert_batch_by_id
+from audio_suite_shared.cli_app import cli
+from waveform_editor import app
+from waveform_editor.core import file_processor
+
+
+def _write_tone(
+    path: Path,
+    *,
+    frames: int = 800,
+    sample_rate: int = 8000,
+    channels: int = 1,
+    subtype: str = "PCM_16",
+) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    t = np.arange(frames, dtype=np.float64) / sample_rate
+    mono = 0.4 * np.sin(2.0 * math.pi * 220.0 * t)
+    data = np.tile(mono, (channels, 1))
+    fmt = "WAV" if path.suffix.lower() == ".wav" else "FLAC"
+    sf.write(str(path), data.T, sample_rate, format=fmt, subtype=subtype)
+    return path
+
+
+def _frames(path: Path) -> int:
+    return int(sf.info(str(path)).frames)
+
+
+class TestWaveformCommand:
+    def test_dry_run_json_reports_plan_without_writing(self, tmp_path: Path) -> None:
+        source = _write_tone(tmp_path / "library" / "track.wav")
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(source),
+                "--edit",
+                "delete:0.01-0.02",
+                "--output-dir",
+                str(tmp_path / "out"),
+                "--dry",
+                "--json",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["tool"] == "waveform_editor"
+        assert payload["command"] == "waveform"
+        assert payload["dry_run"] is True
+        assert payload["total"] == 1
+        assert payload["processed"] == 1
+        assert payload["succeeded"] == 1
+        assert payload["errors"] == 0
+        assert payload["written"] == 0
+        assert payload["path"] == str(source)
+        assert payload["edits"] == ["delete:0.01-0.02"]
+        assert payload["output_dir"] == str(tmp_path / "out")
+        assert payload["format"] == "auto"
+        assert payload["in_place"] is False
+        assert payload["files"] == [
+            {
+                "source": str(source),
+                "output": str(tmp_path / "out" / "track_edited.wav"),
+                "status": "planned",
+                "error": "",
+            }
+        ]
+        assert "[DRY]" in result.stderr
+        assert not (tmp_path / "out").exists()
+
+    def test_live_copy_writes_output_and_text_summary(self, tmp_path: Path) -> None:
+        source = _write_tone(tmp_path / "track.wav", frames=800)
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(source),
+                "--edit",
+                "crop:0.02-0.05",
+                "--edit",
+                "gain:-3",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        destination = tmp_path / "track_edited.wav"
+        assert destination.is_file()
+        assert _frames(destination) == 240
+        assert _frames(source) == 800
+        assert "[OK]" in result.output
+        assert "Summary: 1 file(s), 1 written, 0 error(s)" in result.output
+
+    def test_live_json_format_flac_and_comma_edits(self, tmp_path: Path) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        out = tmp_path / "out"
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(source),
+                "--edit",
+                "gain:-3,delete:0.01-0.02",
+                "--output-dir",
+                str(out),
+                "--format",
+                "flac",
+                "--json",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["written"] == 1
+        assert payload["format"] == "flac"
+        assert payload["edits"] == ["gain:-3", "delete:0.01-0.02"]
+        destination = out / "track_edited.flac"
+        assert destination.is_file()
+        assert sf.info(str(destination)).format == "FLAC"
+        assert payload["files"][0]["status"] == "written"
+
+    def test_in_place_uses_one_undo_batch(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        calls: list[tuple[str, str]] = []
+
+        @contextlib.contextmanager
+        def _fake_batch(tool_name: str, operation_type: str) -> Iterator[str]:
+            calls.append((tool_name, operation_type))
+            yield "batch"
+
+        snapshot = MagicMock()
+        monkeypatch.setattr(file_processor, "active_batch", _fake_batch)
+        monkeypatch.setattr(file_processor, "record_audio_overwrite_snapshot", snapshot)
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(source),
+                "--edit",
+                "delete:0.01-0.02",
+                "--in-place",
+                "--json",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["in_place"] is True
+        assert payload["written"] == 1
+        assert _frames(source) == 720
+        assert calls == [("waveform_editor", "waveform_edit")]
+        snapshot.assert_called_once_with(str(source), "waveform_edit")
+
+    def test_in_place_real_undo_batch_restores_original_bytes(
+        self, tmp_path: Path
+    ) -> None:
+        """Changed in 3.6.0: the live in-place path records a restorable batch."""
+        source = _write_tone(tmp_path / "track.wav", frames=800)
+        original = source.read_bytes()
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(source),
+                "--edit",
+                "delete:0.01-0.02",
+                "--in-place",
+                "--json",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert source.read_bytes() != original
+        batches = [
+            batch
+            for batch in list_recent_batches()
+            if batch.tool_name == "waveform_editor"
+        ]
+        assert batches, "the in-place run recorded no undo batch"
+        batch = batches[0]
+        assert batch.operation_type == "waveform_edit"
+        assert batch.record_count == 1
+        reverted = revert_batch_by_id(batch.batch_id)
+        assert reverted.reverted == 1
+        assert reverted.failed == 0
+        assert source.read_bytes() == original
+
+    def test_dry_run_in_place_opens_no_undo_batch(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        before = source.read_bytes()
+        batch = MagicMock()
+        monkeypatch.setattr(file_processor, "active_batch", batch)
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(source),
+                "--edit",
+                "delete:0.01-0.02",
+                "--in-place",
+                "--dry",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        batch.assert_not_called()
+        assert source.read_bytes() == before
+
+    def test_per_file_error_exits_one_and_publishes_json(self, tmp_path: Path) -> None:
+        source = tmp_path / "song.mp3"
+        source.write_bytes(b"fake")
+        good = _write_tone(tmp_path / "good.wav")
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(tmp_path),
+                "--edit",
+                "gain:-1",
+                "--in-place",
+                "--json",
+            ],
+        )
+        assert result.exit_code == 1, result.output
+        payload = json.loads(result.stdout)
+        assert payload["total"] == 2
+        assert payload["errors"] == 1
+        assert payload["written"] == 1
+        statuses = {
+            Path(item["source"]).name: item["status"] for item in payload["files"]
+        }
+        assert statuses == {"good.wav": "written", "song.mp3": "failed"}
+        assert good.is_file()
+        assert "[ERROR]" in result.stderr
+
+    def test_no_audio_files_is_a_run_failure(self, tmp_path: Path) -> None:
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            ["waveform", str(empty), "--edit", "gain:-1", "--dry", "--json"],
+        )
+        assert result.exit_code == 1, result.output
+        payload = json.loads(result.stdout)
+        assert payload["errors"] == 1
+        assert "No supported audio files found" in payload["error"]
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            [],
+            ["--edit", "bogus:0-1"],
+            ["--edit", ""],
+            ["--edit", "gain:-1", "--format", "wav", "--in-place"],
+            ["--edit", "gain:-1", "--output-dir", "out", "--in-place"],
+        ],
+    )
+    def test_bad_options_are_usage_errors(
+        self, tmp_path: Path, extra: list[str]
+    ) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        runner = CliRunner()
+        result = runner.invoke(cli, ["waveform", str(source), *extra])
+        assert result.exit_code == 2, result.output
+
+    def test_missing_path_publishes_json_error_and_exits_two(
+        self, tmp_path: Path
+    ) -> None:
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(tmp_path / "missing.wav"),
+                "--edit",
+                "gain:-1",
+                "--json",
+            ],
+        )
+        assert result.exit_code == 2, result.output
+        payload = json.loads(result.stdout)
+        assert payload["command"] == "waveform"
+        assert payload["errors"] == 1
+        assert payload["error"]
+
+
+class TestAppEntry:
+    def test_no_arguments_prints_usage_and_exits_two(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw"])
+        with pytest.raises(SystemExit) as excinfo:
+            app.main()
+        assert excinfo.value.code == 2
+        assert "audiosuite waveform" in capsys.readouterr().err
+
+    def test_invalid_arguments_exit_two(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            sys, "argv", ["Waveform_Editor.pyw", str(tmp_path), "--edit", "bad"]
+        )
+        with pytest.raises(SystemExit) as excinfo:
+            app.main()
+        assert excinfo.value.code == 2
+
+    def test_dry_run_prints_plan_and_exits_zero(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Waveform_Editor.pyw",
+                str(source),
+                "--edit",
+                "gain:-3",
+                "--dry",
+                "--start",
+                "--end",
+            ],
+        )
+        app.main()
+        output = capsys.readouterr().out
+        assert "[DRY] would write" in output
+        assert not (tmp_path / "track_edited.wav").exists()
+
+    def test_live_run_writes_copy(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Waveform_Editor.pyw",
+                str(source),
+                "--edit",
+                "crop:0.02-0.05",
+                "--live",
+            ],
+        )
+        app.main()
+        assert (tmp_path / "track_edited.wav").is_file()
+
+    def test_empty_folder_and_failed_file_exit_one(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["Waveform_Editor.pyw", str(empty), "--edit", "gain:-1", "--dry"],
+        )
+        with pytest.raises(SystemExit) as excinfo:
+            app.main()
+        assert excinfo.value.code == 1
+
+        bad = tmp_path / "bad.wav"
+        bad.write_bytes(b"not audio")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["Waveform_Editor.pyw", str(bad), "--edit", "gain:-1", "--live"],
+        )
+        with pytest.raises(SystemExit) as excinfo:
+            app.main()
+        assert excinfo.value.code == 1
+        assert "[ERROR]" in capsys.readouterr().err

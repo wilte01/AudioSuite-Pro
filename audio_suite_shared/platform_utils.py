@@ -29,6 +29,7 @@ working directory looking for a folder named after the project (D-44).
 Changed in 2.8.0: the guide mapping loses the retired denoiser.
 
 Changed in 3.2.0: the retired batch tagger's guide leaves the map (REC-5).
+Changed in 3.6.0: maps the Waveform Editor's guide (WP-1).
 """
 # Changed in 3.3.1: a window is fitted to the screen it opens on.
 # Changed in 3.5.1: one shared guide locator feeds open_help and the in-app
@@ -176,6 +177,7 @@ guide_to_program = {
     "Tempo_Analyzer_User_Guide.docx": "tempo_analyzer",
     "Track_Splitter_User_Guide.docx": "track_splitter",
     "Undo_Tag_Edits_User_Guide.docx": "undo_tag_edits",
+    "Waveform_Editor_User_Guide.docx": "waveform_editor",
 }
 
 

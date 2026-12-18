@@ -42,6 +42,7 @@ validates the value (F-E9).
 Changed in 2.7.0: ``pitch_time`` is declared and driven (F-S4).
 
 Changed in 2.8.0: the handshake table and its exception count follow 32 tools.
+Changed in 3.6.0: the Waveform Editor joins as a driven tool (WP-1).
 """
 
 from __future__ import annotations
@@ -143,6 +144,12 @@ class _DriverState:
         "spectral_repair_start": "0",
         "spectral_repair_end": "0",
         "spectral_repair_method": "interpolate",
+        # Changed in 3.6.0: the Waveform Editor's saved edit script and output
+        # options; a blank script would block the step (WP-1).
+        "waveform_edits": "gain:-1",
+        "waveform_output_dir": "",
+        "waveform_format": "auto",
+        "waveform_in_place": False,
         "track_splitter_naming": "{track:02d} - {title}",
         "cue_sheet_output": "",
         "cue_sheet_album_title": "",
@@ -251,6 +258,8 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "album_art_normalizer": ToolSpec(reason=_UNCHANGED),
     "library_stats": ToolSpec("library_stats.utils.cli_args"),
     "spectral_viewer": ToolSpec("spectral_viewer.utils.cli_args"),
+    # Changed in 3.6.0: the waveform editor's launcher parser (WP-1).
+    "waveform_editor": ToolSpec("waveform_editor.utils.cli_args"),
     # Changed in 3.0.0: the spectral repair editor's batch command (F-M2 order
     # #5) is driven with the shared four-flag handshake.
     "spectral_repair": ToolSpec("spectral_repair.utils.cli_args"),
@@ -325,10 +334,10 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        # Changed in 3.0.0: Spectral Repair joins as a driven tool (F-M2 order
-        # #5), so the table holds 33 and the exceptions 18.
-        assert len(HANDSHAKE_TOOLS) == 32
-        assert len(DRIVEN_TOOLS) == 16, DRIVEN_TOOLS
+        # Changed in 3.6.0: the Waveform Editor joins as a driven tool
+        # (WP-1), so the table holds 33 and the exceptions 16.
+        assert len(HANDSHAKE_TOOLS) == 33
+        assert len(DRIVEN_TOOLS) == 17, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
         assert len(excluded) == 16
 

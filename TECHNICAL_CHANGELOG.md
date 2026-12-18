@@ -29,6 +29,26 @@ used once, and every bullet belongs to exactly one of them.
   the edited audio and `documentation/docs/api.md` lists both modules. The
   Waveform Editor tool package, GUI and Spectral Viewer integration follow in
   the next stage.
+- **Waveform Editor tool package, CLI, card and registration (WP-1 stage 2,
+  PLAN_2026-12-17_feature_roadmap.md).**   `waveform_editor/` adds
+  `core/edit_script.py` (grammar, per-file clipboard and measured results),
+  `core/audio_io.py` (soundfile WAV/FLAC I/O with subtype preservation and the
+  shared loader for other containers), `core/file_processor.py` (batch
+  outcomes, copy/in-place rules, shared option validation, atomic writes and
+  undo snapshots through `active_batch`), `utils/cli_args.py` (launcher
+  grammar, re-exporting the shared validation used by the card and argument
+  builder), `cli.py` (`waveform`), `app.py` and tests;
+  `Waveform_Editor.pyw` is the headless launcher and
+  `master_driver/ui/cards/waveform_editor_card.py` builds the UTIL card. The
+  manifest ships `standalone=False` in this stage, so the driver requires a
+  directory and runs the headless step in Parallel mode too.
+  Registered in the manifest, CLI app/schema, guide registry, Master Driver
+  state/argument builder/batch orchestrator, `pyproject.toml`, tests and the
+  `posix-smoke` selection (five new modules, passed floor 1870). Generated
+  README and docs index tables, platform matrix, presentation and guide
+  `.docx` files are rebuilt; the CLI payload corpus and schema are recorded.
+  The Tk editing window, Spectral Viewer integration and completion parity
+  remain for the next stage.
 
 ## [3.5.1] - 2026-12-17
 

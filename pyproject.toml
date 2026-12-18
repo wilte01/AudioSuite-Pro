@@ -408,6 +408,8 @@ testpaths = [
     "tempo_analyzer/tests",
     "track_splitter/tests",
     "utilities/tests",
+    # Changed in 3.6.0: the waveform editor's tests (WP-1).
+    "waveform_editor/tests",
 ]
 # Changed in 2.1.0: ``worker_memory`` joins the opt-in markers.  The two
 # worker-memory cases run three real analysis batches (~23 s) and their figures
@@ -492,6 +494,8 @@ source = [
     "tempo_analyzer",
     "track_splitter",
     "utilities",
+    # Changed in 3.6.0: the waveform editor's coverage (WP-1).
+    "waveform_editor",
 ]
 omit = [
     "*/tests/*",

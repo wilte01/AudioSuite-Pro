@@ -172,6 +172,8 @@ def _make_state(
         # Changed in 2.5.0: the Audio Joiner reads its toggle and boundary
         # settings (F-E5).
         "audio_joiner",
+        # Changed in 3.6.0: the Waveform Editor step (WP-1).
+        "waveform_editor",
     ):
         state.module_toggles[key] = _bool_var(True)
 
@@ -273,6 +275,11 @@ def _make_state(
         state.spectral_repair_method,
         state.spectral_repair_n_fft,
     ) = (_str_var("0"), _str_var("0"), _str_var("interpolate"), _str_var("2048"))
+    # Changed in 3.6.0: the Waveform Editor card's controls (WP-1).
+    state.waveform_edits = _str_var("")
+    state.waveform_output_dir = _str_var("")
+    state.waveform_format = _str_var("auto")
+    state.waveform_in_place = _bool_var(False)
     _add_tag_field_updater_state(state)
     state.audio_joiner_order = _str_var("")
     state.audio_joiner_output = _str_var("")
@@ -1084,6 +1091,73 @@ class TestBuildUtilityArgs:
         assert args[args.index("--start-s") + 1] == "1.5"
         assert args[args.index("--end-s") + 1] == "2.5"
         assert args[args.index("--max-freq") + 1] == "4000"
+
+    def test_waveform_editor_emits_edit_and_options(self):
+        """Changed in 3.6.0: the saved script and output rules reach the run."""
+        state = _make_state()
+        state.waveform_edits = _str_var("crop:0-1,gain:-3")
+        state.waveform_output_dir = _str_var("D:/out")
+        state.waveform_format = _str_var("flac")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "waveform_editor")[2]
+        assert args[:4] == ["/music", "--dry", "--no-start", "--no-end"]
+        assert args[args.index("--edit") + 1] == "crop:0-1,gain:-3"
+        assert args[args.index("--output-dir") + 1] == "D:/out"
+        assert args[args.index("--format") + 1] == "flac"
+        assert "--in-place" not in args
+
+    def test_waveform_editor_in_place_reaches_args(self):
+        """Changed in 3.6.0: the in-place tick reaches the run without copies."""
+        state = _make_state()
+        state.waveform_edits = _str_var("gain:-1")
+        state.waveform_in_place = _bool_var(True)
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "waveform_editor")[2]
+        assert "--in-place" in args
+        assert "--output-dir" not in args
+        assert "--format" not in args
+
+    def test_waveform_editor_blocks_a_bad_script(self):
+        """Changed in 3.6.0: a blank or malformed script blocks the step."""
+        state = _make_state()
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "waveform_editor")[2]
+        assert args == []
+        assert "at least one edit" in args.reason
+
+        state.waveform_edits = _str_var("nope:0-1")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "waveform_editor")[2]
+        assert args == []
+        assert "Unknown edit operation" in args.reason
+
+    def test_waveform_editor_blocks_in_place_with_output_folder(self):
+        """Changed in 3.6.0: in-place and an output folder conflict."""
+        state = _make_state()
+        state.waveform_edits = _str_var("gain:-1")
+        state.waveform_output_dir = _str_var("D:/out")
+        state.waveform_in_place = _bool_var(True)
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "waveform_editor")[2]
+        assert args == []
+        assert "output folder" in args.reason
+
+    def test_waveform_editor_omits_optional_flags_by_default(self):
+        """Changed in 3.6.0: auto format, no folder and copy mode add no args."""
+        state = _make_state()
+        state.waveform_edits = _str_var("crop:0-1")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "waveform_editor")[2]
+        assert args == [
+            "/music",
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--edit",
+            "crop:0-1",
+            "--no-clear-logs",
+            "--no-parallel-run",
+        ]
 
     def test_spectral_repair_selection_in_args(self):
         """Changed in 3.4.0: the card's selection and FFT size travel."""

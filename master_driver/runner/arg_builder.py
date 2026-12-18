@@ -61,6 +61,9 @@ batch and a hand run configure one run: the CUE sheet's target and album
 fields, the Library Statistics scan mode and Camelot tick, the Track Splitter's
 naming pattern, the Spectral Viewer's colour map, the Spectral Repair's
 selection and analysis window, and the Tag Field Updater's filename source.
+
+Changed in 3.6.0: builds the waveform editor argv from its saved edit script
+and output options (WP-1).
 """
 
 from __future__ import annotations
@@ -477,6 +480,11 @@ def _build_utility_tool_args(
             )
         ),
         "spectral_viewer": lambda: _build_spectral_viewer_args(
+            path, mode_flag, start_flag, end_flag, state
+        ),
+        # Changed in 3.6.0: the waveform editor's saved edit script and output
+        # rules (WP-1).
+        "waveform_editor": lambda: _build_waveform_editor_args(
             path, mode_flag, start_flag, end_flag, state
         ),
         # Changed in 3.0.0: the spectral repair editor's saved operation
@@ -1216,6 +1224,31 @@ def _build_spectral_viewer_args(
         "--max-freq",
         state.spectral_max_freq.get() or "0",
     ]
+
+
+def _build_waveform_editor_args(
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+    state: AppState,
+) -> list[str]:
+    """Return the Waveform Editor argv after checking its shared rules."""
+    from waveform_editor.utils.cli_args import options_error
+
+    edits = state.waveform_edits.get().strip()
+    output_dir = state.waveform_output_dir.get().strip()
+    output_format = state.waveform_format.get().strip() or "auto"
+    in_place = bool(state.waveform_in_place.get())
+    problem = options_error(edits, output_dir, output_format, in_place)
+    if problem:
+        return BlockedArgs(problem)
+    return (
+        [path, mode_flag, start_flag, end_flag, "--edit", edits]
+        + (["--output-dir", output_dir] if output_dir else [])
+        + (["--format", output_format] if output_format != "auto" else [])
+        + (["--in-place"] if in_place else [])
+    )
 
 
 def _build_cd_ripper_args(

@@ -61,6 +61,7 @@ Changed in 2.8.0: the denoiser leaves the manifest, and the utility orders close
 gap.
 
 Changed in 3.2.0: the Mood Analysis Batch Tagger manifest leaves the registry (REC-5).
+Changed in 3.6.0: registers the ``waveform_editor`` manifest (WP-1).
 """
 
 from __future__ import annotations
@@ -675,7 +676,9 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="split",
         standalone=True,
         group="organise",
-        order=200,
+        # Changed in 3.6.0: the Waveform Editor takes the repair block's last
+        # ten, so the organise tools shift by ten without changing order.
+        order=210,
     ),
     ToolManifest(
         id="audio_joiner",
@@ -686,7 +689,8 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="join",
         standalone=True,
         group="organise",
-        order=180,
+        # Changed in 3.6.0: renumbered from 180 for the Waveform Editor.
+        order=190,
     ),
     # Changed in 2.7.0: registers the pitch/time tool (F-S4).  It joins the
     # repair block alphabetically, so the tools after it are renumbered into
@@ -746,7 +750,8 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         cli_command="reorganize",
         standalone=True,
         group="organise",
-        order=190,
+        # Changed in 3.6.0: renumbered from 190 for the Waveform Editor.
+        order=200,
     ),
     ToolManifest(
         id="tag_field_updater",
@@ -784,6 +789,24 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
         standalone=True,
         group="repair",
         order=170,
+    ),
+    # Changed in 3.6.0: the waveform editor joins the repair block
+    # alphabetically after Stem Separator (WP-1).
+    ToolManifest(
+        id="waveform_editor",
+        name="Waveform Editor",
+        category="utility",
+        pyw_filename="Waveform_Editor.pyw",
+        description=(
+            "Edit audio on a waveform: trim, delete, paste, fade, gain and normalise"
+        ),
+        cli_command="waveform",
+        # Changed in 3.6.0: no window yet, so the driver treats this as a
+        # normal batch step (it needs a directory and runs in parallel);
+        # flip to True when the Tk editing window lands (WP-1).
+        standalone=False,
+        group="repair",
+        order=180,
     ),
     ToolManifest(
         id="duplicate_finder",

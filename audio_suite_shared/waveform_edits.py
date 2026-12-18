@@ -54,6 +54,7 @@ __all__ = [
     "fade_in",
     "fade_out",
     "gain",
+    "measure_buffer",
     "normalise",
     "paste",
 ]
@@ -206,7 +207,7 @@ def _selection_bounds(audio: FloatBuffer, selection: TimeSelection) -> tuple[int
     return selection.start_frame, selection.end_frame
 
 
-def _measure(buffer: FloatBuffer, sample_rate: int) -> EditReport:
+def measure_buffer(buffer: FloatBuffer, sample_rate: int) -> EditReport:
     """Measure *buffer* into an :class:`EditReport`."""
     absolute: FloatBuffer = np.abs(buffer)
     peak = float(np.max(absolute))
@@ -273,7 +274,7 @@ def crop(
     buffer = _validated_buffer(audio)
     start, end = _selection_bounds(buffer, selection)
     edited: FloatBuffer = np.array(buffer[:, start:end], dtype=np.float64, copy=True)
-    return EditResult(edited, _measure(edited, sample_rate))
+    return EditResult(edited, measure_buffer(edited, sample_rate))
 
 
 def delete(
@@ -299,7 +300,7 @@ def delete(
     if start == 0 and end == int(buffer.shape[1]):
         raise EditError("Deleting that selection would remove all the audio.")
     edited: FloatBuffer = np.concatenate((buffer[:, :start], buffer[:, end:]), axis=1)
-    return EditResult(edited, _measure(edited, sample_rate))
+    return EditResult(edited, measure_buffer(edited, sample_rate))
 
 
 def copy_selection(
@@ -325,7 +326,7 @@ def copy_selection(
     buffer = _validated_buffer(audio)
     start, end = _selection_bounds(buffer, selection)
     copied: FloatBuffer = np.array(buffer[:, start:end], dtype=np.float64, copy=True)
-    return EditResult(copied, _measure(copied, sample_rate))
+    return EditResult(copied, measure_buffer(copied, sample_rate))
 
 
 def paste(
@@ -372,7 +373,7 @@ def paste(
     edited: FloatBuffer = np.concatenate(
         (buffer[:, :at_frame], clip, buffer[:, at_frame:]), axis=1
     )
-    return EditResult(edited, _measure(edited, sample_rate))
+    return EditResult(edited, measure_buffer(edited, sample_rate))
 
 
 def _apply_fade(
@@ -390,7 +391,7 @@ def _apply_fade(
     envelope = _fade_envelope(end - start, curve, fade_in=fade_in)
     edited: FloatBuffer = buffer.copy()
     edited[:, start:end] = edited[:, start:end] * envelope
-    return EditResult(edited, _measure(edited, sample_rate))
+    return EditResult(edited, measure_buffer(edited, sample_rate))
 
 
 def fade_in(
@@ -487,7 +488,7 @@ def gain(
             edited[:, start:end] = edited[:, start:end] * factor
     if not bool(np.isfinite(edited).all()):
         raise EditError(f"A gain of {gain_value} dB would overflow the audio samples.")
-    return EditResult(edited, _measure(edited, sample_rate))
+    return EditResult(edited, measure_buffer(edited, sample_rate))
 
 
 def normalise(
@@ -543,7 +544,7 @@ def normalise(
     edited: FloatBuffer = buffer.copy()
     scaled: FloatBuffer = region * factor
     edited[:, start:end] = scaled
-    return EditResult(edited, _measure(edited, sample_rate))
+    return EditResult(edited, measure_buffer(edited, sample_rate))
 
 
 class EditHistory:

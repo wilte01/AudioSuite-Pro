@@ -56,6 +56,9 @@ Changed in 2.1.6: initial version (R-12, PLAN_audit_2026-10-24_deferred_p2p3.md)
 Changed in 2.3.1: the five retired DSP tools shrank the selection's
 parametrisations, so the floor is re-measured at 1740 passed / 1 skipped and
 PLAN_restoration_2026-10-31.md D20 names what moved.
+
+Changed in 3.6.0: the five Waveform Editor test modules join the selection
+(130 focused tests), moving the floor to 1870 passed / 1 skipped.
 """
 
 from __future__ import annotations
@@ -113,12 +116,19 @@ MODULES: tuple[str, ...] = (
     "file_reorganizer/tests/test_cli.py",
     "tag_editor/tests/test_cli.py",
     "tag_editor/tests/test_csv_io.py",
+    # Changed in 3.6.0: the Waveform Editor modules (WP-1).
+    "waveform_editor/tests/test_edit_script.py",
+    "waveform_editor/tests/test_audio_io.py",
+    "waveform_editor/tests/test_file_processor.py",
+    "waveform_editor/tests/test_cli_args.py",
+    "waveform_editor/tests/test_cli.py",
 )
 
 #: The lowest passed count the leg accepts, and the highest skip count - both
 #: the leg's own measurement, re-taken on the 2.3.1 cut (1740 passed, 1 skipped)
 #: rather than a padded margin; the module docstring says why equality is safe.
-PASSED_FLOOR = 1740
+#: Changed in 3.6.0: adds the 130 focused Waveform Editor tests to 1740.
+PASSED_FLOOR = 1870
 SKIP_CEILING = 1
 
 #: Tool packages and locks that must stay out of the selection: the CD Ripper's

@@ -238,6 +238,8 @@ _TOOL_CLI_MODULES: tuple[tuple[str, str], ...] = (
     ("tag_field_updater.cli", "tag-update"),
     ("tempo_analyzer.cli", "tempo"),
     ("track_splitter.cli", "split"),
+    # Changed in 3.6.0: the waveform editor's command (WP-1).
+    ("waveform_editor.cli", "waveform"),
 )
 
 

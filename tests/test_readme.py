@@ -151,11 +151,13 @@ class TestIndexGeneration:
 class TestMetadataLock:
     """The distribution metadata ships the README and its index is whole."""
 
+    # Changed in 3.6.0: the distribution tool count follows the registry to 34
+    # (Waveform Editor, WP-1).
     # Changed in 3.0.0: the distribution tool count follows the registry to 33
     # (Spectral Viewer).
     # Changed in 2.6.0: the distribution tool count follows the registry to 31
     # (CUE Sheet Generator, F-E8).
-    def test_pyproject_ships_the_readme_and_32_tool_rows(self) -> None:
+    def test_pyproject_ships_the_readme_and_33_tool_rows(self) -> None:
         from audio_suite_shared.tool_plugin import get_registry
 
         with (REPO_ROOT / "pyproject.toml").open("rb") as fh:
@@ -167,7 +169,7 @@ class TestMetadataLock:
         assert declared_readme == README.name
         # The distribution's tool count, not the install's: a plugin adds a
         # registry entry, never a README row.
-        assert len(get_registry().first_party) == 32
+        assert len(get_registry().first_party) == 33
 
 
 class TestRegistrationLock:

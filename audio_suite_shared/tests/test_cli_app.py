@@ -504,13 +504,15 @@ class TestDiscoverabilityContract:
 
         Changed in 3.0.0: the counts move to 33 tools / 30 commands with the
         Spectral Repair editor's batch command (F-M2 order #5).
+        Changed in 3.6.0: the counts move to 33 tools / 30 commands with the
+        Waveform Editor's batch command (WP-1).
         """
         tools = get_registry().first_party
-        assert len(tools) == 32
+        assert len(tools) == 33
         result = runner.invoke(cli, ["--help"])
         assert result.exit_code == 0
         with_subcommand = [m for m in tools if m.cli_command]
-        assert len(with_subcommand) == 29
+        assert len(with_subcommand) == 30
         for manifest in with_subcommand:
             assert manifest.cli_command in result.output, (
                 f"{manifest.id}: '{manifest.cli_command}' is not listed in "

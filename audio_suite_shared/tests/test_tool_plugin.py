@@ -35,6 +35,7 @@ group instead, which the lock asserts by forbidding a reorder
 Changed in 2.7.0: the registry locks count 33 tools and 21 utilities (F-S4).
 
 Changed in 3.2.0: the frozen counts and id sets drop the retired manifest (REC-5).
+Changed in 3.6.0: the frozen counts add the Waveform Editor (WP-1).
 """
 
 from pathlib import Path
@@ -205,7 +206,7 @@ class TestDefaultRegistry:
     def test_registry_is_populated(self):
         r = get_registry()
         assert len(r) >= 16  # all first-party tools
-        assert len(r.first_party) == 32  # 11 enrich + 20 utility + 1 refinery
+        assert len(r.first_party) == 33  # 11 enrich + 21 utility + 1 refinery
         # A plugin adds a registry entry, never a first-party one.
         assert len(r) == len(r.first_party) + len(r.plugins)
         assert r.plugins, "the shipped example plugin did not register"
@@ -271,6 +272,8 @@ class TestDefaultRegistry:
             "restoration",
             "channel_tools",
             "pitch_time",
+            # Changed in 3.6.0: the Waveform Editor utility (WP-1).
+            "waveform_editor",
         }
         assert ids == expected
 
@@ -315,6 +318,8 @@ class TestDefaultRegistry:
             # Plan G2: the CLI subcommand is `refine`, and the manifest now
             # says so instead of leaving audio_refinery CLI-less by omission.
             "refine",
+            # Changed in 3.6.0: the Waveform Editor command (WP-1).
+            "waveform",
         }
         assert commands == expected
 
@@ -439,7 +444,7 @@ class TestRemovedStandaloneTools:
         utilities = [m.id for m in r.by_category("utility") if not m.plugin]
         cards = [m.id for m in r.driver_by_category("utility") if not m.plugin]
 
-        assert len(utilities) == 20, utilities
+        assert len(utilities) == 21, utilities
         assert sorted(cards) == sorted(utilities)
 
     def test_no_launcher_and_no_command_survive(self):

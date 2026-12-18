@@ -54,6 +54,7 @@ Reorganizer's pre-filled pattern templates.
 
 Changed in 3.4.0: ``CARD_SETTING_NAMES`` lists every card variable the batch
 reads, so ``suite_config`` saves and restores them between sessions.
+Changed in 3.6.0: adds the Waveform Editor card's controls (WP-1).
 """
 
 from __future__ import annotations
@@ -79,6 +80,7 @@ from music_format_converter.core.formats import (
 from spectral_viewer.core.spectrogram import DEFAULT_CMAP
 from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
 from track_splitter.core.models import DEFAULT_NAMING
+from waveform_editor.core.file_processor import DEFAULT_FORMAT
 
 #: Every card variable the batch reads.  ``suite_config`` saves these values
 #: and restores them on the next launch; a missing key keeps the default.
@@ -167,6 +169,11 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "spectral_repair_end",
     "spectral_repair_method",
     "spectral_repair_n_fft",
+    # Changed in 3.6.0: the Waveform Editor card's settings.
+    "waveform_edits",
+    "waveform_output_dir",
+    "waveform_format",
+    "waveform_in_place",
     "file_reorg_output_dir",
     "file_reorg_action",
     "file_reorg_specific_pattern",
@@ -275,6 +282,22 @@ class AppState:
             tk.StringVar(master, value="interpolate"),
             tk.StringVar(master, value="2048"),
         )
+
+    def _init_waveform_editor(self, master: tk.Misc | None) -> None:
+        """Create the Waveform Editor card's saved controls.
+
+        Kept out of ``__init__`` so that method stays inside its statement
+        budget as tools are added.
+
+        Args:
+            master: The Tk master the variables are bound to.
+        """
+        # Changed in 3.6.0: the card's edit script, output folder, format and
+        # in-place switch (WP-1).
+        self.waveform_edits = tk.StringVar(master, value="")
+        self.waveform_output_dir = tk.StringVar(master, value="")
+        self.waveform_format = tk.StringVar(master, value=DEFAULT_FORMAT)
+        self.waveform_in_place = tk.BooleanVar(master, value=False)
 
     def __init__(self, master: tk.Misc | None = None) -> None:
         registry = get_registry()
@@ -474,6 +497,7 @@ class AppState:
         )
 
         self._init_spectral_repair(master)
+        self._init_waveform_editor(master)
 
         # ── File Reorganizer controls ─────────────────────────────────────────
         # Changed in 3.4.0: both pattern editors start at the templates the

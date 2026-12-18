@@ -66,6 +66,7 @@ tool entry in the manifest.
 | Restoration (Declip) | `Restoration.pyw` | [Markdown](../user_guides/individual_programs/restoration/Restoration_User_Guide.md) |
 | Spectral Repair | `Spectral_Repair.pyw` | [Markdown](../user_guides/individual_programs/spectral_repair/Spectral_Repair_User_Guide.md) |
 | Stem Separator | `Stem_Separator.pyw` | [Markdown](../user_guides/individual_programs/stem_separator/Stem_Separator_User_Guide.md) |
+| Waveform Editor | `Waveform_Editor.pyw` | [Markdown](../user_guides/individual_programs/waveform_editor/Waveform_Editor_User_Guide.md) |
 | Audio Joiner | `Audio_Joiner.pyw` | [Markdown](../user_guides/individual_programs/audio_joiner/Audio_Joiner_User_Guide.md) |
 | Tag-Based File Reorganizer | `File_Reorganizer.pyw` | [Markdown](../user_guides/individual_programs/file_reorganizer/File_Reorganizer_User_Guide.md) |
 | Track Splitter | `Track_Splitter.pyw` | [Markdown](../user_guides/individual_programs/track_splitter/Track_Splitter_User_Guide.md) |
@@ -74,7 +75,7 @@ tool entry in the manifest.
 
 ## Suite-wide guides
 
-* {doc}`user/suite-overview` — how the 32 tools are grouped, what
+* {doc}`user/suite-overview` — how the 33 tools are grouped, what
   each Master Driver tab runs, and how a batch is ordered.
 * {doc}`user/security` — encrypted API keys and how
   to recover them, safe file selection, and what each security message means.

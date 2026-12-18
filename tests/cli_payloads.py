@@ -217,6 +217,10 @@ def argv_for(command: str, work: Path) -> list[str]:
         # The command refuses a run that names neither mode, so the recording
         # names one; the dry run reports the projection and writes nothing.
         return [str(library), "--rate", "1.25", "--dry"]
+    if command == "waveform":
+        # Changed in 3.6.0: dry run on the 0.05 s fixture WAV, deleting a
+        # 10 ms span and planning the copy without writing it (WP-1).
+        return [str(wav), "--edit", "delete:0.01-0.02", "--dry"]
     return [str(library), "--dry"]
 
 

@@ -7,6 +7,7 @@ value, unknown option), so the only way to learn why was to scrape Click's
 stderr - the coupling ``cli_schema`` exists to remove.
 
 Changed in 3.0.0: the table covers the ``spectral`` command (F-M2 order #5).
+Changed in 3.6.0: the table gains ``waveform`` (Waveform Editor, WP-1).
 
 Five layers:
 
@@ -52,6 +53,9 @@ and so declares the two invocation-shape errors `doctor` does.
 Changed in 2.8.0: the usage table loses the ``denoise`` rows.
 
 Changed in 3.2.0: the retired command's usage case leaves (REC-5).
+
+Changed in 3.6.0: the usage table gains ``waveform``, which refuses a path
+with no ``--edit`` as a usage error before any file is opened (WP-1).
 """
 
 from __future__ import annotations
@@ -141,6 +145,8 @@ _USAGE_CASES: dict[str, dict[str, list[str]]] = {
     "tag-edit": {"missing": [], "invalid": [MISSING_PATH]},
     "tag-update": {"missing": [], "invalid": [MISSING_PATH]},
     "tempo": {"missing": [], "invalid": [MISSING_PATH]},
+    # ``waveform`` requires at least one edit, refused before any file opens.
+    "waveform": {"missing": [], "invalid": [LIBRARY]},
 }
 
 

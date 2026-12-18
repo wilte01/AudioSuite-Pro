@@ -92,7 +92,7 @@
           "succeeded": 0,
           "skipped": 0,
           "errors": 1,
-          "duration_secs": 0.058,
+          "duration_secs": 0.07,
           "duration_str": "0.1s",
           "log_entries": [
             "Error: no supported audio files found in directory\n"
@@ -217,7 +217,7 @@
           "succeeded": 0,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.022,
+          "duration_secs": 0.001,
           "duration_str": "0.0s",
           "log_entries": [
             "============================================================\n",
@@ -225,6 +225,7 @@
             "============================================================\n",
             "Mode: DRY RUN\n",
             "Directory: <run>\\library\n",
+            "Sub-folders: no\n",
             "Total audio files: 1\n",
             "Minimum coverage required: 50%\n",
             "\n",
@@ -339,7 +340,7 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.045,
+          "duration_secs": 0.019,
           "duration_str": "0.0s",
           "log_entries": [
             "[SKIPPED] track.wav | No embedded artwork - skipped.\n"
@@ -453,7 +454,7 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.004,
+          "duration_secs": 0.001,
           "duration_str": "0.0s",
           "log_entries": [
             "[NO ART] <run>\\library\\track.wav | no embedded artwork\n"
@@ -577,7 +578,7 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.003,
+          "duration_secs": 0.001,
           "duration_str": "0.0s",
           "log_entries": [
             "[NO ART] <run>\\library\\track.wav | no embedded artwork\n"
@@ -805,8 +806,8 @@
           "succeeded": 0,
           "skipped": 0,
           "errors": 1,
-          "duration_secs": 7.235,
-          "duration_str": "7.2s",
+          "duration_secs": 5.294,
+          "duration_str": "5.3s",
           "log_entries": [
             "[ERROR] track.wav: BPM detection failed - Audio is too short to analyse (0.05s).\n"
           ],
@@ -916,8 +917,8 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.089,
-          "duration_str": "0.1s",
+          "duration_secs": 0.024,
+          "duration_str": "0.0s",
           "log_entries": [
             "[SKIP] track.wav | already mono - unchanged\n"
           ]
@@ -1076,7 +1077,7 @@
           "duration_secs": 0.0,
           "duration_str": "0.0s",
           "log_entries": [],
-          "error": "No such option '--no-such-option'."
+          "error": "No such option: --no-such-option"
         }
       ]
     },
@@ -1168,7 +1169,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.04,
+          "duration_secs": 0.013,
           "duration_str": "0.0s",
           "log_entries": [
             "[DRY RUN] track.wav | WAV -> FLAC | Est. Size: 0.00MB -> 0.00MB\n"
@@ -1284,7 +1285,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.01,
+          "duration_secs": 0.002,
           "duration_str": "0.0s",
           "log_entries": [],
           "cue_path": "<run>\\out\\album.cue",
@@ -1411,7 +1412,7 @@
           "succeeded": 2,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.025,
+          "duration_secs": 0.004,
           "duration_str": "0.0s",
           "log_entries": [],
           "catalog": null,
@@ -1674,7 +1675,7 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.021,
+          "duration_secs": 0.016,
           "duration_str": "0.0s",
           "log_entries": [
             "[SKIP] track.wav | Clean - no clipping found\n"
@@ -1825,19 +1826,19 @@
           "tool": "doctor",
           "command": "doctor",
           "dry_run": false,
-          "total": 38,
-          "processed": 38,
-          "succeeded": 38,
+          "total": 39,
+          "processed": 39,
+          "succeeded": 39,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 1.918,
-          "duration_str": "1.9s",
+          "duration_secs": 0.54,
+          "duration_str": "0.5s",
           "log_entries": [],
           "healthy": true,
-          "checkout_version": "3.1.0",
-          "installed_version": "3.1.0",
+          "checkout_version": "3.5.1",
+          "installed_version": "3.5.1",
           "editable": false,
-          "interpreter": "<repo>\\.venv\\Scripts\\python.exe",
+          "interpreter": "<python>",
           "launcher_interpreter": "<repo>\\.venv\\Scripts\\python.exe",
           "launcher_from_venv": true,
           "extras": [
@@ -1858,7 +1859,7 @@
               "reason": null
             }
           ],
-          "mapped": 38,
+          "mapped": 39,
           "packages": [
             {
               "name": "album_art_normalizer",
@@ -2148,6 +2149,14 @@
               "commands": [
                 "split"
               ]
+            },
+            {
+              "name": "waveform_editor",
+              "status": "ok",
+              "origin": "<repo>\\waveform_editor\\__init__.py",
+              "commands": [
+                "waveform"
+              ]
             }
           ],
           "missing_commands": [],
@@ -2202,7 +2211,7 @@
           "duration_secs": 0.0,
           "duration_str": "0.0s",
           "log_entries": [],
-          "error": "No such option '--no-such-option'."
+          "error": "No such option: --no-such-option"
         }
       ]
     },
@@ -2303,8 +2312,8 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.214,
-          "duration_str": "0.2s",
+          "duration_secs": 0.039,
+          "duration_str": "0.0s",
           "log_entries": [
             "[SKIP] <run>\\library\\track.wav | An error occurred during processing.\n",
             "No duplicate recordings found.\n"
@@ -2421,8 +2430,8 @@
           "succeeded": 0,
           "skipped": 0,
           "errors": 1,
-          "duration_secs": 0.166,
-          "duration_str": "0.2s",
+          "duration_secs": 0.031,
+          "duration_str": "0.0s",
           "log_entries": [
             "[ERROR] track.wav\n    An error occurred during processing.\n"
           ],
@@ -2553,8 +2562,8 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.5,
-          "duration_str": "0.5s",
+          "duration_secs": 0.04,
+          "duration_str": "0.0s",
           "log_entries": [
             "track.wav | No genre fields available\n"
           ],
@@ -2772,8 +2781,8 @@
           "succeeded": 0,
           "skipped": 0,
           "errors": 1,
-          "duration_secs": 0.051,
-          "duration_str": "0.1s",
+          "duration_secs": 0.013,
+          "duration_str": "0.0s",
           "log_entries": [
             "[ERROR] track.wav: Audio is too short to analyse (0.05s).\n"
           ]
@@ -2883,7 +2892,7 @@
           "succeeded": 5,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.004,
+          "duration_secs": 0.001,
           "duration_str": "0.0s",
           "log_entries": [],
           "licence_dir": "<repo>\\packaging\\licenses",
@@ -2928,7 +2937,7 @@
           "duration_secs": 0.0,
           "duration_str": "0.0s",
           "log_entries": [],
-          "error": "No such option '--no-such-option'."
+          "error": "No such option: --no-such-option"
         }
       ]
     },
@@ -3112,8 +3121,8 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.059,
-          "duration_str": "0.1s",
+          "duration_secs": 0.012,
+          "duration_str": "0.0s",
           "log_entries": [
             "[SKIP] track.wav: Audio is too short to analyse (0.05s).\n"
           ]
@@ -3226,8 +3235,8 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.14,
-          "duration_str": "0.1s",
+          "duration_secs": 0.457,
+          "duration_str": "0.5s",
           "log_entries": [
             "<run>\\library\\track.wav  0.050 s -> 0.040 s  would write track_tempo_1.25.wav"
           ],
@@ -3338,7 +3347,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.044,
+          "duration_secs": 0.004,
           "duration_str": "0.0s",
           "log_entries": [],
           "plugin": "example_plugin",
@@ -3446,7 +3455,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.012,
+          "duration_secs": 0.004,
           "duration_str": "0.0s",
           "log_entries": [],
           "plugin": "example_plugin",
@@ -3551,7 +3560,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.012,
+          "duration_secs": 0.005,
           "duration_str": "0.0s",
           "log_entries": [],
           "plugins": [
@@ -3602,7 +3611,7 @@
           "duration_secs": 0.0,
           "duration_str": "0.0s",
           "log_entries": [],
-          "error": "No such option '--no-such-option'."
+          "error": "No such option: --no-such-option"
         }
       ]
     },
@@ -3685,8 +3694,8 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.249,
-          "duration_str": "0.2s",
+          "duration_secs": 0.074,
+          "duration_str": "0.1s",
           "log_entries": [
             "[DONE] track.wav\n    [DryRun] Loaded OK (RMS: -180.0 dBFS, 50ms, 1ch)\n    [Declick] No clicks found - audio already clean\n    [Trim] No silence detected - original length maintained\n    [Enhance] Applied 'Moderate' preset (+0.0 dB gain)\n    [Normalise] Would adjust loudness from -70.0 to -14.0 LUFS\n"
           ]
@@ -3787,7 +3796,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.034,
+          "duration_secs": 0.016,
           "duration_str": "0.0s",
           "log_entries": []
         },
@@ -3887,8 +3896,8 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.221,
-          "duration_str": "0.2s",
+          "duration_secs": 0.145,
+          "duration_str": "0.1s",
           "log_entries": [
             "\nFOLDER: <run>\\library\nALBUM STATS -> Gain: +54.00 dB | Peak: 1.000000 | measured from: combined signal\n-----------------------------------------------------------------\n",
             "[DRY RUN] track.wav\n    Track Gain: +54.00 dB | Track Peak: 1.000000\n"
@@ -3990,7 +3999,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.026,
+          "duration_secs": 0.013,
           "duration_str": "0.0s",
           "log_entries": [
             "[DRY RUN] track.wav | Would scrub metadata\n"
@@ -4110,7 +4119,7 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.021,
+          "duration_secs": 0.004,
           "duration_str": "0.0s",
           "log_entries": [
             "[SKIP] track.wav | Skipped - The selection (900-1100 Hz) covers no cells in this file.\n"
@@ -4233,7 +4242,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.001,
+          "duration_secs": 0.0,
           "duration_str": "0.0s",
           "log_entries": [],
           "path": "<run>\\library",
@@ -4355,7 +4364,7 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.124,
+          "duration_secs": 0.057,
           "duration_str": "0.1s",
           "log_entries": [
             "<run>\\library\\track.wav  [track.wav] no gap found - 1 track kept whole\n"
@@ -4527,10 +4536,10 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 0.017,
+          "duration_secs": 0.002,
           "duration_str": "0.0s",
           "log_entries": [],
-          "library_duration_secs": 0.016697100014425814,
+          "library_duration_secs": 0.0023719000164419413,
           "library_duration_str": "0.0s",
           "scan_path": "<run>\\library",
           "total_files": 1,
@@ -4686,8 +4695,8 @@
           "succeeded": 1,
           "skipped": 0,
           "errors": 0,
-          "duration_secs": 4.156,
-          "duration_str": "4.2s",
+          "duration_secs": 0.003,
+          "duration_str": "0.0s",
           "log_entries": [
             "=== Stem separation - 1 file(s) - Live Update - CPU ===\n",
             "Sub-folders: no\n",
@@ -4979,7 +4988,7 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.036,
+          "duration_secs": 0.016,
           "duration_str": "0.0s",
           "log_entries": [],
           "directory": "<run>\\library",
@@ -5083,8 +5092,8 @@
           "succeeded": 0,
           "skipped": 1,
           "errors": 0,
-          "duration_secs": 0.07,
-          "duration_str": "0.1s",
+          "duration_secs": 0.017,
+          "duration_str": "0.0s",
           "log_entries": [
             "[SKIP] track.wav | No tags found\n"
           ]
@@ -5103,6 +5112,146 @@
           "duration_str": "0.0s",
           "log_entries": [],
           "error": "Invalid value for 'DIRECTORY': Directory 'no-such-input' does not exist."
+        }
+      ]
+    },
+    {
+      "title": "audiosuite waveform --json",
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "tool": {
+          "const": "waveform_editor"
+        },
+        "command": {
+          "const": "waveform"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "processed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "succeeded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_secs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration_str": {
+          "type": "string"
+        },
+        "log_entries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "path": {
+          "type": "string"
+        },
+        "edits": {
+          "type": "array"
+        },
+        "output_dir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "format": {
+          "type": "string"
+        },
+        "in_place": {
+          "type": "boolean"
+        },
+        "written": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "array"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "tool",
+        "command",
+        "dry_run",
+        "total",
+        "processed",
+        "succeeded",
+        "skipped",
+        "errors",
+        "duration_secs",
+        "duration_str",
+        "log_entries"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "schema_version": 1,
+          "tool": "waveform_editor",
+          "command": "waveform",
+          "dry_run": true,
+          "total": 1,
+          "processed": 1,
+          "succeeded": 1,
+          "skipped": 0,
+          "errors": 0,
+          "duration_secs": 0.001,
+          "duration_str": "0.0s",
+          "log_entries": [],
+          "path": "<run>\\library\\track.wav",
+          "edits": [
+            "delete:0.01-0.02"
+          ],
+          "output_dir": null,
+          "format": "auto",
+          "in_place": false,
+          "written": 0,
+          "files": [
+            {
+              "source": "<run>\\library\\track.wav",
+              "output": "<run>\\library\\track_edited.wav",
+              "status": "planned",
+              "error": ""
+            }
+          ]
+        },
+        {
+          "schema_version": 1,
+          "tool": "waveform_editor",
+          "command": "waveform",
+          "dry_run": true,
+          "total": 0,
+          "processed": 0,
+          "succeeded": 0,
+          "skipped": 0,
+          "errors": 1,
+          "duration_secs": 0.0,
+          "duration_str": "0.0s",
+          "log_entries": [],
+          "error": "Invalid value for 'PATH': Path 'no-such-input' does not exist."
         }
       ]
     }

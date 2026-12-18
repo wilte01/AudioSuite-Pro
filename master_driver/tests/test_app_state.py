@@ -63,6 +63,7 @@ Changed in 2.5.0: the frozen toggle set gains the Channel Tools utility (F-E6).
 Changed in 2.7.0: the pitch/time toggle and its controls (F-S4).
 
 Changed in 2.8.0: the state lock no longer expects the denoiser's amount.
+Changed in 3.6.0: the Waveform Editor toggle and option variables (WP-1).
 """
 
 import json
@@ -643,6 +644,9 @@ class TestModuleToggles:
         "audio_joiner",
         # F-S4: the pitch/time tool's card, registered from its manifest.
         "pitch_time",
+        # Changed in 3.6.0: the Waveform Editor card, registered from its
+        # manifest (WP-1).
+        "waveform_editor",
     }
 
     def test_all_expected_keys_present(self, state):

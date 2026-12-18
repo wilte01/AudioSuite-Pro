@@ -22,7 +22,19 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **New Waveform Editor edits WAV and FLAC files from the command line or
+  the Master Driver.** It crops, deletes, copies, pastes, fades, changes gain
+  and peak-normalises with a short comma-separated script such as
+  `crop:0-60,gain:-3`. Output copies go beside the source or in a chosen
+  folder, keeping WAV and FLAC depth where possible and writing other formats
+  as 16-bit FLAC by default. In-place mode rewrites WAV and FLAC files after an
+  undo snapshot, so Undo Tag Edits or `utilities/undo.py` can restore the
+  original bytes. A copy replaces an existing file with the same name. Copies
+  and in-place results hold audio only and do not carry tags. This release
+  opens no editing window; the tool runs through `audiosuite waveform`, the
+  UTIL card in Master Driver, and a headless launcher. The Waveform Editor
+  guide is in the user guides.
 
 ## [3.5.1] - 2026-12-17
 

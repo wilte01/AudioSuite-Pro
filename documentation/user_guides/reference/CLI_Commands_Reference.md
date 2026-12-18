@@ -1076,6 +1076,43 @@ audiosuite pitchtime "D:\Music\Set" --semitones -2 --dry
 audiosuite pitchtime "D:\Music\Set" --rate 0.9 --json
 ```
 
+### Waveform Editor
+
+Edit a recording's waveform: crop, delete, copy, paste, fade, change gain or
+peak-normalise. Give one audio file or a folder; a folder is scanned
+recursively in sorted order. An edit script is one or more edits separated by
+commas; repeat `--edit` or put commas inside one value. At least one edit is
+required. Each edit works on the audio left by the previous edit.
+
+```bash
+audiosuite waveform PATH [--edit SPEC ...] [--dry|--live]
+    [--output-dir DIR] [--format auto|wav|flac] [--in-place] [--json]
+```
+
+**Edits:** `crop:START-END`, `delete:START-END`, `copy:START-END`, `paste:AT`,
+`fade-in:START-END[:linear|equal_power]`,
+`fade-out:START-END[:linear|equal_power]`, `gain:DB[:START-END]` and
+`normalise:TARGET_DB[:START-END]`. Times are seconds; `end` is the current end
+of the buffer. The clipboard belongs to one file.
+
+**Options:**
+
+- `--edit SPEC` - one edit; repeatable and accepts comma-separated edits
+- `--output-dir DIR` - destination folder for copies (default: beside each source file); a copy is named `<stem>_edited.<fmt>`
+- `--format auto|wav|flac` - output format for copies; `auto` keeps WAV as WAV, FLAC as FLAC and writes other containers as FLAC (default: auto)
+- `--in-place` - rewrite each WAV or FLAC source with an undo snapshot first; cannot be combined with `--output-dir` or an explicit `--format`
+- `--dry` / `--live` - validate, decode and measure without writing, or write the results (default: live)
+- `--json` / `--text` - emit JSON output (default: text)
+
+**Examples:**
+
+```bash
+audiosuite waveform "D:\Music\Set" --edit crop:2-90 --edit fade-out:84-90
+audiosuite waveform "D:\Music\Set" --edit delete:0-2,gain:-3 --dry
+audiosuite waveform "D:\Music\Set" --edit normalise:-1 --format flac --output-dir "D:\Out"
+audiosuite waveform "D:\Music\Set\track.flac" --edit fade-in:0-2:equal_power --in-place
+```
+
 ## Suite commands
 
 ### doctor
@@ -1300,6 +1337,7 @@ at all. Each tool's own section above documents its flags.
 | `join` | Audio Joiner | Util |
 | `pitchtime` | Pitch / Time | Util |
 | `channels` | Channel Tools | Util |
+| `waveform` | Waveform Editor | Util |
 | `split` | Track Splitter | Util |
 | `stats` | Library Statistics Dashboard | Util |
 | `stems` | Stem Separator | Util |

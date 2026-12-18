@@ -442,6 +442,11 @@ jobs:
             file_reorganizer/tests/test_cli.py \
             tag_editor/tests/test_cli.py \
             tag_editor/tests/test_csv_io.py \
+            waveform_editor/tests/test_edit_script.py \
+            waveform_editor/tests/test_audio_io.py \
+            waveform_editor/tests/test_file_processor.py \
+            waveform_editor/tests/test_cli_args.py \
+            waveform_editor/tests/test_cli.py \
             --no-cov -q -rf > "$log" 2>&1
           code=$?
           set -e
@@ -463,8 +468,10 @@ jobs:
           # the floor is re-measured at the leg's own 1740 passed / 1
           # skipped rather than left to fail on a surface that no longer
           # ships. A deviation is still a real change worth seeing.
-          if [ "$passed" -lt 1740 ]; then
-            echo "gate fail: $passed passed, below the locked floor of 1740 -" \
+          # Changed in 3.6.0: the five Waveform Editor modules add 130 tests,
+          # so the locked floor moves to 1870 passed with the same 1 skip.
+          if [ "$passed" -lt 1870 ]; then
+            echo "gate fail: $passed passed, below the locked floor of 1870 -" \
               "the selection ran almost nothing" >&2
             exit 1
           fi

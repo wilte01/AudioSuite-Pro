@@ -70,7 +70,9 @@ GENERATOR = REPO_ROOT / "utilities" / "generate_docs_index.py"
 # Changed in 2.8.0: back to 32; the denoiser is retired.
 # Changed in 3.0.0: the count follows the registry again to 33 with Spectral
 # Repair.
-REQUIRED_TOOL_ROWS = 32
+# Changed in 3.6.0: the count follows the registry again to 34 with the
+# Waveform Editor (WP-1).
+REQUIRED_TOOL_ROWS = 33
 
 #: A MyST role span, e.g. ``{doc}`user/security```. Its body is a docname, not a
 #: repository path, even when it contains a slash.

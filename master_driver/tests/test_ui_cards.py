@@ -59,6 +59,7 @@ colour map, the Spectral Repair selection, the Library Statistics Camelot tick
 and the Tag Field Updater filename source.
 Changed in 3.5.1: each card carries one Guide link to its guide section
 (Phase 6).
+Changed in 3.6.0: the Waveform Editor card joins the card locks (WP-1).
 """
 
 import sys
@@ -139,6 +140,8 @@ def _make_state(root_widget):
             "track_splitter",
             "channel_tools",
             "cue_sheet",
+            # Changed in 3.6.0: the Waveform Editor card (WP-1).
+            "waveform_editor",
         )
     }
 
@@ -326,6 +329,12 @@ def _add_card_state(state, root_widget) -> None:
     state.channel_tools_source_channel = tk.StringVar(root_widget, value="left")
     state.channel_tools_invert = tk.StringVar(root_widget, value="both")
     state.channel_tools_recursive = tk.BooleanVar(root_widget)
+
+    # Changed in 3.6.0: the Waveform Editor card's controls (WP-1).
+    state.waveform_edits = tk.StringVar(root_widget, value="")
+    state.waveform_output_dir = tk.StringVar(root_widget, value="")
+    state.waveform_format = tk.StringVar(root_widget, value="auto")
+    state.waveform_in_place = tk.BooleanVar(root_widget, value=False)
 
     state.palette_var = tk.StringVar(root_widget, value="Purple")
     state.theme_mode_var = tk.StringVar(root_widget, value="Light")
@@ -2567,6 +2576,8 @@ _FOLDER_CARDS: dict[str, str] = {
     "file_reorganizer": "file_reorg_output_dir",
     "spectral_viewer": "spectral_output_dir",
     "stem_separator": "stem_separator_output_dir",
+    # Changed in 3.6.0: the Waveform Editor card's output folder (WP-1).
+    "waveform_editor": "waveform_output_dir",
     "track_splitter": "track_splitter_output_dir",
 }
 
@@ -2607,6 +2618,8 @@ _GUIDE_LINK_CARDS: dict[str, str] = {
     "tag_field_updater": "tag_field_updater.overview",
     "track_splitter": "track_splitter.overview",
     "undo_tag_edits": "undo_tag_edits.overview",
+    # Changed in 3.6.0: the Waveform Editor card's guide link (WP-1).
+    "waveform_editor": "waveform_editor.overview",
 }
 
 

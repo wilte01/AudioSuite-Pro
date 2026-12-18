@@ -31,6 +31,7 @@ Changed in 2.7.0: the frozen utility order gains ``pitch_time`` (F-S4).
 Changed in 2.8.0: the utility lists follow the 20-card tab.
 
 Changed in 3.2.0: the utility order and group locks drop the retired card (REC-5).
+Changed in 3.6.0: the Waveform Editor card joins the repair group (WP-1).
 Changed in 3.2.0: every grid cell must hold exactly its card frame, so a card
 that builds a control into the cell beside itself fails the suite (D-33).
 Changed in 3.3.0: the window it builds is torn down through
@@ -92,6 +93,8 @@ EXPECTED_UTILITY_ORDER: tuple[str, ...] = (
     # Changed in 3.0.0: the spectral repair editor (F-M2 order #5).
     "spectral_repair",
     "stem_separator",
+    # Changed in 3.6.0: the Waveform Editor card (WP-1).
+    "waveform_editor",
     "audio_joiner",
     "file_reorganizer",
     "track_splitter",
@@ -124,6 +127,8 @@ EXPECTED_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             # Changed in 3.0.0: the spectral repair editor (F-M2 order #5).
             "spectral_repair",
             "stem_separator",
+            # Changed in 3.6.0: the Waveform Editor card (WP-1).
+            "waveform_editor",
         ),
     ),
     (
@@ -257,7 +262,7 @@ class TestCardGrid:
 
     def test_undo_card_is_not_in_the_util_grid(self, tab) -> None:
         assert "undo_tag_edits" not in _UTILITY_IDS
-        assert len(_cells(tab)) == 20
+        assert len(_cells(tab)) == 21
 
     def test_host_has_two_weighted_columns(self, tab) -> None:
         host = _grid_host(tab)

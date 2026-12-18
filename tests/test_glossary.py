@@ -44,6 +44,9 @@ so the lock checks the newest bullet that states it: ``[Unreleased]`` first, the
 the released sections in document order.  The 3.5.0 cut left ``[Unreleased]``
 with the placeholder and the count bullet in 3.4.0, and the lock failed on the
 release commit itself again.
+
+Changed in 3.6.0: the guide count moves to 34 with the Waveform Editor guide
+(WP-1).
 """
 
 from __future__ import annotations
@@ -108,7 +111,7 @@ POINTER = (
 #: The guides that carry the pointer: one per tool, plus the CLI reference. The
 #: glossary is not a guide, so it does not point at itself.
 GUIDE_ROOT = REPO_ROOT / "documentation" / "user_guides" / "individual_programs"
-TOOL_GUIDES = 33
+TOOL_GUIDES = 34
 REFERENCE_GUIDES = 1
 
 #: One definition: at most this many sentences, and no sentence longer than this
