@@ -8,6 +8,9 @@ assert "exactly one bin wider" without depending on the window size.
 
 Changed in 3.0.0: new locks for the time/frequency selection and its
 bin/frame operations (F-M2 order #4).
+
+Changed in 3.6.0: locks the time-bound delegation to
+``audio_suite_shared.trace_selection`` and its finite-value refusal (WP-1).
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from audio_suite_shared.trace_selection import SelectionError as SharedSelectionError
 from spectral_repair.core.selection import (
     SelectionError,
     TimeFreqSelection,
@@ -68,6 +72,13 @@ class TestResolvingARegion:
             TimeFreqSelection(0.0, 0.2, -10.0, 100.0)
         with pytest.raises(SelectionError, match="must not be below"):
             TimeFreqSelection(0.0, 0.2, 200.0, 100.0)
+
+    def test_the_time_bounds_use_the_shared_selection_validator(self) -> None:
+        assert SelectionError is SharedSelectionError
+        with pytest.raises(SharedSelectionError, match="finite"):
+            TimeFreqSelection(float("nan"), 0.2, 0.0, 100.0)
+        with pytest.raises(SharedSelectionError, match="finite"):
+            TimeFreqSelection(0.0, float("inf"), 0.0, 100.0)
 
 
 class TestGridMovement:

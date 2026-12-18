@@ -9,6 +9,11 @@ itself changes.
 
 Changed in 3.0.0: new module — time/frequency selection masks and their
 bin/frame operations (F-M2 order #4).
+
+Changed in 3.6.0: the time-bound checks and ``SelectionError`` come from
+``audio_suite_shared.trace_selection``, so this selection and the Waveform
+Editor's frame selection refuse the same malformed bounds the same way
+(PLAN_2026-12-17_feature_roadmap.md WP-1).
 """
 
 from __future__ import annotations
@@ -18,13 +23,13 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
+from audio_suite_shared.trace_selection import (
+    SelectionError as SelectionError,
+)
+from audio_suite_shared.trace_selection import validate_time_bounds
 from spectral_repair.core.stft import Spectrogram
 
 BoolArray = npt.NDArray[np.bool_]
-
-
-class SelectionError(ValueError):
-    """A selection that cannot describe a region, or a mask that cannot be used."""
 
 
 @dataclass(frozen=True)
@@ -47,11 +52,7 @@ class TimeFreqSelection:
 
     def __post_init__(self) -> None:
         """Refuse a region no grid could satisfy."""
-        if not self.end_s > self.start_s:
-            raise SelectionError(
-                f"The end ({self.end_s:.3f}s) must be later than the start "
-                f"({self.start_s:.3f}s)."
-            )
+        validate_time_bounds(self.start_s, self.end_s)
         if self.low_hz < 0.0:
             raise SelectionError(
                 f"The lowest frequency must not be negative, not {self.low_hz:.1f} Hz."

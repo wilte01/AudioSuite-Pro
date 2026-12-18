@@ -10,7 +10,7 @@
 
 | WP | Release | Title | Status | Size | Platform |
 |---|---|---|---|---|---|
-| WP-1 | 3.6.0 | Waveform Editor (NEW tool) | `[ ]` | XL | Portable core |
+| WP-1 | 3.6.0 | Waveform Editor (NEW tool) | `[~]` | XL | Portable core |
 | WP-2 | 3.6.0 | Spectral Repair: multiple regions and harmonic repair | `[ ]` | L | Portable core |
 | WP-3 | 3.6.0 | Restoration multi-mode chain | `[ ]` | L | Portable core |
 | WP-4 | 3.6.0 | Converter controls | `[ ]` | M | Portable core |
@@ -91,7 +91,7 @@ Each item below is deliberately outside the WPs. It is not a hidden gap.
 
 ## 4. Work packages
 
-### WP-1 Waveform Editor — `3.6.0`, NEW tool, Portable core, XL
+### WP-1 Waveform Editor — `3.6.0`, NEW tool, Portable core, XL — `[~]`
 
 **Current state (validated 3.5.1):** no `waveform_editor` package. `audio_suite_shared/audio_playback.py` provides A/B audition and an original-snapshot helper. `spectral_repair/core/selection.py` has `TimeFreqSelection` and is the only editor with a selection model. `spectral_viewer` draws spectrograms with the matplotlib toolbar and has no selection. There is no sample-domain edit engine in `audio_suite_shared`.
 
@@ -108,6 +108,8 @@ Each item below is deliberately outside the WPs. It is not a hidden gap.
 **Docs:** new Waveform Editor guide and images; Spectral Viewer, Master Driver, CLI reference; `CHANGELOG.md` Added.
 
 **Risk:** the largest GUI surface in the plan. Land the pure edit and selection modules with tests first, then the tool shell, then Tk.
+
+**Progress (2026-12-18):** stage 1 landed — `audio_suite_shared/trace_selection.py` and `audio_suite_shared/waveform_edits.py`, with `audio_suite_shared/tests/test_trace_selection.py` and `test_waveform_edits.py`; `TimeFreqSelection` delegates its time-bound checks and `SelectionError` to the shared module; `documentation/docs/api.md` lists both modules. The tool package, Tk GUI, Save As and overwrite path, CLI/schema, guide, contract locks and Spectral Viewer integration remain for the next stage. No user guide describes this internal stage yet; the Waveform Editor guide lands with the tool.
 
 ---
 
@@ -386,3 +388,4 @@ Run the full gate, regenerate guides, indexes and the platform matrix, check the
 | D13 | 2026-12-17 | **Frozen lists are changed only where the WP says so.** New Tag Editor fields do not change `EDITABLE_FIELDS`, `asx_stub` schema v1 or the Tag Field Updater field set. | `test_tag_helper.py`, `asx_stub.py` and the Tag Field Updater tests freeze those contracts; changing them would ripple through unrelated tools. |
 | D14 | 2026-12-17 | **No WP adds a new required dependency.** WP-5's engine, if any, goes behind `ml` and the on-demand installer; WP-6 declares `soundfile`, already in the lock via librosa. | `pyproject.toml` lists librosa as required and `optional_deps.py` has only DEMUCS and RNNOISE. |
 | D15 | 2026-12-18 | **Manual-check availability on the dev host: a real optical drive is present, Rekordbox/Engine DJ are not installed, MusicBrainz is reachable live, and Discogs is reachable but needs a token.** The WP-8, WP-9 and WP-10 manual checks stay optional and never block code completion. | Checked on Windows 11 Home (build 26200). `Win32_CDROMDrive` reports `E:` HL-DT-ST DVD+/-RW GU90N (DVD writer) with `MediaLoaded=False`; no Rekordbox or Engine DJ install folder, uninstall entry, running process or shortcut was found; MusicBrainz `GET /ws/2/release/?query=test&fmt=json` returned HTTP 200 without authentication; Discogs `GET /releases/249504` and `/database/search` returned HTTP 401 with `You must authenticate to access this resource.`, and neither `audio_suite_config.json` nor the environment holds a Discogs token. |
+| D16 | 2026-12-18 | **WP-1 stage 1 lands the shared engine: `trace_selection.py` and `waveform_edits.py` with tests, and `TimeFreqSelection` delegates its time-bound checks and `SelectionError` to the shared module.** Stage 2 (tool package, GUI, Spectral Viewer, guide, schema, locks) follows. | Selections are half-open integer frame spans; `TimeSelection.clamp` refuses reversed or empty ranges, `expand` stops at the audio's edges and `contract` refuses to leave no frame. Buffers are float64 `(channels, samples)`; operations are pure, return `EditResult` (new buffer + `EditReport` with duration, sample count, channels, peak and RMS dBFS, `-inf` for silence), refuse non-finite or empty buffers, a whole-buffer delete, normalise of silence, a subnormal normalise peak and gain outputs that would overflow; fades use exact endpoints with a quarter-sine equal-power curve; `EditHistory` copies on push, mirrors the Spectral Repair 50-step stack and tracks a dropped base so `is_modified` stays true after trimming. `TimeFreqSelection` keeps accepting a negative start because its mask already treats it as covering from 0 (`test_ops.py` callers rely on it) and now refuses non-finite seconds. Tested on synthetic audio: crop/delete/paste samples, fade endpoints and midpoints, measured RMS/peak for gain and normalise, input immutability, bit-identical undo/redo and the 50-step bound. Gate 2026-12-18: compileall, ruff check, ruff format --check, mypy (640 files), bandit 0 High/0 Medium, bare pytest 15,240 passed, 2 skipped, coverage 91.03%; targeted docs build and locks 86 passed. No user guide change: the stage is internal, with no tool or option yet; the Waveform Editor guide lands with the tool. |

@@ -16,7 +16,19 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **Shared waveform edit engine and time-selection model (WP-1 stage 1,
+  PLAN_2026-12-17_feature_roadmap.md).** `audio_suite_shared/waveform_edits.py`
+  adds pure sample-domain crop, delete, copy, paste-insert, fade (linear and
+  equal-power), gain and peak-normalise operations on `(channels, samples)`
+  float buffers, each returning a new buffer with a measured `EditReport`,
+  plus the bounded 50-step `EditHistory`. `audio_suite_shared/trace_selection.py`
+  adds the shared frame-based `TimeSelection`, its clamp, expand, contract and
+  validate operations, and the `SelectionError` and seconds-bound checker that
+  `spectral_repair.core.selection.TimeFreqSelection` now uses. Tests measure
+  the edited audio and `documentation/docs/api.md` lists both modules. The
+  Waveform Editor tool package, GUI and Spectral Viewer integration follow in
+  the next stage.
 
 ## [3.5.1] - 2026-12-17
 

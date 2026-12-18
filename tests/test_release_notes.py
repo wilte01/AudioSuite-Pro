@@ -294,9 +294,17 @@ Changed in 3.5.1: re-baselined the lock for the post-3.5.0 window. BASE_COMMIT
 is now 94c740f -- the tip after the 3.5.0 installer record -- and NOTE_MARKER is
 ``Changed in 3.5.1``, so 3.5.0's notes stay as each file's own history and the
 review fixes carry the release that will ship them. The asserted non-empty
-exception category stays the narrative ``.md`` documents: this re-baseline
-lands with the changelog entries for the review work, so the scan cannot be
+exception category stays the narrative ``.md`` documents: this re-baseline lands
+with the changelog entries for the review work, so the scan cannot be
 vacuous here.
+
+Changed in 3.6.0: re-baselined the lock for the post-3.5.1 window. BASE_COMMIT
+is now fbb30cd -- the tip after the 3.5.1 installer record -- and NOTE_MARKER is
+``Changed in 3.6.0``, so 3.5.1's notes stay as each file's own history and the
+WP-1 shared modules carry the release that will ship them. The asserted
+non-empty exception category stays the narrative ``.md`` documents: this
+re-baseline lands with the technical changelog entry for the work, so the scan
+cannot be vacuous here.
 """
 
 from __future__ import annotations
@@ -340,10 +348,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Changed in 3.5.1: re-baselined to 94c740f (the tip after the 3.5.0 installer
 # record) with the 3.5.1 marker, so the review fixes carry the release that
 # will ship them instead of the released 3.5.0.
-BASE_COMMIT = "94c740f"
+# Re-baselined to fbb30cd (the tip after the 3.5.1 installer record) with the
+# 3.6.0 marker, so the WP-1 shared modules carry the release that will ship
+# them instead of the released 3.5.1.
+BASE_COMMIT = "fbb30cd"
 
 #: The exact marker D14 requires in each annotated file.
-NOTE_MARKER = "Changed in 3.5.1"
+NOTE_MARKER = "Changed in 3.6.0"
 
 #: First-party code/config formats that carry the note.
 CODE_SUFFIXES: tuple[str, ...] = (
