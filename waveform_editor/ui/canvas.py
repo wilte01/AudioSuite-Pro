@@ -25,6 +25,7 @@ import numpy.typing as npt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
+from audio_suite_shared import styles
 from audio_suite_shared.trace_selection import SelectionError, TimeSelection
 from audio_suite_shared.waveform_edits import FloatBuffer
 
@@ -279,13 +280,18 @@ class WaveformCanvas:
         self._start: tuple[float, float, int, int] | None = None
         self.axes: list[Any] = []
 
-        self.figure = Figure(figsize=(width, height), dpi=100, layout="constrained")
-        self.figure.set_facecolor("#ffffff")
+        self.figure = Figure(
+            figsize=(width, height),
+            dpi=100,
+            layout="constrained",
+            facecolor=styles.BG_WHITE,
+        )
         self.canvas = FigureCanvasTkAgg(self.figure, master=parent)
         self.canvas.mpl_connect("button_press_event", self._on_press)
         self.canvas.mpl_connect("button_release_event", self._on_release)
         self.canvas.mpl_connect("scroll_event", self._on_scroll)
-        self.widget: tk.Widget = self.canvas.get_tk_widget()
+        self.widget: tk.Canvas = self.canvas.get_tk_widget()
+        self.widget.configure(bg=styles.BG_WHITE)
 
     @property
     def viewport(self) -> TimeViewport | None:
@@ -357,7 +363,11 @@ class WaveformCanvas:
     ) -> None:
         """Draw one channel's envelope and the shared markers."""
         axes.set_facecolor(AXIS_BG)
-        axes.tick_params(colors="#cccccc", labelsize=8)
+        axes.tick_params(
+            colors=styles.FG_SUB,
+            labelcolor=styles.FG_MAIN,
+            labelsize=8,
+        )
         for spine in axes.spines.values():
             spine.set_color("#666666")
         times, low, high = envelope(
@@ -381,9 +391,9 @@ class WaveformCanvas:
         axes.set_xlim(window.start_s, window.end_s)
         peak = max(1.0, float(np.max(np.abs(samples))))
         axes.set_ylim(-peak * 1.05, peak * 1.05)
-        axes.set_ylabel(f"Ch {index + 1}", color="#cccccc", fontsize=8)
+        axes.set_ylabel(f"Ch {index + 1}", color=styles.FG_MAIN, fontsize=8)
         if is_last:
-            axes.set_xlabel("Time (s)", color="#cccccc", fontsize=8)
+            axes.set_xlabel("Time (s)", color=styles.FG_MAIN, fontsize=8)
             axes.tick_params(labelbottom=True)
 
     # ── Mouse gestures ────────────────────────────────────────────────────────

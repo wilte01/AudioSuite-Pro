@@ -70,6 +70,53 @@ from spectral_viewer.ui.controls import ViewerControls, build_controls
 from spectral_viewer.utils import cli_args
 
 
+def _paint_figure(figure: Any, background: str, ticks: str, text: str) -> None:
+    """Set *figure*'s background, axes, ticks, labels and spines."""
+    figure.set_facecolor(background)
+    for axes in figure.axes:
+        axes.set_facecolor(background)
+        axes.tick_params(colors=ticks, labelcolor=text)
+        axes.xaxis.label.set_color(text)
+        axes.yaxis.label.set_color(text)
+        axes.title.set_color(text)
+        for spine in axes.spines.values():
+            spine.set_color(ticks)
+
+
+def _apply_figure_theme(figure: Any) -> None:
+    """Match *figure* to the active suite theme."""
+    _paint_figure(figure, styles.BG_WHITE, styles.FG_SUB, styles.FG_MAIN)
+
+
+def _reset_figure_theme(figure: Any) -> None:
+    """Restore the default light figure style used by batch exports."""
+    _paint_figure(figure, "#ffffff", "#000000", "#000000")
+
+
+def _style_toolbar(toolbar: NavigationToolbar2Tk) -> None:
+    """Match the matplotlib navigation toolbar to the active suite theme."""
+    background = styles.BG_HEADER
+    toolbar.configure(bg=background)
+    repaint_icon = getattr(toolbar, "_set_image_for_button", None)
+    for child in toolbar.winfo_children():
+        if isinstance(child, (tk.Button, tk.Checkbutton)):
+            options = {
+                "bg": background,
+                "fg": styles.FG_MAIN,
+                "activebackground": styles.BG_LIGHT,
+                "activeforeground": styles.FG_MAIN,
+            }
+            if isinstance(child, tk.Checkbutton):
+                options["selectcolor"] = styles.BG_LIGHT
+            child.configure(**options)
+            if callable(repaint_icon):
+                repaint_icon(child)
+        elif isinstance(child, tk.Frame):
+            child.configure(bg=styles.FG_SUB)
+        elif isinstance(child, tk.Label):
+            child.configure(bg=background, fg=styles.FG_MAIN)
+
+
 def open_in_waveform_editor(path: str) -> None:
     """Open *path* in a new Waveform Editor process.
 
@@ -335,6 +382,7 @@ class SpectralViewerApp(UIHelperMixin):
             dynamic_range_db=db_range,
             cmap=self.cmap_var.get() or DEFAULT_CMAP,
         )
+        _apply_figure_theme(figure)
         self._show_figure(figure)
         self._controls.export_button.config(state="normal")
         self._controls.open_editor_button.config(state="normal")
@@ -366,8 +414,10 @@ class SpectralViewerApp(UIHelperMixin):
             widget.destroy()
 
         canvas = FigureCanvasTkAgg(figure, master=self._canvas_frame)
+        canvas.get_tk_widget().configure(bg=styles.BG_WHITE)
         canvas.draw()
         toolbar = NavigationToolbar2Tk(canvas, self._canvas_frame, pack_toolbar=False)
+        _style_toolbar(toolbar)
         toolbar.update()
         toolbar.pack(side=tk.BOTTOM, fill="x")
         canvas.get_tk_widget().pack(side=tk.TOP, fill="both", expand=True)
@@ -427,11 +477,17 @@ class SpectralViewerApp(UIHelperMixin):
         if not destination:
             return
 
+        figure = self._figure
         try:
-            export_image(self._figure, destination)
+            _reset_figure_theme(figure)
+            export_image(figure, destination)
         except OSError as exc:
             show_error_from_exception(exc, title="Export Error")
             return
+        finally:
+            _apply_figure_theme(figure)
+            if self._canvas is not None:
+                self._canvas.draw_idle()
         self.status_var.set(f"Exported {os.path.basename(destination)}")
 
     @staticmethod

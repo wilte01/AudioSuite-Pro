@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
@@ -1239,8 +1238,7 @@ def main() -> None:
     """Parse the launcher argv, open the window and enter the mainloop."""
     from audio_suite_shared.styles import bootstrap_theme
 
-    args = parse_cli_args(cli_args.parse)
-    launched_from_driver = cli_args.was_launched_from_driver(sys.argv)
+    args = parse_cli_args(lambda: cli_args.parse(require_edits=False))
     root = tk.Tk()
     bootstrap_theme()
     logger.info("Waveform Editor opened; diagnostics go to %s", PROGRAM_LOG_NAME)
@@ -1251,6 +1249,6 @@ def main() -> None:
         output_dir=args.output_dir,
         output_format=args.format,
         in_place=args.in_place,
-        dry_run=not args.live_mode if launched_from_driver else False,
+        dry_run=args.dry_run,
     )
     root.mainloop()

@@ -117,7 +117,7 @@ def _button(
         font=styles.FONT_BUTTON,
         bg=styles.get_main() if primary else styles.BG_LIGHT,
         fg="white" if primary else styles.FG_MAIN,
-        disabledforeground=styles.FG_ON_ACCENT_LOCKED,
+        disabledforeground=(styles.FG_ON_ACCENT_LOCKED if primary else styles.FG_SUB),
         relief="flat",
         padx=8,
         state=state,
@@ -207,7 +207,7 @@ def _build_edit_actions(
         font=styles.FONT_CAPTION,
         bg=styles.BG_WHITE,
         fg=styles.FG_MAIN,
-        width=13,
+        width=18,
         anchor="w",
     ).pack(side=tk.LEFT)
     widgets["curve_combo"] = ttk.Combobox(
@@ -227,7 +227,7 @@ def _build_edit_actions(
         font=styles.FONT_CAPTION,
         bg=styles.BG_WHITE,
         fg=styles.FG_MAIN,
-        width=13,
+        width=18,
         anchor="w",
     ).pack(side=tk.LEFT)
     widgets["gain_entry"] = _entry(gain_row, gain_var, width=8)
@@ -242,7 +242,7 @@ def _build_edit_actions(
         font=styles.FONT_CAPTION,
         bg=styles.BG_WHITE,
         fg=styles.FG_MAIN,
-        width=13,
+        width=18,
         anchor="w",
     ).pack(side=tk.LEFT)
     widgets["normalise_entry"] = _entry(normal_row, normalise_var, width=8)
@@ -399,8 +399,9 @@ def build_controls(
         insertbackground=styles.FG_MAIN,
     )
     path_entry.pack(side=tk.LEFT, fill="x", expand=True)
-    open_button = _button(path_row, "Open", on_open, primary=True)
-    open_button.pack(side=tk.LEFT, padx=(4, 0))
+    open_row = _pack_row(panel)
+    open_button = _button(open_row, "Open", on_open, primary=True)
+    open_button.pack(side=tk.LEFT, pady=(3, 0))
 
     _caption(panel, "Selection (seconds)").pack(anchor="w", pady=(8, 2))
     selection_row = _pack_row(panel)
@@ -455,9 +456,10 @@ def build_controls(
     zoom_in_button.pack(side=tk.LEFT, padx=(4, 0))
     full_view_button = _button(view_row, "Full view", on_full_view, state="disabled")
     full_view_button.pack(side=tk.LEFT, padx=(4, 0))
-    undo_button = _button(view_row, "Undo", on_undo, state="disabled")
-    undo_button.pack(side=tk.LEFT, padx=(12, 0))
-    redo_button = _button(view_row, "Redo", on_redo, state="disabled")
+    history_row = _pack_row(panel)
+    undo_button = _button(history_row, "Undo", on_undo, state="disabled")
+    undo_button.pack(side=tk.LEFT)
+    redo_button = _button(history_row, "Redo", on_redo, state="disabled")
     redo_button.pack(side=tk.LEFT, padx=(4, 0))
 
     playback_widgets = _build_playback(

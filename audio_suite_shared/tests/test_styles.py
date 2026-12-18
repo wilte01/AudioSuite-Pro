@@ -19,6 +19,7 @@ Covers:
 
 Changed in 3.5.1: locks ``LINK`` contrast for every palette in Light and Dark
 modes.
+Changed in 3.6.0: locks ``BG_TROUGH`` contrast in Light and Dark modes.
 """
 
 from __future__ import annotations
@@ -203,6 +204,20 @@ class TestSetThemeMode:
         styles.set_theme_mode("Dark")
         dark_error = styles.COLOR_ERROR
         assert light_error != dark_error
+
+    @pytest.mark.parametrize("palette", ["Purple", "Teal", "Slate", "Crimson"])
+    @pytest.mark.parametrize("mode", ["Light", "Dark"])
+    def test_slider_trough_contrasts_with_the_card_in_both_modes(
+        self, palette: str, mode: str
+    ) -> None:
+        try:
+            styles.set_active_palette(palette)
+            styles.set_theme_mode(mode)
+            assert is_hex_colour(styles.BG_TROUGH)
+            assert _contrast_ratio(styles.BG_TROUGH, styles.BG_WHITE) >= 3.0
+        finally:
+            styles.set_active_palette("Purple")
+            styles.set_theme_mode("Light")
 
     @pytest.mark.parametrize("palette", ["Purple", "Teal", "Slate", "Crimson"])
     @pytest.mark.parametrize("mode", ["Light", "Dark"])

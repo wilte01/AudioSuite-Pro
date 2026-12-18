@@ -117,26 +117,32 @@ def options_error(
     output_dir: str = "",
     fmt: str = DEFAULT_FORMAT,
     in_place: bool = False,
+    *,
+    require_edits: bool = True,
 ) -> str:
     """Return why a batch's edits and options are invalid, or ``""``.
 
     The card, the argument builder, the launcher parser and the file
     processor all call this one function, so a batch cannot be blocked in one
-    place and allowed in another.
+    place and allowed in another.  A window launch allows a blank edit
+    script, so it passes ``require_edits=False``; a non-blank script is
+    still checked in that case.
 
     Args:
         edits: Comma-separated edit script.
         output_dir: Output folder for copies; empty writes beside the source.
         fmt: Output format choice.
         in_place: Whether the run rewrites sources in place.
+        require_edits: Whether a blank edit script is an error.
 
     Returns:
         The user-facing reason, or ``""`` when the options are usable.
     """
-    try:
-        parse_edit_text(edits)
-    except EditError as exc:
-        return str(exc)
+    if require_edits or (edits or "").strip():
+        try:
+            parse_edit_text(edits)
+        except EditError as exc:
+            return str(exc)
     return _rules_error(output_dir, fmt, in_place)
 
 

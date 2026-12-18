@@ -48,6 +48,11 @@ class TestValidateArgs:
             "Give at least one edit, for example crop:0-10."
         ]
 
+    def test_window_launch_allows_a_blank_edit_script(self) -> None:
+        assert validate_args(WaveformEditorArgs(), require_edits=False) == []
+        assert options_error("", require_edits=False) == ""
+        assert "Unknown edit" in options_error("bad", require_edits=False)
+
     def test_missing_path_and_bad_options_are_reported(self, tmp_path: Path) -> None:
         args = WaveformEditorArgs(
             folder_path=str(tmp_path / "missing"),
@@ -68,8 +73,16 @@ class TestParse:
         assert args.edits == ""
         assert args.format == "auto"
         assert args.in_place is False
+        assert args.dry_run is False
         assert was_launched_from_driver(["prog"]) is False
         assert was_launched_from_driver(["prog", "x"]) is True
+
+    def test_window_launch_accepts_a_path_without_edits(self, tmp_path: Path) -> None:
+        with pytest.raises(CLIValidationError, match="at least one edit"):
+            parse(["Waveform_Editor.pyw", str(tmp_path)])
+        args = parse(["Waveform_Editor.pyw", str(tmp_path)], require_edits=False)
+        assert args.folder_path == str(tmp_path)
+        assert args.edits == ""
 
     def test_driver_argv_round_trip(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -116,6 +129,7 @@ class TestParse:
         )
         assert args.in_place is True
         assert args.live_mode is False
+        assert args.dry_run is True
         assert args.format == "auto"
 
     def test_missing_values_are_refused(self, tmp_path: Path) -> None:

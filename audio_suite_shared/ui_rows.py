@@ -24,6 +24,8 @@ two-ended range from the same pieces as the standalone tools.
 # Changed in 3.4.0: a choice slider can be updated in place with
 # ``update_choice_slider``, so a format-dependent quality row keeps one Scale
 # instead of rebuilding its widgets on every format change.
+# Changed in 3.6.0: slider tracks use ``styles.BG_TROUGH`` so they stay visible
+# in both themes.
 
 import tkinter as tk
 from collections.abc import Sequence
@@ -451,7 +453,7 @@ def _scale_kwargs(var: tk.Variable, from_: float, to: float) -> dict[str, Any]:
         "showvalue": False,
         "bg": styles.BG_WHITE,
         "fg": styles.FG_MAIN,
-        "troughcolor": styles.BG_LIGHT,
+        "troughcolor": styles.BG_TROUGH,
         "highlightthickness": 0,
         "font": styles.FONT_CAPTION,
     }

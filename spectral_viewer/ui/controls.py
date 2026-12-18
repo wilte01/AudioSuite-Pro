@@ -58,7 +58,7 @@ class ViewerControls:
     open_editor_button: tk.Button
 
 
-def _labelled(parent: tk.Misc, text: str, row: int, *, width: int = 14) -> tk.Frame:
+def _labelled(parent: tk.Misc, text: str, row: int, *, width: int = 18) -> tk.Frame:
     """Return a row frame carrying a right-aligned caption label."""
     row_frame = tk.Frame(parent, bg=styles.BG_WHITE)
     row_frame.grid(row=row, column=0, columnspan=2, sticky="ew", pady=1)
@@ -142,7 +142,7 @@ def build_controls(
     ).pack(anchor="w")
 
     path_row = tk.Frame(panel, bg=styles.BG_WHITE)
-    path_row.pack(fill="x", pady=(2, 6))
+    path_row.pack(fill="x", pady=(2, 0))
     path_entry = tk.Entry(
         path_row,
         textvariable=path_var,
@@ -152,8 +152,10 @@ def build_controls(
         insertbackground=styles.FG_MAIN,
     )
     path_entry.pack(side=tk.LEFT, fill="x", expand=True)
+    action_row = tk.Frame(panel, bg=styles.BG_WHITE)
+    action_row.pack(fill="x", pady=(4, 6))
     tk.Button(
-        path_row,
+        action_row,
         text="Browse",
         command=on_browse,
         font=styles.FONT_BUTTON,
@@ -161,9 +163,9 @@ def build_controls(
         fg="white",
         relief="flat",
         padx=8,
-    ).pack(side=tk.LEFT, padx=(4, 0))
+    ).pack(side=tk.LEFT)
     tk.Button(
-        path_row,
+        action_row,
         text="Scan",
         command=on_scan,
         font=styles.FONT_BUTTON,
@@ -185,7 +187,22 @@ def build_controls(
         exportselection=False,
     )
     file_list.pack(side=tk.LEFT, fill="both", expand=True)
-    scroll = tk.Scrollbar(list_row, command=file_list.yview)
+    scroll_style = ttk.Style()
+    scroll_style.configure(
+        "Viewer.Vertical.TScrollbar",
+        background=styles.BG_TROUGH,
+        troughcolor=styles.BG_LIGHT,
+        arrowcolor=styles.FG_MAIN,
+        bordercolor=styles.BG_LIGHT,
+        lightcolor=styles.BG_TROUGH,
+        darkcolor=styles.BG_TROUGH,
+    )
+    scroll = ttk.Scrollbar(
+        list_row,
+        command=file_list.yview,
+        orient="vertical",
+        style="Viewer.Vertical.TScrollbar",
+    )
     scroll.pack(side="right", fill="y")
     file_list.configure(yscrollcommand=scroll.set)
     file_list.bind("<<ListboxSelect>>", on_select)

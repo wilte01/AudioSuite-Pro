@@ -346,6 +346,31 @@ class TestAppEntry:
         assert opened[0]["dry_run"] is False
         assert any(item.get("mainloop") is True for item in opened)
 
+    def test_path_without_edits_opens_the_window_without_dry_run_hint(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        opened = self._capture_window(monkeypatch)
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw", str(source)])
+
+        app.main()
+
+        assert opened[0]["path"] == str(source)
+        assert opened[0]["edits"] == ""
+        assert opened[0]["dry_run"] is False
+
+    def test_path_with_dry_flag_opens_with_the_dry_run_hint(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        opened = self._capture_window(monkeypatch)
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw", str(source), "--dry"])
+
+        app.main()
+
+        assert opened[0]["path"] == str(source)
+        assert opened[0]["dry_run"] is True
+
     def test_invalid_arguments_exit_one(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

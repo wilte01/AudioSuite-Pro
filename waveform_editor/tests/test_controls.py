@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
 from tests.tk_cleanup import destroy_tk_tree
 from waveform_editor.core.edit_script import FADE_CURVES
@@ -112,6 +113,17 @@ class TestControls:
             controls.dry_run_button,
         ):
             assert str(widget.cget("state")) == "disabled", widget.cget("text")
+
+    def test_disabled_button_text_uses_theme_foregrounds(
+        self, panel_parent: tkinter.Toplevel
+    ) -> None:
+        calls: list[str] = []
+        controls, _variables = _build(panel_parent, calls)
+
+        assert controls.crop_button.cget("disabledforeground") == styles.FG_SUB
+        assert controls.open_button.cget("disabledforeground") == (
+            styles.FG_ON_ACCENT_LOCKED
+        )
 
     def test_guide_link_targets_the_overview(
         self, panel_parent: tkinter.Toplevel

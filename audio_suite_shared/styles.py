@@ -13,6 +13,7 @@ takes, so a themed ``bg`` cannot arrive without the foreground and disabled
 colours for the states it can be seen in (T-02).
 Changed in 3.5.1: adds ``LINK``, a palette-aware accent for link text refreshed
 by :func:`set_theme_mode` so links stay readable on both themes.
+Changed in 3.6.0: adds ``BG_TROUGH`` so slider tracks meet 3:1 contrast in both themes.
 """
 
 import logging
@@ -190,6 +191,8 @@ BG_ITEM = "#ffffff"
 #: (#f0f0f0 in *both* themes), which left the driver's Source Music Directory
 #: value at 2.04:1 inside a dark window.  Refreshed by :func:`set_theme_mode`.
 BG_READONLY = "#f0f0f0"
+#: Slider trough on the card surface; refreshed by :func:`set_theme_mode`.
+BG_TROUGH = "#8c8c8c"
 COLOR_ERROR = "#cc0000"
 COLOR_SUCCESS = "#28a745"
 
@@ -261,7 +264,8 @@ def _readable_link(accent: str, background: str) -> str:
 def set_theme_mode(mode: str) -> None:
     """Updates the global theme mode and adapts BG/FG colors."""
     global THEME_MODE, LINK, BG_LIGHT, BG_WHITE, FG_MAIN, FG_SUB
-    global BG_APP, BG_HEADER, BG_ITEM, BG_READONLY, COLOR_ERROR, COLOR_SUCCESS
+    global BG_APP, BG_HEADER, BG_ITEM, BG_READONLY, BG_TROUGH
+    global COLOR_ERROR, COLOR_SUCCESS
     global AMBER
     THEME_MODE = mode
 
@@ -277,6 +281,7 @@ def set_theme_mode(mode: str) -> None:
         BG_HEADER = "#2d2d33"
         BG_ITEM = "#25252b"
         BG_READONLY = "#121212"
+        BG_TROUGH = "#6e6e6e"
         COLOR_ERROR = "#ff6b6b"
         COLOR_SUCCESS = "#51cf66"
         AMBER = "#d97706"
@@ -291,6 +296,7 @@ def set_theme_mode(mode: str) -> None:
         BG_HEADER = "#e8e8f0"
         BG_ITEM = "#ffffff"
         BG_READONLY = palette["bg_light"]
+        BG_TROUGH = "#8c8c8c"
         COLOR_ERROR = "#cc0000"
         COLOR_SUCCESS = "#28a745"
         AMBER = "#9a4a08"

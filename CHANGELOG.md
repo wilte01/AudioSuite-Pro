@@ -47,6 +47,19 @@ used once, and every bullet belongs to exactly one of them.
   readout and disables Export PNG and Open in Waveform Editor. Spectral Viewer
   stays read-only.
 
+### Fixed
+- **Waveform Editor and Spectral Viewer now read clearly in Light and Dark
+  modes.** Disabled buttons use a readable muted colour. The Waveform Editor
+  chart labels and canvas follow the active theme. Spectral Viewer's plot, axis
+  labels, file-list scrollbar and navigation toolbar follow Dark mode. Slider
+  tracks are easier to see in both modes, and Export PNG keeps a white
+  background in Dark mode. Clipped labels and button rows are fixed. Long file
+  paths now use a full-width entry, with Open, Browse and Scan below it.
+- **`Waveform_Editor.pyw` now opens a file without `--edit`, so Open in
+  Waveform Editor works.** A path alone shows the file in the window instead of
+  failing with "Give at least one edit". A direct launch no longer shows the
+  Dry Run note unless `--dry` is passed.
+
 ## [3.5.1] - 2026-12-17
 
 ### Changed

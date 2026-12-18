@@ -11,7 +11,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from matplotlib.colors import to_hex
 
+from audio_suite_shared import styles
 from audio_suite_shared.trace_selection import SelectionError, TimeSelection
 from tests.tk_cleanup import destroy_tk_tree
 from waveform_editor.ui.canvas import (
@@ -199,6 +201,30 @@ class TestWaveformCanvas:
         assert canvas.axes[1].get_ylabel() == "Ch 2"
         assert canvas.axes[1].get_xlabel() == "Time (s)"
         assert canvas.axes[0].lines, "the playhead line is missing"
+
+    def test_surface_and_axis_text_follow_the_theme(
+        self, canvas_parent: tkinter.Frame
+    ) -> None:
+        previous_mode = styles.THEME_MODE
+        previous_palette = styles.get_active_palette_name()
+        try:
+            styles.set_active_palette("Purple")
+            styles.set_theme_mode("Dark")
+            canvas = WaveformCanvas(canvas_parent)
+            audio = np.zeros((1, 80), dtype=np.float64)
+            canvas.show(audio, 800, TimeViewport.full(0.1))
+
+            assert to_hex(canvas.figure.get_facecolor()) == styles.BG_WHITE
+            assert str(canvas.widget.cget("bg")) == styles.BG_WHITE
+            assert canvas.axes[0].yaxis.label.get_color() == styles.FG_MAIN
+            assert canvas.axes[0].xaxis.label.get_color() == styles.FG_MAIN
+            assert all(
+                label.get_color() == styles.FG_MAIN
+                for label in canvas.axes[0].get_xticklabels()
+            )
+        finally:
+            styles.set_active_palette(previous_palette)
+            styles.set_theme_mode(previous_mode)
 
     def test_show_clamps_the_viewport_and_zooms_to_the_slice(
         self, canvas_parent: tkinter.Frame

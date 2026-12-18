@@ -26,13 +26,16 @@ button (PLAN_2026-12-17_feature_roadmap.md WP-1).
 from __future__ import annotations
 
 import tkinter
+import tkinter.ttk
 from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from matplotlib.colors import to_hex
 
 import spectral_viewer.app as app_module
+from audio_suite_shared import styles
 from spectral_viewer.tests.audio_fixtures import write_tone_wav
 from tests.quick_help import (
     assert_quick_help_index,
@@ -103,6 +106,31 @@ class TestInitialState:
         assert app.end_var.get() == "0"
         assert app.max_freq_var.get() == "0"
         assert app.cmap_var.get() == "magma"
+
+    def test_file_list_scrollbar_follows_the_dark_theme(
+        self, app_root: tkinter.Toplevel, fake_config: None
+    ) -> None:
+        previous_mode = styles.THEME_MODE
+        previous_palette = styles.get_active_palette_name()
+        try:
+            styles.set_active_palette("Purple")
+            styles.set_theme_mode("Dark")
+            window = app_module.SpectralViewerApp(app_root)
+            scrollbars = [
+                child
+                for child in window._controls.file_list.master.winfo_children()
+                if isinstance(child, tkinter.ttk.Scrollbar)
+            ]
+
+            assert scrollbars
+            scroll_style = str(scrollbars[0].cget("style"))
+            style = tkinter.ttk.Style()
+            assert style.lookup(scroll_style, "troughcolor") == styles.BG_LIGHT
+            assert style.lookup(scroll_style, "background") == styles.BG_TROUGH
+            assert style.lookup(scroll_style, "arrowcolor") == styles.FG_MAIN
+        finally:
+            styles.set_active_palette(previous_palette)
+            styles.set_theme_mode(previous_mode)
 
     def test_prefilled_options_are_used(
         self, app_root: tkinter.Toplevel, fake_config: None
@@ -286,6 +314,46 @@ class TestRenderingSettings:
         assert 0.3 <= right <= 0.4
         assert axes.get_ylim()[1] <= 1500.0
 
+    def test_figure_and_toolbar_follow_the_dark_theme(
+        self, app: app_module.SpectralViewerApp, music_dir: Path
+    ) -> None:
+        previous_mode = styles.THEME_MODE
+        previous_palette = styles.get_active_palette_name()
+        try:
+            styles.set_active_palette("Purple")
+            styles.set_theme_mode("Dark")
+            app.path_var.set(str(music_dir))
+            app._scan_path()
+            app._render_selected()
+
+            assert to_hex(app._figure.get_facecolor()) == styles.BG_WHITE
+            assert app._figure.axes[0].title.get_color() == styles.FG_MAIN
+            assert app._figure.axes[0].xaxis.label.get_color() == styles.FG_MAIN
+            assert app._figure.axes[0].yaxis.label.get_color() == styles.FG_MAIN
+            toolbar = app._toolbar
+            assert toolbar is not None
+            assert str(toolbar.cget("bg")) == styles.BG_HEADER
+            toolbar_buttons = [
+                child
+                for child in toolbar.winfo_children()
+                if isinstance(child, tkinter.Button)
+            ]
+            assert toolbar_buttons
+            assert all(
+                str(button.cget("bg")) == styles.BG_HEADER for button in toolbar_buttons
+            )
+            icon_buttons = [
+                button for button in toolbar_buttons if str(button.cget("image"))
+            ]
+            assert icon_buttons
+            assert all(
+                str(button.cget("image")) == str(getattr(button, "_ntimage_alt", ""))
+                for button in icon_buttons
+            )
+        finally:
+            styles.set_active_palette(previous_palette)
+            styles.set_theme_mode(previous_mode)
+
     def test_bad_number_warns_and_keeps_the_previous_figure(
         self,
         app: app_module.SpectralViewerApp,
@@ -410,6 +478,47 @@ class TestExport:
         kwargs = filedialog.asksaveasfilename.call_args.kwargs
         assert Path(kwargs["initialdir"]) == tmp_path / "images"
         assert kwargs["initialfile"] == "alpha_spectrogram.png"
+
+    def test_dark_mode_export_stays_light_and_keeps_the_window_dark(
+        self,
+        app: app_module.SpectralViewerApp,
+        music_dir: Path,
+        tmp_path: Path,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _, filedialog = stubbed_dialogs
+        previous_mode = styles.THEME_MODE
+        previous_palette = styles.get_active_palette_name()
+        try:
+            styles.set_active_palette("Purple")
+            styles.set_theme_mode("Dark")
+            app.path_var.set(str(music_dir))
+            app._scan_path()
+            destination = tmp_path / "out" / "alpha.png"
+            filedialog.asksaveasfilename.return_value = str(destination)
+            seen: list[tuple[str, str]] = []
+
+            def capture(figure: object, output_path: str) -> str:
+                assert app._figure is figure
+                seen.append(
+                    (
+                        to_hex(app._figure.get_facecolor()),
+                        to_hex(app._figure.axes[0].title.get_color()),
+                    )
+                )
+                return output_path
+
+            monkeypatch.setattr(app_module, "export_image", capture)
+
+            app._export()
+
+            assert seen == [("#ffffff", "#000000")]
+            assert to_hex(app._figure.get_facecolor()) == styles.BG_WHITE
+            assert app._figure.axes[0].title.get_color() == styles.FG_MAIN
+        finally:
+            styles.set_active_palette(previous_palette)
+            styles.set_theme_mode(previous_mode)
 
 
 class TestDriverBatchExport:

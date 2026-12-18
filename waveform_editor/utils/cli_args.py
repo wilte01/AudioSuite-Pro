@@ -78,6 +78,7 @@ class WaveformEditorArgs(BaseCLIArgs):
     output_dir: str = ""
     format: str = DEFAULT_FORMAT
     in_place: bool = False
+    dry_run: bool = False
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -98,11 +99,13 @@ def edit_error(text: str) -> str:
     return ""
 
 
-def validate_args(args: WaveformEditorArgs) -> list[str]:
+def validate_args(args: WaveformEditorArgs, *, require_edits: bool = True) -> list[str]:
     """Return every problem with *args* as a human-readable message.
 
     Args:
         args: Parsed arguments.
+        require_edits: Whether a blank edit script is an error.  The window
+            launcher passes ``False`` so a path alone opens the file.
 
     Returns:
         Empty when the arguments are usable.
@@ -110,7 +113,13 @@ def validate_args(args: WaveformEditorArgs) -> list[str]:
     errors: list[str] = []
     if args.folder_path and not Path(args.folder_path).exists():
         errors.append(f"Path does not exist: {args.folder_path}")
-    problem = options_error(args.edits, args.output_dir, args.format, args.in_place)
+    problem = options_error(
+        args.edits,
+        args.output_dir,
+        args.format,
+        args.in_place,
+        require_edits=require_edits,
+    )
     if problem:
         errors.append(problem)
     return errors
@@ -131,11 +140,15 @@ def _collect_edits(argv: Sequence[str]) -> list[str]:
     return edits
 
 
-def parse(argv: list[str] | None = None) -> WaveformEditorArgs:
+def parse(
+    argv: list[str] | None = None, *, require_edits: bool = True
+) -> WaveformEditorArgs:
     """Parse launcher arguments passed by the Master Driver or a user.
 
     Args:
         argv: Argument vector; defaults to ``sys.argv``.
+        require_edits: Whether a blank edit script is an error.  The window
+            launcher passes ``False`` so a path alone opens the file.
 
     Returns:
         A :class:`WaveformEditorArgs` instance.
@@ -148,7 +161,8 @@ def parse(argv: list[str] | None = None) -> WaveformEditorArgs:
     args = WaveformEditorArgs()
     if len(argv) < 2:
         return args
-    args.apply_handshake(parse_driver_handshake(argv, _VALUE_FLAGS))
+    handshake = parse_driver_handshake(argv, _VALUE_FLAGS)
+    args.apply_handshake(handshake)
     values, _ = scan_value_options(argv[1:], _VALUE_FLAGS)
     for flag, attr, caster in _VALUE_OPTIONS:
         if flag not in values:
@@ -166,7 +180,8 @@ def parse(argv: list[str] | None = None) -> WaveformEditorArgs:
     if edits:
         args.edits = ",".join(edits)
     args.in_place = "--in-place" in argv[1:]
-    errors = validate_args(args)
+    args.dry_run = handshake.mode == "dry"
+    errors = validate_args(args, require_edits=require_edits)
     if errors:
         raise CLIValidationError("; ".join(errors))
     return args
