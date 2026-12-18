@@ -7,18 +7,37 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 ## Overview
 
-Waveform Editor edits the audio samples of a recording: it crops, deletes,
+Waveform Editor edits the audio samples of one recording: it crops, deletes,
 copies, pastes, fades, changes gain and peak-normalises. It reads any format the
-suite decodes, and writes WAV or FLAC. Output copies go beside the source, in a
-folder you choose, or over the source itself for WAV and FLAC.
+suite decodes, and writes WAV or FLAC. Output copies go in a folder you choose
+or beside the source, or over the source itself for WAV and FLAC.
 
-This release ships the editing engine, the headless `audiosuite waveform`
-command, the Master Driver card and a headless launcher. It opens no editing
-window yet. The command line and the card share one edit-script grammar and the
-same validation, so a script that is refused in one place is refused in the
-other.
+The tool has two front ends over the same editing engine: this window and the
+headless `audiosuite waveform` command. The window shows each channel on a
+waveform canvas, keeps up to 50 undo steps, previews the original and edited
+audio side by side, and writes nothing to disk until you click **Save As...**
+or **Save over original**.
+
+The window, the command line and the Master Driver card share one edit-script
+grammar and the same validation, so a script that is refused in one place is
+refused in the other.
 
 ## Quick Start
+
+Window:
+
+1. Open Waveform_Editor.pyw.
+1. Click **Open** and choose an audio file, or type its path and click
+   **Open**. A folder opens its first supported audio file.
+1. Drag across the waveform to select a range, or type the start and end in
+   **Selection (seconds)**.
+1. Use the **Edit** buttons, or type an edit script and click **Apply script**.
+1. Use **Play**, **Play from pointer** or **Play original** and
+   **Play edited** to check the result. Tick **Level match** to compare at the
+   quieter level.
+1. Click **Save As...** to write a WAV or FLAC copy, or **Save over original**
+   to replace a WAV or FLAC source. **Undo save** puts the source back while
+   the window stays open.
 
 Command line:
 
@@ -37,7 +56,159 @@ Master Driver:
 1. Pick the output format, or leave it at **auto**.
 1. Leave **In-place** off for copies, or tick it to rewrite WAV and FLAC files
    in place.
-1. Click **LAUNCH UTILITY PROCESS**.
+1. Choose a source folder and click **LAUNCH UTILITY PROCESS**. The Waveform
+   Editor window opens on the folder's first supported file with the saved
+   script filled in.
+
+## The Window
+
+The window has three parts: the control panel on the left, the waveform canvas
+on the right, and the status bar along the bottom. **Quick Help**, **Help** and
+**Glossary** sit at the bottom-right corner of the panel. The **Guide:
+Overview** link at the top of the panel opens this section.
+
+The control panel holds these groups:
+
+- **Audio file** — the path box and **Open**. A folder opens its first
+  supported audio file in sorted order. Opening another file resets the
+  selection, undo history and clipboard.
+- **Selection (seconds)** — the start and end of the range, plus the playhead
+  readout. A drag on the waveform fills both boxes.
+- **Edit** — **Crop**, **Delete**, **Copy**, **Paste**, **Fade in**,
+  **Fade out**, **Fade curve**, **Gain (dB)** with its **Gain** button, **Peak
+  target (dBFS)** with its **Normalise** button, and the **Edit script** box
+  with **Apply script**.
+- **View and history** — **Zoom -** and **Zoom +** change the visible time span;
+  **Full view** shows the whole file. **Undo** and **Redo** step through the
+  edit history.
+- **Playback and A/B** — **Level match original and edited**, **Play**, **Play
+  from pointer**, **Play original**, **Play edited** and **Stop**, with a
+  caption that shows the playback state.
+- **Save** — **Save As...**, **Save over original**, **Undo save** and **Dry
+  run**.
+
+The canvas draws a min/max envelope for each channel. One drag selects a time
+range; one click places the playhead. The mouse scroll wheel zooms around the
+pointer. Zooming changes only the view, never the audio.
+
+Buttons that need a file, a selection or a saved overwrite stay disabled until
+they can be used. The status bar reports what happened, measurements after an
+edit, and every refusal reason.
+
+## Making a Selection
+
+- **Drag** across the waveform from left to right, or right to left. The drag
+  keeps its exact sample range even though the two entry boxes show seconds to
+  three decimals.
+- **Type** a start in **start** and an end in **end**. Typing replaces the drag
+  selection with the typed times. Leave both blank for no selection. Leave
+  **end** blank with a start filled to select to the end of the audio.
+- **One click** on the canvas moves the playhead to that time.
+- **Scroll** on the canvas zooms in or out around the pointer. Use **Zoom -**,
+  **Zoom +** and **Full view** for the same control without the mouse.
+
+A selection is cleared after every edit. A reversed range, a negative time, a
+non-number, or a start at or past the end of the audio is refused with a
+message in the status bar and no change to the audio. **Crop**, **Delete**,
+**Copy**, **Fade in** and **Fade out** need a selection; **Gain** and
+**Normalise** use the selection when one is set and the whole file when it is
+blank.
+
+## Edit Actions
+
+Every action edits the in-memory audio and adds one step to the undo history.
+Nothing is written to disk until you save. The audio keeps its sample rate and
+channel count.
+
+- **Crop** keeps only the selected range.
+- **Delete** removes the selected range. Deleting the whole file is refused.
+- **Copy** puts the selected range in the window clipboard. **Paste** inserts
+  the clipboard at the selection start, or at the playhead when no selection
+  is set. The clipboard belongs to the window and is cleared when another file
+  opens.
+- **Fade in** and **Fade out** fade the selected range to or from silence. The
+  **Fade curve** list offers `linear` and `equal_power`.
+- **Gain** changes the level by the number of decibels in **Gain (dB)**. A
+  negative value is quieter; a positive value is louder. The level is kept in
+  floating point, so a peak above 0 dBFS is allowed until a PCM save clips it.
+- **Normalise** sets the peak level of the selection, or of the whole file, to
+  the **Peak target (dBFS)** value. The target must be 0 dBFS or lower.
+  Normalising silence is refused.
+- **Apply script** runs the comma-separated script in the **Edit script** box
+  as one undo step. A script saved by the Master Driver or `--edit` is
+  pre-filled in this box but is not applied until you click **Apply script**.
+
+When an action is refused, the status bar gives the reason and the audio and
+history stay unchanged.
+
+## Playback and A/B Preview
+
+**Play** plays the edited audio from the start. **Play from pointer** starts at
+the playhead. **Stop** stops playback. Each preview is written as a temporary
+16-bit PCM WAV in the system temp folder and passed to the shared playback
+layer; the open audio file is never changed. The folder keeps the two most
+recent preview files and removes older ones. It is removed when another file
+opens and when the window closes. Any edit stops playback first.
+
+**Play original** plays the audio as it was opened, even after more than 50
+edits have trimmed the undo history. **Play edited** plays the current edited
+audio. Tick **Level match original and edited** to compare the
+two at the same level: the louder side is turned down to the quieter side's
+RMS level and the quieter side is never boosted. If one side is silent, level
+matching is skipped.
+
+If no playback backend is available, the caption under the buttons explains
+that the preview could not be played. Editing and saving still work.
+
+## Undo and Redo
+
+The window keeps up to 50 edit steps. **Undo** steps back one edit and
+**Redo** re-applies one undone edit; the buttons are enabled only when a step
+exists in that direction. A new edit after an undo drops the redo trail. Undo
+and Redo change only the in-memory audio, never a saved file.
+
+Undoing back to the audio as opened makes the document unmodified, which
+disables **Save over original** again. History starts again when another file
+opens.
+
+## Saving and Undo Save
+
+**Save As...** asks for a destination and writes a WAV or FLAC copy. The dialog
+suggests `<stem>_edited.wav` or `<stem>_edited.flac`, using the Output folder
+and Output format passed by the launcher when they were set. Only `.wav` and
+`.flac` destinations are accepted; another extension is refused. If no
+extension is typed, the suggested one is added. The source is left untouched.
+A copy replaces an existing file with the same name. **Save As...** refuses the
+open source path; use **Save over original** so **Undo save** can restore it.
+
+**Save over original** replaces the open WAV or FLAC source and is enabled only
+when the audio was modified. It asks for confirmation first. The edited audio
+is written to a temporary file, the source's original bytes are recorded as one
+undo snapshot in the shared batch history (tool `waveform_editor`, operation
+`waveform_edit`), and then the source is replaced. A failure removes the
+temporary file and leaves the source unchanged. Other containers are refused;
+use **Save As...** for them.
+
+**Undo save** puts the file back byte for byte as it was before the last
+**Save over original** in this window and reloads it. It asks for confirmation
+first. Edits made after that save are discarded when the file reloads. If the
+file was locked or the restore partly failed, the status bar says the save
+could not be fully undone and the **Undo save** button stays available. The
+same batch also appears in Undo Tag Edits until another save replaces it.
+
+The window forgets **Undo save** when it closes or another file opens. The
+batch remains in the shared undo history, so Undo Tag Edits or
+`python utilities/undo.py` can still restore the source later.
+
+## Dry Run
+
+**Dry run** measures the current edited audio and reports the path a copy
+would use, with its duration, peak and RMS values. It writes no audio, creates
+no folder and records no undo snapshot. When the launcher had In-place ticked
+for a WAV or FLAC source, the plan reports the source path as an in-place
+write; otherwise it reports the copy path. A Master Driver Dry Run launch or a
+`--dry` launcher argument adds a Dry Run note to the status bar; the window
+still writes nothing by itself.
 
 ## Edit Script Grammar
 
@@ -65,6 +236,8 @@ Notes on the grammar:
 
 - **The clipboard belongs to one file.** A batch that copies and pastes uses a
   fresh clipboard for each file. `paste` fails when nothing has been copied.
+  In the window, **Apply script** uses a fresh script clipboard each time and
+  leaves the window's **Copy** and **Paste** clipboard alone.
 - **The start is a time, not `end`.** The start must be `0` or greater, and the
   end must be later than the start.
 - **Curves.** `linear` changes level evenly; `equal_power` follows a
@@ -77,6 +250,8 @@ Notes on the grammar:
   -1 to +1. A floating-point WAV keeps values above full scale.
 
 ## Command Line Options
+
+The headless command edits files without a window:
 
 ```bash
 audiosuite waveform PATH [--edit SPEC ...] [--dry|--live]
@@ -97,7 +272,28 @@ audiosuite waveform PATH [--edit SPEC ...] [--dry|--live]
 - `--json` / `--text` — publish the run in the shared JSON schema, or print
   the text report. The default is text.
 
-Examples:
+The launcher `Waveform_Editor.pyw` accepts the same path, `--edit`,
+`--output-dir`, `--format`, `--in-place` and `--dry`/`--live` options, and
+opens the window instead of writing files:
+
+```bash
+Waveform_Editor.pyw [path] [--edit SPEC ...] [--output-dir DIR]
+    [--format auto|wav|flac] [--in-place] [--dry|--live]
+```
+
+- A path opens that file, or a folder's first supported audio file. With no
+  arguments the window opens empty.
+- `--edit` pre-fills the **Edit script** box; it is applied only when you click
+  **Apply script**.
+- `--output-dir` and `--format` seed the **Save As...** suggestion and the
+  **Dry run** plan. `--in-place` is a launch hint shown in the status bar and in
+  the **Dry run** plan; **Save over original** always asks for confirmation.
+- `--dry` / `--live` are the Master Driver handshake flags. A `--dry` launch
+  adds a Dry Run note to the status bar. Neither makes the window write
+  automatically.
+- Invalid options are refused before the window opens.
+
+Headless examples:
 
 ```bash
 audiosuite waveform "D:\Music\Set" --edit crop:2-90 --edit fade-out:84-90
@@ -109,26 +305,30 @@ audiosuite waveform "D:\Music\Set\track.flac" --edit "fade-in:0-2:equal_power" -
 ## Master Driver Card
 
 The Waveform Editor card sits in the **Repair & Processing** group of the UTIL
-tab, after Stem Separator. Its controls match the command line:
+tab, after Stem Separator. Its controls are:
 
 - **Edits** — the comma-separated edit script. A blank or malformed script
   marks the step Blocked with the parser's reason.
 - **Output folder** — optional folder for copies. A Browse button chooses it.
 - **Output format** — `auto`, `wav` or `flac`.
-- **In-place** — rewrite WAV and FLAC sources. When ticked, the card refuses an
-  output folder or a format other than `auto`, because in-place rewriting keeps
-  the source format.
+- **In-place** — the in-place hint for WAV and FLAC sources. When ticked, the
+  card refuses an output folder or a format other than `auto`, because
+  in-place rewriting keeps the source format.
 - **Guide: Overview** — opens this section of the guide.
 
-The driver passes the folder, dry-run mode, the saved edit script and the
-output options to the launcher. The step is Blocked when any of those options
-is invalid.
+When the step runs, the driver opens the Waveform Editor window with the
+selected folder, the Dry Run or Live Update handshake, the saved edit
+script and the output options. The window loads the folder's first supported
+audio file and fills the **Edit script** box. It writes nothing by itself; you
+apply edits and save in the window. The step is Blocked when any option is
+invalid before launch.
 
 ## Output Files and Bit Depth
 
-A copy is named `<stem>_edited.wav` or `<stem>_edited.flac` in the output
-folder, or beside the source when no folder is set. An output copy replaces an
-existing file with the same name.
+A command-line copy is named `<stem>_edited.wav` or `<stem>_edited.flac` in the
+output folder, or beside the source when no folder is set. The window's
+**Save As...** dialog uses the same default name and lets you choose any WAV or
+FLAC destination. An output copy replaces an existing file with the same name.
 
 The sample rate and channel count stay as they were. The tool keeps the bit
 depth when it can:
@@ -141,37 +341,34 @@ depth when it can:
 - **Other containers** are decoded through the suite's shared loader and
   written as 16-bit PCM in the chosen output format.
 
-Copies hold audio only; tags are not copied in this release. In-place edits
-replace the whole file, so tags are not carried over either. Keep a copy of a
-tagged source if you need its tags after an in-place edit.
+Preview WAV files are always 16-bit PCM and live only in the temp folder. They
+are not output files and are removed when another file opens or the window
+closes.
+
+Copies and overwrites hold audio only; tags are not copied in this release.
+In-place edits replace the whole file, so tags are not carried over either.
+Keep a copy of a tagged source if you need its tags after an in-place edit.
 
 ## In-Place Editing and Undo
 
-`--in-place` (or the **In-place** tick on the card) rewrites each WAV or FLAC
-source. It refuses another container, an output folder, or an explicit format.
-The tool writes the edited audio to a temporary file, records an undo snapshot
-of the source in the shared batch history, and then replaces the source. A
-failure while writing removes the temporary file and leaves the source as it
-was.
+`--in-place` in the headless command rewrites each WAV or FLAC source. The
+**Save over original** button in the window does the same for the open file
+after confirmation and only when it has unsaved edits.
 
-Each live in-place run is recorded as one undo batch. Restore the original
-audio bytes with Undo Tag Edits or `python utilities/undo.py`. A dry run records
-no batch.
+Both write the edited audio to a temporary file, record an undo snapshot of the
+source in the shared batch history, and then replace the source. A failure
+while writing removes the temporary file and leaves the source as it was. The
+temporary file sits beside the destination, so the replacement is atomic.
 
-## Dry Run
-
-`--dry` validates the edit script and options, decodes every file, applies the
-edits in memory and measures the result. It creates no output folder, writes no
-audio, and records no undo snapshot. Each file is reported as planned, with its
-intended output path.
-
-If any file fails, the run reports the error for that file, continues with the
-rest, and exits 1. A usage error, such as a bad edit or an impossible option
-combination, exits 2.
+Each live in-place write is recorded as one undo batch with tool
+`waveform_editor` and operation `waveform_edit`. In the window, **Undo save**
+restores the last overwrite from that window; from elsewhere, use Undo Tag Edits
+or `python utilities/undo.py`. A dry run records no batch.
 
 ## JSON Output
 
-`--json` publishes the shared payload with these extra fields:
+The headless `audiosuite waveform --json` command publishes the shared payload
+with these extra fields:
 
 - `path` — the file or folder passed to the command.
 - `edits` — the parsed edits, in order.
@@ -182,23 +379,57 @@ combination, exits 2.
 - `files` — one object per file with `source`, `output`, `status` and `error`.
 
 In a dry run, each file's status is `planned`, the files list carries the path
-each copy would use, and `written` is 0.
+each copy would use, and `written` is 0. The window does not write JSON.
+
+## Quick Help
+
+- **Quick Help:** The button opens a short help page inside the window with
+  links to Overview, Setup, Results and Troubleshooting. It works without a
+  word processor. **Help** opens this guide and **Glossary** opens the suite
+  glossary.
+- **Guide: Overview:** The link at the top of the control panel opens the
+  Overview section of this guide.
 
 ## Troubleshooting
 
-- **"Give at least one edit, for example crop:0-10."** Add `--edit`, or type
-  an edit in the card's Edits box.
+- **"Open an audio file first."** Click **Open** and choose a supported audio
+  file or a folder that holds one.
+- **"Could not open ..."** The file may be missing, corrupt, or in a container
+  no decoder can read. The message gives the decoder's reason.
+- **"Select a range first: drag on the waveform or type start and end times."**
+  Drag on the canvas or fill **start** and **end** before Crop, Delete, Copy
+  or a fade.
+- **"Start and end must be numbers of seconds."** Remove letters or symbols
+  from the selection boxes. A blank **end** means the end of the file.
+- **"The clipboard is empty. Copy a range first."** Click **Copy** with a
+  selection before **Paste**, or use `copy:START-END` before `paste` in a
+  script.
+- **"Deleting that selection would remove all the audio."** Leave at least one
+  frame, or use Crop to keep the part you want.
+- **"The target peak must be 0 dBFS or lower."** Lower the **Peak target
+  (dBFS)** value. Normalising silence is refused for the same reason.
+- **"Give at least one edit, for example crop:0-10."** Type an edit in the
+  **Edit script** box, or add `--edit` to the command.
 - **"Unknown edit operation".** Use one of `crop`, `delete`, `copy`, `paste`,
   `fade-in`, `fade-out`, `gain` or `normalise`.
+- **"Save As writes WAV and FLAC files only."** Choose a `.wav` or `.flac`
+  destination. Other containers are not written.
+- **"Save over original keeps only WAV and FLAC files."** Use **Save As...**
+  for another source container, choosing WAV or FLAC there.
+- **Playback is silent.** The caption under the playback buttons explains a
+  missing backend. Editing and saving still work; check your system playback
+  device.
+- **"Why did Save over original do nothing?"** The button is enabled only after
+  an edit and only for WAV or FLAC sources. Pick a file and make an edit first.
+- **Undo save is greyed out.** The window has no overwrite to undo, or it
+  closed or opened another file since the save. Use Undo Tag Edits or
+  `python utilities/undo.py` to restore the batch later.
 - **"In-place rewriting cannot be combined with an output folder."** Clear the
   folder, or untick In-place to write copies.
 - **"In-place rewriting keeps the source format."** Leave the format at `auto`,
   or write copies instead.
-- **"In-place rewriting keeps only WAV and FLAC files."** Use copy mode for
-  other containers, beside the source or in an output folder, with `--format
-  flac` if needed.
-- **"Why is my file still unaltered?"** Check the mode. The Master Driver's
-  global Mode defaults to Dry Run, so a run measures and reports without
-  writing until you choose Live Update.
 - **In-place tags are gone.** The source was replaced with audio only. Restore
   the original with the undo batch, then work on a copy if you need the tags.
+- **"Why is my file still unaltered?"** Check the mode. The Master Driver's
+  global Mode defaults to Dry Run, and the window never writes without a Save
+  click. Use **Save As...** or **Save over original** in the window.

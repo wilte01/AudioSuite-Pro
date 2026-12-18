@@ -23,18 +23,29 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
-- **New Waveform Editor edits WAV and FLAC files from the command line or
-  the Master Driver.** It crops, deletes, copies, pastes, fades, changes gain
-  and peak-normalises with a short comma-separated script such as
-  `crop:0-60,gain:-3`. Output copies go beside the source or in a chosen
-  folder, keeping WAV and FLAC depth where possible and writing other formats
-  as 16-bit FLAC by default. In-place mode rewrites WAV and FLAC files after an
-  undo snapshot, so Undo Tag Edits or `utilities/undo.py` can restore the
-  original bytes. A copy replaces an existing file with the same name. Copies
-  and in-place results hold audio only and do not carry tags. This release
-  opens no editing window; the tool runs through `audiosuite waveform`, the
-  UTIL card in Master Driver, and a headless launcher. The Waveform Editor
-  guide is in the user guides.
+- **New Waveform Editor edits audio on a waveform and previews the result.**
+  The window opens one audio file, draws each channel on a waveform canvas,
+  and supports drag selection, a playhead, zoom, crop, delete, copy, paste,
+  fades, gain, peak normalise and an edit script such as `crop:0-60,gain:-3`.
+  Up to 50 undo steps are kept in memory. Play, Play from pointer, Play
+  original and Play edited use temporary preview files, and Level match turns
+  down only the louder side of the A/B pair. Play original always uses the
+  file as opened, even after 50 edits trim the undo history. Save As writes a
+  WAV or FLAC copy and refuses the open source path; Save over original
+  replaces a WAV or FLAC source inside one undo batch, and Undo save restores
+  the original bytes while the window stays open. Dry run reports the planned
+  path and measurements without writing. The headless
+  `audiosuite waveform` command keeps its batch copy and in-place modes, with
+  the same edit grammar and validation as the window. Copies and in-place
+  results hold audio only and do not carry tags. The Master Driver card opens
+  the window with the saved script prefilled. The Waveform Editor guide is in
+  the user guides.
+- **Spectral Viewer now shows its visible time range and opens the selected
+  file in the Waveform Editor.** The time-range readout under the file list
+  follows the toolbar's zoom and pan, and Open in Waveform Editor launches the
+  Waveform Editor with the rendered file. An empty or failed scan clears the
+  readout and disables Export PNG and Open in Waveform Editor. Spectral Viewer
+  stays read-only.
 
 ## [3.5.1] - 2026-12-17
 

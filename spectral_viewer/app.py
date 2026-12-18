@@ -28,6 +28,10 @@ a batch without a folder keeps the window.
 
 Changed in 3.5.1: adds the shared Quick Help section index beside Help and
 Glossary.
+
+Changed in 3.6.0: adds the visible time-range readout and the Open in Waveform
+Editor button for the loaded file (PLAN_2026-12-17_feature_roadmap.md WP-1).
+The viewer still makes no spectral edits and writes nothing to the audio.
 """
 
 from __future__ import annotations
@@ -35,15 +39,20 @@ from __future__ import annotations
 import os
 import sys
 import tkinter as tk
+from pathlib import Path
 from tkinter import filedialog, messagebox
 from typing import Any
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 
-from audio_suite_shared import styles, suite_config
+from audio_suite_shared import styles, suite_config, suite_paths
 from audio_suite_shared.app_bootstrap import bootstrap_tool_app
 from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.launcher import parse_cli_args
+from audio_suite_shared.secure_subprocess import (
+    SubprocessSecurityError,
+    start_python_script,
+)
 from audio_suite_shared.ui_common import open_quick_help
 from audio_suite_shared.ui_helpers import UIHelperMixin, show_error_from_exception
 from spectral_viewer.core.spectrogram import (
@@ -59,6 +68,23 @@ from spectral_viewer.core.spectrogram import (
 )
 from spectral_viewer.ui.controls import ViewerControls, build_controls
 from spectral_viewer.utils import cli_args
+
+
+def open_in_waveform_editor(path: str) -> None:
+    """Open *path* in a new Waveform Editor process.
+
+    Args:
+        path: Audio file to load in the editor.
+
+    Raises:
+        OSError: If the Waveform Editor launcher is missing.
+        SubprocessSecurityError: If the secure subprocess layer refuses the
+            launch.
+    """
+    launcher = suite_paths.suite_path("Waveform_Editor.pyw")
+    if not launcher.is_file():
+        raise OSError(f"Waveform Editor launcher not found: {launcher}")
+    start_python_script(str(launcher), [str(Path(path))])
 
 
 class SpectralViewerApp(UIHelperMixin):
@@ -103,6 +129,7 @@ class SpectralViewerApp(UIHelperMixin):
         self.db_range_var = tk.StringVar(value=f"{db_range:g}")
         self.n_fft_var = tk.StringVar(value=str(n_fft))
         self.cmap_var = tk.StringVar(value=cmap or DEFAULT_CMAP)
+        self.time_range_var = tk.StringVar(value="Time range: -")
         self.status_var = tk.StringVar(
             value="Select an audio file or folder, then Render."
         )
@@ -134,11 +161,13 @@ class SpectralViewerApp(UIHelperMixin):
             db_range_var=self.db_range_var,
             n_fft_var=self.n_fft_var,
             cmap_var=self.cmap_var,
+            time_range_var=self.time_range_var,
             on_browse=self._browse,
             on_scan=self._scan_path,
             on_select=self._on_select,
             on_render=self._render_selected,
             on_export=self._export,
+            on_open_editor=self._open_in_waveform_editor,
         )
 
         self._canvas_frame = tk.Frame(body, bg=styles.BG_WHITE)
@@ -220,6 +249,9 @@ class SpectralViewerApp(UIHelperMixin):
         try:
             files = iter_audio_files(path)
         except OSError as exc:
+            self._files = []
+            self._controls.file_list.delete(0, tk.END)
+            self._clear_render_state()
             show_error_from_exception(exc, title="Path Error")
             return
 
@@ -229,7 +261,7 @@ class SpectralViewerApp(UIHelperMixin):
             self._controls.file_list.insert(tk.END, os.path.basename(source))
 
         if not files:
-            self._selected = None
+            self._clear_render_state()
             self.status_var.set("No supported audio files found.")
             return
 
@@ -292,6 +324,7 @@ class SpectralViewerApp(UIHelperMixin):
                 max_freq=max_freq,
             )
         except (AudioSuiteError, OSError, ValueError) as exc:
+            self._clear_render_state()
             self.status_var.set(f"Could not render {os.path.basename(source)}.")
             show_error_from_exception(exc, title="Spectrogram Error")
             return
@@ -304,11 +337,24 @@ class SpectralViewerApp(UIHelperMixin):
         )
         self._show_figure(figure)
         self._controls.export_button.config(state="normal")
+        self._controls.open_editor_button.config(state="normal")
         self.status_var.set(
             f"{os.path.basename(source)}: {data.shape[0]} bins x "
             f"{data.shape[1]} frames, {data.duration_secs:.1f}s @ "
             f"{data.sample_rate} Hz, peak {data.peak_db:.1f} dBFS"
         )
+
+    def _clear_render_state(self) -> None:
+        """Remove any shown figure and reset the readout and action buttons."""
+        self._selected = None
+        self._figure = None
+        self._canvas = None
+        self._toolbar = None
+        for widget in self._canvas_frame.winfo_children():
+            widget.destroy()
+        self.time_range_var.set("Time range: -")
+        self._controls.export_button.config(state="disabled")
+        self._controls.open_editor_button.config(state="disabled")
 
     def _show_figure(self, figure: Any) -> None:
         """Embed *figure* in the canvas area with the navigation toolbar.
@@ -329,6 +375,38 @@ class SpectralViewerApp(UIHelperMixin):
         self._figure = figure
         self._canvas = canvas
         self._toolbar = toolbar
+        axes = figure.axes[0] if figure.axes else None
+        if axes is not None:
+            axes.callbacks.connect("xlim_changed", self._on_xlim_changed)
+            left, right = axes.get_xlim()
+            self._update_time_range(left, right)
+
+    def _on_xlim_changed(self, axes: Any) -> None:
+        """Update the time readout when the toolbar zooms or pans the axes."""
+        left, right = axes.get_xlim()
+        self._update_time_range(left, right)
+
+    def _update_time_range(self, left: float, right: float) -> None:
+        """Write the visible time range into its readout."""
+        width = max(0.0, right - left)
+        self.time_range_var.set(f"Time range: {left:.3f}-{right:.3f} s ({width:.3f} s)")
+
+    def _open_in_waveform_editor(self) -> None:
+        """Open the selected file in the Waveform Editor."""
+        if not self._selected:
+            messagebox.showwarning(
+                "No File", "Choose a folder and render a file first."
+            )
+            return
+        try:
+            open_in_waveform_editor(self._selected)
+        except (OSError, SubprocessSecurityError) as exc:
+            show_error_from_exception(exc, title="Open Error")
+            self.status_var.set("The Waveform Editor could not be opened.")
+            return
+        self.status_var.set(
+            f"Opened {os.path.basename(self._selected)} in Waveform Editor."
+        )
 
     def _export(self) -> None:
         """Write the displayed figure as a PNG."""

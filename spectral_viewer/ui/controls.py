@@ -19,6 +19,9 @@ which the Master Driver card reads too.
 
 Changed in 3.4.0: the panel is 360 px wide so the slider range labels are
 not clipped at the 1200 x 800 window size.
+
+Changed in 3.6.0: adds the time-range readout and the Open in Waveform Editor
+button (PLAN_2026-12-17_feature_roadmap.md WP-1).
 """
 
 from __future__ import annotations
@@ -45,12 +48,14 @@ class ViewerControls:
         file_list: The picked folder's audio files.
         render_button: Re-renders the current selection and settings.
         export_button: Writes the displayed figure as a PNG.
+        open_editor_button: Opens the selected file in Waveform Editor.
     """
 
     path_entry: tk.Entry
     file_list: tk.Listbox
     render_button: tk.Button
     export_button: tk.Button
+    open_editor_button: tk.Button
 
 
 def _labelled(parent: tk.Misc, text: str, row: int, *, width: int = 14) -> tk.Frame:
@@ -94,11 +99,13 @@ def build_controls(
     db_range_var: tk.StringVar,
     n_fft_var: tk.StringVar,
     cmap_var: tk.StringVar,
+    time_range_var: tk.StringVar,
     on_browse: Callable[[], None],
     on_scan: Callable[[], None],
     on_select: Callable[[object], None],
     on_render: Callable[[], None],
     on_export: Callable[[], None],
+    on_open_editor: Callable[[], None],
 ) -> ViewerControls:
     """Build the left-hand control panel.
 
@@ -114,8 +121,10 @@ def build_controls(
         on_browse: Called by the Browse button.
         on_scan: Called by the Scan button (loads the file list).
         on_select: Called when the file list selection changes.
+        time_range_var: Visible time range readout text.
         on_render: Called by the Render button.
         on_export: Called by the Export PNG button.
+        on_open_editor: Called by the Open in Waveform Editor button.
 
     Returns:
         A :class:`ViewerControls` holding the widgets the app reads.
@@ -180,6 +189,16 @@ def build_controls(
     scroll.pack(side="right", fill="y")
     file_list.configure(yscrollcommand=scroll.set)
     file_list.bind("<<ListboxSelect>>", on_select)
+
+    # Changed in 3.6.0: visible time range readout (WP-1).
+    tk.Label(
+        panel,
+        textvariable=time_range_var,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_SUB,
+        anchor="w",
+    ).pack(fill="x", pady=(4, 0))
 
     settings = tk.Frame(panel, bg=styles.BG_WHITE)
     settings.pack(fill="x", pady=(8, 0))
@@ -273,9 +292,25 @@ def build_controls(
     )
     export_button.pack(side=tk.LEFT, padx=(6, 0))
 
+    # Changed in 3.6.0: opens the selected file in the Waveform Editor (WP-1).
+    open_editor_button = tk.Button(
+        panel,
+        text="Open in Waveform Editor",
+        command=on_open_editor,
+        font=styles.FONT_BUTTON,
+        bg=styles.get_main(),
+        fg="white",
+        disabledforeground=styles.FG_ON_ACCENT_LOCKED,
+        relief="flat",
+        padx=10,
+        state="disabled",
+    )
+    open_editor_button.pack(fill="x", pady=(6, 0))
+
     return ViewerControls(
         path_entry=path_entry,
         file_list=file_list,
         render_button=render_button,
         export_button=export_button,
+        open_editor_button=open_editor_button,
     )

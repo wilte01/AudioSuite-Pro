@@ -1,7 +1,8 @@
 """Waveform_Editor.pyw — Launcher for the Waveform Editor.
 
-Applies a saved edit script to a file or folder.  This release ships the
-command-line and Master Driver batch paths; the Tk window follows.
+Opens the Tk editing window with the waveform canvas, edit actions, undo and
+redo, A/B preview, Save As and Save over original.  The headless batch path is
+the ``audiosuite waveform`` command.
 
 Changed in 3.6.0: initial version (PLAN_2026-12-17_feature_roadmap.md WP-1).
 """

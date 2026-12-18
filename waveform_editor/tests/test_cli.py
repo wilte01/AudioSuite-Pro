@@ -312,32 +312,56 @@ class TestWaveformCommand:
 
 
 class TestAppEntry:
-    def test_no_arguments_prints_usage_and_exits_two(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw"])
-        with pytest.raises(SystemExit) as excinfo:
-            app.main()
-        assert excinfo.value.code == 2
-        assert "audiosuite waveform" in capsys.readouterr().err
+    """Changed in 3.6.0: the launcher opens the editing window (WP-1)."""
 
-    def test_invalid_arguments_exit_two(
+    @staticmethod
+    def _capture_window(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+        from audio_suite_shared import styles
+
+        opened: list[dict[str, object]] = []
+
+        class _FakeRoot:
+            def mainloop(self) -> None:
+                opened.append({"mainloop": True})
+
+        monkeypatch.setattr(app.tk, "Tk", lambda: _FakeRoot())
+        monkeypatch.setattr(styles, "bootstrap_theme", lambda: None)
+        monkeypatch.setattr(
+            app,
+            "WaveformEditorApp",
+            lambda root, **kwargs: opened.append(kwargs),
+        )
+        return opened
+
+    def test_no_arguments_opens_an_empty_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        opened = self._capture_window(monkeypatch)
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw"])
+
+        app.main()
+
+        assert opened[0]["path"] == ""
+        assert opened[0]["edits"] == ""
+        assert opened[0]["dry_run"] is False
+        assert any(item.get("mainloop") is True for item in opened)
+
+    def test_invalid_arguments_exit_one(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setattr(app.tk, "Tk", lambda: pytest.fail("no window"))
         monkeypatch.setattr(
             sys, "argv", ["Waveform_Editor.pyw", str(tmp_path), "--edit", "bad"]
         )
         with pytest.raises(SystemExit) as excinfo:
             app.main()
-        assert excinfo.value.code == 2
+        assert excinfo.value.code == 1
 
-    def test_dry_run_prints_plan_and_exits_zero(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+    def test_driver_dry_run_prefills_the_window_and_writes_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         source = _write_tone(tmp_path / "track.wav")
+        opened = self._capture_window(monkeypatch)
         monkeypatch.setattr(
             sys,
             "argv",
@@ -352,14 +376,16 @@ class TestAppEntry:
             ],
         )
         app.main()
-        output = capsys.readouterr().out
-        assert "[DRY] would write" in output
+        assert opened[0]["path"] == str(source)
+        assert opened[0]["edits"] == "gain:-3"
+        assert opened[0]["dry_run"] is True
         assert not (tmp_path / "track_edited.wav").exists()
 
-    def test_live_run_writes_copy(
+    def test_driver_live_run_prefills_the_window_and_writes_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         source = _write_tone(tmp_path / "track.wav")
+        opened = self._capture_window(monkeypatch)
         monkeypatch.setattr(
             sys,
             "argv",
@@ -372,33 +398,37 @@ class TestAppEntry:
             ],
         )
         app.main()
-        assert (tmp_path / "track_edited.wav").is_file()
+        assert opened[0]["path"] == str(source)
+        assert opened[0]["edits"] == "crop:0.02-0.05"
+        assert opened[0]["dry_run"] is False
+        assert not (tmp_path / "track_edited.wav").exists()
+        assert _frames(source) == 800
 
-    def test_empty_folder_and_failed_file_exit_one(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+    def test_directory_path_is_passed_to_the_window(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        empty = tmp_path / "empty"
-        empty.mkdir()
+        folder = tmp_path / "library"
+        folder.mkdir()
+        opened = self._capture_window(monkeypatch)
         monkeypatch.setattr(
             sys,
             "argv",
-            ["Waveform_Editor.pyw", str(empty), "--edit", "gain:-1", "--dry"],
+            ["Waveform_Editor.pyw", str(folder), "--edit", "gain:-1", "--live"],
         )
-        with pytest.raises(SystemExit) as excinfo:
-            app.main()
-        assert excinfo.value.code == 1
+        app.main()
+        assert opened[0]["path"] == str(folder)
+        assert opened[0]["edits"] == "gain:-1"
+        assert opened[0]["dry_run"] is False
 
-        bad = tmp_path / "bad.wav"
-        bad.write_bytes(b"not audio")
+    def test_missing_path_exits_one(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(app.tk, "Tk", lambda: pytest.fail("no window"))
         monkeypatch.setattr(
             sys,
             "argv",
-            ["Waveform_Editor.pyw", str(bad), "--edit", "gain:-1", "--live"],
+            ["Waveform_Editor.pyw", str(tmp_path / "missing"), "--edit", "gain:-1"],
         )
         with pytest.raises(SystemExit) as excinfo:
             app.main()
         assert excinfo.value.code == 1
-        assert "[ERROR]" in capsys.readouterr().err

@@ -18,6 +18,9 @@ Changed in 3.4.0: a Master Driver batch with an export folder runs the headless
 export path and writes one image per file; without a folder it keeps the window.
 
 Changed in 3.5.1: locks the Quick Help button and its section index.
+
+Changed in 3.6.0: locks the time-range readout and the Open in Waveform Editor
+button (PLAN_2026-12-17_feature_roadmap.md WP-1).
 """
 
 from __future__ import annotations
@@ -88,7 +91,9 @@ class TestInitialState:
         assert app._controls.file_list.size() == 0
         assert app._selected is None
         assert app._canvas is None
+        assert app.time_range_var.get() == "Time range: -"
         assert str(app._controls.export_button.cget("state")) == "disabled"
+        assert str(app._controls.open_editor_button.cget("state")) == "disabled"
         assert "Select an audio file" in app.status_var.get()
 
     def test_defaults_match_the_core(self, app: app_module.SpectralViewerApp) -> None:
@@ -502,6 +507,175 @@ class TestDriverBatchExport:
 
         assert any("path" in item for item in opened), opened
         assert any(item.get("mainloop") is True for item in opened), opened
+
+
+class TestTimeRangeAndWaveformEditor:
+    """Changed in 3.6.0: readout and Open in Waveform Editor (WP-1)."""
+
+    def test_render_fills_the_time_readout_and_enables_open_editor(
+        self, app: app_module.SpectralViewerApp, music_dir: Path
+    ) -> None:
+        app.path_var.set(str(music_dir))
+
+        app._scan_path()
+
+        left, right = app._figure.axes[0].get_xlim()
+        assert app.time_range_var.get() == (
+            f"Time range: {left:.3f}-{right:.3f} s ({right - left:.3f} s)"
+        )
+        assert str(app._controls.open_editor_button.cget("state")) == "normal"
+
+    def test_time_readout_follows_axes_zoom(
+        self, app: app_module.SpectralViewerApp, music_dir: Path
+    ) -> None:
+        app.path_var.set(str(music_dir))
+        app._scan_path()
+
+        app._figure.axes[0].set_xlim(0.125, 0.375)
+
+        assert app.time_range_var.get() == ("Time range: 0.125-0.375 s (0.250 s)")
+
+    def test_empty_rescan_clears_the_readout_and_buttons(
+        self, app: app_module.SpectralViewerApp, music_dir: Path, tmp_path: Path
+    ) -> None:
+        app.path_var.set(str(music_dir))
+        app._scan_path()
+        assert str(app._controls.open_editor_button.cget("state")) == "normal"
+        assert str(app._controls.export_button.cget("state")) == "normal"
+        empty = tmp_path / "empty"
+        empty.mkdir()
+
+        app.path_var.set(str(empty))
+        app._scan_path()
+
+        assert app._selected is None
+        assert app._figure is None
+        assert app._canvas is None
+        assert app.time_range_var.get() == "Time range: -"
+        assert str(app._controls.open_editor_button.cget("state")) == "disabled"
+        assert str(app._controls.export_button.cget("state")) == "disabled"
+        assert app._controls.file_list.size() == 0
+
+    def test_missing_path_rescan_clears_the_previous_view(
+        self,
+        app: app_module.SpectralViewerApp,
+        music_dir: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        showerror = MagicMock()
+        monkeypatch.setattr(app_module, "show_error_from_exception", showerror)
+        app.path_var.set(str(music_dir))
+        app._scan_path()
+
+        app.path_var.set(str(tmp_path / "missing"))
+        app._scan_path()
+
+        showerror.assert_called_once()
+        assert app._selected is None
+        assert app._figure is None
+        assert app.time_range_var.get() == "Time range: -"
+        assert str(app._controls.open_editor_button.cget("state")) == "disabled"
+        assert app._controls.file_list.size() == 0
+
+    def test_failed_render_clears_the_previous_view(
+        self,
+        app: app_module.SpectralViewerApp,
+        music_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        showerror = MagicMock()
+        monkeypatch.setattr(app_module, "show_error_from_exception", showerror)
+        app.path_var.set(str(music_dir))
+        app._scan_path()
+        broken = music_dir / "broken.wav"
+        broken.write_bytes(b"not audio")
+        app._files.append(str(broken))
+
+        app._select_index(2)
+
+        showerror.assert_called_once()
+        assert app._selected is None
+        assert app._figure is None
+        assert app.time_range_var.get() == "Time range: -"
+        assert str(app._controls.open_editor_button.cget("state")) == "disabled"
+        assert str(app._controls.export_button.cget("state")) == "disabled"
+        assert app.status_var.get().startswith("Could not render broken.wav.")
+
+    def test_open_in_waveform_editor_launches_the_selected_file(
+        self,
+        app: app_module.SpectralViewerApp,
+        music_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        launcher = MagicMock()
+        monkeypatch.setattr(app_module, "open_in_waveform_editor", launcher)
+        app.path_var.set(str(music_dir))
+        app._scan_path()
+
+        app._open_in_waveform_editor()
+
+        launcher.assert_called_once_with(str(music_dir / "alpha.wav"))
+        assert app.status_var.get() == "Opened alpha.wav in Waveform Editor."
+
+    def test_open_in_waveform_editor_reports_launch_failure(
+        self,
+        app: app_module.SpectralViewerApp,
+        music_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        showerror = MagicMock()
+        monkeypatch.setattr(app_module, "show_error_from_exception", showerror)
+        monkeypatch.setattr(
+            app_module,
+            "open_in_waveform_editor",
+            MagicMock(side_effect=OSError("launcher missing")),
+        )
+        app.path_var.set(str(music_dir))
+        app._scan_path()
+
+        app._open_in_waveform_editor()
+
+        showerror.assert_called_once()
+        assert app.status_var.get() == "The Waveform Editor could not be opened."
+
+    def test_open_in_waveform_editor_before_render_warns(
+        self,
+        app: app_module.SpectralViewerApp,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+    ) -> None:
+        messagebox, _filedialog = stubbed_dialogs
+
+        app._open_in_waveform_editor()
+
+        messagebox.showwarning.assert_called_once()
+
+    def test_launch_helper_uses_the_secure_subprocess_layer(
+        self, music_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        launched: list[tuple[str, list[str]]] = []
+        monkeypatch.setattr(
+            app_module,
+            "start_python_script",
+            lambda script, args=None: launched.append((script, list(args or []))),
+        )
+        target = str(music_dir / "alpha.wav")
+
+        app_module.open_in_waveform_editor(target)
+
+        assert len(launched) == 1
+        assert Path(launched[0][0]).name == "Waveform_Editor.pyw"
+        assert launched[0][1] == [target]
+
+    def test_launch_helper_reports_a_missing_launcher(
+        self, music_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        missing = music_dir / "missing" / "Waveform_Editor.pyw"
+        monkeypatch.setattr(
+            app_module.suite_paths, "suite_path", lambda *parts: missing
+        )
+        with pytest.raises(OSError, match="launcher not found"):
+            app_module.open_in_waveform_editor(str(music_dir / "alpha.wav"))
 
 
 class TestGlossary:

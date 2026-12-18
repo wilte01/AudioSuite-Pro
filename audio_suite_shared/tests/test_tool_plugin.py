@@ -345,6 +345,8 @@ class TestDefaultRegistry:
             "restoration",
             "channel_tools",
             "pitch_time",
+            # Changed in 3.6.0: the Waveform Editor window (WP-1).
+            "waveform_editor",
         }
         assert standalone == expected
 

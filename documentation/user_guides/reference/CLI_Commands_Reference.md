@@ -1079,10 +1079,16 @@ audiosuite pitchtime "D:\Music\Set" --rate 0.9 --json
 ### Waveform Editor
 
 Edit a recording's waveform: crop, delete, copy, paste, fade, change gain or
-peak-normalise. Give one audio file or a folder; a folder is scanned
-recursively in sorted order. An edit script is one or more edits separated by
-commas; repeat `--edit` or put commas inside one value. At least one edit is
-required. Each edit works on the audio left by the previous edit.
+peak-normalise. `audiosuite waveform` is the headless command: give one audio
+file or a folder; a folder is scanned recursively in sorted order. The
+`Waveform_Editor.pyw` launcher accepts the same path and options but opens the
+editing window instead of writing. The window shows one waveform per channel,
+drag selection, edit buttons, a script box, undo and redo, A/B preview with
+optional level matching, Save As, Save over original with Undo save, and Dry
+run. `--edit` pre-fills the window's script box without applying it. An edit
+script is one or more edits separated by commas; repeat `--edit` or put commas
+inside one value. At least one edit is required. Each edit works on the audio
+left by the previous edit.
 
 ```bash
 audiosuite waveform PATH [--edit SPEC ...] [--dry|--live]
@@ -1112,6 +1118,21 @@ audiosuite waveform "D:\Music\Set" --edit delete:0-2,gain:-3 --dry
 audiosuite waveform "D:\Music\Set" --edit normalise:-1 --format flac --output-dir "D:\Out"
 audiosuite waveform "D:\Music\Set\track.flac" --edit fade-in:0-2:equal_power --in-place
 ```
+
+**Window launcher:**
+
+```bash
+Waveform_Editor.pyw [path] [--edit SPEC ...] [--output-dir DIR]
+    [--format auto|wav|flac] [--in-place] [--dry|--live]
+```
+
+With no arguments the window opens empty. A path opens that file, or a
+folder's first supported audio file. `--output-dir`, `--format` and
+`--in-place` seed the Save As suggestion, the Dry run plan and a status-bar
+launch note. `--dry` and `--live` are the Master Driver handshake flags; a
+`--dry` launch adds a status-bar note, the window writes nothing automatically
+and saves only when you click Save As or Save over original. Invalid options
+are refused before the window opens.
 
 ## Suite commands
 

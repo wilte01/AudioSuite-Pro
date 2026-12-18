@@ -22,7 +22,10 @@ from waveform_editor.core.file_processor import (
     output_format_for,
     output_path_for,
     process_files,
+    restore_in_place,
     run_batch,
+    save_copy,
+    save_in_place,
 )
 
 
@@ -300,3 +303,69 @@ class TestBatchLive:
                 BatchOptions(edits="gain:-1", format="flac", in_place=True),
                 dry_run=False,
             )
+
+
+class TestSaveHelpers:
+    """Changed in 3.6.0: Save As and Save over original helpers (WP-1)."""
+
+    def test_save_copy_creates_the_folder_and_keeps_the_subtype(
+        self, tmp_path: Path
+    ) -> None:
+        audio = np.array([[0.25, -0.25, 0.5, -0.5]], dtype=np.float64)
+        destination = tmp_path / "out" / "copy.wav"
+
+        written = save_copy(destination, audio, 8000, fmt="wav", subtype="PCM_24")
+
+        assert written == destination
+        assert destination.is_file()
+        info = sf.info(str(destination))
+        assert info.format == "WAV"
+        assert info.subtype == "PCM_24"
+        assert info.frames == 4
+        assert info.samplerate == 8000
+
+    def test_save_copy_flac_falls_back_from_a_float_subtype(
+        self, tmp_path: Path
+    ) -> None:
+        audio = np.array([[0.25, -0.25, 0.5, -0.5]], dtype=np.float64)
+        destination = save_copy(
+            tmp_path / "copy.flac", audio, 8000, fmt="FLAC", subtype="FLOAT"
+        )
+        info = sf.info(str(destination))
+        assert info.format == "FLAC"
+        assert info.subtype == "PCM_16"
+
+    def test_save_copy_refuses_an_unknown_format(self, tmp_path: Path) -> None:
+        destination = tmp_path / "copy.ogg"
+        with pytest.raises(EditError, match="Unsupported output format"):
+            save_copy(
+                destination,
+                np.ones((1, 4), dtype=np.float64),
+                8000,
+                fmt="OGG",
+            )
+        assert not destination.exists()
+
+    def test_save_in_place_refuses_other_containers(self, tmp_path: Path) -> None:
+        source = tmp_path / "song.mp3"
+        source.write_bytes(b"fake")
+        with pytest.raises(EditError, match="WAV and FLAC"):
+            save_in_place(source, np.ones((1, 4), dtype=np.float64), 8000)
+        assert source.read_bytes() == b"fake"
+
+    def test_save_in_place_records_a_batch_that_restores_the_source(
+        self, tmp_path: Path
+    ) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        before = source.read_bytes()
+        audio = np.array([[0.1, -0.1, 0.1, -0.1]], dtype=np.float64)
+
+        batch_id = save_in_place(source, audio, 8000, subtype="PCM_16")
+
+        assert batch_id
+        assert source.read_bytes() != before
+        assert _frames(source) == 4
+        result = restore_in_place(batch_id)
+        assert result.reverted == 1
+        assert result.failed == 0
+        assert source.read_bytes() == before

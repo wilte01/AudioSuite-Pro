@@ -1,4 +1,5 @@
 # Changed in 3.5.1: locks the UNDO guide target and revised ledger destinations.
+# Changed in 3.6.0: locks the Waveform Editor Quick Help target and window (WP-1).
 """Locks for guide section targets, moved text and the UI link keys.
 
 Phase 1 of PLAN_2026-12-16_ui_explanations_to_guides.md adds a stable target
@@ -256,7 +257,7 @@ class TestGuideTargets:
             target.anchor,
         )
 
-    def test_quick_help_targets_cover_the_33_guides(self) -> None:
+    def test_quick_help_targets_cover_the_34_guides(self) -> None:
         quick_keys = {key for key in GUIDE_TARGETS if ".quick." in key}
         assert quick_keys, "no Quick Help section targets were registered"
         referenced: set[str] = set()
@@ -273,8 +274,9 @@ class TestGuideTargets:
             assert (
                 any(key.endswith(".overview") for _label, key in links) == has_overview
             ), guide_file
-        assert guides_with_links == 33, (
-            f"expected Quick Help links for 33 guides, got {guides_with_links}"
+        # Changed in 3.6.0: the Waveform Editor guide joins the index (WP-1).
+        assert guides_with_links == 34, (
+            f"expected Quick Help links for 34 guides, got {guides_with_links}"
         )
         assert quick_keys <= referenced, (
             f"unreferenced Quick Help targets: {sorted(quick_keys - referenced)}"
@@ -328,6 +330,13 @@ class TestGuideTargets:
                 "undo_tag_edits",
                 "Undo_Tag_Edits_User_Guide.docx",
                 "Buttons",
+                ["Overview", "Setup", "Results", "Troubleshooting"],
+            ),
+            # Changed in 3.6.0: the Waveform Editor Quick Help target (WP-1).
+            (
+                "waveform_editor",
+                "Waveform_Editor_User_Guide.docx",
+                "Quick Help",
                 ["Overview", "Setup", "Results", "Troubleshooting"],
             ),
         )

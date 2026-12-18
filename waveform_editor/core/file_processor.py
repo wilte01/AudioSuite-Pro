@@ -23,8 +23,10 @@ import numpy as np
 
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.batch_undo import (
+    RevertResult,
     active_batch,
     record_audio_overwrite_snapshot,
+    revert_batch_by_id,
 )
 from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.waveform_edits import (
@@ -70,8 +72,11 @@ __all__ = [
     "process_edit_files",
     "process_file",
     "process_files",
+    "restore_in_place",
     "run_batch",
     "run_edit_batch",
+    "save_copy",
+    "save_in_place",
 ]
 
 
@@ -304,6 +309,100 @@ def _write_atomic(
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def save_copy(
+    destination: str | os.PathLike[str],
+    audio: FloatBuffer,
+    sample_rate: int,
+    *,
+    fmt: str,
+    subtype: str | None = None,
+) -> Path:
+    """Write edited audio to a new WAV or FLAC file with no snapshot.
+
+    Args:
+        destination: Output file path; missing parent folders are created.
+        audio: ``(channels, samples)`` float64 buffer to write.
+        sample_rate: Sample rate in frames per second.
+        fmt: ``"WAV"`` or ``"FLAC"``.
+        subtype: Source subtype to keep where the format supports it.
+
+    Returns:
+        The written destination path.
+
+    Raises:
+        EditError: If *fmt* is unknown or the write fails.
+        OSError: If the destination folder cannot be created.
+    """
+    target = Path(destination)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _write_atomic(
+        target,
+        audio,
+        sample_rate,
+        fmt=fmt.upper(),
+        subtype=subtype,
+        snapshot=False,
+    )
+    return target
+
+
+def save_in_place(
+    source: str | os.PathLike[str],
+    audio: FloatBuffer,
+    sample_rate: int,
+    *,
+    subtype: str | None = None,
+) -> str:
+    """Replace a WAV or FLAC source inside one undo batch.
+
+    The original bytes are recorded with ``record_audio_overwrite_snapshot``
+    before the source is replaced, so ``restore_in_place`` can put them back.
+
+    Args:
+        source: WAV or FLAC file to replace.
+        audio: ``(channels, samples)`` float64 buffer to write.
+        sample_rate: Sample rate in frames per second.
+        subtype: Source subtype to keep where the format supports it.
+
+    Returns:
+        The undo batch id that recorded the overwrite.
+
+    Raises:
+        EditError: If *source* is not WAV or FLAC or the write fails.
+    """
+    path = Path(source)
+    suffix = path.suffix.lower()
+    if suffix not in IN_PLACE_EXTENSIONS:
+        raise EditError(
+            "In-place rewriting keeps only WAV and FLAC files; use Save As "
+            "for other formats."
+        )
+    fmt = "WAV" if suffix == ".wav" else "FLAC"
+    with active_batch("waveform_editor", TAG_OPERATION) as batch_id:
+        _write_atomic(
+            path,
+            audio,
+            sample_rate,
+            fmt=fmt,
+            subtype=subtype,
+            snapshot=True,
+        )
+    return batch_id
+
+
+def restore_in_place(batch_id: str, db_path: str | Path | None = None) -> RevertResult:
+    """Put a saved overwrite back byte for byte.
+
+    Args:
+        batch_id: The batch ``save_in_place`` returned.
+        db_path: Undo-log database; ``None`` uses the shared default.
+
+    Returns:
+        The shared revert summary.
+    """
+    return revert_batch_by_id(batch_id, db_path=db_path)
 
 
 def process_file(

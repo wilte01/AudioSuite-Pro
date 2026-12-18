@@ -245,6 +245,12 @@ _QUICK_HELP_HEADINGS: dict[str, dict[str, str]] = {
         "results": "What You See After Undoing",
         "troubleshooting": "Troubleshooting",
     },
+    # Changed in 3.6.0: Waveform Editor Quick Help target headings (WP-1).
+    "waveform_editor": {
+        "setup": "The Window",
+        "results": "Saving and Undo Save",
+        "troubleshooting": "Troubleshooting",
+    },
 }
 
 #: Tools that show the shared recursive caption in ``BaseSetupFrame`` and the

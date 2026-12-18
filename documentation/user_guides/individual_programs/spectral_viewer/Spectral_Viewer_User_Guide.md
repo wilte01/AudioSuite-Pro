@@ -23,6 +23,7 @@ The tool has two front ends over one implementation: this window, and the headle
 1. The first file renders immediately; pick any other file in the list.
 1. Adjust the time window, frequency limit, colour range or FFT size and click Render.
 1. Use the toolbar to zoom or pan, then Export PNG to save the view.
+1. Click Open in Waveform Editor to edit the selected file in the Waveform Editor.
 
 ## What You Are Looking At
 
@@ -45,9 +46,24 @@ typed because they depend on the file being viewed.
 | FFT size | 2048 | Samples per FFT window: larger resolves pitch better, smaller resolves time better. 256-16384 on its slider. |
 | Colour map | magma | magma, inferno, viridis, plasma or `gray`. |
 
+The **Time range** readout below the file list shows the visible window in
+seconds and its width. It updates when a file renders and when the toolbar
+zooms or pans the axes. It shows `Time range: -` when no audio file is loaded,
+when a scan finds no supported files, or when a render fails.
+
 ## Zoom and Pan
 
 The toolbar under the figure is matplotlib's standard navigation bar: the crosshair toggles box zoom (drag a rectangle), the arrows pan, the house restores the full view, and the disk button saves the current view. Zoom and pan change only what is displayed, not the computed spectrogram, so they never blur the data or re-decode the file.
+
+## Open in Waveform Editor
+
+The **Open in Waveform Editor** button sits under the settings and is disabled
+until a file has rendered. An empty or failed scan disables it again and
+discards the previous figure. It starts Waveform_Editor.pyw with the selected file,
+so you can edit its waveform in that window. Spectral Viewer stays read-only:
+it does not change the audio, and the file changes only if you save in the
+Waveform Editor. If the launcher cannot start, an error dialog and the status
+bar explain why.
 
 ## Exporting a PNG
 
@@ -96,7 +112,8 @@ The window logs to logs/spectral_viewer.log and the suite administrator log logs
 
 ## Read-Only Safety
 
-Spectral Viewer opens audio files for reading only. It never writes tags, never re-encodes, and never deletes or moves a source file. Exporting writes a PNG; a dry run writes nothing at all.
+Spectral Viewer opens audio files for reading only. It never writes tags, never re-encodes, and never deletes or moves a source file. Exporting writes a PNG; a dry run writes nothing at all. Open in Waveform
+Editor starts another tool and leaves this viewer's file untouched.
 
 ## Quick Help
 

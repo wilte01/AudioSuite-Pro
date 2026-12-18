@@ -801,10 +801,9 @@ _DEFAULT_MANIFESTS: tuple[ToolManifest, ...] = (
             "Edit audio on a waveform: trim, delete, paste, fade, gain and normalise"
         ),
         cli_command="waveform",
-        # Changed in 3.6.0: no window yet, so the driver treats this as a
-        # normal batch step (it needs a directory and runs in parallel);
-        # flip to True when the Tk editing window lands (WP-1).
-        standalone=False,
+        # Changed in 3.6.0: the Tk editing window landed, so the driver opens
+        # this tool as a standalone window and waits for it (WP-1).
+        standalone=True,
         group="repair",
         order=180,
     ),
