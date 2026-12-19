@@ -693,7 +693,7 @@ audiosuite spectral <directory> [--op attenuate] [--band 50-60] [OPTIONS]
 - `--band LOW-HIGH` — the selection's frequency band in hertz (default: 50-60)
 - `--db DB` — how far `attenuate` lowers the band; 0 or less (default: -12)
 - `--start S` / `--end S` — the selection's time window in seconds; 0 for end runs to the end of each file
-- `--method NAME` — `heal`'s fill direction: `interpolate` (across time) or `spectral` (across frequency)
+- `--method NAME` — `heal`'s fill method: `interpolate` (across time), `spectral` (across frequency) or `harmonic` (steady partials continued through the region from the frames before and after it, then the rest filled by interpolation)
 - `--source FILE` — donor file `replace` copies the selected cells from; it must be the same length and sample rate
 - `--n-fft N` / `--hop-length N` — analysis window and hop in samples (defaults: 2048 and 512)
 
@@ -707,6 +707,7 @@ exactly.
 ```bash
 audiosuite spectral "D:\Music\Hum" --band 50-60 --db -18 --dry
 audiosuite spectral "D:\Music\Clicks" --op heal --band 900-1100 --method spectral
+audiosuite spectral "D:\Music\Clicks" --op heal --band 900-1100 --method harmonic --start 1.2 --end 1.8 --dry
 ```
 
 ### Duplicate Finder

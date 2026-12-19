@@ -12,11 +12,13 @@ window)
 
 ![The Spectral Repair window with a sample file open: the control panel on the left, the spectrogram on the right and the status and report strip below it](images/window.png)
 
-Spectral Repair draws an audio file's spectrogram, lets you select a region of
-it, and repairs that region: lower a band (a hum, a whistle, a resonance), or
-fill a hole from the material around it (a click, a cough, a chair creak). It
-then writes the repaired audio back over the file, keeping its sample rate, bit
-depth and tags, and records one undoable step in the shared undo log.
+Spectral Repair draws an audio file's spectrogram, lets you select one or more
+regions of it, and repairs them: lower a band (a hum, a whistle, a resonance),
+or fill a hole from the material around it (a click, a cough, a chair creak).
+You can loop the selection before and after the pending repair to hear it
+before anything is written. It then writes the repaired audio back over the
+file, keeping its sample rate, bit depth and tags, and records one undoable
+step in the shared undo log.
 
 Unlike the Spectral Viewer, which only ever writes images, this tool rewrites
 audio. It is a separate program for exactly that reason.
@@ -32,8 +34,16 @@ selection across a whole folder.
 1. The file's spectrogram appears, with time left to right and frequency bottom
    to top.
 1. Drag a rectangle over the noise you want to remove. The band and time fields
-   fill themselves from the drag.
-1. Choose an operation, then click Apply.
+   fill themselves from the drag, and the region joins the Regions list.
+1. Drag another rectangle, or type its band and time and click Add Region, to
+   add more regions. Click a region in the list to make it active; it is
+   highlighted in the list and on the picture.
+1. Choose an operation, then click Apply to repair the selection in the panel
+   fields, or Apply All to repair every region in the list. You can edit the
+   fields after a drag to refine the selection before Apply.
+1. To hear the result first, click Play Before or Play After. The selection
+   loops until you click Stop or start another preview. Nothing is written
+   until Save.
 1. Read the report under the picture: it says how many cells changed, how far
    the band fell, and how much the cells around it moved.
 1. Click Save to write the repair over the file.
@@ -61,6 +71,17 @@ thing:
 - **Type** the band (`LOW-HIGH` in hertz) and the time window (start and end in
   seconds) into the panel. Leave end at 0 to run to the end of the file.
 
+Each drag adds a region to the Regions list, and the panel's fields follow the
+drag. To add a region from typed values, type its band and time and click Add
+Region. Click a region in the list to make it active: the fields and the
+highlighted outline follow it. Remove Region deletes the active region.
+
+Selecting a region in the list loads its band and time into the panel fields.
+Apply always repairs the selection in the panel fields, so you can refine a
+region by editing the fields before Apply. Apply All repairs every region in the
+list, in order. Regions in the list must not overlap: Apply All reports an
+error and changes nothing if two regions share a cell.
+
 Scroll the mouse wheel over the picture to zoom around the pointer, and click
 Full view to return to the whole file. Zooming changes what is drawn, never the
 analysis.
@@ -70,7 +91,13 @@ analysis.
 | Operation | What it does | When to use it |
 | --- | --- | --- |
 | Attenuate | Lowers the selected cells' level by the dB set on the Attenuation slider, keeping their phase. | Hum, whistle, a steady resonance, a nearby conversation bleeding in. |
-| Heal | Fills the selected cells from the material around them. `interpolate` reads across time; `spectral` reads across frequency. | Clicks, coughs, a short burst of noise, a dropped sample. |
+| Heal | Fills the selected cells from the material around them. `interpolate` reads across time; `spectral` reads across frequency; `harmonic` rebuilds steady partials through the region from the frames before and after it; bins without a steady partial fall back to interpolation. | Clicks, coughs, a short burst of noise, a dropped sample; `harmonic` for a burst over a steady tone or hum. |
+
+Harmonic repair tracks the partials that run into and out of the selection, so
+it works best on steady tones and hums with a click or noise burst over them;
+on wideband or rapidly changing material, compare it with `interpolate` and
+`spectral` with Play Before and Play After. Leave the other two methods to do
+what they do best. The method is a choice, not a default: all three stay.
 
 An attenuation must be 0 dB or less: a boost in a band is a different
 operation with a different risk (clipping), and this tool does not offer it.
@@ -86,7 +113,10 @@ offer it, because it has no donor picker; use the command for that workflow.
 
 ## The Repair Report
 
-Every Apply prints what it measured, not a promise:
+Every Apply prints what it measured, not a promise. Apply All prints one block
+per region, each with its own cells, mask band, audio band and neighbouring
+figure, and starts with the number of regions repaired. Apply prints the figures
+for the selection in the panel fields.
 
 - **Cells changed:** how many time/frequency cells the operation wrote, and how
   many bins and frames they span.
@@ -111,6 +141,12 @@ neighbour change near 0 dB is the evidence that the repair was local.
 
 - **Undo** and **Redo** walk the edits you have applied in this window. They do
   not touch the file: nothing is written until you click Save.
+- **Play Before** and **Play After** play only the selection in the panel fields
+  and loop it until you click Stop or start another preview. Play Before plays
+  the current document; Play After renders the pending repair for that selection
+  without applying it. The preview writes a temporary WAV file in the system
+  temp folder and removes it when you click Stop, open another file or close
+  the window; the audio file is not touched.
 - **Before** shows the file exactly as it was opened, so you can compare it with
   the edit. Click it again (now labelled After) to return.
 - **Save** writes the current document over the file. It keeps the file's
@@ -126,9 +162,10 @@ file as it was and the temporary copy is removed.
 ## Command Line
 
 `audiosuite spectral` repeats one saved repair across a folder. The selection
-is written once and applied to every audio file; a file the selection cannot
-address (too short, or a band above its Nyquist frequency) is skipped rather
-than reported as an error, and is never rewritten.
+is written once and applied to every audio file; the multiple-region list is a
+window feature, and the command takes one saved selection. A file the selection
+cannot address (too short, or a band above its Nyquist frequency) is skipped
+rather than reported as an error, and is never rewritten.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -137,7 +174,7 @@ than reported as an error, and is never rewritten.
 | --db DB | -12 | How far attenuate lowers the band. |
 | --start S | 0 | Where the selection starts. |
 | --end S | 0 | Where it ends; 0 = to the end of each file. |
-| --method NAME | interpolate | heal's fill direction: interpolate or spectral. |
+| --method NAME | interpolate | heal's fill method: interpolate, spectral or harmonic. |
 | --source FILE | none | Donor file for replace. |
 | --n-fft N | 2048 | Analysis window in samples. |
 | --hop-length N | 512 | Samples between frames. |
@@ -152,6 +189,7 @@ Examples:
 audiosuite spectral "D:\Music\Album" --band 50-60 --db -18 --dry
 
 audiosuite spectral "D:\Music\Album" --op heal --band 900-1100 --method spectral
+audiosuite spectral "D:\Music\Album" --op heal --band 900-1100 --method harmonic --start 1.2 --end 1.8 --dry
 
 ## Supported Formats
 
@@ -177,6 +215,12 @@ result.
 - **The report says the neighbours moved as much as the band:** the region you
   selected contains the only audio in that stretch, so there is nothing local
   about the change. Select a narrower band, or use Heal instead of Attenuate.
+- **Harmonic repair sounds thin or rough:** the partials may be changing too
+  quickly for the estimate, or the region may be mainly wideband noise. Try
+  `interpolate` or `spectral`, and use Play Before and Play After to compare
+  without writing.
+- **Apply All says regions overlap:** two regions in the list share a cell.
+  Remove or adjust the overlapping region, then click Apply All again.
 - **The file sounds different from the picture:** check Before to compare with
   the original, and Undo to step back. Nothing is written until Save.
 

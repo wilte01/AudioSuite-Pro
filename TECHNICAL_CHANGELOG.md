@@ -51,6 +51,36 @@ used once, and every bullet belongs to exactly one of them.
   remain for the next stage.
 
 ### Changed
+- **Spectral Repair multiple regions, harmonic heal and looped preview (WP-2,
+  PLAN_2026-12-17_feature_roadmap.md).** `spectral_repair/core/selection.py`
+  adds `TimeFreqSelection.describe()` and `RegionList` (ordered regions with
+  one valid active choice). `spectral_repair/core/ops.py` adds `harmonic` to
+  `HEAL_METHODS`: `_harmonic_heal` estimates each partial's phase advance from
+  the frames beside a selected run, rebuilds the partial across the run from
+  its boundary magnitude and phase, and leaves bins without a coherent
+  partial to time interpolation; the time and frequency
+  interpolators now process contiguous runs so the gap between disjoint
+  regions stays untouched. It also adds `RegionReport`,
+  `RepairReport.regions` and `as_region_report()`. `core/file_processor.py`
+  adds `apply_to_regions()` and `settings_for_region()`; overlapping list
+  regions are refused, each region's rendered audio is measured and the window's
+  Apply keeps the typed panel fields authoritative while Apply All uses the
+  ordered list. The report pane scrolls for multi-region reports and the save
+  status prints the aggregate fall with its sign. `audio_suite_shared/audio_playback.py`
+  adds `loop` to `play_audio()` and `_play_wav()`. The window
+  (`spectral_repair/app.py`, `ui/setup_tab.py`, `ui/canvas.py`,
+  `ui/results_tab.py`) adds the Regions list with Add/Remove Region, Apply All,
+  per-region report blocks, Play Before, Play After and Stop; previews write a
+  temporary WAV in the system temp folder and are removed on Stop, open or close.
+  On the 440/660/880 Hz steady-partial fixture with a noise burst, harmonic's
+  relative coefficient error inside the selection was 0.0072 against 1.760 for
+  interpolation; unselected bins and rendered audio outside the edited region
+  were unchanged. Tests cover `RegionList`, disjoint interpolation, the
+  harmonic fixture, multi-region reports, preview loop and source bytes/mtime,
+  playback looping and the CLI `--method harmonic` dry run. The Spectral
+  Repair guide, CLI reference, Master Driver guide, new-user presentation and
+  guide screenshot are updated and rebuilt; the changed-in budget is
+  re-recorded.
 - **The documentation and sale-pack rule follows the suite (D22,
   PLAN_2026-12-17_feature_roadmap.md).** `AGENTS.md` (*Documentation Formats*)
   and section 1 of the governing plan require every document under
@@ -83,6 +113,17 @@ used once, and every bullet belongs to exactly one of them.
   deck matched the previous file on shape geometry, text, styles and spacing;
   `utilities/rebuild_sale_pdfs.py --only deck` now regenerates the .pptx from
   code before export, and both sale PDFs were rebuilt with that script.
+- **Buyer-deck measured figures are locked to the tree and sale pack (D25,
+  PLAN_2026-12-17_feature_roadmap.md).**
+  `utilities/tests/test_generate_buyer_presentation.py` now derives production
+  and test Python lines, test functions, test modules, Markdown lines and
+  bare-pytest collection from the tracked tree, and checks the generator's
+  measured constants, the rendered `226k` test-line figure, replacement-cost
+  arithmetic and every affected sale-pack source, rejects superseded figures
+  left elsewhere in the sale sources, and compares the built sale deck's slide
+  text with the generator. A synthetic-pack test proves
+  stale values fail. The stale commit-history figures in the deck and sale pack
+  were refreshed, and both PDFs rebuilt with `utilities/rebuild_sale_pdfs.py`.
 
 ### Fixed
 - **Guide capture covers the new editor figures and stops cropping matplotlib

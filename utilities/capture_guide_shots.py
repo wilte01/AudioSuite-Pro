@@ -1443,6 +1443,15 @@ def _populate_sample_editor_window(app: Any) -> None:
         app.path_var.set(str(sample))
         app._open_path(str(sample))
     app.path_var.set(_SAMPLE_PATH_PREFIX + sample.name)
+    if hasattr(app, "_regions"):
+        from spectral_repair.core.selection import TimeFreqSelection
+
+        app.method_var.set("harmonic")
+        app._on_selection(TimeFreqSelection(0.35, 0.75, 500.0, 1800.0))
+        app.band_var.set("1200-2600")
+        app.start_var.set("1.200")
+        app.end_var.set("1.650")
+        app._add_region()
 
 
 def _fillers(tool_id: str) -> Mapping[str, Callable[[Any], None]]:

@@ -48,6 +48,20 @@ used once, and every bullet belongs to exactly one of them.
   stays read-only.
 
 ### Changed
+- **Spectral Repair repairs several regions, adds Harmonic heal and plays a
+  looped before/after preview.** The window keeps an ordered Regions list:
+  each drag adds a region, Add Region adds the typed band and time, Remove
+  Region deletes the active one, and the active region is highlighted in the
+  list and on the spectrogram. Apply repairs the selection in the panel
+  fields (selecting a region loads it); Apply All repairs every region in
+  order and the report prints measured figures for each one. Heal gains
+  `harmonic`: it follows steady partials from the frames
+  before and after the selection and rebuilds them across it; other bins
+  keep interpolation; `interpolate` and `spectral` stay. Play Before
+  and Play After loop the selection before and after the pending repair; Stop
+  ends the loop and removes the preview file. The audio file is not changed
+  until Save. The `audiosuite spectral` command accepts `--method harmonic`,
+  and the Spectral Repair guide shows the current window.
 - **The Waveform Editor, Artwork Extractor, CUE Sheet Generator and Spectral
   Repair user guides now show screen shots, and the Spectral Viewer picture
   shows the current window.** The Artwork Extractor and CUE Sheet Generator

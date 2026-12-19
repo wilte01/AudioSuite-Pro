@@ -74,6 +74,9 @@ Repair, Restoration (Declip), Channel Tools, Pitch / Time, Duplicate Finder,
 Artwork Extractor, CUE Sheet Generator, Audio Joiner and Track Splitter.  The
 Master Driver slide, the map and the Getting Started slide name the UNDO tab,
 and the footers are renumbered.
+
+Changed in 3.6.0: the Spectral Repair card names multiple regions, the
+harmonic heal method and the looped before/after preview (WP-2).
 """
 
 from __future__ import annotations
@@ -2480,24 +2483,25 @@ def slide_waveform_spectral(prs: Presentation, number: int) -> None:
         "Spectral Repair",
         [
             Line(
-                "Draws a spectrogram, takes one selected frequency band and "
-                "time region, and repairs it: Attenuate a hum or Heal a hole "
-                "from the audio around it",
+                "Draws a spectrogram and repairs one or more time/frequency "
+                "regions: Attenuate a hum, or Heal with interpolate, spectral "
+                "or harmonic",
+                marker="\u2022",
+            ),
+            Line(
+                "Keeps an ordered Regions list, applies one or all regions, and "
+                "loops Play Before and Play After previews without writing",
                 marker="\u2022",
             ),
             Line(
                 "Writes the repaired audio back over the file, keeping its "
-                "sample rate, bit depth and tags",
+                "sample rate, bit depth and tags; each save is one undoable "
+                "step",
                 marker="\u2022",
             ),
             Line(
-                "Unlike Spectral Viewer it rewrites audio - a separate program "
-                "for that reason, and each save is one undoable step",
-                marker="\u2022",
-            ),
-            Line(
-                "Headless: audiosuite spectral repeats one saved selection "
-                "across a folder",
+                "Unlike Spectral Viewer it rewrites audio; headless audiosuite "
+                "spectral repeats one saved selection across a folder",
                 marker="\u2022",
             ),
         ],
