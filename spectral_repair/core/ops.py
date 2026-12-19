@@ -19,11 +19,17 @@ Changed in 3.0.0: new module — attenuate, heal, replace and their measured
 reports (F-M2 order #4).  The selection passes the spectrogram's shape as the
 pair check_mask declares: numpy 1.26's stubs report shape as tuple[int, ...],
 which the 3.11 leg refuses against tuple[int, int].
+
+Changed in 3.6.0: adds the ``harmonic`` heal method (coherent partials
+rebuilt from frames beside the selection, other bins left to time
+interpolation), region reports for multi-region repairs, and contiguous-run
+interpolation so a mask with disjoint regions leaves the gap untouched (WP-2).
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -34,19 +40,18 @@ from spectral_repair.core.stft import ComplexArray, Spectrogram, energy_db
 
 #: The ways :func:`heal` can invent the missing cells: along time, or across
 #: frequency.  Declared once so a caller cannot misspell one silently.
-HEAL_METHODS: tuple[str, ...] = ("interpolate", "spectral")
+HEAL_METHODS: tuple[str, ...] = ("interpolate", "spectral", "harmonic")
 
 
 class OpsError(ValueError):
     """An operation request that cannot be honoured as written."""
 
 
-@dataclass(frozen=True)
-class RepairReport:
-    """What one repair changed, measured rather than asserted.
+@dataclass(frozen=True, kw_only=True)
+class _Measurement:
+    """Measured figures shared by a repair and one of its regions.
 
     Attributes:
-        operation: ``"attenuate"``, ``"heal"`` or ``"replace"``.
         cells_changed: Number of selected cells the operation wrote.
         bins_changed: Number of frequency bins holding at least one of them.
         frames_changed: Number of time frames holding at least one of them.
@@ -58,7 +63,6 @@ class RepairReport:
             ``None`` until a caller measures it.
     """
 
-    operation: str
     cells_changed: int
     bins_changed: int
     frames_changed: int
@@ -71,6 +75,20 @@ class RepairReport:
     def removed_db(self) -> float:
         """Return how much energy the edit removed from the selection, in dB."""
         return self.band_before_db - self.band_after_db
+
+
+@dataclass(frozen=True)
+class RepairReport(_Measurement):
+    """What one repair changed, measured rather than asserted.
+
+    Attributes:
+        operation: ``"attenuate"``, ``"heal"`` or ``"replace"``.
+        regions: Per-region reports for a multi-region repair; empty for a
+            single-region edit.
+    """
+
+    operation: str
+    regions: tuple[RegionReport, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -109,6 +127,61 @@ def with_rendered(report: RepairReport, rendered: RenderedBand) -> RepairReport:
         A copy of *report* with :attr:`RepairReport.rendered` set.
     """
     return replace(report, rendered=rendered)
+
+
+def combine_rendered(bands: Sequence[RenderedBand]) -> RenderedBand:
+    """Return the energy-summed audio figure for one or more regions.
+
+    Args:
+        bands: One measurement per region; a single item is returned as is.
+
+    Returns:
+        The before and after band levels with their energies summed.
+    """
+    if len(bands) == 1:
+        return bands[0]
+
+    def _sum(levels: Sequence[float]) -> float:
+        total = sum(10.0 ** (level / 10.0) for level in levels)
+        return float(10.0 * math.log10(max(total, 1e-24)))
+
+    return RenderedBand(
+        before_db=_sum([band.before_db for band in bands]),
+        after_db=_sum([band.after_db for band in bands]),
+    )
+
+
+@dataclass(frozen=True)
+class RegionReport(_Measurement):
+    """One named region's share of a multi-region repair.
+
+    Attributes:
+        label: The region's place and bounds, as the report shows them.
+    """
+
+    label: str
+
+
+def as_region_report(label: str, report: RepairReport) -> RegionReport:
+    """Turn one measured :class:`RepairReport` into a named region report.
+
+    Args:
+        label: The region's name.
+        report: The operation's measurement for that region.
+
+    Returns:
+        A :class:`RegionReport` carrying the same measured values.
+    """
+    return RegionReport(
+        label=label,
+        cells_changed=report.cells_changed,
+        bins_changed=report.bins_changed,
+        frames_changed=report.frames_changed,
+        band_before_db=report.band_before_db,
+        band_after_db=report.band_after_db,
+        neighbour_change_db=report.neighbour_change_db,
+        rendered=report.rendered,
+    )
 
 
 def _selection(spectrogram: Spectrogram, mask: Any) -> BoolArray:
@@ -202,8 +275,10 @@ def heal(
     edited = spectrogram.data.copy()
     if method == "interpolate":
         _interpolate_across_time(edited, selected)
-    else:
+    elif method == "spectral":
         _interpolate_across_frequency(edited, selected)
+    else:
+        _harmonic_heal(edited, selected)
     return replace(spectrogram, data=edited), _report(
         "heal", spectrogram.data, edited, selected
     )
@@ -244,30 +319,40 @@ def replace_from(
     )
 
 
+def _runs(flags: BoolArray) -> list[tuple[int, int]]:
+    """Return inclusive ``(first, last)`` bounds of each True run in *flags*."""
+    indices = np.flatnonzero(flags)
+    if indices.size == 0:
+        return []
+    breaks = np.flatnonzero(np.diff(indices) > 1)
+    starts = np.concatenate((indices[:1], indices[breaks + 1]))
+    ends = np.concatenate((indices[breaks], indices[-1:]))
+    return [(int(start), int(end)) for start, end in zip(starts, ends, strict=True)]
+
+
 def _interpolate_across_time(data: ComplexArray, mask: BoolArray) -> None:
-    """Fill each selected run of frames from the frames either side of it."""
+    """Fill each selected run of frames from the frames either side of it.
+
+    Each contiguous run is filled from its own neighbours, so the unselected
+    cells between two disjoint regions are never rewritten.
+    """
     frames = data.shape[1]
     for row in range(data.shape[0]):
-        run = mask[row]
-        if not run.any():
-            continue
-        selected = np.flatnonzero(run)
-        left = int(selected[0]) - 1
-        right = int(selected[-1]) + 1
-        if left >= 0 and right < frames:
-            start = complex(data[row, left])
-            end = complex(data[row, right])
-            span = right - left
-            for frame in selected:
-                data[row, int(frame)] = start + (end - start) * (
-                    (int(frame) - left) / span
-                )
-        elif left >= 0:
-            data[row, selected] = data[row, left]
-        elif right < frames:
-            data[row, selected] = data[row, right]
-        else:
-            _fill_row_from_a_neighbour(data, mask, row)
+        for first, last in _runs(mask[row]):
+            left = first - 1
+            right = last + 1
+            if left >= 0 and right < frames:
+                start = complex(data[row, left])
+                end = complex(data[row, right])
+                span = right - left
+                for frame in range(first, last + 1):
+                    data[row, frame] = start + (end - start) * ((frame - left) / span)
+            elif left >= 0:
+                data[row, first : last + 1] = data[row, left]
+            elif right < frames:
+                data[row, first : last + 1] = data[row, right]
+            else:
+                _fill_row_from_a_neighbour(data, mask, row)
 
 
 def _fill_row_from_a_neighbour(data: ComplexArray, mask: BoolArray, row: int) -> None:
@@ -284,32 +369,101 @@ def _interpolate_across_frequency(data: ComplexArray, mask: BoolArray) -> None:
     """Fill each selected run of bins from the bins either side of it."""
     rows = data.shape[0]
     for column in range(data.shape[1]):
-        run = mask[:, column]
-        if not run.any():
-            continue
-        selected = np.flatnonzero(run)
-        above = int(selected[0]) - 1
-        below = int(selected[-1]) + 1
-        if above >= 0 and below < rows:
-            start = complex(data[above, column])
-            end = complex(data[below, column])
-            span = below - above
-            for row in selected:
-                data[int(row), column] = start + (end - start) * (
-                    (int(row) - above) / span
+        for first, last in _runs(mask[:, column]):
+            above = first - 1
+            below = last + 1
+            if above >= 0 and below < rows:
+                start = complex(data[above, column])
+                end = complex(data[below, column])
+                span = below - above
+                for row in range(first, last + 1):
+                    data[row, column] = start + (end - start) * ((row - above) / span)
+            elif above >= 0:
+                data[first : last + 1, column] = data[above, column]
+            elif below < rows:
+                data[first : last + 1, column] = data[below, column]
+
+
+def _phase_advances(
+    data: ComplexArray, mask: BoolArray, row: int, left: int, right: int
+) -> list[float]:
+    """Return phase advances per frame measured beside one selected run."""
+    advances: list[float] = []
+    if left - 1 >= 0 and not mask[row, left - 1]:
+        delta = complex(data[row, left]) * np.conj(complex(data[row, left - 1]))
+        if abs(delta) > 1e-18:
+            advances.append(float(np.angle(delta)))
+    after = right + 1
+    if after < data.shape[1] and not mask[row, after]:
+        delta = complex(data[row, after]) * np.conj(complex(data[row, right]))
+        if abs(delta) > 1e-18:
+            advances.append(float(np.angle(delta)))
+    return advances
+
+
+def _harmonic_heal(data: ComplexArray, mask: BoolArray) -> None:
+    """Rebuild coherent partials across each selected run, then interpolate.
+
+    A partial that passes through the selection has a steady phase advance per
+    frame, measured from the unselected frames just before and after the run.
+    That advance and the boundary magnitudes rebuild the partial's complex
+    coefficients across the run.  Other selected cells, including a run whose
+    boundary partial is absent or incoherent, keep the time interpolation.
+    """
+    rows, frames = data.shape
+    partial = np.zeros_like(data)
+    rebuilt = np.zeros(mask.shape, dtype=np.bool_)
+    for row in range(rows):
+        for first, last in _runs(mask[row]):
+            left = first - 1
+            right = last + 1
+            if left < 0 or right >= frames:
+                continue
+            x_left = complex(data[row, left])
+            x_right = complex(data[row, right])
+            mag_left, mag_right = abs(x_left), abs(x_right)
+            if mag_left < 1e-12 or mag_right < 1e-12:
+                continue
+            advances = _phase_advances(data, mask, row, left, right)
+            if not advances:
+                continue
+            if len(advances) == 2:
+                gap = (advances[0] - advances[1] + np.pi) % (2.0 * np.pi) - np.pi
+                if abs(float(gap)) > 0.6:
+                    continue
+            unit = sum(
+                complex(float(np.cos(advance)), float(np.sin(advance)))
+                for advance in advances
+            )
+            if abs(unit) < 1e-9:
+                continue
+            local = float(np.angle(unit))
+            phase_left = float(np.angle(x_left))
+            cross = float(np.angle(x_right * np.conj(x_left)))
+            span = right - left
+            cycles = round((local * span - cross) / (2.0 * np.pi))
+            step = (cross + 2.0 * np.pi * cycles) / span
+            for frame in range(first, last + 1):
+                fraction = (frame - left) / span
+                magnitude = mag_left + (mag_right - mag_left) * fraction
+                phase = phase_left + step * (frame - left)
+                partial[row, frame] = magnitude * complex(
+                    float(np.cos(phase)), float(np.sin(phase))
                 )
-        elif above >= 0:
-            data[selected, column] = data[above, column]
-        elif below < rows:
-            data[selected, column] = data[below, column]
+                rebuilt[row, frame] = True
+    _interpolate_across_time(data, mask)
+    data[rebuilt] = partial[rebuilt]
 
 
 __all__ = [
     "HEAL_METHODS",
     "OpsError",
+    "RegionReport",
     "RenderedBand",
     "RepairReport",
+    "as_region_report",
     "attenuate",
+    "combine_rendered",
     "heal",
     "replace_from",
     "with_rendered",

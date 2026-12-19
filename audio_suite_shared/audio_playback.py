@@ -22,6 +22,8 @@ Design notes
 """
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
+# Changed in 3.6.0: `play_audio(loop=True)` repeats an audition until stopped,
+# used by the Spectral Repair before/after preview (WP-2).
 
 from __future__ import annotations
 
@@ -159,6 +161,7 @@ def play_audio(
     source: str | Path,
     device: str | None = None,
     block: bool = False,
+    loop: bool = False,
 ) -> bool:
     """Play an audio file (any pydub-supported format) through the default
     sound device.
@@ -170,6 +173,8 @@ def play_audio(
         block:  When True (and ``_HAS_BACKEND``), playback runs synchronously
             on the calling thread instead of spawning a worker.  Purely
             intended for tests; GUI callers should leave it False.
+        loop:   When True, repeat the file until :func:`stop_playback` is called
+            or another audition replaces it.
 
     Returns:
         True if playback was (or will be) attempted; False when the backend is
@@ -195,7 +200,7 @@ def play_audio(
             with _play_lock:
                 _cleanup(_current_wav)
                 _current_wav = wav_path
-            _play_wav(wav_path, device, _stop_event)
+            _play_wav(wav_path, device, _stop_event, loop=loop)
         except Exception as exc:
             # A daemon thread's stderr is lost under pythonw, so any failure
             # here would otherwise vanish without a trace.
@@ -263,7 +268,12 @@ def _read_wav(wav_path: Path) -> tuple[npt.NDArray[np.float32], int]:
     return data.reshape(-1, channels), sample_rate
 
 
-def _play_wav(wav_path: Path, device: str | None, stop: threading.Event) -> None:
+def _play_wav(
+    wav_path: Path,
+    device: str | None,
+    stop: threading.Event,
+    loop: bool = False,
+) -> None:
     """Actually stream a WAV to the sound device, honouring stop."""
     if _sd is None:
         logger.warning("Audio playback unavailable - sounddevice not installed.")
@@ -281,10 +291,13 @@ def _play_wav(wav_path: Path, device: str | None, stop: threading.Event) -> None
         dtype="float32",
         device=device,
     ) as out:
-        for start in range(0, data.shape[0], samples_per_block):
-            if stop.is_set():
+        while not stop.is_set():
+            for start in range(0, data.shape[0], samples_per_block):
+                if stop.is_set():
+                    break
+                out.write(data[start : start + samples_per_block])
+            if not loop:
                 break
-            out.write(data[start : start + samples_per_block])
 
 
 def can_audition(source: str | Path) -> bool:

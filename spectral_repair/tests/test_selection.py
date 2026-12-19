@@ -20,6 +20,7 @@ import pytest
 
 from audio_suite_shared.trace_selection import SelectionError as SharedSelectionError
 from spectral_repair.core.selection import (
+    RegionList,
     SelectionError,
     TimeFreqSelection,
     cells,
@@ -151,3 +152,60 @@ class TestMaskValidation:
         checked = check_mask(np.array([[0, 1], [0, 0]]), (2, 2))
         assert checked.dtype == np.bool_
         assert checked.sum() == 1
+
+
+class TestRegionList:
+    """An ordered region list keeps one valid active region."""
+
+    def test_add_keeps_order_and_makes_the_new_region_active(self) -> None:
+        regions = RegionList()
+        first = TimeFreqSelection(0.1, 0.2, 100.0, 200.0)
+        second = TimeFreqSelection(0.3, 0.4, 300.0, 400.0)
+
+        assert regions.add(first) == 0
+        assert regions.add(second) == 1
+        assert regions.regions == (first, second)
+        assert regions.active is second
+        assert regions.select(0) is first
+        assert regions.active_index == 0
+        assert list(regions) == [first, second]
+        assert regions[1] is second
+
+    def test_removing_the_active_region_keeps_a_valid_active_choice(self) -> None:
+        regions = RegionList()
+        first = TimeFreqSelection(0.1, 0.2, 100.0, 200.0)
+        second = TimeFreqSelection(0.3, 0.4, 300.0, 400.0)
+        third = TimeFreqSelection(0.5, 0.6, 500.0, 600.0)
+        for region in (first, second, third):
+            regions.add(region)
+        regions.select(1)
+
+        assert regions.remove() is second
+        assert regions.regions == (first, third)
+        assert regions.active is third
+        assert regions.remove() is third
+        assert regions.active is first
+        assert regions.remove() is first
+        assert regions.active is None
+        with pytest.raises(IndexError, match="no active region"):
+            regions.remove()
+
+    def test_removing_an_earlier_region_shifts_the_active_index(self) -> None:
+        regions = RegionList()
+        first = TimeFreqSelection(0.1, 0.2, 100.0, 200.0)
+        second = TimeFreqSelection(0.3, 0.4, 300.0, 400.0)
+        regions.add(first)
+        regions.add(second)
+
+        assert regions.remove(0) is first
+        assert regions.active_index == 0
+        assert regions.active is second
+
+    def test_selecting_a_missing_region_is_refused(self) -> None:
+        regions = RegionList()
+        with pytest.raises(IndexError, match="no region"):
+            regions.select(0)
+
+    def test_a_region_describes_its_bounds(self) -> None:
+        region = TimeFreqSelection(0.1, 0.45, 100.0, 200.0)
+        assert region.describe() == "100-200 Hz, 0.100-0.450 s"

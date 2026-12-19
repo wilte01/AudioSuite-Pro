@@ -61,6 +61,8 @@ def _reset_playback_state() -> None:
     audio_playback._play_thread = None
 
 
+# Changed in 3.6.0: adds loop locks for ``play_audio`` and ``_play_wav`` (WP-2).
+
 # ---------------------------------------------------------------------------
 # AuditionItem
 # ---------------------------------------------------------------------------
@@ -189,6 +191,26 @@ class TestPlayWav:
         first, second = output.write.call_args_list
         assert first[0][0].shape == (5, 1)
         assert second[0][0].shape == (2, 1)
+
+    def test_loop_repeats_until_the_stop_event_is_set(self, tmp_path: Path) -> None:
+        wav = tmp_path / "s.wav"
+        # rate=100 → samples_per_block = 5; 1 frame → one write per pass.
+        _write_wav(wav, channels=1, width=2, rate=100, payload=b"\x00\x01")
+        device = MagicMock()
+        stop = threading.Event()
+        output = device.OutputStream.return_value.__enter__.return_value
+        writes = 0
+
+        def _write(_data) -> None:
+            nonlocal writes
+            writes += 1
+            if writes >= 3:
+                stop.set()
+
+        output.write.side_effect = _write
+        with patch.object(audio_playback, "_sd", device):
+            audio_playback._play_wav(wav, None, stop, loop=True)
+        assert writes == 3
 
     def test_empty_wav_never_opens_stream(self, tmp_path: Path) -> None:
         wav = tmp_path / "s.wav"
@@ -366,6 +388,41 @@ class TestPlayAudio:
         previous.join.assert_called_once()
         assert not audio_playback._stop_event.is_set()
         mock_thread.return_value.start.assert_called_once()
+
+    def test_play_audio_passes_loop_to_the_stream(self, tmp_path: Path) -> None:
+        source = tmp_path / "a.wav"
+        _write_wav(source, channels=1, width=2, rate=8000, payload=b"\x00\x01" * 10)
+        with (
+            patch.object(audio_playback, "_HAS_BACKEND", True),
+            patch.object(audio_playback, "_play_wav") as mock_play,
+        ):
+            result = play_audio(source, block=True, loop=True)
+        assert result is True
+        mock_play.assert_called_once()
+        assert mock_play.call_args.kwargs["loop"] is True
+
+        stop = threading.Event()
+        stream = MagicMock()
+        writes: list[object] = []
+
+        def _write(block: object) -> None:
+            writes.append(block)
+            if len(writes) == 3:
+                stop.set()
+
+        stream.write.side_effect = _write
+        backend = MagicMock()
+        backend.OutputStream.return_value.__enter__.return_value = stream
+        with (
+            patch.object(audio_playback, "_sd", backend),
+            patch.object(
+                audio_playback,
+                "_read_wav",
+                return_value=(np.zeros((10, 1), dtype=np.float32), 8000),
+            ),
+        ):
+            audio_playback._play_wav(source, None, stop, loop=True)
+        assert len(writes) == 3
 
     def test_new_play_skips_join_when_previous_dead(self) -> None:
         previous = MagicMock()

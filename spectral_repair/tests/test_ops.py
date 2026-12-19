@@ -14,6 +14,8 @@ attenuated while a 1 kHz tone beside them stays within 0.2 dB.
 
 Changed in 3.0.0: new locks for attenuate, heal, replace and their reports
 (F-M2 order #4).
+Changed in 3.6.0: locks the harmonic heal method and disjoint-region
+interpolation (WP-2).
 """
 
 from __future__ import annotations
@@ -49,6 +51,21 @@ def _band(spec: Spectrogram, low: float, high: float) -> np.ndarray:
 def _band_db(spec: Spectrogram, low: float, high: float) -> float:
     """Return the energy between *low* and *high* Hz in dB."""
     return energy_db(_band(spec, low, high))
+
+
+def _harmonic_fixture() -> tuple[np.ndarray, np.ndarray]:
+    """Return clean steady partials and the same partials with a noise burst."""
+    times = np.arange(SAMPLE_RATE) / SAMPLE_RATE
+    clean = (
+        0.3 * np.sin(2.0 * np.pi * 440.0 * times)
+        + 0.25 * np.sin(2.0 * np.pi * 660.0 * times)
+        + 0.2 * np.sin(2.0 * np.pi * 880.0 * times)
+    )
+    rng = np.random.default_rng(7)
+    noisy = clean.copy()
+    start, end = int(0.35 * SAMPLE_RATE), int(0.65 * SAMPLE_RATE)
+    noisy[start:end] += rng.normal(0.0, 0.12, end - start)
+    return clean, noisy
 
 
 def _constant(data: np.ndarray) -> Spectrogram:
@@ -191,8 +208,83 @@ class TestHeal:
         spec = _constant(self._constant_field())
         mask = np.zeros(spec.data.shape, dtype=np.bool_)
         mask[1, 1] = True
+        assert "harmonic" in HEAL_METHODS
         with pytest.raises(OpsError, match=HEAL_METHODS[0]):
             heal(spec, mask, method="guess")
+
+    def test_time_interpolation_leaves_the_gap_between_disjoint_regions_alone(
+        self,
+    ) -> None:
+        ramp = np.arange(10, dtype=np.float64)[None, :] * np.ones((3, 1))
+        spec = Spectrogram(
+            data=(ramp + 1j).astype(np.complex128),
+            sample_rate=SAMPLE_RATE,
+            n_fft=1024,
+            hop_length=512,
+            window="hann",
+            pad=0,
+            length=1024,
+        )
+        mask = np.zeros(spec.data.shape, dtype=np.bool_)
+        mask[1, 2] = True
+        mask[1, 6] = True
+
+        edited, _report = heal(spec, mask, method="interpolate")
+
+        gap = [0, 1, 3, 4, 5, 7, 8, 9]
+        assert np.array_equal(edited.data[1, gap], spec.data[1, gap])
+        assert edited.data[1, 2] == pytest.approx(2.0 + 1j)
+        assert edited.data[1, 6] == pytest.approx(6.0 + 1j)
+
+    def test_frequency_interpolation_leaves_disjoint_gaps_alone(self) -> None:
+        ramp = np.arange(10, dtype=np.float64)[:, None] * np.ones((1, 2))
+        spec = Spectrogram(
+            data=(ramp + 1j).astype(np.complex128),
+            sample_rate=SAMPLE_RATE,
+            n_fft=1024,
+            hop_length=512,
+            window="hann",
+            pad=0,
+            length=1024,
+        )
+        mask = np.zeros(spec.data.shape, dtype=np.bool_)
+        mask[2, 0] = True
+        mask[6, 0] = True
+
+        edited, _report = heal(spec, mask, method="spectral")
+
+        gap = [0, 1, 3, 4, 5, 7, 8, 9]
+        assert np.array_equal(edited.data[gap, 0], spec.data[gap, 0])
+        assert edited.data[2, 0] == pytest.approx(2.0 + 1j)
+        assert edited.data[6, 0] == pytest.approx(6.0 + 1j)
+
+    def test_harmonic_heal_beats_interpolation_on_steady_partials(self) -> None:
+        clean, noisy = _harmonic_fixture()
+        clean_spec = analyse(clean, SAMPLE_RATE)
+        noisy_spec = analyse(noisy, SAMPLE_RATE)
+        mask = TimeFreqSelection(0.35, 0.65, 0.0, 2000.0).mask(noisy_spec)
+
+        interpolated, _ = heal(noisy_spec, mask, method="interpolate")
+        harmonic, report = heal(noisy_spec, mask, method="harmonic")
+
+        def _error(spec: Spectrogram) -> float:
+            return energy_db(spec.data[mask] - clean_spec.data[mask])
+
+        assert _error(harmonic) < _error(interpolated) - 10.0
+        assert report.operation == "heal"
+        assert np.array_equal(harmonic.data[~mask], noisy_spec.data[~mask])
+        assert np.array_equal(interpolated.data[~mask], noisy_spec.data[~mask])
+
+        original_audio = synthesise(noisy_spec)
+        edited_audio = synthesise(harmonic)
+        frames = np.flatnonzero(mask.any(axis=0))
+        first_start = int(frames[0]) * noisy_spec.hop_length - noisy_spec.pad
+        last_end = (
+            int(frames[-1]) * noisy_spec.hop_length - noisy_spec.pad + noisy_spec.n_fft
+        )
+        assert first_start > 0 and last_end < original_audio.size
+        assert np.array_equal(edited_audio[:first_start], original_audio[:first_start])
+        assert np.array_equal(edited_audio[last_end:], original_audio[last_end:])
 
 
 class TestReplaceFrom:

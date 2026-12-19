@@ -13,6 +13,7 @@ these locks cover the layer that turns that theory into a written file:
 Changed in 3.0.0: new locks for the spectral batch repair (F-M2 order #5).
 """
 # Changed in 3.3.1: the stop test for this tool's own loop.
+# Changed in 3.6.0: locks harmonic segment repair and multi-region reports (WP-2).
 
 from __future__ import annotations
 
@@ -26,12 +27,14 @@ from pydub import AudioSegment
 from spectral_repair.core.file_processor import (
     RepairSettings,
     analyse_segment,
+    apply_to_regions,
     apply_to_spectrograms,
     parse_band,
     repair_segment,
     run_spectral_repair,
     save_repair,
 )
+from spectral_repair.core.selection import SelectionError, TimeFreqSelection
 from spectral_repair.core.stft import analyse
 
 SAMPLE_RATE = 44_100
@@ -185,6 +188,73 @@ class TestRepairSegment:
         assert _band_energy_db(repaired, 900.0, 1100.0) < _band_energy_db(
             source, 900.0, 1100.0
         )
+
+    def test_two_disjoint_regions_each_produce_a_measured_region_report(self) -> None:
+        audio = _segment((440.0, 880.0, 5000.0))
+        settings = RepairSettings(
+            operation="attenuate",
+            band_low_hz=400.0,
+            band_high_hz=500.0,
+            attenuation_db=-18.0,
+        )
+        spectrograms = analyse_segment(audio, settings)
+        regions = (
+            TimeFreqSelection(0.1, 0.3, 400.0, 500.0),
+            TimeFreqSelection(0.5, 0.7, 800.0, 960.0),
+        )
+
+        edited, report = apply_to_regions(spectrograms, settings, regions)
+
+        assert len(report.regions) == 2
+        assert [item.label for item in report.regions] == [
+            "Region 1: 400-500 Hz, 0.100-0.300 s",
+            "Region 2: 800-960 Hz, 0.500-0.700 s",
+        ]
+        assert all(item.cells_changed > 0 for item in report.regions)
+        assert all(
+            item.removed_db == pytest.approx(18.0, abs=0.1) for item in report.regions
+        )
+        combined = regions[0].mask(spectrograms[0]) | regions[1].mask(spectrograms[0])
+        assert np.array_equal(
+            edited[0].data[~combined], spectrograms[0].data[~combined]
+        )
+        assert report.cells_changed == sum(
+            item.cells_changed for item in report.regions
+        )
+
+    def test_overlapping_regions_are_refused(self) -> None:
+        audio = _segment((440.0, 880.0))
+        settings = RepairSettings(
+            operation="attenuate",
+            band_low_hz=400.0,
+            band_high_hz=500.0,
+            attenuation_db=-18.0,
+        )
+        spectrograms = analyse_segment(audio, settings)
+        regions = (
+            TimeFreqSelection(0.1, 0.4, 400.0, 500.0),
+            TimeFreqSelection(0.3, 0.6, 450.0, 550.0),
+        )
+
+        with pytest.raises(SelectionError, match="overlaps Region 1"):
+            apply_to_regions(spectrograms, settings, regions)
+
+    def test_harmonic_heal_runs_through_segment_repair(self) -> None:
+        audio = _segment((440.0, 660.0))
+        settings = RepairSettings(
+            operation="heal",
+            band_low_hz=0.0,
+            band_high_hz=2000.0,
+            start_s=0.2,
+            end_s=0.4,
+            method="harmonic",
+        )
+
+        result = repair_segment(audio, settings)
+
+        assert result.was_modified
+        assert result.report is not None
+        assert "harmonic" in result.action
 
     def test_a_stereo_source_keeps_both_channels(self) -> None:
         mono = _segment((1000.0, 5000.0))

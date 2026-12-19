@@ -13,11 +13,13 @@ bin/frame operations (F-M2 order #4).
 Changed in 3.6.0: the time-bound checks and ``SelectionError`` come from
 ``audio_suite_shared.trace_selection``, so this selection and the Waveform
 Editor's frame selection refuse the same malformed bounds the same way
-(PLAN_2026-12-17_feature_roadmap.md WP-1).
+(PLAN_2026-12-17_feature_roadmap.md WP-1).  Adds :class:`RegionList` so the
+editor can keep an ordered set of regions with one active region (WP-2).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -85,6 +87,126 @@ class TimeFreqSelection:
         mask = np.zeros(spectrogram.data.shape, dtype=np.bool_)
         mask[np.ix_(inside_frequency, inside_time)] = True
         return mask
+
+    def describe(self) -> str:
+        """Return the region in the units the panel shows."""
+        return (
+            f"{self.low_hz:g}-{self.high_hz:g} Hz, "
+            f"{self.start_s:.3f}-{self.end_s:.3f} s"
+        )
+
+
+class RegionList:
+    """An ordered list of regions with one active region.
+
+    The editor keeps every region the user adds, lets one be active, and can
+    hand the active region or every region to a repair.  The list owns the
+    index bookkeeping so removing the active region always leaves a valid
+    active choice or none.
+    """
+
+    def __init__(self) -> None:
+        """Start with no regions and no active region."""
+        self._regions: list[TimeFreqSelection] = []
+        self._active: int | None = None
+
+    def __len__(self) -> int:
+        """Return the number of regions."""
+        return len(self._regions)
+
+    def __iter__(self) -> Iterator[TimeFreqSelection]:
+        """Iterate over the regions in order."""
+        return iter(self._regions)
+
+    def __getitem__(self, index: int) -> TimeFreqSelection:
+        """Return the region at *index*."""
+        return self._regions[index]
+
+    @property
+    def regions(self) -> tuple[TimeFreqSelection, ...]:
+        """Return the regions in the order they were added."""
+        return tuple(self._regions)
+
+    @property
+    def active_index(self) -> int | None:
+        """Return the active region's index, or ``None`` when empty."""
+        return self._active
+
+    @property
+    def active(self) -> TimeFreqSelection | None:
+        """Return the active region, or ``None`` when empty."""
+        if self._active is None:
+            return None
+        return self._regions[self._active]
+
+    def add(self, region: TimeFreqSelection) -> int:
+        """Append *region* and make it active.
+
+        Args:
+            region: The region to add.
+
+        Returns:
+            The new region's index.
+        """
+        self._regions.append(region)
+        self._active = len(self._regions) - 1
+        return self._active
+
+    def select(self, index: int) -> TimeFreqSelection:
+        """Make the region at *index* active.
+
+        Args:
+            index: Zero-based region index.
+
+        Returns:
+            The active region.
+
+        Raises:
+            IndexError: If *index* names no region.
+        """
+        if not 0 <= index < len(self._regions):
+            raise IndexError(
+                f"There is no region {index}; the list has "
+                f"{len(self._regions)} region(s)."
+            )
+        self._active = index
+        return self._regions[index]
+
+    def remove(self, index: int | None = None) -> TimeFreqSelection:
+        """Remove the region at *index* or the active region.
+
+        Args:
+            index: Zero-based region index; ``None`` removes the active one.
+
+        Returns:
+            The removed region.
+
+        Raises:
+            IndexError: If there is no region to remove.
+        """
+        if index is None:
+            if self._active is None:
+                raise IndexError("There is no active region to remove.")
+            index = self._active
+        if not 0 <= index < len(self._regions):
+            raise IndexError(
+                f"There is no region {index}; the list has "
+                f"{len(self._regions)} region(s)."
+            )
+        removed = self._regions.pop(index)
+        if not self._regions:
+            self._active = None
+        elif self._active is not None:
+            if index < self._active:
+                self._active -= 1
+            elif self._active >= len(self._regions):
+                self._active = len(self._regions) - 1
+        return removed
+
+    def clear(self) -> None:
+        """Remove every region."""
+        self._regions.clear()
+        self._active = None
 
 
 def check_mask(mask: npt.ArrayLike, shape: tuple[int, int]) -> BoolArray:
@@ -223,6 +345,7 @@ def cells(mask: npt.ArrayLike) -> tuple[int, int, int]:
 
 __all__ = [
     "BoolArray",
+    "RegionList",
     "SelectionError",
     "TimeFreqSelection",
     "cells",

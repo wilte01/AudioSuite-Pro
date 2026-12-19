@@ -16,6 +16,8 @@ selection grammar a saved operation is written in (F-M2 order #5).  The sample
 and PCM arrays name their dtype and bind their numpy results to typed locals,
 so the 3.11 leg's numpy 1.26 stubs accept the module.
 Changed in 3.3.1: the file loop checks the shared stop signal.
+Changed in 3.6.0: adds ``apply_to_regions`` and ``settings_for_region`` so the
+window can repair an ordered list of regions and report each one (WP-2).
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from queue import Queue
 from typing import Any
@@ -45,14 +47,20 @@ from audio_suite_shared.tag_helper import (
 from spectral_repair.core.ops import (
     HEAL_METHODS,
     OpsError,
+    RegionReport,
     RenderedBand,
     RepairReport,
+    as_region_report,
     attenuate,
     heal,
     replace_from,
     with_rendered,
 )
-from spectral_repair.core.selection import SelectionError, TimeFreqSelection
+from spectral_repair.core.selection import (
+    SelectionError,
+    TimeFreqSelection,
+    check_mask,
+)
 from spectral_repair.core.stft import (
     DEFAULT_HOP_LENGTH,
     DEFAULT_N_FFT,
@@ -202,6 +210,23 @@ class RepairSettings:
             end = f"{self.end_s:.2f}s" if self.end_s else "the end"
             action += f" between {self.start_s:.2f}s and {end}"
         return action
+
+    def describe_regions(self, count: int) -> str:
+        """Return a one-line description of a repair over *count* regions."""
+        noun = "region" if count == 1 else "regions"
+        if self.operation == "attenuate":
+            return f"Attenuate {count} {noun} by {self.attenuation_db:.1f} dB"
+        if self.operation == "heal":
+            return f"Heal {count} {noun} ({self.method})"
+        return f"Replace {count} {noun} from {Path(self.source_path).name}"
+
+    def describe_report(self, report: RepairReport) -> str:
+        """Return the one-line description of *report*'s repair."""
+        return (
+            self.describe_regions(len(report.regions))
+            if report.regions
+            else self.describe()
+        )
 
 
 @dataclass(frozen=True)
@@ -527,6 +552,42 @@ def _donor_spectrograms(
     return specs
 
 
+def settings_for_region(
+    settings: RepairSettings, region: TimeFreqSelection
+) -> RepairSettings:
+    """Return *settings* with its selection replaced by *region*."""
+    return replace(
+        settings,
+        band_low_hz=region.low_hz,
+        band_high_hz=region.high_hz,
+        start_s=region.start_s,
+        end_s=region.end_s,
+    )
+
+
+def _apply_mask(
+    spectrograms: Sequence[Spectrogram],
+    settings: RepairSettings,
+    mask: Any,
+    donors: Sequence[Spectrogram] | None,
+) -> tuple[tuple[Spectrogram, ...], RepairReport]:
+    """Apply *settings* to every channel with one resolved mask."""
+    edited: list[Spectrogram] = []
+    reports: list[RepairReport] = []
+    for index, spectrogram in enumerate(spectrograms):
+        if settings.operation == "attenuate":
+            result, report = attenuate(spectrogram, mask, settings.attenuation_db)
+        elif settings.operation == "heal":
+            result, report = heal(spectrogram, mask, method=settings.method)
+        else:
+            if not donors or index >= len(donors):
+                raise OpsError("A replacement needs a donor channel for each channel.")
+            result, report = replace_from(spectrogram, mask, donors[index])
+        edited.append(result)
+        reports.append(report)
+    return tuple(edited), combine_reports(reports)
+
+
 def apply_to_spectrograms(
     spectrograms: Sequence[Spectrogram],
     settings: RepairSettings,
@@ -548,20 +609,69 @@ def apply_to_spectrograms(
         OpsError: If a replacement has no usable donor.
     """
     mask = mask_for(spectrograms, settings)
-    edited: list[Spectrogram] = []
-    reports: list[RepairReport] = []
-    for index, spectrogram in enumerate(spectrograms):
-        if settings.operation == "attenuate":
-            result, report = attenuate(spectrogram, mask, settings.attenuation_db)
-        elif settings.operation == "heal":
-            result, report = heal(spectrogram, mask, method=settings.method)
-        else:
-            if not donors or index >= len(donors):
-                raise OpsError("A replacement needs a donor channel for each channel.")
-            result, report = replace_from(spectrogram, mask, donors[index])
-        edited.append(result)
-        reports.append(report)
-    return tuple(edited), combine_reports(reports)
+    return _apply_mask(spectrograms, settings, mask, donors)
+
+
+def apply_to_regions(
+    spectrograms: Sequence[Spectrogram],
+    settings: RepairSettings,
+    regions: Sequence[TimeFreqSelection],
+    *,
+    donors: Sequence[Spectrogram] | None = None,
+) -> tuple[tuple[Spectrogram, ...], RepairReport]:
+    """Apply one repair to every region in order and name each report.
+
+    Args:
+        spectrograms: One analysis per channel.
+        settings: The operation and its parameters.
+        regions: The regions to repair, in order.
+        donors: The donor's analyses for ``replace``, in channel order.
+
+    Returns:
+        ``(edited_spectrograms, combined_report)``; the report carries one
+        :class:`RegionReport` per region in :attr:`RepairReport.regions`.
+
+    Raises:
+        SelectionError: If no region is given, one covers no cells, or two
+            regions overlap.
+        OpsError: If a replacement has no usable donor.
+    """
+    if not spectrograms:
+        raise SelectionError("A repair needs at least one analysed channel.")
+    if not regions:
+        raise SelectionError("A repair needs at least one region.")
+    bins, frames = spectrograms[0].data.shape
+    resolved: list[tuple[str, Any]] = []
+    for index, region in enumerate(regions):
+        label = f"Region {index + 1}: {region.describe()}"
+        try:
+            mask = check_mask(region.mask(spectrograms[0]), (bins, frames))
+        except SelectionError as exc:
+            raise SelectionError(f"{label}: {exc}") from exc
+        for previous_label, previous_mask in resolved:
+            if np.logical_and(mask, previous_mask).any():
+                raise SelectionError(
+                    f"{label} overlaps {previous_label}; regions must not overlap."
+                )
+        resolved.append((label, mask))
+    current = tuple(spectrograms)
+    region_reports: list[RegionReport] = []
+    for label, mask in resolved:
+        current, report = _apply_mask(current, settings, mask, donors)
+        region_reports.append(as_region_report(label, report))
+    aggregate = RepairReport(
+        operation=settings.operation,
+        cells_changed=sum(item.cells_changed for item in region_reports),
+        bins_changed=max(item.bins_changed for item in region_reports),
+        frames_changed=max(item.frames_changed for item in region_reports),
+        band_before_db=float(np.mean([item.band_before_db for item in region_reports])),
+        band_after_db=float(np.mean([item.band_after_db for item in region_reports])),
+        neighbour_change_db=float(
+            np.mean([item.neighbour_change_db for item in region_reports])
+        ),
+        regions=tuple(region_reports),
+    )
+    return current, aggregate
 
 
 def repair_segment(
@@ -770,6 +880,7 @@ __all__ = [
     "SegmentRepairResult",
     "TAG_OPERATION",
     "analyse_segment",
+    "apply_to_regions",
     "apply_to_spectrograms",
     "combine_reports",
     "format_band",
@@ -781,4 +892,5 @@ __all__ = [
     "run_spectral_repair",
     "save_repair",
     "segment_from_spectrograms",
+    "settings_for_region",
 ]
