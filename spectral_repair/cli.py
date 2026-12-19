@@ -10,6 +10,7 @@ The run is one undo batch: every file that is rewritten has its original bytes
 stored first, so the Undo Tag Edits window restores the whole folder exactly.
 
 Changed in 3.0.0: new command (F-M2 order #5).
+Changed in 3.6.0: --method help names all three heal methods (WP-2).
 """
 
 from __future__ import annotations
@@ -85,7 +86,7 @@ from spectral_repair.core.stft import DEFAULT_HOP_LENGTH, DEFAULT_N_FFT
     type=click.Choice(HEAL_METHODS),
     default="interpolate",
     show_default=True,
-    help="Fill direction for --op heal.",
+    help="Fill method for --op heal: interpolate, spectral or harmonic.",
 )
 @click.option(
     "--source",

@@ -16,20 +16,25 @@ Changed in 3.0.0: new module — the interactive editor and its save/undo path
 Changed in 3.5.1: adds the shared Quick Help section index beside Help and
 Glossary.
 Changed in 3.6.0: the report and status strip is packed before the spectrogram
-so it is never squeezed off the bottom edge.
+so it is never squeezed off the bottom edge.  Adds the ordered region list,
+Apply All, per-region reports and the looped before/after selection preview
+(WP-2).
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import shutil
+import tempfile
 import tkinter as tk
 from dataclasses import replace
+from pathlib import Path
 from tkinter import filedialog, messagebox
 
 from pydub import AudioSegment
 
-from audio_suite_shared import styles
+from audio_suite_shared import audio_playback, styles
 from audio_suite_shared.app_bootstrap import bootstrap_tool_app
 from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.launcher import parse_cli_args
@@ -38,15 +43,26 @@ from audio_suite_shared.ui_helpers import UIHelperMixin, show_error_from_excepti
 from spectral_repair.core.file_processor import (
     RepairSettings,
     analyse_segment,
+    apply_to_regions,
     apply_to_spectrograms,
     measure_rendered,
     parse_band,
     save_repair,
     segment_from_spectrograms,
+    settings_for_region,
 )
-from spectral_repair.core.ops import OpsError, with_rendered
+from spectral_repair.core.ops import (
+    OpsError,
+    RepairReport,
+    combine_rendered,
+    with_rendered,
+)
 from spectral_repair.core.render import RenderError, Viewport, render_viewport
-from spectral_repair.core.selection import SelectionError, TimeFreqSelection
+from spectral_repair.core.selection import (
+    RegionList,
+    SelectionError,
+    TimeFreqSelection,
+)
 from spectral_repair.core.stft import Spectrogram
 from spectral_repair.core.undo import EditHistory, EditStep, open_batch, restore
 from spectral_repair.ui.canvas import SpectrogramCanvas
@@ -130,6 +146,8 @@ class SpectralRepairApp(UIHelperMixin):
         self._showing_before = False
         self._viewport: Viewport | None = None
         self._selection: TimeFreqSelection | None = None
+        self._regions = RegionList()
+        self._preview_dir: Path | None = None
 
         self._controls: EditorControls
         self._canvas: SpectrogramCanvas
@@ -168,6 +186,13 @@ class SpectralRepairApp(UIHelperMixin):
             on_redo=self._redo,
             on_toggle=self._toggle_before,
             on_zoom=self._full_view,
+            on_add_region=self._add_region,
+            on_remove_region=self._remove_region,
+            on_region_select=self._on_region_select,
+            on_apply_all=self._apply_all,
+            on_play_before=lambda: self._preview_audio(after=False),
+            on_play_after=lambda: self._preview_audio(after=True),
+            on_stop=self._stop_preview,
         )
 
         right = tk.Frame(body, bg=styles.BG_WHITE)
@@ -187,6 +212,11 @@ class SpectralRepairApp(UIHelperMixin):
             on_view_change=self._show_viewport,
         )
         self._canvas.widget.pack(fill="both", expand=True)
+        self._refresh_regions()
+        try:
+            self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        except tk.TclError:  # pragma: no cover - a root without a window manager
+            logger.debug("Could not bind the close handler", exc_info=True)
 
         # Changed in 3.4.0: Glossary beside Help, in one row so neither button
         # can cover the other at the bottom-right corner.
@@ -263,6 +293,8 @@ class SpectralRepairApp(UIHelperMixin):
             show_error_from_exception(exc, title="Open Error")
             return
 
+        audio_playback.stop_playback()
+        self._clear_previews()
         self._source = path
         self._audio = audio
         self._history = EditHistory(spectrograms)
@@ -270,8 +302,10 @@ class SpectralRepairApp(UIHelperMixin):
         self._last_save_batch = None
         self._showing_before = False
         self._selection = None
+        self._regions.clear()
         self._viewport = Viewport.full(spectrograms[0])
         self._render()
+        self._refresh_regions()
         self._refresh_buttons()
         self._results.show("")
         self._results.status(
@@ -281,8 +315,15 @@ class SpectralRepairApp(UIHelperMixin):
 
     # ── Settings ──────────────────────────────────────────────────────────────
 
-    def _settings_from_widgets(self) -> RepairSettings:
+    def _settings_from_widgets(
+        self, *, include_selection: bool = True
+    ) -> RepairSettings:
         """Build a repair from the panel's values.
+
+        Args:
+            include_selection: When False, ignore the typed band and time
+                fields and use the default selection; Apply All reads only
+                the operation, gain, method and grid.
 
         Returns:
             The settings the Apply button would use.
@@ -290,14 +331,14 @@ class SpectralRepairApp(UIHelperMixin):
         Raises:
             ValueError: If a field is not a number or the band is malformed.
         """
-        try:
+        attenuation_db = float(self.db_var.get().strip() or "-12")
+        n_fft = int(float(self.n_fft_var.get().strip() or "2048"))
+        if include_selection:
             low_hz, high_hz = parse_band(self.band_var.get().strip())
             start_s = float(self.start_var.get().strip() or "0")
             end_s = float(self.end_var.get().strip() or "0")
-            attenuation_db = float(self.db_var.get().strip() or "-12")
-            n_fft = int(float(self.n_fft_var.get().strip() or "2048"))
-        except ValueError as exc:
-            raise ValueError(str(exc)) from exc
+        else:
+            low_hz, high_hz, start_s, end_s = 50.0, 60.0, 0.0, 0.0
         return RepairSettings(
             operation=self.op_var.get(),
             band_low_hz=low_hz,
@@ -334,34 +375,142 @@ class SpectralRepairApp(UIHelperMixin):
     # ── Actions ───────────────────────────────────────────────────────────────
 
     def _on_selection(self, selection: TimeFreqSelection) -> None:
-        """Copy a drag's region into the panel's fields.
+        """Add a drag's region to the list and copy it into the panel fields.
 
         Args:
             selection: The region the user dragged.
         """
         self._selection = selection
-        self.band_var.set(f"{selection.low_hz:.0f}-{selection.high_hz:.0f}")
-        self.start_var.set(f"{selection.start_s:.3f}")
-        self.end_var.set(f"{selection.end_s:.3f}")
-        self._results.status(
-            f"Selected {selection.low_hz:.0f}-{selection.high_hz:.0f} Hz "
-            f"between {selection.start_s:.3f}s and {selection.end_s:.3f}s"
+        index = self._regions.add(selection)
+        self._load_region_into_fields(selection)
+        self._refresh_regions()
+        self._results.status(f"Region {index + 1}: {selection.describe()}")
+
+    def _load_region_into_fields(self, region: TimeFreqSelection) -> None:
+        """Show *region* in the panel's selection fields."""
+        self._selection = region
+        self.band_var.set(f"{region.low_hz:g}-{region.high_hz:g}")
+        self.start_var.set(f"{region.start_s:.3f}")
+        self.end_var.set(f"{region.end_s:.3f}")
+
+    def _region_from_fields(self) -> TimeFreqSelection:
+        """Return the panel's selection as a region, resolving a zero end.
+
+        Raises:
+            ValueError: If the fields do not describe a valid selection.
+            SelectionError: If the selection has no end without an open file.
+        """
+        settings = self._settings_from_widgets()
+        duration = len(self._audio) / 1000.0 if self._audio is not None else 0.0
+        end_s = settings.end_s if settings.end_s > 0.0 else duration
+        if end_s <= 0.0:
+            raise SelectionError(
+                "Open an audio file before adding a region whose end is 0."
+            )
+        return TimeFreqSelection(
+            start_s=settings.start_s,
+            end_s=end_s,
+            low_hz=settings.band_low_hz,
+            high_hz=settings.band_high_hz,
         )
 
-    def _apply(self) -> None:
-        """Apply the panel's operation to the current document."""
+    def _add_region(self) -> None:
+        """Add the panel's selection to the region list."""
         if self._history is None:
             messagebox.showwarning("No File", "Open an audio file first.")
             return
         try:
-            settings = self._document_settings(self._settings_from_widgets())
-            edited, report = apply_to_spectrograms(
-                self._history.current.spectrograms, settings
-            )
-        except (ValueError, SelectionError, OpsError) as exc:
+            region = self._region_from_fields()
+        except (ValueError, SelectionError) as exc:
             self._results.status(str(exc))
             return
+        index = self._regions.add(region)
+        self._selection = region
+        self._refresh_regions()
+        self._results.status(f"Region {index + 1}: {region.describe()}")
 
+    def _remove_region(self) -> None:
+        """Remove the active region from the list."""
+        try:
+            removed = self._regions.remove()
+        except IndexError:
+            return
+        active = self._regions.active
+        if active is not None:
+            self._load_region_into_fields(active)
+        else:
+            self._selection = None
+        self._refresh_regions()
+        self._results.status(f"Removed region: {removed.describe()}")
+
+    def _on_region_select(self) -> None:
+        """Make the region the listbox selected active."""
+        chosen = self._controls.region_list.curselection()
+        if not chosen:
+            return
+        index = int(chosen[0])
+        if index >= len(self._regions):
+            return
+        region = self._regions.select(index)
+        self._load_region_into_fields(region)
+        self._draw_regions()
+        self._results.status(f"Region {index + 1}: {region.describe()}")
+
+    def _refresh_regions(self) -> None:
+        """Show the region list and the active choice in the panel."""
+        listing = self._controls.region_list
+        listing.delete(0, tk.END)
+        for index, region in enumerate(self._regions.regions, start=1):
+            listing.insert(tk.END, f"{index}. {region.describe()}")
+        if self._regions.active_index is not None:
+            listing.selection_set(self._regions.active_index)
+            listing.see(self._regions.active_index)
+        self._controls.remove_region_button.config(
+            state="normal" if len(self._regions) else "disabled"
+        )
+        self._draw_regions()
+
+    def _draw_regions(self) -> None:
+        """Outline every region on the canvas, highlighting the active one."""
+        self._canvas.draw_regions(self._regions.regions, self._regions.active_index)
+
+    def _compute_pending(
+        self, *, all_regions: bool
+    ) -> tuple[tuple[Spectrogram, ...], RepairReport, RepairSettings]:
+        """Compute the pending repair without changing the document or file."""
+        assert self._history is not None
+        settings = self._document_settings(
+            self._settings_from_widgets(include_selection=not all_regions)
+        )
+        spectrograms = self._history.current.spectrograms
+        if all_regions:
+            regions = self._regions.regions
+            if not regions:
+                raise SelectionError("Add at least one region before Apply All.")
+            edited, report = apply_to_regions(spectrograms, settings, regions)
+            if self._audio is not None:
+                rendered_audio = segment_from_spectrograms(self._audio, edited)
+                measured = tuple(
+                    replace(
+                        item,
+                        rendered=measure_rendered(
+                            self._audio,
+                            rendered_audio,
+                            settings_for_region(settings, region),
+                        ),
+                    )
+                    for region, item in zip(regions, report.regions, strict=True)
+                )
+                bands = tuple(
+                    item.rendered for item in measured if item.rendered is not None
+                )
+                report = replace(
+                    report,
+                    regions=measured,
+                    rendered=combine_rendered(bands) if bands else None,
+                )
+            return edited, report, settings
+        edited, report = apply_to_spectrograms(spectrograms, settings)
         # The band is measured in the audio this edit renders as well as in the
         # mask, because the two differ: the mask writes the full attenuation,
         # the audio keeps its band's leakage and falls less.
@@ -374,12 +523,98 @@ class SpectralRepairApp(UIHelperMixin):
                     settings,
                 ),
             )
-        self._history.push(edited, settings.describe(), report, settings)
+        return edited, report, settings
+
+    def _apply(self, *, all_regions: bool = False) -> None:
+        """Apply the panel's operation to the active region or every region."""
+        if self._history is None:
+            messagebox.showwarning("No File", "Open an audio file first.")
+            return
+        try:
+            edited, report, settings = self._compute_pending(all_regions=all_regions)
+        except (ValueError, SelectionError, OpsError) as exc:
+            self._results.status(str(exc))
+            return
+        label = settings.describe_report(report)
+        self._history.push(edited, label, report, settings)
         self._showing_before = False
         self._render()
         self._refresh_buttons()
         self._results.show(format_report(report, settings))
-        self._results.status(f"Applied: {settings.describe()}")
+        self._results.status(f"Applied: {label}")
+
+    def _apply_all(self) -> None:
+        """Apply the operation to every region in the list."""
+        self._apply(all_regions=True)
+
+    def _ensure_preview_dir(self) -> Path:
+        """Return the folder holding the temporary preview WAV files."""
+        if self._preview_dir is None or not self._preview_dir.is_dir():
+            self._preview_dir = Path(tempfile.mkdtemp(prefix="spectral_preview_"))
+        return self._preview_dir
+
+    def _clear_previews(self) -> None:
+        """Remove preview files written for the looped audition."""
+        if self._preview_dir is not None and self._preview_dir.is_dir():
+            shutil.rmtree(self._preview_dir, ignore_errors=True)
+        self._preview_dir = None
+
+    def _preview_audio(self, *, after: bool) -> None:
+        """Play the selection before or after the pending repair, looped."""
+        if self._history is None or self._audio is None:
+            messagebox.showwarning("No File", "Open an audio file first.")
+            return
+        try:
+            region = self._region_from_fields()
+            if not region.mask(self._history.current.spectrograms[0]).any():
+                raise SelectionError("The selection covers no cells in this file.")
+            if after:
+                edited, _report, _settings = self._compute_pending(all_regions=False)
+                audio = segment_from_spectrograms(self._audio, edited)
+            else:
+                audio = segment_from_spectrograms(
+                    self._audio, self._history.current.spectrograms
+                )
+        except (ValueError, SelectionError, OpsError) as exc:
+            self._results.status(str(exc))
+            return
+        start_ms = int(round(region.start_s * 1000.0))
+        end_ms = min(len(audio), int(round(region.end_s * 1000.0)))
+        clip = audio[start_ms:end_ms]
+        if len(clip) == 0:
+            self._results.status("The selection is empty.")
+            return
+        audio_playback.stop_playback()
+        path = self._ensure_preview_dir() / (
+            "preview_after.wav" if after else "preview_before.wav"
+        )
+        try:
+            clip.export(str(path), format="wav")
+        except (AudioSuiteError, OSError, ValueError) as exc:
+            self._clear_previews()
+            self._results.status(f"Could not prepare the preview: {exc}")
+            return
+        if not audio_playback.play_audio(path, loop=True):
+            failure = audio_playback.describe_failure(path)
+            self._clear_previews()
+            self._results.status(failure)
+            return
+        word = "after" if after else "before"
+        self._results.status(
+            f"Playing the selection {word} the pending repair (looped)."
+        )
+
+    def _stop_preview(self) -> None:
+        """Stop the looped audition and remove its preview files."""
+        audio_playback.stop_playback()
+        self._clear_previews()
+        self._results.status("Preview stopped.")
+
+    def _on_close(self) -> None:
+        """Stop playback, remove preview files and close the window."""
+        audio_playback.stop_playback()
+        self._clear_previews()
+        self.root.destroy()
 
     def _save(self) -> None:
         """Write the document over its source and record one undoable step."""
@@ -389,13 +624,15 @@ class SpectralRepairApp(UIHelperMixin):
         if self._showing_before:
             self._toggle_before()
         step = self._history.current
+        step_report = step.report
+        regions = step_report.regions if step_report is not None else ()
         try:
             with open_batch() as batch_id:
                 saved = save_repair(
                     self._source,
                     self._audio,
                     step.spectrograms,
-                    step.settings,
+                    None if regions else step.settings,
                 )
         except (AudioSuiteError, OSError, ValueError) as exc:
             show_error_from_exception(exc, title="Save Error")
@@ -405,11 +642,17 @@ class SpectralRepairApp(UIHelperMixin):
         self._saved_step = step
         self._last_save_batch = batch_id
         self._refresh_buttons()
-        # The save reports the band it measured in the written audio, so the
-        # status line and the file agree with each other.
+        # A multi-region edit carries its aggregate audio measurement on the
+        # step's report; a single edit uses the measurement saved with it.
+        rendered = (
+            step_report.rendered
+            if regions and step_report is not None
+            else saved.rendered
+        )
         heard = ""
-        if saved.rendered is not None:
-            heard = f" - band {saved.rendered.change_db:+.1f} dB in the audio"
+        if rendered is not None:
+            scope = f"{len(regions)} regions, " if len(regions) > 1 else ""
+            heard = f" - {scope}band {-rendered.change_db:+.1f} dB in the audio"
         self._results.status(
             f"Saved {os.path.basename(self._source)}{heard} - undo batch {batch_id[:8]}"
         )
@@ -515,6 +758,7 @@ class SpectralRepairApp(UIHelperMixin):
             return
         self._viewport = view.viewport
         self._canvas.show(view)
+        self._draw_regions()
 
     def _refresh_buttons(self) -> None:
         """Enable the buttons the current state allows."""

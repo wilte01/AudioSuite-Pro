@@ -19,7 +19,9 @@ link to Making a Selection.
 
 Changed in 3.6.0: the panel sizes itself to its widest control row instead of a
 fixed 340 px, so the sliders, range captions and Full view button stay visible
-at every display scaling.
+at every display scaling.  Adds the region list with Add Region and Remove
+Region, Apply All, and the looped Play Before, Play After and Stop preview
+buttons (WP-2).
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ from audio_suite_shared import styles, ui_common
 EDITOR_OPERATIONS: tuple[str, ...] = ("attenuate", "heal")
 
 #: Fill directions offered for ``heal``.
-EDITOR_METHODS: tuple[str, ...] = ("interpolate", "spectral")
+EDITOR_METHODS: tuple[str, ...] = ("interpolate", "spectral", "harmonic")
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,13 @@ class EditorControls:
         redo_button: Steps forward one edit.
         toggle_button: Shows the file as it was opened.
         zoom_button: Returns the canvas to the whole file.
+        region_list: The ordered regions the editor holds.
+        add_region_button: Adds the panel's region to the list.
+        remove_region_button: Removes the active region.
+        apply_all_button: Applies the operation to every region.
+        play_before_button: Plays the selection before the pending repair.
+        play_after_button: Plays the selection after the pending repair.
+        stop_button: Stops the looped preview.
     """
 
     path_entry: tk.Entry
@@ -79,6 +88,13 @@ class EditorControls:
     redo_button: tk.Button
     toggle_button: tk.Button
     zoom_button: tk.Button
+    region_list: tk.Listbox
+    add_region_button: tk.Button
+    remove_region_button: tk.Button
+    apply_all_button: tk.Button
+    play_before_button: tk.Button
+    play_after_button: tk.Button
+    stop_button: tk.Button
 
 
 def _row(parent: tk.Misc, text: str) -> tk.Frame:
@@ -133,6 +149,13 @@ def build_controls(
     on_redo: Callable[[], None],
     on_toggle: Callable[[], None],
     on_zoom: Callable[[], None],
+    on_add_region: Callable[[], None],
+    on_remove_region: Callable[[], None],
+    on_region_select: Callable[[], None],
+    on_apply_all: Callable[[], None],
+    on_play_before: Callable[[], None],
+    on_play_after: Callable[[], None],
+    on_stop: Callable[[], None],
 ) -> EditorControls:
     """Build the left-hand editor panel.
 
@@ -154,6 +177,13 @@ def build_controls(
         on_redo: Called by Redo.
         on_toggle: Called by Before / After.
         on_zoom: Called by Full view.
+        on_add_region: Called by Add Region.
+        on_remove_region: Called by Remove Region.
+        on_region_select: Called when the active region changes.
+        on_apply_all: Called by Apply All.
+        on_play_before: Called by Play Before.
+        on_play_after: Called by Play After.
+        on_stop: Called by Stop.
 
     Returns:
         An :class:`EditorControls` holding the widgets the window reads.
@@ -270,6 +300,39 @@ def build_controls(
     )
     method_combo.pack(side=tk.LEFT)
 
+    tk.Label(
+        panel,
+        text="Regions",
+        font=styles.FONT_LABEL,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+    ).pack(anchor="w", pady=(6, 0))
+    region_list = tk.Listbox(
+        panel,
+        height=4,
+        width=26,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        selectbackground=styles.get_main(),
+        selectforeground="white",
+        exportselection=False,
+        activestyle="none",
+    )
+    region_list.pack(fill="x", pady=(2, 2))
+    region_list.bind("<<ListboxSelect>>", lambda _event: on_region_select())
+    region_actions = tk.Frame(panel, bg=styles.BG_WHITE)
+    region_actions.pack(fill="x")
+    add_region_button = _button(
+        region_actions, "Add Region", on_add_region, primary=False
+    )
+    add_region_button.pack(side=tk.LEFT)
+    remove_region_button = _button(
+        region_actions, "Remove Region", on_remove_region, primary=False
+    )
+    remove_region_button.pack(side=tk.LEFT, padx=(6, 0))
+    remove_region_button.config(state="disabled")
+
     n_fft_slider = ui_common.slider_row(
         panel,
         "FFT size (samples)",
@@ -285,6 +348,8 @@ def build_controls(
     actions.pack(fill="x", pady=(10, 0))
     apply_button = _button(actions, "Apply", on_apply, primary=True)
     apply_button.pack(side=tk.LEFT)
+    apply_all_button = _button(actions, "Apply All", on_apply_all, primary=False)
+    apply_all_button.pack(side=tk.LEFT, padx=(6, 0))
     save_button = _button(actions, "Save", on_save, primary=True)
     save_button.pack(side=tk.LEFT, padx=(6, 0))
     save_button.config(state="disabled")
@@ -304,6 +369,28 @@ def build_controls(
     zoom_button.pack(side=tk.LEFT, padx=(6, 0))
     undo_button.config(state="disabled")
     redo_button.config(state="disabled")
+
+    preview = tk.Frame(panel, bg=styles.BG_WHITE)
+    preview.pack(fill="x", pady=(6, 0))
+    tk.Label(
+        preview,
+        text="Preview (looped):",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_SUB,
+    ).pack(anchor="w")
+    preview_actions = tk.Frame(panel, bg=styles.BG_WHITE)
+    preview_actions.pack(fill="x", pady=(1, 0))
+    play_before_button = _button(
+        preview_actions, "Play Before", on_play_before, primary=False
+    )
+    play_before_button.pack(side=tk.LEFT)
+    play_after_button = _button(
+        preview_actions, "Play After", on_play_after, primary=False
+    )
+    play_after_button.pack(side=tk.LEFT, padx=(6, 0))
+    stop_button = _button(preview_actions, "Stop", on_stop, primary=False)
+    stop_button.pack(side=tk.LEFT, padx=(6, 0))
 
     ui_common.GuideLink(
         panel,
@@ -329,6 +416,13 @@ def build_controls(
         redo_button=redo_button,
         toggle_button=toggle_button,
         zoom_button=zoom_button,
+        region_list=region_list,
+        add_region_button=add_region_button,
+        remove_region_button=remove_region_button,
+        apply_all_button=apply_all_button,
+        play_before_button=play_before_button,
+        play_after_button=play_after_button,
+        stop_button=stop_button,
     )
 
 

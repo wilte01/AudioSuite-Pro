@@ -6,6 +6,7 @@ source (§3.2).  Both are asserted through the real click command, so the flags
 the guide documents are the flags that run.
 
 Changed in 3.0.0: new locks for the ``spectral`` command (F-M2 order #5).
+Changed in 3.6.0: adds a dry-run lock for the ``harmonic`` heal method (WP-2).
 """
 
 from __future__ import annotations
@@ -92,6 +93,36 @@ class TestPayload:
         assert payload["operation"] == "attenuate"
         assert payload["band_hz"] == [900.0, 1100.0]
         assert payload["attenuation_db"] == -18.0
+
+    def test_a_harmonic_heal_dry_run_publishes_the_method(self, folder: Path) -> None:
+        before = _digests(folder)
+
+        result = CliRunner().invoke(
+            cli,
+            [
+                "spectral",
+                str(folder),
+                "--op",
+                "heal",
+                "--method",
+                "harmonic",
+                "--band",
+                "900-1100",
+                "--start",
+                "0.2",
+                "--end",
+                "0.4",
+                "--dry",
+                "--json",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["operation"] == "heal"
+        assert payload["method"] == "harmonic"
+        assert payload["dry_run"] is True
+        assert _digests(folder) == before
 
     def test_the_dry_run_writes_nothing(self, folder: Path) -> None:
         before = _digests(folder)

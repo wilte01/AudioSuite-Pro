@@ -12,12 +12,15 @@ needs, and a spectral editor without a working selection is a viewer.
 
 Changed in 3.0.0: new module — the zoomable time/frequency canvas and its
 rectangle selection (F-M2 order #5).
+
+Changed in 3.6.0: adds ``draw_regions`` so every region the editor holds is
+outlined, with the active region highlighted (WP-2).
 """
 
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
@@ -58,7 +61,7 @@ class SpectrogramCanvas:
         self._on_view_change = on_view_change
         self._view: RenderedView | None = None
         self._start: tuple[float, float, int, int] | None = None
-        self._marker: Rectangle | None = None
+        self._markers: list[Rectangle] = []
 
         self.figure = Figure(figsize=(width, height), dpi=100, layout="constrained")
         self.axes = self.figure.add_subplot(111)
@@ -100,10 +103,14 @@ class SpectrogramCanvas:
         )
         self.axes.set_xlim(window.start_s, window.end_s)
         self.axes.set_ylim(window.low_hz, window.high_hz)
-        if self._marker is not None:
-            self._marker.remove()
-            self._marker = None
+        self._clear_markers()
         self.canvas.draw_idle()
+
+    def _clear_markers(self) -> None:
+        """Remove every region outline from the plot."""
+        for marker in self._markers:
+            marker.remove()
+        self._markers.clear()
 
     def draw_selection(self, selection: TimeFreqSelection) -> None:
         """Outline *selection* without changing the image.
@@ -111,17 +118,31 @@ class SpectrogramCanvas:
         Args:
             selection: The region to outline.
         """
-        if self._marker is not None:
-            self._marker.remove()
-        self._marker = Rectangle(
-            (selection.start_s, selection.low_hz),
-            selection.end_s - selection.start_s,
-            selection.high_hz - selection.low_hz,
-            fill=False,
-            edgecolor="#ffd166",
-            linewidth=1.2,
-        )
-        self.axes.add_patch(self._marker)
+        self.draw_regions((selection,), 0)
+
+    def draw_regions(
+        self,
+        regions: Sequence[TimeFreqSelection],
+        active_index: int | None = None,
+    ) -> None:
+        """Outline every region, highlighting the active one.
+
+        Args:
+            regions: The regions to outline, in order.
+            active_index: The index drawn in the highlight colour, if any.
+        """
+        self._clear_markers()
+        for index, region in enumerate(regions):
+            marker = Rectangle(
+                (region.start_s, region.low_hz),
+                region.end_s - region.start_s,
+                region.high_hz - region.low_hz,
+                fill=False,
+                edgecolor="#ffd166" if index == active_index else "#8ecae6",
+                linewidth=1.2 if index == active_index else 0.8,
+            )
+            self.axes.add_patch(marker)
+            self._markers.append(marker)
         self.canvas.draw_idle()
 
     # ── Selection ─────────────────────────────────────────────────────────────

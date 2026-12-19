@@ -46,6 +46,13 @@ def _panel(parent) -> object:
         on_redo=lambda: None,
         on_toggle=lambda: None,
         on_zoom=lambda: None,
+        on_add_region=lambda: None,
+        on_remove_region=lambda: None,
+        on_region_select=lambda: None,
+        on_apply_all=lambda: None,
+        on_play_before=lambda: None,
+        on_play_after=lambda: None,
+        on_stop=lambda: None,
     )
 
 
@@ -67,6 +74,7 @@ class TestPanel:
 
         assert tuple(controls.op_combo["values"]) == EDITOR_OPERATIONS
         assert tuple(controls.method_combo["values"]) == EDITOR_METHODS
+        assert "harmonic" in EDITOR_METHODS
 
     def test_save_starts_disabled_and_so_does_history(self, parent) -> None:
         controls = _panel(parent)
@@ -80,9 +88,21 @@ class TestPanel:
         controls = _panel(parent)
 
         assert controls.apply_button["text"] == "Apply"
+        assert controls.apply_all_button["text"] == "Apply All"
         assert controls.save_button["text"] == "Save"
         assert controls.undo_save_button["text"] == "Undo Save"
         assert controls.toggle_button["text"] == "Before"
+
+    def test_the_region_and_preview_controls_are_present(self, parent) -> None:
+        controls = _panel(parent)
+
+        assert int(str(controls.region_list.cget("height"))) == 4
+        assert controls.add_region_button["text"] == "Add Region"
+        assert controls.remove_region_button["text"] == "Remove Region"
+        assert controls.remove_region_button["state"] == "disabled"
+        assert controls.play_before_button["text"] == "Play Before"
+        assert controls.play_after_button["text"] == "Play After"
+        assert controls.stop_button["text"] == "Stop"
 
     def test_the_bounded_numbers_are_sliders(self, parent) -> None:
         """Attenuation and FFT size slide over the ranges the command accepts."""

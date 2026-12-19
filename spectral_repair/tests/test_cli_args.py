@@ -10,6 +10,8 @@ import pytest
 from audio_suite_shared.cli_dataclasses import CLIValidationError
 from spectral_repair.utils import cli_args
 
+# Changed in 3.6.0: locks the harmonic heal method in the launcher handshake (WP-2).
+
 
 class TestParse:
     def test_a_bare_path_opens_the_default_repair(self, tmp_path) -> None:
@@ -49,6 +51,21 @@ class TestParse:
         assert args.end_s == 2.5
         assert args.method == "spectral"
         assert args.live_mode is True
+
+    def test_the_harmonic_method_is_read_from_the_handshake(self, tmp_path) -> None:
+        args = cli_args.parse(
+            [
+                "Spectral_Repair.pyw",
+                str(tmp_path),
+                "--op",
+                "heal",
+                "--method",
+                "harmonic",
+            ]
+        )
+
+        assert args.operation == "heal"
+        assert args.method == "harmonic"
 
     def test_the_driver_display_flags_are_accepted(self, tmp_path) -> None:
         args = cli_args.parse(

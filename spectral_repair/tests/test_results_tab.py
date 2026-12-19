@@ -3,12 +3,15 @@
 Changed in 3.0.0: new locks for the repair report pane (F-M2 order #5).
 
 Changed in 3.5.1: Phase 4 locks the SP-01 empty-state status string.
+Changed in 3.6.0: locks the per-region figures of a multi-region report (WP-2).
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from spectral_repair.core.file_processor import RepairSettings
-from spectral_repair.core.ops import RenderedBand, RepairReport
+from spectral_repair.core.ops import RegionReport, RenderedBand, RepairReport
 from spectral_repair.ui.results_tab import build_results, format_report
 
 
@@ -81,3 +84,52 @@ def test_a_neighbour_change_is_signed() -> None:
 
     assert "Neighbouring cells: -3.5 dB" in text
     assert "Heal 50-60 Hz" in text
+
+
+def test_a_multi_region_report_names_each_region() -> None:
+    report = RepairReport(
+        operation="attenuate",
+        cells_changed=20,
+        bins_changed=4,
+        frames_changed=5,
+        band_before_db=-20.0,
+        band_after_db=-38.0,
+        neighbour_change_db=-0.1,
+        regions=(
+            RegionReport(
+                label="Region 1: 100-200 Hz, 0.100-0.200 s",
+                cells_changed=10,
+                bins_changed=2,
+                frames_changed=5,
+                band_before_db=-20.0,
+                band_after_db=-38.0,
+                neighbour_change_db=-0.1,
+                rendered=RenderedBand(before_db=-19.8, after_db=-34.5),
+            ),
+            RegionReport(
+                label="Region 2: 300-400 Hz, 0.400-0.500 s",
+                cells_changed=10,
+                bins_changed=2,
+                frames_changed=5,
+                band_before_db=-30.0,
+                band_after_db=-48.0,
+                neighbour_change_db=0.0,
+            ),
+        ),
+    )
+    settings = RepairSettings(
+        operation="attenuate", band_low_hz=100.0, band_high_hz=400.0
+    )
+
+    text = format_report(report, settings)
+
+    assert "Operation: Attenuate 2 regions by -12.0 dB" in text
+    assert "Regions repaired: 2" in text
+    assert "Region 1: 100-200 Hz, 0.100-0.200 s" in text
+    assert "Region 2: 300-400 Hz, 0.400-0.500 s" in text
+    assert "-14.7 dB heard" in text
+    assert "Cells changed: 10 (2 bins x 5 frames)" in text
+    single = replace(report, regions=(report.regions[0],))
+    assert "Operation: Attenuate 1 region by -12.0 dB" in format_report(
+        single, settings
+    )

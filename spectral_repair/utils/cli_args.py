@@ -8,7 +8,7 @@ Master Driver handshake layout::
     --db <float>          - the attenuation ``attenuate`` applies
     --start <s>           - where the selection starts
     --end <s>             - where it ends (0 = to the end)
-    --method <interpolate|spectral>
+    --method <interpolate|spectral|harmonic>
     --source <path>       - donor file for ``replace``
     --n-fft <int>         - analysis window in samples
     named flags:          --live|--dry, --start|--no-start, --end|--no-end,
@@ -20,6 +20,7 @@ window accepts both.
 
 Changed in 3.0.0: new module — the spectral repair window's launch arguments
 (F-M2 order #5).
+Changed in 3.6.0: the handshake lists the harmonic heal method (WP-2).
 """
 
 from __future__ import annotations
