@@ -140,6 +140,11 @@ Changed in 3.4.0: every sample run names the report its tool writes and the
 heading a Dry Run shows, so a Results figure reads as a finished run rather
 than one with no report. Pitch / Time's Setup figure is filled in Live Update,
 the mode its written-file summary reports.
+
+Changed in 3.6.0: Artwork Extractor, CUE Sheet Generator, Spectral Repair and
+Waveform Editor join the plans, so every guide with a window carries figures.
+The two editors open an invented sample clip; the two batch tools show their
+own sample runs.
 """
 
 from __future__ import annotations
@@ -287,6 +292,9 @@ class SampleRun:
         seconds: Elapsed time the Results figure reports.
         report: The run report's file name beside the scanned folder.  Empty
             leaves the Results tab's report line as the window opens it.
+        progress: How many files the Processing tab's progress bar shows as
+            finished.  ``None`` uses :data:`SAMPLE_DONE`; a run that has
+            written nothing yet sets ``0``.
     """
 
     status: str
@@ -297,6 +305,7 @@ class SampleRun:
     completion: str = ""
     seconds: int = SAMPLE_SECONDS
     report: str = ""
+    progress: int | None = None
 
 
 #: File names of the invented album, in run order.
@@ -406,6 +415,29 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
         completion="Refinery Complete \u2014 6 file(s) processed",
         report="refinery_log.txt",
     ),
+    "artwork_extractor": SampleRun(
+        status="Extracting artwork...",
+        lines=(
+            *(
+                f"[EXTRACTED] {_SAMPLE_PATH_PREFIX}{name} -> "
+                f"{_SAMPLE_PATH_PREFIX}cover.jpg"
+                for name in _FINISHED[:4]
+            ),
+            f"[KEPT] {_SAMPLE_PATH_PREFIX}{_FINISHED[4]} | kept existing "
+            f"{_SAMPLE_PATH_PREFIX}cover.jpg",
+            f"[NO ART] {_SAMPLE_PATH_PREFIX}{_FINISHED[5]} | no embedded artwork",
+        ),
+        stats=f"Files: {SAMPLE_DONE}/{len(SAMPLE_TRACKS)}",
+        summary=(
+            f"Files: {len(SAMPLE_TRACKS)}\n"
+            "Extracted: 7\n"
+            "Kept: 1\n"
+            "Without art: 1\n"
+            "Mode: Dry run\n"
+            "Errors: 0"
+        ),
+        report="artwork_extractor_dry_run_log.txt",
+    ),
     "channel_tools": SampleRun(
         status="Processing channels...",
         lines=(
@@ -427,6 +459,19 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
             "Rule: Mono, arithmetic mean (0.5 x (L + R))"
         ),
         report="channel_tools_dry_run_log.txt",
+    ),
+    "cue_sheet": SampleRun(
+        status="Writing CUE sheet...",
+        lines=(f"Planned {len(SAMPLE_TRACKS)} track(s): album.cue",),
+        stats=f"Tracks: 0/{len(SAMPLE_TRACKS)}",
+        progress=0,
+        summary=(
+            f"Tracks: {len(SAMPLE_TRACKS)}\n"
+            f"Sheet: {_SAMPLE_PATH_PREFIX}album.cue\n"
+            "Mode: Dry run\n"
+            "Errors: 0"
+        ),
+        report="cue_sheet_dry_run_log.txt",
     ),
     "duplicate_finder": SampleRun(
         status="Fingerprinting files...",
@@ -1159,9 +1204,10 @@ def _populate_run_processing(app: Any, run: SampleRun, tool_id: str) -> None:
     # and the counters, which are still filled above.
 
     total = len(SAMPLE_TRACKS)
+    worked = SAMPLE_DONE if run.progress is None else run.progress
     bar = _progress_of(app, box)
     if bar is not None:
-        bar.configure(maximum=total, value=SAMPLE_DONE)
+        bar.configure(maximum=total, value=worked)
 
     _set_text(
         _find_widget(app, "stats_label", "_stats_label"),
@@ -1271,11 +1317,26 @@ def _populate_pitch_time_setup(app: Any) -> None:
         mode.set("Live Update")
 
 
+def _populate_cue_sheet_setup(app: Any) -> None:
+    """Show the sample folder's track count on the Setup tab.
+
+    The sample folder is invented, so the window's own preview would say
+    ``Tracks: 0`` beside a folder the sample run says holds nine files.  The
+    count is written to the preview label the browse handler updates, so the
+    Setup and Results figures agree.
+    """
+    _populate_run_setup(app)
+    preview = getattr(app, "_preview_label", None)
+    if preview is not None:
+        preview.config(text=f"Tracks: {len(SAMPLE_TRACKS)}")
+
+
 #: Tools whose Setup tab opens with more state than a folder and a run mode.
 #: The refinery's stage selection is a saved preference, so without this its
 #: figure shows the last person to run the capture's stages, not the defaults.
 _SETUP_OVERRIDES: Mapping[str, Callable[[Any], None]] = {
     "audio_refinery": _populate_refinery_setup,
+    "cue_sheet": _populate_cue_sheet_setup,
     "library_stats": _populate_library_stats_setup,
     "pitch_time": _populate_pitch_time_setup,
 }
@@ -1319,6 +1380,69 @@ def _sample_undo_batches() -> list[Any]:
             record_count=4,
         ),
     ]
+
+
+#: Length, in seconds, of the invented clip the editor figures open.
+_SAMPLE_AUDIO_SECONDS = 4.0
+
+#: Sample rate of the invented clip.
+_SAMPLE_AUDIO_RATE = 44_100
+
+
+def _write_sample_wav(path: Path) -> None:
+    """Write a short invented stereo clip for the editor figures.
+
+    Four notes fall one after another, each built from a fundamental and its
+    octave, so Waveform Editor draws a shaped envelope and Spectral Repair
+    draws visible harmonic bands.  The clip comes from fixed numbers rather
+    than a developer's library, so every host photographs the same audio.
+
+    Args:
+        path: Destination WAV file.
+    """
+    import wave
+
+    import numpy as np
+
+    rate = _SAMPLE_AUDIO_RATE
+    frames = int(rate * _SAMPLE_AUDIO_SECONDS)
+    signal = np.zeros(frames, dtype=np.float64)
+    span = frames // 4
+    for index, frequency in enumerate((261.63, 329.63, 392.0, 523.25)):
+        start = index * span
+        local = np.arange(span, dtype=np.float64) / rate
+        envelope = np.exp(-3.0 * local) * np.minimum(1.0, local / 0.04)
+        tone = 0.55 * np.sin(2.0 * np.pi * frequency * local)
+        tone += 0.25 * np.sin(4.0 * np.pi * frequency * local)
+        signal[start : start + span] += tone * envelope
+    signal *= 0.7 / float(np.max(np.abs(signal)))
+    stereo = np.stack((signal, signal * 0.8), axis=1)
+    pcm = np.clip(stereo * 32_767.0, -32_768, 32_767).astype("<i2")
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(2)
+        handle.setsampwidth(2)
+        handle.setframerate(rate)
+        handle.writeframes(pcm.tobytes())
+
+
+def _populate_sample_editor_window(app: Any) -> None:
+    """Open a short invented clip in a single-pane audio editor.
+
+    Waveform Editor and Spectral Repair both start empty, so the window as it
+    opens shows no waveform and no spectrogram - the two pictures their guides
+    exist to explain.  A temporary WAV is written, opened through the tool's
+    own ``_open_path`` and removed, and the path box then shows the invented
+    sample folder the batch figures use instead of a path on this machine.
+
+    Args:
+        app: The live Waveform Editor or Spectral Repair window.
+    """
+    with tempfile.TemporaryDirectory(prefix="audiosuite_capture_audio_") as tmp:
+        sample = Path(tmp) / "01 - Alpha Intro.wav"
+        _write_sample_wav(sample)
+        app.path_var.set(str(sample))
+        app._open_path(str(sample))
+    app.path_var.set(_SAMPLE_PATH_PREFIX + sample.name)
 
 
 def _fillers(tool_id: str) -> Mapping[str, Callable[[Any], None]]:
@@ -1656,6 +1780,13 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         ),
     ),
     ToolPlan(
+        "artwork_extractor",
+        "artwork_extractor.app",
+        "ArtworkExtractorApp",
+        window=(850, 950),
+        populate=GENERIC_POPULATE,
+    ),
+    ToolPlan(
         "bpm_analyzer",
         "bpm_analyzer.app",
         "BPMAnalyzerApp",
@@ -1680,6 +1811,13 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         # request (660x440 at 100 %) cuts both off.  900x640 shows the whole
         # Setup tab, the start button and the note, measured on the real window.
         window=(900, 640),
+        populate=GENERIC_POPULATE,
+    ),
+    ToolPlan(
+        "cue_sheet",
+        "cue_sheet.app",
+        "CueSheetApp",
+        window=(850, 950),
         populate=GENERIC_POPULATE,
     ),
     ToolPlan(
@@ -1807,6 +1945,15 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         populate=GENERIC_POPULATE,
     ),
     ToolPlan(
+        "spectral_repair",
+        "spectral_repair.app",
+        "SpectralRepairApp",
+        # A single-pane editor: its one figure is the window with the invented
+        # sample clip open, so the spectrogram the guide describes is in frame.
+        window=(1340, 880),
+        populate={"window": _populate_sample_editor_window},
+    ),
+    ToolPlan(
         "spectral_viewer",
         "spectral_viewer.app",
         "SpectralViewerApp",
@@ -1872,6 +2019,16 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         # the user's own run history, not a sample run.
         window=(760, 620),
         populate={},
+    ),
+    ToolPlan(
+        "waveform_editor",
+        "waveform_editor.app",
+        "WaveformEditorApp",
+        # A single-pane editor: its one figure is the window with the invented
+        # sample clip open, so the waveform canvas the guide describes is in
+        # frame.
+        window=(1380, 920),
+        populate={"window": _populate_sample_editor_window},
     ),
 )
 
@@ -2386,6 +2543,34 @@ def _walk_widgets(widget: Any) -> Iterable[Any]:
         yield from _walk_widgets(child)
 
 
+def _resync_scaled_canvases(root: Any) -> None:
+    """Lay every mapped matplotlib canvas out for its real pixel size.
+
+    The capture makes the process DPI aware.  Tk then lays widgets out in
+    physical pixels, but matplotlib's Tk backend reads ``tk scaling`` as if Tk
+    still used logical pixels: a canvas mapped before the ratio was known gets
+    a backing image 1.25 times the widget at 120 dpi, and the photo image crops
+    it at the right and bottom edges.  A canvas created after the window is
+    mapped escapes this because its first resize arrives at the final ratio.
+    Sending a mapped canvas a Configure event at its own size makes matplotlib
+    re-lay the figure out for the pixels the widget really has.
+
+    Args:
+        root: The window the tool is built on.
+    """
+    for widget in _walk_widgets(root):
+        if (
+            isinstance(widget, tk.Canvas)
+            and widget.winfo_ismapped()
+            and widget.bind("<Configure>")
+        ):
+            widget.event_generate(
+                "<Configure>",
+                width=widget.winfo_width(),
+                height=widget.winfo_height(),
+            )
+
+
 def _button_label(button: tk.Button) -> str:
     """Return a button's visible text, following a textvariable."""
     name = str(button.cget("textvariable"))
@@ -2605,6 +2790,8 @@ def capture_tool(plan: ToolPlan, *, force_dpi: bool) -> list[str]:
             filler = _plan_fillers(plan).get(figure)
             try:
                 _select_tab(app, index)
+                root.update_idletasks()
+                _resync_scaled_canvases(root)
                 if filler is not None:
                     filler(app)
                 _select_tab(app, index)

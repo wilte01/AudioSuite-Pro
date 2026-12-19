@@ -15,6 +15,8 @@ Changed in 3.0.0: new module — the interactive editor and its save/undo path
 (F-M2 order #5).
 Changed in 3.5.1: adds the shared Quick Help section index beside Help and
 Glossary.
+Changed in 3.6.0: the report and status strip is packed before the spectrogram
+so it is never squeezed off the bottom edge.
 """
 
 from __future__ import annotations
@@ -170,6 +172,13 @@ class SpectralRepairApp(UIHelperMixin):
 
         right = tk.Frame(body, bg=styles.BG_WHITE)
         right.pack(side=tk.LEFT, fill="both", expand=True)
+        # Pack the report and status strip first so it keeps its rows: the
+        # spectrogram below asks for more height than the window has, and a
+        # strip packed after it is squeezed off the bottom edge.
+        results_frame = tk.Frame(right, bg=styles.BG_WHITE)
+        results_frame.pack(side=tk.BOTTOM, fill="x")
+        self._results = build_results(results_frame)
+
         canvas_frame = tk.Frame(right, bg=styles.BG_WHITE)
         canvas_frame.pack(fill="both", expand=True)
         self._canvas = SpectrogramCanvas(
@@ -178,10 +187,6 @@ class SpectralRepairApp(UIHelperMixin):
             on_view_change=self._show_viewport,
         )
         self._canvas.widget.pack(fill="both", expand=True)
-
-        results_frame = tk.Frame(right, bg=styles.BG_WHITE)
-        results_frame.pack(fill="x")
-        self._results = build_results(results_frame)
 
         # Changed in 3.4.0: Glossary beside Help, in one row so neither button
         # can cover the other at the bottom-right corner.

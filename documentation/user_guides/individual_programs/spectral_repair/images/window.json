@@ -1,0 +1,13 @@
+{
+  "captured_by": "utilities/capture_guide_shots.py",
+  "dpi": 120,
+  "height": 880,
+  "palette": "Purple",
+  "png_bytes": 108297,
+  "png_sha256": "620cc1e6858fc99f47e48a5614b1e2ab17f899455fb7ddcf9066bc18d3c7bfd3",
+  "shot": "window",
+  "tab": "window",
+  "theme": "Light",
+  "tool": "spectral_repair",
+  "width": 1340
+}

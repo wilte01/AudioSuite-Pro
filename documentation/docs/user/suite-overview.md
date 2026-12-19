@@ -16,10 +16,14 @@ The grouping is the suite's own, and it is what the Master Driver's tabs show:
 | --- | --- | --- | --- |
 | REFINE | `refinery` | Audio Refinery | The multi-stage audio pipeline: declick, trim, reduce noise, parametric EQ, dynamics, enhance, normalise in one decode/encode pass. Settings are shared with the standalone Audio Refinery window. |
 | ENRICH | `enrich` | 11 | Reading and writing metadata — scrubbing, fingerprinting, ReplayGain, genre, BPM, tempo, key, mood, artwork, lyrics. |
-| UTIL | `utility` | 21 | Everything else: conversion, extraction, ripping, editing, duplicate detection, audio repair, and the batch tools that do not fit either pipeline stage. |
+| UTIL | `utility` | 20 | Everything else except Undo Tag Edits: conversion, extraction, ripping, editing, duplicate detection, audio repair, and the batch tools that do not fit either pipeline stage. |
+| UNDO | none — opens its own window | Undo Tag Edits | Undo Tag Edits alone: it restores tags, in-place audio writes and file changes from a saved run. It is not a batch step, and it does not sit on the UTIL tab. |
 
 The counts come from the tool registry, which also generates the table on
-{doc}`../index`. A tool's category decides which tab it appears on. A
+{doc}`../index`. A first-party tool's category decides which tab it appears
+on, with one exception: Undo Tag Edits is a `utility` tool, but the Master
+Driver's UNDO tab holds it on its own and leaves it out of UTIL
+(`UTILITY_TAB_EXCLUDED_IDS` in `audio_suite_shared/tool_plugin.py`). A
 first-party tool's card is `master_driver/ui/cards/<id>_card.py`, and the tool
 appears in its tab once that module exists; a plugin supplies its own
 `[tool.ui]` card builder or gets the generic plugin card automatically.
@@ -70,8 +74,10 @@ Genre Sync, Stem Separator, Album Art Normalizer, Lyrics Manager, Restoration,
 Album Genre Tagger, Album Art Sync, ASX Playlist Extractor, Metadata Scrubber,
 Audio Refinery and Channel Tools. Artwork Extractor offers the same switch under
 the label **Also read sub-folders**. Tools that walk the tree in every run
-rather than offering a switch say so in their own guide: Music Format Converter
-and the Library Statistics Dashboard.
+rather than offering a switch say so in their guide - for example Music
+Format Converter, Library Statistics Dashboard, Tag Editor, Tag-Based File
+Reorganizer, Duplicate Finder, Track Splitter, Tag Field Updater and Spectral
+Viewer. CUE Sheet Generator and Pitch / Time read the selected folder only.
 
 ## Where to go next
 

@@ -9,6 +9,8 @@ Changed in 3.0.0: new locks for the editor's settings and dirty state
 Changed in 3.5.1: Save and the undo-save failure paths are locked, and the
 single-item ``with`` in the restore test is simplified. Follow-up locks the
 Quick Help button and its section index.
+Changed in 3.6.0: locks that the report strip is packed before the spectrogram
+so it is never squeezed off the bottom edge.
 """
 
 from __future__ import annotations
@@ -274,5 +276,26 @@ class TestQuickHelp:
                 title="Spectral Repair",
                 guide_file=app.HELP_GUIDE,
             )
+        finally:
+            destroy_tk_tree(top)
+
+
+class TestLayout:
+    """Changed in 3.6.0: the report strip keeps its rows below the canvas."""
+
+    def test_the_report_strip_is_packed_before_the_canvas(self, root) -> None:
+        top = tk.Toplevel(root)
+        top.withdraw()
+        try:
+            app = SpectralRepairApp(top)
+            results_frame = app._results.status_label.master
+            canvas_frame = app._canvas.widget.master
+            right = results_frame.master
+            slaves = right.pack_slaves()
+
+            assert slaves.index(results_frame) < slaves.index(canvas_frame)
+            assert str(results_frame.pack_info()["side"]) == "bottom"
+            assert str(canvas_frame.pack_info()["side"]) == "top"
+            assert int(str(canvas_frame.pack_info()["expand"])) == 1
         finally:
             destroy_tk_tree(top)

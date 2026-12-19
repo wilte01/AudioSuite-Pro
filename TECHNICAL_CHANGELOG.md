@@ -50,6 +50,55 @@ used once, and every bullet belongs to exactly one of them.
   The Tk editing window, Spectral Viewer integration and completion parity
   remain for the next stage.
 
+### Changed
+- **The documentation and sale-pack rule follows the suite (D22,
+  PLAN_2026-12-17_feature_roadmap.md).** `AGENTS.md` (*Documentation Formats*)
+  and section 1 of the governing plan require every document under
+  `documentation/` and the seller-side `sale/` pack to be updated whenever a
+  tool, option, count, gate result or release status changes. The ignored
+  `sale/` pack was refreshed to the current suite facts, and its deck and
+  metrics PDFs rebuilt with `utilities/rebuild_sale_pdfs.py`.
+- **Tour-card, UTIL-bullet and Master Driver tab locks for the new-user
+  presentation (D23, PLAN_2026-12-17_feature_roadmap.md).**
+  `tests/test_suite_docs_tool_coverage.py` now requires every first-party tool
+  to head a card or slide outside the format-matrix and task-chooser slides,
+  requires every UTIL card to have its own bullet in the Master Driver guide,
+  keeps a card titled with a tool the driver excludes from UTIL
+  (`UTILITY_TAB_EXCLUDED_IDS`) on the UNDO tab slide only, requires the Master
+  Driver slide to list all five tabs and not claim Auto-Start/Auto-End on each
+  tab, subtracts excluded tools from the category-count lock, and checks the
+  suite overview's UNDO row. The deck generator gained the ten missing utility
+  cards and an UNDO tab slide; the presentation was rebuilt with 28 slides,
+  and the Master Driver guide now describes all 20 UTIL cards (CUE Sheet
+  Generator, Artwork Extractor and Pitch / Time had no bullet). Its UTIL and
+  Safe Operating Practices sections were also corrected and its `.docx`
+  rebuilt. The changed-in budget was re-recorded to 3,975 note lines across 41
+  versions.
+- **The sale buyer deck is generated from code (D24,
+  PLAN_2026-12-17_feature_roadmap.md).** `utilities/generate_buyer_presentation.py`
+  rebuilds the 15-slide buyer deck in `sale/` from 15 slide builders, keeping
+  the existing layout and Undo Tag Edits callouts; `--output` writes a copy for
+  tests. `utilities/tests/test_generate_buyer_presentation.py` locks the slide
+  count, Undo callouts, footers, Markdown figure and CLI path. The generated
+  deck matched the previous file on shape geometry, text, styles and spacing;
+  `utilities/rebuild_sale_pdfs.py --only deck` now regenerates the .pptx from
+  code before export, and both sale PDFs were rebuilt with that script.
+
+### Fixed
+- **Guide capture covers the new editor figures and stops cropping matplotlib
+  canvases at 120 dpi.** `utilities/capture_guide_shots.py` adds `ToolPlan`s
+  for Artwork Extractor, CUE Sheet Generator, Spectral Repair and Waveform
+  Editor, sample runs for Artwork Extractor and CUE Sheet Generator, the
+  CUE Sheet Setup override, and a fixed synthetic stereo WAV opened through
+  each editor's `_open_path`. After the window is mapped,
+  `_resync_scaled_canvases` sends a Configure event at the widget's real size
+  to each mapped canvas, because a DPI-aware Tk process makes matplotlib's Tk
+  backend back a pre-map canvas at 1.25x and crop it. Regression tests:
+  `utilities/tests/test_capture_guide_shots.py`,
+  `waveform_editor/tests/test_app.py`, `spectral_repair/tests/test_app.py`,
+  `spectral_repair/tests/test_setup_tab.py`,
+  `tests/test_user_guide_hygiene.py` (D20 figure lock).
+
 ## [3.5.1] - 2026-12-17
 
 ### Changed

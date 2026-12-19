@@ -1,16 +1,16 @@
 """Rebuild the two sale-pack PDFs from their sources.
 
 The metrics sheet is Markdown printed to a single A4 page by headless Chrome;
-the deck is a PowerPoint export done with LibreOffice.  Both were originally
-built by hand at a shell prompt, so this script pins the two details that are
-easy to lose: the one-page print CSS (6.5 pt body, 7 mm margins) and the exact
-converter invocations.
+the deck is generated from code (`utilities/generate_buyer_presentation.py`)
+and exported with LibreOffice.  Both were originally built by hand at a shell
+prompt, so this script pins the details that are easy to lose: the one-page
+print CSS (6.5 pt body, 7 mm margins) and the exact converter invocations.
 
 Usage (from anywhere, under the project .venv):
 
     python utilities/rebuild_sale_pdfs.py                # both PDFs
     python utilities/rebuild_sale_pdfs.py --only sheet   # just the metrics sheet
-    python utilities/rebuild_sale_pdfs.py --only deck    # just the deck
+    python utilities/rebuild_sale_pdfs.py --only deck    # regenerate deck + PDF
 
 Both converters are located automatically on Windows and can be overridden with
 --chrome / --soffice or the CHROME_PATH / SOFFICE_PATH environment variables.
@@ -23,6 +23,7 @@ page per slide.
 
 # Changed in 2.8.0: added as the reproducible builder for the two sale-pack
 # PDFs, which were previously rendered by hand at a shell prompt.
+# Changed in 3.6.0: `--only deck` regenerates the buyer deck from code first.
 
 from __future__ import annotations
 
@@ -212,9 +213,17 @@ def _build_sheet(chrome: Path, workdir: Path) -> None:
     _log("OK", f"metrics sheet: 1 page, {SHEET_PDF.stat().st_size:,} bytes")
 
 
+def _regenerate_deck() -> None:
+    """Regenerate the buyer deck .pptx from its source generator."""
+    generator = Path(__file__).with_name("generate_buyer_presentation.py")
+    _log("INFO", f"generating deck with {generator.name}")
+    subprocess.run([sys.executable, str(generator)], check=True)
+
+
 def _build_deck(soffice: Path, workdir: Path) -> None:
     from pptx import Presentation
 
+    _regenerate_deck()
     if not DECK_PPTX.is_file():
         raise SystemExit(f"[ERROR] missing source: {DECK_PPTX}")
     slides = len(Presentation(str(DECK_PPTX)).slides)

@@ -1129,7 +1129,8 @@ a broken Help button warns):
    artefact). Plus the filename → folder registration in
    `audio_suite_shared/platform_utils.py`'s `guide_to_program`.
    `tests/test_guide_resolution.py` locks that map against the manifest, so a
-   tool whose guide is unregistered fails the suite.
+   tool whose guide is unregistered fails the suite. Register its screen shots,
+   presentation card and sale-pack entries per *Documentation Formats*.
 9. **Test registration** — `pyproject.toml`: `<module>/tests` in `testpaths` plus
    the package in coverage `source`; unique test-dir basename or `__init__.py`.
 10. **Tests** — a new `<module>/tests/` suite, and update the expected-set tests
@@ -1153,9 +1154,11 @@ be a bare full-suite `pytest` run.
 
 ## Documentation Formats
 
-**There is one documentation tree: `documentation/`.** Nothing a reader is meant
-to read lives anywhere else, so "which documents does this affect?" is answered by
-one directory walk rather than by remembering a list of folders.
+**There is one authored documentation tree: `documentation/`.** Nothing a reader
+is meant to read lives anywhere else, so "which documents does this affect?" is
+answered by one directory walk rather than by remembering a list of folders.
+For the update rule below, "documentation" means every file under
+`documentation/` and every file under `sale/` (the sales directory).
 
 ```text
 documentation/
@@ -1210,6 +1213,30 @@ generated, and no generated file is hand-edited.
   `documentation/` (an `api_docs/`, a `manuals/`) splits the walk that the review
   rules below rely on; put the pages in `documentation/docs/` and the shipped
   guides in `documentation/user_guides/`.
+- **The sale pack is business material, not a second documentation root.**
+  `sale/` is gitignored and lives on the author's machine only, but it must
+  still be kept in step with the documentation: when the suite gains or changes
+  a tool, option, count, gate result or release status, update every affected
+  document under both `documentation/` and `sale/` in the same change. Rebuild
+  the generated guides, indexes, platform matrix, presentation decks and sale
+  PDFs with their scripts, and treat a stale statement or figure in either
+  directory as a defect.
+- **Any UI or command-line input change updates the documentation under both
+  `documentation/` and `sale/` in the same change.** A tool, tab, card, control,
+  window, label, message, workflow step, command, option, flag, default,
+  argument or output change must be reflected in every affected guide, Sphinx
+  page, CLI reference page, overview page, new-user presentation slide, sale
+  document, buyer presentation slide and rebuilt PDF. "Changes" means the
+  relevant text and, as appropriate, new or revised screen shots, presentation
+  slides, or both. Recapture stale guide figures with
+  `utilities/capture_guide_shots.py` and rebuild the `.docx` guides with
+  `utilities/build_user_guides.py`; rebuild the new-user presentation with
+  `documentation/user_guides/suite_overview/generate_presentation.py`; rebuild
+  the buyer deck with `utilities/generate_buyer_presentation.py`; then rebuild
+  the sale PDFs with `utilities/rebuild_sale_pdfs.py`. If the change does not
+  alter what the user sees or types, no screen shot or slide edit is needed;
+  record that decision in the change. A stale sentence, missing figure
+  or old slide in either directory is a defect.
 
 ## Change History Follows Its Audience
 
@@ -1298,7 +1325,9 @@ sits in — not its wording and not its size:
 ## User Guides Follow the Change
 
 **A change is not done until the guides for what it touches have been read
-against it.** Guides are the product's only description of behaviour, and they go
+against it.** Any change that affects the UI or command-line input must also
+update the new-user presentation and the `sale/` pack (see *Documentation
+Formats*). Guides are the product's only description of behaviour, and they go
 stale silently: nothing compiles them, no test asserts what they claim, and the
 tool keeps working while the document lies about it. A1 is the worked example —
 the album-gain arithmetic was replaced and `ReplayGain_Analyzer_User_Guide.md`
@@ -1421,7 +1450,8 @@ byte-identical, keeping the regenerated file restores it.
 
 Run the generators with the interpreter that carries the dev extras
 (`python-docx`/`python-pptx`): `python` on PATH may be a system interpreter
-without them, while `generate_presentation.py` needs `python-pptx` from `.venv`.
+without them, while the presentation generators (`generate_presentation.py` and
+`utilities/generate_buyer_presentation.py`) need `python-pptx` from `.venv`.
 Verify with `pytest tests/test_user_guide_hygiene.py tests/test_docs_formats.py`.
 
 ## Refactor Safety

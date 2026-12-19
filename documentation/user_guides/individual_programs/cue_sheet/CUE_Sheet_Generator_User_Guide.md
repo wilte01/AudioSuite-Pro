@@ -38,12 +38,22 @@ the sheet would say before it replaces an existing one.
 
 ## Setup Tab
 
+![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
+
 - **Source folder:** The folder holding the tracks, read one level deep. Sub-folders are not walked, because each folder is its own album.
 - **Sheet file:** Where the sheet is written. Empty means `album.cue` in the source folder. Browse opens a save dialog whose default name is an existing sheet at that path, so a re-run replaces the same file.
 - **Album title:** The sheet-level `TITLE`. Empty leaves the line out.
 - **Album artist:** The sheet-level `PERFORMER`. Empty leaves the line out.
 - **Tracks:** How many supported audio files the sheet will describe. A folder with none cannot be described, and the window says so.
 - **Dry Run / Live:** Live writes the sheet; Dry Run writes only the report.
+
+## Processing Tab
+
+![The Processing tab part-way through a run: the progress bar, the Tracks counter, the planned sheet line and the Stop button](images/processing.png)
+
+The Processing tab shows the run's heading, the progress bar, a counter of the
+tracks finished, the planned sheet line (`Planned 9 track(s): album.cue`) and
+the **Stop** button.
 
 ## Track Numbers, Titles and Performers
 
@@ -62,6 +72,8 @@ files and writes nothing. Renumbering them silently would produce a sheet whose
 tracks no longer match the album, and the sheet exists to describe the album.
 
 ## Results Tab
+
+![The Results tab after a finished Dry Run: the CUE Sheet Written! heading, total time, the tracks, sheet, mode and errors lines, the report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
 The Results tab shows the completion heading, the total time, and the summary:
 

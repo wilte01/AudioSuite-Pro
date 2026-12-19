@@ -14,11 +14,18 @@ against, fails here.
 
 Changed in 2.5.0: initial version - the lock and its vocabulary registry, held
 for every declaring tool.
+
+Changed in 3.6.0: locks that a mapped matplotlib canvas is re-synced to its own
+pixel size after a DPI-aware capture maps the window.
 """
 
 from __future__ import annotations
 
 import re
+import tkinter as tk
+from tkinter import ttk
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -128,3 +135,92 @@ class TestEveryDeclaredFiguresRun:
         empty_run = capture.SampleRun(status="Measuring loudness...", lines=())
 
         capture._check_sample_content("replaygain_analyzer", empty_run, [])
+
+
+class _StubWidget:
+    """A widget tree node for the canvas resync helper."""
+
+    def __init__(self, children: list[Any]) -> None:
+        self._children = children
+
+    def winfo_children(self) -> list[Any]:
+        return list(self._children)
+
+
+class _StubCanvas(tk.Canvas):
+    """A Canvas stand-in that records Configure events without a display."""
+
+    def __init__(self, *args: Any, mapped: bool, bound: bool, **kwargs: Any) -> None:
+        del args, kwargs
+        self._mapped = mapped
+        self._bound = bound
+        self.events: list[tuple[str, dict[str, Any]]] = []
+
+    def winfo_children(self) -> list[Any]:
+        return []
+
+    def winfo_ismapped(self) -> bool:
+        return self._mapped
+
+    def winfo_width(self) -> int:
+        return 640
+
+    def winfo_height(self) -> int:
+        return 480
+
+    def bind(self, *args: Any, **kwargs: Any) -> Any:
+        del args, kwargs
+        return "configured" if self._bound else ""
+
+    def event_generate(self, *args: Any, **kwargs: Any) -> Any:
+        self.events.append((args[0], dict(kwargs)))
+        return None
+
+
+class TestProgressBar:
+    """The Processing bar matches how far the declared run really got."""
+
+    def test_the_cue_sheet_bar_is_empty_while_the_sheet_is_only_planned(
+        self, root
+    ) -> None:
+        """The cue sheet processor reports 0 of 9 processed, so the bar is empty."""
+        box = tk.Listbox(root)
+        bar = ttk.Progressbar(root)
+        stats = tk.Label(root)
+        status = tk.Label(root)
+        run = capture.SAMPLE_RUNS["cue_sheet"]
+        app = SimpleNamespace(
+            file_listbox=box,
+            progress=bar,
+            stats_label=stats,
+            overall_status=status,
+        )
+        try:
+            capture._populate_run_processing(app, run, "cue_sheet")
+
+            assert float(bar.cget("value")) == 0.0
+            assert float(bar.cget("maximum")) == len(capture.SAMPLE_TRACKS)
+            assert list(box.get(0, tk.END)) == list(run.lines)
+        finally:
+            for widget in (box, bar, stats, status):
+                widget.destroy()
+
+
+class TestCanvasResync:
+    """A DPI-aware capture re-lays each mapped matplotlib canvas to its size."""
+
+    def test_a_mapped_canvas_gets_a_configure_at_its_own_size(self) -> None:
+        canvas = _StubCanvas(mapped=True, bound=True)
+
+        capture._resync_scaled_canvases(_StubWidget([canvas]))
+
+        assert canvas.events == [("<Configure>", {"width": 640, "height": 480})]
+
+    def test_an_unmapped_or_unbound_canvas_is_left_alone(self) -> None:
+        unmapped = _StubCanvas(mapped=False, bound=True)
+        unbound = _StubCanvas(mapped=True, bound=False)
+
+        capture._resync_scaled_canvases(_StubWidget([unmapped, unbound]))
+
+        assert unmapped.events == []
+        assert unbound.events == []

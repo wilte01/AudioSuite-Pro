@@ -9,6 +9,9 @@ by the command's ranges, while the band and the absolute time window stay
 entries.
 
 Changed in 3.5.1: Phase 4 locks the Making a Selection Guide link.
+
+Changed in 3.6.0: locks that the panel takes its width from its widest row, so
+no control is clipped at increased display scaling.
 """
 
 from __future__ import annotations
@@ -47,6 +50,18 @@ def _panel(parent) -> object:
 
 
 class TestPanel:
+    def test_the_panel_takes_its_width_from_its_widest_row(self, parent) -> None:
+        """A fixed 340 px panel clipped the range captions and Full view."""
+        controls = _panel(parent)
+        panel = controls.path_entry.master.master
+        parent.update_idletasks()
+        rows = panel.pack_slaves()
+
+        assert rows
+        assert bool(panel.pack_propagate())
+        assert int(str(panel.cget("width"))) == 0
+        assert panel.winfo_reqwidth() >= max(row.winfo_reqwidth() for row in rows)
+
     def test_the_operation_choices_are_the_ones_the_window_edits(self, parent) -> None:
         controls = _panel(parent)
 

@@ -47,7 +47,37 @@ used once, and every bullet belongs to exactly one of them.
   readout and disables Export PNG and Open in Waveform Editor. Spectral Viewer
   stays read-only.
 
+### Changed
+- **The Waveform Editor, Artwork Extractor, CUE Sheet Generator and Spectral
+  Repair user guides now show screen shots, and the Spectral Viewer picture
+  shows the current window.** The Artwork Extractor and CUE Sheet Generator
+  guides show their Setup, Processing and Results tabs. The Waveform Editor and
+  Spectral Repair guides show the window with a sample file open. The Spectral
+  Viewer picture is recaptured to show the current layout: the full-width path
+  entry, the Browse and Scan row, the range captions and the Open in Waveform
+  Editor button.
+- **The new-user presentation, suite overview and Master Driver guide match
+  the current Master Driver.** Undo Tag Edits now sits on its own UNDO tab,
+  not the UTIL tab: the presentation has a dedicated UNDO slide, names all
+  five tabs and shows Undo Tag Edits only there. Every utility that had no
+  card (Waveform Editor, Spectral Repair, Restoration (Declip), Channel
+  Tools, Pitch / Time, Duplicate Finder, Artwork Extractor, CUE Sheet
+  Generator, Audio Joiner and Track Splitter) now has one, Tag Field Updater
+  moves from the ENRICH genre slide to the UTIL maintenance slide, the suite
+  overview quotes 20 UTIL tools plus the UNDO tab and names the tools that
+  walk sub-folders in every run, and the Master Driver guide describes all 20
+  UTIL cards (CUE Sheet Generator, Artwork Extractor and Pitch / Time had no
+  bullet) and no longer says Undo Tag Edits leaves file moves alone: it moves
+  files back, removes copies a saved run made and restores files a run
+  deleted.
+
 ### Fixed
+- **Waveform Editor and Spectral Repair no longer hide their bottom lines at
+  the default window size.** The Waveform Editor status bar and the Spectral
+  Repair status and report strip keep their rows below the canvas instead of
+  being squeezed off the bottom edge. The Spectral Repair control panel sizes
+  itself to its controls, so the slider range captions and the Full view button
+  stay visible at increased display scaling.
 - **Waveform Editor and Spectral Viewer now read clearly in Light and Dark
   modes.** Disabled buttons use a readable muted colour. The Waveform Editor
   chart labels and canvas follow the active theme. Spectral Viewer's plot, axis

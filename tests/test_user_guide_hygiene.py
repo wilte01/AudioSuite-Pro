@@ -75,6 +75,9 @@ Changed in 2.5.0: the registry parser returns the filename->folder mapping, so
 the manifest lock reads the same parse as the on-disk check.
 
 Changed in 2.8.0: the version-label scan skips a retired guide.
+
+Changed in 3.6.0: adds a lock that every individual-program guide shows at
+least one captured figure (plan D20).
 """
 
 from __future__ import annotations
@@ -808,6 +811,21 @@ class TestGuideScreenshots:
             f"only {share:.1%} of the BPM setup figure's lower third is coloured, "
             "so the picture stops above the full-width start button"
         )
+
+    def test_every_program_guide_shows_a_figure(self) -> None:
+        """A guide without a figure would drop the D20 screen-shot rule."""
+        guides = sorted(GUIDE_ROOT.glob("*/*_User_Guide.md"))
+        assert len(guides) >= 30, f"only {len(guides)} guides found - walk is broken"
+        missing = [
+            guide.relative_to(REPO_ROOT).as_posix()
+            for guide in guides
+            if not any(
+                line.startswith("![") and f"({SCREENSHOT_DIRNAME}/" in line
+                for line in guide.read_text(encoding="utf-8").splitlines()
+            )
+        ]
+
+        assert not missing, "program guides with no figure:\n  " + "\n  ".join(missing)
 
     def test_every_screenshot_is_referenced_and_matches_its_sidecar(self) -> None:
         """Each PNG in the guide tree is shown by its guide and holds up.

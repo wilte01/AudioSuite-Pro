@@ -62,9 +62,11 @@ Master Driver:
 
 ## The Window
 
+![The Waveform Editor window with a sample file open: the control panel on the left, both channels on the waveform canvas, and the status bar along the bottom](images/window.png)
+
 The window has three parts: the control panel on the left, the waveform canvas
 on the right, and the status bar along the bottom. **Quick Help**, **Help** and
-**Glossary** sit at the bottom-right corner of the panel. The **Guide:
+**Glossary** sit at the bottom-right corner of the window. The **Guide:
 Overview** link at the top of the panel opens this section.
 
 The control panel holds these groups:

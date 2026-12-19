@@ -1,0 +1,13 @@
+{
+  "captured_by": "utilities/capture_guide_shots.py",
+  "dpi": 120,
+  "height": 950,
+  "palette": "Purple",
+  "png_bytes": 60606,
+  "png_sha256": "da84ed231f55e32ace38228e50e2a23e1e21976be76ae35dffeab5d069546949",
+  "shot": "setup",
+  "tab": "setup",
+  "theme": "Light",
+  "tool": "cue_sheet",
+  "width": 850
+}

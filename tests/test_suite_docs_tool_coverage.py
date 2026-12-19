@@ -16,7 +16,9 @@ itself, so a tool added later fails here until the prose covers it:
   ``documentation/user_guides/reference/CLI_Commands_Reference.md``;
 * the reference's *All Commands* table lists every command the CLI registers,
   sub-commands included;
-* every first-party tool's name appears in the generated presentation;
+* every first-party tool heads a card or slide outside the format matrix and task
+  chooser in the generated presentation;
+* every UTIL card has its own bullet in the Master Driver guide;
 * every document that quotes a tool count agrees with the manifest - the total,
   the per-category counts, the Windows-only subset and the deck's window count
   alike.
@@ -44,6 +46,16 @@ retirement in the format table (REC-5, REC-7).  ``RETIRED_TOOL_NAMES`` is the
 record of those retirements and is checked in both directions - none of the
 names may appear in the deck, and the same helper must report one when it is
 planted, so the new check cannot pass vacuously.
+
+Changed in 3.6.0: adds the tour-card and Master Driver tab locks (D23).  A name
+in the format matrix or the task chooser no longer counts as deck coverage:
+every first-party tool must head a card or slide outside those two reference
+tables, and every UTIL card must have its own bullet in the Master Driver
+guide.  Tools the driver excludes from UTIL (``UTILITY_TAB_EXCLUDED_IDS``,
+today Undo Tag Edits) may only have a card on the UNDO tab slide, the Master
+Driver slide must name all five tabs, the category-count lock subtracts
+excluded tools from the UTIL row, and suite-overview.md must carry the UNDO
+tab row.
 """
 
 from __future__ import annotations
@@ -59,7 +71,11 @@ import click
 
 from audio_suite_shared.cli_app import cli
 from audio_suite_shared.platform_support import windows_only_tools
-from audio_suite_shared.tool_plugin import ToolManifest, get_registry
+from audio_suite_shared.tool_plugin import (
+    UTILITY_TAB_EXCLUDED_IDS,
+    ToolManifest,
+    get_registry,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = REPO_ROOT / "documentation/user_guides/reference/CLI_Commands_Reference.md"
@@ -76,6 +92,9 @@ COMMAND_ROW = re.compile(r"^\| `([^`]+)` \|", re.MULTILINE)
 
 #: The same row with its Tool cell: ``| `command` | Tool Name | Category |``.
 COMMAND_ROW_WITH_TOOL = re.compile(r"^\| `([^`]+)` \| ([^|]+?) \|", re.MULTILINE)
+
+#: One UTIL card bullet in the Master Driver guide: ``- **Name: **Text``.
+UTILITY_BULLET = re.compile(r"^- \*\*(.+?):\s?\*\*", re.MULTILINE)
 
 
 def _tracked_paths() -> set[str]:
@@ -198,6 +217,40 @@ def _deck_text() -> str:
     text = "\n".join(chunks)
     assert len(text) > 2000, f"the deck scan read only {len(text)} characters"
     return text
+
+
+def _deck_slides() -> list[tuple[str, list[str], list[str], list[str]]]:
+    """Return ``(title, paragraphs, headings, cells)`` for every slide.
+
+    ``paragraphs`` holds every non-empty paragraph of every text frame,
+    ``headings`` the first paragraph of each non-empty text frame (the slide
+    title and every card title), and ``cells`` every table cell.
+    """
+    from pptx import Presentation
+
+    prs = Presentation(str(DECK))
+    slides: list[tuple[str, list[str], list[str], list[str]]] = []
+    for slide in prs.slides:
+        paragraphs: list[str] = []
+        headings: list[str] = []
+        cells: list[str] = []
+        for shape in slide.shapes:
+            if shape.has_text_frame:
+                texts = [
+                    paragraph.text.strip()
+                    for paragraph in shape.text_frame.paragraphs
+                    if paragraph.text.strip()
+                ]
+                if texts:
+                    headings.append(texts[0])
+                paragraphs.extend(texts)
+            if getattr(shape, "has_table", False):
+                for row in shape.table.rows:
+                    cells.extend(cell.text.strip() for cell in row.cells)
+        title = headings[0] if headings else ""
+        slides.append((title, paragraphs, headings, cells))
+    assert slides, "the deck has no slides"
+    return slides
 
 
 @dataclass(frozen=True)
@@ -413,6 +466,43 @@ class TestDeckCoversEveryTool:
         )
         assert not missing, f"these tools are missing from {DECK.name}: {missing}"
 
+    def test_every_tool_heads_a_slide_or_card_outside_reference_tables(self) -> None:
+        """A mention in the format matrix or chooser is a reference row, not a card.
+
+        The old name-anywhere lock passed while CUE Sheet Generator, Artwork
+        Extractor, Channel Tools, Duplicate Finder, Pitch / Time, Restoration
+        (Declip), Audio Joiner, Track Splitter and Waveform Editor had no card
+        in the tour, and a card-less Spectral Repair would still pass from the
+        Spectral Viewer bullet alone.  The tool name must start a card or slide
+        heading outside the two reference tables (D23).
+        """
+        slides = _deck_slides()
+        reference_titles = {
+            "Format Support at a Glance",
+            "Choosing the Right Tool for a Task",
+        }
+        found_titles = {title for title, *_ in slides}
+        assert reference_titles <= found_titles, (
+            "the format matrix or task chooser slide is missing; the scan "
+            "would not exclude the right slides"
+        )
+        headings = {
+            heading
+            for title, _paragraphs, slide_headings, _cells in slides
+            if title not in reference_titles
+            for heading in slide_headings
+        }
+        assert len(headings) > 20, "the heading scan matched too few headings"
+        missing = sorted(
+            tool.name
+            for tool in _first_party_tools()
+            if not any(heading.startswith(tool.name) for heading in headings)
+        )
+        assert not missing, (
+            "these tools have no card or slide heading outside the format "
+            f"matrix and task chooser: {missing}"
+        )
+
     def test_no_retired_tool_is_still_advertised(self) -> None:
         """A retired tool's name must be gone from the deck, not just its row.
 
@@ -444,6 +534,111 @@ class TestDeckCoversEveryTool:
         assert _retired_names_in(planted), (
             "planting a retired tool's name in the deck text was not reported, "
             "so this lock would pass on a deck that still advertises it"
+        )
+
+
+class TestMasterDriverGuideCoversUtilityCards:
+    """Every UTIL card has its own bullet in the Master Driver guide (D23)."""
+
+    def test_every_util_card_has_a_bullet(self) -> None:
+        guide = (
+            REPO_ROOT / "documentation/user_guides/individual_programs/master_driver/"
+            "Master_Driver_User_Guide.md"
+        )
+        text = guide.read_text(encoding="utf-8")
+        assert "## Utility Tools" in text, "the guide has no Utility Tools section"
+        section = text.split("## Utility Tools", 1)[1].split("\n## ", 1)[0]
+        labels = set(UTILITY_BULLET.findall(section))
+        assert labels, "the Utility Tools section parsed to no card bullets"
+        expected = [
+            tool.name
+            for tool in _first_party_tools()
+            if tool.category == "utility" and tool.id not in UTILITY_TAB_EXCLUDED_IDS
+        ]
+        assert expected, "no UTIL card manifests found - the bullet scan is vacuous"
+        missing = sorted(name for name in expected if name not in labels)
+        assert not missing, (
+            f"these UTIL cards have no bullet in the Master Driver guide: {missing}"
+        )
+        excluded = [
+            tool.name
+            for tool in _first_party_tools()
+            if tool.id in UTILITY_TAB_EXCLUDED_IDS
+        ]
+        for name in excluded:
+            assert name not in labels, (
+                f"{name} sits on the UNDO tab and must not be a UTIL bullet"
+            )
+
+
+class TestDeckTabsMatchTheDriver:
+    """The deck follows the Master Driver's five tabs, with UNDO on its own."""
+
+    def test_the_master_driver_slide_lists_all_five_tabs(self) -> None:
+        slides = _deck_slides()
+        master = next(
+            (
+                slide
+                for slide in slides
+                if slide[0] == "Master Driver - The Control Centre"
+            ),
+            None,
+        )
+        assert master is not None, "the Master Driver slide is missing from the deck"
+        paragraphs = master[1]
+        tab_lines = [line for line in paragraphs if "tabs:" in line]
+        assert len(tab_lines) == 1, (
+            f"expected one paragraph listing the tabs, found {tab_lines}"
+        )
+        tab_line = tab_lines[0]
+        for label in ("REFINE", "ENRICH", "UTIL", "UNDO", "SETTINGS"):
+            assert label in tab_line, (
+                f"the Master Driver tab list omits {label}: {tab_line!r}"
+            )
+        assert "Four tabs" not in tab_line, (
+            "the deck still says the Master Driver has four tabs"
+        )
+        auto_lines = [line for line in paragraphs if "Auto-Start and Auto-End" in line]
+        assert auto_lines, "the Master Driver slide lost its Auto-Start/Auto-End line"
+        assert "on each tab" not in auto_lines[0].lower(), (
+            "the deck claims Auto-Start and Auto-End sit on each tab; the UNDO "
+            "tab has no batch controls"
+        )
+        assert "UNDO" in auto_lines[0], (
+            "the Auto-Start/Auto-End line should name the UNDO tab as the exception"
+        )
+
+    def test_undo_card_sits_on_the_undo_tab_slide_only(self) -> None:
+        """Undo Tag Edits is a utility tool, but its card is not a UTIL card."""
+        excluded = [
+            tool for tool in _first_party_tools() if tool.id in UTILITY_TAB_EXCLUDED_IDS
+        ]
+        assert excluded, (
+            "UTILITY_TAB_EXCLUDED_IDS excludes no tool - the UNDO-tab lock would "
+            "pass vacuously"
+        )
+        slides = _deck_slides()
+        undo_slides = [slide for slide in slides if "UNDO Tab" in slide[0]]
+        assert len(undo_slides) == 1, (
+            f"expected one UNDO tab slide, found {[slide[0] for slide in undo_slides]}"
+        )
+        undo_text = "\n".join(undo_slides[0][1])
+        for tool in excluded:
+            assert tool.name in undo_text, (
+                f"the UNDO tab slide does not name {tool.name}"
+            )
+        carded = 0
+        for title, _paragraphs, headings, _cells in slides:
+            for tool in excluded:
+                if tool.name in headings:
+                    carded += 1
+                    assert "UNDO Tab" in title, (
+                        f"{tool.name} has a card on slide {title!r}; it must sit "
+                        "on the UNDO tab slide, not UTIL"
+                    )
+        assert carded, (
+            "no card titled with an excluded utility was found - the card scan "
+            "matched nothing"
         )
 
 
@@ -503,13 +698,17 @@ class TestToolCountClaims:
         for claim in claims:
             if claim.kind == "category":
                 # First-party only: the shipped documents describe the
-                # distribution, not the user's enabled plugins.
+                # distribution, not the user's enabled plugins. The count is
+                # the tab's card count, so tools the Master Driver shows on
+                # another tab (Undo Tag Edits sits on UNDO, not UTIL) are left
+                # out (D23).
                 want = (
                     len(
                         [
                             tool
                             for tool in registry.by_category(claim.category)
                             if not tool.plugin
+                            and tool.id not in UTILITY_TAB_EXCLUDED_IDS
                         ]
                     ),
                 )
@@ -523,6 +722,33 @@ class TestToolCountClaims:
 
         assert not problems, (
             "stale tool counts in the shipped documentation:\n" + "\n".join(problems)
+        )
+
+    def test_the_suite_overview_shows_the_undo_tab(self) -> None:
+        """The suite overview's tab table matches the Master Driver's tabs (D23)."""
+        overview = REPO_ROOT / "documentation/docs/user/suite-overview.md"
+        rows = {
+            line.split("|")[1].strip(): line
+            for line in overview.read_text(encoding="utf-8").splitlines()
+            if line.startswith("| ") and line.count("|") >= 3
+        }
+        assert "UNDO" in rows, "suite-overview.md has no UNDO tab row"
+        assert "UTIL" in rows, "suite-overview.md has no UTIL tab row"
+        excluded = [
+            tool for tool in _first_party_tools() if tool.id in UTILITY_TAB_EXCLUDED_IDS
+        ]
+        assert excluded, "no tool is excluded from UTIL - the row check is vacuous"
+        for tool in excluded:
+            assert tool.name in rows["UNDO"], (
+                f"the suite-overview UNDO row does not name {tool.name}"
+            )
+        expected = len(
+            [tool for tool in _first_party_tools() if tool.category == "utility"]
+        ) - len(excluded)
+        util_cells = [cell.strip() for cell in rows["UTIL"].split("|")]
+        assert str(expected) in util_cells, (
+            f"the UTIL row {rows['UTIL']!r} does not state the {expected} cards "
+            "the tab shows"
         )
 
     def test_category_counts_are_actually_checked(self) -> None:

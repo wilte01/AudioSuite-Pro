@@ -16,6 +16,10 @@ Changed in 3.4.0: adds the Undo Save button beside Apply and Save.
 
 Changed in 3.5.1: Phase 4 replaces the selection and save hint with a Guide
 link to Making a Selection.
+
+Changed in 3.6.0: the panel sizes itself to its widest control row instead of a
+fixed 340 px, so the sliders, range captions and Full view button stay visible
+at every display scaling.
 """
 
 from __future__ import annotations
@@ -26,9 +30,6 @@ from dataclasses import dataclass
 from tkinter import ttk
 
 from audio_suite_shared import styles, ui_common
-
-#: Panel width in pixels, matching the viewer's control column.
-PANEL_WIDTH = 340
 
 #: The operations the window offers.  ``replace`` copies a donor file's cells,
 #: which needs a donor to be chosen; the batch command offers it (`--source`),
@@ -157,9 +158,8 @@ def build_controls(
     Returns:
         An :class:`EditorControls` holding the widgets the window reads.
     """
-    panel = tk.Frame(parent, bg=styles.BG_WHITE, width=PANEL_WIDTH)
+    panel = tk.Frame(parent, bg=styles.BG_WHITE)
     panel.pack(side=tk.LEFT, fill="y", padx=(0, 10))
-    panel.pack_propagate(False)
 
     tk.Label(
         panel,
@@ -246,8 +246,8 @@ def build_controls(
     )
     end_entry.pack(side=tk.LEFT, padx=(2, 6))
 
-    # Bounded by the command's zero-or-negative rule; the panel is fixed-width,
-    # so the track is short enough for the value and range to sit beside it.
+    # Bounded by the command's zero-or-negative rule; the track leaves room for
+    # the value above it and the range caption beside it.
     db_slider = ui_common.slider_row(
         panel,
         "Attenuation (dB)",
@@ -335,7 +335,6 @@ def build_controls(
 __all__ = [
     "EDITOR_METHODS",
     "EDITOR_OPERATIONS",
-    "PANEL_WIDTH",
     "EditorControls",
     "build_controls",
 ]

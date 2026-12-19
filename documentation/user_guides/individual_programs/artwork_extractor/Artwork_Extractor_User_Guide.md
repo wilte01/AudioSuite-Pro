@@ -36,11 +36,23 @@ run would write — and what it would keep — before anything on disk changes.
 
 ## Setup Tab
 
+![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
+
 - **Source folder:** The folder to read. It is scanned one level deep unless **Also read sub-folders** is ticked.
 - **Sidecar name:** The base name of the written file. The extension is chosen from the image's own bytes, so `cover` produces `cover.jpg` for a JPEG and `cover.png` for a PNG. A name carrying a path is refused: a sidecar must land in the album folder it belongs to.
 - **Replace an existing sidecar:** Off by default. An existing `cover.jpg` is reported as kept and is left exactly as it is, bytes and timestamp alike — overwriting a curated cover destroys the better copy. Tick this to replace it.
 - **Also read sub-folders:** Off by default, because each folder is its own album. Tick it to extract across a library tree; each picture is still written beside the file it came from.
 - **Mode:** Dry Run or Live Update. The window opens on Live Update; Live Update writes the sidecars, and Dry Run writes only the report.
+
+## Processing Tab
+
+![The Processing tab part-way through a run: the progress bar, the files counter, one status line per finished file and the Stop button](images/processing.png)
+
+The Processing tab shows the run's heading, the progress bar, a counter of the
+files finished, one status line per file and the **Stop** button. Each status
+line names the outcome: `[EXTRACTED]` with the written path, `[KEPT]` for an
+existing sidecar left alone, `[NO ART]` for a file without embedded artwork, or
+`[ERROR]` with its reason.
 
 ## What Gets Written
 
@@ -55,6 +67,8 @@ One file's failure never stops the run: a corrupt file is counted as an error
 and the next file is read.
 
 ## Results Tab
+
+![The Results tab after a finished Dry Run: the Artwork Extracted! heading, total time, the file counts, the report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons](images/results.png)
 
 The Results tab shows the completion heading, the total time, and the summary:
 

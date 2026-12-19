@@ -196,6 +196,20 @@ class WaveformEditorApp(UIHelperMixin):
         self.root.title("Waveform Editor")
         self.root.protocol("WM_DELETE_WINDOW", self._close_window)
 
+        # Pack the status bar first so it keeps its row: the body below asks
+        # for more height than the window has, and a strip packed after it is
+        # squeezed off the bottom edge.
+        tk.Label(
+            self.root,
+            textvariable=self.status_var,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_LIGHT,
+            fg=styles.FG_SUB,
+            anchor="w",
+            padx=12,
+            pady=4,
+        ).pack(side=tk.BOTTOM, fill="x")
+
         outer = tk.Frame(self.root, bg=styles.BG_APP, padx=12, pady=10)
         outer.pack(fill="both", expand=True)
         body = tk.Frame(outer, bg=styles.BG_WHITE)
@@ -283,17 +297,6 @@ class WaveformEditorApp(UIHelperMixin):
             relief="flat",
             padx=8,
         ).pack(side=tk.RIGHT)
-
-        tk.Label(
-            self.root,
-            textvariable=self.status_var,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_LIGHT,
-            fg=styles.FG_SUB,
-            anchor="w",
-            padx=12,
-            pady=4,
-        ).pack(fill="x")
 
     def _quick_help(self) -> None:
         """Show the Waveform Editor guide section index."""

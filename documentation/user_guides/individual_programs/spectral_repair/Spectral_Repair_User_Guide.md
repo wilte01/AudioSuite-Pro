@@ -10,6 +10,8 @@ window)
 
 ## Overview
 
+![The Spectral Repair window with a sample file open: the control panel on the left, the spectrogram on the right and the status and report strip below it](images/window.png)
+
 Spectral Repair draws an audio file's spectrogram, lets you select a region of
 it, and repairs that region: lower a band (a hum, a whistle, a resonance), or
 fill a hole from the material around it (a click, a cough, a chair creak). It

@@ -195,6 +195,22 @@ class TestInitialState:
         assert window.level_match_var.get() is False
         assert window.playhead_var.get() == "Playhead: -"
 
+    def test_the_status_bar_is_packed_before_the_body(self, make_app: Any) -> None:
+        """The status line keeps its row when the canvas asks for more height."""
+        window = make_app()
+        slaves = window.root.pack_slaves()
+        status = [
+            widget
+            for widget in slaves
+            if isinstance(widget, tkinter.Label)
+            and str(widget.cget("textvariable")) == str(window.status_var)
+        ]
+
+        assert len(status) == 1
+        assert slaves[0] is status[0]
+        assert str(status[0].pack_info()["side"]) == "bottom"
+        assert str(status[0].pack_info()["fill"]) == "x"
+
     def test_prefilled_edits_wait_in_the_script_box(
         self, make_app: Any, tone: Path
     ) -> None:

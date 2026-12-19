@@ -53,7 +53,7 @@ Above the cards, **Include subfolders** is one switch for the whole tab: ticking
 
 ### UTIL
 
-UTIL displays the registered utility cards and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard and Tag-Based File Reorganizer open their own window or workflow. The cards follow the same layout as ENRICH: where a card scans a folder, **Include subfolders** is its first option; its numeric settings are sliders; and any folder the card writes to has a **Browse** button, including CD Ripper's output directory, Track Splitter's output folder, the Tag-Based File Reorganizer's output directory, Spectral Viewer's export folder and Duplicate Finder's quarantine folder. A card that depends on a choice also says what the choice does: it prints the rule or the hint under the choice, and it greys a control that a run would not use. Only the CD Ripper card uses its own mode setting, not the Master Driver Mode option.
+UTIL displays the registered utility cards (all except Undo Tag Edits, which sits on the UNDO tab) and the LAUNCH UTILITY PROCESS button. Most utilities use the shared directory bar. Standalone utilities such as CD Ripper, Library Statistics Dashboard and Tag-Based File Reorganizer open their own window or workflow. The cards follow the same layout as ENRICH: where a card offers the shared scope switch, **Include subfolders** is its first option; its numeric settings are sliders; and any folder the card writes to has a **Browse** button, including CD Ripper's output directory, Track Splitter's output folder, the Tag-Based File Reorganizer's output directory, Spectral Viewer's export folder and Duplicate Finder's quarantine folder. A card that depends on a choice also says what the choice does: it prints the rule or the hint under the choice, and it greys a control that a run would not use. Only the CD Ripper card uses its own mode setting, not the Master Driver Mode option.
 
 Five audio-processing utilities are no longer shipped as separate tools: Pop & Click Remover, Silence Trimmer, Noise Reduction, Audio Enhancer, and Audio Normalizer were retired, so neither their windows nor their launchers nor their own commands exist any more. REFINE runs their work as the declick, trim, reduce noise, enhance, and normalise stages; it also carries the Parametric EQ and Dynamics stages those tools never had. REFINE's Dry Run reports what each enabled stage would change. The stages carry the controls those tools had - including the normalise stage's true-peak ceiling, loudness-range target and lossless mode - so nothing needs a second window to be reached.
 
@@ -117,11 +117,13 @@ Each card header shows its step number in that order and marks the step Ready or
 
 - **ASX Playlist Extractor: **Extracts audio streams from ASX playlist files, restores files replaced by a Duplicate Finder stub, and can include subfolders; Live Update uses permanent extraction.
 - **CD Ripper: **Rips CDs to WAV, MP3, FLAC, OGG, M4A, or Opus with MusicBrainz metadata lookup. Card options cover the output directory, output format, the output quality for that format, the verification mode, a specific track list, and CUE sheet generation. The quality choices and format list follow a format change at once, including a pre-filled format, and the slider keeps its place while the choices change.
+- **CUE Sheet Generator: **Writes one `.cue` sheet for a folder of track files, one `FILE` block per track with its number, title and performer. The sheet defaults to `album.cue` beside the tracks, and the folder is read one level deep, because each folder is its own album.
 - **Music Format Converter: **Detects the input format, then converts to a selected output format and quality. Card options add sample rate, bit depth, MP3 normalisation target LUFS, a TPDF dither switch, an optional output directory, and delete-originals. The sample-rate and bit-depth lists are the tool's own, so every value a card offers is one the converter accepts. Bit Depth is greyed out unless the output format is WAV, the card follows the format as soon as it changes, including a pre-filled one, and it resets the depth to auto when you pick another format and says so beside the field. Subfolders are scanned and mixed source formats are accepted, and the output-format list narrows to what the detected inputs can actually reach.
 
 ### Tags & Artwork
 
 - **Album Art Normalizer: **Resizes and normalises embedded artwork with a selectable target size and supports folder.jpg normalisation.
+- **Artwork Extractor: **Writes each file's embedded cover beside it as `cover.jpg` or `cover.png` without rewriting a tag or audio byte. Existing sidecars are kept unless Replace an existing sidecar is ticked, and Also read sub-folders walks a library tree.
 - **Tag Editor: **Edits common tags in an interactive grid. The driver passes its directory, mode, auto-start and auto-end settings to the window, so a batch cannot be rewritten mid-run.
 - **Tag Field Updater: **Scans and updates tag fields. The card also tags from filenames: its box holds one pattern per line, in the order they are tried, a Saved group list fills the box from a saved set, and a fill-blanks choice decides whether an empty field is filled or every field is written.
 
@@ -134,6 +136,7 @@ Each card header shows its step number in that order and marks the step Ready or
 
 - **Channel Tools: **Applies mono, dual-mono, phase, mid/side and width rules in place. The card prints the rule the chosen settings apply, in the same words the standalone window uses.
 - **Duplicate Finder: **Finds duplicate recordings by fingerprint and quarantines, deletes or stubs the extras. The card prints the chosen handling and greys the Quarantine folder unless the duplicates are quarantined. Its similarity slider offers the same 0.02 to 0.40 range as the window's.
+- **Pitch / Time: **Changes tempo or pitch across the selected folder: Tempo mode changes length and keeps pitch, Pitch mode changes pitch and keeps length. Each result is a new file beside its source, and the original is never modified.
 - **Restoration (Declip): **Reconstructs flat-topped peaks lost to clipping. The card sets the repair mode, and every slider has the same bounds and step as the window's.
 - **Spectral Repair: **Repairs one frequency band of a spectrogram. The card carries the operation, band, selection start and end, attenuation, heal method and FFT size.
 - **Stem Separator: **Separates tracks into vocals, drums, bass and other stems. The card offers the window's device choices and shows the same sentence about the device the run will use, with a Re-check button, so a batch says whether torch will use the GPU before it starts.
@@ -198,7 +201,7 @@ While a batch runs, the control strip shows one line per step (for example, `[2/
 - Confirm the directory path before launching. The driver validates that required directories exist.
 - For conversion, review the detected input format, output format, quality, output directory, and delete-originals setting.
 - Do not close the application while a batch is running unless you accept that child processes may be interrupted.
-- Open Undo Tag Edits from the UNDO tab to restore batch changes; it restores in-place audio writes byte for byte as well as tag edits, but it does not undo file moves.
+- Open Undo Tag Edits from the UNDO tab to restore batch changes; it restores tag edits, in-place audio writes byte for byte, moved files, copies that a run made, and files a run deleted.
 
 ## Troubleshooting
 

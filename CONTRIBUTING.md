@@ -173,6 +173,20 @@ When you change behaviour, read the guides under `documentation/` against it:
 search the whole tree for the flag, default, count or message you changed rather
 than guessing which folder holds the prose.
 
+Any suite change that affects the user interface or command-line input must be
+reflected under both `documentation/` and `sale/` (the sales directory) in the
+same change.
+"Documentation" means every file under those two directories. "Changes" means
+the relevant text and, as appropriate, new or revised screen shots,
+presentation slides, or both. Recapture stale figures with
+`utilities/capture_guide_shots.py`, rebuild the `.docx` guides with
+`utilities/build_user_guides.py`, rebuild the new-user presentation with
+`documentation/user_guides/suite_overview/generate_presentation.py`, rebuild the
+buyer deck with `utilities/generate_buyer_presentation.py`, and rebuild the sale
+PDFs in `sale/` with `utilities/rebuild_sale_pdfs.py`. If the UI did not
+visibly change, no screen shot or slide edit is needed; record that decision in
+the change.
+
 ```pwsh
 # the site, straight from documentation/docs/conf.py (the build gate reads the
 # same config)

@@ -65,6 +65,15 @@ lists for the Metadata Scrubber and Tag Field Updater.
 
 Changed in 3.6.0: the Waveform Editor joins the format table and the task
 chooser, and the launcher line names "30 more" (WP-1).
+
+Changed in 3.6.0: the deck follows the five-tab Master Driver (D23).  Undo Tag
+Edits leaves the UTIL maintenance slide for its own UNDO slide, Tag Field
+Updater moves from the ENRICH genre slide to the UTIL maintenance slide, and
+the ten utilities without a tour card gain one: Waveform Editor, Spectral
+Repair, Restoration (Declip), Channel Tools, Pitch / Time, Duplicate Finder,
+Artwork Extractor, CUE Sheet Generator, Audio Joiner and Track Splitter.  The
+Master Driver slide, the map and the Getting Started slide name the UNDO tab,
+and the footers are renumbered.
 """
 
 from __future__ import annotations
@@ -1108,7 +1117,8 @@ def slide_map(prs: Presentation, number: int) -> None:
         [
             Line(
                 "Ties Refine, Enrich, and Util tools into one window with a "
-                "fixed, dependency-aware run order.",
+                "fixed, dependency-aware run order, and gives Undo Tag Edits "
+                "its own UNDO tab.",
             )
         ],
         NAVY,
@@ -1140,18 +1150,20 @@ def slide_master_driver(prs: Presentation, number: int) -> None:
                 accent=NAVY,
             ),
             Line(
-                "Four tabs: REFINE (the full Audio Refinery pipeline, "
-                "embedded), ENRICH (the tag and metadata modules), UTIL (the "
-                "remaining utilities), and the gear-button SET tab for "
-                "palette, theme and fonts.",
+                "Five tabs: REFINE (the Audio Refinery pipeline, embedded), "
+                "ENRICH (the tag and metadata modules), UTIL (the remaining "
+                "utilities, without Undo Tag Edits), UNDO (Undo Tag Edits on "
+                "its own tab), and the gear-button SETTINGS tab for palette, "
+                "theme and fonts.",
                 size=14,
                 space_after=9,
                 marker="\u2022",
                 accent=NAVY,
             ),
             Line(
-                "Auto-Start and Auto-End options on each tab enable fully "
-                "hands-off batch runs.",
+                "Auto-Start and Auto-End options on the REFINE, ENRICH and "
+                "UTIL tabs enable fully hands-off batch runs; the UNDO tab "
+                "only opens Undo Tag Edits.",
                 size=14,
                 space_after=9,
                 marker="\u2022",
@@ -1613,7 +1625,7 @@ def slide_genre_chain(prs: Presentation, number: int) -> None:
         slide,
         0.55,
         1.3,
-        3.9,
+        6.0,
         5.3,
         "Album Genre Tagger",
         [
@@ -1635,14 +1647,14 @@ def slide_genre_chain(prs: Presentation, number: int) -> None:
         ],
         ENRICH,
         ENRICH_LIGHT,
-        title_size=14,
-        body_size=12,
+        title_size=15,
+        body_size=13,
     )
     add_card(
         slide,
-        4.7,
+        6.75,
         1.3,
-        3.9,
+        6.0,
         5.3,
         "Genre Sync",
         [
@@ -1670,36 +1682,8 @@ def slide_genre_chain(prs: Presentation, number: int) -> None:
         ],
         ENRICH,
         ENRICH_LIGHT,
-        title_size=14,
-        body_size=12,
-    )
-    add_card(
-        slide,
-        8.85,
-        1.3,
-        3.9,
-        5.3,
-        "Tag Field Updater",
-        [
-            Line(
-                "A standalone normalisation utility - not part of the ENRICH sequence",
-                marker="\u2022",
-            ),
-            Line(
-                "Rewrites separator characters (slash to semicolon) "
-                "across the genre tag fields",
-                marker="\u2022",
-            ),
-            Line(
-                "Supports MP3, FLAC, MP4/M4A, OGG, Opus, WAV, AIFF/AIF, "
-                "WavPack, APE, Musepack, Speex and DSF",
-                marker="\u2022",
-            ),
-        ],
-        ENRICH,
-        ENRICH_LIGHT,
-        title_size=14,
-        body_size=12,
+        title_size=15,
+        body_size=13,
     )
     add_footer(slide, number)
 
@@ -1907,7 +1891,7 @@ def slide_maintenance(prs: Presentation, number: int) -> None:
     slide = new_slide(prs)
     add_title(
         slide,
-        "Library Maintenance & Safety Nets",
+        "Library Maintenance & Organisation",
         accent=UTIL,
     )
     add_card(
@@ -1987,23 +1971,328 @@ def slide_maintenance(prs: Presentation, number: int) -> None:
         4.0,
         6.0,
         2.55,
-        "Undo Tag Edits",
+        "Tag Field Updater",
         [
             Line(
-                "Every tag-editing run records a snapshot of each file's "
-                "tags before the run",
+                "Rewrites separator characters (slash to semicolon) in the "
+                "genre tag fields across the library",
                 marker="\u2022",
             ),
             Line(
-                "Pick a saved run and restore your tags to exactly the "
-                "way they were - a safety net for batch tagging",
+                "Also fills tags from filenames with ordered patterns such "
+                "as %artist% - %title%",
+                marker="\u2022",
+            ),
+            Line(
+                "Runs on UTIL, not in the ENRICH sequence - Dry Run previews "
+                "every change",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_footer(slide, number)
+
+
+def slide_repair_pitch(prs: Presentation, number: int) -> None:
+    """Build the restoration, channel, pitch and duplicate cards."""
+    slide = new_slide(prs)
+    add_title(
+        slide,
+        "Repair, Channels, Pitch & Duplicates",
+        accent=UTIL,
+    )
+    add_card(
+        slide,
+        0.55,
+        1.25,
+        6.0,
+        2.55,
+        "Restoration (Declip)",
+        [
+            Line(
+                "Rebuilds flat-topped peaks lost to clipping, measured against "
+                "the file's own peak; a clean file is left exactly as it is",
+                marker="\u2022",
+            ),
+            Line(
+                "Four modes - declip, decrackle, wowflutter and dereverb - one "
+                "per run, written in place as one undoable step",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_card(
+        slide,
+        6.75,
+        1.25,
+        6.0,
+        2.55,
+        "Channel Tools",
+        [
+            Line(
+                "Applies one channel rule in place: mono, dual mono, phase "
+                "invert, mid/side encode or decode, stereo width (0-400%) or "
+                "a 5.0/5.1 ITU-R BS.775 surround downmix",
+                marker="\u2022",
+            ),
+            Line(
+                "Keeps tags, sample rate and bit depth; a rule that changes "
+                "nothing writes nothing (audiosuite channels)",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_card(
+        slide,
+        0.55,
+        4.0,
+        6.0,
+        2.55,
+        "Pitch / Time",
+        [
+            Line(
+                "Tempo mode changes length and keeps pitch; Pitch mode changes "
+                "pitch and keeps length",
+                marker="\u2022",
+            ),
+            Line(
+                "Writes each result as a new file beside its source and never "
+                "modifies the original (audiosuite pitchtime)",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_card(
+        slide,
+        6.75,
+        4.0,
+        6.0,
+        2.55,
+        "Duplicate Finder",
+        [
+            Line(
+                "Finds the same recording by Chromaprint fingerprint or by "
+                "exact hash, and groups copies with different encodings",
+                marker="\u2022",
+            ),
+            Line(
+                "Extras go to quarantine, the Recycle Bin, or become an ASX "
+                "stub the ASX Playlist Extractor can restore; always recursive "
+                "(audiosuite duplicates)",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_footer(slide, number)
+
+
+def slide_extraction(prs: Presentation, number: int) -> None:
+    """Build the artwork, cue, join and split cards."""
+    slide = new_slide(prs)
+    add_title(
+        slide,
+        "Extraction, Cue Sheets, Joining & Splitting",
+        accent=UTIL,
+    )
+    add_card(
+        slide,
+        0.55,
+        1.25,
+        6.0,
+        2.55,
+        "Artwork Extractor",
+        [
+            Line(
+                "Writes each file's embedded cover beside it as cover.jpg or "
+                "cover.png - no tag is rewritten and no audio byte changes",
+                marker="\u2022",
+            ),
+            Line(
+                "Keeps existing sidecars unless Replace an existing sidecar is "
+                "ticked; Also read sub-folders walks a tree (audiosuite artwork "
+                "extract)",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_card(
+        slide,
+        6.75,
+        1.25,
+        6.0,
+        2.55,
+        "CUE Sheet Generator",
+        [
+            Line(
+                "Writes one .cue sheet for a folder of track files - "
+                "album.cue by default - one FILE block per track with its "
+                "number, title and performer",
+                marker="\u2022",
+            ),
+            Line(
+                "Reads the folder one level deep - each folder is its own "
+                "album (audiosuite cue generate)",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_card(
+        slide,
+        0.55,
+        4.0,
+        6.0,
+        2.55,
+        "Audio Joiner",
+        [
+            Line(
+                "Joins a folder's recordings end to end in the order you set, "
+                "with silence gaps or equal-power crossfades at the boundaries",
+                marker="\u2022",
+            ),
+            Line(
+                "Stream-copies when segments share codec and parameters; "
+                "mismatched segments are re-encoded and the report says so "
+                "(audiosuite join)",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_card(
+        slide,
+        6.75,
+        4.0,
+        6.0,
+        2.55,
+        "Track Splitter",
+        [
+            Line(
+                "Cuts each recording into tracks at its silent gaps, written "
+                "at the source's own depth into a split folder",
+                marker="\u2022",
+            ),
+            Line(
+                "Numbered names, a boundary rule and an optional CUE sheet; "
+                "the source is never modified (audiosuite split)",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=14,
+        body_size=12,
+    )
+    add_footer(slide, number)
+
+
+def slide_undo_tab(prs: Presentation, number: int) -> None:
+    """Build the UNDO tab and Undo Tag Edits slide."""
+    slide = new_slide(prs)
+    add_title(
+        slide,
+        "The UNDO Tab: Undo Tag Edits",
+        "Undo Tag Edits sits on its own tab now - it is not a UTIL card and "
+        "not a batch step",
+        NAVY,
+    )
+    add_card(
+        slide,
+        0.55,
+        1.35,
+        6.0,
+        5.35,
+        "Undo Tag Edits",
+        [
+            Line(
+                "The UNDO tab holds the Undo Tag Edits card and its Open Undo "
+                "button, which starts the standalone undo window on demand",
+                marker="\u2022",
+            ),
+            Line(
+                "Saved runs are listed newest first: pick one, read the "
+                "preview, click Undo Selected Run and confirm",
+                marker="\u2022",
+            ),
+            Line(
+                "Undo restores tag edits, in-place audio writes byte for byte, "
+                "moved files, copies made and files deleted by a saved run",
+                marker="\u2022",
+            ),
+            Line(
+                "The 50 most recent runs are kept; dry runs and runs that "
+                "changed nothing are not recorded",
                 marker="\u2022",
             ),
         ],
         NAVY,
         CARD_GREY,
-        title_size=14,
-        body_size=12,
+        title_size=16,
+        body_size=13,
+    )
+    add_card(
+        slide,
+        6.75,
+        1.35,
+        6.0,
+        5.35,
+        "Why it has its own tab",
+        [
+            Line(
+                "Undo Tag Edits is a utility tool, but the driver leaves it "
+                "out of the UTIL grid and shows it on the UNDO tab instead",
+                marker="\u2022",
+            ),
+            Line(
+                "The UNDO tab carries no folder bar, Mode, SELECT ALL, "
+                "Auto Start, Auto End, Clear Logs or Parallel controls, and "
+                "its card has no checkbox",
+                marker="\u2022",
+            ),
+            Line(
+                "Opening Undo does not start or change a batch",
+                marker="\u2022",
+            ),
+            Line(
+                "Also available from Undo_Tag_Edits.pyw or python "
+                "utilities/undo.py (list, show, undo)",
+                marker="\u2022",
+            ),
+        ],
+        NAVY,
+        CARD_GREY,
+        title_size=16,
+        body_size=13,
     )
     add_footer(slide, number)
 
@@ -2138,6 +2427,88 @@ def slide_inspect_edit(prs: Presentation, number: int) -> None:
     add_footer(slide, number)
 
 
+def slide_waveform_spectral(prs: Presentation, number: int) -> None:
+    """Build the Waveform Editor and Spectral Repair slide."""
+    slide = new_slide(prs)
+    add_title(
+        slide,
+        "Waveform & Spectral Editing",
+        "Hands-on editing of the audio itself",
+        UTIL,
+    )
+    add_card(
+        slide,
+        0.55,
+        1.35,
+        6.0,
+        5.35,
+        "Waveform Editor",
+        [
+            Line(
+                "Edits one recording's samples on a waveform canvas: crop, "
+                "delete, copy, paste, fades, gain and peak normalise",
+                marker="\u2022",
+            ),
+            Line(
+                "Reads every suite format and writes WAV or FLAC - Save As "
+                "writes a copy, Save over original replaces a WAV or FLAC "
+                "source",
+                marker="\u2022",
+            ),
+            Line(
+                "Up to 50 undo steps, an A/B preview of original and edited "
+                "audio, and an edit script such as crop:0-60,gain:-3",
+                marker="\u2022",
+            ),
+            Line(
+                "Headless: audiosuite waveform - the UTIL card opens the window "
+                "with the saved script prefilled",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=16,
+        body_size=13,
+    )
+    add_card(
+        slide,
+        6.75,
+        1.35,
+        6.0,
+        5.35,
+        "Spectral Repair",
+        [
+            Line(
+                "Draws a spectrogram, takes one selected frequency band and "
+                "time region, and repairs it: Attenuate a hum or Heal a hole "
+                "from the audio around it",
+                marker="\u2022",
+            ),
+            Line(
+                "Writes the repaired audio back over the file, keeping its "
+                "sample rate, bit depth and tags",
+                marker="\u2022",
+            ),
+            Line(
+                "Unlike Spectral Viewer it rewrites audio - a separate program "
+                "for that reason, and each save is one undoable step",
+                marker="\u2022",
+            ),
+            Line(
+                "Headless: audiosuite spectral repeats one saved selection "
+                "across a folder",
+                marker="\u2022",
+            ),
+        ],
+        UTIL,
+        UTIL_LIGHT,
+        title_size=16,
+        body_size=13,
+    )
+    add_footer(slide, number)
+
+
 def slide_formats(prs: Presentation, number: int) -> None:
     """Build the format-support matrix slide."""
     slide = new_slide(prs)
@@ -2211,6 +2582,10 @@ def slide_getting_started(prs: Presentation, number: int) -> None:
             Line(
                 "Click LAUNCH REFINERY, LAUNCH ENRICH PROCESS or LAUNCH UTILITY "
                 "PROCESS - Auto-Start/Auto-End make it hands-off",
+                marker="\u2022",
+            ),
+            Line(
+                "Use the UNDO tab to open Undo Tag Edits and restore a saved run",
                 marker="\u2022",
             ),
             Line(
@@ -2468,18 +2843,22 @@ def build_deck() -> Presentation:
     add_divider(
         prs,
         "Stage 3",
-        "UTIL - Conversion, Extraction & Maintenance",
-        "Convert, extract, rip, and batch-process - day-to-day library maintenance.",
+        "UTIL - Editing, Repair, Conversion & Maintenance",
+        "Convert, extract, edit, repair and maintain - day-to-day library upkeep.",
         UTIL,
     )
     slide_model_tools(prs, 13)
     slide_inspect_edit(prs, 14)
-    slide_conversion(prs, 15)
-    slide_maintenance(prs, 16)
-    slide_formats(prs, 17)
-    slide_chooser(prs, 18)
-    slide_getting_started(prs, 19)
-    slide_next_steps(prs, 20)
+    slide_waveform_spectral(prs, 15)
+    slide_repair_pitch(prs, 16)
+    slide_conversion(prs, 17)
+    slide_extraction(prs, 18)
+    slide_maintenance(prs, 19)
+    slide_undo_tab(prs, 20)
+    slide_formats(prs, 21)
+    slide_chooser(prs, 22)
+    slide_getting_started(prs, 23)
+    slide_next_steps(prs, 24)
     slide_closing(prs)
     return prs
 
