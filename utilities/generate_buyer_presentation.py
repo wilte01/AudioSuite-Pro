@@ -42,14 +42,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (58,171 exact at 3.6.0).
-MARKDOWN_LINES = "58,200"
+#: Rounded Markdown line count quoted on slide 7 (58,275 exact at 3.6.0).
+MARKDOWN_LINES = "58,300"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "176k"
-PRODUCTION_ROUND = "176,000"
-TEST_COUNT = "15,633"
+PRODUCTION_K = "177k"
+PRODUCTION_ROUND = "177,000"
+TEST_COUNT = "15,659"
 TEST_MODULES = "560"
-REPLACEMENT_RANGE = "£258k - 753k (central ~401k)"
+REPLACEMENT_RANGE = "£259k - 756k (central ~403k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -542,7 +542,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "226k lines of tests alongside",
+            "227k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
@@ -850,7 +850,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("850", "commits in 87 days", "one continuous build cycle", NAVY),
+        ("852", "commits in 88 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(
