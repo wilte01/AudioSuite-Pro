@@ -14,10 +14,13 @@ Changed in 2.4.3: split out of ``audio_suite_shared.file_processor_base``
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
 
 Changed in 2.9.0: the in-place rewrite uses the shared export_segment (B2).
+Changed in 3.6.0: ``report_substage`` lets an ordered chain name the current
+stage in the worker's progress slot (WP-3).
 """
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import os
 import shutil
@@ -73,6 +76,26 @@ class InplaceDspResult:
 
 #: Per-tool DSP adapter: takes the decoded segment, returns the shared result.
 InplaceDspFn = Callable[[AudioSegment], InplaceDspResult]
+
+#: Current worker's substage label writer, set only around ``run_dsp``.
+_SUBSTAGE_LABEL: contextvars.ContextVar[Callable[[str], None] | None] = (
+    contextvars.ContextVar("inplace_substage_label", default=None)
+)
+
+
+def report_substage(label: str) -> None:
+    """Show *label* in the active worker's slot when one is running.
+
+    An ordered DSP chain calls this before each stage so the Processing grid
+    names the stage in hand.  Outside a running worker this is a no-op.
+
+    Args:
+        label: The stage label, e.g. ``"Stage 2 of 4: declip"``.
+    """
+    writer = _SUBSTAGE_LABEL.get()
+    if writer is not None:
+        writer(label)
+
 
 #: Builds a per-file worker.  Called once per batch with the shared temp dir,
 #: counter lock and inner progress callback; returns the ``worker(name)`` that
@@ -180,7 +203,13 @@ class InplaceWorkflowMixin:
 
             slot_vars[slot_idx].set(f"{dsp_label}: {name[:25]}...")
             audio = AudioSegment.from_file(temp_input)
-            outcome = run_dsp(audio)
+            label_token = _SUBSTAGE_LABEL.set(
+                lambda text: slot_vars[slot_idx].set(text)
+            )
+            try:
+                outcome = run_dsp(audio)
+            finally:
+                _SUBSTAGE_LABEL.reset(label_token)
 
             if not outcome.was_modified:
                 status = "SKIP"

@@ -28,28 +28,40 @@ the audio it wrote (F-M4 order #7).
 Changed in 3.0.0: the tool gains ``--mode dereverb``: ``run_dereverb`` drives
 the decay-ratio repair the same way and quotes the late/early ratio, tilt and
 pre-echo measured on the audio it wrote (F-M4 order #8).
+Changed in 3.6.0: ordered chains run through the same shared in-place workflow,
+``run_restoration`` treats a single mode as a one-stage chain, and
+``diagnose_directory`` reads a folder without writing (WP-3).
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from queue import Queue
 from typing import Any
 
 from pydub import AudioSegment
 
-from audio_suite_shared.exceptions import (
-    AudioConfigurationError,
-    handle_audio_errors,
-)
+from audio_suite_shared.exceptions import handle_audio_errors
 from audio_suite_shared.file_processor_base import (
     BaseFileProcessor,
     InplaceDspResult,
 )
+from audio_suite_shared.inplace_workflow import report_substage
 from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
+from .chain import (
+    Diagnosis,
+    Stage,
+    apply_chain,
+    diagnose,
+    stages_from_names,
+    validate_chain,
+)
 from .declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD, declip_segment
 from .decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO, decrackle_segment
 from .dereverb import DEFAULT_RT60_S, dereverb_segment
@@ -75,8 +87,27 @@ WOW_OPERATION = "wowflutter_edit"
 DEREVERB_DSP_LABEL = "Removing reverb"
 DEREVERB_OPERATION = "dereverb_edit"
 
+#: Progress label and undo tag for a multi-stage chain.
+CHAIN_DSP_LABEL = "Restoring chain"
+CHAIN_OPERATION = "restoration_chain_edit"
+
+#: Undo operation recorded for each single-stage mode.
+_OPERATION_BY_MODE: dict[str, str] = {
+    "declip": TAG_OPERATION,
+    "decrackle": DECRACKLE_OPERATION,
+    "wowflutter": WOW_OPERATION,
+    "dereverb": DEREVERB_OPERATION,
+}
+
 #: The modes ``--mode`` accepts.
 MODES: tuple[str, ...] = ("declip", "decrackle", "wowflutter", "dereverb")
+
+
+def operation_for_stages(stages: Sequence[Stage]) -> str:
+    """Return the undo operation tag for a one-stage or multi-stage run."""
+    if len(stages) == 1:
+        return _OPERATION_BY_MODE.get(stages[0].mode, TAG_OPERATION)
+    return CHAIN_OPERATION
 
 
 class _HeadlessSlot:
@@ -802,11 +833,302 @@ def run_dereverb(
     )
 
 
+def _make_chain_dsp(
+    stages: tuple[Stage, ...],
+) -> Callable[[AudioSegment], InplaceDspResult]:
+    """Adapt an ordered restoration chain to the shared in-place workflow."""
+
+    def _run_dsp(audio: AudioSegment) -> InplaceDspResult:
+        def _on_stage(position: int, total: int, stage: Stage) -> None:
+            report_substage(f"Stage {position} of {total}: {stage.mode}")
+
+        rendered, report = apply_chain(audio, stages, on_stage=_on_stage)
+        modified = report.was_modified
+        return InplaceDspResult(
+            audio=rendered,
+            was_modified=modified,
+            action=report.action_text(),
+            repaired_suffix=" - Repaired" if modified else "",
+        )
+
+    return _run_dsp
+
+
+def process_single_chain_file(
+    name: str,
+    dir_path: str,
+    is_dry_run: bool,
+    stages: tuple[Stage, ...],
+    temp_dir: str,
+    slot_vars: list[Any],
+    slot_queue: Queue[int],
+    lock: threading.Lock,
+    on_progress: Callable[..., None],
+) -> None:
+    """Process one file through the shared in-place workflow with a chain."""
+    _build_processor().process_audio_file_inplace(
+        name,
+        dir_path,
+        temp_dir,
+        slot_vars,
+        slot_queue,
+        lock,
+        on_progress,
+        run_dsp=_make_chain_dsp(stages),
+        dsp_label=CHAIN_DSP_LABEL,
+        tag_operation=operation_for_stages(stages),
+        is_dry_run=is_dry_run,
+    )
+
+
+@handle_audio_errors(reraise=False, context="restoration_run_chain")
+def _run_chain_batch(
+    dir_path: str,
+    is_dry_run: bool,
+    stages: tuple[Stage, ...],
+    *,
+    slot_vars: list[Any] | None = None,
+    slot_queue: Queue[int] | None = None,
+    on_progress: Callable[..., None] | None = None,
+    on_complete: Callable[..., None] | None = None,
+    on_error: Callable[[str], None] | None = None,
+    recursive: bool | None = None,
+) -> None:
+    """Run a validated chain over *dir_path* through the shared workflow."""
+    processor = _build_processor()
+    safe_slots, queue = _resolve_pool(processor, slot_vars, slot_queue)
+    report: Callable[..., None] = on_progress or (lambda **_kwargs: None)
+    complete: Callable[..., None] = on_complete or (lambda **_kwargs: None)
+    error: Callable[[str], None] = on_error or (lambda _message: None)
+
+    def _make_worker(
+        temp_dir: str, batch_lock: threading.Lock, reporter: Callable[..., None]
+    ) -> Callable[[str], None]:
+        def _worker(name: str) -> None:
+            process_single_chain_file(
+                name,
+                dir_path,
+                is_dry_run,
+                stages,
+                temp_dir,
+                safe_slots,
+                queue,
+                batch_lock,
+                reporter,
+            )
+
+        return _worker
+
+    processor.run_inplace_dsp_batch(
+        dir_path,
+        make_worker=_make_worker,
+        on_progress=report,
+        on_complete=complete,
+        on_error=error,
+        extensions=SUPPORTED_EXTENSIONS,
+        recursive=recursive,
+    )
+
+
+def run_chain(
+    dir_path: str,
+    is_dry_run: bool,
+    stages: Sequence[Stage],
+    *,
+    slot_vars: list[Any] | None = None,
+    slot_queue: Queue[int] | None = None,
+    on_progress: Callable[..., None] | None = None,
+    on_complete: Callable[..., None] | None = None,
+    on_error: Callable[[str], None] | None = None,
+    recursive: bool | None = None,
+) -> None:
+    """Run an ordered chain over *dir_path*'s audio files.
+
+    Args:
+        dir_path: Directory of audio files to process.
+        is_dry_run: When True, measure every stage but write nothing back.
+        stages: The ordered chain; must be non-empty and valid.
+        slot_vars: Per-worker status labels; ``None`` builds headless stand-ins.
+        slot_queue: Pool of worker-slot indices; ``None`` preloads one per slot.
+        on_progress: Per-file progress callback.
+        on_complete: Completion callback.
+        on_error: Fatal-error callback.
+        recursive: Whether discovery walks sub-folders.
+
+    Raises:
+        AudioConfigurationError: If *stages* is empty or any stage is invalid.
+    """
+    validated = validate_chain(stages)
+    _run_chain_batch(
+        dir_path,
+        is_dry_run,
+        validated,
+        slot_vars=slot_vars,
+        slot_queue=slot_queue,
+        on_progress=on_progress,
+        on_complete=on_complete,
+        on_error=on_error,
+        recursive=recursive,
+    )
+
+
+@dataclass(frozen=True)
+class FileDiagnosis:
+    """Diagnosis of one file, or the reason it could not be read."""
+
+    name: str
+    diagnosis: Diagnosis | None = None
+    error: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the JSON-serialisable entry for this file."""
+        payload: dict[str, Any] = {"file": self.name}
+        if self.diagnosis is not None:
+            payload.update(self.diagnosis.to_dict())
+        if self.error:
+            payload["error"] = self.error
+        return payload
+
+
+@dataclass(frozen=True)
+class DiagnosisBatch:
+    """Folder diagnosis result: one entry per discovered audio file."""
+
+    entries: tuple[FileDiagnosis, ...]
+    duration_secs: float
+    error: str = ""
+
+    @property
+    def total(self) -> int:
+        """Return the number of files examined."""
+        return len(self.entries)
+
+    @property
+    def errors(self) -> int:
+        """Return how many files failed or the fatal error count."""
+        if self.error:
+            return 1
+        return sum(1 for entry in self.entries if entry.error)
+
+    @property
+    def recommended_count(self) -> int:
+        """Return how many files have at least one recommended stage."""
+        return sum(
+            1
+            for entry in self.entries
+            if entry.diagnosis is not None and entry.diagnosis.recommended_stages
+        )
+
+    def payload_entries(self) -> list[dict[str, Any]]:
+        """Return the per-file JSON records."""
+        return [entry.to_dict() for entry in self.entries]
+
+    def text_lines(self) -> list[str]:
+        """Return the human-readable diagnosis report lines."""
+        lines: list[str] = []
+        for entry in self.entries:
+            if entry.error:
+                lines.append(f"[ERROR] {entry.name}: {entry.error}")
+                continue
+            assert entry.diagnosis is not None
+            if entry.diagnosis.recommended_stages:
+                names = ", ".join(entry.diagnosis.recommended_modes)
+                lines.append(f"[DIAG] {entry.name} -> recommended: {names}")
+            else:
+                lines.append(f"[DIAG] {entry.name} -> no repairs recommended")
+            for finding in entry.diagnosis.findings:
+                lines.append(f"    {finding.describe()}")
+        return lines
+
+
+def diagnose_directory(
+    dir_path: str,
+    *,
+    recursive: bool | None = None,
+    threshold: float = DEFAULT_THRESHOLD,
+    max_run_ms: int = DEFAULT_MAX_RUN_MS,
+    ratio: float = DEFAULT_RATIO,
+    max_width_ms: float = DEFAULT_MAX_WIDTH_MS,
+    drift_cents: float = DEFAULT_DRIFT_CENTS,
+    rt60_s: float = DEFAULT_RT60_S,
+) -> DiagnosisBatch:
+    """Measure every supported audio file in *dir_path* without writing.
+
+    Args:
+        dir_path: Folder to scan.
+        recursive: Whether to walk sub-folders.
+        threshold: Declip threshold used to count clipped plateaus.
+        max_run_ms: Declip width limit used to count plateaus.
+        ratio: De-crackle ratio used to count impulses.
+        max_width_ms: De-crackle width limit used to count impulses.
+        drift_cents: Wow/flutter threshold.
+        rt60_s: De-reverb assumed reverberation time.
+
+    Returns:
+        The per-file diagnosis batch.  A directory error is reported in
+        ``error`` rather than raised, matching the batch entry points.
+    """
+    start = time.monotonic()
+    processor = _build_processor()
+    try:
+        files = processor.discover_audio_files(
+            dir_path, SUPPORTED_EXTENSIONS, recursive=recursive
+        )
+    except Exception as exc:  # noqa: BLE001 - discovery errors become the batch error
+        from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
+
+        mapped = map_to_audio_error(exc)
+        return DiagnosisBatch(
+            entries=(),
+            duration_secs=time.monotonic() - start,
+            error=user_message_for(mapped),
+        )
+    if not files:
+        return DiagnosisBatch(
+            entries=(),
+            duration_secs=time.monotonic() - start,
+            error="No supported audio files found in the selected directory.",
+        )
+
+    entries: list[FileDiagnosis] = []
+    for name in files:
+        full_path = os.path.join(dir_path, name)
+        try:
+            audio = AudioSegment.from_file(full_path)
+            result = diagnose(
+                audio,
+                threshold=threshold,
+                max_run_ms=max_run_ms,
+                ratio=ratio,
+                max_width_ms=max_width_ms,
+                drift_cents=drift_cents,
+                rt60_s=rt60_s,
+            )
+        except Exception as exc:  # noqa: BLE001 - one unreadable file is a counted outcome
+            from audio_suite_shared.exceptions import (
+                map_to_audio_error,
+                user_message_for,
+            )
+
+            entries.append(
+                FileDiagnosis(
+                    name=name,
+                    error=user_message_for(map_to_audio_error(exc)),
+                )
+            )
+            continue
+        entries.append(FileDiagnosis(name=name, diagnosis=result))
+    return DiagnosisBatch(
+        entries=tuple(entries), duration_secs=time.monotonic() - start
+    )
+
+
 def run_restoration(
     dir_path: str,
     is_dry_run: bool,
     *,
     mode: str = "declip",
+    stages: Sequence[Stage] | None = None,
     threshold: float = DEFAULT_THRESHOLD,
     max_run_ms: int = DEFAULT_MAX_RUN_MS,
     crackle_ratio: float = DEFAULT_RATIO,
@@ -820,16 +1142,17 @@ def run_restoration(
     on_error: Callable[[str], None] | None = None,
     recursive: bool | None = None,
 ) -> None:
-    """Run the mode the user chose over *dir_path*'s audio files.
+    """Run the chosen mode or ordered chain over *dir_path*'s audio files.
 
-    One run applies one mode (``PLAN`` §4.4); a file that needs both is two
-    runs, each undone separately.  The settings of the mode not chosen are
-    accepted and ignored, so a preset or a driver argv can carry both sets.
+    A single mode is treated as a one-stage chain.  When *stages* is given it
+    takes precedence over *mode* and its settings, so an ordered CLI or GUI
+    chain runs through the same in-place workflow and produces one undo batch.
 
     Args:
         dir_path: Directory of audio files to process.
         is_dry_run: When True, measure the repair but write nothing back.
         mode: ``"declip"``, ``"decrackle"``, ``"wowflutter"`` or ``"dereverb"``.
+        stages: Optional ordered chain; takes precedence over *mode*.
         threshold: Declip's clipping threshold.
         max_run_ms: Declip's longest reconstructible plateau.
         crackle_ratio: De-crackle's impulse ratio over the local median.
@@ -841,59 +1164,29 @@ def run_restoration(
         on_progress: Per-file progress callback.
         on_complete: Completion callback.
         on_error: Fatal-error callback.
+        recursive: Whether discovery walks sub-folders.
 
     Raises:
-        AudioConfigurationError: If *mode* is not one of :data:`MODES`.
+        AudioConfigurationError: If *mode* is unknown or a stage is invalid.
     """
-    if mode == "dereverb":
-        run_dereverb(
-            dir_path,
-            is_dry_run,
-            dereverb_rt60,
-            slot_vars,
-            slot_queue,
-            on_progress=on_progress,
-            on_complete=on_complete,
-            on_error=on_error,
-            recursive=recursive,
+    if stages is None:
+        chain = stages_from_names(
+            (mode,),
+            threshold=threshold,
+            max_run_ms=max_run_ms,
+            crackle_ratio=crackle_ratio,
+            crackle_max_ms=crackle_max_ms,
+            wow_drift_cents=wow_drift_cents,
+            dereverb_rt60=dereverb_rt60,
         )
-        return
-    if mode == "wowflutter":
-        run_wow_correction(
-            dir_path,
-            is_dry_run,
-            wow_drift_cents,
-            slot_vars,
-            slot_queue,
-            on_progress=on_progress,
-            on_complete=on_complete,
-            on_error=on_error,
-            recursive=recursive,
-        )
-        return
-    if mode == "decrackle":
-        run_decrackling(
-            dir_path,
-            is_dry_run,
-            crackle_ratio,
-            crackle_max_ms,
-            slot_vars,
-            slot_queue,
-            on_progress=on_progress,
-            on_complete=on_complete,
-            on_error=on_error,
-            recursive=recursive,
-        )
-        return
-    if mode != "declip":
-        raise AudioConfigurationError(f"unknown restoration mode {mode!r}")
-    run_declipping(
+    else:
+        chain = validate_chain(stages)
+    run_chain(
         dir_path,
         is_dry_run,
-        threshold,
-        max_run_ms,
-        slot_vars,
-        slot_queue,
+        chain,
+        slot_vars=slot_vars,
+        slot_queue=slot_queue,
         on_progress=on_progress,
         on_complete=on_complete,
         on_error=on_error,

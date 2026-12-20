@@ -37,12 +37,15 @@ repair cannot introduce clipping of its own and a second pass finds nothing.
 
 Changed in 2.3.0: new declip tool (backlog F-08a): peak reconstruction over the shared
 in-place workflow.
+Changed in 3.6.0: ``DeclipMetrics`` gives the chain report a uniform measured
+value for a declip stage (WP-3).
 """
 
 from __future__ import annotations
 
 import logging
-from typing import NamedTuple
+from dataclasses import dataclass
+from typing import ClassVar, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -57,6 +60,8 @@ from audio_suite_shared.audio_conversion import (
     segment_to_numpy,
 )
 from audio_suite_shared.exceptions import AudioConfigurationError
+
+from .metrics import RepairMetrics
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +94,24 @@ DEFAULT_THRESHOLD: float = 0.98
 
 #: Longest plateau the repair will reconstruct, in milliseconds.
 DEFAULT_MAX_RUN_MS: int = 50
+
+
+@dataclass(frozen=True)
+class DeclipMetrics(RepairMetrics):
+    """What a declip stage measured on the audio it returned."""
+
+    MODE: ClassVar[str] = "declip"
+
+    runs_found: int
+    runs_skipped: int
+    restored_peak_db: float
+
+    def describe(self) -> str:
+        """Return one line naming the reconstructed peaks and restored peak."""
+        return (
+            f"{self.runs_found} clipped peak(s) reconstructed, "
+            f"{self.runs_skipped} skipped, peak {self.restored_peak_db:.1f} dBFS"
+        )
 
 
 class DeclipResult(NamedTuple):
