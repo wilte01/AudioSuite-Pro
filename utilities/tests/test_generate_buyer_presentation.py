@@ -34,15 +34,21 @@ SUPERSEDED_FIGURES = (
     "15,599",
     "15,633",
     "15,636",
+    "15,659",
     "175,709",
+    "176,507",
     "225,735",
     "226,091",
+    "226,825",
     "401,444",
     "401,800",
+    "403,332",
     "12,523",
     "12,527",
+    "12,550",
     "58,171",
     "58,183",
+    "58,275",
     "5,735",
     "5,740",
     "7,299",
@@ -53,7 +59,7 @@ SUPERSEDED_FIGURES = (
     "258,300",
     "752,708",
     "753,375",
-    "1.28 : 1",
+    "1.29 : 1",
     "7,266",
     "~£401,000",
     "£258k / £401k",
@@ -61,9 +67,15 @@ SUPERSEDED_FIGURES = (
     "£26k–£226k",
     "£401k",
     "£258k",
+    "£259k",
     "£402k",
+    "£403k",
     "£753k",
+    "£756k",
+    "177k",
+    "177,000",
     "850 commits",
+    "852 commits",
     "87 days",
 )
 
@@ -194,9 +206,9 @@ def _replacement_values(figures: TreeFigures) -> ReplacementFigures:
 
 
 def _tracked_files() -> list[str]:
-    """Return the tracked, existing paths under the repository root."""
+    """Return existing tracked or unignored new paths under the repository root."""
     result = subprocess.run(
-        ["git", "ls-files"],
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
