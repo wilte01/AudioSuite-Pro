@@ -22,6 +22,13 @@ Changed in 3.0.0: the Repair mode selector and the de-crackle settings
 join the preset and the driver handshake, and the run dispatches through
 ``run_restoration`` (F-M4 order #6).
 Changed in 3.2.0: the saved sub-folder scope and its report line (REC-2).
+Changed in 3.6.0: the window edits an ordered stage chain, keeps named chain
+presets, and runs a pure diagnosis whose recommendations wait for
+confirmation (WP-3).  The folder scan runs on the shell's worker thread and
+its result returns through the shell's queue and poller, so the window stays
+responsive while it scans.  The diagnosis controller and renderer live in
+``restoration.ui.diagnosis`` and reach the window through the typed
+``DiagnosisHost`` protocol.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -44,14 +51,26 @@ from audio_suite_shared.constants import (
     DEFAULT_MAX_WORKERS,
     DEFAULT_RECURSIVE_SCAN,
 )
+from audio_suite_shared.exceptions import AudioConfigurationError
 from audio_suite_shared.styles import bootstrap_theme
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
+from ..core.chain import (
+    Stage,
+    delete_chain_preset,
+    list_chain_presets,
+    load_chain_preset,
+    save_chain_preset,
+    stage_from_dict,
+    stages_from_names,
+    validate_chain,
+)
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from ..core.dereverb import DEFAULT_RT60_S
 from ..core.file_processor import (
+    CHAIN_OPERATION,
     DECRACKLE_OPERATION,
     DEREVERB_OPERATION,
     TAG_OPERATION,
@@ -61,6 +80,7 @@ from ..core.file_processor import (
 from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 from ..utils import cli_args
 from . import setup_tab
+from .diagnosis import DiagnosisController
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +130,11 @@ class RestorationApp(SuiteApp):
     _run_mode: str = ""
     _run_folder: str = ""
     _run_was_dry_run: bool = False
+    #: True while the worker runs a folder scan, so a batch waits for it.
+    _diagnosis_running: bool = False
+    #: The Diagnose button, published by the Setup builder and disabled while a
+    #: scan runs.
+    diagnose_btn: tk.Button | None = None
 
     def __init__(self, root: tk.Tk, *, apply_argv: bool = True) -> None:
         """Build the window, its variables and its worker pool.
@@ -130,6 +155,13 @@ class RestorationApp(SuiteApp):
         self.crackle_max: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_MAX_WIDTH_MS)
         self.wow_drift: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_DRIFT_CENTS)
         self.dereverb_rt60: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_RT60_S)
+        # Changed in 3.6.0: the ordered stage chain and its selected stage (WP-3).
+        self._chain_stages: list[Stage] = [self._control_stage()]
+        self._selected_stage: int = 0
+        self.stage_list: tk.Listbox | None = None
+        self.chain_preset_combo: Any = None
+        self._refresh_chain_presets: Any = None
+        self._chain_presets: list[str] = list_chain_presets()
         self.recursive: tk.BooleanVar = tk.BooleanVar(
             value=bool(
                 _suite_config.load_value(
@@ -190,6 +222,17 @@ class RestorationApp(SuiteApp):
             wow_drift=self.wow_drift,
             dereverb_rt60=self.dereverb_rt60,
             recursive=self.recursive,
+            chain_ui=True,
+            on_stage_add=self._add_stage,
+            on_stage_remove=self._remove_stage,
+            on_stage_up=self._move_stage_up,
+            on_stage_down=self._move_stage_down,
+            on_stage_selected=self._select_stage,
+            on_diagnose=self._diagnose_folder,
+            chain_preset_names=self._chain_presets,
+            on_save_chain_preset=self._save_chain_preset,
+            on_load_chain_preset=self._load_chain_preset,
+            on_delete_chain_preset=self._delete_chain_preset,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             auto_start_var=self.auto_start_var,
@@ -205,7 +248,12 @@ class RestorationApp(SuiteApp):
         self._setup_frame = widgets["setup_frame"]
         self.start_btn = widgets["start_btn"]
         self._refresh_preset_list = widgets.get("refresh_preset_list")
+        self.stage_list = widgets.get("stage_list")
+        self.chain_preset_combo = widgets.get("chain_preset_combo")
+        self._refresh_chain_presets = widgets.get("refresh_chain_presets")
+        self.diagnose_btn = widgets.get("diagnose_btn")
         self.controls_panel = widgets["controls_panel"]
+        self._refresh_stage_list()
 
     # ── CLI handling ──────────────────────────────────────────────────────────
 
@@ -261,6 +309,22 @@ class RestorationApp(SuiteApp):
             self.wow_drift.set(float(parsed.wow_drift_cents))
         if parsed.dereverb_rt60:
             self.dereverb_rt60.set(float(parsed.dereverb_rt60))
+        parsed_stages = getattr(parsed, "stages", "")
+        if isinstance(parsed_stages, str) and parsed_stages.strip():
+            try:
+                chain = stages_from_names(
+                    parsed_stages,
+                    threshold=float(self.threshold.get()),
+                    max_run_ms=int(self.max_run.get()),
+                    crackle_ratio=float(self.crackle_ratio.get()),
+                    crackle_max_ms=float(self.crackle_max.get()),
+                    wow_drift_cents=float(self.wow_drift.get()),
+                    dereverb_rt60=float(self.dereverb_rt60.get()),
+                )
+            except AudioConfigurationError as exc:
+                logger.warning("Ignoring invalid --stages: %s", exc)
+            else:
+                self._set_chain(chain)
         self.recursive.set(bool(parsed.recursive))
 
     # ── User actions ──────────────────────────────────────────────────────────
@@ -272,6 +336,211 @@ class RestorationApp(SuiteApp):
             path_variable=self.folder_path,
             save_last_dir=True,
         )
+
+    # ── Chain model and stage list ──────────────────────────────────────────
+
+    def _control_stage(self) -> Stage:
+        """Build a stage from the current mode and settings controls."""
+        return Stage(
+            mode=str(self.mode_var.get()),
+            threshold=float(self.threshold.get()),
+            max_run_ms=int(self.max_run.get()),
+            crackle_ratio=float(self.crackle_ratio.get()),
+            crackle_max_ms=float(self.crackle_max.get()),
+            wow_drift_cents=float(self.wow_drift.get()),
+            dereverb_rt60=float(self.dereverb_rt60.get()),
+        )
+
+    def _current_chain(self) -> list[Stage]:
+        """Return the chain, committing the edited stage when one is loaded."""
+        stages = self.__dict__.get("_chain_stages")
+        if stages is None:
+            return [self._control_stage()]
+        self._commit_current_stage()
+        return list(stages)
+
+    def _commit_current_stage(self) -> None:
+        """Write the edited settings back to the selected stage."""
+        stages = self.__dict__.get("_chain_stages")
+        if not stages:
+            return
+        index = int(self.__dict__.get("_selected_stage", 0))
+        if not 0 <= index < len(stages):
+            return
+        try:
+            stages[index] = self._control_stage()
+        except (AudioConfigurationError, TypeError, ValueError) as exc:
+            logger.debug("Stage edit not yet valid: %s", exc)
+        self._refresh_stage_list()
+
+    def _sync_controls_from_stage(self, stage: Stage) -> None:
+        """Load *stage* into the shared mode and settings controls."""
+        self.mode_var.set(stage.mode)
+        self.threshold.set(stage.threshold)
+        self.max_run.set(stage.max_run_ms)
+        self.crackle_ratio.set(stage.crackle_ratio)
+        self.crackle_max.set(stage.crackle_max_ms)
+        self.wow_drift.set(stage.wow_drift_cents)
+        self.dereverb_rt60.set(stage.dereverb_rt60)
+
+    def _refresh_stage_list(self) -> None:
+        """Redraw the stage listbox from the chain model."""
+        listbox = self.__dict__.get("stage_list")
+        stages = self.__dict__.get("_chain_stages") or []
+        if listbox is None:
+            return
+        try:
+            listbox.delete(0, tk.END)
+            for index, stage in enumerate(stages, start=1):
+                listbox.insert(tk.END, f"{index}. {stage.label}")
+            selected = int(self.__dict__.get("_selected_stage", 0))
+            if 0 <= selected < len(stages):
+                listbox.selection_set(selected)
+                listbox.see(selected)
+        except tk.TclError:
+            logger.debug("Stage list unavailable while redrawing")
+
+    def _set_chain(self, stages: Any) -> None:
+        """Replace the chain model, select the first stage and redraw."""
+        chain = list(stages)
+        self._chain_stages = chain
+        self._selected_stage = 0
+        if chain:
+            self._sync_controls_from_stage(chain[0])
+        self._refresh_stage_list()
+
+    def _select_stage(self, index: int) -> None:
+        """Switch the settings editor to the clicked stage."""
+        stages = self.__dict__.get("_chain_stages") or []
+        if not 0 <= index < len(stages):
+            return
+        if index == self.__dict__.get("_selected_stage", 0):
+            return
+        self._commit_current_stage()
+        self._selected_stage = index
+        stages = self.__dict__.get("_chain_stages") or []
+        if 0 <= index < len(stages):
+            self._sync_controls_from_stage(stages[index])
+        self._refresh_stage_list()
+
+    def _add_stage(self) -> None:
+        """Append a copy of the current stage and select it."""
+        try:
+            stage = self._control_stage()
+        except (AudioConfigurationError, TypeError, ValueError) as exc:
+            messagebox.showwarning(self.title, str(exc))
+            return
+        stages = self.__dict__.get("_chain_stages")
+        if stages is None:
+            return
+        self._commit_current_stage()
+        stages.append(stage)
+        self._selected_stage = len(stages) - 1
+        self._refresh_stage_list()
+
+    def _remove_stage(self) -> None:
+        """Remove the selected stage, keeping at least one."""
+        stages = self.__dict__.get("_chain_stages") or []
+        if len(stages) <= 1:
+            messagebox.showwarning(
+                self.title, "A restoration chain needs at least one stage."
+            )
+            return
+        index = int(self.__dict__.get("_selected_stage", 0))
+        if not 0 <= index < len(stages):
+            return
+        stages.pop(index)
+        self._selected_stage = min(index, len(stages) - 1)
+        self._sync_controls_from_stage(stages[self._selected_stage])
+        self._refresh_stage_list()
+
+    def _move_stage_up(self) -> None:
+        """Move the selected stage one place earlier in the chain."""
+        self._move_stage(-1)
+
+    def _move_stage_down(self) -> None:
+        """Move the selected stage one place later in the chain."""
+        self._move_stage(1)
+
+    def _move_stage(self, delta: int) -> None:
+        """Swap the selected stage with its neighbour."""
+        stages = self.__dict__.get("_chain_stages") or []
+        index = int(self.__dict__.get("_selected_stage", 0))
+        target = index + delta
+        if not (0 <= index < len(stages) and 0 <= target < len(stages)):
+            return
+        self._commit_current_stage()
+        stages[index], stages[target] = stages[target], stages[index]
+        self._selected_stage = target
+        self._refresh_stage_list()
+
+    def _refresh_chain_preset_names(self) -> None:
+        """Reload saved chain preset names into the combobox."""
+        self._chain_presets = list_chain_presets()
+        if getattr(self, "_refresh_chain_presets", None) is not None:
+            self._refresh_chain_presets(list(self._chain_presets))
+
+    def _save_chain_preset(self, name: str) -> None:
+        """Save the current chain under *name*."""
+        try:
+            self._control_stage()
+            save_chain_preset(name, self._current_chain())
+        except AudioConfigurationError as exc:
+            messagebox.showwarning(self.title, str(exc))
+            return
+        self._refresh_chain_preset_names()
+
+    def _load_chain_preset(self, name: str) -> None:
+        """Replace the chain with the saved preset *name*."""
+        if not name:
+            return
+        try:
+            chain = load_chain_preset(name)
+        except AudioConfigurationError as exc:
+            messagebox.showwarning(self.title, str(exc))
+            return
+        if chain is None:
+            messagebox.showwarning(self.title, f"No chain preset named {name!r}.")
+            return
+        self._set_chain(chain)
+
+    def _delete_chain_preset(self, name: str) -> None:
+        """Delete the saved chain preset *name*."""
+        delete_chain_preset(name)
+        self._refresh_chain_preset_names()
+
+    def _worker_busy(self) -> bool:
+        """Return whether a batch run or a diagnosis scan owns the worker."""
+        thread = self.__dict__.get("_run_thread")
+        return bool(self.__dict__.get("_diagnosis_running", False)) or (
+            thread is not None and thread.is_alive()
+        )
+
+    def _diagnosis(self) -> DiagnosisController:
+        """Return a diagnosis controller bound to this window."""
+        return DiagnosisController(self, self._start_worker)
+
+    def _set_diagnosis_busy(self, busy: bool) -> None:
+        """Record whether a scan is running and update the Diagnose button."""
+        self._diagnosis().set_busy(busy)
+
+    def _diagnose_folder(self) -> None:
+        """Start a folder scan on the worker and leave the window responsive."""
+        self._diagnosis().diagnose_folder()
+
+    def _on_close_requested(self) -> None:
+        """Close the window, asking first while a diagnosis is still scanning."""
+        if not self._worker_busy():
+            self._close_window()
+            return
+        if self._diagnosis_running:
+            if messagebox.askyesno(
+                self.title,
+                "A diagnosis is still running.\n\nClose the window anyway?",
+            ):
+                self._close_window()
+            return
+        super()._on_close_requested()
 
     # ── Run ───────────────────────────────────────────────────────────────────
 
@@ -286,6 +555,13 @@ class RestorationApp(SuiteApp):
         Returns:
             A message to show instead of starting, or None.
         """
+        if self.__dict__.get("_chain_stages") is not None:
+            try:
+                self._control_stage()
+                validate_chain(self._current_chain())
+            except (AudioConfigurationError, TypeError, ValueError) as exc:
+                return str(exc)
+            return None
         mode = self.mode_var.get()
         if mode == "dereverb":
             if float(self.dereverb_rt60.get()) <= 0.0:
@@ -310,6 +586,20 @@ class RestorationApp(SuiteApp):
 
     def start_processing(self) -> None:
         """Validate the inputs, then launch the declip batch on a worker."""
+        if self._worker_busy():
+            if self._diagnosis_running:
+                messagebox.showwarning(
+                    self.title,
+                    "A diagnosis is still running.\n\n"
+                    "Wait for it to finish before starting a run.",
+                )
+            else:
+                messagebox.showwarning(
+                    self.title,
+                    "A run is already in progress.\n\n"
+                    "Wait for it to finish before starting another run.",
+                )
+            return
         folder = self.folder_path.get().strip()
         if not folder:
             messagebox.showerror(
@@ -341,11 +631,15 @@ class RestorationApp(SuiteApp):
         crackle_max = float(self.crackle_max.get())
         wow_drift = float(self.wow_drift.get())
         dereverb_rt60 = float(self.dereverb_rt60.get())
+        chain = self._current_chain()
+        self._run_chain_stages = tuple(chain)
+        chain_mode = " -> ".join(stage.mode for stage in chain)
+        mode_label = chain_mode if len(chain) > 1 else chain[0].mode
         is_dry_run = self.run_mode.get() == DRY_RUN
         self._run_mode = DRY_RUN if is_dry_run else LIVE_UPDATE
         self._run_was_dry_run = is_dry_run
         self._run_folder = folder
-        self.completion_text = self._completion_text(mode)
+        self.completion_text = self._completion_text(mode_label)
         self._log_path = os.path.join(
             folder, RUN_REPORT_DRY_RUN if is_dry_run else RUN_REPORT_LIVE
         )
@@ -353,10 +647,15 @@ class RestorationApp(SuiteApp):
             "RESTORATION REPORT\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"Directory: {folder}\n",
-            f"Repair: {mode}\n",
+            f"Repair: {chain_mode}\n",
             f"Sub-folders: {'yes' if self.recursive.get() else 'no'}\n",
         ]
-        if mode == "dereverb":
+        if len(chain) > 1:
+            header += [
+                f"  Stage {index} of {len(chain)}: {stage.label}\n"
+                for index, stage in enumerate(chain, start=1)
+            ]
+        elif mode == "dereverb":
             header += [f"Reverb time: {dereverb_rt60:.1f} s\n"]
         elif mode == "wowflutter":
             header += [f"Minimum pitch drift: {wow_drift:.1f} cents\n"]
@@ -401,11 +700,13 @@ class RestorationApp(SuiteApp):
         """Return the completion label for the mode a run applied.
 
         Args:
-            mode: ``declip`` or ``decrackle``.
+            mode: A mode name, or an arrow-joined chain label.
 
         Returns:
             The label the Results tab shows when the run finishes.
         """
+        if "->" in mode:
+            return "Restoration Complete!"
         if mode == "wowflutter":
             return "Wow/Flutter Complete!"
         if mode == "dereverb":
@@ -441,16 +742,35 @@ class RestorationApp(SuiteApp):
             header: The report header this run started with.
         """
         # Changed in 3.4.0: a live run records byte snapshots in this batch.
-        operation = {
-            "decrackle": DECRACKLE_OPERATION,
-            "wowflutter": WOW_OPERATION,
-            "dereverb": DEREVERB_OPERATION,
-        }.get(mode, TAG_OPERATION)
+        snapshot = self.__dict__.get("_run_chain_stages")
+        if snapshot:
+            stages = tuple(snapshot)
+        else:
+            stages = (
+                Stage(
+                    mode=mode,
+                    threshold=threshold,
+                    max_run_ms=max_run,
+                    crackle_ratio=crackle_ratio,
+                    crackle_max_ms=crackle_max,
+                    wow_drift_cents=wow_drift,
+                    dereverb_rt60=dereverb_rt60,
+                ),
+            )
+        if len(stages) > 1:
+            operation = CHAIN_OPERATION
+        else:
+            operation = {
+                "decrackle": DECRACKLE_OPERATION,
+                "wowflutter": WOW_OPERATION,
+                "dereverb": DEREVERB_OPERATION,
+            }.get(stages[0].mode, TAG_OPERATION)
         with active_batch(DRIVER_TOOL_ID, operation):
             run_restoration(
                 folder,
                 is_dry_run,
-                mode=mode,
+                mode=stages[0].mode,
+                stages=stages,
                 threshold=threshold,
                 max_run_ms=max_run,
                 crackle_ratio=crackle_ratio,
@@ -531,6 +851,14 @@ class RestorationApp(SuiteApp):
         elif kind == "error":
             _, text = message
             super()._on_error(text)
+        elif kind == "diagnosis":
+            _, batch = message
+            self._set_diagnosis_busy(False)
+            self._diagnosis().show_diagnosis(batch)
+        elif kind == "diagnosis_error":
+            _, text = message
+            self._set_diagnosis_busy(False)
+            self._diagnosis().show_diagnosis_error(text)
         elif kind == "complete":
             _, total, succeeded, skipped, errors, duration_secs = message
             self._render_finish(total, succeeded, skipped, errors, duration_secs)
@@ -636,9 +964,10 @@ class RestorationApp(SuiteApp):
         """Read the settings a preset stores.
 
         Returns:
-            The settings, keyed as this tool's presets have always been.
+            The settings, keyed as this tool's presets have always been, plus
+            the ordered ``stages`` when the window has the chain model.
         """
-        return {
+        settings: dict[str, Any] = {
             "mode": self.mode_var.get(),
             "threshold": float(self.threshold.get()),
             "max_run": int(self.max_run.get()),
@@ -648,6 +977,9 @@ class RestorationApp(SuiteApp):
             "dereverb_rt60": float(self.dereverb_rt60.get()),
             "run_mode": self.run_mode.get(),
         }
+        if self.__dict__.get("_chain_stages") is not None:
+            settings["stages"] = [stage.to_dict() for stage in self._current_chain()]
+        return settings
 
     def _apply_preset(self, settings: dict[str, Any]) -> None:
         """Apply a stored preset onto the controls.
@@ -671,6 +1003,24 @@ class RestorationApp(SuiteApp):
             self.dereverb_rt60.set(float(settings["dereverb_rt60"]))
         if "run_mode" in settings:
             self.run_mode.set(str(settings["run_mode"]))
+        if self.__dict__.get("_chain_stages") is not None:
+            raw_stages = settings.get("stages")
+            if isinstance(raw_stages, list) and raw_stages:
+                try:
+                    chain = validate_chain(
+                        tuple(stage_from_dict(item) for item in raw_stages)
+                    )
+                except (AudioConfigurationError, TypeError, ValueError) as exc:
+                    logger.warning("Stored chain could not be applied: %s", exc)
+                else:
+                    self._set_chain(chain)
+            elif self.__dict__.get("_chain_stages") is not None:
+                try:
+                    self._chain_stages = [self._control_stage()]
+                    self._selected_stage = 0
+                    self._refresh_stage_list()
+                except (AudioConfigurationError, TypeError, ValueError):
+                    logger.debug("Preset mode could not update the chain")
 
 
 def main() -> None:

@@ -22,6 +22,8 @@ its own variable (REC-2).
 
 Changed in 3.0.0: the Repair mode selector and the de-crackle settings (F-M4
 order #6).
+Changed in 3.6.0: optional stage-list, chain-preset and Diagnose controls sit
+inside the Repair mode group when the window asks for them (WP-3).
 """
 
 from __future__ import annotations
@@ -62,6 +64,17 @@ def build(
     wow_drift: tk.DoubleVar | None = None,
     dereverb_rt60: tk.DoubleVar | None = None,
     recursive: tk.BooleanVar | None = None,
+    chain_ui: bool = False,
+    on_stage_add: Callable[[], None] | None = None,
+    on_stage_remove: Callable[[], None] | None = None,
+    on_stage_up: Callable[[], None] | None = None,
+    on_stage_down: Callable[[], None] | None = None,
+    on_stage_selected: Callable[[int], None] | None = None,
+    on_diagnose: Callable[[], None] | None = None,
+    chain_preset_names: list[str] | None = None,
+    on_save_chain_preset: Callable[[str], None] | None = None,
+    on_load_chain_preset: Callable[[str], None] | None = None,
+    on_delete_chain_preset: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Populate the Setup tab and return the widgets the window drives.
 
@@ -126,6 +139,17 @@ def build(
         if dereverb_rt60 is not None
         else tk.DoubleVar(value=DEFAULT_RT60_S),
         recursive=recursive,
+        chain_ui=chain_ui,
+        on_stage_add=on_stage_add,
+        on_stage_remove=on_stage_remove,
+        on_stage_up=on_stage_up,
+        on_stage_down=on_stage_down,
+        on_stage_selected=on_stage_selected,
+        on_diagnose=on_diagnose,
+        chain_preset_names=chain_preset_names,
+        on_save_chain_preset=on_save_chain_preset,
+        on_load_chain_preset=on_load_chain_preset,
+        on_delete_chain_preset=on_delete_chain_preset,
     )
     widgets = frame.get_widgets()
     widgets["setup_frame"] = frame
@@ -147,6 +171,17 @@ class _SetupFrame(BaseSetupFrame):
         wow_drift: tk.DoubleVar,
         dereverb_rt60: tk.DoubleVar,
         recursive: tk.BooleanVar | None = None,
+        chain_ui: bool = False,
+        on_stage_add: Callable[[], None] | None = None,
+        on_stage_remove: Callable[[], None] | None = None,
+        on_stage_up: Callable[[], None] | None = None,
+        on_stage_down: Callable[[], None] | None = None,
+        on_stage_selected: Callable[[int], None] | None = None,
+        on_diagnose: Callable[[], None] | None = None,
+        chain_preset_names: list[str] | None = None,
+        on_save_chain_preset: Callable[[str], None] | None = None,
+        on_load_chain_preset: Callable[[str], None] | None = None,
+        on_delete_chain_preset: Callable[[str], None] | None = None,
         **kwargs: Any,
     ) -> None:
         # Bound before super().__init__, which calls _layout() -> _build_options().
@@ -157,6 +192,18 @@ class _SetupFrame(BaseSetupFrame):
         self._crackle_max = crackle_max
         self._wow_drift = wow_drift
         self._dereverb_rt60 = dereverb_rt60
+        self._chain_ui = chain_ui
+        self._on_stage_add = on_stage_add
+        self._on_stage_remove = on_stage_remove
+        self._on_stage_up = on_stage_up
+        self._on_stage_down = on_stage_down
+        self._on_stage_selected = on_stage_selected
+        self._on_diagnose = on_diagnose
+        self._chain_preset_names = list(chain_preset_names or [])
+        self._on_save_chain_preset = on_save_chain_preset
+        self._on_load_chain_preset = on_load_chain_preset
+        self._on_delete_chain_preset = on_delete_chain_preset
+        self.diagnose_btn: tk.Button | None = None
         super().__init__(
             parent,
             recursive_var=recursive,
@@ -192,6 +239,9 @@ class _SetupFrame(BaseSetupFrame):
             text="Guide: Repair modes",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 4))
+
+        if self._chain_ui:
+            self._build_chain_controls(chooser)
 
         declip = self.add_config_group("Declip settings")
         ui_common.slider_row(
@@ -248,3 +298,122 @@ class _SetupFrame(BaseSetupFrame):
             text="Guide: Defaults",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(6, 4))
+
+    def _build_chain_controls(self, chooser: tk.LabelFrame) -> None:
+        """Add the ordered stage list, chain presets and Diagnose button."""
+        row = tk.Frame(chooser, bg=styles.BG_WHITE)
+        row.pack(fill="x", pady=(2, 4))
+        tk.Label(
+            row,
+            text="Stages:",
+            font=styles.FONT_BODY,
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            width=26,
+            anchor="nw",
+        ).pack(side=tk.LEFT)
+        list_frame = tk.Frame(row, bg=styles.BG_WHITE)
+        list_frame.pack(side=tk.LEFT, fill="x", expand=True)
+        self.stage_list = tk.Listbox(
+            list_frame,
+            height=4,
+            exportselection=False,
+            font=styles.FONT_BODY,
+            activestyle="dotbox",
+        )
+        self.stage_list.pack(fill="x", expand=True)
+        if self._on_stage_selected is not None:
+
+            def _selected(_event: Any) -> None:
+                selection = self.stage_list.curselection()
+                if selection and self._on_stage_selected is not None:
+                    self._on_stage_selected(int(selection[0]))
+
+            self.stage_list.bind("<<ListboxSelect>>", _selected)
+        buttons = tk.Frame(chooser, bg=styles.BG_WHITE)
+        buttons.pack(fill="x", pady=(0, 4))
+        for text, callback in (
+            ("Add Stage", self._on_stage_add),
+            ("Remove", self._on_stage_remove),
+            ("Up", self._on_stage_up),
+            ("Down", self._on_stage_down),
+            ("Diagnose", self._on_diagnose),
+        ):
+            if callback is None:
+                continue
+            button = tk.Button(
+                buttons,
+                text=text,
+                command=callback,
+                font=styles.FONT_CAPTION,
+                padx=6,
+            )
+            button.pack(side=tk.LEFT, padx=(0, 4))
+            if text == "Diagnose":
+                self.diagnose_btn = button
+        tk.Label(
+            chooser,
+            text="Select a stage to edit its settings; stages run in order.",
+            font=styles.FONT_CAPTION,
+            fg=styles.FG_SUB,
+            bg=styles.BG_WHITE,
+            anchor="w",
+        ).pack(fill="x", pady=(0, 4))
+        tk.Label(
+            chooser,
+            text="Chain presets:",
+            font=styles.FONT_CAPTION,
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            anchor="w",
+        ).pack(fill="x", pady=(2, 0))
+        preset_row = tk.Frame(chooser, bg=styles.BG_WHITE)
+        preset_row.pack(fill="x", pady=(2, 4))
+        self.chain_preset_combo = ttk.Combobox(
+            preset_row,
+            values=self._chain_preset_names,
+            state="readonly",
+            width=20,
+        )
+        self.chain_preset_combo.pack(side=tk.LEFT, padx=(0, 6))
+        tk.Button(
+            preset_row,
+            text="Save",
+            command=lambda: ui_common.save_preset_dialog(
+                self.chain_preset_combo, self._on_save_chain_preset
+            ),
+            font=styles.FONT_CAPTION,
+            padx=6,
+        ).pack(side=tk.LEFT, padx=(0, 3))
+        tk.Button(
+            preset_row,
+            text="Load",
+            command=lambda: (
+                self._on_load_chain_preset(str(self.chain_preset_combo.get()))
+                if self._on_load_chain_preset is not None
+                else None
+            ),
+            font=styles.FONT_CAPTION,
+            padx=6,
+        ).pack(side=tk.LEFT, padx=(0, 3))
+        tk.Button(
+            preset_row,
+            text="Delete",
+            command=lambda: ui_common.delete_preset_action(
+                self.chain_preset_combo, self._on_delete_chain_preset
+            ),
+            font=styles.FONT_CAPTION,
+            padx=6,
+        ).pack(side=tk.LEFT)
+
+    def get_widgets(self) -> dict[str, Any]:
+        """Return the shared widget map plus the chain controls."""
+        widgets = super().get_widgets()
+        if self._chain_ui:
+            widgets["stage_list"] = self.stage_list
+            widgets["chain_preset_combo"] = self.chain_preset_combo
+            widgets["diagnose_btn"] = self.diagnose_btn
+            widgets["refresh_chain_presets"] = lambda names: (
+                self.chain_preset_combo.configure(values=list(names))
+            )
+        return widgets

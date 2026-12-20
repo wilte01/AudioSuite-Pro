@@ -9,6 +9,8 @@ switch stay outside it where they cannot scroll away.
 
 Changed in 3.5.1: Phase 5 locks the Repair modes, Plateau rules, De-crackle,
 Wow and flutter, De-reverb and Defaults Guide links.
+Changed in 3.6.0: the optional chain controls inside the Repair mode group
+(WP-3).
 """
 
 from __future__ import annotations
@@ -112,6 +114,81 @@ class TestRestorationSetupHeight:
             and str(child.cget("text")) == "Include subfolders"
         ]
         assert len(switches) == 1
+
+
+class TestChainControls:
+    """The chain controls sit inside the Repair mode group (WP-3)."""
+
+    def test_chain_controls_are_inside_the_repair_mode_group(
+        self, parent: tk.Frame
+    ) -> None:
+        widgets = setup_tab.build(
+            parent,
+            folder_path=tk.StringVar(master=parent),
+            run_mode=tk.StringVar(master=parent, value="Dry Run"),
+            threshold=tk.DoubleVar(master=parent, value=0.98),
+            max_run=tk.IntVar(master=parent, value=50),
+            on_browse=lambda: None,
+            on_start=lambda: None,
+            auto_start_var=tk.BooleanVar(master=parent, value=False),
+            auto_end_var=tk.BooleanVar(master=parent, value=False),
+            preset_names=[],
+            on_save_preset=lambda name: None,
+            on_delete_preset=lambda name: None,
+            on_preset_selected=lambda name: None,
+            clear_logs_var=tk.BooleanVar(master=parent, value=False),
+            parallel_var=tk.BooleanVar(master=parent, value=False),
+            mode=tk.StringVar(master=parent, value="declip"),
+            crackle_ratio=tk.DoubleVar(master=parent, value=4.0),
+            crackle_max=tk.DoubleVar(master=parent, value=2.0),
+            wow_drift=tk.DoubleVar(master=parent, value=3.0),
+            dereverb_rt60=tk.DoubleVar(master=parent, value=0.6),
+            recursive=tk.BooleanVar(master=parent, value=False),
+            chain_ui=True,
+            on_stage_add=lambda: None,
+            on_stage_remove=lambda: None,
+            on_stage_up=lambda: None,
+            on_stage_down=lambda: None,
+            on_stage_selected=lambda index: None,
+            on_diagnose=lambda: None,
+            chain_preset_names=["vinyl"],
+            on_save_chain_preset=lambda name: None,
+            on_load_chain_preset=lambda name: None,
+            on_delete_chain_preset=lambda name: None,
+        )
+        frame = widgets["setup_frame"]
+        body = frame.scrolled_body
+        assert body is not None
+        built = {
+            str(child.cget("text")).strip()
+            for child in body.inner.winfo_children()
+            if isinstance(child, tk.LabelFrame)
+        }
+        assert set(MODE_GROUPS) == built
+        assert isinstance(widgets["stage_list"], tk.Listbox)
+        chooser = widgets["stage_list"].master.master.master
+        buttons = [
+            str(child.cget("text"))
+            for child in _widgets_of(chooser.winfo_children())
+            if isinstance(child, tk.Button)
+        ]
+        assert {"Add Stage", "Remove", "Up", "Down", "Diagnose"} <= set(buttons)
+        diagnose_btn = widgets["diagnose_btn"]
+        assert isinstance(diagnose_btn, tk.Button)
+        assert str(diagnose_btn.cget("text")) == "Diagnose"
+        combo = widgets["chain_preset_combo"]
+        assert tuple(combo.cget("values")) == ("vinyl",)
+        widgets["refresh_chain_presets"](["a", "b"])
+        assert tuple(combo.cget("values")) == ("a", "b")
+
+
+def _widgets_of(children: list[tk.Misc]) -> list[tk.Misc]:
+    """Return every widget under *children*, depth first."""
+    found: list[tk.Misc] = []
+    for child in children:
+        found.append(child)
+        found.extend(_widgets_of(child.winfo_children()))
+    return found
 
 
 class TestGuideLinks:
