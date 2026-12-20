@@ -261,6 +261,7 @@ def _add_card_state(state, root_widget) -> None:
     state.artwork_recursive = tk.BooleanVar(root_widget)
 
     state.restore_mode = tk.StringVar(root_widget, value="declip")
+    state.restore_stages = tk.StringVar(root_widget, value="")
     state.restore_threshold = tk.StringVar(root_widget, value="0.98")
     state.restore_max_run = tk.StringVar(root_widget, value="50")
     state.restore_crackle_ratio = tk.StringVar(root_widget, value="4.0")

@@ -112,6 +112,7 @@ class _DriverState:
         "duplicate_disposition": "quarantine",
         "file_reorg_action": "copy",
         "restore_mode": "decrackle",
+        "restore_stages": "",
         "restore_threshold": "0.9",
         "restore_max_run": "3",
         "restore_crackle_ratio": "5.0",

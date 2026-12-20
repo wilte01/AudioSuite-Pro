@@ -55,6 +55,8 @@ Reorganizer's pre-filled pattern templates.
 Changed in 3.4.0: ``CARD_SETTING_NAMES`` lists every card variable the batch
 reads, so ``suite_config`` saves and restores them between sessions.
 Changed in 3.6.0: adds the Waveform Editor card's controls (WP-1).
+Changed in 3.6.0: adds the Restoration card's ordered ``restore_stages`` field
+(WP-3).
 """
 
 from __future__ import annotations
@@ -222,6 +224,7 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "asx_recursive",
     "restoration_recursive",
     "restore_mode",
+    "restore_stages",
     "restore_threshold",
     "restore_max_run",
     "restore_crackle_ratio",
@@ -670,6 +673,8 @@ class AppState:
         #
         # Changed in 3.0.0: the mode and de-crackle settings (F-M4 order #6).
         self.restore_mode = tk.StringVar(master, value="declip")
+        # Changed in 3.6.0: optional ordered chain, e.g. "declip,decrackle".
+        self.restore_stages = tk.StringVar(master, value="")
         self.restore_threshold = tk.StringVar(master, value="0.98")
         self.restore_max_run = tk.StringVar(master, value="50")
         self.restore_crackle_ratio = tk.StringVar(master, value="4.0")

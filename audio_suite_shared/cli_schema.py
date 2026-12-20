@@ -133,6 +133,7 @@ Changed in 2.5.0: declares `split`'s payload fields (F-E4).
 Changed in 2.8.0: the schema drops the retired ``denoise`` command's rules.
 
 Changed in 3.2.0: the mood-analysis-batch payload leaves the schema (REC-5).
+Changed in 3.6.0: declares the Restoration ``diagnosis`` payload list (WP-3).
 """
 
 from __future__ import annotations
@@ -406,6 +407,11 @@ EXTRA_TYPES: Final[Mapping[str, Mapping[str, Any]]] = {
         "files_written": int,
         "output_dir": str,
         "device": str,
+    },
+    # Changed in 3.6.0: the Restoration diagnosis list, one object per file
+    # with its measured findings and recommended stages (WP-3).
+    "declip": {
+        "diagnosis": list,
     },
     "duplicates": {
         # The scan's own counts: how many recordings it grouped, how many extra

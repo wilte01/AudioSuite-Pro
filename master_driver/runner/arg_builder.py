@@ -1064,12 +1064,13 @@ def _build_restoration_args(
 
     Changed in 3.0.0: ``--mode`` and the de-crackle settings travel with the
     declip ones (F-M4 order #6).
+    Changed in 3.6.0: ``--stages`` travels when the card names a chain (WP-3).
 
     The mode and both modes' settings travel together; the run applies the ones
     belonging to the chosen mode, so switching mode in the card never leaves a
     stale value behind (F-M4 order #6).
     """
-    return [
+    args = [
         path,
         mode_flag,
         start_flag,
@@ -1091,6 +1092,11 @@ def _build_restoration_args(
         state.restore_dereverb_rt60.get(),
         "--recursive" if state.restoration_recursive.get() else "--no-recursive",
     ]
+    # Changed in 3.6.0: an optional ordered stage chain (WP-3).
+    stages = state.restore_stages.get().strip()
+    if stages:
+        args.extend(["--stages", stages])
+    return args
 
 
 def _build_stem_separator_args(

@@ -201,6 +201,14 @@ OPTION_MAP: dict[str, dict[str, Mapping]] = {
     },
     "restoration": {
         "--mode": _card("restore_mode"),
+        # Changed in 3.6.0: the ordered chain flag is on the card; diagnosis is
+        # a hand-run preview because it never starts a write batch (WP-3).
+        "--stages": _card("restore_stages"),
+        "--diagnose": _not(
+            "Diagnose only reports measured recommendations and writes nothing; "
+            "the Master Driver launches write batches, so diagnosis stays in "
+            "the CLI and the Restoration window."
+        ),
         "--threshold": _card("restore_threshold"),
         "--max-run-ms": _card("restore_max_run"),
         "--crackle-ratio": _card("restore_crackle_ratio"),

@@ -30,6 +30,8 @@ Changed in 3.2.0: the record carries the driver's ``--recursive`` /
 Changed in 3.0.0: ``--mode`` and the de-crackle settings are read and
 validated here, so a bad value is refused before a run starts (F-M4
 order #6).
+Changed in 3.6.0: ``--stages`` and ``--diagnose`` are read and validated
+here (WP-3).
 """
 
 from __future__ import annotations
@@ -49,7 +51,9 @@ from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+from audio_suite_shared.exceptions import AudioConfigurationError
 
+from ..core.chain import parse_stage_names
 from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
 from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
 from ..core.dereverb import DEFAULT_RT60_S
@@ -83,6 +87,8 @@ class RestorationArgs(BaseCLIArgs):
     crackle_max_ms: float = DEFAULT_MAX_WIDTH_MS
     wow_drift_cents: float = DEFAULT_DRIFT_CENTS
     dereverb_rt60: float = DEFAULT_RT60_S
+    stages: str = ""
+    diagnose: bool = False
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -119,6 +125,7 @@ def _read_options(argv: list[str], args: RestorationArgs) -> None:
             "--crackle-max-ms",
             "--wow-drift-cents",
             "--dereverb-rt60",
+            "--stages",
         } and index + 1 < len(argv):
             value = argv[index + 1]
             try:
@@ -134,12 +141,16 @@ def _read_options(argv: list[str], args: RestorationArgs) -> None:
                     args.crackle_max_ms = float(value)
                 elif token == "--wow-drift-cents":
                     args.wow_drift_cents = float(value)
+                elif token == "--stages":
+                    args.stages = value
                 else:
                     args.dereverb_rt60 = float(value)
             except ValueError:
                 logger.warning("Ignoring non-numeric %s %r", token, value)
             index += 2
             continue
+        if token == "--diagnose":
+            args.diagnose = True
         consume_handshake_token(token, args, accepted=ACCEPTED_HANDSHAKE)
         index += 1
 
@@ -183,6 +194,11 @@ def parse(argv: list[str] | None = None) -> RestorationArgs:
         errors.append(f"--wow-drift-cents must be > 0, got {args.wow_drift_cents}")
     if args.dereverb_rt60 <= 0.0:
         errors.append(f"--dereverb-rt60 must be > 0, got {args.dereverb_rt60}")
+    if args.stages:
+        try:
+            parse_stage_names(args.stages)
+        except AudioConfigurationError as exc:
+            errors.append(f"--stages: {exc}")
     if errors:
         for error in errors:
             print_tool_usage_error("Restoration", error)

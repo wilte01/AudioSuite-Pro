@@ -12,6 +12,8 @@ Changed in 2.4.1: ``looks_like_driver_argv`` now requires the mode flag plus
 an orchestration token, so a bare ``--dry`` is no longer a handshake (WP-4).
 Changed in 3.0.0: ``--mode`` and the de-crackle settings are parsed and
 validated (F-M4 order #6).
+Changed in 3.6.0: ``--stages`` and ``--diagnose`` are parsed and validated
+(WP-3).
 """
 
 from __future__ import annotations
@@ -270,6 +272,59 @@ class TestValidation:
         with pytest.raises(SystemExit) as exit_info:
             _parse(
                 str(tmp_path), "--dry", "--no-start", "--no-end", "--max-run-ms", "0"
+            )
+
+        assert exit_info.value.code == 1
+
+
+class TestChainAndDiagnoseOptions:
+    """The ordered chain and diagnosis options (WP-3)."""
+
+    def test_stages_and_diagnose_default_off(self) -> None:
+        args = parse([])
+
+        assert args.stages == ""
+        assert args.diagnose is False
+
+    def test_stages_is_parsed_in_order(self, tmp_path: Path) -> None:
+        args = _parse(
+            str(tmp_path),
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--stages",
+            "decrackle,declip",
+        )
+
+        assert args.stages == "decrackle,declip"
+
+    def test_diagnose_flag_is_parsed(self, tmp_path: Path) -> None:
+        args = _parse(str(tmp_path), "--dry", "--no-start", "--no-end", "--diagnose")
+
+        assert args.diagnose is True
+
+    def test_an_unknown_stage_exits(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--stages",
+                "declip,nope",
+            )
+
+        assert exit_info.value.code == 1
+
+    def test_an_empty_stages_value_exits(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--stages",
+                ",",
             )
 
         assert exit_info.value.code == 1

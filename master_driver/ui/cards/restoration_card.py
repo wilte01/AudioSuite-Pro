@@ -17,6 +17,8 @@ a slider bounded by the range the tool's own parser accepts.
 Changed in 3.4.0: every slider is bounded and stepped exactly as the window's
 is, and the mode list is the tool's own ``MODES``, so a batch and a hand run
 can select the same repair.
+
+Changed in 3.6.0: an optional ordered Stages field carries ``--stages`` (WP-3).
 """
 
 import tkinter as tk
@@ -58,6 +60,31 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             width=10,
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT, padx=6)
+
+        stages_row = tk.Frame(body, bg=styles.BG_WHITE)
+        stages_row.pack(fill="x", pady=1)
+        tk.Label(
+            stages_row,
+            text="Stages (optional):",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            stages_row,
+            textvariable=state.restore_stages,
+            width=22,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=6)
+        tk.Label(
+            stages_row,
+            text="e.g. declip,decrackle",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+        ).pack(side=tk.LEFT)
 
         add_slider_row(
             body,
