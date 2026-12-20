@@ -17,6 +17,29 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Restoration ordered chains, pure diagnosis and chain presets (WP-3,
+  PLAN_2026-12-17_feature_roadmap.md).** `restoration/core/chain.py` adds the
+  ordered `Stage`, validated `apply_chain`, per-stage measured `StageReport`,
+  `ChainReport` keeping the mode metrics, pure `diagnose()` reusing each mode's
+  measurement code, and named presets under the
+  `restoration_chain_presets` suite-config key. `DeclipMetrics` gives declip a
+  uniform metric; `inplace_workflow.report_substage` names the current stage
+  through a `ContextVar`; `run_restoration` routes single modes and chains
+  through `run_chain`; `diagnose_directory` reads a folder without writing.
+  The CLI adds `--stages` and `--diagnose` (text or `diagnosis` JSON list), the
+  window adds stage add/remove/up/down editing, chain presets and a confirmed
+  Diagnose action, and the Master Driver card adds `restore_stages` mapped to
+  `--stages` (with `--diagnose` declared not offered).   The payload corpus and
+  schema are recorded; the guide, CLI reference, presentation and figures are
+  rebuilt. The diagnosis controller and renderer live in
+  `restoration/ui/diagnosis.py`: the controller talks to the window through
+  the typed `DiagnosisHost` protocol mypy checks, the scan runs through
+  `SuiteApp._start_worker`, results return through `_ui_updates` and
+  `_dispatch_ui_message`, and the Diagnose button disables while scanning.
+  `RestorationApp._worker_busy` is the single busy guard for Start, Diagnose
+  and close; tests cover the real-root scan, refusal during runs and scans,
+  close confirmation, worker errors and start failure, button state and the
+  `TclError` path.
 - **Shared waveform edit engine and time-selection model (WP-1 stage 1,
   PLAN_2026-12-17_feature_roadmap.md).** `audio_suite_shared/waveform_edits.py`
   adds pure sample-domain crop, delete, copy, paste-insert, fade (linear and

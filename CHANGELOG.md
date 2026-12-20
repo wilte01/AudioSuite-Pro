@@ -23,6 +23,24 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Restoration runs ordered multi-mode stage chains and diagnoses a folder.**
+  The Repair mode group gains a stage list with **Add Stage**, **Remove**,
+  **Up** and **Down**; selecting a stage loads its mode and settings, and the
+  run applies every stage in order in one undoable batch. A **Diagnose**
+  button measures clipping, impulsive clicks, pitch drift and reverb decay,
+  shows the measured values, and offers the recommended stages only after a
+  confirmation; it writes nothing. The scan runs on a worker thread, so the
+  window stays responsive while it works, and the confirmation appears when
+  the scan finishes. Start is refused while a scan runs, and Diagnose is
+  refused while a scan or run is active. Named chains save, load and delete under
+  **Chain presets** (`restoration_chain_presets`), and the ordinary presets
+  also carry the window's stages. The report header and worker progress name
+  each stage (`Stage 2 of 4: declip`), and every stage's measured figures stay
+  in the file's line. The `audiosuite declip` command accepts
+  `--stages decrackle,declip` and `--diagnose` (text or JSON, no writes); the
+  existing single-mode flags and presets keep working. The Master Driver card
+  gains an optional **Stages** field. The Restoration guide and CLI reference
+  are updated.
 - **New Waveform Editor edits audio on a waveform and previews the result.**
   The window opens one audio file, draws each channel on a waveform canvas,
   and supports drag selection, a playhead, zoom, crop, delete, copy, paste,

@@ -77,6 +77,9 @@ and the footers are renumbered.
 
 Changed in 3.6.0: the Spectral Repair card names multiple regions, the
 harmonic heal method and the looped before/after preview (WP-2).
+
+Changed in 3.6.0: the Restoration card names ordered stage chains and measured
+diagnosis (WP-3).
 """
 
 from __future__ import annotations
@@ -692,7 +695,7 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Rebuilds clipped peaks in place - all shared suite formats",
+        "Repairs clipped peaks, clicks, wow and reverb in place - suite formats",
     ],
     [
         "Duplicate Finder",
@@ -2022,8 +2025,13 @@ def slide_repair_pitch(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Four modes - declip, decrackle, wowflutter and dereverb - one "
-                "per run, written in place as one undoable step",
+                "Four modes - declip, decrackle, wowflutter and dereverb - run "
+                "alone or as an ordered stage chain in one undoable step",
+                marker="\u2022",
+            ),
+            Line(
+                "Diagnose measures each file and recommends stages; named chain "
+                "presets and --stages keep the order",
                 marker="\u2022",
             ),
         ],

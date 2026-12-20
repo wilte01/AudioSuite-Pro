@@ -624,19 +624,23 @@ audiosuite cd-rip D: --detect-read-offset
 ### Restoration (Declip)
 
 Reconstruct the flat-topped peaks a clipped recording lost, remove impulse
-clicks, correct slow pitch drift or reduce a room's tail, one repair per run.
-Every mode lives in this one command: `--mode` picks the repair. A file with nothing to repair is skipped and not
-rewritten, and a repair that cannot beat its source is not written either.
+clicks, correct slow pitch drift or reduce a room's tail. Every mode lives in
+this one command: `--mode` picks one repair, or `--stages` runs an ordered chain
+in one undoable batch, and `--diagnose` reports measured recommendations without
+writing. A file with nothing to repair is skipped and not rewritten, and a
+repair that cannot beat its source is not written either.
 
 ```bash
-audiosuite declip <directory> [--mode MODE] [--threshold F] [--max-run-ms MS]
-    [--recursive|--no-recursive] [OPTIONS]
+audiosuite declip <directory> [--mode MODE] [--stages LIST] [--diagnose]
+    [--threshold F] [--max-run-ms MS] [--recursive|--no-recursive] [OPTIONS]
 ```
 
 **Options:**
 
 - `--dry` / `--live` — Report the files that would be repaired only, or write the repairs (default: live)
 - `--mode MODE` — `declip` (default), `decrackle`, `wowflutter` or `dereverb`
+- `--stages LIST` — ordered comma-separated stages, for example `declip,decrackle`; overrides `--mode` and uses each mode's supplied settings; empty or unknown entries are a usage error
+- `--diagnose` — measure every file and print recommended stages with the measured values; supports `--json` and writes no file, tag or report
 - `--threshold F` — declip: fraction of the file's own peak that counts as clipped, 0.0-1.0 (default: 0.98)
 - `--max-run-ms MS` — declip: longest flat top to reconstruct, in milliseconds (default: 50)
 - `--crackle-ratio F` — decrackle: how far above the local median a sample must sit to be a click, as a ratio (default: 4.0)
@@ -674,7 +678,14 @@ audiosuite declip "D:\Music\Loud" --live --threshold 0.95 --max-run-ms 20
 audiosuite declip "D:\Music\Vinyl" --dry --mode decrackle --crackle-ratio 4.0
 audiosuite declip "D:\Music\Tape" --live --mode wowflutter --wow-drift-cents 3.0
 audiosuite declip "D:\Music\Hall" --live --mode dereverb --dereverb-rt60 0.8
+audiosuite declip "D:\Music\Shellac" --dry --stages decrackle,declip
+audiosuite declip "D:\Music\Shellac" --diagnose --json
 ```
+
+With `--diagnose`, the JSON payload adds a `diagnosis` list with one object per
+file carrying its `recommended_stages`, measured `findings` and any per-file
+`error`. The run's exit status is 1 when any file failed or the folder held no
+supported audio.
 
 ### Spectral Repair
 

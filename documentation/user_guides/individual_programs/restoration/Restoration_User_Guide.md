@@ -18,7 +18,14 @@ The tool ships four repair modes, chosen in **Repair mode**:
 - **wowflutter** corrects slow pitch drift (wow and flutter) and reports the drift in cents before and after.
 - **dereverb** removes a room's tail and reports the late/early ratio, the spectral tilt and the pre-echo it measured.
 
-One run applies one mode. A file that needs several is several runs, and each is undone separately.
+One run applies one mode by default. To apply several repairs in one order, use a stage chain: add stages in the stage list or pass `--stages`, and the run applies them in order in one undoable batch. Order matters: de-crackle before declip removes loud clicks whose peak would otherwise hide a clipped ceiling from the declipper's own-peak threshold.
+
+## Stage chains and diagnosis
+
+- **Stage list:** **Add Stage** copies the stage being edited as a new stage at the end of the chain. Select a stage in the list to load its mode and settings into the controls below; changing the mode or a slider edits the selected stage. **Remove** deletes the selected stage and refuses to remove the last one. **Up** and **Down** move the selected stage earlier or later. Each stage runs on the audio the stage before it returned, in one undoable batch.
+- **Diagnose:** measures every file in the folder with the current thresholds. The scan runs on a worker thread, so the window stays responsive while it works; the confirmation question appears when the scan finishes. It reports clipping, impulsive clicks, pitch drift and reverb decay with the measured values beside each verdict, and recommends an ordered chain. Nothing is written until you start a run, and the recommended stages replace the current chain only after you answer Yes to the confirmation question. Start is refused while a scan runs, and Diagnose is refused while a run or another scan is in progress.
+- **Chain presets:** the **Chain presets** row saves, loads and deletes named ordered chains under `restoration_chain_presets` in the suite configuration. The ordinary **Presets** row keeps saving the mode, settings and run mode, and also carries the stage chain for the window.
+- **Report:** a chain of more than one stage prints `Repair: decrackle -> declip` and one settings line per stage in the report header. Each file's line lists every stage in order, and the Processing grid names the current stage as `Stage 2 of 4: declip`.
 
 ## Supported Files
 
@@ -46,8 +53,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 Setup opens with the shared Run Controls strip — source folder, **Browse**, the **Mode** dropdown (Dry Run or Live Update), and the driver's Auto Start / Auto End / Clear Logs / Parallel display — followed by the *Include subfolders* switch, the Presets row and this tool's **Repair mode** selector and each mode's settings. The settings scroll in their own column when the window is shorter than they are, and the **BEGIN RESTORATION** button sits at the bottom of the tab, so the Run Controls strip, the *Include subfolders* switch and the button stay in place at any window size.
 
-- **Repair mode:** `declip`, `decrackle`, `wowflutter` or `dereverb`. The settings of the mode not chosen are ignored, so a preset that carries every set still runs what it says.
-
+- **Repair mode:** `declip`, `decrackle`, `wowflutter` or `dereverb` for the selected stage. The settings of the mode not chosen for a stage are kept but ignored when that stage runs, so a preset that carries every set still runs what it says. The stage list, **Add Stage**, **Remove**, **Up**, **Down**, **Diagnose** and **Chain presets** controls sit in the same group; see *Stage chains and diagnosis* above.
 - **Clipping threshold:** how close to the file's own peak a sample must be to count as a clipping candidate. The default **0.98** means "within 2 % of the loudest sample in this file", which finds a ceiling the source was limited to as well as a full-scale one. Lowering it widens the candidate search; the flat-top test below still decides what is actually repaired.
 - **Max plateau width (ms):** the longest flat top the repair will attempt. The default is **50 ms**. A wider plateau is counted and reported but never invented, because it is more likely to be the waveform itself — a square wave, a synthesised pad, an edit — than a clipped peak.
 - **De-crackle settings:** **Click ratio over median** (default **4.0**, i.e. +12 dB above the local median) and **Max click width** (default **2 ms**). Both are explained under *De-crackle* below.
@@ -56,7 +62,7 @@ Setup opens with the shared Run Controls strip — source folder, **Browse**, th
 - **Include subfolders:** Also reads the selected folder's sub-folders. Off (the
   default) scans the selected folder only. The choice is saved for the next run,
   and the run report's header states `Sub-folders: yes` or `Sub-folders: no`.
-- **Presets:** the shared preset row saves the repair mode, both modes' settings and the run mode.
+- **Presets:** the shared preset row saves the repair mode, every mode's settings, the run mode and the window's stage chain. Named chains have their own **Chain presets** row.
 
 ## How Detection Works
 
@@ -171,6 +177,7 @@ The numbers below are the acceptance measurements recorded for this version, tak
 - **Live Update:** exports the repaired audio to a temporary file, restores the original tags, records the pre-run file in the suite's undo history, then copies the result over the source.
 - **Clean files:** a file with nothing to repair is skipped and **not rewritten**, so its bytes are untouched.
 - **Depth and rate:** the source's sample rate, channel count and bit depth are preserved — a 24-bit source stays 24-bit.
+- **Chains:** a chain takes the same path. A failing stage leaves the source file untouched; when every stage finishes, the whole run is one undo batch, so **Undo This Run** puts back every file the chain rewrote.
 - **Undo:** each live write is reversible from **Undo This Run** and from Undo Tag Edits while the batch is still in its capped history.
 
 ## Processing and Results
@@ -181,7 +188,7 @@ The numbers below are the acceptance measurements recorded for this version, tak
 
 
 
-Processing shows one worker slot per logical CPU (at most eight), a progress bar, the shared processed / succeeded / skipped / error count and one line per file: `[FIXED]` for a repair, `[FOUND]` in a dry run, `[SKIP]` for a clean file, `[ERROR]` for a file that failed.
+Processing shows one worker slot per logical CPU (at most eight), a progress bar, the shared processed / succeeded / skipped / error count and one line per file: `[FIXED]` for a repair, `[FOUND]` in a dry run, `[SKIP]` for a clean file, `[ERROR]` for a file that failed. During a chain, a worker slot names the stage in hand, such as `Stage 2 of 4: declip`, and the file's line quotes each stage's measured result in order.
 
 Results reports total, repaired, skipped and errors with the elapsed time, names the run report on the `Report:` line, and offers **View Log**, **Open Folder**, **Undo This Run**, **Report Folder...** and — after a successful live run — the original/result audition pair.
 
@@ -194,14 +201,17 @@ python -m audio_suite_shared.cli_app declip <folder> --live --threshold 0.95 --m
 python -m audio_suite_shared.cli_app declip <folder> --dry --mode decrackle --crackle-ratio 4.0 --crackle-max-ms 2\
 python -m audio_suite_shared.cli_app declip <folder> --live --mode wowflutter --wow-drift-cents 3.0\
 python -m audio_suite_shared.cli_app declip <folder> --live --mode dereverb --dereverb-rt60 0.6\
+python -m audio_suite_shared.cli_app declip <folder> --dry --stages decrackle,declip\
+python -m audio_suite_shared.cli_app declip <folder> --diagnose\
+python -m audio_suite_shared.cli_app declip <folder> --diagnose --json\
 python -m audio_suite_shared.cli_app declip <folder> --dry --json
 
-Options include --mode (declip, decrackle, wowflutter or dereverb), --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, --wow-drift-cents for wowflutter, --dereverb-rt60 for dereverb, the shared dry-run/live option, `--recursive`/`--no-recursive` for the
-sub-folder scope and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1, a click width at or below 0, a drift at or below 0 or a reverb time at or below 0 is refused as a usage error rather than starting a run that cannot work.
+Options include --mode (declip, decrackle, wowflutter or dereverb), --stages for an ordered comma-separated chain such as `declip,decrackle` (it overrides --mode), --diagnose to print measured recommendations without writing, --threshold and --max-run-ms for declip, --crackle-ratio and --crackle-max-ms for decrackle, --wow-drift-cents for wowflutter, --dereverb-rt60 for dereverb, the shared dry-run/live option, `--recursive`/`--no-recursive` for the
+sub-folder scope and --json. A threshold outside 0–1, a width below 1 ms, a click ratio at or below 1, a click width at or below 0, a drift at or below 0 or a reverb time at or below 0 is refused as a usage error rather than starting a run that cannot work. An empty --stages list or an unknown stage name is refused the same way. `--diagnose` writes no file, tag or report.
 
 ## Audio Refinery and Master Driver
 
-Restoration is available as a standalone utility tool with its own card in the Master Driver, which passes the folder, the run mode, the repair mode and every mode's settings. It is not a Refinery stage in this version.
+Restoration is available as a standalone utility tool with its own card in the Master Driver, which passes the folder, the run mode, the repair mode, every mode's settings and the optional **Stages** field as `--stages`. Diagnosis is not offered in the Master Driver card because it never starts a write batch; use the window's **Diagnose** button or `audiosuite declip --diagnose`. It is not a Refinery stage in this version.
 
 ## Troubleshooting
 
@@ -214,6 +224,8 @@ Restoration is available as a standalone utility tool with its own card in the M
 - **A reverberant recording is reported clean:** its late window does not decay fivefold-and-a-bit, so the mode read it as sustained sound rather than a tail. That is the intended guard; the report quotes the late/early ratio so you can see what it measured.
 - **A wowed file is reported clean:** its drift is below **Minimum drift (cents)**. Lower the value only if you can hear the wobble; the report quotes the drift it measured, so you can check before running again.
 - **A drum loop sounds duller after de-crackle:** that should not happen — the isolation rule rejects transients — but check the report: a `[SKIP]` line means the file was left byte-identical, and only a `[FIXED]` line means audio was written.
+- **A chain gives an unexpected result:** check the stage order. The stages run top to bottom, and an earlier stage can change the peak or context the next stage measures. Use **Diagnose** or `--diagnose` to see the measured values before choosing an order.
+- **Diagnose recommends a stage you did not expect:** the report shows the measured value beside each verdict. Adjust the threshold or slider that gates that mode and diagnose again; nothing is applied or written until you confirm and start a run.
 - **A file errors:** check codec support, permissions, temporary disk space, and the per-file message in the Processing tab.
 
 ## Safety and Recovery
