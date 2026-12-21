@@ -1,6 +1,8 @@
 """
 Tests for music_format_converter.core.ffmpeg_params (G-29 params matrix)
          music_format_converter.core.file_processor (G-29 pipeline)
+Changed in 3.6.0: replaces the -vn expectations with the artwork mapping and
+adds the WP-4 overwrite, copy and tag coverage.
 Changed in 3.1.0: TestChannelCapacityRefusal locks the skip a 5.1 source
 gets from a 2-channel target before any output is written (F-S6).
 
@@ -297,7 +299,8 @@ class TestGetFfmpegParams:
     def test_m4a_quality_settings(self, quality, expected_bitrate):
         result = get_ffmpeg_params("/in/t.flac", "/out/t.m4a", "m4a", quality=quality)
         assert expected_bitrate in result
-        assert "-vn" in result
+        assert "-vn" not in result
+        assert "0:v?" in result
         assert "-strict" in result
         assert "experimental" in result
 
@@ -327,7 +330,8 @@ class TestGetFfmpegParams:
     def test_mp4_quality_settings(self, quality, expected_bitrate):
         result = get_ffmpeg_params("/in/t.flac", "/out/t.mp4", "mp4", quality=quality)
         assert expected_bitrate in result
-        assert "-vn" in result
+        assert "-vn" not in result
+        assert "0:v?" in result
         assert "-strict" in result
         assert "experimental" in result
 
@@ -1306,8 +1310,8 @@ class TestAresampleFilterPolicy:
             output_format="wav", wav_depth="16", dither=True
         )
 
-    def test_no_dither_reproduces_the_pre_e1_command_line(self):
-        """The documented opt-out must be byte-for-byte the old command."""
+    def test_no_dither_command_has_no_filter(self):
+        """The documented opt-out omits -af; WP-4 adds the artwork mapping."""
         legacy = get_ffmpeg_params(
             "/in/t.flac", "/out/t.wav", "wav", wav_depth="16", dither=False
         )
@@ -1321,6 +1325,7 @@ class TestAresampleFilterPolicy:
             "-y",
             "-codec:a",
             "pcm_s16le",
+            "-vn",
             "-map",
             "0:a",
             "-map_metadata",

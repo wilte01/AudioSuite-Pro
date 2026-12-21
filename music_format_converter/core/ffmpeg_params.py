@@ -15,27 +15,34 @@ chosen by the `.m4a` extension the processor now writes
 Changed in 1.1.0: added the Ogg Speex (.spx) libspeex codec branch.
 Changed in 3.4.0: ``QUALITY_PRESETS`` is declared here so the validator, the
 window and the Master Driver card offer one list.
+Changed in 3.6.0: the preset lists, rate control, resampler choice and stream
+copy come from ``encoding_options`` (WP-4).  Attached artwork is kept only for
+the formats whose muxer accepts it (``encoding_options.ARTWORK_FORMATS``) with
+``-c:v copy -map 0:v? -map -0:V?``; other targets map the audio stream only
+(``-vn -map 0:a``), so a cover-art source still converts there.
 """
 
-#: Quality presets the converter accepts, in display order.  One list for the
-#: validator, the window, the parser and the Master Driver card.
-QUALITY_PRESETS: tuple[str, ...] = ("highest", "high", "medium", "low")
-
-# ── Sample-rate presets ──────────────────────────────────────────────────────
-
-SAMPLE_RATE_PRESETS: list[str] = [
-    "source",
-    "44100",
-    "48000",
-    "88200",
-    "96000",
-    "176400",
-    "192000",
-]
-
-# ── Bit-depth presets (WAV/AIFF output) ─────────────────────────────────────
-
-BIT_DEPTH_PRESETS: list[str] = ["auto", "16", "24", "32", "float"]
+from .encoding_options import (
+    ARTWORK_FORMATS,
+    rate_control_args,
+    rate_error,
+    sample_rate_error,
+)
+from .encoding_options import (
+    BIT_DEPTH_PRESETS as BIT_DEPTH_PRESETS,
+)
+from .encoding_options import (
+    QUALITY_PRESETS as QUALITY_PRESETS,
+)
+from .encoding_options import (
+    RESAMPLER as RESAMPLER,
+)
+from .encoding_options import (
+    RESAMPLERS as RESAMPLERS,
+)
+from .encoding_options import (
+    SAMPLE_RATE_PRESETS as SAMPLE_RATE_PRESETS,
+)
 
 # Explicit WAV output-depth overrides. The 'auto' mode (default) derives the
 # PCM codec from the probed source properties instead (see _wav_codec).
@@ -56,11 +63,6 @@ noise-shaped alternative on this build is ``triangular_hp``; it is one word
 away but was not chosen, because D1 specifies TPDF and because its
 high-pass-shaped floor makes the artefact signature harder to assert."""
 
-RESAMPLER: str = "soxr"
-"""FFmpeg ``resampler`` engine used whenever a sample-rate conversion is
-requested. Measured on this build, a bare ``-ar`` leaks only ~10 dB down at
-22 kHz into a 44.1 kHz target; SoX suppresses the same tone by ~99 dB."""
-
 DITHER_TARGET_FORMATS: frozenset[str] = frozenset({"wav", "aiff", "aif"})
 """Output formats whose integer PCM depth this tool selects itself — WAV via
 ``--bit-depth`` and AIFF via the quality preset. Those are the only targets
@@ -74,6 +76,7 @@ def _aresample_filter(
     sample_rate: str,
     dither: bool,
     stream_copied: bool,
+    resampler: str = RESAMPLER,
 ) -> str | None:
     """Return the ``aresample`` filter string, or None when none is needed.
 
@@ -87,6 +90,7 @@ def _aresample_filter(
             pre-E1 command line.
         stream_copied: True when the codec is a stream copy. A copied stream
             cannot be filtered, so no filter is emitted.
+        resampler: FFmpeg resampler engine (``soxr`` or ``swr``).
 
     Returns:
         The filter string to pass to ``-af``, or None.
@@ -96,7 +100,7 @@ def _aresample_filter(
 
     parts: list[str] = []
     if sample_rate and sample_rate != "source":
-        parts.append(f"resampler={RESAMPLER}")
+        parts.append(f"resampler={resampler}")
     if dither and output_format in DITHER_TARGET_FORMATS:
         parts.append(f"dither_method={DITHER_METHOD}")
     return "aresample=" + ":".join(parts) if parts else None
@@ -139,46 +143,6 @@ def _wav_codec(
     return "pcm_s16le"
 
 
-# Explicit quality-tier tables keep the branch count down while giving low a
-# real low setting for every lossy format.
-_MP3_QUALITY: dict[str, tuple[str, ...]] = {
-    "highest": ("-codec:a", "libmp3lame", "-q:a", "0"),
-    "high": ("-codec:a", "libmp3lame", "-q:a", "2"),
-    "medium": ("-codec:a", "libmp3lame", "-b:a", "192k"),
-    "low": ("-codec:a", "libmp3lame", "-b:a", "128k"),
-}
-_AAC_QUALITY: dict[str, tuple[str, ...]] = {
-    "highest": ("-codec:a", "aac", "-b:a", "320k", "-strict", "experimental"),
-    "high": ("-codec:a", "aac", "-b:a", "256k", "-strict", "experimental"),
-    "medium": ("-codec:a", "aac", "-b:a", "192k", "-strict", "experimental"),
-    "low": ("-codec:a", "aac", "-b:a", "128k", "-strict", "experimental"),
-}
-_M4A_QUALITY: dict[str, tuple[str, ...]] = {
-    "highest": ("-codec:a", "aac", "-b:a", "320k", "-vn", "-strict", "experimental"),
-    "high": ("-codec:a", "aac", "-b:a", "256k", "-vn", "-strict", "experimental"),
-    "medium": ("-codec:a", "aac", "-b:a", "192k", "-vn", "-strict", "experimental"),
-    "low": ("-codec:a", "aac", "-b:a", "128k", "-vn", "-strict", "experimental"),
-}
-_OGG_QUALITY: dict[str, tuple[str, ...]] = {
-    "highest": ("-codec:a", "libvorbis", "-q:a", "10"),
-    "high": ("-codec:a", "libvorbis", "-q:a", "8"),
-    "medium": ("-codec:a", "libvorbis", "-q:a", "6"),
-    "low": ("-codec:a", "libvorbis", "-q:a", "4"),
-}
-_OPUS_QUALITY: dict[str, tuple[str, ...]] = {
-    "highest": ("-codec:a", "libopus", "-b:a", "256k"),
-    "high": ("-codec:a", "libopus", "-b:a", "192k"),
-    "medium": ("-codec:a", "libopus", "-b:a", "128k"),
-    "low": ("-codec:a", "libopus", "-b:a", "96k"),
-}
-_WMA_QUALITY: dict[str, tuple[str, ...]] = {
-    "highest": ("-codec:a", "wmav2", "-b:a", "320k"),
-    "high": ("-codec:a", "wmav2", "-b:a", "256k"),
-    "medium": ("-codec:a", "wmav2", "-b:a", "192k"),
-    "low": ("-codec:a", "wmav2", "-b:a", "128k"),
-}
-
-
 def get_ffmpeg_params(
     input_path: str,
     output_path: str,
@@ -189,6 +153,10 @@ def get_ffmpeg_params(
     source_bits_per_sample: int = 0,
     sample_rate: str = "source",
     dither: bool = True,
+    resampler: str = RESAMPLER,
+    bitrate_kbps: int | None = None,
+    rate_mode: str = "auto",
+    copy: bool = False,
 ) -> list[str]:
     """
     Return the FFmpeg command list for converting input_path to
@@ -207,11 +175,17 @@ def get_ffmpeg_params(
                               sample as reported by ffprobe.
         sample_rate:          Target sample rate: 'source' to keep the
                               original rate, or a numeric string (e.g.
-                              '44100', '48000', '96000').
+                              '44100', '48000', '96000'); SPX accepts only 'source'.
         dither:               Apply TPDF dither when the target depth is
                               lower than the source. Default True (decision
-                              D1 option A); False reproduces the pre-E1
-                              command line byte for byte.
+                              D1 option A); False omits the dither filter.
+        resampler:            FFmpeg resampler engine (``soxr`` or ``swr``).
+        bitrate_kbps:         Explicit bitrate in kbps for a lossy target, or
+                              None for the quality preset.
+        rate_mode:            ``auto``, ``vbr`` or ``cbr``; unsupported pairs
+                              raise ValueError with a named message.
+        copy:                 Remux the audio bitstream as-is (``-c:a copy``)
+                              with no encoder and no filter.
 
     Returns:
         List of strings ready to pass to ``run_secure_subprocess`` (the
@@ -228,25 +202,56 @@ def get_ffmpeg_params(
         "-y",
     ]
 
+    if resampler not in RESAMPLERS:
+        raise ValueError(
+            f"Invalid resampler '{resampler}'. Choose one of: {', '.join(RESAMPLERS)}."
+        )
+    if copy:
+        if bitrate_kbps is not None or rate_mode != "auto":
+            raise ValueError("Stream copy cannot set a bitrate or rate mode.")
+        if sample_rate and sample_rate != "source":
+            raise ValueError("Stream copy cannot change the sample rate.")
+        if wav_depth and wav_depth != "auto":
+            raise ValueError("Stream copy cannot change the bit depth.")
+    elif bitrate_kbps is not None or rate_mode != "auto":
+        problem = rate_error(output_format, bitrate_kbps, rate_mode)
+        if problem:
+            raise ValueError(problem)
+
+    rate_problem = sample_rate_error(output_format, sample_rate)
+    if rate_problem:
+        raise ValueError(rate_problem)
+
     stream_copied = False
 
     # ── Per-format codec / bitrate settings ───────────────────────────────────
 
-    if output_format == "mp3":
-        cmd.extend(_MP3_QUALITY.get(quality, _MP3_QUALITY["medium"]))
+    if copy:
+        cmd.extend(["-codec:a", "copy"])
+        stream_copied = True
+
+    elif output_format == "mp3":
+        cmd.extend(["-codec:a", "libmp3lame"])
+        cmd.extend(rate_control_args("mp3", quality, bitrate_kbps, rate_mode))
         cmd.extend(["-id3v2_version", "3"])  # broad compat
 
     elif output_format == "aac":
-        cmd.extend(_AAC_QUALITY.get(quality, _AAC_QUALITY["medium"]))
+        cmd.extend(["-codec:a", "aac"])
+        cmd.extend(rate_control_args("aac", quality, bitrate_kbps, rate_mode))
+        cmd.extend(["-strict", "experimental"])
 
     elif output_format in ("m4a", "mp4"):
-        cmd.extend(_M4A_QUALITY.get(quality, _M4A_QUALITY["medium"]))
+        cmd.extend(["-codec:a", "aac"])
+        cmd.extend(rate_control_args(output_format, quality, bitrate_kbps, rate_mode))
+        cmd.extend(["-strict", "experimental"])
 
     elif output_format == "ogg":
-        cmd.extend(_OGG_QUALITY.get(quality, _OGG_QUALITY["medium"]))
+        cmd.extend(["-codec:a", "libvorbis"])
+        cmd.extend(rate_control_args("ogg", quality, bitrate_kbps, rate_mode))
 
     elif output_format == "opus":
-        cmd.extend(_OPUS_QUALITY.get(quality, _OPUS_QUALITY["medium"]))
+        cmd.extend(["-codec:a", "libopus"])
+        cmd.extend(rate_control_args("opus", quality, bitrate_kbps, rate_mode))
 
     elif output_format == "flac":
         cmd.extend(["-codec:a", "flac", "-compression_level", "8"])
@@ -273,7 +278,8 @@ def get_ffmpeg_params(
         cmd.extend(["-codec:a", "alac"])
 
     elif output_format == "wma":
-        cmd.extend(_WMA_QUALITY.get(quality, _WMA_QUALITY["medium"]))
+        cmd.extend(["-codec:a", "wmav2"])
+        cmd.extend(rate_control_args("wma", quality, bitrate_kbps, rate_mode))
 
     elif output_format == "wv":
         # WavPack is lossless; there is no bitrate/quality tier to set.
@@ -281,7 +287,8 @@ def get_ffmpeg_params(
 
     elif output_format == "spx":
         # Ogg Speex is a speech codec; quality 8 (~15 kbps) is its top tier.
-        cmd.extend(["-codec:a", "libspeex", "-q:a", "8"])
+        cmd.extend(["-codec:a", "libspeex"])
+        cmd.extend(rate_control_args("spx", quality, bitrate_kbps, rate_mode))
 
     else:
         # Passthrough for any unknown/unhandled format. Note: "ape"/"mpc"/
@@ -292,7 +299,9 @@ def get_ffmpeg_params(
         stream_copied = True
 
     # ── Dither + resampler quality (plan E1 / decision D1) ───────────────────
-    aresample = _aresample_filter(output_format, sample_rate, dither, stream_copied)
+    aresample = _aresample_filter(
+        output_format, sample_rate, dither, stream_copied, resampler
+    )
     if aresample:
         cmd.extend(["-af", aresample])
 
@@ -300,17 +309,15 @@ def get_ffmpeg_params(
     if sample_rate and sample_rate != "source":
         cmd.extend(["-ar", sample_rate])
 
-    # Preserve all metadata and audio streams
-    cmd.extend(
-        [
-            "-map",
-            "0:a",
-            "-map_metadata",
-            "0",
-            "-map_metadata:s:a",
-            "0:s:a",
-        ]
-    )
+    # Keep the audio and any embedded attached picture only where the target
+    # muxer accepts it; other targets map the audio stream only so a source
+    # with cover art still converts.  Real video and subtitles are always
+    # dropped, and the tags travel across (WP-4).
+    if output_format in ARTWORK_FORMATS:
+        cmd.extend(["-c:v", "copy", "-map", "0:a", "-map", "0:v?", "-map", "-0:V?"])
+    else:
+        cmd.extend(["-vn", "-map", "0:a"])
+    cmd.extend(["-map_metadata", "0", "-map_metadata:s:a", "0:s:a"])
 
     cmd.append(output_path)
     return cmd

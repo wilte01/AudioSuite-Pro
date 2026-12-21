@@ -26,6 +26,8 @@ same-format no-op by default.
 Changed in 3.2.0: ``discover_input_files`` delegates to
 ``audio_suite_shared.file_discovery.find_audio_files``, so the suite has one
 recursive scan instead of this module keeping its own walker (REC-1).
+Changed in 3.6.0: ``rerender_requested`` is public so the app's overwrite
+prompt and the processor agree on which same-format jobs re-render (WP-4).
 """
 
 import logging
@@ -195,6 +197,26 @@ def detect_format(filename: str) -> Optional[str]:
     """
     ext = os.path.splitext(filename)[1].lower().replace(".", "")
     return ext if ext in ALL_FORMATS else None
+
+
+def rerender_requested(output_format: str, sample_rate: str, bit_depth: str) -> bool:
+    """Return True when the run explicitly asks to rewrite the audio.
+
+    A same-format job is only worth doing when it changes something: an
+    explicit WAV bit depth, or a sample-rate conversion.  Without one the file
+    is skipped, so a no-op re-encode is never attempted.
+
+    Args:
+        output_format: Target format name.
+        sample_rate: ``'source'`` or a numeric rate.
+        bit_depth: ``'auto'`` or a WAV depth preset.
+
+    Returns:
+        True when a same-format job should be rendered anyway.
+    """
+    if sample_rate and sample_rate != "source":
+        return True
+    return output_format == "wav" and bit_depth in ("16", "24", "32", "float")
 
 
 def can_convert(

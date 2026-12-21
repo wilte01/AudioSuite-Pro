@@ -26,6 +26,10 @@ delete rather than losing the original.
 Changed in 2.9.0: its display/log lines use ``->`` instead of a Unicode
 arrow, which a cp1252 console prints as a literal ``\u2192``, including the
 conversion arrows inside the log line itself.
+Changed in 3.6.0: adds explicit bitrate, VBR/CBR mode, resampler choice,
+stream copy (with a codec/container compatibility refusal), overwrite rules
+(``replace``/``skip``/``rename``) and a mutagen post-pass that restores the
+custom tags FFmpeg's MP4 muxer drops (WP-4).
 """
 
 from __future__ import annotations
@@ -71,6 +75,14 @@ from audio_suite_shared.secure_subprocess import (
 from audio_suite_shared.suite_config import load_value
 from audio_suite_shared.thread_safe_slot_var import ThreadSafeSlotVar
 
+from .encoding_options import (
+    OVERWRITE_RULES,
+    RESAMPLER,
+    EncodingOptions,
+    copy_codec_allowed,
+    is_mp4_output,
+    validation_errors,
+)
 from .ffmpeg_params import WAV_DEPTH_CODECS, get_ffmpeg_params
 from .formats import (
     LOSSLESS_FORMATS,
@@ -78,6 +90,7 @@ from .formats import (
     detect_format,
     discover_input_files,
     output_extension,
+    rerender_requested,
 )
 
 logger = logging.getLogger(__name__)
@@ -171,6 +184,159 @@ def _probe_wav_source(input_path: str) -> tuple[str | None, int]:
     return sample_fmt, bits
 
 
+_MP4_STANDARD_TAGS: frozenset[str] = frozenset(
+    {
+        "title",
+        "artist",
+        "album",
+        "album_artist",
+        "date",
+        "genre",
+        "track",
+        "disc",
+        "comment",
+        "composer",
+        "copyright",
+        "lyrics",
+        "description",
+        "encoder",
+        "encoded_by",
+        "publisher",
+        "grouping",
+        "bpm",
+        "isrc",
+        "compilation",
+        "language",
+        "lyricist",
+        "conductor",
+        "major_brand",
+        "minor_version",
+        "compatible_brands",
+    }
+)
+"""Format tags FFmpeg's MP4 muxer already writes as standard atoms or
+container fields.  Anything else from a non-MP4 source is a custom tag and
+is restored as an iTunes freeform atom after conversion."""
+
+
+def _probe_audio_codec(input_path: str) -> str | None:
+    """Return the first audio stream's codec name, or None when unreadable."""
+    try:
+        probe = run_secure_subprocess(
+            "ffprobe",
+            [
+                "-v",
+                "error",
+                "-select_streams",
+                "a:0",
+                "-show_entries",
+                "stream=codec_name",
+                "-of",
+                "json",
+                input_path,
+            ],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, ValueError, SubprocessSecurityError, subprocess.TimeoutExpired):
+        return None
+    if probe.returncode != 0:
+        return None
+    try:
+        stream = json.loads(probe.stdout)["streams"][0]
+    except (json.JSONDecodeError, KeyError, IndexError):
+        return None
+    codec = stream.get("codec_name")
+    return codec.lower() if isinstance(codec, str) and codec else None
+
+
+def _probe_format_tags(input_path: str) -> dict[str, str]:
+    """Return the container-level format tags reported by ffprobe."""
+    try:
+        probe = run_secure_subprocess(
+            "ffprobe",
+            [
+                "-v",
+                "error",
+                "-show_entries",
+                "format_tags",
+                "-of",
+                "json",
+                input_path,
+            ],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, ValueError, SubprocessSecurityError, subprocess.TimeoutExpired):
+        return {}
+    if probe.returncode != 0:
+        return {}
+    try:
+        tags = json.loads(probe.stdout).get("format", {}).get("tags", {})
+    except (json.JSONDecodeError, AttributeError):
+        return {}
+    if not isinstance(tags, dict):
+        return {}
+    return {
+        str(key): str(value)
+        for key, value in tags.items()
+        if isinstance(value, (str, int, float))
+    }
+
+
+def _copy_custom_tags_to_m4a(
+    source_path: str, target_path: str, source_format: str
+) -> int:
+    """Restore custom tags the MP4 muxer dropped onto an MP4-family output.
+
+    FFmpeg's mov muxer keeps standard atoms and cover art but drops freeform
+    ``----:`` atoms and unknown tags.  For an MP4-family source the freeform
+    atoms are copied verbatim; for any other source, tags that are not
+    standard MP4 fields are written as ``----:com.apple.iTunes:<name>``
+    freeform atoms.  Best effort: a failure logs a warning and leaves the
+    converted file in place.
+
+    Returns:
+        Number of custom tags written.
+    """
+    try:
+        from mutagen.mp4 import MP4, MP4FreeForm
+    except ImportError:  # pragma: no cover - mutagen is a core dependency
+        return 0
+    try:
+        if source_format in ("m4a", "mp4", "alac"):
+            source_tags: dict[str, Any] = MP4(source_path).tags or {}
+            custom: dict[str, list[Any]] = {
+                key: list(values)
+                for key, values in source_tags.items()
+                if key.startswith("----:") and values
+            }
+        else:
+            probed_tags = _probe_format_tags(source_path)
+            custom = {
+                f"----:com.apple.iTunes:{key}": [MP4FreeForm(value.encode("utf-8"))]
+                for key, value in probed_tags.items()
+                if key.lower() not in _MP4_STANDARD_TAGS
+            }
+        if not custom:
+            return 0
+        target = MP4(target_path)
+        if target.tags is None:
+            target.add_tags()
+        target_tags = target.tags
+        if target_tags is None:  # pragma: no cover - add_tags creates them
+            return 0
+        for key, values in custom.items():
+            target_tags[key] = values
+        target.save()
+        return len(custom)
+    except Exception as exc:  # noqa: BLE001 - best-effort tag post-pass
+        logger.warning("Could not copy custom tags to %s: %s", target_path, exc)
+        return 0
+
+
 def _wav_params_for(
     input_path: str, input_format: str, output_format: str, bit_depth: str = "auto"
 ) -> dict[str, Any]:
@@ -216,26 +382,6 @@ def _wav_params_for(
 
 _NORMALIZE_TOLERANCE_DB: float = 0.5
 """Gain adjustments smaller than this (in dB) are skipped as inaudible."""
-
-
-def _rerender_requested(output_format: str, sample_rate: str, bit_depth: str) -> bool:
-    """Return True when the run explicitly asks to rewrite the audio.
-
-    A same-format job is only worth doing when it changes something: an
-    explicit WAV bit depth, or a sample-rate conversion.  Without one the file
-    is skipped exactly as before, so a no-op re-encode is never attempted.
-
-    Args:
-        output_format: Target format name.
-        sample_rate: ``'source'`` or a numeric rate.
-        bit_depth: ``'auto'`` or a WAV depth preset.
-
-    Returns:
-        True when a same-format job should be rendered anyway.
-    """
-    if sample_rate and sample_rate != "source":
-        return True
-    return output_format == "wav" and bit_depth in WAV_DEPTH_CODECS
 
 
 def _measure_lufs(file_path: str) -> float | None:
@@ -288,6 +434,7 @@ def _dry_run_report(
     slot_idx: int,
     lock: threading.Lock,
     on_progress: Callable[..., Any],
+    copy: bool = False,
 ) -> None:
     """Build and report the dry-run preview strings."""
     slot_vars[slot_idx].set(f"Simulating: {filename[:25]}...")
@@ -303,6 +450,9 @@ def _dry_run_report(
         f"{input_format.upper()} -> {output_format.upper()} | "
         f"Est. Size: {input_size:.2f}MB -> {output_size:.2f}MB"
     )
+    if copy:
+        display += " [COPY]"
+        log += " | Stream copy (no encode)"
     if delete_original:
         display += " [WOULD DELETE ORIGINAL]"
         log += " | Would delete original"
@@ -343,6 +493,61 @@ def _refuse_channel_loss(input_path: str, output_format: str) -> None:
     ensure_target_channel_capacity(stream.channels, output_format, path=input_path)
 
 
+def _emit_skip(
+    filename: str,
+    reason: str,
+    lock: threading.Lock,
+    on_progress: Callable[..., Any],
+) -> None:
+    """Report one file as skipped with *reason*."""
+    display = f"[SKIPPED] {filename} - {reason}"
+    with lock:
+        on_progress(
+            n_converted=0,
+            n_skipped=1,
+            n_errors=0,
+            display_text=display,
+            log_text=display + "\n",
+        )
+
+
+def _next_free_output_name(
+    output_dir: str,
+    base_name: str,
+    extension: str,
+    produced_outputs: set[str] | None,
+    lock: threading.Lock,
+) -> tuple[str, str]:
+    """Pick the next free output name and optionally claim it atomically.
+
+    With *produced_outputs* set, the chosen path is added to the set under
+    *lock* before returning, so two workers cannot pick the same ``_1`` name.
+
+    Returns:
+        ``(output_name, output_path)`` for the first free name (``base.ext``,
+        then ``base_1.ext``, ``base_2.ext``, ...).
+    """
+    counter = 0
+    while True:
+        output_name = (
+            f"{base_name}.{extension}"
+            if counter == 0
+            else f"{base_name}_{counter}.{extension}"
+        )
+        output_path = os.path.join(output_dir, output_name)
+        if produced_outputs is None:
+            if not os.path.exists(output_path):
+                return output_name, output_path
+        else:
+            with lock:
+                if output_path not in produced_outputs and not os.path.exists(
+                    output_path
+                ):
+                    produced_outputs.add(output_path)
+                    return output_name, output_path
+        counter += 1
+
+
 def _convert_and_verify(
     input_path: str,
     output_path: str,
@@ -356,13 +561,23 @@ def _convert_and_verify(
     processor: MusicFormatConverterProcessor | None,
     slot_vars: list[ThreadSafeSlotVar],
     slot_idx: int,
+    bitrate_kbps: int | None = None,
+    rate_mode: str = "auto",
+    resampler: str = RESAMPLER,
+    copy: bool = False,
 ) -> float:
     """Run ffmpeg conversion and return the output file size in MB."""
     output_subdir = os.path.dirname(output_path)
     if output_subdir:
         os.makedirs(output_subdir, exist_ok=True)
 
-    slot_vars[slot_idx].set(f"Converting: {base_name[:25]}...")
+    verb = "Copying" if copy else "Converting"
+    slot_vars[slot_idx].set(f"{verb}: {base_name[:25]}...")
+    wav_kwargs = (
+        {}
+        if copy
+        else _wav_params_for(input_path, input_format, output_format, bit_depth)
+    )
     cmd = get_ffmpeg_params(
         input_path,
         output_path,
@@ -370,7 +585,11 @@ def _convert_and_verify(
         quality,
         sample_rate=sample_rate,
         dither=dither,
-        **_wav_params_for(input_path, input_format, output_format, bit_depth),
+        resampler=resampler,
+        bitrate_kbps=bitrate_kbps,
+        rate_mode=rate_mode,
+        copy=copy,
+        **wav_kwargs,
     )
 
     def _run_ffmpeg() -> subprocess.CompletedProcess[str]:
@@ -399,6 +618,9 @@ def _convert_and_verify(
         ]
         err_msg = error_lines[0] if error_lines else result.stderr[-200:]
         raise AudioExternalToolError(f"Conversion failed: {err_msg}", tool="ffmpeg")
+
+    if is_mp4_output(output_format):
+        _copy_custom_tags_to_m4a(input_path, output_path, input_format)
 
     return os.path.getsize(output_path) / (1024 * 1024)
 
@@ -478,6 +700,11 @@ def process_single_file(
     target_lufs: float = -16.0,
     dither: bool = True,
     produced_outputs: set[str] | None = None,
+    bitrate_kbps: int | None = None,
+    rate_mode: str = "auto",
+    resampler: str = RESAMPLER,
+    copy: bool = False,
+    overwrite: str = "replace",
 ) -> None:
     """Acquire a slot, convert one audio file, release the slot.
 
@@ -498,23 +725,20 @@ def process_single_file(
 
         slot_vars[slot_idx].set(f"Checking: {filename[:25]}...")
 
-        re_render = _rerender_requested(output_format, sample_rate, bit_depth)
+        if overwrite not in OVERWRITE_RULES:
+            raise ValueError(
+                f"Invalid overwrite rule '{overwrite}'. "
+                f"Choose one of: {', '.join(OVERWRITE_RULES)}."
+            )
+
+        re_render = rerender_requested(output_format, sample_rate, bit_depth)
         ok, reason = can_convert(
-            input_format, output_format, allow_same_format=re_render
+            input_format, output_format, allow_same_format=re_render or copy
         )
         if not ok:
             if input_format == output_format:
                 reason += " - choose a bit depth or sample rate to re-encode"
-            display = f"[SKIPPED] {filename} - {reason}"
-            log = f"[SKIPPED] {filename} - {reason}\n"
-            with lock:
-                on_progress(
-                    n_converted=0,
-                    n_skipped=1,
-                    n_errors=0,
-                    display_text=display,
-                    log_text=log,
-                )
+            _emit_skip(filename, reason, lock, on_progress)
             return
 
         try:
@@ -522,30 +746,64 @@ def process_single_file(
         except AudioFormatError as exc:
             # A refusal, not a failure: the file itself is fine, the target
             # cannot hold it.  Reported as a skip so the batch completes.
-            display = f"[SKIPPED] {filename} - {exc.message}"
-            with lock:
-                on_progress(
-                    n_converted=0,
-                    n_skipped=1,
-                    n_errors=0,
-                    display_text=display,
-                    log_text=display + "\n",
-                )
+            _emit_skip(filename, exc.message, lock, on_progress)
             return
+
+        if copy:
+            source_codec = _probe_audio_codec(input_path)
+            if not source_codec:
+                _emit_skip(
+                    filename,
+                    "could not read the source codec for stream copy",
+                    lock,
+                    on_progress,
+                )
+                return
+            if not copy_codec_allowed(output_format, source_codec):
+                _emit_skip(
+                    filename,
+                    f"source codec {source_codec} cannot be copied into "
+                    f"{output_format.upper()}; disable Stream Copy to re-encode",
+                    lock,
+                    on_progress,
+                )
+                return
 
         base_name = os.path.splitext(filename)[0]
         # The extension is the format's *container* extension, not its name:
         # FFmpeg picks the muxer from the extension, so ALAC must be written
         # as `.m4a` (formats.OUTPUT_EXTENSIONS).
-        output_name = f"{base_name}.{output_extension(output_format)}"
+        extension = output_extension(output_format)
+        output_name = f"{base_name}.{extension}"
         output_path = os.path.join(output_dir, output_name)
+
+        if overwrite == "skip" and os.path.exists(output_path):
+            _emit_skip(
+                filename,
+                f"output {output_name} exists (overwrite rule: skip)",
+                lock,
+                on_progress,
+            )
+            return
+
+        if overwrite == "rename":
+            output_name, output_path = _next_free_output_name(
+                output_dir,
+                base_name,
+                extension,
+                None if is_dry_run else produced_outputs,
+                lock,
+            )
+            if not is_dry_run:
+                claimed_output = output_path
+
         # The output directory defaults to the input directory, so a
-        # same-format render would otherwise resolve to the source path.
-        # FFmpeg refuses to read and write one path, so the render lands in a
-        # sibling temporary file and is swapped in atomically below.
-        in_place = re_render and os.path.abspath(output_path) == os.path.abspath(
-            input_path
-        )
+        # same-format render (or remux) would otherwise resolve to the source
+        # path.  FFmpeg refuses to read and write one path, so the render
+        # lands in a sibling temporary file and is swapped in atomically below.
+        in_place = (re_render or copy) and os.path.abspath(
+            output_path
+        ) == os.path.abspath(input_path)
         target_path = output_path
         if in_place:
             stem, ext = os.path.splitext(output_path)
@@ -568,24 +826,21 @@ def process_single_file(
                 slot_idx,
                 lock,
                 on_progress,
+                copy=copy,
             )
             return
 
-        if not _claim_output_path(output_path, produced_outputs, lock):
-            display = (
-                f"[SKIPPED] {filename} - output {output_name} already "
-                "produced from another source in this run"
-            )
-            with lock:
-                on_progress(
-                    n_converted=0,
-                    n_skipped=1,
-                    n_errors=0,
-                    display_text=display,
-                    log_text=display + "\n",
+        if overwrite != "rename":
+            if not _claim_output_path(output_path, produced_outputs, lock):
+                _emit_skip(
+                    filename,
+                    f"output {output_name} already produced from another "
+                    "source in this run",
+                    lock,
+                    on_progress,
                 )
-            return
-        claimed_output = output_path
+                return
+            claimed_output = output_path
 
         output_size = _convert_and_verify(
             input_path,
@@ -600,6 +855,10 @@ def process_single_file(
             processor,
             slot_vars,
             slot_idx,
+            bitrate_kbps=bitrate_kbps,
+            rate_mode=rate_mode,
+            resampler=resampler,
+            copy=copy,
         )
 
         gain_status = _apply_post_gain(
@@ -624,16 +883,24 @@ def process_single_file(
         )
         in_place_status = " [IN-PLACE]" if in_place else ""
 
+        status = "COPIED" if copy else "CONVERTED"
         display = (
-            f"[CONVERTED] {filename} -> {output_name} "
+            f"[{status}] {filename} -> {output_name} "
             f"({input_size:.1f}MB -> {output_size:.1f}MB)"
             f"{gain_status}{delete_status}{in_place_status}"
         )
         log = (
-            f"[CONVERTED] {filename} | "
+            f"[{status}] {filename} | "
             f"{input_format.upper()} -> {output_format.upper()} | "
             f"Size: {input_size:.2f}MB -> {output_size:.2f}MB"
         )
+        if copy:
+            log = (
+                f"[{status}] {filename} | "
+                f"{input_format.upper()} -> {output_format.upper()} | "
+                "Stream copy (no encode) | "
+                f"Size: {input_size:.2f}MB -> {output_size:.2f}MB"
+            )
         if gain_status:
             log += f" | {gain_status.strip()}"
         if deleted:
@@ -725,12 +992,32 @@ def run_conversion(
     normalize_mp3: bool = False,
     target_lufs: float = -16.0,
     dither: bool = True,
+    bitrate_kbps: int | None = None,
+    rate_mode: str = "auto",
+    resampler: str = RESAMPLER,
+    copy: bool = False,
+    overwrite: str = "replace",
 ) -> None:
     """Scan directory recursively, convert every audio file it finds.
 
     Mixed source formats are supported: each file is validated against its
     own detected format, and per-format counts are reported to the caller.
     """
+    options = EncodingOptions(
+        quality=quality,
+        bitrate_kbps=bitrate_kbps,
+        rate_mode=rate_mode,
+        resampler=resampler,
+        copy=copy,
+        overwrite=overwrite,
+        sample_rate=sample_rate,
+        bit_depth=bit_depth,
+        dither=dither,
+    )
+    option_errors = validation_errors(options, output_format)
+    if option_errors:
+        on_error(option_errors[0])
+        return
     processor = MusicFormatConverterProcessor()
 
     # Recursive discovery keeps each file's relative path so the output
@@ -809,6 +1096,11 @@ def run_conversion(
         tgt_lufs: float,
         proc: MusicFormatConverterProcessor | None = None,
         dith: bool = True,
+        b_kbps: int | None = None,
+        r_mode: str = "auto",
+        rsmp: str = RESAMPLER,
+        c_stream: bool = False,
+        ow: str = "replace",
     ) -> None:
         with use_batch(undo_batch):
             process_single_file(
@@ -831,6 +1123,11 @@ def run_conversion(
                 target_lufs=tgt_lufs,
                 dither=dith,
                 produced_outputs=produced_outputs,
+                bitrate_kbps=b_kbps,
+                rate_mode=r_mode,
+                resampler=rsmp,
+                copy=c_stream,
+                overwrite=ow,
             )
 
     def _worker(name: str) -> object:
@@ -853,6 +1150,11 @@ def run_conversion(
             target_lufs,
             processor,
             dither,
+            bitrate_kbps,
+            rate_mode,
+            resampler,
+            copy,
+            overwrite,
         )
         return None
 
