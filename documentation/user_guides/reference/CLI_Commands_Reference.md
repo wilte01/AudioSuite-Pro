@@ -441,11 +441,15 @@ Refinery stages, plus tools the pipeline does not contain.
 
 ### Music Format Converter
 
-Convert audio files between formats, with format-specific quality, sample rate
-and bit depth.
+Convert audio files between formats, with format-specific quality, explicit
+bitrate, VBR/CBR mode where the codec supports it, resampler choice, stream
+copy, artwork (where the target allows it) and tag preservation, and overwrite
+rules.
 
 ```bash
-audiosuite convert <directory> [--format FMT] [--quality Q] [--sample-rate HZ]
+audiosuite convert <directory> [--format FMT] [--quality Q]
+    [--bitrate KBPS] [--rate-mode MODE] [--resampler ENGINE]
+    [--copy | --no-copy] [--overwrite RULE] [--sample-rate HZ]
     [--bit-depth BITS] [--output-dir DIR] [OPTIONS]
 ```
 
@@ -454,14 +458,28 @@ audiosuite convert <directory> [--format FMT] [--quality Q] [--sample-rate HZ]
 - `--dry` / `--live` — List the files that would be converted, or convert them (default: live)
 - `--format FMT` — output format (default: flac)
 - `--quality Q` — `highest`, `high`, `medium` or `low` (default: highest)
-- `--sample-rate [source|44100|48000|88200|96000|176400|192000]` — output sample rate; `source` keeps the input's rate (default: source)
+- `--bitrate KBPS` — explicit bitrate in kbps for lossy output; overrides the quality preset (MP3 32–320, AAC/M4A/MP4/WMA 32–512, Opus 16–510; OGG, SPX and lossless targets refuse it)
+- `--rate-mode [auto|vbr|cbr]` — rate-control mode (default: auto). VBR is refused for WMA and lossless targets, CBR is refused for OGG and SPX, and an explicit bitrate with VBR is Opus only
+- `--resampler [soxr|swr]` — resampler used for sample-rate conversion (default: soxr)
+- `--copy` / `--no-copy` — remux the audio stream without re-encoding when the source codec fits the target container (default: off). Incompatible pairs are skipped with a reason; a copy cannot change the sample rate, bit depth, bitrate or rate mode
+- `--overwrite [replace|skip|rename]` — what to do when the output exists: replace, leave it and skip the source, or write the next free `_1`, `_2` name (default: replace)
+- `--sample-rate [source|44100|48000|88200|96000|176400|192000]` — output sample rate; `source` keeps the input's rate (default: source). SPX accepts only `source` because libspeex supports only 8, 16 or 32 kHz; FFmpeg chooses a supported rate and any explicit rate is refused
 - `--bit-depth [auto|16|24|32|float]` — bit depth for WAV output; `auto` preserves the source depth (default: auto)
 - `--output-dir DIR` — output directory
 - `--normalize-mp3` / `--no-normalize-mp3` — losslessly adjust MP3 output to a target loudness (default: off)
 - `--target-lufs LUFS` — target integrated loudness when `--normalize-mp3` is set (default: -16.0)
 - `--delete-originals` / `--keep-originals` — remove the source file after a successful conversion (default: keep)
 - `--dither` / `--no-dither` — TPDF dither when the output depth is lower than the source, WAV/AIFF only (default: on)
-- `--preset NAME` — load settings from a saved preset
+- `--preset NAME` — load settings from a saved preset; a saved Ask overwrite value becomes Replace for the CLI
+
+Embedded cover art is kept in MP3, M4A, MP4, ALAC, FLAC and WMA output; WAV,
+AIFF/AIF, OGG, Opus, SPX, AAC and WavPack map the audio stream only and drop
+the picture so the conversion still succeeds. Other video and subtitle streams
+are dropped, standard tags travel with `-map_metadata 0`, and custom tags
+survive in MP3, M4A, MP4, FLAC, OGG, Opus and WMA output. A copy run reports
+`[COPIED]` and `Stream copy (no encode)`; an encode reports `[CONVERTED]`. A
+request the codec cannot honour is refused with a named message before any file
+is written.
 
 **Examples:**
 
@@ -469,6 +487,10 @@ audiosuite convert <directory> [--format FMT] [--quality Q] [--sample-rate HZ]
 audiosuite convert "D:\Music\WAV" --format flac --output-dir "D:\Music\FLAC" --dry
 audiosuite convert "D:\Music\FLAC" --format mp3 --quality high --normalize-mp3
 audiosuite convert "D:\Music\WAV" --format flac --bit-depth 24 --sample-rate 96000 --json
+audiosuite convert "D:\Music\FLAC" --format mp3 --bitrate 192 --rate-mode cbr
+audiosuite convert "D:\Music\FLAC" --format opus --bitrate 96 --rate-mode cbr
+audiosuite convert "D:\Music\WAV" --format flac --sample-rate 48000 --resampler swr
+audiosuite convert "D:\Music\MP3" --format mp3 --copy --overwrite rename
 ```
 
 ### ASX Playlist Extractor

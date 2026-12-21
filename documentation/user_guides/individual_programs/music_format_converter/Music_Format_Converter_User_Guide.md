@@ -7,7 +7,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 ## Overview
 
-Music Format Converter converts a directory of audio files to another format with FFmpeg. It preserves metadata through the conversion path, supports format-specific quality controls, can resample audio, can choose WAV bit depth, dithers bit-depth reductions with TPDF noise, and optionally applies lossless MP3 loudness gain after conversion.
+Music Format Converter converts a directory of audio files to another format with FFmpeg. It preserves metadata and, where the target format can carry it, embedded cover art through the conversion path, supports format-specific quality controls, explicit bitrate and VBR/CBR choices where the codec allows them, can resample audio with a choice of resampler, can copy an already-compatible audio stream without re-encoding, can choose WAV bit depth, dithers bit-depth reductions with TPDF noise, and optionally applies lossless MP3 loudness gain after conversion.
 
 The converter accepts one or more input formats in a folder. It scans the input directory before processing and offers the union of the valid output formats for the formats it finds; each file is converted from its own detected format.
 
@@ -25,7 +25,7 @@ The converter accepts one or more input formats in a folder. It scans the input 
 - **Lossless/uncompressed: **FLAC, WAV, ALAC (M4A container), APE, AIFF, AIF, WV, MPC, and DSF are recognised as lossless input categories.
 - **ALAC output: **ALAC is written inside an M4A container, so the output file is named with the .m4a extension, not .alac. ALAC and AAC-M4A share that extension, so a later run to either format replaces the earlier .m4a file with the same name.
 - **Unsupported output: **APE, MPC, and DSF can be detected as input but are excluded as outputs because the converter has no supported encoder for them.
-- **Conversion restrictions: **A same-format job is skipped unless it asks for a WAV bit-depth change or a sample-rate conversion, which re-renders the audio; lossy input cannot be converted to a lossless output because quality cannot be recovered. When the output folder is the input folder, a same-format re-render is written to a temporary file and swapped in atomically, so the original is only replaced by a complete file.
+- **Conversion restrictions: **A same-format job is skipped unless it asks for a WAV bit-depth change, a sample-rate conversion or stream copy, which rewrites the audio; lossy input cannot be converted to a lossless output because quality cannot be recovered. When the output folder is the input folder, a same-format re-render or remux is written to a temporary file and swapped in atomically, so the original is only replaced by a complete file.
 
 ## System Requirements
 
@@ -40,24 +40,27 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 1. Open Music_Format_Converter.pyw.
 1. Select an input directory containing audio files.
 1. Select an output format from the formats the detected inputs allow.
-1. Choose quality from its menu, set sample rate and bit depth on their sliders where applicable, and choose an output folder.
+1. Choose quality from its menu, set an explicit bitrate, rate mode, resampler or stream copy where wanted, set sample rate and bit depth on their sliders where applicable, and choose an output folder.
 1. Leave Delete Originals disabled and review the Dry Run preview first.
 1. Click the conversion start button and monitor Processing.
 1. Review Results and the conversion log before using deletion or a large batch.
 
 ## Setup
 
-![The Setup tab with the sample folder selected: the run controls, presets, output directory, output format, Quality Preset, sample-rate and bit-depth sliders, post-conversion options and START CONVERSION](images/setup.png)
+![The Setup tab with the sample folder selected: the run controls, presets, output directory, output format, If Output Exists, Quality Preset, bitrate and rate mode, resampler and stream copy, sample-rate and bit-depth sliders, post-conversion options and START CONVERSION](images/setup.png)
 
-Setup contains the input directory, output format, quality, sample rate, WAV bit depth, MP3 normalisation, target LUFS, output directory, presets, and run controls. Changing the input folder triggers a scan and updates the detected-format label and output-format choices. The settings scroll in their own column when the window is shorter than they are, so the title, the presets and the run controls stay above them and the **START CONVERSION** button stays at the bottom of the tab, below the settings, at any window size. The conversion rules and supported formats in this guide are the reference for what a job does.
+Setup contains the input directory, output format, If Output Exists, quality, bitrate and rate mode, resampler, stream copy, sample rate, WAV bit depth, MP3 normalisation, target LUFS, dither, output directory, presets, and run controls. Changing the input folder triggers a scan and updates the detected-format label and output-format choices. The settings scroll in their own column when the window is shorter than they are, so the title, the presets and the run controls stay above them and the **START CONVERSION** button stays at the bottom of the tab, below the settings, at any window size. The conversion rules and supported formats in this guide are the reference for what a job does.
 
 - **Input Directory: **The source folder to scan. The converter processes supported files in that directory.
 - **Output Format: **The selected target extension. The menu excludes the detected input format, invalid lossy-to-lossless targets, and unsupported APE, MPC, and DSF output.
+- **If Output Exists: **What to do when the output file already exists: Ask (the GUI default), Replace, Skip, or Rename. Ask prompts before a live run when a target exists: Yes replaces, No skips, and Cancel stops the run. Skip leaves the existing output untouched and reports the source as skipped. Rename picks the next free name (`_1`, `_2`, ...) and reports the name it wrote. The CLI and Master Driver default to replace.
 - **Quality Preset: **Format-specific codec quality or bitrate selection.
-- **Sample Rate: **A slider that snaps to Keep source or one of the supported rates: 44100, 48000, 88200, 96000, 176400, or 192000 Hz. The rate it currently holds is shown above the track and the accepted rates to its right.
+- **Bitrate, Rate Mode and Resampler: **Bitrate (kbps) sets an explicit bitrate for lossy output and overrides the quality preset; leave it blank to use the preset. Rate Mode chooses Auto, VBR or CBR where the codec supports it. Resampler chooses SoXR (the default) or SWR whenever a sample-rate conversion runs, and the chosen engine appears in the FFmpeg resampler filter chain. A request the codec cannot honour is refused with a named message before the run starts.
+- **Stream copy (remux, no re-encode): **Off by default. When ticked, the audio bitstream is copied unchanged with no encoder and no filter, so the decoded audio is bit-identical to the source. It is allowed only when the source codec already fits the target: MP3 to MP3, AAC to AAC/M4A/MP4, ALAC to M4A/MP4, FLAC to FLAC, Vorbis to OGG, Opus to Opus, WMA to WMA, WavPack to WV, Speex to SPX, and PCM to WAV or AIFF. Any other pair is skipped with a reason. A copied run reports `[COPIED]` and `Stream copy (no encode)` instead of a conversion. Stream copy cannot change the sample rate, WAV bit depth, bitrate or rate mode.
+- **Sample Rate: **A slider that snaps to Keep source or one of the supported rates: 44100, 48000, 88200, 96000, 176400, or 192000 Hz. SPX output accepts only Keep source: libspeex accepts only 8, 16 or 32 kHz, so FFmpeg chooses a supported rate and any explicit rate is refused. The rate it currently holds is shown above the track and the accepted rates to its right.
 - **Bit Depth: **A slider that snaps to Auto, 16, 24, 32, or float, with source-preserving behaviour where supported. It is disabled unless WAV is the output format. Selecting WAV as the output for a WAV folder re-renders at the chosen depth (or keeps the source depth when Auto is left in place).
 - **Dither (TPDF): **On by default. Applies triangular-PDF dither whenever the output depth is lower than the source, for WAV and AIFF alike. This removes the tonal quantization distortion that a bare depth reduction produces; leave it on unless you specifically need bit-identical legacy output.
-- **Resampling: **Whenever a sample rate other than Source is chosen, the conversion uses the SoX resampler for a steep, alias-free anti-alias filter.
+- **Resampling: **Whenever a sample rate other than Source is chosen, the conversion uses the selected resampler for a steep, alias-free anti-alias filter.
 - **Output Directory: **Optional separate destination. If blank, output defaults to the input directory.
 - **Delete original files after successful conversion: **Deletes the source only after a successful converted output exists, with confirmation in the GUI.
 - **Normalise MP3 output to target loudness: **Optionally measures the converted MP3 and applies lossless track gain toward the target LUFS, default -16 LUFS. The target is a slider from -40 to -5 LUFS, with its current value above the track and the accepted range to the right.
@@ -79,20 +82,36 @@ Higher quality presets give better quality and larger files.
 - **WMA: **320, 256, 192 or 128 kbps.
 - **SPX (Speex): **Speex quality 8, the codec's top tier (a single fixed tier).
 
+Explicit bitrate and rate mode are checked against what each codec actually honours:
+
+- **MP3: **VBR tiers V0/V2/V4/V6 and CBR tiers 320/256/192/128 kbps; explicit bitrate 32 to 320 kbps with CBR or Auto.
+- **AAC, M4A and MP4: **VBR quality 2/1.5/1/0.5 and CBR tiers 320/256/192/128 kbps; explicit bitrate 32 to 512 kbps with CBR or Auto.
+- **OGG (Vorbis): **VBR quality 10/8/6/4 only. CBR and explicit bitrate are refused because libvorbis ignores a target bitrate.
+- **Opus: **VBR (default) and CBR at 256/192/128/96 kbps; explicit bitrate 16 to 510 kbps. Opus is the only codec that accepts an explicit bitrate together with VBR.
+- **WMA: **CBR only at 320/256/192/128 kbps; explicit bitrate 32 to 512 kbps. VBR is refused.
+- **SPX: **VBR quality 8 only. CBR and explicit bitrate are refused. An explicit sample rate is refused too: SPX accepts only 8, 16 or 32 kHz, so leave Sample Rate on Keep source and let FFmpeg choose the rate.
+- **Lossless targets: **FLAC, WAV, AIFF/AIF, ALAC and WV refuse an explicit bitrate and any explicit VBR or CBR choice.
+- **Mixed pairs: **An explicit bitrate with VBR is refused for every codec except Opus; choose CBR or Auto instead. A bitrate outside the codec's range is refused with the range named.
+
+## Artwork and Tags
+
+Embedded cover art is kept when the target format can carry it: an attached picture is copied into MP3, M4A, MP4, ALAC, FLAC and WMA output. WAV, AIFF/AIF, OGG, Opus, SPX, AAC and WavPack cannot take an attached picture stream through FFmpeg, so the audio converts normally and the picture is dropped instead of failing the file. Real video streams and subtitle tracks are dropped for every target. Standard tags travel with `-map_metadata 0`. MP3, FLAC, OGG, Opus and WMA outputs keep custom tags through FFmpeg; M4A and MP4 outputs also keep custom tags, which are restored after the encode as iTunes freeform atoms because FFmpeg's MP4 muxer drops unknown fields. In a stream copy the codec bitstream is unchanged and the report says copy, not encode.
+
 ## Conversion Behaviour
 
 1. Discover supported files in the input directory.
-1. Validate that input and output formats are compatible.
-1. Build FFmpeg parameters for the selected format, quality, sample rate, and bit depth.
-1. Apply the dither and resampler filter: TPDF dither on a depth reduction, and the SoX resampler on any sample-rate conversion.
-1. Convert each file with retry handling and write the output filename with the target extension.
-1. Preserve metadata through the conversion path.
+1. Validate that input and output formats are compatible, and refuse any bitrate, rate mode, sample rate, resampler or stream-copy pair the codec cannot honour.
+1. Resolve the output name with the If Output Exists rule (replace, skip or the next free `_1`, `_2` name).
+1. Build FFmpeg parameters for the selected format, quality, explicit bitrate, rate mode, sample rate, bit depth and resampler.
+1. Apply the dither and resampler filter: TPDF dither on a depth reduction, and the selected resampler (SoXR or SWR) on any sample-rate conversion. A stream copy adds no filter.
+1. Convert each file with retry handling and write the output filename with the target extension; a stream copy passes the audio bitstream through unchanged.
+1. Preserve metadata, keep embedded cover art in the formats that can hold it, drop other video and subtitle streams, and restore MP4 custom tags the muxer would drop.
 1. Optionally measure and losslessly adjust MP3 output toward the target LUFS.
 1. Optionally delete the original after output success and record the deletion snapshot.
 
 ## Dry Run and Live Update
 
-- **Dry Run: **Simulates each valid conversion, estimates input/output size, reports deletion and MP3-normalisation actions, and writes no audio files.
+- **Dry Run: **Simulates each valid conversion, estimates input/output size, reports deletion, stream-copy and MP3-normalisation actions, previews the name a rename rule would use and reports files a skip rule would leave alone, and writes no audio files or directories.
 - **Live Update: **Runs FFmpeg conversion and writes outputs to the destination or input directory.
 - **Skipped: **Same-format jobs that request neither a bit depth nor a sample rate, lossy-to-lossless conversions, unsupported output targets, and configured recovery skips are reported as skipped.
 - **Errors: **FFmpeg failures, timeouts, permissions, and unexpected failures are reported as errors.
@@ -108,7 +127,7 @@ Processing shows one worker slot per logical CPU (at most eight), progress, conv
 
 ## Logs
 
-The converter writes its processing log in the resolved output directory. The log contains per-file conversion status, format transition, size information, the Dither (TPDF) ON/OFF setting, skipped reasons, errors, and summary counts.
+The converter writes its processing log in the resolved output directory. The header records the Output Format, Quality Preset, Bitrate, Rate Mode, Resampler, Stream Copy, Overwrite, Sample Rate, Bit Depth, Directories, Delete Originals and Dither (TPDF). The per-file entries contain conversion or copy status, format transition, size information, skipped reasons, errors, and summary counts. A copied file is reported as `[COPIED]` with `Stream copy (no encode)`; an encode stays `[CONVERTED]`.
 
 ## Command Line
 
@@ -118,23 +137,29 @@ python -m audio_suite_shared.cli_app convert <folder> --format flac --dry\
 python -m audio_suite_shared.cli_app convert <folder> --format mp3 --quality highest --output-dir <out>\
 python -m audio_suite_shared.cli_app convert <folder> --format mp3 --normalize-mp3 --target-lufs -16\
 python -m audio_suite_shared.cli_app convert <folder> --format m4a --delete-originals --live --json\
-python -m audio_suite_shared.cli_app convert <folder> --format wav --bit-depth 16 --no-dither
+python -m audio_suite_shared.cli_app convert <folder> --format wav --bit-depth 16 --no-dither\
+python -m audio_suite_shared.cli_app convert <folder> --format mp3 --bitrate 192 --rate-mode cbr\
+python -m audio_suite_shared.cli_app convert <folder> --format flac --sample-rate 96000 --resampler swr\
+python -m audio_suite_shared.cli_app convert <folder> --format mp3 --copy --overwrite rename
 
-CLI options include --format, --quality, --sample-rate, --bit-depth, --output-dir, --dither/--no-dither, --normalize-mp3, --target-lufs, --delete-originals/--keep-originals, --dry/--live, --preset, and --json. Saved presets can supply output and quality settings.
+CLI options include --format, --quality, --bitrate, --rate-mode, --resampler, --copy/--no-copy, --overwrite, --sample-rate, --bit-depth, --output-dir, --dither/--no-dither, --normalize-mp3, --target-lufs, --delete-originals/--keep-originals, --dry/--live, --preset, and --json. Saved presets can supply output, quality and encoding settings; a preset's Ask overwrite value becomes Replace for a CLI run because the CLI has no prompt.
 
 ## Master Driver Use
 
-From the Master Driver, open UTIL and select Music Format Converter. The card detects input formats from the shared directory, passes the shared mode and orchestration state, and launches the converter workflow. The card carries its own Output Format, Quality, Sample Rate, Bit Depth, Target LUFS, the MP3 loudness switch, TPDF dither, Delete original files after conversion and Output Directory fields, and the batch passes those values to the window. Bit Depth is greyed out unless the chosen format carries one, and the card resets it to auto with a note when the format changes.
+From the Master Driver, open UTIL and select Music Format Converter. The card detects input formats from the shared directory, passes the shared mode and orchestration state, and launches the converter workflow. The card carries its own Output Format, Quality, Bitrate, Rate Mode, Resampler, Stream copy, If Output Exists, Sample Rate, Bit Depth, Target LUFS, the MP3 loudness switch, TPDF dither, Delete original files after conversion and Output Directory fields, and the batch passes those values to the window. Bit Depth is greyed out unless the chosen format carries one, and the card resets it to auto with a note when the format changes. If the card's encoding options cannot work together (for example an explicit bitrate for OGG, VBR for WMA, or a sample rate for SPX), the step blocks with the reason before a window opens.
 
 ## Troubleshooting
 
 - **No output format available: **The input may have no supported files, may contain only APE, MPC, or DSF files, or every valid output may be prohibited by conversion rules.
 - **Some files skipped in a mixed run: **Files already in the target format, and lossy files targeted at a lossless format, are skipped per file — the rest still convert.
-- **Two sources produced the same output name: **When two files in one folder share a stem but differ in extension (for example song.flac and song.wav both targeting song.mp3), only the first is converted; the other is reported as skipped rather than overwriting the first output.
+- **Two sources produced the same output name: **When two files in one folder share a stem but differ in extension (for example song.flac and song.wav both targeting song.mp3), with Replace or Skip only the first is converted and the other is reported as skipped rather than overwriting the first output. With Rename the second gets the next free `_1` name instead.
 - **FFmpeg required: **Install FFmpeg and ensure the application can find it before starting.
 - **Conversion skipped: **Check whether the input and output are the same format without a bit-depth or sample-rate change, or whether a lossy-to-lossless conversion was requested.
 - **Originals were not deleted: **Deletion occurs only after output success and may fail separately; review the status and log.
 - **MP3 normalisation failed: **Conversion can still succeed while gain status reports measurement or gain failure. Review the log and output file.
+- **A bitrate, rate mode, sample rate or resampler was refused: **The message names the codec and what it accepts. OGG and SPX take no explicit bitrate or CBR; WMA takes no VBR; explicit bitrate with VBR is Opus only; lossless targets take neither; SPX refuses any sample rate other than Keep source because libspeex accepts only 8, 16 or 32 kHz; valid bitrate ranges are MP3 32 to 320 kbps, AAC/M4A/MP4 32 to 512, Opus 16 to 510 and WMA 32 to 512.
+- **A stream copy was skipped: **The source codec does not fit the target container, or it needs a sample-rate, bit-depth, bitrate or rate-mode change that a copy cannot make. Clear Stream copy to re-encode instead, or review the reported reason.
+- **An existing output was left alone: **With If Output Exists set to Skip, the existing file is kept and the source is reported as skipped. Choose Replace to overwrite it, or Rename to write the next free `_1`, `_2` name.
 
 ## Safety and Recovery
 

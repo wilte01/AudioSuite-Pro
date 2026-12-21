@@ -1820,6 +1820,16 @@ def slide_conversion(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
+                "Explicit bitrate and VBR/CBR where the codec supports both; "
+                "SoXR or SWR resampler",
+                marker="\u2022",
+            ),
+            Line(
+                "Stream copy remux, cover art where the target allows it, tags, "
+                "and Replace, Skip or Rename overwrite rules",
+                marker="\u2022",
+            ),
+            Line(
                 "Actively prevents invalid conversions: same-format "
                 "re-encodes and lossy to lossless",
                 marker="\u2022",

@@ -17,6 +17,51 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Converter encoding options, stream copy, artwork mapping and overwrite
+  rules (WP-4, PLAN_2026-12-17_feature_roadmap.md).** NEW
+  `music_format_converter/core/encoding_options.py` owns `EncodingOptions`,
+  the per-codec capability table (`CodecCapability`, `LOSSY_CAPABILITIES`),
+  `RATE_MODES`, `RESAMPLERS`, `OVERWRITE_RULES`, `ARTWORK_FORMATS`,
+  `parse_bitrate`, `rate_error`, `sample_rate_error`, `validation_errors`,
+  `rate_control_args`, `copy_codec_allowed` (`COPY_COMPATIBILITY`) and
+  `is_mp4_output`, shared by CLI, GUI and Master Driver. FFmpeg 8.0.1
+  `aresample` accepts only `swr` and `soxr`, so the plan's `sox` option is
+  not offered (D29). `ffmpeg_params.py` emits the preset or explicit
+  bitrate/VBR/CBR arguments, the selected `aresample=resampler=<engine>`
+  filter, a `-codec:a copy` branch with no filter, and a format-aware artwork
+  map: MP3, M4A, MP4, ALAC, FLAC and WMA use
+  `-c:v copy -map 0:a -map 0:v? -map -0:V? -map_metadata 0`; WAV, AIFF/AIF,
+  OGG, Opus, SPX, AAC and WavPack use `-vn -map 0:a` with the same metadata
+  maps because FFmpeg 8.0.1 rejects or drops a picture stream there (D30).
+  The resampler default is re-exported from `encoding_options` and the CLI's
+  sample-rate and bit-depth choices read the shared preset lists. Copy
+  validation and the core run refuse a non-auto bit depth on every target,
+  and `copy_codec_allowed` normalises the ALAC output name to its M4A
+  container. `sample_rate_error` refuses an explicit sample rate for SPX
+  (libspeex accepts only 8, 16 or 32 kHz), so validation and the command
+  builder stop the run before FFmpeg sees it; `source` leaves `-ar` off and
+  lets FFmpeg pick a supported rate.
+  `file_processor.py` adds codec and tag probes,
+  copy-compatibility skips, an M4A/MP4/alac custom-tag post-pass that restores
+  freeform `----:com.apple.iTunes:<key>` atoms FFmpeg drops, `[COPIED]` and
+  `Stream copy (no encode)` reporting, in-place temp swap for copy, and
+  overwrite replace/skip/rename with atomic next-free-name claims and dry-run
+  previews. `cli_args.py`, `cli.py`, `app.py`, `ui/setup_tab.py`,
+  `master_driver/state/app_state.py`, `ui/cards/converter_card.py` and
+  `runner/arg_builder.py` carry the new fields and validate through
+  `EncodingOptions`; the GUI's Ask overwrite value prompts on live collisions
+  only. `guide_links.py` adds the encoding and overwrite targets; guide, CLI
+  reference, presentation, figures and `.docx` guides are rebuilt. Tests:
+  new `music_format_converter/tests/test_encoding_options.py` (unit table plus
+  real-FFmpeg acceptance: decoded rate/depth/duration/measured bitrate, each
+  VBR/CBR mode, resampler chain, packet-MD5 copy, artwork/standard/custom tag
+  equality in MP3/M4A/FLAC, a cover-art source converting to every output
+  format with the picture kept only where supported, video/subtitle drop,
+  overwrite rules, SPX sample-rate refusals) and
+  extended `test_file_processor.py`,
+  `test_cli_args.py`, `test_cli.py`, `test_app.py`, `test_setup_tab.py`,
+  Master Driver card/state/runner tests, preset trio and utility-card option
+  parity locks. No new dependency.
 - **Restoration ordered chains, pure diagnosis and chain presets (WP-3,
   PLAN_2026-12-17_feature_roadmap.md).** `restoration/core/chain.py` adds the
   ordered `Stage`, validated `apply_chain`, per-stage measured `StageReport`,

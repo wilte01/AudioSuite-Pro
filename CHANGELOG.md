@@ -65,6 +65,32 @@ used once, and every bullet belongs to exactly one of them.
   readout and disables Export PNG and Open in Waveform Editor. Spectral Viewer
   stays read-only.
 
+- **Music Format Converter adds explicit bitrate, VBR/CBR choice, resampler
+  choice, stream copy, artwork preservation and overwrite rules.** The Setup
+  tab, CLI and Master Driver card share one set of encoding options. Bitrate
+  sets an explicit kbps value for lossy output and overrides the quality
+  preset; Rate Mode chooses Auto, VBR or CBR where the codec supports it, and
+  an unsupported choice is refused with a named message before the run starts
+  (OGG and SPX take no explicit bitrate or CBR, WMA takes no VBR, SPX refuses
+  any sample rate other than Source because libspeex accepts only 8, 16 or
+  32 kHz, an explicit bitrate with VBR is Opus only, and lossless targets take
+  neither). Resampler chooses SoXR (default) or SWR whenever a sample-rate
+  conversion runs, and the chosen engine appears in the FFmpeg filter chain.
+  Stream copy remuxes an already-compatible audio stream with no encoder or
+  filter, keeps the bitstream bit-identical, skips incompatible pairs with a
+  reason, and reports `[COPIED]` instead of `[CONVERTED]`; it refuses any
+  rate, depth, bitrate or rate-mode change. Embedded cover art is kept when
+  the target format can hold it (MP3, M4A, MP4, ALAC, FLAC and WMA); targets
+  that cannot carry a picture (WAV, AIFF/AIF, OGG, Opus, SPX, AAC and
+  WavPack) convert the audio and drop the picture instead of failing. Other
+  video and subtitle streams are dropped, and custom tags also survive in
+  M4A and MP4 output. If Output Exists offers Ask (the GUI default), Replace,
+  Skip or Rename: Skip leaves the existing file untouched, Rename writes the
+  next free `_1`, `_2` name and reports it, and the CLI and Master Driver
+  default to Replace. The CLI gains `--bitrate`, `--rate-mode`, `--resampler`,
+  `--copy`/`--no-copy` and `--overwrite`; saved presets carry the new settings
+  and a preset's Ask value becomes Replace for a CLI run.
+
 ### Changed
 - **Spectral Repair repairs several regions, adds Harmonic heal and plays a
   looped before/after preview.** The window keeps an ordered Regions list:
