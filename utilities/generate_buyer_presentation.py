@@ -42,12 +42,12 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (58,555 exact at 3.6.0).
+#: Rounded Markdown line count quoted on slide 7 (58,562 exact at 3.6.0).
 MARKDOWN_LINES = "58,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "180k"
-PRODUCTION_ROUND = "180,000"
-TEST_COUNT = "16,020"
+PRODUCTION_K = "181k"
+PRODUCTION_ROUND = "181,000"
+TEST_COUNT = "16,022"
 TEST_MODULES = "563"
 REPLACEMENT_RANGE = "£265k - 774k (central ~413k)"
 
@@ -850,7 +850,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("869", "commits in 90 days", "one continuous build cycle", NAVY),
+        ("870", "commits in 90 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

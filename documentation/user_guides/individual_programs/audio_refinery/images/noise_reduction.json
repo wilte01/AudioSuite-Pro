@@ -1,0 +1,13 @@
+{
+  "captured_by": "utilities/capture_guide_shots.py",
+  "dpi": 120,
+  "height": 373,
+  "palette": "Purple",
+  "png_bytes": 54961,
+  "png_sha256": "715b6df4ca5012addb5261f8b8d60ea86db4d275a68b53980a27a792d762b2ce",
+  "shot": "noise_reduction",
+  "tab": "setup",
+  "theme": "Light",
+  "tool": "audio_refinery",
+  "width": 839
+}

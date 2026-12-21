@@ -144,7 +144,9 @@ the mode its written-file summary reports.
 Changed in 3.6.0: Artwork Extractor, CUE Sheet Generator, Spectral Repair and
 Waveform Editor join the plans, so every guide with a window carries figures.
 The two editors open an invented sample clip; the two batch tools show their
-own sample runs.
+own sample runs.  The Audio Refinery's Noise Reduction panel joins the
+close-ups, showing the engine picker with DPDFNet selected; the helper ticks
+the stage and broadband switches and checks that state before capture.
 """
 
 from __future__ import annotations
@@ -1165,6 +1167,25 @@ def _refinery_dynamics_example(app: Any) -> None:
         raise RuntimeError(f"the dynamics panel refused the example values: {refused}")
 
 
+def _refinery_noise_example(app: Any) -> None:
+    """Enable Noise Reduction and show DPDFNet selected in the engine picker."""
+    from noise_reduction.core.models import DPDFNET_ENGINE
+
+    widgets = app._setup_state["noise_widgets"]
+    app._setup_state["stage_vars"]["reduce_noise"].set(True)
+    app.config.reduce_noise = True
+    widgets["broadband"].set(True)
+    widgets["engine"].set(DPDFNET_ENGINE)
+    if not (
+        app.config.reduce_noise
+        and app.config.noise_reduction_params.reduce_broadband
+        and app.config.noise_reduction_params.broadband_engine == DPDFNET_ENGINE
+        and widgets["broadband"].get()
+        and widgets["engine"].get() == DPDFNET_ENGINE
+    ):  # pragma: no cover - guard
+        raise RuntimeError("the Noise Reduction panel did not take the example state")
+
+
 def _populate_run_processing(app: Any, run: SampleRun, tool_id: str) -> None:
     """Show *run* part-way through on the tool's Processing tab.
 
@@ -1784,6 +1805,7 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         window=(900, 850),
         populate=GENERIC_POPULATE,
         panel_shots=(
+            PanelShot("setup", "Noise Reduction", _refinery_noise_example),
             PanelShot("setup", "Parametric EQ", _refinery_eq_example),
             PanelShot("setup", "Dynamics", _refinery_dynamics_example),
         ),

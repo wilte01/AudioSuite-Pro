@@ -39,7 +39,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ## The Setup Tab
 
-![The Setup tab with the Best Audio row, the seven stage panels and the Plugins card, in the order the pipeline runs them](images/setup.png)
+![The Setup tab with the Best Audio row and the scrollable stage panels, in the order the pipeline runs them](images/setup.png)
 
 The Setup tab holds everything a run needs, in the order you work through it.
 
@@ -128,6 +128,8 @@ The written file is measured again afterwards. If it misses what the run claimed
 #### Noise Reduction
 
 Off until you tick the stage. Two independent halves: hum removal, then a broadband engine you choose.
+
+![The Noise Reduction panel opened to Settings, with the stage and broadband noise reduction ticked and DPDFNet selected](images/noise_reduction.png)
 
 - **Enable Hum Removal: **removes mains hum. **Auto (detect)** is the default: the stage measures the file, decides whether the hum is **50 Hz** or **60 Hz**, finds which of its harmonics actually carry hum and how strong each is, and notches only those. That matters because the wrong frequency both misses the hum and cuts clean music - a 50 Hz recording loses bass to a 60 Hz cascade - and a fixed cascade also cuts seven silent notches a hum that carries only its first partial never needed. The per-file line and the run report state the measurement, for example `hum=on 50 Hz auto, 4 harmonics, 21 dB`, so what was found is visible. **Harmonics (1-20)** (default 8) is the highest partial the detector will look for, and **Q Factor (1-100)** (default 30) is the notch width. Choosing **50 Hz** or **60 Hz** instead turns detection off and notches the fixed cascade at that frequency up to the harmonic count, which is the override for a known-hum catalogue.
 - **Enable Broadband Noise Reduction: **turns on the broadband half, using the engine selected below.

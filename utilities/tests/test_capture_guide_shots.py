@@ -16,7 +16,9 @@ Changed in 2.5.0: initial version - the lock and its vocabulary registry, held
 for every declaring tool.
 
 Changed in 3.6.0: locks that a mapped matplotlib canvas is re-synced to its own
-pixel size after a DPI-aware capture maps the window.
+pixel size after a DPI-aware capture maps the window, and that the Audio
+Refinery Noise Reduction shot helper enables the stage and broadband switches
+and selects DPDFNet.
 """
 
 from __future__ import annotations
@@ -204,6 +206,47 @@ class TestProgressBar:
         finally:
             for widget in (box, bar, stats, status):
                 widget.destroy()
+
+
+class TestRefineryNoiseShot:
+    """The Noise Reduction close-up's helper and plan keep the caption's state."""
+
+    def test_the_helper_ticks_the_stage_and_broadband_and_selects_dpdfnet(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import StageConfig
+        from audio_refinery.ui import setup_tab
+        from noise_reduction.core.models import DPDFNET_ENGINE
+
+        config = StageConfig()
+        state = setup_tab.build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=None,
+            config=config,
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+        )
+        app = SimpleNamespace(_setup_state=state, config=config)
+
+        capture._refinery_noise_example(app)
+
+        assert config.reduce_noise is True
+        assert state["stage_vars"]["reduce_noise"].get() is True
+        assert state["noise_widgets"]["broadband"].get() is True
+        assert config.noise_reduction_params.reduce_broadband is True
+        assert state["noise_widgets"]["engine"].get() == DPDFNET_ENGINE
+        assert config.noise_reduction_params.broadband_engine == DPDFNET_ENGINE
+        assert state["noise_widgets"]["dpdfnet_note"].winfo_manager() == "pack"
+        assert state["noise_widgets"]["allow_row"].winfo_manager() == ""
+        plan = next(p for p in capture.TOOL_PLANS if p.tool_id == "audio_refinery")
+        assert any(
+            shot.title == "Noise Reduction"
+            and shot.prepare is capture._refinery_noise_example
+            for shot in plan.panel_shots
+        )
 
 
 class TestCanvasResync:

@@ -26,7 +26,7 @@ locked to sliders for every bounded number, with no typed field left behind.
 Changed in 3.5.1: Phase 3 moves the stage explanations into the guide and
 locks the Guide links and short control labels.
 
-Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
+Changed in 3.6.0: locks the engine picker, DPDFNet and the broadband switch.
 """
 
 from __future__ import annotations
@@ -1234,6 +1234,18 @@ class TestNoiseEnginePanel:
         widgets["amount"].set(35)
 
         assert config.noise_reduction_params.neural_amount == pytest.approx(0.35)
+
+    def test_the_broadband_switch_writes_the_params(self, parent: tk.Frame) -> None:
+        """A programmatic tick reaches the run, not only the checkbox display."""
+        from audio_refinery.core.models import StageConfig
+
+        config = StageConfig()
+        widgets = self._build(parent, config)["noise_widgets"]
+
+        widgets["broadband"].set(True)
+
+        assert widgets["broadband"].get() is True
+        assert config.noise_reduction_params.reduce_broadband is True
 
     def test_the_16_bit_opt_in_is_off_and_writes_back(self, parent: tk.Frame) -> None:
         """The downmix is a deliberate choice: off at build time, one tick on."""

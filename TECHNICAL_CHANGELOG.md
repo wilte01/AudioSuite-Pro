@@ -50,10 +50,14 @@ used once, and every bullet belongs to exactly one of them.
   target to `Engine - RNNoise` and adds `audio_refinery.noise.dpdfnet`.
   Guide, CLI reference, README, THIRD_PARTY_NOTICES, CLI schema/payload corpus,
   CHANGELOG and this file updated; `guide_text_moves.tsv` AR-10/AR-11 follow
-  the renamed RNNoise heading. The guide's existing figures show the collapsed
-  Noise Reduction panel, so no committed image changed; a new Noise Reduction
-  panel close-up was not captured because this host's Remote Desktop session is
-  disconnected (`ImageGrab`: `OSError: screen grab failed`). Spike evidence on
+  the renamed RNNoise heading. Follow-up with the desktop connected: the real
+  DPDFNet test passed (`1 passed, 19 deselected` with `--no-cov`, with the model
+  cached), the real Audio Refinery window was checked with Spectral gate,
+  RNNoise and DPDFNet each selected, and `utilities/capture_guide_shots.py`
+  captured the new Noise Reduction close-up (`images/noise_reduction.png`, with
+  the stage and broadband noise reduction ticked and DPDFNet selected), refreshed
+  the other Audio Refinery figures and `build_user_guides.py` rebuilt that guide.
+  Spike evidence on
   the 3-minute 48 kHz stereo fixture (`dpdfnet2_48khz_hr`, per channel): 61.45 s
   wall, 0.34x real time, shape `(8640000, 2)` float32 finite, noise gaps
   -29.12 -> -67.10 dB (37.98 dB reduction), synthetic speech -20.18 -> -36.41 dB
