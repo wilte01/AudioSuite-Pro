@@ -38,15 +38,18 @@ used once, and every bullet belongs to exactly one of them.
   validation and the core run refuse a non-auto bit depth on every target,
   and `copy_codec_allowed` normalises the ALAC output name to its M4A
   container. `sample_rate_error` refuses an explicit sample rate for SPX
-  (libspeex accepts only 8, 16 or 32 kHz), so validation and the command
-  builder stop the run before FFmpeg sees it; `source` leaves `-ar` off and
-  lets FFmpeg pick a supported rate.
-  `file_processor.py` adds codec and tag probes,
-  copy-compatibility skips, an M4A/MP4/alac custom-tag post-pass that restores
-  freeform `----:com.apple.iTunes:<key>` atoms FFmpeg drops, `[COPIED]` and
+  (libspeex accepts only 8, 16 or 32 kHz); `get_ffmpeg_params` validates
+  through `validation_errors` so the builder and every front end share one
+  rule set, and `source` leaves `-ar` off and lets FFmpeg pick a supported
+  rate. NEW `music_format_converter/core/copy_support.py` holds the ffprobe
+  audio-codec lookup and the atomic output-path claim, release and
+  next-free-name helpers; NEW `music_format_converter/core/m4a_tags.py` holds
+  the format-tag probe and the M4A/MP4/alac custom-tag mutagen post-pass that
+  restores freeform `----:com.apple.iTunes:<key>` atoms FFmpeg drops.
+  `file_processor.py` adds copy-compatibility skips, `[COPIED]` and
   `Stream copy (no encode)` reporting, in-place temp swap for copy, and
-  overwrite replace/skip/rename with atomic next-free-name claims and dry-run
-  previews. `cli_args.py`, `cli.py`, `app.py`, `ui/setup_tab.py`,
+  overwrite replace/skip/rename with dry-run previews. `cli_args.py`,
+  `cli.py`, `app.py`, `ui/setup_tab.py`,
   `master_driver/state/app_state.py`, `ui/cards/converter_card.py` and
   `runner/arg_builder.py` carry the new fields and validate through
   `EncodingOptions`; the GUI's Ask overwrite value prompts on live collisions
