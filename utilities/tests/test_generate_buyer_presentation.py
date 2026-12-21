@@ -5,7 +5,9 @@ structure, the Undo Tag Edits callouts and the ``--output`` CLI path so future
 edits cannot silently drop the safety story or the reproducible build.
 
 Changed in 3.6.0: new file - locks the generated 15-slide buyer deck, its Undo
-callouts, CLI write path and measured figures against the tree and sale pack.
+callouts, CLI write path, measured figures against the tree and sale pack, every
+quoted sale-pack figure occurrence, and the commit-history card against
+``git rev-list --count HEAD``.
 """
 
 from __future__ import annotations
@@ -15,15 +17,31 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from dataclasses import dataclass
+from datetime import date
+from functools import lru_cache
 from pathlib import Path
 
+import click
 import pytest
 from pptx import Presentation
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from utilities import generate_buyer_presentation as gen  # noqa: E402
+from audio_suite_shared import cli_app, undo_records  # noqa: E402
+from audio_suite_shared.audio_formats import FORMAT_MATRIX  # noqa: E402
+from audio_suite_shared.platform_support import windows_only_tools  # noqa: E402
+from audio_suite_shared.tool_plugin import (  # noqa: E402
+    get_registry,
+    utility_tab_manifests,
+)
+from utilities import (  # noqa: E402
+    build_user_guides as guide_builder,
+)
+from utilities import (
+    generate_buyer_presentation as gen,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SALE_DIR = REPO_ROOT / "sale"
@@ -76,7 +94,17 @@ SUPERSEDED_FIGURES = (
     "177,000",
     "850 commits",
     "852 commits",
+    "865 commits",
+    "867 commits",
     "87 days",
+)
+
+#: Sale sources that must each quote the live commit count.
+_COMMIT_COUNT_SOURCES = (
+    "AudioSuite-Pro_Metrics_Sheet.md",
+    "AudioSuite-Pro_Valuation_Report.md",
+    "Term_Sheet.md",
+    "README.md",
 )
 
 
@@ -171,6 +199,7 @@ class TreeFigures:
     test_modules: int
     markdown_lines: int
     collected_tests: int
+    deselected_tests: int = 0
 
 
 @dataclass(frozen=True)
@@ -184,6 +213,57 @@ class ReplacementFigures:
     cost_low: int
     cost_central: int
     cost_high: int
+
+
+@dataclass(frozen=True)
+class RepoFacts:
+    """Tree facts the sale pack quotes outside the core line and test counts."""
+
+    commits: int
+    authors: int
+    project_files: int
+    plans: int
+    audits: int
+    docx_files: int
+    guides: int
+    tool_guides: int
+    tools: int
+    enrich_tools: int
+    utility_tools: int
+    utility_tab_tools: int
+    refine_tools: int
+    tool_categories: int
+    driver_tools: int
+    undo_history_entries: int
+    launchers: int
+    tracked_pyw: int
+    package_shims: int
+    packages: int
+    cli_modules: int
+    cli_commands: int
+    cli_groups: int
+    audio_formats: int
+    windows_only_tools: int
+    windows_only_ids: str
+    portable_tools: int
+    python_floor: str
+    coverage_floor: int
+    runtime_deps: int
+    locked_packages: int
+    runtime_extras: int
+    workflows: int
+    setuptools_min: str
+    fpcalc_version: str
+    discid_version: str
+    lavc_version: str
+    fpcalc_bytes: int
+    discid_bytes: int
+    slides: int
+    version: str
+    unreleased_version: str
+    start_date: str
+    head_date: str
+    weeks: int
 
 
 def _k(value: int) -> str:
@@ -227,8 +307,8 @@ def _line_count(paths: list[str]) -> int:
     return sum((REPO_ROOT / path).read_bytes().count(b"\n") for path in paths)
 
 
-def _collected_tests() -> int:
-    """Return the total bare-``pytest`` collection count for this tree.
+def _collection_counts() -> tuple[int, int]:
+    """Return the bare-``pytest`` collected and deselected counts for this tree.
 
     A child process reads the real config and marker deselection, so the
     figure stays the same when this test runs as part of a larger session or
@@ -271,7 +351,7 @@ def _collected_tests() -> int:
     assert match is not None, (
         f"no collection summary in pytest output:\n{output[-1500:]}"
     )
-    return int(match.group(2))
+    return int(match.group(2)), int(match.group(3))
 
 
 def _measure_tree() -> TreeFigures:
@@ -288,13 +368,15 @@ def _measure_tree() -> TreeFigures:
         .count("def test_")
         for path in test_files
     )
+    collected_tests, deselected_tests = _collection_counts()
     return TreeFigures(
         production_lines=_line_count(production_files),
         test_lines=_line_count(test_files),
         test_functions=test_functions,
         test_modules=len(test_files),
         markdown_lines=_line_count([path for path in tracked if path.endswith(".md")]),
-        collected_tests=_collected_tests(),
+        collected_tests=collected_tests,
+        deselected_tests=deselected_tests,
     )
 
 
@@ -310,6 +392,767 @@ def _expected_replacement_range(figures: TreeFigures) -> str:
     return (
         f"£{_k(rep.cost_low)} - {_k(rep.cost_high)} (central ~{_k(rep.cost_central)})"
     )
+
+
+@lru_cache(maxsize=1)
+def _repo_facts() -> RepoFacts:
+    """Measure the tree facts the sale pack quotes outside its line counts."""
+    root = REPO_ROOT
+    tracked = _tracked_files()
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    project = pyproject["project"]
+    version = str(project["version"])
+    major, minor, _patch = (int(part) for part in version.split("."))
+    requires = re.search(r"(\d+\.\d+)", str(project["requires-python"]))
+    assert requires is not None
+    build_requires = " ".join(
+        str(item) for item in pyproject["build-system"]["requires"]
+    )
+    setuptools = re.search(r"setuptools>=(\d+)", build_requires)
+    assert setuptools is not None
+    optional = project.get("optional-dependencies", {})
+    runtime_extras = sum(1 for name in optional if name != "dev")
+    registry = get_registry()
+    first_party = registry.first_party
+    windows_ids = windows_only_tools()
+    top_level_pyw = [
+        path for path in tracked if "/" not in path and path.endswith(".pyw")
+    ]
+    all_pyw = [path for path in tracked if path.endswith(".pyw")]
+    package_shims = [path for path in all_pyw if Path(path).name == "main.pyw"]
+    packages = sum(
+        1
+        for path in root.iterdir()
+        if path.is_dir() and (path / "__init__.py").is_file()
+    )
+    cli_modules = sum(1 for path in tracked if re.fullmatch(r"[^/]+/cli\.py", path))
+    guide_paths = guide_builder.guide_sources()
+    tool_guides = sum(
+        1
+        for path in guide_paths
+        if "individual_programs" in path.parts
+        and path.name != "Master_Driver_User_Guide.md"
+    )
+    provenance = (root / "packaging/licenses/PROVENANCE.md").read_text(encoding="utf-8")
+    versions = re.search(
+        r"^\| Version \| \*\*([\d.]+)\*\* \| \*\*([\d.]+)\*\* \|$",
+        provenance,
+        re.MULTILINE,
+    )
+    assert versions is not None
+    lavc = re.search(r"Lavc ([\d.]+)", provenance)
+    assert lavc is not None
+    commit_dates = subprocess.run(
+        ["git", "log", "--reverse", "--format=%cs", "HEAD"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout.splitlines()
+    assert commit_dates
+    start_date, head_date = commit_dates[0], commit_dates[-1]
+    weeks = (date.fromisoformat(head_date) - date.fromisoformat(start_date)).days // 7
+    authors = len(
+        [
+            line
+            for line in subprocess.run(
+                ["git", "shortlog", "-sne", "HEAD"],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=True,
+            ).stdout.splitlines()
+            if line.strip()
+        ]
+    )
+    lock = (root / "uv.lock").read_text(encoding="utf-8")
+    return RepoFacts(
+        commits=_head_commit_count(),
+        authors=authors,
+        project_files=len(tracked),
+        plans=sum(1 for path in tracked if re.fullmatch(r"PLAN_.*\.md", path)),
+        audits=sum(1 for path in tracked if re.fullmatch(r"AUDIT_.*\.md", path)),
+        docx_files=sum(1 for path in tracked if path.endswith(".docx")),
+        guides=len(guide_paths),
+        tool_guides=tool_guides,
+        tools=len(first_party),
+        enrich_tools=sum(1 for m in first_party if m.category == "enrich"),
+        utility_tools=sum(1 for m in first_party if m.category == "utility"),
+        utility_tab_tools=len(
+            utility_tab_manifests(
+                [m for m in first_party if m.category == "utility" and m.is_driver_tool]
+            )
+        ),
+        refine_tools=sum(1 for m in first_party if m.category == "refinery"),
+        tool_categories=len({m.category for m in first_party}),
+        driver_tools=len(top_level_pyw) - len(first_party),
+        undo_history_entries=undo_records._DEFAULT_MAX_ENTRIES,
+        launchers=len(top_level_pyw),
+        tracked_pyw=len(all_pyw),
+        package_shims=len(package_shims),
+        packages=packages,
+        cli_modules=cli_modules,
+        cli_commands=len(cli_app.cli.commands),
+        cli_groups=sum(
+            1
+            for command in cli_app.cli.commands.values()
+            if isinstance(command, click.Group)
+        ),
+        audio_formats=len(FORMAT_MATRIX),
+        windows_only_tools=len(windows_ids),
+        windows_only_ids=", ".join(windows_ids),
+        portable_tools=len(first_party) - len(windows_ids),
+        python_floor=requires.group(1),
+        coverage_floor=int(pyproject["tool"]["coverage"]["report"]["fail_under"]),
+        runtime_deps=len(project["dependencies"]),
+        locked_packages=len(re.findall(r"^\[\[package\]\]", lock, re.MULTILINE)),
+        runtime_extras=runtime_extras,
+        workflows=sum(
+            1
+            for path in tracked
+            if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", path)
+        ),
+        setuptools_min=setuptools.group(1),
+        fpcalc_version=versions.group(1),
+        discid_version=versions.group(2),
+        lavc_version=lavc.group(1),
+        fpcalc_bytes=(root / "fpcalc.exe").stat().st_size,
+        discid_bytes=(root / "discid.dll").stat().st_size,
+        slides=len(gen.build_deck().slides),
+        version=version,
+        unreleased_version=f"{major}.{minor + 1}.0",
+        start_date=start_date,
+        head_date=head_date,
+        weeks=weeks,
+    )
+
+
+@dataclass(frozen=True)
+class FigureRule:
+    """One regex family of quoted figures, checked on every occurrence."""
+
+    name: str
+    pattern: re.Pattern[str]
+    expected: tuple[tuple[str, ...], ...]
+
+
+def _figure_rule(
+    name: str,
+    pattern: str,
+    *expected: str | tuple[str, ...],
+) -> FigureRule:
+    """Build a figure rule and assert its capture groups match its values."""
+    allowed = tuple((item,) if isinstance(item, str) else item for item in expected)
+    compiled = re.compile(pattern)
+    assert compiled.groups == len(allowed), f"{name}: group count mismatch"
+    return FigureRule(name=name, pattern=compiled, expected=allowed)
+
+
+def _sale_figure_rules(figures: TreeFigures) -> list[FigureRule]:
+    """Return the live figure rules for every metric quoted in the sale pack."""
+    facts = _repo_facts()
+    rep = _replacement_values(figures)
+    prod = f"{figures.production_lines:,}"
+    prod_round = f"{round(figures.production_lines, -3):,}"
+    prod_k = _k(figures.production_lines)
+    tests = f"{figures.test_lines:,}"
+    total = f"{rep.total_lines:,}"
+    functions = f"{figures.test_functions:,}"
+    modules = f"{figures.test_modules:,}"
+    collected = f"{figures.collected_tests:,}"
+    markdown = f"{figures.markdown_lines:,}"
+    ratio = f"{figures.test_lines / figures.production_lines:.2f}"
+    hours = tuple(
+        f"{value:,}" for value in (rep.hours_low, rep.hours_central, rep.hours_high)
+    )
+    costs = tuple(
+        f"{value:,}" for value in (rep.cost_low, rep.cost_central, rep.cost_high)
+    )
+    low_k = _k(rep.cost_low)
+    high_k = _k(rep.cost_high)
+    centre_k = _k(rep.cost_central)
+    low_rounded = f"{round(rep.cost_low, -3):,}"
+    centre_rounded = f"{round(rep.cost_central, -3):,}"
+    high_rounded = f"{round(rep.cost_high, -3):,}"
+    ten_low = _k(int(round(rep.cost_low * 0.10, -3)))
+    thirty_high = _k(int(round(rep.cost_high * 0.30, -3)))
+    centre_15 = f"{int(rep.cost_central * 0.15) // 1000}k"
+    centre_25 = f"{int(rep.cost_central * 0.25) // 1000}k"
+    floor = str(facts.coverage_floor)
+    head_day = date.fromisoformat(facts.head_date)
+    human_head_date = f"{head_day.day} {head_day.strftime('%B %Y')}"
+    return [
+        _figure_rule(
+            "production-lines",
+            r"Production Python\s*\|\s*\*{0,2}(\d[\d,]*)\s+lines",
+            prod,
+        ),
+        _figure_rule(
+            "production-lines",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}\s+lines of production Python\b",
+            (prod, prod_round),
+        ),
+        _figure_rule(
+            "production-lines",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}"
+            r"\s+lines of production\s+and test Python\b",
+            total,
+        ),
+        _figure_rule(
+            "production-k",
+            r"(?<![\d,])(\d[\d,]*k)\s+lines of Python\b",
+            prod_k,
+        ),
+        _figure_rule("production-round", r"·\s*(\d[\d,]*)\s+lines\s*·", prod_round),
+        _figure_rule(
+            "test-lines",
+            r"Test Python\s*\|\s*\*{0,2}(\d[\d,]*)\s+lines",
+            tests,
+        ),
+        _figure_rule(
+            "test-lines",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}\s+lines of tests\b",
+            tests,
+        ),
+        _figure_rule(
+            "test-ratio",
+            r"Test-to-production ratio\s*\|\s*\*{0,2}(\d+\.\d+)\s*:\s*1",
+            ratio,
+        ),
+        _figure_rule(
+            "total-lines",
+            r"Total Python delivered \(prod \+ tests\) \| (\d[\d,]*) \| "
+            r"(\d[\d,]*) \| (\d[\d,]*) \|",
+            total,
+            total,
+            total,
+        ),
+        _figure_rule("total-lines", r"(?<![\d,])(\d[\d,]*)\s+LOC ÷", total),
+        _figure_rule(
+            "test-functions",
+            r"Test functions\s*\|\s*\*{0,2}(\d[\d,]*)\*{0,2}",
+            functions,
+        ),
+        _figure_rule(
+            "test-functions",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}\s+functions\b",
+            functions,
+        ),
+        _figure_rule(
+            "test-modules",
+            r"Test modules\s*\|\s*\*{0,2}(\d[\d,]*)\*{0,2}",
+            modules,
+        ),
+        _figure_rule(
+            "test-modules",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}\s+test files\b",
+            modules,
+        ),
+        _figure_rule(
+            "collected-tests",
+            r"Tests collected by `pytest`\s*\|\s*\*{0,2}(\d[\d,]*)",
+            collected,
+        ),
+        _figure_rule(
+            "test-counts",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}\s+(?:automated\s+)?tests\b",
+            (collected, functions),
+        ),
+        _figure_rule(
+            "test-count-hyphen",
+            r"(?<![\d,])(\d[\d,]*)-test\b",
+            collected,
+        ),
+        _figure_rule(
+            "coverage-floor",
+            r"Coverage floor\s*\|\s*\*{0,2}(\d+)%",
+            floor,
+        ),
+        _figure_rule(
+            "coverage-floor",
+            r"(?<![\d.])(\d+)% coverage floor\b",
+            floor,
+        ),
+        _figure_rule("coverage-floor", r"coverage ≥ (\d+)%", floor),
+        _figure_rule(
+            "markdown-lines",
+            r"Markdown documentation\s*\|\s*\*{0,2}(\d[\d,]*)\s+lines",
+            markdown,
+        ),
+        _figure_rule(
+            "markdown-lines",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}\s+lines of Markdown\b",
+            markdown,
+        ),
+        _figure_rule(
+            "project-files",
+            r"Project files\s*\|\s*\*{0,2}(\d[\d,]*)\*{0,2}",
+            f"{facts.project_files:,}",
+        ),
+        _figure_rule("plan-records", r"(\d+)\s+PLAN\b", str(facts.plans)),
+        _figure_rule("audit-records", r"(\d+)\s+AUDIT\b", str(facts.audits)),
+        _figure_rule(
+            "decision-records",
+            r"(\d+)\s+decision records\b",
+            str(facts.plans + facts.audits),
+        ),
+        _figure_rule(
+            "docx-files",
+            r"\((\d+)\s+tracked `\*\.docx` in total\)",
+            str(facts.docx_files),
+        ),
+        _figure_rule(
+            "user-guides",
+            r"Markdown-rendered user guides\s*\|\s*\*{0,2}(\d[\d,]*)\*{0,2}",
+            str(facts.guides),
+        ),
+        _figure_rule(
+            "user-guides",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}"
+            r"\s+Markdown-rendered user guides\b",
+            str(facts.guides),
+        ),
+        _figure_rule(
+            "user-guides",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}\s+(?:user\s+)?guides\b",
+            str(facts.guides),
+        ),
+        _figure_rule("tool-guides", r"(\d+)\s+tool guides\b", str(facts.tool_guides)),
+        _figure_rule("slides", r"(\d+)\s+slides\b", str(facts.slides)),
+        _figure_rule("commits", r"(\d[\d,]*)\s+commits\b", f"{facts.commits:,}"),
+        _figure_rule(
+            "commit-span",
+            r"(\d{4}-\d{2}-\d{2}) → (\d{4}-\d{2}-\d{2})",
+            facts.start_date,
+            facts.head_date,
+        ),
+        _figure_rule(
+            "commit-span",
+            r"from (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})",
+            facts.start_date,
+            facts.head_date,
+        ),
+        _figure_rule(
+            "measured-date",
+            r"repository on\s+(\d{1,2} \w+ \d{4})",
+            human_head_date,
+        ),
+        _figure_rule(
+            "measured-date",
+            r"Detail at (\d{1,2} \w+ \d{4})",
+            human_head_date,
+        ),
+        _figure_rule(
+            "measured-date",
+            r"repository on\s+(\d{4}-\d{2}-\d{2})",
+            facts.head_date,
+        ),
+        _figure_rule(
+            "measured-date",
+            r"measured (\d{4}-\d{2}-\d{2})",
+            facts.head_date,
+        ),
+        _figure_rule(
+            "revised-date",
+            r"revised (\d{1,2}) (\w+)\s+(\d{4})",
+            str(head_day.day),
+            head_day.strftime("%B"),
+            str(head_day.year),
+        ),
+        _figure_rule(
+            "undo-history",
+            r"the last (\d+) runs kept\b",
+            str(facts.undo_history_entries),
+        ),
+        _figure_rule(
+            "history-weeks",
+            r"(\d+)-week history\b",
+            str(facts.weeks),
+        ),
+        _figure_rule(
+            "authors",
+            r"Authors\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.authors),
+        ),
+        _figure_rule(
+            "tools",
+            r"First-party desktop tools\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.tools),
+        ),
+        _figure_rule(
+            "tool-categories",
+            r"Tool categories\s*\|\s*(\d+) \+ (\d+) driver\b",
+            str(facts.tool_categories),
+            str(facts.driver_tools),
+        ),
+        _figure_rule(
+            "tools",
+            r"(?<![\d,])\*{0,2}(\d+)\*{0,2}\s+"
+            r"(?:(?:first-party|desktop|GUI)\s+)*tools\b",
+            str(facts.tools),
+        ),
+        _figure_rule("tools", r"(?<![\d,])(\d+)-tool\b", str(facts.tools)),
+        _figure_rule("tools", r"tour of (\d+) windows\b", str(facts.tools)),
+        _figure_rule("enrich-tools", r"ENRICH\s+(\d+)\b", str(facts.enrich_tools)),
+        _figure_rule(
+            "enrich-tools",
+            r"(\d+)\s+ENRICH tools\b",
+            str(facts.enrich_tools),
+        ),
+        _figure_rule(
+            "refinery-tools",
+            r"REFINE\s+(\d+)\b",
+            str(facts.refine_tools),
+        ),
+        _figure_rule(
+            "utility-tools",
+            r"UTIL (\d+) \(UTIL tab (\d+);",
+            str(facts.utility_tools),
+            str(facts.utility_tab_tools),
+        ),
+        _figure_rule(
+            "utility-tool-tab",
+            r"UTIL (\d+), UNDO\b",
+            str(facts.utility_tab_tools),
+        ),
+        _figure_rule(
+            "launchers",
+            r"Windows launchers\s*\|\s*\*{0,2}(\d[\d,]*)\*{0,2}",
+            str(facts.launchers),
+        ),
+        _figure_rule(
+            "launchers",
+            r"(?<![\d,])\*{0,2}(\d[\d,]*)\*{0,2}\s+Windows launchers\b",
+            str(facts.launchers),
+        ),
+        _figure_rule(
+            "launchers",
+            r"(?<![\d,])(\d+)\s+launchers\b",
+            str(facts.launchers),
+        ),
+        _figure_rule(
+            "tool-launchers",
+            r"(\d+)\s+tool launchers\b",
+            str(facts.tools),
+        ),
+        _figure_rule(
+            "pyw-files",
+            r"top-level `\*\.pyw` \((\d+) tracked: (\d+) package shims, plugin\)",
+            str(facts.tracked_pyw),
+            str(facts.package_shims),
+        ),
+        _figure_rule(
+            "python-packages",
+            r"Python packages\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.packages),
+        ),
+        _figure_rule(
+            "cli-modules",
+            r"Tools with a CLI command\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.cli_modules),
+        ),
+        _figure_rule(
+            "cli-modules",
+            r"CLI modules\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.cli_modules),
+        ),
+        _figure_rule(
+            "cli-modules",
+            r"(?<![\d,])\*{0,2}(\d+)\*{0,2}\s+CLI modules\b",
+            str(facts.cli_modules),
+        ),
+        _figure_rule(
+            "cli-modules",
+            r"(\d+)\s+tool commands\b",
+            str(facts.cli_modules),
+        ),
+        _figure_rule(
+            "cli-commands",
+            r"Top-level CLI commands\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.cli_commands),
+        ),
+        _figure_rule("cli-commands", r"(\d+)-command\b", str(facts.cli_commands)),
+        _figure_rule(
+            "cli-groups",
+            r"CLI command groups\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.cli_groups),
+        ),
+        _figure_rule("cli-groups", r"the (\d+) groups\b", str(facts.cli_groups)),
+        _figure_rule(
+            "audio-formats",
+            r"Audio formats in the matrix\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.audio_formats),
+        ),
+        _figure_rule(
+            "windows-only-tools",
+            r"\*{0,2}(\d+)\*{0,2}\s+Windows-only tool \(`([^`]+)`\)",
+            str(facts.windows_only_tools),
+            facts.windows_only_ids,
+        ),
+        _figure_rule(
+            "portable-tools",
+            r"\*{0,2}(\d+)\*{0,2}\s+with a portable core\b",
+            str(facts.portable_tools),
+        ),
+        _figure_rule(
+            "portable-tools",
+            r"(\d+) of (\d+) tools\b",
+            str(facts.portable_tools),
+            str(facts.tools),
+        ),
+        _figure_rule(
+            "python-floor",
+            r"Python floor\s*\|\s*\*{0,2}(\d+\.\d+)\*{0,2}",
+            facts.python_floor,
+        ),
+        _figure_rule(
+            "runtime-dependencies",
+            r"Declared runtime dependencies\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.runtime_deps),
+        ),
+        _figure_rule(
+            "runtime-dependencies",
+            r"Runtime dependencies\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.runtime_deps),
+        ),
+        _figure_rule(
+            "locked-packages",
+            r"Locked packages\s*\|\s*\*{0,2}(\d+)\*{0,2}",
+            str(facts.locked_packages),
+        ),
+        _figure_rule(
+            "runtime-extras",
+            r"\*{0,2}(\d+)\*{0,2}\s+runtime\s+\(",
+            str(facts.runtime_extras),
+        ),
+        _figure_rule(
+            "setuptools-floor",
+            r"setuptools ≥ (\d+)",
+            facts.setuptools_min,
+        ),
+        _figure_rule("workflows", r"(\d+)\s+workflows\b", str(facts.workflows)),
+        _figure_rule(
+            "fpcalc-binary",
+            r"`fpcalc\.exe`[^\n]*?\|\s*\*\*([\d.]+)\*\*[^\n]*?"
+            r"Committed \((\d[\d,]*) bytes\)",
+            facts.fpcalc_version,
+            f"{facts.fpcalc_bytes:,}",
+        ),
+        _figure_rule(
+            "discid-binary",
+            r"`discid\.dll`[^\n]*?\|\s*\*\*([\d.]+)\*\*[^\n]*?"
+            r"Committed \((\d[\d,]*) bytes\)",
+            facts.discid_version,
+            f"{facts.discid_bytes:,}",
+        ),
+        _figure_rule("lavc-version", r"Lavc ([\d.]+)", facts.lavc_version),
+        _figure_rule(
+            "chromaprint-version",
+            r"Chromaprint (\d+\.\d+\.\d+)",
+            facts.fpcalc_version,
+        ),
+        _figure_rule(
+            "libdiscid-version",
+            r"libdiscid (\d+\.\d+\.\d+)",
+            facts.discid_version,
+        ),
+        _figure_rule(
+            "fpcalc-size",
+            r"`fpcalc\.exe` \(~(\d+) MB\)",
+            str(round(facts.fpcalc_bytes / 1_000_000)),
+        ),
+        _figure_rule(
+            "version",
+            r"at (?:released )?version `([\d.]+)`",
+            facts.version,
+        ),
+        _figure_rule(
+            "version",
+            r"against `([\d.]+)` plus the unreleased",
+            facts.version,
+        ),
+        _figure_rule(
+            "unreleased-version",
+            r"unreleased `([\d.]+)`",
+            facts.unreleased_version,
+        ),
+        _figure_rule(
+            "replacement-hours",
+            r"Engineering hours\s*\|\s*(\d[\d,]*)\s*\|\s*(\d[\d,]*)\s*\| "
+            r"(\d[\d,]*)\s*\|",
+            *hours,
+        ),
+        _figure_rule(
+            "replacement-hours",
+            r"LOC ÷ 70/55/40 LOC-per-hour = (\d[\d,]*) / (\d[\d,]*) /\s+"
+            r"(\d[\d,]*) hours",
+            *hours,
+        ),
+        _figure_rule(
+            "replacement-hours",
+            r"(\d[\d,]*) hours is roughly",
+            hours[1],
+        ),
+        _figure_rule(
+            "replacement-costs",
+            r"\*\*Replacement cost\*\* \| \*\*~£(\d[\d,]*)\*\* \| "
+            r"\*\*~£(\d[\d,]*)\*\* \| \*\*~£(\d[\d,]*)\*\* \|",
+            *costs,
+        ),
+        _figure_rule(
+            "replacement-costs",
+            r"= £(\d[\d,]*) / £(\d[\d,]*) / £(\d[\d,]*)\. Rounded to",
+            *costs,
+        ),
+        _figure_rule(
+            "replacement-rounded",
+            r"Rounded to\s+£(\d[\d,]*k) / £(\d[\d,]*k) / £(\d[\d,]*k)\.",
+            low_k,
+            centre_k,
+            high_k,
+        ),
+        _figure_rule(
+            "replacement-range",
+            r"What would it cost to rebuild\? \| \*\*£(\d[\d,]*) – £(\d[\d,]*)\*\*, "
+            r"central estimate \*\*~£(\d[\d,]*)\*\* \|",
+            low_rounded,
+            high_rounded,
+            centre_rounded,
+        ),
+        _figure_rule(
+            "replacement-range",
+            r"rebuild £(\d[\d,]*k)–£(\d[\d,]*k) \(central ~£(\d[\d,]*k)\)",
+            low_k,
+            high_k,
+            centre_k,
+        ),
+        _figure_rule(
+            "replacement-range",
+            r"\*\*Rebuild cost:\*\* £(\d[\d,]*k)–£(\d[\d,]*k) "
+            r"\(central ~£(\d[\d,]*k)\)",
+            low_k,
+            high_k,
+            centre_k,
+        ),
+        _figure_rule(
+            "replacement-range",
+            r"rebuilding it is a £(\d[\d,]*k)–£(\d[\d,]*k) job",
+            low_k,
+            high_k,
+        ),
+        _figure_rule(
+            "replacement-range",
+            r"10–30% of £(\d[\d,]*k)–£(\d[\d,]*k)",
+            low_k,
+            high_k,
+        ),
+        _figure_rule(
+            "replacement-range",
+            r"a £(\d[\d,]*k) engineering asset",
+            centre_k,
+        ),
+        _figure_rule(
+            "replacement-fraction",
+            r"is \*\*£(\d[\d,]*k)–£(\d[\d,]*k)\*\*; the centre of that "
+            r"\(15–25% of the central estimate\) is\s+"
+            r"\*\*£(\d[\d,]*k)–£(\d[\d,]*k)\*\*",
+            ten_low,
+            thirty_high,
+            centre_15,
+            centre_25,
+        ),
+        _figure_rule(
+            "replacement-fraction",
+            r"£(\d[\d,]*k)–£(\d[\d,]*k); 15–25% of the central estimate is "
+            r"£(\d[\d,]*k)–£(\d[\d,]*k)\.",
+            ten_low,
+            thirty_high,
+            centre_15,
+            centre_25,
+        ),
+    ]
+
+
+def _sale_figure_problems(
+    figures: TreeFigures,
+    sale_dir: Path,
+    *,
+    require_matches: bool = True,
+) -> list[str]:
+    """Check every quoted figure occurrence against live tree values."""
+    rules = _sale_figure_rules(figures)
+    texts = {
+        path.name: path.read_text(encoding="utf-8")
+        for path in sorted(sale_dir.glob("*.md"))
+    }
+    problems: list[str] = []
+    matched: set[int] = set()
+    for filename, text in texts.items():
+        for index, rule in enumerate(rules):
+            for match in rule.pattern.finditer(text):
+                matched.add(index)
+                groups = match.groups()
+                for found, allowed in zip(groups, rule.expected):
+                    if found not in allowed:
+                        expected = " or ".join(allowed)
+                        problems.append(
+                            f"{filename}: {rule.name} {found!r} != {expected!r}"
+                        )
+    if require_matches:
+        for index, rule in enumerate(rules):
+            if index not in matched:
+                problems.append(
+                    f"{rule.name}: no match for pattern {rule.pattern.pattern!r}"
+                )
+    return problems
+
+
+def _test_outcome_problems(figures: TreeFigures, sale_dir: Path) -> list[str]:
+    """Check live deselected counts and any quoted passed/skipped arithmetic."""
+    texts = {
+        path.name: path.read_text(encoding="utf-8")
+        for path in sorted(sale_dir.glob("*.md"))
+    }
+    passed: list[tuple[str, int]] = []
+    skipped: list[tuple[str, int]] = []
+    deselected: list[tuple[str, int]] = []
+    for filename, text in texts.items():
+        passed.extend(
+            (filename, int(match.group(1).replace(",", "")))
+            for match in re.finditer(r"(\d[\d,]*)\s+passed\b", text)
+        )
+        skipped.extend(
+            (filename, int(match.group(1)))
+            for match in re.finditer(r"(\d+)\s+skipped\b", text)
+        )
+        deselected.extend(
+            (filename, int(match.group(1)))
+            for match in re.finditer(r"(\d+)\s+deselected\b", text)
+        )
+    problems: list[str] = []
+    for filename, value in deselected:
+        if value != figures.deselected_tests:
+            problems.append(
+                f"{filename}: deselected tests {value} != {figures.deselected_tests}"
+            )
+    if not (passed or skipped):
+        return problems
+    skip_values = {value for _filename, value in skipped}
+    if len(skip_values) != 1:
+        problems.append(f"sale pack: inconsistent skipped counts {sorted(skip_values)}")
+        return problems
+    expected_passed = (
+        figures.collected_tests - figures.deselected_tests - next(iter(skip_values))
+    )
+    for filename, value in passed:
+        if value != expected_passed:
+            problems.append(
+                f"{filename}: passed tests {value:,} != {expected_passed:,} "
+                "(collected - deselected - skipped)"
+            )
+    return problems
 
 
 def _sale_requirements(figures: TreeFigures) -> dict[str, tuple[str, ...]]:
@@ -389,7 +1232,12 @@ def _sale_requirements(figures: TreeFigures) -> dict[str, tuple[str, ...]]:
     }
 
 
-def _sale_pack_problems(figures: TreeFigures, sale_dir: Path) -> list[str]:
+def _sale_pack_problems(
+    figures: TreeFigures,
+    sale_dir: Path,
+    *,
+    require_matches: bool = True,
+) -> list[str]:
     """Return one problem per missing or stale figure in the sale sources."""
     problems: list[str] = []
     for name, tokens in _sale_requirements(figures).items():
@@ -406,6 +1254,10 @@ def _sale_pack_problems(figures: TreeFigures, sale_dir: Path) -> list[str]:
         for stale in SUPERSEDED_FIGURES:
             if stale in text:
                 problems.append(f"{path.name}: superseded figure {stale!r}")
+    problems.extend(
+        _sale_figure_problems(figures, sale_dir, require_matches=require_matches)
+    )
+    problems.extend(_test_outcome_problems(figures, sale_dir))
     return problems
 
 
@@ -445,6 +1297,45 @@ def test_generator_measured_figures_match_the_tree(figures: TreeFigures) -> None
     assert f"{_k(figures.test_lines)} lines of tests alongside" in texts[1]
 
 
+def _head_commit_count() -> int:
+    """Return git's commit count for HEAD."""
+    result = subprocess.run(
+        ["git", "rev-list", "--count", "HEAD"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return int(result.stdout.strip())
+
+
+def _commit_count_problems(sale_dir: Path, commit_count: int) -> list[str]:
+    """Return one problem per sale source whose commit counts disagree."""
+    problems: list[str] = []
+    expected = f"{commit_count:,}"
+    for name in _COMMIT_COUNT_SOURCES:
+        path = sale_dir / name
+        if not path.is_file():
+            problems.append(f"{name}: missing")
+            continue
+        text = path.read_text(encoding="utf-8")
+        found = set(re.findall(r"(\d[\d,]*) commits", text))
+        if found != {expected}:
+            problems.append(f"{name}: commit count {sorted(found)} != {expected}")
+    return problems
+
+
+def test_commit_history_card_matches_head() -> None:
+    """The deck's commit count always matches ``git rev-list --count HEAD``."""
+    count = _head_commit_count()
+    texts = _slide_texts(gen.build_deck())
+    assert f"{count}\ncommits in 90 days" in texts[5]
+    if SALE_DIR.is_dir():
+        problems = _commit_count_problems(SALE_DIR, count)
+        assert not problems, "stale commit count:\n  " + "\n  ".join(problems)
+
+
 def test_sale_pack_figures_match_the_tree(figures: TreeFigures) -> None:
     """When the ignored sale pack is present, every source carries the figures."""
     if not SALE_DIR.is_dir():
@@ -468,19 +1359,113 @@ def test_stale_sale_figures_are_reported(tmp_path: Path) -> None:
     sale.mkdir()
     for name, tokens in _sale_requirements(figures).items():
         (sale / name).write_text("\n".join(tokens), encoding="utf-8")
-    assert _sale_pack_problems(figures, sale) == []
+    assert _sale_pack_problems(figures, sale, require_matches=False) == []
     sheet = sale / "AudioSuite-Pro_Metrics_Sheet.md"
     good = sheet.read_text(encoding="utf-8")
     stale = good.replace("**12,000**", "**11,999**")
     sheet.write_text(stale, encoding="utf-8")
-    problems = _sale_pack_problems(figures, sale)
+    problems = _sale_pack_problems(figures, sale, require_matches=False)
     assert problems and "12,000" in problems[0]
     assert "AudioSuite-Pro_Metrics_Sheet.md" in problems[0]
+    sheet.write_text(good, encoding="utf-8")
+    facts = _repo_facts()
+    sheet.write_text(good + f"\n{facts.tools - 1} tools\n", encoding="utf-8")
+    problems = _sale_pack_problems(figures, sale, require_matches=False)
+    assert any(
+        "AudioSuite-Pro_Metrics_Sheet.md" in item and "tools" in item
+        for item in problems
+    )
     sheet.write_text(good, encoding="utf-8")
     readme = sale / "README.md"
     readme.write_text(
         readme.read_text(encoding="utf-8") + "\nEarlier: 15,633 tests\n",
         encoding="utf-8",
     )
-    problems = _sale_pack_problems(figures, sale)
+    problems = _sale_pack_problems(figures, sale, require_matches=False)
     assert any("README.md" in item and "15,633" in item for item in problems)
+    outcomes = tmp_path / "outcomes"
+    outcomes.mkdir()
+    sample = outcomes / "sample.md"
+    counted = TreeFigures(
+        production_lines=120_000,
+        test_lines=80_000,
+        test_functions=9_000,
+        test_modules=250,
+        markdown_lines=30_000,
+        collected_tests=12_000,
+        deselected_tests=35,
+    )
+    sample.write_text("35 deselected\n", encoding="utf-8")
+    assert _test_outcome_problems(counted, outcomes) == []
+    sample.write_text("34 deselected\n", encoding="utf-8")
+    assert any(
+        "deselected" in item for item in _test_outcome_problems(counted, outcomes)
+    )
+    sample.write_text("11,965 passed, 0 skipped, 35 deselected\n", encoding="utf-8")
+    assert _test_outcome_problems(counted, outcomes) == []
+    sample.write_text("11,933 passed, 2 skipped, 35 deselected\n", encoding="utf-8")
+    assert _test_outcome_problems(counted, outcomes)
+    count = _head_commit_count()
+    for name in _COMMIT_COUNT_SOURCES:
+        (sale / name).write_text(f"{count:,} commits\n", encoding="utf-8")
+    assert _commit_count_problems(sale, count) == []
+    (sale / "README.md").write_text(
+        f"{count:,} commits\nEarlier: 865 commits\n", encoding="utf-8"
+    )
+    problems = _commit_count_problems(sale, count)
+    assert any("README.md" in item and "865" in item for item in problems)
+
+
+def _stale_figure(value: str, allowed: tuple[str, ...]) -> str | None:
+    """Return a same-shape value outside *allowed* by changing one digit."""
+    for index, char in enumerate(value):
+        if not char.isdigit():
+            continue
+        for digit in "0123456789":
+            if digit == char:
+                continue
+            candidate = value[:index] + digit + value[index + 1 :]
+            if candidate not in allowed:
+                return candidate
+    if value in allowed and value + "x" not in allowed:
+        return value + "x"
+    return None
+
+
+def test_every_sale_figure_rule_rejects_a_stale_value(
+    figures: TreeFigures, tmp_path: Path
+) -> None:
+    """Mutate every captured real sale figure and expect each rule to fail."""
+    if not SALE_DIR.is_dir():
+        return
+    rules = _sale_figure_rules(figures)
+    texts = {
+        path.name: path.read_text(encoding="utf-8")
+        for path in sorted(SALE_DIR.glob("*.md"))
+    }
+    single = tmp_path / "sale"
+    single.mkdir()
+    for rule in rules:
+        matched = False
+        for filename, text in texts.items():
+            match = rule.pattern.search(text)
+            if match is None:
+                continue
+            matched = True
+            for group_index, allowed in enumerate(rule.expected, start=1):
+                stale = _stale_figure(match.group(group_index), allowed)
+                assert stale is not None, (rule.name, filename)
+                mutated = (
+                    text[: match.start(group_index)]
+                    + stale
+                    + text[match.end(group_index) :]
+                )
+                for old in single.glob("*.md"):
+                    old.unlink()
+                (single / filename).write_text(mutated, encoding="utf-8")
+                problems = _sale_figure_problems(figures, single, require_matches=False)
+                assert any(
+                    rule.name in problem and stale in problem for problem in problems
+                ), (rule.name, filename, stale, problems)
+            break
+        assert matched, rule.name
