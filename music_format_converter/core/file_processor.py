@@ -29,7 +29,8 @@ conversion arrows inside the log line itself.
 Changed in 3.6.0: adds explicit bitrate, VBR/CBR mode, resampler choice,
 stream copy (with a codec/container compatibility refusal), overwrite rules
 (``replace``/``skip``/``rename``) and a mutagen post-pass that restores the
-custom tags FFmpeg's MP4 muxer drops (WP-4).
+custom tags FFmpeg's MP4 muxer drops (WP-4); its probes and helpers live in
+``copy_support.py`` and ``m4a_tags.py``.
 """
 
 from __future__ import annotations
@@ -75,6 +76,12 @@ from audio_suite_shared.secure_subprocess import (
 from audio_suite_shared.suite_config import load_value
 from audio_suite_shared.thread_safe_slot_var import ThreadSafeSlotVar
 
+from .copy_support import (
+    claim_output_path,
+    next_free_output_name,
+    probe_audio_codec,
+    release_output_path,
+)
 from .encoding_options import (
     OVERWRITE_RULES,
     RESAMPLER,
@@ -92,46 +99,9 @@ from .formats import (
     output_extension,
     rerender_requested,
 )
+from .m4a_tags import copy_custom_tags_to_m4a
 
 logger = logging.getLogger(__name__)
-
-
-def _claim_output_path(
-    output_path: str,
-    produced_outputs: set[str] | None,
-    lock: threading.Lock,
-) -> bool:
-    """Reserve *output_path* for this run, atomically.
-
-    Two same-stem sources with different extensions in one folder (e.g.
-    ``song.flac`` and ``song.wav``) map to the same output path.  Only the
-    first worker to claim it may convert; later workers skip so a completed
-    conversion is never overwritten.  ``produced_outputs is None`` disables
-    the guard, preserving the single-call API.
-
-    Returns:
-        True when the caller owns *output_path*; False when another worker
-        already claimed it in this run.
-    """
-    if produced_outputs is None:
-        return True
-    with lock:
-        if output_path in produced_outputs:
-            return False
-        produced_outputs.add(output_path)
-        return True
-
-
-def _release_output_path(
-    output_path: str | None,
-    produced_outputs: set[str] | None,
-    lock: threading.Lock,
-) -> None:
-    """Release a claim from :func:`_claim_output_path` after a failed convert."""
-    if produced_outputs is None or output_path is None:
-        return
-    with lock:
-        produced_outputs.discard(output_path)
 
 
 class MusicFormatConverterProcessor(BaseFileProcessor):
@@ -182,159 +152,6 @@ def _probe_wav_source(input_path: str) -> tuple[str | None, int]:
     except (TypeError, ValueError):
         bits = 0
     return sample_fmt, bits
-
-
-_MP4_STANDARD_TAGS: frozenset[str] = frozenset(
-    {
-        "title",
-        "artist",
-        "album",
-        "album_artist",
-        "date",
-        "genre",
-        "track",
-        "disc",
-        "comment",
-        "composer",
-        "copyright",
-        "lyrics",
-        "description",
-        "encoder",
-        "encoded_by",
-        "publisher",
-        "grouping",
-        "bpm",
-        "isrc",
-        "compilation",
-        "language",
-        "lyricist",
-        "conductor",
-        "major_brand",
-        "minor_version",
-        "compatible_brands",
-    }
-)
-"""Format tags FFmpeg's MP4 muxer already writes as standard atoms or
-container fields.  Anything else from a non-MP4 source is a custom tag and
-is restored as an iTunes freeform atom after conversion."""
-
-
-def _probe_audio_codec(input_path: str) -> str | None:
-    """Return the first audio stream's codec name, or None when unreadable."""
-    try:
-        probe = run_secure_subprocess(
-            "ffprobe",
-            [
-                "-v",
-                "error",
-                "-select_streams",
-                "a:0",
-                "-show_entries",
-                "stream=codec_name",
-                "-of",
-                "json",
-                input_path,
-            ],
-            capture_output=True,
-            timeout=30,
-            check=False,
-        )
-    except (OSError, ValueError, SubprocessSecurityError, subprocess.TimeoutExpired):
-        return None
-    if probe.returncode != 0:
-        return None
-    try:
-        stream = json.loads(probe.stdout)["streams"][0]
-    except (json.JSONDecodeError, KeyError, IndexError):
-        return None
-    codec = stream.get("codec_name")
-    return codec.lower() if isinstance(codec, str) and codec else None
-
-
-def _probe_format_tags(input_path: str) -> dict[str, str]:
-    """Return the container-level format tags reported by ffprobe."""
-    try:
-        probe = run_secure_subprocess(
-            "ffprobe",
-            [
-                "-v",
-                "error",
-                "-show_entries",
-                "format_tags",
-                "-of",
-                "json",
-                input_path,
-            ],
-            capture_output=True,
-            timeout=30,
-            check=False,
-        )
-    except (OSError, ValueError, SubprocessSecurityError, subprocess.TimeoutExpired):
-        return {}
-    if probe.returncode != 0:
-        return {}
-    try:
-        tags = json.loads(probe.stdout).get("format", {}).get("tags", {})
-    except (json.JSONDecodeError, AttributeError):
-        return {}
-    if not isinstance(tags, dict):
-        return {}
-    return {
-        str(key): str(value)
-        for key, value in tags.items()
-        if isinstance(value, (str, int, float))
-    }
-
-
-def _copy_custom_tags_to_m4a(
-    source_path: str, target_path: str, source_format: str
-) -> int:
-    """Restore custom tags the MP4 muxer dropped onto an MP4-family output.
-
-    FFmpeg's mov muxer keeps standard atoms and cover art but drops freeform
-    ``----:`` atoms and unknown tags.  For an MP4-family source the freeform
-    atoms are copied verbatim; for any other source, tags that are not
-    standard MP4 fields are written as ``----:com.apple.iTunes:<name>``
-    freeform atoms.  Best effort: a failure logs a warning and leaves the
-    converted file in place.
-
-    Returns:
-        Number of custom tags written.
-    """
-    try:
-        from mutagen.mp4 import MP4, MP4FreeForm
-    except ImportError:  # pragma: no cover - mutagen is a core dependency
-        return 0
-    try:
-        if source_format in ("m4a", "mp4", "alac"):
-            source_tags: dict[str, Any] = MP4(source_path).tags or {}
-            custom: dict[str, list[Any]] = {
-                key: list(values)
-                for key, values in source_tags.items()
-                if key.startswith("----:") and values
-            }
-        else:
-            probed_tags = _probe_format_tags(source_path)
-            custom = {
-                f"----:com.apple.iTunes:{key}": [MP4FreeForm(value.encode("utf-8"))]
-                for key, value in probed_tags.items()
-                if key.lower() not in _MP4_STANDARD_TAGS
-            }
-        if not custom:
-            return 0
-        target = MP4(target_path)
-        if target.tags is None:
-            target.add_tags()
-        target_tags = target.tags
-        if target_tags is None:  # pragma: no cover - add_tags creates them
-            return 0
-        for key, values in custom.items():
-            target_tags[key] = values
-        target.save()
-        return len(custom)
-    except Exception as exc:  # noqa: BLE001 - best-effort tag post-pass
-        logger.warning("Could not copy custom tags to %s: %s", target_path, exc)
-        return 0
 
 
 def _wav_params_for(
@@ -511,43 +328,6 @@ def _emit_skip(
         )
 
 
-def _next_free_output_name(
-    output_dir: str,
-    base_name: str,
-    extension: str,
-    produced_outputs: set[str] | None,
-    lock: threading.Lock,
-) -> tuple[str, str]:
-    """Pick the next free output name and optionally claim it atomically.
-
-    With *produced_outputs* set, the chosen path is added to the set under
-    *lock* before returning, so two workers cannot pick the same ``_1`` name.
-
-    Returns:
-        ``(output_name, output_path)`` for the first free name (``base.ext``,
-        then ``base_1.ext``, ``base_2.ext``, ...).
-    """
-    counter = 0
-    while True:
-        output_name = (
-            f"{base_name}.{extension}"
-            if counter == 0
-            else f"{base_name}_{counter}.{extension}"
-        )
-        output_path = os.path.join(output_dir, output_name)
-        if produced_outputs is None:
-            if not os.path.exists(output_path):
-                return output_name, output_path
-        else:
-            with lock:
-                if output_path not in produced_outputs and not os.path.exists(
-                    output_path
-                ):
-                    produced_outputs.add(output_path)
-                    return output_name, output_path
-        counter += 1
-
-
 def _convert_and_verify(
     input_path: str,
     output_path: str,
@@ -620,7 +400,7 @@ def _convert_and_verify(
         raise AudioExternalToolError(f"Conversion failed: {err_msg}", tool="ffmpeg")
 
     if is_mp4_output(output_format):
-        _copy_custom_tags_to_m4a(input_path, output_path, input_format)
+        copy_custom_tags_to_m4a(input_path, output_path, input_format)
 
     return os.path.getsize(output_path) / (1024 * 1024)
 
@@ -750,7 +530,7 @@ def process_single_file(
             return
 
         if copy:
-            source_codec = _probe_audio_codec(input_path)
+            source_codec = probe_audio_codec(input_path)
             if not source_codec:
                 _emit_skip(
                     filename,
@@ -787,7 +567,7 @@ def process_single_file(
             return
 
         if overwrite == "rename":
-            output_name, output_path = _next_free_output_name(
+            output_name, output_path = next_free_output_name(
                 output_dir,
                 base_name,
                 extension,
@@ -831,7 +611,7 @@ def process_single_file(
             return
 
         if overwrite != "rename":
-            if not _claim_output_path(output_path, produced_outputs, lock):
+            if not claim_output_path(output_path, produced_outputs, lock):
                 _emit_skip(
                     filename,
                     f"output {output_name} already produced from another "
@@ -918,7 +698,7 @@ def process_single_file(
             )
 
     except subprocess.TimeoutExpired:
-        _release_output_path(claimed_output, produced_outputs, lock)
+        release_output_path(claimed_output, produced_outputs, lock)
         display = f"[ERROR] {filename}: Conversion timeout"
         with lock:
             on_progress(
@@ -937,7 +717,7 @@ def process_single_file(
         AudioFormatError,
         AudioExternalToolError,
     ) as exc:
-        _release_output_path(claimed_output, produced_outputs, lock)
+        release_output_path(claimed_output, produced_outputs, lock)
         mapped = map_to_audio_error(exc)
         logger.error("[%s] %s", type(mapped).__name__, mapped, exc_info=True)
         action = get_recovery_action(exc, "format_conversion")

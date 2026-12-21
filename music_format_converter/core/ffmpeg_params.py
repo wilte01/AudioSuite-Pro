@@ -19,14 +19,16 @@ Changed in 3.6.0: the preset lists, rate control, resampler choice and stream
 copy come from ``encoding_options`` (WP-4).  Attached artwork is kept only for
 the formats whose muxer accepts it (``encoding_options.ARTWORK_FORMATS``) with
 ``-c:v copy -map 0:v? -map -0:V?``; other targets map the audio stream only
-(``-vn -map 0:a``), so a cover-art source still converts there.
+(``-vn -map 0:a``), so a cover-art source still converts there.  Option
+validation goes through ``encoding_options.validation_errors``, so the
+builder and every front end share one rule set.
 """
 
 from .encoding_options import (
     ARTWORK_FORMATS,
+    EncodingOptions,
     rate_control_args,
-    rate_error,
-    sample_rate_error,
+    validation_errors,
 )
 from .encoding_options import (
     BIT_DEPTH_PRESETS as BIT_DEPTH_PRESETS,
@@ -190,7 +192,24 @@ def get_ffmpeg_params(
     Returns:
         List of strings ready to pass to ``run_secure_subprocess`` (the
         suite's validated subprocess wrapper).
+
+    Raises:
+        ValueError: The option set fails :func:`validation_errors`; the first
+            named error is raised.
     """
+    options = EncodingOptions(
+        quality=quality,
+        bitrate_kbps=bitrate_kbps,
+        rate_mode=rate_mode,
+        resampler=resampler,
+        copy=copy,
+        sample_rate=sample_rate,
+        bit_depth=wav_depth,
+    )
+    option_errors = validation_errors(options, output_format)
+    if option_errors:
+        raise ValueError(option_errors[0])
+
     # Base command — suppress banner, only show errors, overwrite output
     cmd: list[str] = [
         "ffmpeg",
@@ -201,26 +220,6 @@ def get_ffmpeg_params(
         input_path,
         "-y",
     ]
-
-    if resampler not in RESAMPLERS:
-        raise ValueError(
-            f"Invalid resampler '{resampler}'. Choose one of: {', '.join(RESAMPLERS)}."
-        )
-    if copy:
-        if bitrate_kbps is not None or rate_mode != "auto":
-            raise ValueError("Stream copy cannot set a bitrate or rate mode.")
-        if sample_rate and sample_rate != "source":
-            raise ValueError("Stream copy cannot change the sample rate.")
-        if wav_depth and wav_depth != "auto":
-            raise ValueError("Stream copy cannot change the bit depth.")
-    elif bitrate_kbps is not None or rate_mode != "auto":
-        problem = rate_error(output_format, bitrate_kbps, rate_mode)
-        if problem:
-            raise ValueError(problem)
-
-    rate_problem = sample_rate_error(output_format, sample_rate)
-    if rate_problem:
-        raise ValueError(rate_problem)
 
     stream_copied = False
 
