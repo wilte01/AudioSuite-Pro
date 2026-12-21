@@ -18,10 +18,13 @@ keeps the source's bit depth through the same packer the spectral gate uses.
 
 The model is trained on speech enhancement, not music: it attenuates tonal
 content, so ``amount`` blends its output with the dry signal and the stage
-reports the level it measured.  It is a separate engine from RNNoise and keeps
-RNNoise's 16-bit refusal out of this path.
+reports the level it measured.  The call also passes the package's own
+recommended 12 dB per-bin attenuation limit: with no limit the speech model
+removed real music almost completely (-89.8 dB at amount 1.0), while the limit
+keeps non-speech material present and does not hurt speech.  It is a separate
+engine from RNNoise and keeps RNNoise's 16-bit refusal out of this path.
 
-Changed in 3.6.0: initial version (WP-5).
+Changed in 3.6.0: initial version (WP-5); passes ``attn_limit_db=12``.
 """
 
 from __future__ import annotations
@@ -57,6 +60,10 @@ ML_EXTRA_HINT = "uv sync --extra ml"
 #: The high-resolution 48 kHz model: it keeps the full band at 44.1/48 kHz input
 #: instead of the 16 kHz models' 8 kHz ceiling.  Measured at 10.5 MB.
 DPDFNET_MODEL = "dpdfnet2_48khz_hr"
+
+#: Most attenuation DPDFNet may apply in one frequency bin, in dB.  The package's
+#: examples pass 12 dB; omitting it lets the speech model silence real music.
+DPDFNET_ATTN_LIMIT_DB = 12.0
 
 
 def missing_dependency_reason() -> str | None:
@@ -96,6 +103,7 @@ def _enhance_channel(
         np.ascontiguousarray(channel, dtype=np.float32),
         sample_rate,
         model=DPDFNET_MODEL,
+        attn_limit_db=DPDFNET_ATTN_LIMIT_DB,
     )
     return np.asarray(wet, dtype=np.float32).reshape(-1)
 

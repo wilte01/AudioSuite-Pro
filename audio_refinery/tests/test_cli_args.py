@@ -481,3 +481,48 @@ class TestRecursiveScope:
 
     def test_no_recursive_turns_it_off(self) -> None:
         assert parse(["--no-recursive"]).recursive is False
+
+
+class TestExplicitOptions:
+    """A bare launch names no option and must keep the restored settings."""
+
+    def test_a_bare_launch_names_nothing(self) -> None:
+        assert parse(["prog"]).explicit == frozenset()
+
+    def test_named_flags_are_recorded_with_equals_syntax(self) -> None:
+        args = parse(
+            [
+                "prog",
+                "--stages",
+                "reduce_noise",
+                "--broadband-engine=dpdfnet",
+                "--reduce-broadband",
+                "--denoise-amount",
+                "55",
+                "--no-best-audio",
+            ]
+        )
+
+        assert args.explicit == frozenset(
+            {
+                "stages",
+                "broadband_engine",
+                "reduce_broadband",
+                "denoise_amount",
+                "best_audio",
+            }
+        )
+
+    def test_named_source_does_not_mark_other_defaults_explicit(self) -> None:
+        args = parse(["prog", "--source", "in"])
+
+        assert args.explicit == frozenset({"source"})
+        assert args.reduce_hum is False
+        assert args.broadband_engine == "spectral"
+
+    def test_an_abbreviated_option_is_not_applied(self) -> None:
+        """The parser and ``explicit`` must agree on which options were named."""
+        args = parse(["prog", "--broadband-eng", "dpdfnet"])
+
+        assert args.broadband_engine == "spectral"
+        assert args.explicit == frozenset()

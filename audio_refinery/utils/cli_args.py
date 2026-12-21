@@ -33,12 +33,16 @@ Changed in 3.2.0: ``--recursive``/``--no-recursive`` reach the same path, and
 ``recursive`` defaults to ``None`` so a launch that names no scope keeps the
 choice the window saved instead of a parser default (REC-3).
 
-Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet,
+and records which options were actually named so a GUI launch overrides only
+those settings and keeps the rest of the restored settings.  Long-option
+abbreviations are not accepted, so the recorded set is the full parsed set.
 """
 
 from __future__ import annotations
 
 import argparse
+import sys
 from dataclasses import dataclass
 
 from audio_suite_shared.cli_dataclasses import validate_target_lufs
@@ -156,6 +160,10 @@ class RefineryArgs:
     target_mode: str = "lufs"
     target_peak: float = -1.0
 
+    #: argparse destinations the command line actually named.  An empty set
+    #: means a bare launch, which must keep every restored setting.
+    explicit: frozenset[str] = frozenset()
+
 
 def parse(argv: list[str] | None = None) -> RefineryArgs:
     """Parse command-line arguments into a RefineryArgs instance.
@@ -174,6 +182,7 @@ def parse(argv: list[str] | None = None) -> RefineryArgs:
             "Audio Refinery — single-pass four-stage audio processing pipeline."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
         epilog=(
             "Examples:\n"
             "  Audio_Refinery.pyw\n"
@@ -649,7 +658,23 @@ def parse(argv: list[str] | None = None) -> RefineryArgs:
         help="True-peak target for --target-mode peak (default -1.0 dBTP).",
     )
 
-    args, _ = parser.parse_known_args(args=argv)
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    args, _ = parser.parse_known_args(args=tokens)
+
+    # argparse fills every omitted option with its parser default, so the
+    # parsed values alone cannot tell a saved setting from an omitted flag.
+    # Record the destinations named in argv; a bare launch names none.
+    named_options: list[str] = []
+    for token in tokens:
+        if token == "--":
+            break
+        named_options.append(token.split("=", 1)[0])
+    explicit = frozenset(
+        action.dest
+        for action in parser._actions
+        if action.option_strings
+        and any(option in action.option_strings for option in named_options)
+    )
 
     # Validate target LUFS against permitted presets.
     lufs_errors = validate_target_lufs(args.target_lufs)
@@ -840,4 +865,5 @@ def parse(argv: list[str] | None = None) -> RefineryArgs:
         target_peak=args.target_peak if args.target_peak is not None else -1.0,
         clear_logs=args.clear_logs and not args.no_clear_logs,
         parallel_run=args.parallel_run and not args.no_parallel_run,
+        explicit=explicit,
     )

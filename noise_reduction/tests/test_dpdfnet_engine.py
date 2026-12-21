@@ -29,6 +29,7 @@ from pydub.generators import Sine
 from audio_suite_shared.audio_conversion import numpy_to_segment
 from audio_suite_shared.exceptions import AudioMissingDependencyError
 from noise_reduction.core.dpdfnet_engine import (
+    DPDFNET_ATTN_LIMIT_DB,
     DPDFNET_MODEL,
     denoise_samples,
     denoise_segment,
@@ -55,6 +56,7 @@ def _install_fake_dpdfnet(
     gain: float = 0.5,
     extra_samples: int = 0,
     seen: list[tuple[int, int, int, str]] | None = None,
+    seen_limits: list[float | None] | None = None,
 ) -> None:
     """Register a fake ``dpdfnet`` whose ``enhance`` scales a mono channel.
 
@@ -65,13 +67,22 @@ def _install_fake_dpdfnet(
             model's answer, reproducing a resampler's off-by-a-sample length.
         seen: When given, records ``(sample_rate, ndim, samples, model)`` per
             call.
+        seen_limits: When given, records the ``attn_limit_db`` each call passed.
     """
     module = types.ModuleType("dpdfnet")
 
-    def enhance(audio: Any, sample_rate: int, *, model: str) -> Any:
+    def enhance(
+        audio: Any,
+        sample_rate: int,
+        *,
+        model: str,
+        attn_limit_db: float | None = None,
+    ) -> Any:
         array = np.asarray(audio, dtype=np.float32)
         if seen is not None:
             seen.append((sample_rate, array.ndim, array.shape[0], model))
+        if seen_limits is not None:
+            seen_limits.append(attn_limit_db)
         processed = array.reshape(-1) * gain
         if extra_samples > 0:
             processed = np.concatenate(
@@ -124,7 +135,8 @@ class TestDenoiseSamples:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         seen: list[tuple[int, int, int, str]] = []
-        _install_fake_dpdfnet(monkeypatch, seen=seen)
+        limits: list[float | None] = []
+        _install_fake_dpdfnet(monkeypatch, seen=seen, seen_limits=limits)
         chunk = np.full((2, 1000), 0.25, dtype=np.float32)
 
         denoise_samples(chunk, SR)
@@ -133,6 +145,7 @@ class TestDenoiseSamples:
             (SR, 1, 1000, DPDFNET_MODEL),
             (SR, 1, 1000, DPDFNET_MODEL),
         ]
+        assert limits == [DPDFNET_ATTN_LIMIT_DB, DPDFNET_ATTN_LIMIT_DB]
 
     def test_an_overshooting_model_is_trimmed_to_the_input_length(
         self, monkeypatch: pytest.MonkeyPatch
@@ -326,6 +339,9 @@ class TestRealModel:
         assert result.audio.channels == 2
         assert result.was_modified is True
         assert result.attenuation_db() > 6.0
+        # The 12 dB attenuation limit keeps a speech-trained model from
+        # deleting non-speech content; without it this tone fell about 90 dB.
+        assert result.attenuation_db() < DPDFNET_ATTN_LIMIT_DB + 4.0
 
         target = tmp_path / "denoised.wav"
         result.audio.export(str(target), format="wav")
@@ -333,3 +349,31 @@ class TestRealModel:
         assert len(decoded) == len(source)
         assert decoded.channels == 2
         assert decoded.rms < source.rms / 2
+        assert decoded.rms > source.rms / 8
+
+    def test_real_music_keeps_its_shape_and_stays_audible(self) -> None:
+        """A real music file must not be silenced at Neural Amount 100%.
+
+        Measured before the attenuation limit: 89.8 dB off a 20 s CC0 music
+        excerpt (RMS -15.1 to -105 dB).  The bounded model keeps the same
+        format and leaves the music about 12 dB quieter, not gone.
+        """
+        pytest.importorskip(
+            "dpdfnet", reason="the 'ml' extra is not installed (uv sync --extra ml)"
+        )
+        music = (
+            Path(__file__).resolve().parents[2]
+            / "tests"
+            / "data"
+            / "bpm_corpus"
+            / "blues_shuffle_152.ogg"
+        )
+        source = AudioSegment.from_file(str(music))
+
+        result = denoise_segment(source, 1.0)
+
+        assert result.audio.frame_rate == source.frame_rate
+        assert result.audio.channels == source.channels
+        assert len(result.audio) == len(source)
+        assert result.attenuation_db() <= DPDFNET_ATTN_LIMIT_DB + 1.0
+        assert result.audio.rms > source.rms / 5

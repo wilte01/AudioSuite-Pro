@@ -33,9 +33,11 @@ used once, and every bullet belongs to exactly one of them.
   keeps the source's sample rate, channel count, length and bit depth, processes each
   channel separately so stereo stays stereo, and accepts 24-bit sources without the
   RNNoise 16-bit opt-in. On the 3-minute stereo fixture it ran at about 0.34× real time
-  (62 s) and cut the noise-only gaps by about 38 dB; because it is trained on speech it
-  also lowered synthetic speech by about 16–18 dB, so audition music and lower the
-  amount to blend the source back in. The run report, CLI JSON log and guide name the
+  (62 s). It caps each frequency bin at 12 dB of attenuation (the package's own
+  recommended setting), so real music at Neural Amount 100% stays the same music about
+  12 dB quieter rather than being silenced; because it is trained on speech, audition
+  music and lower the amount to blend the source back in. The run report, CLI JSON log
+  and guide name the
   engine and the measured attenuation. RNNoise keeps its 16-bit output and wider-source
   refusal, and an unknown saved engine is refused by name rather than treated as
   spectral. The user guide and CLI reference describe the new choices and DPDFNet's
@@ -151,6 +153,17 @@ used once, and every bullet belongs to exactly one of them.
   deleted.
 
 ### Fixed
+- **DPDFNet no longer silences real music at Neural Amount 100%.** The run now
+  passes the package's recommended 12 dB per-frequency-bin attenuation limit. On a
+  20 s real music excerpt the output stayed the same music at about 12 dB lower RMS
+  instead of falling from -15 dB to -105 dB; a spoken test passage kept its level and
+  shape. The guide describes the limit and its measured effect.
+- **A bare Audio Refinery launch now runs the settings it restored, and CLI flags
+  change only what they name.** Opening the window with no flags no longer overwrote
+  the saved stages, noise engine and switches with the command-line defaults, so the
+  panel and the run agree. A launch that passes a flag, such as `--source`, keeps the
+  saved settings for every other option, and the stage and noise checkboxes follow
+  the run.
 - **Waveform Editor and Spectral Repair no longer hide their bottom lines at
   the default window size.** The Waveform Editor status bar and the Spectral
   Repair status and report strip keep their rows below the canvas instead of

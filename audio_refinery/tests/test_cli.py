@@ -342,7 +342,7 @@ class TestNeuralEngineFlags:
 
         self._source(tmp_path)
         module = types.ModuleType("dpdfnet")
-        module.enhance = lambda audio, rate, *, model: (  # type: ignore[attr-defined]
+        module.enhance = lambda audio, rate, *, model, attn_limit_db=None: (  # type: ignore[attr-defined]
             np.asarray(audio, dtype=np.float32) * 0.5
         )
         monkeypatch.setitem(sys.modules, "dpdfnet", module)

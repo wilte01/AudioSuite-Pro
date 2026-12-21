@@ -35,13 +35,15 @@ starts, checked against what the scan will actually read, and stated in the
 report as ``Sub-folders: yes``.  Play Result follows the first file's relative
 path into the output folder.
 
-Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet,
+and applies only the CLI options a launch names.
 """
 
 from __future__ import annotations
 
 import logging
 import tkinter as tk
+from dataclasses import replace
 from pathlib import Path
 from queue import Queue
 from tkinter import messagebox, ttk
@@ -541,11 +543,26 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             from .utils.settings import limiter_settings_from_dict
 
             p.limiter_params = limiter_settings_from_dict(settings["limiter_params"])
+        self._sync_stage_toggles()
         self._sync_preset_editor(p)
         self._sync_trim_panel()
         self._sync_eq_panel()
         self._sync_dynamics_panel()
         self._sync_noise_panel()
+
+    def _sync_stage_toggles(self) -> None:
+        """Show the stage checkboxes the run will actually use.
+
+        A restored settings file, a preset and a CLI launch assign the stage
+        flags directly, so the boxes are refreshed through the same variables
+        a user edit owns.  Without this a bare launch left the saved stages on
+        screen while the run used the parser defaults.
+        """
+        stage_vars = (getattr(self, "_setup_state", None) or {}).get("stage_vars")
+        if not stage_vars:
+            return
+        for attr, var in stage_vars.items():
+            var.set(bool(getattr(self.config, attr)))
 
     def _sync_auto_panel(self) -> None:
         """Push ``config.auto_stages`` into the panel through the one function.
@@ -1025,12 +1042,13 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
                 var.set(f"{value:g}")
 
     def _sync_noise_panel(self) -> None:
-        """Show the noise engine the run will actually use (2.8.0).
+        """Show the noise settings the run will actually use (2.8.0).
 
         A preset, a restored settings file or a Driver launch assigns the params
         directly, so the panel is refreshed through the same variables a user
         edit uses - the traces on them are the one writer - and the panel cannot
-        disagree with the stage.
+        disagree with the stage.  The hum and broadband switches are synced as
+        well, so a restored or launched stage shows what its run will use.
         """
         widgets = (getattr(self, "_setup_state", None) or {}).get("noise_widgets")
         if not widgets:
@@ -1059,6 +1077,147 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         # Driver launch shows the state the run will use rather than the panel's
         # construction-time default.
         widgets["allow_wide"].set(p.allow_16bit_output)
+        widgets["broadband"].set(bool(p.reduce_broadband))
+        if "hum_enabled" in widgets:
+            widgets["hum_enabled"].set(bool(p.reduce_hum))
+
+    def _apply_cli_stage_args(self, args: cli_args.RefineryArgs) -> None:
+        """Apply only the stage choices a CLI launch actually named."""
+        explicit = args.explicit
+        if "stages" in explicit:
+            active = {s.strip().lower() for s in args.stages.split(",")}
+            self.config.declick = "declick" in active
+            self.config.trim = "trim" in active
+            self.config.enhance = "enhance" in active
+            self.config.normalise = "normalise" in active
+            self.config.reduce_noise = "reduce_noise" in active
+            self.config.eq = "eq" in active
+            self.config.dynamics = "dynamics" in active
+        if explicit & {"best_audio", "auto_stages"}:
+            self.config.auto_stages = args.auto_stages
+        if "eq_bands" in explicit:
+            from audio_suite_shared.dsp_eq import EqSettings, parse_band
+
+            self.config.eq = True
+            self.config.eq_params = EqSettings(
+                bands=tuple(parse_band(text) for text in args.eq_bands)
+            )
+        if args.dynamics:
+            self.config.dynamics = True
+
+    def _apply_cli_cleanup_params(self, args: cli_args.RefineryArgs) -> None:
+        """Apply the declick, trim and enhance flags a CLI launch named."""
+        explicit = args.explicit
+        p = self.config
+        if "sensitivity" in explicit:
+            p.declick_params.sensitivity = args.sensitivity
+        if "width" in explicit:
+            p.declick_params.max_width_ms = args.width
+        t = p.trim_params
+        if "threshold" in explicit:
+            t.threshold = args.threshold
+        if "fade" in explicit:
+            t.apply_fade = args.fade
+        if "fade_in" in explicit:
+            t.fade_in_ms = args.fade_in
+        if "fade_out" in explicit:
+            t.fade_out_ms = args.fade_out
+        if explicit & {
+            "trim_mode",
+            "trim_start",
+            "trim_end",
+            "trim_duration",
+            "trim_copy",
+        }:
+            t.mode = args.trim_mode
+            t.start_ms = args.trim_start
+            t.end_ms = args.trim_end
+            t.duration_ms = args.trim_duration
+            t.copy_mode = args.trim_copy
+        if "preset" in explicit:
+            p.enhance_params.preset = args.preset
+
+    def _apply_cli_tone_params(self, args: cli_args.RefineryArgs) -> None:
+        """Apply the dynamics and normalise flags a CLI launch named."""
+        explicit = args.explicit
+        p = self.config
+        # The dynamics settings are frozen, so changed fields replace them.
+        comp_changes = {
+            field: getattr(args, dest)
+            for dest, field in (
+                ("comp_threshold", "threshold_db"),
+                ("comp_ratio", "ratio"),
+                ("comp_attack", "attack_ms"),
+                ("comp_release", "release_ms"),
+                ("comp_makeup", "makeup_db"),
+            )
+            if dest in explicit
+        }
+        if comp_changes:
+            p.compressor_params = replace(p.compressor_params, **comp_changes)
+        limiter_changes = {
+            field: getattr(args, dest)
+            for dest, field in (
+                ("limiter_ceiling", "ceiling_dbtp"),
+                ("limiter_lookahead", "lookahead_ms"),
+                ("limiter_release", "release_ms"),
+            )
+            if dest in explicit
+        }
+        if limiter_changes:
+            p.limiter_params = replace(p.limiter_params, **limiter_changes)
+        n = p.normalise_params
+        if "target_lufs" in explicit:
+            n.target_lufs = args.target_lufs
+        if "tolerance" in explicit:
+            n.tolerance = args.tolerance
+        if "true_peak" in explicit:
+            n.true_peak = args.true_peak
+        if "lra" in explicit:
+            n.lra = args.lra
+        if "normalise_mode" in explicit:
+            n.mode = args.normalise_mode
+        if "album_mode" in explicit:
+            n.album_mode = args.album_mode
+        if "target_mode" in explicit:
+            n.target_mode = args.target_mode
+        if "target_peak" in explicit:
+            n.target_peak_dbtp = args.target_peak
+
+    def _apply_cli_noise_params(self, args: cli_args.RefineryArgs) -> None:
+        """Apply the Noise Reduction flags a CLI launch named."""
+        explicit = args.explicit
+        p = self.config.noise_reduction_params
+        if "reduce_hum" in explicit:
+            p.reduce_hum = args.reduce_hum
+        # The parser derives hum_auto from an explicit --hum-frequency; the
+        # saved frequency is kept when only the mode was named.
+        if "hum_frequency" in explicit:
+            p.hum_frequency = args.hum_frequency
+        if explicit & {"hum_auto", "hum_frequency"}:
+            p.hum_auto = args.hum_auto
+        if "hum_harmonics" in explicit:
+            p.hum_harmonics = args.hum_harmonics
+        if "hum_quality" in explicit:
+            p.hum_quality = args.hum_quality
+        if "reduce_broadband" in explicit:
+            p.reduce_broadband = args.reduce_broadband
+        # The parser derives profile_auto from an explicit region bound; a
+        # saved bound stays when the launch did not name it.
+        if "noise_start_ms" in explicit:
+            p.noise_start_ms = args.noise_start_ms
+        if "noise_end_ms" in explicit:
+            p.noise_end_ms = args.noise_end_ms
+        if explicit & {"profile_auto", "noise_start_ms", "noise_end_ms"}:
+            p.profile_auto = args.profile_auto
+        if "gate_threshold_db" in explicit:
+            p.gate_threshold_db = args.gate_threshold_db
+        if "broadband_engine" in explicit:
+            p.broadband_engine = normalise_broadband_engine(args.broadband_engine)
+        if "denoise_amount" in explicit:
+            p.neural_amount = args.denoise_amount / 100.0
+        if "allow_16bit_output" in explicit:
+            p.allow_16bit_output = args.allow_16bit_output
 
     def _apply_cli_args(self) -> None:
         args = parse_cli()
@@ -1091,97 +1250,19 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         if args.source:
             self._load_registry(args.source)
 
-        # Stage toggles from --stages
-        active = {s.strip().lower() for s in args.stages.split(",")}
-        self.config.declick = "declick" in active
-        self.config.trim = "trim" in active
-        self.config.enhance = "enhance" in active
-        self.config.normalise = "normalise" in active
-        self.config.reduce_noise = "reduce_noise" in active
-        # Changed in 2.9.0: --best-audio / --auto-stage resolve to one list in
-        # the argument parser, and this is the only place the run reads it.
-        self.config.auto_stages = args.auto_stages
+        # Only options the launch actually named override the restored
+        # settings; omitted flags keep their saved values and the panel is
+        # re-synced through the same variables a user edit writes.
+        self._apply_cli_stage_args(args)
         self._sync_auto_panel()
-        # Changed in 2.7.0: --eq-band implies the EQ stage, so the flag cannot
-        # configure bands for a stage the run would not execute (F-S1).
-        self.config.eq = "eq" in active or bool(args.eq_bands)
-
-        # Per-stage params from CLI
-        self.config.declick_params.sensitivity = args.sensitivity
-        self.config.declick_params.max_width_ms = args.width
-        self.config.trim_params.threshold = args.threshold
-        self.config.trim_params.apply_fade = args.fade
-        self.config.trim_params.fade_in_ms = args.fade_in
-        self.config.trim_params.fade_out_ms = args.fade_out
-        # Changed in 2.5.0: the exact trim range and copy mode reach the run,
-        # and the panel is re-synced so a driver launch shows them (F-E3).
-        self.config.trim_params.mode = args.trim_mode
-        self.config.trim_params.start_ms = args.trim_start
-        self.config.trim_params.end_ms = args.trim_end
-        self.config.trim_params.duration_ms = args.trim_duration
-        self.config.trim_params.copy_mode = args.trim_copy
+        self._apply_cli_cleanup_params(args)
+        self._apply_cli_tone_params(args)
+        self._apply_cli_noise_params(args)
+        self._sync_stage_toggles()
         self._sync_trim_panel()
-        self.config.noise_reduction_params.reduce_hum = args.reduce_hum
-        # Changed in 2.8.0: an explicit --hum-frequency on the command line is the
-        # override; without it the file's own hum is detected.
-        self.config.noise_reduction_params.hum_auto = args.hum_auto
-        self.config.noise_reduction_params.hum_frequency = args.hum_frequency
-        self.config.noise_reduction_params.hum_harmonics = args.hum_harmonics
-        self.config.noise_reduction_params.hum_quality = args.hum_quality
-        self.config.noise_reduction_params.reduce_broadband = args.reduce_broadband
-        # Changed in 2.8.0: a typed region is the override; without one the gate
-        # measures each file's quietest stretch.
-        self.config.noise_reduction_params.profile_auto = args.profile_auto
-        self.config.noise_reduction_params.noise_start_ms = args.noise_start_ms
-        self.config.noise_reduction_params.noise_end_ms = args.noise_end_ms
-        self.config.noise_reduction_params.gate_threshold_db = args.gate_threshold_db
-        # Changed in 2.8.0: the engine and its blend reach the run, and the
-        # panel shows them (the Driver can pass both).
-        self.config.noise_reduction_params.broadband_engine = (
-            normalise_broadband_engine(args.broadband_engine)
-        )
-        self.config.noise_reduction_params.neural_amount = args.denoise_amount / 100.0
-        self.config.noise_reduction_params.allow_16bit_output = args.allow_16bit_output
-        self._sync_noise_panel()
-        self.config.enhance_params.preset = args.preset
-        # Changed in 2.7.0: the Driver's --eq-band reaches the run (F-S1).
-        if args.eq_bands:
-            from audio_suite_shared.dsp_eq import EqSettings, parse_band
-
-            self.config.eq_params = EqSettings(
-                bands=tuple(parse_band(text) for text in args.eq_bands)
-            )
-            self._sync_eq_panel()
-        # Changed in 2.7.0: the dynamics stage and its pair reach the run (F-S2).
-        from audio_suite_shared.dsp_dynamics import (
-            CompressorSettings,
-            LimiterSettings,
-        )
-
-        self.config.dynamics = "dynamics" in active or bool(args.dynamics)
-        self.config.compressor_params = CompressorSettings(
-            threshold_db=args.comp_threshold,
-            ratio=args.comp_ratio,
-            attack_ms=args.comp_attack,
-            release_ms=args.comp_release,
-            makeup_db=args.comp_makeup,
-        )
-        self.config.limiter_params = LimiterSettings(
-            ceiling_dbtp=args.limiter_ceiling,
-            lookahead_ms=args.limiter_lookahead,
-            release_ms=args.limiter_release,
-        )
+        self._sync_eq_panel()
         self._sync_dynamics_panel()
-        self.config.normalise_params.target_lufs = args.target_lufs
-        self.config.normalise_params.tolerance = args.tolerance
-        self.config.normalise_params.true_peak = args.true_peak
-        self.config.normalise_params.lra = args.lra
-        self.config.normalise_params.mode = args.normalise_mode
-        # Changed in 2.5.0: the Driver's --album-mode reaches the run (F-E1).
-        self.config.normalise_params.album_mode = args.album_mode
-        # Changed in 2.6.0: so does the peak target (F-E2).
-        self.config.normalise_params.target_mode = args.target_mode
-        self.config.normalise_params.target_peak_dbtp = args.target_peak
+        self._sync_noise_panel()
 
         if should_auto_start:
             self.root.after(1500, self.start_processing)

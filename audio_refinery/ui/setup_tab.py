@@ -73,8 +73,8 @@ All three controls write through one update function, and
 restored.
 Changed in 3.6.0: DPDFNet joins as a third engine; the blend applies to both
 neural engines, the 16-bit opt-in shows only for RNNoise, and
-``noise_widgets["broadband"]`` exposes the broadband switch whose trace writes
-it to the params.
+``noise_widgets["broadband"]`` and ``noise_widgets["hum_enabled"]`` expose the
+noise switches so a restored setting or CLI launch shows what the run uses.
 Changed in 3.5.1: inline stage explanations become Guide links to the Audio
 Refinery guide, and compound checkbox labels keep only the control words
 (PLAN_2026-12-16, Phase 3).
@@ -1468,6 +1468,7 @@ def _build_noise_reduction_panel(
             engine=engine_var,
             amount=amount_var,
             broadband=bb_var,
+            hum_enabled=hum_var,
             hum=hum_mode_var,
             profile=profile_var,
             analyse=analyse_button,

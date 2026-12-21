@@ -28,8 +28,9 @@ used once, and every bullet belongs to exactly one of them.
   the lazy `dpdfnet` adapter: `DPDFNET_MODEL = "dpdfnet2_48khz_hr"`,
   `missing_dependency_reason`, `require_dpdfnet`, `denoise_samples` calling
   `dpdfnet.enhance` once per channel at the source rate with float32 length
-  clamping and blend, and `denoise_segment` keeping rate, channels, length and
-  `sample_width`. `noise_reducer.py` routes `rnnoise` to `neural_gate` and
+  clamping, blend and `attn_limit_db=DPDFNET_ATTN_LIMIT_DB` (12.0 dB, changed
+  2026-12-21 after the live music run; see Fixed), and `denoise_segment` keeping
+  rate, channels, length and `sample_width`. `noise_reducer.py` routes `rnnoise` to `neural_gate` and
   `dpdfnet` to `dpdfnet_gate`; `neural_dependency_reason` refuses unknown
   engines and checks the selected package lazily; `check_neural_bit_depth` and
   the pipeline's 16-bit suffix/`_neural_output_is_16_bit` apply only to RNNoise,
@@ -251,6 +252,39 @@ used once, and every bullet belongs to exactly one of them.
   were refreshed, and both PDFs rebuilt with `utilities/rebuild_sale_pdfs.py`.
 
 ### Fixed
+- **DPDFNet attenuation limit and Audio Refinery launch settings (found by the
+  2026-12-21 desktop live run).** `noise_reduction/core/dpdfnet_engine.py` adds
+  `DPDFNET_ATTN_LIMIT_DB = 12.0` and passes `attn_limit_db` to
+  `dpdfnet.enhance`. Before the fix the live GUI run on
+  `tests/data/bpm_corpus/blues_shuffle_152.ogg` reported `Attenuated 89.8 dB
+  (hum=off, broadband=dpdfnet)` with RMS -15.1 -> -104.7 dB; after the fix it
+  reported `Attenuated 12.0 dB` with RMS -27.1 dB, peak -11.3 dB and correlation
+  0.995 with the source. `audio_refinery/utils/cli_args.py` adds
+  `RefineryArgs.explicit`, the argparse destinations actually named in argv
+  (empty on a bare launch); the parser sets `allow_abbrev=False`, so an
+  abbreviated option is discarded like any other unknown token instead of
+  being half-applied. `audio_refinery/app.py` replaces the single overwriting
+  `_apply_cli_args` body with `_apply_cli_stage_args`,
+  `_apply_cli_cleanup_params`, `_apply_cli_tone_params` and
+  `_apply_cli_noise_params`, which touch only named destinations: the frozen
+  compressor and limiter settings are rebuilt through `dataclasses.replace`,
+  and `hum_frequency`, `noise_start_ms`, `noise_end_ms`, `target_mode` and
+  `target_peak` are gated one by one so `--no-hum-auto`, `--noise-start` or
+  `--target-mode` keep their unnamed saved neighbours. It adds
+  `_sync_stage_toggles` and extends `_sync_noise_panel` so stage, hum and
+  broadband widgets follow restored settings and CLI flags. Presets also sync
+  the stage boxes. `audio_refinery/ui/setup_tab.py` exposes
+  `noise_widgets["hum_enabled"]`. Regression tests:
+  `noise_reduction/tests/test_dpdfnet_engine.py` (fake records
+  `attn_limit_db`; real-model tone and 20 s music stay bounded), fake `enhance`
+  stubs in `test_cli.py`, `test_pipeline_stages.py` and `test_noise_reducer.py`
+  accept the keyword, `audio_refinery/tests/test_cli_args.py::TestExplicitOptions`
+  (bare launch, `=` syntax, abbreviations not applied), and
+  `audio_refinery/tests/test_app.py` (bare launch keeps restored stages and
+  noise switches; named flags override only what they name and keep unnamed
+  saved values; `--stages` clears saved EQ and dynamics; a dynamics or
+  `--eq-band` flag implies its stage; launch flags reach the stage and
+  broadband boxes).
 - **Guide capture covers the new editor figures and stops cropping matplotlib
   canvases at 120 dpi.** `utilities/capture_guide_shots.py` adds `ToolPlan`s
   for Artwork Extractor, CUE Sheet Generator, Spectral Repair and Waveform

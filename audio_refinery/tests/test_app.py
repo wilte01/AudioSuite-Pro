@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import sys
 import tkinter as tk
+from dataclasses import replace
 from pathlib import Path
 from queue import Queue, SimpleQueue
 from typing import Any
@@ -41,6 +42,7 @@ from audio_refinery.app import AudioRefineryApp
 from audio_refinery.core.models import StageConfig
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.thread_safe_slot_var import ThreadSafeSlotVar
+from noise_reduction.core.models import NoiseReductionParams
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -608,6 +610,203 @@ class TestRealAppConstructionD3:
         assert widgets["engine"].get() == "rnnoise"
         assert widgets["amount"].get() == 55
         assert widgets["allow_wide"].get() is True
+        assert widgets["broadband"].get() is True
+        stage_vars = app._setup_state["stage_vars"]
+        assert stage_vars["reduce_noise"].get() is True
+        assert stage_vars["declick"].get() is False
+        assert stage_vars["trim"].get() is False
+        assert stage_vars["enhance"].get() is False
+        assert stage_vars["normalise"].get() is False
+
+    def test_a_bare_launch_keeps_the_restored_stages_and_noise_switches(
+        self, app_root: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A window opened with no flags must run the settings it restored.
+
+        ``_apply_cli_args`` used to write every parser default into the config
+        after the panel was built from the saved file: the boxes showed the
+        saved Noise Reduction stage while the run executed declick, trim and
+        normalise with broadband off.
+        """
+        restored = StageConfig(
+            declick=False,
+            trim=False,
+            enhance=False,
+            normalise=False,
+            reduce_noise=True,
+        )
+        restored.noise_reduction_params = NoiseReductionParams(
+            reduce_hum=False,
+            reduce_broadband=True,
+            broadband_engine="dpdfnet",
+            neural_amount=1.0,
+        )
+        monkeypatch.setattr(
+            "audio_suite_shared.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            "audio_suite_shared.suite_config.save_value", lambda *args, **kwargs: None
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_refinery"])
+        monkeypatch.setattr("audio_refinery.app.load_settings", lambda: restored)
+
+        app = AudioRefineryApp(app_root)
+        app._apply_cli_args()
+
+        assert app.config.declick is False
+        assert app.config.trim is False
+        assert app.config.enhance is False
+        assert app.config.normalise is False
+        assert app.config.reduce_noise is True
+        params = app.config.noise_reduction_params
+        assert params.reduce_hum is False
+        assert params.reduce_broadband is True
+        assert params.broadband_engine == "dpdfnet"
+        assert params.neural_amount == pytest.approx(1.0)
+        stage_vars = app._setup_state["stage_vars"]
+        assert stage_vars["declick"].get() is False
+        assert stage_vars["trim"].get() is False
+        assert stage_vars["enhance"].get() is False
+        assert stage_vars["normalise"].get() is False
+        assert stage_vars["reduce_noise"].get() is True
+        widgets = app._setup_state["noise_widgets"]
+        assert widgets["hum_enabled"].get() is False
+        assert widgets["broadband"].get() is True
+        assert widgets["engine"].get() == "dpdfnet"
+        assert widgets["amount"].get() == 100
+
+    def test_named_cli_flags_override_only_what_they_name(
+        self, real_app: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A launch with --source --stages must not reset unrelated settings."""
+        app = real_app
+        app.config.trim_params.threshold = -42
+        app.config.normalise_params.target_lufs = -16.0
+        app.config.noise_reduction_params.neural_amount = 0.7
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "refine",
+                "--stages",
+                "reduce_noise",
+                "--reduce-broadband",
+                "--broadband-engine",
+                "dpdfnet",
+            ],
+        )
+
+        app._apply_cli_args()
+
+        assert app.config.declick is False
+        assert app.config.trim is False
+        assert app.config.enhance is False
+        assert app.config.normalise is False
+        assert app.config.reduce_noise is True
+        assert app.config.trim_params.threshold == -42
+        assert app.config.normalise_params.target_lufs == -16.0
+        params = app.config.noise_reduction_params
+        assert params.reduce_hum is False
+        assert params.reduce_broadband is True
+        assert params.broadband_engine == "dpdfnet"
+        assert params.neural_amount == pytest.approx(0.7)
+        widgets = app._setup_state["noise_widgets"]
+        assert widgets["broadband"].get() is True
+        assert widgets["engine"].get() == "dpdfnet"
+        assert widgets["amount"].get() == 70
+        assert app._setup_state["stage_vars"]["reduce_noise"].get() is True
+
+    def test_stages_flag_clears_saved_eq_and_dynamics(
+        self, real_app: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = real_app
+        app.config.eq = True
+        app.config.dynamics = True
+        monkeypatch.setattr(sys, "argv", ["refine", "--stages", "declick"])
+
+        app._apply_cli_args()
+
+        assert app.config.declick is True
+        assert app.config.eq is False
+        assert app.config.dynamics is False
+        stage_vars = app._setup_state["stage_vars"]
+        assert stage_vars["declick"].get() is True
+        assert stage_vars["eq"].get() is False
+        assert stage_vars["dynamics"].get() is False
+
+    def test_a_noise_override_keeps_unnamed_saved_values(
+        self, real_app: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """--no-hum-auto and --noise-start must not reset saved neighbours."""
+        app = real_app
+        params = app.config.noise_reduction_params
+        params.hum_auto = True
+        params.hum_frequency = 50
+        params.profile_auto = True
+        params.noise_start_ms = 0
+        params.noise_end_ms = 750
+        monkeypatch.setattr(
+            sys, "argv", ["refine", "--no-hum-auto", "--noise-start", "300"]
+        )
+
+        app._apply_cli_args()
+
+        assert params.hum_auto is False
+        assert params.hum_frequency == 50
+        assert params.profile_auto is False
+        assert params.noise_start_ms == 300
+        assert params.noise_end_ms == 750
+
+    def test_profile_auto_flag_keeps_saved_bounds(
+        self, real_app: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = real_app
+        params = app.config.noise_reduction_params
+        params.profile_auto = False
+        params.noise_start_ms = 100
+        params.noise_end_ms = 600
+        monkeypatch.setattr(sys, "argv", ["refine", "--profile-auto"])
+
+        app._apply_cli_args()
+
+        assert params.profile_auto is True
+        assert params.noise_start_ms == 100
+        assert params.noise_end_ms == 600
+
+    def test_a_dynamics_flag_implies_the_stage_and_keeps_saved_values(
+        self, real_app: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = real_app
+        app.config.dynamics = False
+        app.config.compressor_params = replace(
+            app.config.compressor_params, threshold_db=-25.0
+        )
+        monkeypatch.setattr(sys, "argv", ["refine", "--comp-ratio", "3"])
+
+        app._apply_cli_args()
+
+        assert app.config.dynamics is True
+        assert app.config.compressor_params.ratio == pytest.approx(3.0)
+        assert app.config.compressor_params.threshold_db == pytest.approx(-25.0)
+
+    def test_eq_band_implies_the_stage_after_stages_and_keeps_the_rest(
+        self, real_app: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = real_app
+        app.config.eq = False
+        app.config.trim_params.threshold = -42
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["refine", "--stages", "declick", "--eq-band", "peaking,1000,3,1"],
+        )
+
+        app._apply_cli_args()
+
+        assert app.config.declick is True
+        assert app.config.eq is True
+        assert len(app.config.eq_params.bands) == 1
+        assert app.config.trim_params.threshold == -42
 
     def test_a_preset_pre_fill_shows_the_16_bit_opt_in(self, real_app: Any) -> None:
         """A stored opt-in reaches the panel through the panel's own variable.

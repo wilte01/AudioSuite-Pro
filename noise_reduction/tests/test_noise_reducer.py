@@ -713,7 +713,9 @@ def _install_fake_dpdfnet(
     """Register a fake ``dpdfnet`` whose ``enhance`` scales a mono channel."""
     module = types.ModuleType("dpdfnet")
 
-    def enhance(audio: Any, sample_rate: int, *, model: str) -> Any:
+    def enhance(
+        audio: Any, sample_rate: int, *, model: str, attn_limit_db: float | None = None
+    ) -> Any:
         array = np.asarray(audio, dtype=np.float32).reshape(-1)
         if model != "dpdfnet2_48khz_hr":
             raise AssertionError(f"unexpected model {model!r}")
