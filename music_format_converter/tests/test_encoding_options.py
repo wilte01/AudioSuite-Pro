@@ -8,11 +8,14 @@ measured bitrate, supported VBR/CBR modes, resampler chains, stream copy,
 artwork and tags, and overwrite rules.
 
 Changed in 3.6.0: new tests for the WP-4 shared encoding options, command
-fragments and real-FFmpeg acceptance checks.
+fragments and real-FFmpeg acceptance checks. Tests whose subject is not the
+resampler ask for ``swr`` so they run on an FFmpeg build without libsoxr
+(gyan.dev essentials); the soxr case skips and names the missing capability.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import subprocess
 from pathlib import Path
@@ -43,6 +46,42 @@ from music_format_converter.core.encoding_options import (
 from music_format_converter.core.ffmpeg_params import get_ffmpeg_params
 from music_format_converter.core.file_processor import run_conversion
 from music_format_converter.core.formats import ALL_OUTPUT_FORMATS, output_extension
+
+
+@functools.lru_cache(maxsize=1)
+def _ffmpeg_can_use_soxr() -> bool:
+    """Whether the ``ffmpeg`` on PATH can configure ``resampler=soxr`` (R-20)."""
+    result = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=48000:cl=mono",
+            "-t",
+            "0.05",
+            "-af",
+            "aresample=resampler=soxr:osr=44100",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+SOXR_MISSING = pytest.mark.skipif(
+    not _ffmpeg_can_use_soxr(),
+    reason="the ffmpeg on PATH was built without libsoxr, so "
+    "aresample=resampler=soxr cannot be configured",
+)
 
 
 class TestParseBitrate:
@@ -902,7 +941,9 @@ class TestRateModes:
 
 
 class TestResamplerSelection:
-    @pytest.mark.parametrize("engine", ["soxr", "swr"])
+    @pytest.mark.parametrize(
+        "engine", [pytest.param("soxr", marks=SOXR_MISSING), "swr"]
+    )
     def test_selected_resampler_runs_and_changes_the_rate(
         self, tone_flac: Path, tmp_path: Path, engine: str
     ):
@@ -1092,7 +1133,7 @@ class TestArtworkAndTags:
 
         rerender_out = tmp_path / "mp3_rerender"
         _progress, complete, errors = _convert(
-            mp3_out, rerender_out, "mp3", sample_rate="48000"
+            mp3_out, rerender_out, "mp3", sample_rate="48000", resampler="swr"
         )
         assert errors == []
         assert complete[0]["converted"] == 1
@@ -1124,7 +1165,7 @@ class TestArtworkAndTags:
 
         encoded_out = tmp_path / "m4a_reencoded"
         _progress, complete, errors = _convert(
-            m4a_out, encoded_out, "m4a", sample_rate="48000"
+            m4a_out, encoded_out, "m4a", sample_rate="48000", resampler="swr"
         )
         assert errors == []
         assert complete[0]["converted"] == 1
@@ -1145,7 +1186,12 @@ class TestArtworkAndTags:
         # Speex accepts only 8/16/32 kHz; the source rate lets FFmpeg choose one.
         rate = "source" if fmt == "spx" else "48000"
         _progress, complete, errors = _convert(
-            in_dir, out, fmt, sample_rate=rate, overwrite="replace"
+            in_dir,
+            out,
+            fmt,
+            sample_rate=rate,
+            resampler="swr",
+            overwrite="replace",
         )
         assert errors == [], fmt
         assert complete[0]["converted"] == 1, fmt
@@ -1317,6 +1363,7 @@ class TestOverwriteRules:
             in_dir,
             "flac",
             sample_rate="48000",
+            resampler="swr",
             overwrite="rename",
         )
         assert errors == []

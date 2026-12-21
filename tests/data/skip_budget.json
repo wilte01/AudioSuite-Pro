@@ -1,7 +1,7 @@
 {
   "_comment": "Skip reasons a suite run may report, and how many of each. Do not add an entry to make a red run green: name the prerequisite, say why the skip is acceptable, and cite the run that showed it. A reason outside this list fails the session (conftest.py, tests/skip_budget.py).",
-  "_recorded": "2026-11-11",
-  "total": 4,
+  "_recorded": "2026-12-21",
+  "total": 5,
   "reasons": [
     {
       "match": "Symlink creation unavailable",
@@ -15,8 +15,8 @@
     },
     {
       "match": "built without libsoxr",
-      "max": 3,
-      "why": "CI installs ffmpeg through chocolatey, and gyan.dev's essentials build omits --enable-libsoxr, so the three resampler-quality cases cannot configure aresample=resampler=soxr there. A developer build with libsoxr runs all three."
+      "max": 4,
+      "why": "CI installs ffmpeg through chocolatey, and gyan.dev's essentials build omits --enable-libsoxr, so the four soxr cases (three resampler-quality cases in test_file_processor and the WP-4 engine-selection case in test_encoding_options) cannot configure aresample=resampler=soxr there. A developer build with libsoxr runs all four. CI run 50898850427 reported the fourth skip and the budget refusal it caused on 2026-12-21."
     },
     {
       "match": "Windows drive-relative paths",

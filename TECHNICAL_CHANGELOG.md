@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.6.0] - 2026-12-21
+
 ### Added
 - **WP-5 denoise engine picker and DPDFNet engine
   (PLAN_2026-12-17_feature_roadmap.md).**

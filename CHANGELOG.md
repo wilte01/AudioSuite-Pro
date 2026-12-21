@@ -22,6 +22,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.6.0] - 2026-12-21
+
 ### Added
 - **Audio Refinery lets you pick its broadband denoise engine, and adds DPDFNet.** The
   Noise Reduction panel lists **Spectral gate (profile)** (the default), **RNNoise

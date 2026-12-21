@@ -42,7 +42,7 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (58,610 exact at 3.6.0).
+#: Rounded Markdown line count quoted on slide 7 (58,621 exact at 3.6.0).
 MARKDOWN_LINES = "58,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "181k"
@@ -548,7 +548,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
         ("170", "locked dependencies", "one reproducible uv.lock", REFINE),
         ("36", "user guides", "33 tools, driver, CLI reference, Glossary", ENRICH),
-        ("3.5.1", "current release", "3.6.0 work in the tree; dual changelog", UTIL),
+        ("3.6.0", "current release", "3.7.0 work in the tree; dual changelog", UTIL),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         left = (0.55, 4.7, 8.85)[idx % 3]
@@ -850,7 +850,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("872", "commits in 90 days", "one continuous build cycle", NAVY),
+        ("873", "commits in 90 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(
