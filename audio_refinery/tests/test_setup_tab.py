@@ -25,6 +25,8 @@ the tab fits the 850x950 window it opens at.  The Dynamics and EQ cards are
 locked to sliders for every bounded number, with no typed field left behind.
 Changed in 3.5.1: Phase 3 moves the stage explanations into the guide and
 locks the Guide links and short control labels.
+
+Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -1087,6 +1089,7 @@ class TestPhase3GuideLinks:
             "audio_refinery.trim.stream_copy",
             "audio_refinery.noise.profile",
             "audio_refinery.noise.neural",
+            "audio_refinery.noise.dpdfnet",
             "audio_refinery.eq.bypass",
             "audio_refinery.dynamics",
             "audio_refinery.normalise.target_mode",
@@ -1139,21 +1142,67 @@ class TestNoiseEnginePanel:
         from audio_refinery.core.models import StageConfig
 
         config = StageConfig()
-        config.noise_reduction_params.broadband_engine = "neural"
+        config.noise_reduction_params.broadband_engine = "rnnoise"
         config.noise_reduction_params.neural_amount = 0.4
 
         widgets = self._build(parent, config)["noise_widgets"]
 
-        assert widgets["engine"].get() == "neural"
+        assert widgets["engine"].get() == "rnnoise"
         assert widgets["amount"].get() == 40
         assert widgets["neural_frame"].winfo_manager() == "pack"
+        assert widgets["allow_row"].winfo_manager() == "pack"
+        assert widgets["dpdfnet_note"].winfo_manager() == ""
         assert widgets["spectral_frame"].winfo_manager() == ""
+
+    def test_a_restored_dpdfnet_engine_shows_its_own_controls(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import StageConfig
+
+        config = StageConfig()
+        config.noise_reduction_params.broadband_engine = "dpdfnet"
+
+        widgets = self._build(parent, config)["noise_widgets"]
+
+        assert widgets["engine"].get() == "dpdfnet"
+        assert widgets["neural_frame"].winfo_manager() == "pack"
+        assert widgets["allow_row"].winfo_manager() == ""
+        assert widgets["dpdfnet_note"].winfo_manager() == "pack"
+        assert widgets["spectral_frame"].winfo_manager() == ""
+
+    def test_a_legacy_stored_neural_engine_shows_rnnoise(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import StageConfig
+
+        config = StageConfig()
+        config.noise_reduction_params.broadband_engine = "neural"
+
+        widgets = self._build(parent, config)["noise_widgets"]
+
+        assert widgets["engine"].get() == "rnnoise"
+        assert config.noise_reduction_params.broadband_engine == "rnnoise"
+
+    def test_an_unknown_engine_is_kept_and_shows_no_engine_controls(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import StageConfig
+
+        config = StageConfig()
+        config.noise_reduction_params.broadband_engine = "magic"
+
+        widgets = self._build(parent, config)["noise_widgets"]
+
+        assert config.noise_reduction_params.broadband_engine == "magic"
+        assert widgets["engine"].get() == "magic"
+        assert widgets["spectral_frame"].winfo_manager() == ""
+        assert widgets["neural_frame"].winfo_manager() == ""
 
     def test_choosing_spectral_writes_the_params_back(self, parent: tk.Frame) -> None:
         from audio_refinery.core.models import StageConfig
 
         config = StageConfig()
-        config.noise_reduction_params.broadband_engine = "neural"
+        config.noise_reduction_params.broadband_engine = "rnnoise"
 
         widgets = self._build(parent, config)["noise_widgets"]
         widgets["engine"].set("spectral")
@@ -1161,6 +1210,20 @@ class TestNoiseEnginePanel:
         assert config.noise_reduction_params.broadband_engine == "spectral"
         assert widgets["neural_frame"].winfo_manager() == ""
         assert widgets["spectral_frame"].winfo_manager() == "pack"
+
+    def test_choosing_dpdfnet_hides_the_16_bit_opt_in(self, parent: tk.Frame) -> None:
+        from audio_refinery.core.models import StageConfig
+
+        config = StageConfig()
+        widgets = self._build(parent, config)["noise_widgets"]
+        widgets["engine"].set("dpdfnet")
+
+        assert config.noise_reduction_params.broadband_engine == "dpdfnet"
+        assert widgets["allow_row"].winfo_manager() == ""
+        assert widgets["dpdfnet_note"].winfo_manager() == "pack"
+        widgets["engine"].set("rnnoise")
+        assert widgets["allow_row"].winfo_manager() == "pack"
+        assert widgets["dpdfnet_note"].winfo_manager() == ""
 
     def test_the_amount_reaches_the_params(self, parent: tk.Frame) -> None:
         from audio_refinery.core.models import StageConfig

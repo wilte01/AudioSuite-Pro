@@ -14,19 +14,23 @@ choice remains as an override and notches the fixed cascade instead.
 
 Broadband noise reduction
 -------------------------
-Two engines, selected by ``NoiseReductionParams.broadband_engine``:
+Three engines, selected by ``NoiseReductionParams.broadband_engine``:
 
 * ``spectral`` - STFT-based gating.  The user designates a short silent region
   as the noise profile.  Its mean magnitude spectrum becomes the gate
   threshold: frequency bins whose energy falls below the noise floor (plus a
   configurable headroom) are zeroed, suppressing stationary hiss and broadband
   noise while preserving tonal content above the noise floor.
-* ``neural`` - RNNoise, the speech-trained model
-  :mod:`noise_reduction.core.rnnoise_engine` runs
-  program wrapped, reached through :func:`neural_gate`.  It needs no profile
-  and adapts frame by frame, but it writes 16-bit audio and attenuates tonal
-  content, so a source wider than that is refused unless the run accepts it
-  (:func:`check_neural_bit_depth`).
+* ``rnnoise`` - RNNoise, the speech-trained model
+  :mod:`noise_reduction.core.rnnoise_engine` runs, reached through
+  :func:`neural_gate`.  It needs no profile and adapts frame by frame, but it
+  writes 16-bit audio and attenuates tonal content, so a source wider than that
+  is refused unless the run accepts it (:func:`check_neural_bit_depth`).
+* ``dpdfnet`` - DPDFNet, the speech-trained float model
+  :mod:`noise_reduction.core.dpdfnet_engine` runs, reached through
+  :func:`dpdfnet_gate`.  It needs no profile, runs each channel separately at
+  the source rate and keeps the source's bit depth.  It also attenuates tonal
+  content, so the blend stays available and the stage reports what it measured.
 
 Both halves are independent and can be applied individually or in sequence
 (hum removal first, then whichever broadband engine is selected).
@@ -39,7 +43,7 @@ can run RNNoise as well as the STFT
 gate.  The model lives in the optional ``ml`` extra and is imported only by the
 calls that use it, so a base install keeps working;
 ``neural_dependency_reason`` lets a run ask before the batch whether the engine
-it selected can start, and the neural engine's 16-bit output is a rule the stage
+it selected can start, and RNNoise's 16-bit output is a rule the stage
 states rather than a re-encode nobody notices.
 
 Changed in 2.1.6: the bare ``np.ndarray`` annotations are parameterised. numpy
@@ -47,6 +51,8 @@ Changed in 2.1.6: the bare ``np.ndarray`` annotations are parameterised. numpy
 ``ndarray`` generic with no defaults, so ``--strict`` rejects a bare ``ndarray``
 on the floor leg while numpy 2.5.4's stubs accepted it (R-15,
 PLAN_audit_2026-10-24_deferred_p2p3.md).
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -69,13 +75,16 @@ from audio_suite_shared.exceptions import AudioConfigurationError
 
 from .models import (
     BROADBAND_ENGINES,
+    DPDFNET_ENGINE,
     NEURAL_OUTPUT_BITS,
+    RNNOISE_ENGINE,
     HumLine,
     HumProfile,
     NoiseAnalysis,
     NoiseReductionParams,
     NoiseReductionResult,
     NoiseWindow,
+    normalise_broadband_engine,
 )
 
 logger = logging.getLogger(__name__)
@@ -831,13 +840,16 @@ def reduce_noise(
                 any_modified = True
 
     if params.reduce_broadband:
-        if params.broadband_engine not in BROADBAND_ENGINES:
+        engine = normalise_broadband_engine(params.broadband_engine)
+        if engine not in BROADBAND_ENGINES:
             raise AudioConfigurationError(
                 f"broadband_engine must be one of {list(BROADBAND_ENGINES)}, "
                 f"got {params.broadband_engine!r}"
             )
-        if params.neural_selected():
+        if engine == RNNOISE_ENGINE:
             result = neural_gate(current, params.neural_amount)
+        elif engine == DPDFNET_ENGINE:
+            result = dpdfnet_gate(current, params.neural_amount)
         else:
             # Changed in 2.8.0: the profile comes from the quietest, flattest
             # stretch of this file unless the run names its own region.
@@ -925,26 +937,69 @@ def neural_gate(audio: AudioSegment, amount: float) -> NoiseReductionResult:
     )
 
 
-def neural_dependency_reason(params: NoiseReductionParams) -> str | None:
-    """Return why the neural engine cannot run, or ``None`` when it can.
+def dpdfnet_gate(audio: AudioSegment, amount: float) -> NoiseReductionResult:
+    """Reduce broadband noise with the DPDFNet model.
 
-    A run-level question, meant to be asked before the batch: a missing model is
-    not one file's fault, so a run refuses once with the install instruction
-    instead of failing every file with the same error.  ``pyrnnoise`` is only
-    imported when the neural engine is actually selected.
+    DPDFNet is part of the optional ``ml`` extra and is imported lazily by
+    :mod:`noise_reduction.core.dpdfnet_engine`.  Unlike RNNoise, its float
+    output keeps the source's bit depth, so this path accepts a wide source.
+
+    Args:
+        audio: Input audio, at the source's rate, channel count and bit depth.
+        amount: Blend of the model's output with the source, 0-1.
+
+    Returns:
+        A :class:`NoiseReductionResult` whose audio keeps the source's rate,
+        channel count, length and bit depth.
+
+    Raises:
+        AudioMissingDependencyError: DPDFNet is not installed.
+        ValueError: *amount* is out of range.
+    """
+    from noise_reduction.core.dpdfnet_engine import denoise_segment
+
+    result = denoise_segment(audio, amount)
+    return NoiseReductionResult(
+        audio=result.audio,
+        energy_before_db=result.rms_before_db,
+        energy_after_db=result.rms_after_db,
+        was_modified=result.was_modified,
+    )
+
+
+def neural_dependency_reason(params: NoiseReductionParams) -> str | None:
+    """Return why the selected broadband engine cannot run, or ``None``.
+
+    A run-level question, meant to be asked before the batch: a missing model or
+    an unknown engine is not one file's fault, so a run refuses once with the
+    install instruction or the engine list instead of failing every file with
+    the same error.  The selected optional package is only imported when its
+    engine is actually selected.
 
     Args:
         params: The run's noise parameters.
 
     Returns:
-        The missing-dependency message, or ``None`` when the engine is unused or
-        importable.
+        The refusal message, or ``None`` when the engine is unused,
+        importable, or the spectral gate.
     """
-    if not params.neural_selected():
+    if not params.reduce_broadband:
         return None
-    from noise_reduction.core.rnnoise_engine import missing_dependency_reason
+    engine = normalise_broadband_engine(params.broadband_engine)
+    if engine not in BROADBAND_ENGINES:
+        return (
+            f"broadband_engine must be one of {list(BROADBAND_ENGINES)}, "
+            f"got {params.broadband_engine!r}"
+        )
+    if engine == RNNOISE_ENGINE:
+        from noise_reduction.core.rnnoise_engine import missing_dependency_reason
 
-    return missing_dependency_reason()
+        return missing_dependency_reason()
+    if engine == DPDFNET_ENGINE:
+        from noise_reduction.core.dpdfnet_engine import missing_dependency_reason
+
+        return missing_dependency_reason()
+    return None
 
 
 def _source_bits(audio: AudioSegment, file_path: str | None) -> int:
@@ -976,15 +1031,16 @@ def check_neural_bit_depth(
     params: NoiseReductionParams,
     file_path: str | None = None,
 ) -> int | None:
-    """Refuse a source wider than the neural engine's 16-bit output.
+    """Refuse a source wider than RNNoise's 16-bit output.
 
     REFINE's export preserves the source's bit depth, so a stage that cannot is
     a change nobody asked for: a 24-bit FLAC denoised by RNNoise carries 16 bits
     of resolution whatever the container says.  The rule is a refusal by
-    default - a run that wants both has the spectral engine, which keeps the
-    depth, or a 16-bit copy of the source.  ``allow_16bit_output`` is the
-    explicit opt-in: it lets the run narrow the source, and the stage line then
-    states the depth the written file carries.
+    default - a run that wants both has the spectral engine or DPDFNet, which
+    keep the depth, or a 16-bit copy of the source.  ``allow_16bit_output`` is
+    the explicit opt-in: it lets the run narrow the source, and the stage line
+    then states the depth the written file carries.  DPDFNet returns float
+    samples, so this guard does not apply to it.
 
     Args:
         audio: The decoded source.
@@ -996,10 +1052,10 @@ def check_neural_bit_depth(
         ``allow_16bit_output``, otherwise ``None``.
 
     Raises:
-        AudioConfigurationError: The neural engine is selected, the source is
-            wider than 16-bit and the opt-in is off.
+        AudioConfigurationError: RNNoise is selected, the source is wider than
+            16-bit and the opt-in is off.
     """
-    if not params.neural_selected():
+    if not params.rnnoise_selected():
         return None
     if audio.sample_width <= 2:
         return None

@@ -19,7 +19,7 @@ advice before selling or shipping a binary.
 |---|---|
 | The suite itself | GPL-3.0-or-later |
 | Runtime dependencies | 17 declared; **2 copyleft** (`mutagen` GPL-2.0-or-later, `pedalboard` GPL-3.0), 1 file-level copyleft (`certifi`, MPL-2.0), 14 permissive |
-| Optional extras | `cd-ripping` adds LGPL-3.0-or-later and BSD-2-Clause; `ml` adds MIT, Apache-2.0 and PyTorch's BSD-3-Clause; `analysis` adds nothing new |
+| Optional extras | `cd-ripping` adds LGPL-3.0-or-later and BSD-2-Clause; `ml` adds MIT, Apache-2.0 and PyTorch's BSD-3-Clause; `analysis` adds nothing new. The DPDFNet model weights are Apache-2.0 and download on first use; they are not shipped in this repository |
 | Bundled binaries | `fpcalc.exe` (Chromaprint, **LGPL-2.1** as distributed) and `discid.dll` (libdiscid 0.6.5, **LGPL-2.1-or-later**) |
 | Bundled runtime (installer) | CPython, PSF-2.0 |
 | Not bundled | FFmpeg and FFprobe — an external requirement on `PATH` |
@@ -46,7 +46,7 @@ The licence was not chosen arbitrarily, and it cannot be changed by preference:
   further than GPL does.
 
 Versions are deliberately not repeated in this file: **[`uv.lock`](uv.lock) is
-the authoritative dependency graph** (166 packages at this revision). Licences
+the authoritative dependency graph** (170 packages at this revision). Licences
 below were read from each distribution's own metadata and `LICENSE` file.
 
 ---
@@ -88,6 +88,11 @@ Installed only when asked for; a missing extra is reported, never fatal.
 | `cd-ripping` | `musicbrainzngs` | BSD-2-Clause | MusicBrainz metadata lookup |
 | `ml` | `demucs` 4.1.0 | MIT | Stem Separator's separation engine |
 | `ml` | `pyrnnoise` 0.4.5 | Apache-2.0 | Audio Refinery's RNNoise engine |
+| `ml` | `dpdfnet` 0.6.0 | Apache-2.0 | Audio Refinery's DPDFNet engine |
+| `ml` | `onnxruntime` (pulled by `dpdfnet`) | MIT | DPDFNet's CPU inference backend |
+| `ml` | `protobuf` (pulled by `onnxruntime`) | BSD-3-Clause | DPDFNet's ONNX Runtime serialization dependency |
+| `ml` | `flatbuffers` (pulled by `onnxruntime`) | Apache-2.0 | DPDFNet's ONNX Runtime model-format dependency |
+| `ml` | `dpdfnet2_48khz_hr` model weights (Ceva-IP/DPDFNet) | Apache-2.0 | Audio Refinery's DPDFNet model, downloaded on first use (10.5 MB), not shipped in this repository |
 | `ml` | `torch` (≥ 2.9, pinned by the extra) | BSD-3-Clause (PyTorch itself) | Demucs' tensor backend. The wheel bundles third-party components under their own terms (Apache-2.0, MIT, BSD, ISC, Zlib, BSL-1.0, LLVM exception); the wheel's own `LICENSE` files govern |
 
 ---

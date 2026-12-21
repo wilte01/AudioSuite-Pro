@@ -32,6 +32,8 @@ Changed in 2.8.0: the Noise Reduction stage's two broadband engines are locked -
 the engine named in its message, a missing model, the batch refusing before any
 file, a 24-bit refusal, a 16-bit source written at 16-bit on disk, and a written
 file whose per-channel decodes prove the reduction happened.
+
+Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -1903,8 +1905,8 @@ def _install_fake_rnnoise(
 
 
 def _neural_stage_config() -> StageConfig:
-    """A run whose only stage is the neural broadband engine."""
-    from noise_reduction.core.models import NEURAL_ENGINE, NoiseReductionParams
+    """A run whose only stage is the RNNoise broadband engine."""
+    from noise_reduction.core.models import RNNOISE_ENGINE, NoiseReductionParams
 
     return StageConfig(
         declick=False,
@@ -1914,9 +1916,41 @@ def _neural_stage_config() -> StageConfig:
         reduce_noise=True,
         noise_reduction_params=NoiseReductionParams(
             reduce_broadband=True,
-            broadband_engine=NEURAL_ENGINE,
+            broadband_engine=RNNOISE_ENGINE,
         ),
     )
+
+
+def _dpdfnet_stage_config() -> StageConfig:
+    """A run whose only stage is the DPDFNet broadband engine."""
+    from noise_reduction.core.models import DPDFNET_ENGINE, NoiseReductionParams
+
+    return StageConfig(
+        declick=False,
+        trim=False,
+        enhance=False,
+        normalise=False,
+        reduce_noise=True,
+        noise_reduction_params=NoiseReductionParams(
+            reduce_broadband=True,
+            broadband_engine=DPDFNET_ENGINE,
+        ),
+    )
+
+
+def _install_fake_dpdfnet(
+    monkeypatch: pytest.MonkeyPatch, *, gain: float = 0.5
+) -> None:
+    """Register a fake ``dpdfnet`` whose ``enhance`` scales each channel."""
+    module = types.ModuleType("dpdfnet")
+
+    def _enhance(audio: Any, sample_rate: int, *, model: str) -> Any:
+        array = np.asarray(audio, dtype=np.float32).reshape(-1)
+        assert model == "dpdfnet2_48khz_hr"
+        return (array * gain).astype(np.float32)
+
+    module.enhance = _enhance  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "dpdfnet", module)
 
 
 class TestNoiseReductionEngine:
@@ -1936,9 +1970,25 @@ class TestNoiseReductionEngine:
 
         assert modified is True
         assert out is not audio
-        assert "broadband=neural" in msg
+        assert "broadband=rnnoise" in msg
         assert "16-bit output" in msg
         assert "Attenuated" in msg
+
+    def test_a_legacy_stored_engine_reports_rnnoise(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_refinery.core.pipeline import _run_noise_reduction_stage
+
+        _install_fake_rnnoise(monkeypatch)
+        config = _neural_stage_config()
+        config.noise_reduction_params.broadband_engine = "neural"
+
+        _out, msg, modified = _run_noise_reduction_stage(
+            _sine(duration_ms=300), config, _noop_emit, Path("song.wav")
+        )
+
+        assert modified is True
+        assert "broadband=rnnoise" in msg
 
     def test_the_spectral_stage_reports_the_profile_engine(self) -> None:
         from audio_refinery.core.pipeline import _run_noise_reduction_stage
@@ -2102,7 +2152,7 @@ class TestNoiseReductionEngine:
         assert result.status is FileStatus.DONE, result.error
         assert result.was_modified is False
         message = next(s.message for s in result.stages if s.stage == "Noise Reduction")
-        assert "broadband=neural" in message
+        assert "broadband=rnnoise" in message
         assert "16-bit output" in message
         assert "dB" in message
         assert source.read_bytes() == before
@@ -2188,6 +2238,151 @@ class TestNoiseReductionEngine:
         message = next(s.message for s in result.stages if s.stage == "Noise Reduction")
         assert "16-bit output" in message
         assert "narrowed from a 24-bit source" in message
+
+    def test_the_dpdfnet_stage_names_its_engine_and_no_16_bit_suffix(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_refinery.core.pipeline import _run_noise_reduction_stage
+
+        _install_fake_dpdfnet(monkeypatch, gain=0.5)
+        audio = _sine(duration_ms=300)
+
+        out, msg, modified = _run_noise_reduction_stage(
+            audio, _dpdfnet_stage_config(), _noop_emit, Path("song.wav")
+        )
+
+        assert modified is True
+        assert out is not audio
+        assert "broadband=dpdfnet" in msg
+        assert "16-bit output" not in msg
+        assert "Attenuated" in msg
+        assert "dB" in msg
+
+    def test_dpdfnet_accepts_a_24_bit_source_without_the_opt_in(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """DPDFNet returns float, so a wide source is not refused or narrowed."""
+        from audio_refinery.core.models import FileStatus
+        from audio_refinery.core.pipeline import process_file
+
+        _install_fake_dpdfnet(monkeypatch, gain=0.5)
+        source = tmp_path / "wide.wav"
+        written = tmp_path / "wide - denoised.wav"
+        _sine(duration_ms=300).export(
+            str(source), format="wav", parameters=["-c:a", "pcm_s24le"]
+        )
+
+        result = process_file(source, written, _dpdfnet_stage_config())
+
+        assert result.status is FileStatus.DONE, result.error
+        assert result.was_modified is True
+        message = next(s.message for s in result.stages if s.stage == "Noise Reduction")
+        assert "broadband=dpdfnet" in message
+        assert "16-bit output" not in message
+        assert "narrowed from" not in message
+        from audio_suite_shared.audio_formats import source_bit_depth
+
+        assert source_bit_depth(str(written)) == 24
+
+    def test_the_dpdfnet_written_file_measures_each_channel(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The written stereo file keeps rate, length and both channel levels."""
+        from audio_refinery.core.models import FileStatus
+        from audio_refinery.core.pipeline import process_file
+        from audio_suite_shared import audio_probe
+
+        _install_fake_dpdfnet(monkeypatch, gain=0.5)
+        source = tmp_path / "song.wav"
+        written = tmp_path / "song - denoised.wav"
+        left = _sine(freq=440, duration_ms=400, amplitude=0.5)
+        right = _sine(freq=880, duration_ms=400, amplitude=0.25)
+        AudioSegment.from_mono_audiosegments(left, right).export(
+            str(source), format="wav", parameters=["-c:a", "pcm_s16le"]
+        )
+
+        before, rate = audio_probe.decode_samples(str(source))
+        result = process_file(source, written, _dpdfnet_stage_config())
+        after, written_rate = audio_probe.decode_samples(str(written))
+
+        assert result.status is FileStatus.DONE, result.error
+        assert result.was_modified is True
+        assert written_rate == rate
+        assert before.shape == after.shape
+        assert before.shape[1] == 2
+
+        def _rms_channel(frames: Any, channel: int) -> float:
+            samples = np.asarray(frames[:, channel], dtype=np.float64)
+            return float(np.sqrt(np.mean(np.square(samples))))
+
+        rms_before = [_rms_channel(before, channel) for channel in range(2)]
+        rms_after = [_rms_channel(after, channel) for channel in range(2)]
+        assert rms_before[0] > rms_before[1] * 1.8
+        for channel in range(2):
+            assert rms_after[channel] == pytest.approx(
+                rms_before[channel] * 0.5, rel=0.02
+            )
+
+    def test_a_missing_dpdfnet_fails_the_batch_before_any_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from queue import Queue
+
+        from audio_refinery.core.file_processor import run_pipeline
+        from audio_refinery.core.registry import CompletionRegistry
+
+        monkeypatch.setitem(sys.modules, "dpdfnet", None)
+        source = tmp_path / "one.wav"
+        _sine(duration_ms=200).export(str(source), format="wav")
+        before = source.read_bytes()
+        on_error = MagicMock()
+        on_progress = MagicMock()
+        on_complete = MagicMock()
+
+        run_pipeline(
+            source_dir=tmp_path,
+            output_dir=tmp_path,
+            config=_dpdfnet_stage_config(),
+            registry=CompletionRegistry(tmp_path),
+            slot_vars=[MagicMock()],
+            slot_queue=Queue(),
+            on_progress=on_progress,
+            on_complete=on_complete,
+            on_error=on_error,
+        )
+
+        on_error.assert_called_once()
+        assert "dpdfnet" in on_error.call_args[0][0].lower()
+        on_progress.assert_not_called()
+        on_complete.assert_not_called()
+        assert source.read_bytes() == before
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["one.wav"]
+
+    def test_a_dpdfnet_dry_run_measures_and_writes_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_refinery.core.models import FileStatus
+        from audio_refinery.core.pipeline import process_file
+
+        _install_fake_dpdfnet(monkeypatch, gain=0.5)
+        source = tmp_path / "song.wav"
+        _sine(duration_ms=300).export(
+            str(source), format="wav", parameters=["-c:a", "pcm_s16le"]
+        )
+        before = source.read_bytes()
+        config = _dpdfnet_stage_config()
+        config.dry_run = True
+
+        result = process_file(source, source, config)
+
+        assert result.status is FileStatus.DONE, result.error
+        assert result.was_modified is False
+        message = next(s.message for s in result.stages if s.stage == "Noise Reduction")
+        assert "broadband=dpdfnet" in message
+        assert "16-bit output" not in message
+        assert "dB" in message
+        assert source.read_bytes() == before
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["song.wav"]
 
 
 class TestHumMeasurementReport:

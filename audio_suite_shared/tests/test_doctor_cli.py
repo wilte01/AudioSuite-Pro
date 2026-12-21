@@ -404,14 +404,15 @@ class TestInterpreterAndExtras:
         assert {
             (status.tool, status.module, status.importable) for status in statuses
         } == {
-            ("audio_refinery", "pyrnnoise", True),
-            ("stem_separator", "demucs", True),
             # Changed in 2.8.0: REFINE's Noise Reduction stage runs the same
             # model, so the Refinery's extra is probed beside the program's.
+            # Changed in 3.6.0: DPDFNet is the Refinery's second neural engine.
             ("audio_refinery", "pyrnnoise", True),
+            ("audio_refinery", "dpdfnet", True),
+            ("stem_separator", "demucs", True),
         }
         assert {python for _, python in calls} == {"C:/venv/python.exe"}
-        assert {module for module, _ in calls} == {"demucs", "pyrnnoise"}
+        assert {module for module, _ in calls} == {"demucs", "dpdfnet", "pyrnnoise"}
 
     def test_a_missing_extra_is_reported_with_its_install_command(self) -> None:
         report = collect_report(

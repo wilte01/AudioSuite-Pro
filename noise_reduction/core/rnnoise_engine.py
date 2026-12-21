@@ -32,6 +32,10 @@ Changed in 2.1.0: the missing-dependency message no longer tells a GUI user to
 Changed in 2.8.0: moved here from the standalone denoiser package that used to
     ship.  The Noise Reduction stage's neural engine is now the only caller; the
     adapter, its measurement and its 16-bit output are unchanged.
+
+Changed in 3.6.0: RNNoise is the explicit ``rnnoise`` engine; DPDFNet adds a
+    second neural engine in its own adapter.  RNNoise keeps its 16-bit output
+    and its wider-source refusal.
 """
 
 from __future__ import annotations

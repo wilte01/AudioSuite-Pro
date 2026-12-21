@@ -89,7 +89,11 @@ from music_format_converter.core.encoding_options import (
     parse_bitrate,
     validation_errors,
 )
-from noise_reduction.core.models import NEURAL_ENGINE
+from noise_reduction.core.models import (
+    RNNOISE_ENGINE,
+    SPECTRAL_ENGINE,
+    normalise_broadband_engine,
+)
 
 from ..state.app_state import AppState
 
@@ -823,13 +827,15 @@ def build_refinery_args(
     # child's own defaults are the spectral gate at 100 %.  Without this a
     # Driver run configured for the neural engine launched a spectral one and
     # the denoise the user chose silently did not happen.
-    if nr.neural_selected():
-        args.extend(["--broadband-engine", NEURAL_ENGINE])
-        args.extend(["--denoise-amount", f"{nr.neural_amount * 100:g}"])
-        # Changed in 2.8.0: the 16-bit opt-in reaches the child as well, so a
-        # Driver run narrows the source its card showed as allowed.
-        if nr.allow_16bit_output:
-            args.append("--allow-16bit-output")
+    # Changed in 3.6.0: DPDFNet is emitted the same way, and the 16-bit opt-in
+    # is emitted only for RNNoise, whose output is the one capped at 16 bits.
+    if nr.reduce_broadband:
+        engine = normalise_broadband_engine(nr.broadband_engine)
+        if engine != SPECTRAL_ENGINE:
+            args.extend(["--broadband-engine", engine])
+            args.extend(["--denoise-amount", f"{nr.neural_amount * 100:g}"])
+            if engine == RNNOISE_ENGINE and nr.allow_16bit_output:
+                args.append("--allow-16bit-output")
     # Changed in 2.7.0: EQ bands are emitted only when the stage is on and the
     # rack is not bypassed, so every existing run's argument list is unchanged
     # (F-S1).  A bypassed rack keeps its bands in a preset and sends none.

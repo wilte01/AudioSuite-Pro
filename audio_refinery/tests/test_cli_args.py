@@ -16,6 +16,8 @@ and the defaults keep the spectral gate (F-S1 sibling).
 
 Changed in 2.9.0: ``--best-audio`` and ``--auto-stage`` are locked, including
 the documented precedence and the empty default.
+
+Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -440,20 +442,30 @@ class TestNoiseEngineArgs:
             [
                 "prog",
                 "--broadband-engine",
-                "neural",
+                "rnnoise",
                 "--denoise-amount",
                 "40",
             ]
         )
 
-        assert args.broadband_engine == "neural"
+        assert args.broadband_engine == "rnnoise"
         assert args.denoise_amount == 40.0
+
+    def test_dpdfnet_parses_as_an_engine(self) -> None:
+        args = parse(["prog", "--broadband-engine", "dpdfnet"])
+
+        assert args.broadband_engine == "dpdfnet"
+
+    def test_the_old_neural_name_is_not_a_launch_choice(self) -> None:
+        """The legacy name is mapped in stored settings, not accepted as a CLI input."""
+        with pytest.raises(SystemExit):
+            parse(["prog", "--broadband-engine", "neural"])
 
     def test_the_16_bit_opt_in_is_a_flag(self) -> None:
         """The downmix is off unless the launch asks for it."""
         assert parse([]).allow_16bit_output is False
 
-        args = parse(["prog", "--broadband-engine", "neural", "--allow-16bit-output"])
+        args = parse(["prog", "--broadband-engine", "rnnoise", "--allow-16bit-output"])
 
         assert args.allow_16bit_output is True
 

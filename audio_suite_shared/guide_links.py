@@ -626,8 +626,15 @@ def _build_registry() -> None:
         "audio_refinery.noise.neural",
         "audio_refinery",
         "Noise Reduction",
-        anchor="Engine - Neural (RNNoise)",
-        label="Neural engine",
+        anchor="Engine - RNNoise",
+        label="RNNoise engine",
+    )
+    _add_target(
+        "audio_refinery.noise.dpdfnet",
+        "audio_refinery",
+        "Noise Reduction",
+        anchor="Engine - DPDFNet",
+        label="DPDFNet engine",
     )
     _add_target(
         "audio_refinery.eq.bypass",

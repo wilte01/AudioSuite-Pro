@@ -5,10 +5,9 @@ Data classes for the Noise Reduction library.
 ``NoiseReductionParams`` holds every user-configurable setting for both halves of
 the stage - hum removal and broadband noise reduction - and for the broadband
 half it also says *which* engine runs: the spectral gate this package
-implements, or the RNNoise model the neural engine runs.  Audio Refinery's
-pipeline, its setup panel, its settings file and its CLIs all read this one
-object, so "which denoiser" is a field on the run rather than a second window
-to find.
+implements, RNNoise, or DPDFNet.  Audio Refinery's pipeline, its setup panel,
+its settings file and its CLIs all read this one object, so "which denoiser" is
+a field on the run rather than a second window to find.
 
 Changed in 2.8.0: ``broadband_engine`` and ``neural_amount`` add the neural
 engine to the stage.  The default stays ``"spectral"``, so every preset,
@@ -16,6 +15,10 @@ settings file and run written before it is unchanged, and a source wider than
 the model's 16-bit output is refused rather than accepted at a lower depth -
 REFINE's export preserves the source's bit depth, so there is no third state to
 configure.
+
+Changed in 3.6.0: RNNoise is named ``"rnnoise"`` in the picker, the legacy
+stored value ``"neural"`` reads as RNNoise, and DPDFNet joins as a separate
+float engine that preserves the source's bit depth.
 """
 
 from __future__ import annotations
@@ -78,21 +81,43 @@ class DenoiseResult(NamedTuple):
 #: The engines the broadband half can run.
 #:
 #: ``spectral`` is this package's STFT gate: it needs a noise profile and keeps
-#: every bin above the measured floor.  ``neural`` is RNNoise, the speech-trained
+#: every bin above the measured floor.  ``rnnoise`` is the speech-trained RNNoise
 #: model :mod:`noise_reduction.core.rnnoise_engine` runs: no profile, a fresh
-#: estimate every 10 ms frame, and heavy attenuation of tonal content.  Declared
-#: once because the engine,
-#: the setup panel, the settings loader and both CLIs validate against it.
-BROADBAND_ENGINES: tuple[str, ...] = ("spectral", "neural")
+#: estimate every 10 ms frame, 16-bit output, and heavy attenuation of tonal
+#: content.  ``dpdfnet`` is the speech-trained DPDFNet model
+#: :mod:`noise_reduction.core.dpdfnet_engine` runs: no profile, float output that
+#: keeps the source's bit depth, and a 48 kHz native model.  Declared once
+#: because the engine, the setup panel, the settings loader and both CLIs
+#: validate against it.
+BROADBAND_ENGINES: tuple[str, ...] = ("spectral", "rnnoise", "dpdfnet")
 
 #: The profile-gate engine, and the default.
 SPECTRAL_ENGINE: str = "spectral"
 
-#: The learned engine.
-NEURAL_ENGINE: str = "neural"
+#: The RNNoise engine.
+RNNOISE_ENGINE: str = "rnnoise"
 
-#: The resolution the neural engine's output carries, whatever the source's.
+#: The DPDFNet engine.
+DPDFNET_ENGINE: str = "dpdfnet"
+
+#: Compatibility name for callers written when RNNoise was called "neural".
+NEURAL_ENGINE: str = RNNOISE_ENGINE
+
+#: Stored values from earlier versions that still name the same engine.
+LEGACY_BROADBAND_ENGINES: dict[str, str] = {"neural": RNNOISE_ENGINE}
+
+#: The resolution RNNoise's output carries, whatever the source's.
 NEURAL_OUTPUT_BITS: int = 16
+
+
+def normalise_broadband_engine(engine: str) -> str:
+    """Return the current name for a stored or supplied engine value.
+
+    The legacy value ``"neural"`` means RNNoise.  Any other value is returned
+    unchanged so the run can refuse an unknown engine instead of silently
+    falling back to the spectral gate.
+    """
+    return LEGACY_BROADBAND_ENGINES.get(engine, engine)
 
 
 @dataclass(frozen=True)
@@ -252,11 +277,11 @@ class NoiseReductionParams:
     #: ``reduce_broadband`` is set; the three profile fields above belong to the
     #: spectral engine.
     broadband_engine: str = SPECTRAL_ENGINE
-    #: How much of the neural engine's output to keep, 0-1.  The model's own
+    #: How much of a neural engine's output to keep, 0-1.  The model's own
     #: result at 1.0; lower values blend the source back in, which is what music
     #: needs from a model trained on speech.
     neural_amount: float = NEURAL_DEFAULT_AMOUNT
-    #: Whether a source wider than the model's 16-bit output may be narrowed to
+    #: Whether a source wider than RNNoise's 16-bit output may be narrowed to
     #: it.  Off by default: REFINE's export preserves the source's bit depth, so
     #: a run refuses a wider source rather than silently dropping resolution.
     #: Turning it on is an explicit choice, and the stage line and run report
@@ -266,14 +291,33 @@ class NoiseReductionParams:
     # Common
     dry_run: bool = False
 
+    def __post_init__(self) -> None:
+        self.broadband_engine = normalise_broadband_engine(self.broadband_engine)
+
+    def rnnoise_selected(self) -> bool:
+        """Return whether this parameter set runs the RNNoise engine."""
+        return bool(
+            self.reduce_broadband
+            and normalise_broadband_engine(self.broadband_engine) == RNNOISE_ENGINE
+        )
+
+    def dpdfnet_selected(self) -> bool:
+        """Return whether this parameter set runs the DPDFNet engine."""
+        return bool(
+            self.reduce_broadband
+            and normalise_broadband_engine(self.broadband_engine) == DPDFNET_ENGINE
+        )
+
     def neural_selected(self) -> bool:
-        """Return whether this parameter set runs the neural engine.
+        """Return whether this parameter set runs either neural engine.
 
         The one place the rule lives: the engine, its dependency and bit-depth
         guards, the setup panel, the Driver's argv and the writer all ask this
-        instead of re-deriving the pair and drifting apart.
+        instead of re-deriving the pair and drifting apart.  RNNoise-specific
+        rules ask :meth:`rnnoise_selected` so the float DPDFNet engine keeps the
+        source's bit depth.
         """
-        return bool(self.reduce_broadband and self.broadband_engine == NEURAL_ENGINE)
+        return self.rnnoise_selected() or self.dpdfnet_selected()
 
 
 #: Below this the stage changed bytes without removing anything audible.  That

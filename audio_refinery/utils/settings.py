@@ -93,9 +93,9 @@ from audio_suite_shared.plugin_host.chain import (
 )
 from audio_suite_shared.suite_paths import suite_path
 from noise_reduction.core.models import (
-    BROADBAND_ENGINES,
     SPECTRAL_ENGINE,
     NoiseReductionParams,
+    normalise_broadband_engine,
 )
 
 from ..core.models import (
@@ -415,9 +415,12 @@ def _from_dict(data: dict[str, Any]) -> StageConfig:
 
     # Noise Reduction params
     d = data.get("noise_reduction_params", {})
-    # Changed in 2.8.0: an unknown stored engine reads as the spectral gate, so
-    # a settings file written by another build cannot fail every file.
-    stored_engine = d.get("broadband_engine", SPECTRAL_ENGINE)
+    # Changed in 3.6.0: the legacy value "neural" still means RNNoise, but an
+    # unknown stored engine is kept as-is so the run refuses it by name instead
+    # of silently falling back to the spectral gate.
+    stored_engine = normalise_broadband_engine(
+        d.get("broadband_engine", SPECTRAL_ENGINE)
+    )
     config.noise_reduction_params = NoiseReductionParams(
         reduce_hum=d.get("reduce_hum", False),
         # Changed in 2.8.0: a missing key means the new default, auto detection,
@@ -433,9 +436,7 @@ def _from_dict(data: dict[str, Any]) -> StageConfig:
         noise_start_ms=d.get("noise_start_ms", 0),
         noise_end_ms=d.get("noise_end_ms", 500),
         gate_threshold_db=d.get("gate_threshold_db", 3.0),
-        broadband_engine=(
-            stored_engine if stored_engine in BROADBAND_ENGINES else SPECTRAL_ENGINE
-        ),
+        broadband_engine=stored_engine,
         neural_amount=float(d.get("neural_amount", NoiseReductionParams.neural_amount)),
         # Changed in 2.8.0: the explicit opt-in for a wider source's 16-bit
         # output round-trips, so a restored run neither refuses nor narrows
@@ -606,7 +607,7 @@ def _to_dict(config: StageConfig) -> dict[str, Any]:
             "noise_end_ms": nr.noise_end_ms,
             "gate_threshold_db": nr.gate_threshold_db,
             # Changed in 2.8.0: which broadband engine ran, and its settings.
-            "broadband_engine": nr.broadband_engine,
+            "broadband_engine": normalise_broadband_engine(nr.broadband_engine),
             "neural_amount": nr.neural_amount,
             # Changed in 2.8.0: the opt-in is part of the stored stage.
             "allow_16bit_output": nr.allow_16bit_output,

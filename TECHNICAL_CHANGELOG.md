@@ -17,6 +17,56 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WP-5 denoise engine picker and DPDFNet engine
+  (PLAN_2026-12-17_feature_roadmap.md).**
+  `noise_reduction/core/models.py` names `BROADBAND_ENGINES =
+  ("spectral", "rnnoise", "dpdfnet")`, `RNNOISE_ENGINE`, `DPDFNET_ENGINE`,
+  keeps `NEURAL_ENGINE` as the RNNoise alias, maps stored `"neural"` through
+  `normalise_broadband_engine`, and adds `rnnoise_selected()` /
+  `dpdfnet_selected()` / `neural_selected()` plus a `NoiseReductionParams`
+  `__post_init__` normaliser. NEW `noise_reduction/core/dpdfnet_engine.py` is
+  the lazy `dpdfnet` adapter: `DPDFNET_MODEL = "dpdfnet2_48khz_hr"`,
+  `missing_dependency_reason`, `require_dpdfnet`, `denoise_samples` calling
+  `dpdfnet.enhance` once per channel at the source rate with float32 length
+  clamping and blend, and `denoise_segment` keeping rate, channels, length and
+  `sample_width`. `noise_reducer.py` routes `rnnoise` to `neural_gate` and
+  `dpdfnet` to `dpdfnet_gate`; `neural_dependency_reason` refuses unknown
+  engines and checks the selected package lazily; `check_neural_bit_depth` and
+  the pipeline's 16-bit suffix/`_neural_output_is_16_bit` apply only to RNNoise,
+  so DPDFNet preserves source bit depth and accepts 24-bit sources.
+  `audio_suite_shared/optional_deps.py` adds `DPDFNET` (module `dpdfnet`,
+  floor 0.6.0, 30 MB) and changes `TOOL_REQUIREMENTS` to tuples of
+  requirements (`audio_refinery`: RNNoise + DPDFNet; `stem_separator`: Demucs);
+  `doctor_cli.extra_statuses` probes every requirement and `pyproject.toml`
+  `ml` adds `dpdfnet>=0.6.0` (`uv.lock` 166 -> 170 packages).
+  `audio_refinery/cli.py`, `utils/cli_args.py`, `utils/settings.py`,
+  `app.py`, `ui/setup_tab.py` and `master_driver/runner/arg_builder.py` carry
+  `spectral|rnnoise|dpdfnet`; unknown values are kept and refused (including an
+  `Invalid Engine` dialog in the GUI), legacy `"neural"` settings load as
+  `rnnoise`, the setup panel has three radios with the blend shared and the
+  16-bit opt-in/guide link shown only for RNNoise, and DPDFNet gets its own
+  guide link; `arg_builder` emits the selected engine and blend and only sends
+  `--allow-16bit-output` for RNNoise. `guide_links.py` re-anchors the neural
+  target to `Engine - RNNoise` and adds `audio_refinery.noise.dpdfnet`.
+  Guide, CLI reference, README, THIRD_PARTY_NOTICES, CLI schema/payload corpus,
+  CHANGELOG and this file updated; `guide_text_moves.tsv` AR-10/AR-11 follow
+  the renamed RNNoise heading. The guide's existing figures show the collapsed
+  Noise Reduction panel, so no committed image changed; a new Noise Reduction
+  panel close-up was not captured because this host's Remote Desktop session is
+  disconnected (`ImageGrab`: `OSError: screen grab failed`). Spike evidence on
+  the 3-minute 48 kHz stereo fixture (`dpdfnet2_48khz_hr`, per channel): 61.45 s
+  wall, 0.34x real time, shape `(8640000, 2)` float32 finite, noise gaps
+  -29.12 -> -67.10 dB (37.98 dB reduction), synthetic speech -20.18 -> -36.41 dB
+  (-16.23 dB change); 44.1 kHz fixture: 61.67 s, 0.34x real time, gaps 38.07 dB
+  reduction, synthetic speech -17.97 dB change. Native `enhance` downmixes
+  stereo, so the adapter loops channels; the package downloads model weights
+  from Hugging Face `main` without a checksum (residual risk); no music engine
+  exists on PyPI, so the Decision Log records "none" for music. New
+  `noise_reduction/tests/test_dpdfnet_engine.py` (fake package: availability,
+  per-channel calls source rate, trim/pad, blend, refusal, rate/channel/width
+  preservation; `real_ml` real-model test) plus DPDFNet/legacy/unknown-engine
+  tests in `test_noise_reducer.py`, Audio Refinery CLI/args/app/settings/setup/
+  pipeline tests, Master Driver runner tests, optional-deps and doctor tests.
 - **Converter encoding options, stream copy, artwork mapping and overwrite
   rules (WP-4, PLAN_2026-12-17_feature_roadmap.md).** NEW
   `music_format_converter/core/encoding_options.py` owns `EncodingOptions`,

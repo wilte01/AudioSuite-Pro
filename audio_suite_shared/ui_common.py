@@ -50,8 +50,8 @@ Changed in 2.0.0: ``path_row``'s parent annotation widens from ``tk.Frame`` to
 picker inside a configuration group without an extra nesting frame.
 
 Changed in 2.1.0: adds ``install_optional_dependency``, the one prompt-and-
-progress flow a tool uses to install an optional extra (Demucs, RNNoise) at the
-moment a run first needs it.
+progress flow a tool uses to install an optional extra (Demucs, RNNoise,
+DPDFNet) at the moment a run first needs it.
 
 Changed in 2.4.3: split into ``ui_tabs`` (Results/Processing tabs),
 ``ui_rows`` (row builders), ``ui_dialogs`` (``show_message``) and
@@ -69,6 +69,8 @@ link so Key Detector and Mood Analyzer show section links instead of captions.
 Follow-up adds the shared Quick Help section-index window used by SuiteApp and
 CD Ripper. ``GuideLink`` uses ``styles.LINK`` so link text stays readable in
 both themes.
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 import logging
@@ -908,7 +910,8 @@ def install_optional_dependency(
 ) -> None:
     """Install a tool's optional dependency on first use, then continue.
 
-    The ML tools run on Demucs and RNNoise, which live in the ``ml`` extra.
+    The ML tools run on Demucs, RNNoise or DPDFNet, which live in the ``ml``
+    extra.
     Making the user install that is a dead end for a non-technical audience —
     and it silently does nothing when the tool was started by a different
     interpreter than the one the packages were installed into.  So the tool

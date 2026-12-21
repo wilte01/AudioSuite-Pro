@@ -26,6 +26,8 @@ Changed in 2.9.1: the permitted-target cases assert the empty folder's
 reported abort, status 1 rather than a clean zero.
 Changed in 3.2.0: the scope pair is locked to the shared default and to the
 value the run receives (REC-3).
+
+Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -229,7 +231,7 @@ class TestNeuralEngineFlags:
                     "reduce_noise",
                     "--reduce-broadband",
                     "--broadband-engine",
-                    "neural",
+                    "rnnoise",
                     "--denoise-amount",
                     "40",
                 ],
@@ -239,8 +241,39 @@ class TestNeuralEngineFlags:
         config = mock_run.call_args.kwargs["config"]
         assert config.reduce_noise is True
         assert config.noise_reduction_params.reduce_broadband is True
-        assert config.noise_reduction_params.broadband_engine == "neural"
+        assert config.noise_reduction_params.broadband_engine == "rnnoise"
         assert config.noise_reduction_params.neural_amount == pytest.approx(0.4)
+
+    def test_dpdfnet_and_its_blend_reach_the_run_config(
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from audio_refinery.core import file_processor
+
+        self._source(tmp_path)
+        monkeypatch.setitem(sys.modules, "dpdfnet", types.ModuleType("dpdfnet"))
+
+        with patch.object(file_processor, "run_pipeline") as mock_run:
+            result = runner.invoke(
+                refine,
+                [
+                    str(tmp_path),
+                    "--stages",
+                    "reduce_noise",
+                    "--reduce-broadband",
+                    "--broadband-engine",
+                    "dpdfnet",
+                    "--denoise-amount",
+                    "65",
+                ],
+            )
+
+        assert mock_run.call_count == 1, result.output
+        config = mock_run.call_args.kwargs["config"]
+        assert config.noise_reduction_params.broadband_engine == "dpdfnet"
+        assert config.noise_reduction_params.neural_amount == pytest.approx(0.65)
 
     def test_a_missing_model_exits_non_zero_and_writes_nothing(
         self,
@@ -260,7 +293,7 @@ class TestNeuralEngineFlags:
                 "reduce_noise",
                 "--reduce-broadband",
                 "--broadband-engine",
-                "neural",
+                "rnnoise",
             ],
         )
 
@@ -268,6 +301,70 @@ class TestNeuralEngineFlags:
         assert "pyrnnoise" in result.output
         assert source.read_bytes() == before
         assert sorted(p.name for p in tmp_path.iterdir()) == ["song.wav"]
+
+    def test_a_missing_dpdfnet_exits_non_zero_and_writes_nothing(
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        source = self._source(tmp_path)
+        before = source.read_bytes()
+        monkeypatch.setitem(sys.modules, "dpdfnet", None)
+
+        result = runner.invoke(
+            refine,
+            [
+                str(tmp_path),
+                "--stages",
+                "reduce_noise",
+                "--reduce-broadband",
+                "--broadband-engine",
+                "dpdfnet",
+            ],
+        )
+
+        assert result.exit_code == 2, result.output
+        assert "dpdfnet" in result.output.lower()
+        assert source.read_bytes() == before
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["song.wav"]
+
+    def test_the_json_log_names_the_engine_and_its_reduction(
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The JSON document names the engine and its measured attenuation."""
+        import json
+
+        import numpy as np
+
+        self._source(tmp_path)
+        module = types.ModuleType("dpdfnet")
+        module.enhance = lambda audio, rate, *, model: (  # type: ignore[attr-defined]
+            np.asarray(audio, dtype=np.float32) * 0.5
+        )
+        monkeypatch.setitem(sys.modules, "dpdfnet", module)
+
+        result = runner.invoke(
+            refine,
+            [
+                str(tmp_path),
+                "--stages",
+                "reduce_noise",
+                "--reduce-broadband",
+                "--broadband-engine",
+                "dpdfnet",
+                "--json",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        log = "".join(payload["log_entries"])
+        assert "broadband=dpdfnet" in log
+        assert "Attenuated 6.0 dB" in log
 
 
 class TestBestAudioFlags:

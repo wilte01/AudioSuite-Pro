@@ -386,9 +386,9 @@ audiosuite refine <directory> [--stages LIST] [OPTIONS]
 - `--noise-end MS` — Manual noise-profile end in ms; giving it (or `--noise-start`) turns detection off
 - `--profile-auto` / `--no-profile-auto` — Measure each file's quietest, flattest stretch as the noise profile and name it in the run report; detection is on unless `--no-profile-auto` keeps `--noise-start`/`--noise-end`
 - `--gate-threshold DB` — Gate threshold above the noise floor in dB (default: 3.0)
-- `--broadband-engine [spectral|neural]` — Broadband engine: `spectral` gates against a noise profile; `neural` runs the RNNoise model (ml extra), which writes 16-bit audio, so a source wider than 16 bits is refused unless `--allow-16bit-output` is given (default: spectral)
-- `--denoise-amount PCT` — How much of the neural engine's output to keep, 1–100 % (default: 100)
-- `--allow-16bit-output` — Allow the neural engine to narrow a source wider than 16-bit to its own 16-bit output; the run report then states the depth it narrowed from (default: off)
+- `--broadband-engine [spectral|rnnoise|dpdfnet]` — Broadband engine: `spectral` gates against a noise profile; `rnnoise` runs the RNNoise speech model (ml extra), which writes 16-bit audio, so a source wider than 16 bits is refused unless `--allow-16bit-output` is given; `dpdfnet` runs the DPDFNet speech model (ml extra) at the source rate, channels, length and bit depth (default: spectral)
+- `--denoise-amount PCT` — How much of a neural engine's output to keep, 1–100 % (default: 100)
+- `--allow-16bit-output` — Allow RNNoise to narrow a source wider than 16-bit to its own 16-bit output; the run report then states the depth it narrowed from. DPDFNet keeps the source's bit depth and ignores this flag (default: off)
 - `--preset NAME` — Enhancement preset: Mild, Moderate, Aggressive, Custom (default: Moderate)
 - `--karaoke` / `--no-karaoke` — Remove centre-panned content (lead vocals) (default: no-karaoke)
 - `--karaoke-strength F` — Karaoke removal strength, 0.0–1.0 (default: 1.0)
@@ -1176,7 +1176,7 @@ Check that the installation maps every package in the checkout. It reports the
 installed and checkout versions, how many first-party packages resolve from
 this checkout, every CLI command a stale install would take down, the
 interpreter a launcher would run under, and whether each optional extra
-(Demucs, RNNoise) imports there. It takes no directory and exits 1 when the
+(Demucs, RNNoise, DPDFNet) imports there. It takes no directory and exits 1 when the
 install is wrong. An installation made by the installer carries no pip
 package record, so its version is read from the `pyproject.toml` the copy
 ships and shown beside the words `from pyproject.toml`; such a copy passes

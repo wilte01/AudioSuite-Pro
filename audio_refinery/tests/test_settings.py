@@ -17,7 +17,9 @@ Changed in 2.5.0: the exact trim range round-trips, and a file written before
 it existed still trims detected silence (F-E3).
 
 Changed in 2.8.0: the broadband engine and its blend round-trip, and an unknown
-stored engine reads as the spectral gate.
+stored engine read as the spectral gate.
+Changed in 3.6.0: the picker names rnnoise/dpdfnet, legacy "neural" reads as
+rnnoise, and an unknown stored engine is kept so the run refuses it by name.
 """
 
 from __future__ import annotations
@@ -464,7 +466,7 @@ class TestNoiseEngineSettings:
             patch.setattr(refinery_settings, "_LEGACY_FILE", tmp_path / "old.json")
             patch.setattr(refinery_settings, "_DEFAULT_FILE", tmp_path / "none.json")
             config = StageConfig()
-            config.noise_reduction_params.broadband_engine = "neural"
+            config.noise_reduction_params.broadband_engine = "rnnoise"
             config.noise_reduction_params.neural_amount = 0.4
             config.noise_reduction_params.allow_16bit_output = True
             config.noise_reduction_params.hum_auto = False
@@ -474,7 +476,7 @@ class TestNoiseEngineSettings:
 
             loaded = refinery_settings.load()
 
-        assert loaded.noise_reduction_params.broadband_engine == "neural"
+        assert loaded.noise_reduction_params.broadband_engine == "rnnoise"
         assert loaded.noise_reduction_params.neural_amount == pytest.approx(0.4)
         assert loaded.noise_reduction_params.allow_16bit_output is True
         # Changed in 2.8.0: the hum mode round-trips with the rest of the stage.
@@ -519,7 +521,38 @@ class TestNoiseEngineSettings:
         assert loaded.noise_reduction_params.profile_auto is True
         assert loaded.noise_reduction_params.noise_end_ms == 900
 
-    def test_an_unknown_stored_engine_reads_as_spectral(self, tmp_path: Path) -> None:
+    def test_a_legacy_neural_engine_reads_as_rnnoise(self, tmp_path: Path) -> None:
+        """A file written before the engine picker names RNNoise keeps working."""
+        live = tmp_path / "live.json"
+        live.write_text(
+            json.dumps({"noise_reduction_params": {"broadband_engine": "neural"}}),
+            encoding="utf-8",
+        )
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(refinery_settings, "_SETTINGS_FILE", live)
+            patch.setattr(refinery_settings, "_LEGACY_FILE", tmp_path / "old.json")
+            patch.setattr(refinery_settings, "_DEFAULT_FILE", tmp_path / "none.json")
+            loaded = refinery_settings.load()
+
+        assert loaded.noise_reduction_params.broadband_engine == "rnnoise"
+
+    def test_dpdfnet_round_trips(self, tmp_path: Path) -> None:
+        live = tmp_path / "live.json"
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(refinery_settings, "_SETTINGS_FILE", live)
+            patch.setattr(refinery_settings, "_LEGACY_FILE", tmp_path / "old.json")
+            patch.setattr(refinery_settings, "_DEFAULT_FILE", tmp_path / "none.json")
+            config = StageConfig()
+            config.noise_reduction_params.broadband_engine = "dpdfnet"
+            refinery_settings.save(config)
+
+            loaded = refinery_settings.load()
+
+        assert loaded.noise_reduction_params.broadband_engine == "dpdfnet"
+
+    def test_an_unknown_stored_engine_is_kept_for_refusal(self, tmp_path: Path) -> None:
+        """No silent spectral fallback: the run refuses the engine by name."""
         live = tmp_path / "live.json"
         live.write_text(
             json.dumps({"noise_reduction_params": {"broadband_engine": "magic"}}),
@@ -532,4 +565,4 @@ class TestNoiseEngineSettings:
             patch.setattr(refinery_settings, "_DEFAULT_FILE", tmp_path / "none.json")
             loaded = refinery_settings.load()
 
-        assert loaded.noise_reduction_params.broadband_engine == "spectral"
+        assert loaded.noise_reduction_params.broadband_engine == "magic"

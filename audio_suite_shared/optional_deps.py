@@ -2,7 +2,7 @@
 optional_deps.py — install an optional extra the first time a tool needs it.
 
 The suite's ML tool (Stem Separator) runs on Demucs, and the Refinery's neural
-stage on RNNoise, which live in the ``ml`` extra rather than the base
+stage on RNNoise or DPDFNet, which live in the ``ml`` extra rather than the base
 dependencies: torch alone is
 gigabytes, and the other tools must stay installable without it.  Asking the user
 to run ``uv sync --extra ml`` makes a working run depend on a command they have
@@ -29,6 +29,8 @@ Changed in 2.1.0: initial version.
 
 Changed in 2.8.0: RNNoise is required by Audio Refinery, which runs the denoiser's
 engine.
+Changed in 3.6.0: DPDFNet joins Audio Refinery's optional engines, so a tool can
+declare more than one requirement.
 """
 
 from __future__ import annotations
@@ -98,14 +100,24 @@ RNNOISE = Requirement(
     minimum_version="0.4.5",
 )
 
-#: Tool id (``ToolManifest.id``) -> the requirement that tool installs on first
+#: DPDFNet (``dpdfnet``) is a small wheel over onnxruntime, plus a ~10 MB model
+#: downloaded by the package on first use.
+DPDFNET = Requirement(
+    module="dpdfnet",
+    packages=("dpdfnet",),
+    label="DPDFNet",
+    download_mb=30,
+    minimum_version="0.6.0",
+)
+
+#: Tool id (``ToolManifest.id``) -> the requirements that tool installs on first
 #: use.  ``doctor`` reads this to answer "will the tool I am about to run find
 #: its extra in the interpreter its launcher uses", so a new tool that needs an
 #: extra must add itself here; ``tests/test_optional_deps.py`` derives the same
 #: set from the tools' own call sites and fails if the two disagree.
-TOOL_REQUIREMENTS: Final[Mapping[str, Requirement]] = {
-    "stem_separator": DEMUCS,
-    "audio_refinery": RNNOISE,
+TOOL_REQUIREMENTS: Final[Mapping[str, tuple[Requirement, ...]]] = {
+    "stem_separator": (DEMUCS,),
+    "audio_refinery": (RNNOISE, DPDFNET),
 }
 
 

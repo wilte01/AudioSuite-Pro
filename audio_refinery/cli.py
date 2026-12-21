@@ -35,6 +35,8 @@ exits 1.
 Changed in 3.2.0: ``--recursive``/``--no-recursive`` give the run the suite's
 optional sub-folder scope and forward the resolved value to ``run_pipeline``
 (REC-3).
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -63,6 +65,7 @@ from audio_suite_shared.cli_base import (
     finish_run,
 )
 from audio_suite_shared.cli_dataclasses import validate_lufs_callback
+from noise_reduction.core.models import BROADBAND_ENGINES, SPECTRAL_ENGINE
 
 
 def _validate_trim_range(
@@ -333,13 +336,14 @@ def _validate_trim_range(
 )
 @click.option(
     "--broadband-engine",
-    type=click.Choice(["spectral", "neural"]),
-    default="spectral",
+    type=click.Choice(list(BROADBAND_ENGINES)),
+    default=SPECTRAL_ENGINE,
     show_default=True,
     help=(
-        "Broadband engine: spectral gates against a noise profile; neural runs "
-        "the RNNoise model (ml extra), which writes 16-bit audio, so a wider "
-        "source is refused."
+        "Broadband engine: spectral gates against a noise profile; rnnoise "
+        "runs the RNNoise speech model (ml extra), which writes 16-bit audio, "
+        "so a wider source is refused; dpdfnet runs the DPDFNet speech model "
+        "(ml extra) at the source rate, channels and bit depth."
     ),
 )
 @click.option(
@@ -348,15 +352,15 @@ def _validate_trim_range(
     type=click.FloatRange(min=1.0, max=100.0),
     show_default=True,
     metavar="PERCENT",
-    help="How much of the neural engine's output to keep, 1-100 %.",
+    help="How much of a neural engine's output to keep, 1-100 %.",
 )
 @click.option(
     "--allow-16bit-output",
     is_flag=True,
     default=False,
     help=(
-        "Allow the neural engine to narrow a source wider than 16-bit to its "
-        "own 16-bit output."
+        "Allow RNNoise to narrow a source wider than 16-bit to its own 16-bit "
+        "output (DPDFNet keeps the source's bit depth)."
     ),
 )
 @click.option(

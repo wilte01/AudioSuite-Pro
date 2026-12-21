@@ -68,8 +68,11 @@ and a preset load reaches the same refresh through ``state["eq_refresh"]``.
 
 Changed in 2.8.0: the Noise Reduction panel gains an engine choice - the STFT
 gate or the RNNoise model - with the neural blend and the 16-bit acceptance.
-All three write through one update function, and ``state["noise_widgets"]``
-lets a preset or a Driver launch show the engine it restored.
+All three controls write through one update function, and
+``state["noise_widgets"]`` lets a preset or a Driver launch show the engine it
+restored.
+Changed in 3.6.0: DPDFNet joins as a third engine; the blend applies to both
+neural engines and the 16-bit opt-in shows only for RNNoise.
 Changed in 3.5.1: inline stage explanations become Guide links to the Audio
 Refinery guide, and compound checkbox labels keep only the control words
 (PLAN_2026-12-16, Phase 3).
@@ -137,9 +140,10 @@ from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_dialogs import show_text_window
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from noise_reduction.core.models import (
-    BROADBAND_ENGINES,
-    NEURAL_ENGINE,
+    DPDFNET_ENGINE,
+    RNNOISE_ENGINE,
     SPECTRAL_ENGINE,
+    normalise_broadband_engine,
 )
 
 logger = logging.getLogger(__name__)
@@ -1159,8 +1163,8 @@ def _build_noise_reduction_panel(
 
     Two independent halves: hum removal (always the same notch cascade) and a
     broadband half whose engine the user picks.  The spectral engine needs the
-    profile region and gate threshold; the neural engine needs an amount, and
-    refuses a source wider than its 16-bit output.  Only the selected engine's
+    profile region and gate threshold; a neural engine needs an amount, and only
+    RNNoise refuses a source wider than its 16-bit output.  Only the selected engine's
     controls are shown, and both controls write through one update function, so
     a value the panel shows is a value the run uses.
     """
@@ -1304,7 +1308,7 @@ def _build_noise_reduction_panel(
             activeforeground=styles.FG_MAIN,
         ).pack(anchor="w")
 
-        engine_var = tk.StringVar(value=p.broadband_engine)
+        engine_var = tk.StringVar(value=normalise_broadband_engine(p.broadband_engine))
         amount_var = tk.IntVar(value=max(int(round(p.neural_amount * 100)), 1))
 
         engine_row = tk.Frame(body, bg=styles.BG_WHITE)
@@ -1321,6 +1325,8 @@ def _build_noise_reduction_panel(
 
         spectral_frame = tk.Frame(body, bg=styles.BG_WHITE)
         neural_frame = tk.Frame(body, bg=styles.BG_WHITE)
+        allow_row = tk.Frame(neural_frame, bg=styles.BG_WHITE)
+        dpdfnet_note = tk.Frame(neural_frame, bg=styles.BG_WHITE)
 
         def _apply_engine() -> None:
             """Write the engine controls into the params and show that engine.
@@ -1328,22 +1334,34 @@ def _build_noise_reduction_panel(
             An edit and a programmatic pre-fill (a preset, a restored settings
             file, a Driver launch) both arrive here: the variables are the
             panel's state, so nothing writes the params behind their back.
+            An unknown engine stays on the params so the run refuses it by name
+            instead of this panel silently choosing the spectral gate.
             """
-            engine = str(engine_var.get())
-            p.broadband_engine = (
-                engine if engine in BROADBAND_ENGINES else SPECTRAL_ENGINE
-            )
+            engine = normalise_broadband_engine(str(engine_var.get()))
+            p.broadband_engine = engine
             p.neural_amount = max(int(amount_var.get()), 1) / 100.0
-            if p.broadband_engine == NEURAL_ENGINE:
+            is_rnnoise = engine == RNNOISE_ENGINE
+            is_dpdfnet = engine == DPDFNET_ENGINE
+            if is_rnnoise or is_dpdfnet:
                 spectral_frame.pack_forget()
                 neural_frame.pack(fill="x", pady=(2, 0))
+                if is_rnnoise:
+                    dpdfnet_note.pack_forget()
+                    allow_row.pack(anchor="w", pady=(2, 0))
+                else:
+                    allow_row.pack_forget()
+                    dpdfnet_note.pack(anchor="w", pady=(2, 0))
             else:
                 neural_frame.pack_forget()
-                spectral_frame.pack(fill="x", pady=(2, 0))
+                allow_row.pack_forget()
+                dpdfnet_note.pack_forget()
+                if engine == SPECTRAL_ENGINE:
+                    spectral_frame.pack(fill="x", pady=(2, 0))
 
         for value, label in (
             (SPECTRAL_ENGINE, "Spectral gate (profile)"),
-            (NEURAL_ENGINE, "Neural (RNNoise)"),
+            (RNNOISE_ENGINE, "RNNoise (speech)"),
+            (DPDFNET_ENGINE, "DPDFNet (speech)"),
         ):
             tk.Radiobutton(
                 engine_row,
@@ -1408,10 +1426,9 @@ def _build_noise_reduction_panel(
         ui_common.slider_row(neural_frame, "Neural Amount (%)", amount_var, 1, 100, 1)
         # Changed in 2.8.0: the 16-bit rule is the default refusal; this is the
         # explicit opt-in that lets a wider source be narrowed, and the run line
-        # then states the depth the written file carries.
+        # then states the depth the written file carries.  Changed in 3.6.0: it
+        # is shown only for RNNoise, the engine whose output is 16-bit.
         allow_wide_var = tk.BooleanVar(value=p.allow_16bit_output)
-        allow_row = tk.Frame(neural_frame, bg=styles.BG_WHITE)
-        allow_row.pack(anchor="w", pady=(2, 0))
         tk.Checkbutton(
             allow_row,
             text="Allow 16-bit output",
@@ -1430,9 +1447,15 @@ def _build_noise_reduction_panel(
         GuideLink(
             allow_row,
             "audio_refinery.noise.neural",
-            text="Guide: Neural engine",
+            text="Guide: RNNoise engine",
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(8, 0))
+        GuideLink(
+            dpdfnet_note,
+            "audio_refinery.noise.dpdfnet",
+            text="Guide: DPDFNet engine",
+            bg=styles.BG_WHITE,
+        ).pack(anchor="w")
 
         for var in (engine_var, amount_var):
             var.trace_add("write", lambda *_: _apply_engine())
@@ -1448,6 +1471,8 @@ def _build_noise_reduction_panel(
             spectral_frame=spectral_frame,
             neural_frame=neural_frame,
             allow_wide=allow_wide_var,
+            allow_row=allow_row,
+            dpdfnet_note=dpdfnet_note,
         )
 
     _stage_panel(

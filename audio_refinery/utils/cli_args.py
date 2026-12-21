@@ -32,6 +32,8 @@ path, resolved to the one ``auto_stages`` list a run reads.
 Changed in 3.2.0: ``--recursive``/``--no-recursive`` reach the same path, and
 ``recursive`` defaults to ``None`` so a launch that names no scope keeps the
 choice the window saved instead of a parser default (REC-3).
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ from audio_suite_shared.dsp_dynamics import (
 )
 from audio_suite_shared.dsp_eq import EqSettings, parse_band
 from audio_suite_shared.exceptions import AudioConfigValueError
+from noise_reduction.core.models import BROADBAND_ENGINES, SPECTRAL_ENGINE
 
 from ..core.models import (
     AUTO_STAGES,
@@ -497,10 +500,13 @@ def parse(argv: list[str] | None = None) -> RefineryArgs:
     # path, so a Driver run and a typed command configure one stage the same way.
     parser.add_argument(
         "--broadband-engine",
-        choices=["spectral", "neural"],
-        default="spectral",
+        choices=list(BROADBAND_ENGINES),
+        default=SPECTRAL_ENGINE,
         dest="broadband_engine",
-        help="Broadband engine: spectral (profile gate) or neural (RNNoise).",
+        help=(
+            "Broadband engine: spectral (profile gate), rnnoise (RNNoise) or "
+            "dpdfnet (DPDFNet)."
+        ),
     )
     parser.add_argument(
         "--denoise-amount",
@@ -508,7 +514,7 @@ def parse(argv: list[str] | None = None) -> RefineryArgs:
         default=100.0,
         dest="denoise_amount",
         metavar="PERCENT",
-        help="How much of the neural engine's output to keep (1-100 percent).",
+        help="How much of a neural engine's output to keep (1-100 percent).",
     )
     # Changed in 2.8.0: the explicit opt-in for a wider source's 16-bit output
     # reaches a GUI launch too, so the Driver's child narrows what its card shows
@@ -518,8 +524,8 @@ def parse(argv: list[str] | None = None) -> RefineryArgs:
         action="store_true",
         dest="allow_16bit_output",
         help=(
-            "Allow the neural engine to narrow a source wider than 16-bit to "
-            "its own 16-bit output."
+            "Allow RNNoise to narrow a source wider than 16-bit to its own "
+            "16-bit output (DPDFNet keeps the source's bit depth)."
         ),
     )
 

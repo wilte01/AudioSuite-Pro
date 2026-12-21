@@ -141,8 +141,9 @@ python -m pip install -e ".[dev,analysis,cd-ripping]"
 Model-based processing needs an optional fourth extra, `ml`: the Stem
 Separator pulls Demucs and torch (2–3 GB on Linux because of the CUDA wheel
 set, hence not a base dependency), and the Refinery's neural noise stage pulls
-RNNoise (13 MB, no torch). Nothing else in the suite uses it, and without it
-each tool still opens, validates a run and says what to install:
+RNNoise (13 MB, no torch) and DPDFNet (about 30 MB of packages, plus a 10.5 MB
+48 kHz model downloaded on first use). Nothing else in the suite uses it, and
+without it each tool still opens, validates a run and says what to install:
 
 ```
 uv sync --extra dev --extra analysis --extra cd-ripping --extra ml
@@ -188,7 +189,7 @@ comes from a different install, names each CLI command that gap would take
 down, and exits 1 when anything is wrong (`doctor --json` publishes the same
 findings as one document). It also names the interpreter a launcher would run
 under — the project's `.venv` when one exists — and probes each tool's optional
-engine (Demucs, RNNoise) in *that* interpreter, so "the extra is installed but
+engine (Demucs, RNNoise, DPDFNet) in *that* interpreter, so "the extra is installed but
 the tool cannot see it" is one line instead of a debugging session. A missing
 extra is reported with its `uv sync --extra ml` fix and does not fail the
 check: the first run that needs it offers the install. The CLI applies that

@@ -45,6 +45,8 @@ recursive run keeps each file's path relative to the scanned root, so
 ``Album A/01.flac`` and ``Album B/01.flac`` reach two output files instead of
 overwriting one, and album mode measures each folder across its own tracks
 rather than moving a whole tree by one gain.
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -305,14 +307,14 @@ def run_pipeline(
         on_error(exc.message)
         return
 
-    # The neural engine needs its model before the first file: a missing extra
+    # A neural engine needs its model before the first file: a missing extra
     # is a run-level fault, so the run refuses once with the install
     # instruction instead of failing every file with the same error (2.8.0).
     from noise_reduction.core.noise_reducer import neural_dependency_reason
 
     neural_reason = neural_dependency_reason(config.noise_reduction_params)
     if neural_reason is not None:
-        logger.error("Neural denoise refused for this run: %s", neural_reason)
+        logger.error("Denoise refused for this run: %s", neural_reason)
         on_error(neural_reason)
         return
 

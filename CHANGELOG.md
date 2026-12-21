@@ -23,6 +23,23 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Audio Refinery lets you pick its broadband denoise engine, and adds DPDFNet.** The
+  Noise Reduction panel lists **Spectral gate (profile)** (the default), **RNNoise
+  (speech)** and **DPDFNet (speech)**, and the CLI and Master Driver accept
+  `--broadband-engine spectral|rnnoise|dpdfnet` with `--denoise-amount`. A missing
+  engine is offered by the GUI on first use, and a headless run stops once with the
+  missing package named instead of failing every file. DPDFNet needs the optional `ml`
+  extra and downloads its 48 kHz high-resolution model (about 10.5 MB) on first use. It
+  keeps the source's sample rate, channel count, length and bit depth, processes each
+  channel separately so stereo stays stereo, and accepts 24-bit sources without the
+  RNNoise 16-bit opt-in. On the 3-minute stereo fixture it ran at about 0.34× real time
+  (62 s) and cut the noise-only gaps by about 38 dB; because it is trained on speech it
+  also lowered synthetic speech by about 16–18 dB, so audition music and lower the
+  amount to blend the source back in. The run report, CLI JSON log and guide name the
+  engine and the measured attenuation. RNNoise keeps its 16-bit output and wider-source
+  refusal, and an unknown saved engine is refused by name rather than treated as
+  spectral. The user guide and CLI reference describe the new choices and DPDFNet's
+  limits.
 - **Restoration runs ordered multi-mode stage chains and diagnoses a folder.**
   The Repair mode group gains a stage list with **Add Stage**, **Remove**,
   **Up** and **Down**; selecting a stage loads its mode and settings, and the
@@ -92,6 +109,10 @@ used once, and every bullet belongs to exactly one of them.
   and a preset's Ask value becomes Replace for a CLI run.
 
 ### Changed
+- **The CLI and saved settings name the RNNoise engine `rnnoise`.** `--broadband-engine
+  neural` is no longer accepted; use `--broadband-engine rnnoise` (or `dpdfnet`). A
+  settings file written before the picker existed that stores `neural` still loads as
+  RNNoise, and the Noise Reduction panel shows the engine under its new name.
 - **Spectral Repair repairs several regions, adds Harmonic heal and plays a
   looped before/after preview.** The window keeps an ordered Regions list:
   each drag adds a region, Add Region adds the typed band and time, Remove

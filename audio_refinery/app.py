@@ -34,6 +34,8 @@ per-machine preference (``refinery_recursive``), snapshotted before the worker
 starts, checked against what the scan will actually read, and stated in the
 report as ``Sub-folders: yes``.  Play Result follows the first file's relative
 path into the output folder.
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -63,7 +65,11 @@ from audio_suite_shared.exceptions import (
 from audio_suite_shared.file_discovery import FileDiscoveryMixin
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
-from noise_reduction.core.models import BROADBAND_ENGINES, SPECTRAL_ENGINE
+from noise_reduction.core.models import (
+    BROADBAND_ENGINES,
+    DPDFNET_ENGINE,
+    normalise_broadband_engine,
+)
 
 from .core.file_processor import run_pipeline
 from .core.models import has_active_stage
@@ -343,7 +349,9 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             # Changed in 2.8.0: the noise stage's toggle and its neural settings
             # ride a preset with the rest of the run.
             "reduce_noise": p.reduce_noise,
-            "broadband_engine": p.noise_reduction_params.broadband_engine,
+            "broadband_engine": normalise_broadband_engine(
+                p.noise_reduction_params.broadband_engine
+            ),
             "neural_amount": p.noise_reduction_params.neural_amount,
             "allow_16bit_output": p.noise_reduction_params.allow_16bit_output,
             # Changed in 2.8.0: hum detection rides a preset as well, so a saved
@@ -508,6 +516,9 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         self._apply_preset_keys(
             p.noise_reduction_params, settings, self._NOISE_PRESET_KEYS
         )
+        p.noise_reduction_params.broadband_engine = normalise_broadband_engine(
+            p.noise_reduction_params.broadband_engine
+        )
         self._apply_preset_keys(p.enhance_params, settings, self._ENHANCE_PRESET_KEYS)
         self._apply_preset_keys(
             p.normalise_params, settings, self._NORMALISE_PRESET_KEYS
@@ -638,10 +649,21 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             # starts is the run the panel shows (2.8.0).
             from noise_reduction.core.noise_reducer import neural_dependency_reason
 
-            if neural_dependency_reason(self.config.noise_reduction_params):
+            nr_params = self.config.noise_reduction_params
+            neural_reason = neural_dependency_reason(nr_params)
+            if neural_reason is not None:
+                engine = normalise_broadband_engine(nr_params.broadband_engine)
+                if nr_params.reduce_broadband and engine not in BROADBAND_ENGINES:
+                    messagebox.showerror("Invalid Engine", neural_reason)
+                    return
+                requirement = (
+                    optional_deps.DPDFNET
+                    if engine == DPDFNET_ENGINE
+                    else optional_deps.RNNOISE
+                )
                 ui_common.install_optional_dependency(
                     self.root,
-                    optional_deps.RNNOISE,
+                    requirement,
                     on_ready=self.start_processing,
                 )
                 return
@@ -1021,11 +1043,7 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         # run: a Driver ``--denoise-amount 55`` showed and ran 100 %, and a
         # restored neural preset came back as the spectral engine.  Capture,
         # then set, and the second trace writes exactly the captured pair.
-        engine = (
-            p.broadband_engine
-            if p.broadband_engine in BROADBAND_ENGINES
-            else SPECTRAL_ENGINE
-        )
+        engine = normalise_broadband_engine(p.broadband_engine)
         amount_percent = max(int(round(p.neural_amount * 100)), 1)
         # The hum mode is one variable too, so a restored preset or a Driver
         # launch shows Auto or its override rather than the last thing clicked.
@@ -1120,9 +1138,7 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         # Changed in 2.8.0: the engine and its blend reach the run, and the
         # panel shows them (the Driver can pass both).
         self.config.noise_reduction_params.broadband_engine = (
-            args.broadband_engine
-            if args.broadband_engine in BROADBAND_ENGINES
-            else SPECTRAL_ENGINE
+            normalise_broadband_engine(args.broadband_engine)
         )
         self.config.noise_reduction_params.neural_amount = args.denoise_amount / 100.0
         self.config.noise_reduction_params.allow_16bit_output = args.allow_16bit_output

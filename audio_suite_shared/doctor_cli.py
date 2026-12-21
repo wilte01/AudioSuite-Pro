@@ -11,7 +11,7 @@ files.  It also answers the question a stale install hides behind: *which interp
 would this tool actually run in?*  The launchers re-execute themselves under
 ``<root>/.venv`` when one exists (``venv_bootstrap``), so the interpreter that
 runs the CLI and the one a double-clicked ``.pyw`` uses can differ.  The report
-names both, then probes each tool's optional extra (Demucs, RNNoise) in the
+names both, then probes each tool's optional extra (Demucs, RNNoise, DPDFNet) in the
 launcher's interpreter — not in this one — because that is where the tool will
 import it.  A missing extra does **not** fail the check: it is an optional
 engine that the first run needing it offers to install, so it is reported with
@@ -42,6 +42,8 @@ exits 1.
 Changed in 3.3.1: an installed copy that carries no pip package record reports
 the version its own ``pyproject.toml`` declares, instead of reading as "not
 installed" with an UNKNOWN version while every package resolved.
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -155,7 +157,8 @@ class DoctorReport:
             the project's ``.venv`` when it has one, otherwise the current one.
         launcher_from_venv: Whether ``launcher_interpreter`` is the project
             ``.venv`` rather than a fallback to the current interpreter.
-        extras: One status per tool that declares an optional engine, probed in
+        extras: One status per optional engine requirement a tool declares
+            (Audio Refinery declares RNNoise and DPDFNet), probed in
             ``launcher_interpreter``.  A missing extra leaves ``healthy``
             untouched: it is optional and installable on first use.
         packages: One status per first-party package found in the checkout.
@@ -273,6 +276,9 @@ def extra_statuses(
 ) -> tuple[ExtraStatus, ...]:
     """Probe every declared tool extra in *interpreter*.
 
+    A tool can declare more than one engine (Audio Refinery has RNNoise and
+    DPDFNet), and each requirement is probed in its own right.
+
     Args:
         interpreter: The interpreter the tools will run in.
         probe: ``(module, python=...)`` import check, defaulting to
@@ -282,18 +288,18 @@ def extra_statuses(
     checker = probe or optional_deps.import_failure
     statuses: list[ExtraStatus] = []
     for tool in sorted(optional_deps.TOOL_REQUIREMENTS):
-        requirement = optional_deps.TOOL_REQUIREMENTS[tool]
-        reason = checker(requirement.module, python=interpreter)
-        statuses.append(
-            ExtraStatus(
-                tool=tool,
-                label=requirement.label,
-                module=requirement.module,
-                importable=reason is None,
-                reason=reason,
-                extra=requirement.extra,
+        for requirement in optional_deps.TOOL_REQUIREMENTS[tool]:
+            reason = checker(requirement.module, python=interpreter)
+            statuses.append(
+                ExtraStatus(
+                    tool=tool,
+                    label=requirement.label,
+                    module=requirement.module,
+                    importable=reason is None,
+                    reason=reason,
+                    extra=requirement.extra,
+                )
             )
-        )
     return tuple(statuses)
 
 
@@ -624,7 +630,7 @@ def doctor(json: bool) -> None:
     Reports the installed and checkout versions, how many first-party packages
     resolve from this checkout, and every CLI command a stale or broken install
     would take down.  It also names the interpreter a launcher would run under
-    and whether each tool's optional extra (Demucs, RNNoise) imports there.
+    and whether each tool's optional extra (Demucs, RNNoise, DPDFNet) imports there.
     Exits 1 when the install is wrong, so a pre-flight script can gate on it; a
     missing optional extra is reported but does not fail the check.
 

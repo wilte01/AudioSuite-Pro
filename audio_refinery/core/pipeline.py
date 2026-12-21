@@ -65,6 +65,8 @@ strips them while re-encoding.
 Changed in 1.1.0: the enhance stage now runs through
 apply_enhancement_chain; the preset supplies the base fields while
 the Sprint 1 effect fields come from the CLI-provided params (D13).
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -929,8 +931,9 @@ def _run_noise_reduction_stage(
 
     ``modified`` is the engine's own verdict, so a file with no detectable
     noise is left byte-identical (U-02).  The broadband half runs whichever
-    engine the parameters select; the message names it, and a neural run says
-    that its output carries 16 bits.  The hum half measures the file first, and
+    engine the parameters select; the message names it, and an RNNoise run
+    says that its output carries 16 bits (DPDFNet keeps the source's depth).
+    The hum half measures the file first, and
     the message states the measured mains frequency, partial count and strength
     so the run report carries the finding, not just the fact that it was on.
 
@@ -947,7 +950,10 @@ def _run_noise_reduction_stage(
     """
     emit("Noise Reduction", "Removing hum and noise…")
     try:
-        from noise_reduction.core.models import MIN_MEANINGFUL_ATTENUATION_DB
+        from noise_reduction.core.models import (
+            MIN_MEANINGFUL_ATTENUATION_DB,
+            normalise_broadband_engine,
+        )
         from noise_reduction.core.noise_reducer import (
             check_neural_bit_depth,
             neural_dependency_reason,
@@ -967,11 +973,14 @@ def _run_noise_reduction_stage(
         )
         nr_result = reduce_noise(audio, nr_params)
         neural_ran = nr_params.neural_selected()
+        rnnoise_ran = nr_params.rnnoise_selected()
         if nr_result.was_modified:
             audio = nr_result.audio
             attenuation = nr_result.energy_before_db - nr_result.energy_after_db
             broadband = (
-                nr_params.broadband_engine if nr_params.reduce_broadband else "off"
+                normalise_broadband_engine(nr_params.broadband_engine)
+                if nr_params.reduce_broadband
+                else "off"
             )
             hum_state = "on" if nr_params.reduce_hum else "off"
             profile = nr_result.hum_profile
@@ -1023,10 +1032,11 @@ def _run_noise_reduction_stage(
                 f" (hum={hum_state},"
                 f" broadband={broadband}{profile_state}{measurement_state})"
             )
-            if neural_ran:
-                # Changed in 2.8.0: the neural engine writes 16-bit audio, so the
-                # line says so - and names the wider source an opted-in run
-                # narrowed, rather than leaving the change to the container.
+            if rnnoise_ran:
+                # Changed in 2.8.0: RNNoise writes 16-bit audio, so the line says
+                # so - and names the wider source an opted-in run narrowed,
+                # rather than leaving the change to the container.  DPDFNet
+                # returns float and keeps the source's depth, so it adds neither.
                 msg += " — 16-bit output"
                 if downmixed_from is not None:
                     msg += f" (narrowed from a {downmixed_from}-bit source)"
@@ -1290,12 +1300,15 @@ def _run_plugin_stage(
 
 
 def _neural_output_is_16_bit(config: StageConfig) -> bool:
-    """Return whether this run's audio comes from the neural engine.
+    """Return whether this run's audio comes from the RNNoise engine.
 
-    The model's output carries 16 bits whatever the source's depth, so the
-    writer must not re-pin a wider source's depth over it (2.8.0).
+    RNNoise's output carries 16 bits whatever the source's depth, so the
+    writer must not re-pin a wider source's depth over it (2.8.0).  DPDFNet
+    returns float samples and keeps the source's depth.
     """
-    return bool(config.reduce_noise and config.noise_reduction_params.neural_selected())
+    return bool(
+        config.reduce_noise and config.noise_reduction_params.rnnoise_selected()
+    )
 
 
 def _write_output(
@@ -1315,8 +1328,8 @@ def _write_output(
         ext: Lower-case source extension, selecting the export path.
         emit: Progress callback.
         preserve_source_depth: Whether a lossless rewrite pins the source's
-            declared depth.  False for the neural engine, whose 16-bit output
-            would otherwise be written into a wider container.
+            declared depth.  False for RNNoise, whose 16-bit output would
+            otherwise be written into a wider container.
     """
     emit("Export", "Writing output file...")
     src_bitrate, src_is_vbr = _inspect_source_bitrate(source_path)
@@ -1341,8 +1354,8 @@ def _write_output(
         fmt, params = pydub_export_for_source(ext, src_bitrate, src_is_vbr)
         # A lossless source's depth must survive the rewrite; FFmpeg's WAV/
         # AIFF encoders would otherwise default a 24-bit source to 16-bit.
-        # Changed in 2.8.0: the neural engine's output is 16-bit whatever the
-        # source was, so the writer must not re-pin a wider source's depth -
+        # Changed in 2.8.0: RNNoise's output is 16-bit whatever the source
+        # was, so the writer must not re-pin a wider source's depth -
         # that wrote a 24-bit container around 16-bit samples while the stage
         # line claimed a 16-bit output.
         if preserve_source_depth:

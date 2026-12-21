@@ -1562,18 +1562,18 @@ class TestBuildRefineryArgs:
 
     def test_the_neural_engine_reaches_the_child(self):
         """A neural run must not launch the child's spectral default (2.8.0)."""
-        from noise_reduction.core.models import NEURAL_ENGINE
+        from noise_reduction.core.models import RNNOISE_ENGINE
 
         state = _make_state()
         config = _make_refinery_config()
         config.reduce_noise = True
         config.noise_reduction_params.reduce_broadband = True
-        config.noise_reduction_params.broadband_engine = NEURAL_ENGINE
+        config.noise_reduction_params.broadband_engine = RNNOISE_ENGINE
         config.noise_reduction_params.neural_amount = 0.55
 
         _, _, args = build_refinery_args(state, config)[0]
 
-        assert args[args.index("--broadband-engine") + 1] == "neural"
+        assert args[args.index("--broadband-engine") + 1] == "rnnoise"
         assert args[args.index("--denoise-amount") + 1] == "55"
 
     def test_a_spectral_run_emits_no_engine_flag(self):
@@ -1590,18 +1590,36 @@ class TestBuildRefineryArgs:
 
     def test_the_16_bit_opt_in_reaches_the_child(self):
         """A Driver run narrows the source its card showed as allowed."""
-        from noise_reduction.core.models import NEURAL_ENGINE
+        from noise_reduction.core.models import RNNOISE_ENGINE
 
         state = _make_state()
         config = _make_refinery_config()
         config.reduce_noise = True
         config.noise_reduction_params.reduce_broadband = True
-        config.noise_reduction_params.broadband_engine = NEURAL_ENGINE
+        config.noise_reduction_params.broadband_engine = RNNOISE_ENGINE
         config.noise_reduction_params.allow_16bit_output = True
 
         _, _, args = build_refinery_args(state, config)[0]
 
         assert "--allow-16bit-output" in args
+
+    def test_dpdfnet_reaches_the_child_without_the_16_bit_opt_in(self):
+        """DPDFNet keeps the source depth, so the RNNoise opt-in is not sent."""
+        from noise_reduction.core.models import DPDFNET_ENGINE
+
+        state = _make_state()
+        config = _make_refinery_config()
+        config.reduce_noise = True
+        config.noise_reduction_params.reduce_broadband = True
+        config.noise_reduction_params.broadband_engine = DPDFNET_ENGINE
+        config.noise_reduction_params.neural_amount = 0.7
+        config.noise_reduction_params.allow_16bit_output = True
+
+        _, _, args = build_refinery_args(state, config)[0]
+
+        assert args[args.index("--broadband-engine") + 1] == "dpdfnet"
+        assert args[args.index("--denoise-amount") + 1] == "70"
+        assert "--allow-16bit-output" not in args
 
     def test_the_hum_and_profile_modes_reach_the_child(self):
         """Auto is emitted as the flag; an override sends only its setting."""

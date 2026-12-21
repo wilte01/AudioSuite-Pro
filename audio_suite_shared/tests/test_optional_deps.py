@@ -10,6 +10,8 @@ Changed in 2.1.0: initial version.
 Changed in 2.1.6: the import block is re-sorted against the corrected ruff
 target py311 — ``tomllib`` is 3.11 standard library
 (R-15, PLAN_audit_2026-10-24_deferred_p2p3.md).
+
+Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import pytest
 
 from audio_suite_shared.optional_deps import (
     DEMUCS,
+    DPDFNET,
     RNNOISE,
     TOOL_REQUIREMENTS,
     InstallOutcome,
@@ -36,7 +39,7 @@ from audio_suite_shared.optional_deps import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: Constant name -> requirement, for reading the tools' own call sites.
-_REQUIREMENTS = {"DEMUCS": DEMUCS, "RNNOISE": RNNOISE}
+_REQUIREMENTS = {"DEMUCS": DEMUCS, "DPDFNET": DPDFNET, "RNNOISE": RNNOISE}
 
 
 def _completed(
@@ -55,13 +58,14 @@ class TestDeclaredRequirements:
         The floor is enforced after the install instead; a spec carrying ``>``
         would be rejected by ``validate_arguments`` before pip ever ran.
         """
-        for requirement in (DEMUCS, RNNOISE):
+        for requirement in (DEMUCS, DPDFNET, RNNOISE):
             for package in requirement.packages:
                 assert not set(package) & set("><|&;`$"), package
 
     def test_each_label_names_its_distribution(self) -> None:
         assert DEMUCS.packages[0] == "demucs"
         assert RNNOISE.packages[0] == "pyrnnoise"
+        assert DPDFNET.packages[0] == "dpdfnet"
 
     def test_the_version_floors_match_the_ml_extra(self) -> None:
         """The floor verified here is the one ``pyproject.toml`` declares."""
@@ -73,6 +77,7 @@ class TestDeclaredRequirements:
 
         assert declared[DEMUCS.packages[0]] == DEMUCS.minimum_version
         assert declared[RNNOISE.packages[0]] == RNNOISE.minimum_version
+        assert declared[DPDFNET.packages[0]] == DPDFNET.minimum_version
 
 
 class TestProbe:
@@ -232,7 +237,7 @@ class TestToolRequirementDeclaration:
             tool: {
                 name
                 for name, requirement in _REQUIREMENTS.items()
-                if requirement is wanted
+                if any(requirement is candidate for candidate in wanted)
             }
             for tool, wanted in TOOL_REQUIREMENTS.items()
         }

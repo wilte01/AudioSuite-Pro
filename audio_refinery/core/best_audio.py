@@ -32,6 +32,8 @@ gate is enabled on the strength of a window that will not exist by the time the
 stage runs.
 
 Changed in 2.9.0: created.
+
+Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -54,7 +56,10 @@ from audio_suite_shared.dsp_eq import (
     EqBand,
     EqSettings,
 )
-from noise_reduction.core.models import SPECTRAL_ENGINE
+from noise_reduction.core.models import (
+    SPECTRAL_ENGINE,
+    normalise_broadband_engine,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from noise_reduction.core.models import HumProfile, NoiseWindow
@@ -483,7 +488,10 @@ def build_profile(
                 profile, hum=detect_hum(measured, harmonics=nr.hum_harmonics)
             )
             profile = replace(profile, content_rms_dbfs=float(measured.dBFS))
-            if nr.reduce_broadband and nr.broadband_engine == SPECTRAL_ENGINE:
+            if (
+                nr.reduce_broadband
+                and normalise_broadband_engine(nr.broadband_engine) == SPECTRAL_ENGINE
+            ):
                 from noise_reduction.core.noise_reducer import detect_noise_profile
 
                 window = detect_noise_profile(
@@ -725,10 +733,9 @@ def _decide_reduce_noise(
             )
 
     if nr.reduce_broadband:
-        if nr.broadband_engine != SPECTRAL_ENGINE:
-            evidence.append(
-                Evidence("broadband engine", nr.broadband_engine, "spectral")
-            )
+        engine = normalise_broadband_engine(nr.broadband_engine)
+        if engine != SPECTRAL_ENGINE:
+            evidence.append(Evidence("broadband engine", engine, "spectral"))
         else:
             floor = profile.noise_floor_dbfs
             content = profile.content_rms_dbfs
@@ -1171,8 +1178,11 @@ def decide(
             "the missing top octave is reported, not boosted"
         )
     if "reduce_noise" in auto and config.noise_reduction_params.neural_selected():
+        engine = normalise_broadband_engine(
+            config.noise_reduction_params.broadband_engine
+        )
         caveats.append(
-            f"{profile.file_name}: broadband half left to the neural engine "
+            f"{profile.file_name}: broadband half left to the {engine} engine "
             "(the user's choice) - Best Audio measured the hum half only"
         )
     for stage, reason in failures.items():

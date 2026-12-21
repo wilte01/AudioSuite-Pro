@@ -21,6 +21,8 @@ work to ``_start_worker``; the Processing and Results widgets are the shell's.
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+
+Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -302,7 +304,7 @@ class TestStartProcessingStageValidation:
         run that starts after installing is the run the panel shows.
         """
         from audio_suite_shared import optional_deps
-        from noise_reduction.core.models import NEURAL_ENGINE, NoiseReductionParams
+        from noise_reduction.core.models import RNNOISE_ENGINE, NoiseReductionParams
 
         monkeypatch.setitem(sys.modules, "pyrnnoise", None)
         app.config = StageConfig(
@@ -312,7 +314,7 @@ class TestStartProcessingStageValidation:
             normalise=False,
             reduce_noise=True,
             noise_reduction_params=NoiseReductionParams(
-                reduce_broadband=True, broadband_engine=NEURAL_ENGINE
+                reduce_broadband=True, broadband_engine=RNNOISE_ENGINE
             ),
         )
 
@@ -332,6 +334,80 @@ class TestStartProcessingStageValidation:
         assert offer.call_args.kwargs["on_ready"] == app.start_processing
         start_worker.assert_not_called()
         assert [c.args[0] for c in mb.showerror.call_args_list] == []
+
+    def test_a_missing_dpdfnet_offers_its_own_install(
+        self,
+        app: AudioRefineryApp,
+        audio_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The DPDFNet engine asks for the DPDFNet extra, not RNNoise's."""
+        from audio_suite_shared import optional_deps
+        from noise_reduction.core.models import DPDFNET_ENGINE, NoiseReductionParams
+
+        monkeypatch.setitem(sys.modules, "dpdfnet", None)
+        app.config = StageConfig(
+            declick=False,
+            trim=False,
+            enhance=False,
+            normalise=False,
+            reduce_noise=True,
+            noise_reduction_params=NoiseReductionParams(
+                reduce_broadband=True, broadband_engine=DPDFNET_ENGINE
+            ),
+        )
+
+        with (
+            patch("audio_refinery.app.messagebox") as mb,
+            patch("audio_refinery.app.save_settings"),
+            patch("audio_refinery.app.suite_config.save_last_directory"),
+            patch("audio_refinery.app.ui_common.install_optional_dependency") as offer,
+            patch.object(AudioRefineryApp, "_start_worker") as start_worker,
+        ):
+            app.start_processing()
+
+        offer.assert_called_once()
+        parent, requirement = offer.call_args.args
+        assert parent is app.root
+        assert requirement is optional_deps.DPDFNET
+        assert offer.call_args.kwargs["on_ready"] == app.start_processing
+        start_worker.assert_not_called()
+        assert [c.args[0] for c in mb.showerror.call_args_list] == []
+
+    def test_an_unknown_engine_shows_an_error_not_an_install(
+        self,
+        app: AudioRefineryApp,
+        audio_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An unknown engine is refused by name, never silently installed or run."""
+        from noise_reduction.core.models import NoiseReductionParams
+
+        app.config = StageConfig(
+            declick=False,
+            trim=False,
+            enhance=False,
+            normalise=False,
+            reduce_noise=True,
+            noise_reduction_params=NoiseReductionParams(
+                reduce_broadband=True, broadband_engine="magic"
+            ),
+        )
+
+        with (
+            patch("audio_refinery.app.messagebox") as mb,
+            patch("audio_refinery.app.save_settings"),
+            patch("audio_refinery.app.suite_config.save_last_directory"),
+            patch("audio_refinery.app.ui_common.install_optional_dependency") as offer,
+            patch.object(AudioRefineryApp, "_start_worker") as start_worker,
+        ):
+            app.start_processing()
+
+        offer.assert_not_called()
+        start_worker.assert_not_called()
+        mb.showerror.assert_called_once()
+        assert mb.showerror.call_args.args[0] == "Invalid Engine"
+        assert "broadband_engine" in mb.showerror.call_args.args[1]
 
     def test_eq_only_passes_stage_validation(
         self, app: AudioRefineryApp, audio_dir: Path
@@ -462,20 +538,36 @@ class TestRealAppConstructionD3:
         """
         app = real_app
         app.config.noise_reduction_params.reduce_broadband = True
-        app.config.noise_reduction_params.broadband_engine = "neural"
+        app.config.noise_reduction_params.broadband_engine = "rnnoise"
         app.config.noise_reduction_params.neural_amount = 0.55
         app.config.noise_reduction_params.allow_16bit_output = True
 
         app._sync_noise_panel()
 
         widgets = app._setup_state["noise_widgets"]
-        assert widgets["engine"].get() == "neural"
+        assert widgets["engine"].get() == "rnnoise"
         assert widgets["amount"].get() == 55
         assert widgets["allow_wide"].get() is True
         assert widgets["neural_frame"].winfo_manager() == "pack"
+        assert widgets["allow_row"].winfo_manager() == "pack"
         assert widgets["spectral_frame"].winfo_manager() == ""
         assert app.config.noise_reduction_params.neural_amount == pytest.approx(0.55)
         assert app.config.noise_reduction_params.allow_16bit_output is True
+
+    def test_a_driver_launch_shows_dpdfnet_and_hides_the_rnnoise_opt_in(
+        self, real_app: Any
+    ) -> None:
+        app = real_app
+        app.config.noise_reduction_params.reduce_broadband = True
+        app.config.noise_reduction_params.broadband_engine = "dpdfnet"
+        app._sync_noise_panel()
+
+        widgets = app._setup_state["noise_widgets"]
+        assert widgets["engine"].get() == "dpdfnet"
+        assert widgets["neural_frame"].winfo_manager() == "pack"
+        assert widgets["allow_row"].winfo_manager() == ""
+        assert widgets["dpdfnet_note"].winfo_manager() == "pack"
+        assert widgets["spectral_frame"].winfo_manager() == ""
 
     def test_the_launch_flags_reach_the_panel_through_one_update(
         self, real_app: Any, monkeypatch: pytest.MonkeyPatch
@@ -499,7 +591,7 @@ class TestRealAppConstructionD3:
                 "reduce_noise",
                 "--reduce-broadband",
                 "--broadband-engine",
-                "neural",
+                "rnnoise",
                 "--denoise-amount",
                 "55",
                 "--allow-16bit-output",
@@ -509,11 +601,11 @@ class TestRealAppConstructionD3:
         app._apply_cli_args()
 
         params = app.config.noise_reduction_params
-        assert params.broadband_engine == "neural"
+        assert params.broadband_engine == "rnnoise"
         assert params.neural_amount == pytest.approx(0.55)
         assert params.allow_16bit_output is True
         widgets = app._setup_state["noise_widgets"]
-        assert widgets["engine"].get() == "neural"
+        assert widgets["engine"].get() == "rnnoise"
         assert widgets["amount"].get() == 55
         assert widgets["allow_wide"].get() is True
 
@@ -533,6 +625,17 @@ class TestRealAppConstructionD3:
         widgets = app._setup_state["noise_widgets"]
         assert widgets["allow_wide"].get() is True
         assert app.config.noise_reduction_params.allow_16bit_output is True
+
+    def test_a_legacy_neural_preset_reads_and_saves_as_rnnoise(
+        self, real_app: Any
+    ) -> None:
+        """A stored legacy engine is normalised in the config and the payload."""
+        app = real_app
+
+        app._apply_preset({"broadband_engine": "neural"})
+
+        assert app.config.noise_reduction_params.broadband_engine == "rnnoise"
+        assert app._collect_settings()["broadband_engine"] == "rnnoise"
 
     def test_a_driver_hum_override_shows_on_the_panel(self, real_app: Any) -> None:
         """A Driver's --hum-frequency must show as the override, not as Auto."""
@@ -984,7 +1087,7 @@ class TestCompletionSeam:
 
         from audio_refinery.core import file_processor
         from audio_refinery.core.registry import CompletionRegistry
-        from noise_reduction.core.models import NEURAL_ENGINE, NoiseReductionParams
+        from noise_reduction.core.models import RNNOISE_ENGINE, NoiseReductionParams
 
         def _halve(chunk: Any, sample_rate: int) -> Any:
             return np.rint(np.asarray(chunk, dtype=np.float64) * 0.5).astype(np.int16)
@@ -1016,7 +1119,7 @@ class TestCompletionSeam:
                 normalise=False,
                 reduce_noise=True,
                 noise_reduction_params=NoiseReductionParams(
-                    reduce_broadband=True, broadband_engine=NEURAL_ENGINE
+                    reduce_broadband=True, broadband_engine=RNNOISE_ENGINE
                 ),
             ),
             registry=CompletionRegistry(tmp_path),
@@ -1028,7 +1131,7 @@ class TestCompletionSeam:
         )
 
         report = (tmp_path / "refinery_log.txt").read_text(encoding="utf-8")
-        assert "broadband=neural" in report
+        assert "broadband=rnnoise" in report
         assert "16-bit output" in report
 
     def test_the_report_states_the_measured_mains_hum(self, tmp_path: Path) -> None:

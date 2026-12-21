@@ -21,6 +21,8 @@ Changed in 2.8.0: the neural engine's locks join the spectral gate's, so both
 broadband engines are held to the same measured outcome.  The hum detector's
 locks measure the notched file's own spectrum: a 50 Hz hum is never notched at
 60 Hz, and the content between the partials is left alone.
+
+Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
 """
 
 from __future__ import annotations
@@ -40,7 +42,9 @@ from audio_suite_shared.exceptions import (
     AudioMissingDependencyError,
 )
 from noise_reduction.core.models import (
+    DPDFNET_ENGINE,
     NEURAL_ENGINE,
+    RNNOISE_ENGINE,
     NoiseReductionParams,
     NoiseReductionResult,
     NoiseWindow,
@@ -703,10 +707,35 @@ def _install_fake_rnnoise(
     monkeypatch.setitem(sys.modules, "pyrnnoise", module)
 
 
+def _install_fake_dpdfnet(
+    monkeypatch: pytest.MonkeyPatch, *, gain: float = 0.5
+) -> None:
+    """Register a fake ``dpdfnet`` whose ``enhance`` scales a mono channel."""
+    module = types.ModuleType("dpdfnet")
+
+    def enhance(audio: Any, sample_rate: int, *, model: str) -> Any:
+        array = np.asarray(audio, dtype=np.float32).reshape(-1)
+        if model != "dpdfnet2_48khz_hr":
+            raise AssertionError(f"unexpected model {model!r}")
+        return (array * gain).astype(np.float32)
+
+    module.enhance = enhance  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "dpdfnet", module)
+
+
 def _neural_params(**overrides: Any) -> NoiseReductionParams:
     values: dict[str, Any] = {
         "reduce_broadband": True,
         "broadband_engine": NEURAL_ENGINE,
+    }
+    values.update(overrides)
+    return NoiseReductionParams(**values)
+
+
+def _dpdfnet_params(**overrides: Any) -> NoiseReductionParams:
+    values: dict[str, Any] = {
+        "reduce_broadband": True,
+        "broadband_engine": DPDFNET_ENGINE,
     }
     values.update(overrides)
     return NoiseReductionParams(**values)
@@ -1060,6 +1089,7 @@ class TestNeuralEngine:
     ) -> None:
         """A spectral run must never need the optional extra."""
         monkeypatch.setitem(sys.modules, "pyrnnoise", None)
+        monkeypatch.setitem(sys.modules, "dpdfnet", None)
 
         assert neural_dependency_reason(NoiseReductionParams()) is None
         result = reduce_noise(
@@ -1161,3 +1191,85 @@ class TestNeuralEngine:
         )
 
         assert allowed == 24
+
+    def test_the_legacy_neural_name_reads_as_rnnoise(self) -> None:
+        """Stored pre-picker settings keep working through one mapping."""
+        params = NoiseReductionParams(reduce_broadband=True, broadband_engine="neural")
+
+        assert NEURAL_ENGINE == RNNOISE_ENGINE == "rnnoise"
+        assert params.broadband_engine == "rnnoise"
+        assert params.rnnoise_selected() is True
+        assert params.neural_selected() is True
+        assert params.dpdfnet_selected() is False
+
+    def test_dpdfnet_is_a_selected_neural_engine_without_the_16_bit_rule(
+        self, tmp_path: Path
+    ) -> None:
+        source = tmp_path / "wide.wav"
+        _sine_segment(duration_ms=200).export(
+            str(source), format="wav", parameters=["-c:a", "pcm_s24le"]
+        )
+        decoded = AudioSegment.from_file(str(source))
+        params = _dpdfnet_params()
+
+        assert params.dpdfnet_selected() is True
+        assert params.rnnoise_selected() is False
+        assert params.neural_selected() is True
+        assert check_neural_bit_depth(decoded, params, str(source)) is None
+
+    def test_dpdfnet_attenuates_and_keeps_the_source_width(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _install_fake_dpdfnet(monkeypatch, gain=0.5)
+        audio = _sine_segment(duration_ms=400, sample_width=4)
+
+        result = reduce_noise(audio, _dpdfnet_params())
+
+        assert result.was_modified is True
+        assert result.audio.sample_width == audio.sample_width
+        before = np.asarray(segment_to_numpy(audio)[0], dtype=np.float64)
+        after = np.asarray(segment_to_numpy(result.audio)[0], dtype=np.float64)
+        rms_before = float(np.sqrt(np.mean(before**2)))
+        rms_after = float(np.sqrt(np.mean(after**2)))
+        assert rms_after == pytest.approx(rms_before * 0.5, rel=0.02)
+        assert result.energy_after_db - result.energy_before_db == pytest.approx(
+            -6.02, abs=0.3
+        )
+
+    def test_dpdfnet_preserves_stereo_channels(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _install_fake_dpdfnet(monkeypatch, gain=0.5)
+        audio = _noise_segment(duration_ms=400, amplitude=0.2, channels=2)
+
+        result = reduce_noise(audio, _dpdfnet_params())
+
+        assert result.audio.channels == 2
+        assert len(result.audio) == len(audio)
+
+    def test_a_missing_dpdfnet_is_a_named_dependency(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(sys.modules, "dpdfnet", None)
+        params = _dpdfnet_params()
+
+        reason = neural_dependency_reason(params)
+        assert reason is not None
+        assert "DPDFNet" in reason
+        assert "ml" in reason
+        with pytest.raises(AudioMissingDependencyError) as excinfo:
+            reduce_noise(_noise_segment(duration_ms=400), params)
+        assert "dpdfnet" in str(excinfo.value).lower()
+
+    def test_an_unknown_engine_is_refused_before_import(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(sys.modules, "pyrnnoise", None)
+        monkeypatch.setitem(sys.modules, "dpdfnet", None)
+        params = _neural_params(broadband_engine="magic")
+
+        reason = neural_dependency_reason(params)
+
+        assert reason is not None
+        assert "broadband_engine" in reason
+        assert "magic" in reason

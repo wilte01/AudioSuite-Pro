@@ -1,6 +1,6 @@
 {
   "_comment": "One recorded payload and one fatal-error document per CLI command, validated against audio_suite_shared/cli_schema.json by the schema-conformance gate. Host paths appear as <run> (the scratch directory), <repo> (the checkout) and <python> (the recording interpreter, which the doctor payload reports), so the file is machine-independent. Do not edit by hand; run `python -m tests.cli_schema_conformance --record`.",
-  "_generated": "2026-12-20",
+  "_generated": "2026-12-21",
   "schema_version": 1,
   "payloads": {
     "album-art": {
@@ -13,8 +13,8 @@
       "succeeded": 0,
       "skipped": 0,
       "errors": 1,
-      "duration_secs": 0.33,
-      "duration_str": "0.3s",
+      "duration_secs": 0.054,
+      "duration_str": "0.1s",
       "log_entries": [
         "Error: no supported audio files found in directory\n"
       ],
@@ -31,7 +31,7 @@
       "succeeded": 0,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.006,
+      "duration_secs": 0.011,
       "duration_str": "0.0s",
       "log_entries": [
         "============================================================\n",
@@ -68,7 +68,7 @@
       "succeeded": 0,
       "skipped": 1,
       "errors": 0,
-      "duration_secs": 0.019,
+      "duration_secs": 0.039,
       "duration_str": "0.0s",
       "log_entries": [
         "[SKIPPED] track.wav | No embedded artwork - skipped.\n"
@@ -104,7 +104,7 @@
       "succeeded": 0,
       "skipped": 1,
       "errors": 0,
-      "duration_secs": 0.001,
+      "duration_secs": 0.002,
       "duration_str": "0.0s",
       "log_entries": [
         "[NO ART] <run>\\library\\track.wav | no embedded artwork\n"
@@ -130,7 +130,7 @@
       "succeeded": 0,
       "skipped": 0,
       "errors": 1,
-      "duration_secs": 0.0,
+      "duration_secs": 0.002,
       "duration_str": "0.0s",
       "log_entries": [],
       "error": "No ASX playlists found in the selected directory."
@@ -145,8 +145,8 @@
       "succeeded": 0,
       "skipped": 0,
       "errors": 1,
-      "duration_secs": 4.766,
-      "duration_str": "4.8s",
+      "duration_secs": 5.614,
+      "duration_str": "5.6s",
       "log_entries": [
         "[ERROR] track.wav: BPM detection failed - Audio is too short to analyse (0.05s).\n"
       ],
@@ -192,8 +192,8 @@
       "succeeded": 0,
       "skipped": 1,
       "errors": 0,
-      "duration_secs": 0.016,
-      "duration_str": "0.0s",
+      "duration_secs": 0.075,
+      "duration_str": "0.1s",
       "log_entries": [
         "[SKIP] track.wav | already mono - unchanged\n"
       ]
@@ -208,7 +208,7 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.013,
+      "duration_secs": 0.023,
       "duration_str": "0.0s",
       "log_entries": [
         "[DRY RUN] track.wav | WAV -> FLAC | Est. Size: 0.00MB -> 0.00MB\n"
@@ -246,7 +246,7 @@
       "succeeded": 2,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.005,
+      "duration_secs": 0.016,
       "duration_str": "0.0s",
       "log_entries": [],
       "catalog": null,
@@ -328,8 +328,8 @@
       "succeeded": 0,
       "skipped": 1,
       "errors": 0,
-      "duration_secs": 0.018,
-      "duration_str": "0.0s",
+      "duration_secs": 0.051,
+      "duration_str": "0.1s",
       "log_entries": [
         "[SKIP] track.wav | Clean - no clipping found\n"
       ]
@@ -344,8 +344,8 @@
       "succeeded": 39,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 4.75,
-      "duration_str": "4.8s",
+      "duration_secs": 0.569,
+      "duration_str": "0.6s",
       "log_entries": [],
       "healthy": true,
       "checkout_version": "3.5.1",
@@ -362,6 +362,14 @@
           "extra": "ml",
           "importable": true,
           "reason": null
+        },
+        {
+          "tool": "audio_refinery",
+          "requirement": "DPDFNet",
+          "module": "dpdfnet",
+          "extra": "ml",
+          "importable": false,
+          "reason": "ModuleNotFoundError: No module named 'dpdfnet'"
         },
         {
           "tool": "stem_separator",
@@ -721,7 +729,7 @@
       "succeeded": 0,
       "skipped": 1,
       "errors": 0,
-      "duration_secs": 0.137,
+      "duration_secs": 0.143,
       "duration_str": "0.1s",
       "log_entries": [
         "[SKIP] <run>\\library\\track.wav | An error occurred during processing.\n",
@@ -744,8 +752,8 @@
       "succeeded": 0,
       "skipped": 0,
       "errors": 1,
-      "duration_secs": 0.033,
-      "duration_str": "0.0s",
+      "duration_secs": 0.052,
+      "duration_str": "0.1s",
       "log_entries": [
         "[ERROR] track.wav\n    An error occurred during processing.\n"
       ],
@@ -784,7 +792,7 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.023,
+      "duration_secs": 0.017,
       "duration_str": "0.0s",
       "log_entries": [
         "track.wav | No genre fields available\n"
@@ -816,7 +824,7 @@
       "succeeded": 0,
       "skipped": 0,
       "errors": 1,
-      "duration_secs": 0.022,
+      "duration_secs": 0.035,
       "duration_str": "0.0s",
       "log_entries": [
         "[ERROR] track.wav: Audio is too short to analyse (0.05s).\n"
@@ -860,7 +868,7 @@
         {
           "title": "Third-party notices",
           "file": "THIRD_PARTY_NOTICES.md",
-          "chars": 10955
+          "chars": 11401
         }
       ]
     },
@@ -889,7 +897,7 @@
       "succeeded": 0,
       "skipped": 1,
       "errors": 0,
-      "duration_secs": 0.022,
+      "duration_secs": 0.018,
       "duration_str": "0.0s",
       "log_entries": [
         "[SKIP] track.wav: Audio is too short to analyse (0.05s).\n"
@@ -905,8 +913,8 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.461,
-      "duration_str": "0.5s",
+      "duration_secs": 0.417,
+      "duration_str": "0.4s",
       "log_entries": [
         "<run>\\library\\track.wav  0.050 s -> 0.040 s  would write track_tempo_1.25.wav"
       ],
@@ -957,7 +965,7 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.004,
+      "duration_secs": 0.005,
       "duration_str": "0.0s",
       "log_entries": [],
       "plugins": [
@@ -1005,7 +1013,7 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.139,
+      "duration_secs": 0.073,
       "duration_str": "0.1s",
       "log_entries": [
         "[DONE] track.wav\n    [DryRun] Loaded OK (RMS: -180.0 dBFS, 50ms, 1ch)\n    [Declick] No clicks found - audio already clean\n    [Trim] No silence detected - original length maintained\n    [Enhance] Applied 'Moderate' preset (+0.0 dB gain)\n    [Normalise] Would adjust loudness from -70.0 to -14.0 LUFS\n"
@@ -1035,8 +1043,8 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.148,
-      "duration_str": "0.1s",
+      "duration_secs": 0.176,
+      "duration_str": "0.2s",
       "log_entries": [
         "\nFOLDER: <run>\\library\nALBUM STATS -> Gain: +54.00 dB | Peak: 1.000000 | measured from: combined signal\n-----------------------------------------------------------------\n",
         "[DRY RUN] track.wav\n    Track Gain: +54.00 dB | Track Peak: 1.000000\n"
@@ -1052,7 +1060,7 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.025,
+      "duration_secs": 0.034,
       "duration_str": "0.0s",
       "log_entries": [
         "[DRY RUN] track.wav | Would scrub metadata\n"
@@ -1117,7 +1125,7 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.066,
+      "duration_secs": 0.059,
       "duration_str": "0.1s",
       "log_entries": [
         "<run>\\library\\track.wav  [track.wav] no gap found - 1 track kept whole\n"
@@ -1137,10 +1145,10 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.018,
+      "duration_secs": 0.035,
       "duration_str": "0.0s",
       "log_entries": [],
-      "library_duration_secs": 0.017515200073830783,
+      "library_duration_secs": 0.034544500056654215,
       "library_duration_str": "0.0s",
       "scan_path": "<run>\\library",
       "total_files": 1,
@@ -1247,7 +1255,7 @@
       "succeeded": 0,
       "skipped": 1,
       "errors": 0,
-      "duration_secs": 0.044,
+      "duration_secs": 0.033,
       "duration_str": "0.0s",
       "log_entries": [],
       "directory": "<run>\\library",
@@ -1265,7 +1273,7 @@
       "succeeded": 0,
       "skipped": 1,
       "errors": 0,
-      "duration_secs": 0.023,
+      "duration_secs": 0.041,
       "duration_str": "0.0s",
       "log_entries": [
         "[SKIP] track.wav | No tags found\n"
@@ -1281,7 +1289,7 @@
       "succeeded": 1,
       "skipped": 0,
       "errors": 0,
-      "duration_secs": 0.001,
+      "duration_secs": 0.003,
       "duration_str": "0.0s",
       "log_entries": [],
       "path": "<run>\\library\\track.wav",
