@@ -1,4 +1,6 @@
 # Changed in 3.5.1: adds the master_driver.undo guide target.
+# Changed in 3.6.0: adds the Music Format Converter encoding and overwrite
+# targets (WP-4).
 """Stable links from a window control to one section of a user guide.
 
 Every guide link in the suite names a key in :data:`GUIDE_TARGETS`; no window
@@ -904,6 +906,20 @@ def _build_registry() -> None:
         "Setup",
         anchor="Dither (TPDF):",
         label="Dither (TPDF)",
+    )
+    _add_target(
+        "music_format_converter.setup.encoding",
+        "music_format_converter",
+        "Setup",
+        anchor="Bitrate, Rate Mode and Resampler:",
+        label="Encoding Options",
+    )
+    _add_target(
+        "music_format_converter.setup.overwrite",
+        "music_format_converter",
+        "Setup",
+        anchor="If Output Exists:",
+        label="Overwrite Rule",
     )
     _add_target(
         "cue_sheet.overview_content",

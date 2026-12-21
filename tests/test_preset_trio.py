@@ -19,6 +19,7 @@ import.
 
 Changed in 2.9.0: new file.  D56 gave the shell the preset trio; this pins the
 fifteen windows that adopted it, their store and their stored keys (D58).
+Changed in 3.6.0: the converter's stored keys add the WP-4 encoding options.
 """
 
 from __future__ import annotations
@@ -118,6 +119,11 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
             "normalize_mp3",
             "target_lufs",
             "dither",
+            "bitrate_kbps",
+            "rate_mode",
+            "resampler",
+            "copy_stream",
+            "overwrite",
             "run_mode",
         ),
     ),

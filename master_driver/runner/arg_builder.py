@@ -83,6 +83,12 @@ from duplicate_finder.core.disposition import (
     DEFAULT_DISPOSITION as DEFAULT_DISPOSITION,
 )
 from library_stats.utils.cli_args import DIRECT_SCAN, FULL_SCAN, INCREMENTAL_SCAN
+from music_format_converter.core.encoding_options import (
+    RESAMPLER,
+    EncodingOptions,
+    parse_bitrate,
+    validation_errors,
+)
 from noise_reduction.core.models import NEURAL_ENGINE
 
 from ..state.app_state import AppState
@@ -627,21 +633,56 @@ def _build_converter_args(
     end_flag: str,
     state: AppState,
 ) -> list[str]:
+    output_format = state.converter_output_format.get()
+    quality = state.converter_quality.get()
+    sample_rate = state.converter_sample_rate.get()
+    bit_depth = state.converter_bit_depth.get()
+    bitrate_text = state.converter_bitrate_kbps.get().strip()
+    try:
+        bitrate = parse_bitrate(bitrate_text)
+    except ValueError as exc:
+        return BlockedArgs(str(exc))
+    rate_mode = state.converter_rate_mode.get().strip() or "auto"
+    resampler = state.converter_resampler.get().strip() or RESAMPLER
+    copy_stream = bool(state.converter_copy_stream.get())
+    overwrite = state.converter_overwrite.get().strip() or "replace"
+    options = EncodingOptions(
+        quality=quality,
+        bitrate_kbps=bitrate,
+        rate_mode=rate_mode,
+        resampler=resampler,
+        copy=copy_stream,
+        overwrite=overwrite,
+        sample_rate=sample_rate,
+        bit_depth=bit_depth,
+        dither=bool(state.converter_dither.get()),
+    )
+    errors = validation_errors(options, output_format)
+    if errors:
+        return BlockedArgs(errors[0])
     args = [
         path,
-        state.converter_output_format.get(),
+        output_format,
         mode_flag,
         start_flag,
         end_flag,
         "--quality",
-        state.converter_quality.get(),
+        quality,
     ]
-    sample_rate = state.converter_sample_rate.get()
     if sample_rate != "source":
         args += ["--sample-rate", sample_rate]
-    bit_depth = state.converter_bit_depth.get()
     if bit_depth != "auto":
         args += ["--bit-depth", bit_depth]
+    if bitrate is not None:
+        args += ["--bitrate", str(bitrate)]
+    if rate_mode != "auto":
+        args += ["--rate-mode", rate_mode]
+    if resampler != RESAMPLER:
+        args += ["--resampler", resampler]
+    if copy_stream:
+        args.append("--copy")
+    if overwrite != "replace":
+        args += ["--overwrite", overwrite]
     if state.converter_normalize_mp3.get():
         args.append("--normalize-mp3")
     # Changed in 3.4.0: the card's dither switch. Dither is on by default in

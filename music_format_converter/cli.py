@@ -13,6 +13,9 @@ PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
 Changed in 3.5.1: an empty ``--quality`` value is refused like any other
 unsupported value instead of silently selecting highest.
+Changed in 3.6.0: adds ``--bitrate``, ``--rate-mode``, ``--resampler``,
+``--copy/--no-copy`` and ``--overwrite``, validated through the shared
+``EncodingOptions`` set (WP-4).
 """
 
 from __future__ import annotations
@@ -32,7 +35,18 @@ from audio_suite_shared.cli_base import (
     finish_run,
 )
 from audio_suite_shared.suite_config import list_presets, load_preset
-from music_format_converter.core.ffmpeg_params import QUALITY_PRESETS
+from music_format_converter.core.encoding_options import (
+    BIT_DEPTH_PRESETS,
+    OVERWRITE_RULES,
+    QUALITY_PRESETS,
+    RATE_MODES,
+    RESAMPLER,
+    RESAMPLERS,
+    SAMPLE_RATE_PRESETS,
+    EncodingOptions,
+    parse_bitrate,
+    validation_errors,
+)
 
 
 @cli.command()
@@ -48,15 +62,13 @@ from music_format_converter.core.ffmpeg_params import QUALITY_PRESETS
 @click.option(
     "--sample-rate",
     default="source",
-    type=click.Choice(
-        ["source", "44100", "48000", "88200", "96000", "176400", "192000"]
-    ),
-    help="Output sample rate (source keeps the input's rate).",
+    type=click.Choice(SAMPLE_RATE_PRESETS),
+    help="Output sample rate (source keeps the input's rate; SPX allows only source).",
 )
 @click.option(
     "--bit-depth",
     default="auto",
-    type=click.Choice(["auto", "16", "24", "32", "float"]),
+    type=click.Choice(BIT_DEPTH_PRESETS),
     help="Bit depth for WAV output (auto preserves the source depth).",
 )
 @click.option("--output-dir", default=None, type=click.Path(), help="Output directory.")
@@ -81,6 +93,39 @@ from music_format_converter.core.ffmpeg_params import QUALITY_PRESETS
         "(WAV/AIFF). Clear only for bit-identical legacy output."
     ),
 )
+@click.option(
+    "--bitrate",
+    "bitrate_kbps",
+    default=None,
+    type=int,
+    help="Explicit bitrate in kbps for lossy output (overrides the preset).",
+)
+@click.option(
+    "--rate-mode",
+    default="auto",
+    type=click.Choice(RATE_MODES),
+    help="Bitrate mode for lossy output: auto, vbr or cbr.",
+)
+@click.option(
+    "--resampler",
+    default=RESAMPLER,
+    type=click.Choice(RESAMPLERS),
+    help="Resampler used when the job changes the sample rate.",
+)
+@click.option(
+    "--copy/--no-copy",
+    default=False,
+    help=(
+        "Remux audio without re-encoding when the source codec fits the "
+        "target container."
+    ),
+)
+@click.option(
+    "--overwrite",
+    default="replace",
+    type=click.Choice(OVERWRITE_RULES),
+    help="What to do when an output file already exists: replace, skip or rename.",
+)
 @click.option("--preset", default=None, help="Load settings from a named preset.")
 def convert(
     directory: str,
@@ -96,6 +141,11 @@ def convert(
     normalize_mp3: bool,
     target_lufs: float,
     dither: bool,
+    bitrate_kbps: int | None,
+    rate_mode: str,
+    resampler: str,
+    copy: bool,
+    overwrite: str,
 ) -> None:
     """Convert audio files between formats."""
     from music_format_converter.core.file_processor import run_conversion
@@ -114,6 +164,11 @@ def convert(
         bit_depth = settings.get("bit_depth", bit_depth)
         delete_originals = settings.get("delete_originals", delete_originals)
         dither = settings.get("dither", dither)
+        bitrate_kbps = settings.get("bitrate_kbps", bitrate_kbps)
+        rate_mode = settings.get("rate_mode", rate_mode)
+        resampler = settings.get("resampler", resampler)
+        copy = settings.get("copy_stream", copy)
+        overwrite = settings.get("overwrite", overwrite)
 
     # Changed in 3.4.0: only the four named tiers are accepted, and low is low.
     # Changed in 3.5.1: an empty value is refused, not treated as highest.
@@ -131,6 +186,31 @@ def convert(
             f"Supported: {', '.join(sorted(ALL_FORMATS))}"
         )
 
+    try:
+        parsed_bitrate = parse_bitrate(bitrate_kbps)
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
+    overwrite_rule = str(overwrite or "replace").strip().lower()
+    if overwrite_rule == "ask":
+        # A preset saved in the GUI stores the interactive default; the CLI
+        # has no prompt, so it replaces just as the GUI does when no output
+        # file exists.
+        overwrite_rule = "replace"
+    options = EncodingOptions(
+        quality=quality,
+        bitrate_kbps=parsed_bitrate,
+        rate_mode=str(rate_mode or "auto").strip().lower(),
+        resampler=str(resampler or RESAMPLER).strip().lower(),
+        copy=bool(copy),
+        overwrite=overwrite_rule,
+        sample_rate=sample_rate,
+        bit_depth=bit_depth,
+        dither=dither,
+    )
+    option_errors = validation_errors(options, output_format)
+    if option_errors:
+        raise click.UsageError(option_errors[0])
+
     out_dir = output_dir or directory
     lossy = [f for f in ALL_FORMATS if f not in ("flac", "wav", "aiff", "aif")]
 
@@ -141,15 +221,20 @@ def convert(
             input_dir=directory,
             output_dir=out_dir,
             output_format=output_format,
-            quality=quality,
+            quality=options.quality,
             delete_originals=delete_originals,
             is_dry_run=dry_run,
             lossy_formats=lossy,
-            sample_rate=sample_rate,
-            bit_depth=bit_depth,
+            sample_rate=options.sample_rate,
+            bit_depth=options.bit_depth,
             normalize_mp3=normalize_mp3,
             target_lufs=target_lufs,
-            dither=dither,
+            dither=options.dither,
+            bitrate_kbps=options.bitrate_kbps,
+            rate_mode=options.rate_mode,
+            resampler=options.resampler,
+            copy=options.copy,
+            overwrite=options.overwrite,
         )
     if json:
         _echo(

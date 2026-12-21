@@ -17,6 +17,8 @@ explanation box does not come back.  The target loudness, sample rate and bit
 depth are locked to sliders; the two preset lists keep every value they had.
 Changed in 3.5.1: Phase 5 locks the Setup Guide links and the shortened
 control labels.
+Changed in 3.6.0: locks the WP-4 encoding controls, overwrite combo and Guide
+links.
 """
 
 import tkinter as tk
@@ -49,6 +51,11 @@ def _make_vars(parent: tk.Frame) -> dict[str, tk.Variable]:
         "normalize_mp3": tk.BooleanVar(master=parent, value=False),
         "target_lufs": tk.DoubleVar(master=parent, value=-16.0),
         "dither": tk.BooleanVar(master=parent, value=True),
+        "bitrate_kbps": tk.StringVar(master=parent, value=""),
+        "rate_mode": tk.StringVar(master=parent, value="auto"),
+        "resampler": tk.StringVar(master=parent, value="soxr"),
+        "copy_stream": tk.BooleanVar(master=parent, value=False),
+        "overwrite": tk.StringVar(master=parent, value="ask"),
         "run_mode": tk.StringVar(master=parent, value="Dry Run"),
         "auto_start": tk.BooleanVar(master=parent, value=False),
         "auto_end": tk.BooleanVar(master=parent, value=False),
@@ -71,6 +78,11 @@ def _build(parent: tk.Frame, **overrides):
         "normalize_mp3": vars_["normalize_mp3"],
         "target_lufs": vars_["target_lufs"],
         "dither": vars_["dither"],
+        "bitrate_kbps": vars_["bitrate_kbps"],
+        "rate_mode": vars_["rate_mode"],
+        "resampler": vars_["resampler"],
+        "copy_stream": vars_["copy_stream"],
+        "overwrite": vars_["overwrite"],
         "run_mode": vars_["run_mode"],
         "auto_start_var": vars_["auto_start"],
         "auto_end_var": vars_["auto_end"],
@@ -426,6 +438,67 @@ class TestAlacFormatDescription:
         assert any("ALAC" in text and ".m4a" in text for text in texts), texts
 
 
+class TestEncodingControls:
+    """WP-4: the new controls are present, bound and offer the shared lists."""
+
+    @staticmethod
+    def _find(widget: tk.Misc, cls: type) -> list[tk.Misc]:
+        found = []
+        if isinstance(widget, cls):
+            found.append(widget)
+        for child in widget.winfo_children():
+            found.extend(TestEncodingControls._find(child, cls))
+        return found
+
+    def test_controls_bound_to_their_variables(self, parent: tk.Frame) -> None:
+        vars_ = _make_vars(parent)
+        kwargs, _widgets = _build(
+            parent,
+            **{
+                "bitrate_kbps": vars_["bitrate_kbps"],
+                "rate_mode": vars_["rate_mode"],
+                "resampler": vars_["resampler"],
+                "copy_stream": vars_["copy_stream"],
+                "overwrite": vars_["overwrite"],
+            },
+        )
+        entries = self._find(parent, tk.Entry)
+        combos = self._find(parent, ttk.Combobox)
+        checks = self._find(parent, tk.Checkbutton)
+        bitrate_var = str(vars_["bitrate_kbps"])
+        assert any(str(e.cget("textvariable")) == bitrate_var for e in entries)
+        combo_vars = [str(c.cget("textvariable")) for c in combos]
+        assert str(vars_["rate_mode"]) in combo_vars
+        assert str(vars_["resampler"]) in combo_vars
+        assert str(vars_["overwrite"]) in combo_vars
+        assert any(str(c.cget("variable")) == str(vars_["copy_stream"]) for c in checks)
+        rate_combo = next(
+            c for c in combos if str(c.cget("textvariable")) == str(vars_["rate_mode"])
+        )
+        resampler_combo = next(
+            c for c in combos if str(c.cget("textvariable")) == str(vars_["resampler"])
+        )
+        overwrite_combo = next(
+            c for c in combos if str(c.cget("textvariable")) == str(vars_["overwrite"])
+        )
+        assert tuple(rate_combo.cget("values")) == ("auto", "vbr", "cbr")
+        assert tuple(resampler_combo.cget("values")) == ("soxr", "swr")
+        assert tuple(overwrite_combo.cget("values")) == (
+            "ask",
+            "replace",
+            "skip",
+            "rename",
+        )
+        assert kwargs["overwrite"].get() == "ask"
+
+    def test_defaults_are_cli_compatible(self, parent: tk.Frame) -> None:
+        _build(parent)
+        vars_ = _make_vars(parent)
+        assert vars_["rate_mode"].get() == "auto"
+        assert vars_["resampler"].get() == "soxr"
+        assert vars_["copy_stream"].get() is False
+
+
 class TestSetupScrolls:
     """The settings scroll so the tab fits the window it opens at (3.3.0)."""
 
@@ -500,6 +573,14 @@ class TestGuideLinks:
         assert (
             "music_format_converter.setup.dither",
             "Guide: Dither (TPDF)",
+        ) in links
+        assert (
+            "music_format_converter.setup.encoding",
+            "Guide: Encoding Options",
+        ) in links
+        assert (
+            "music_format_converter.setup.overwrite",
+            "Guide: Overwrite Rule",
         ) in links
         texts = [
             str(w.cget("text"))

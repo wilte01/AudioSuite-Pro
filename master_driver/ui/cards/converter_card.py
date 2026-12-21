@@ -16,6 +16,8 @@ card has the window's Dither switch, wired to ``--no-dither``.
 Changed in 3.4.0: the quality list comes from the tool's own presets, the
 bit-depth row follows a write trace on the output format, and the card says
 when it resets a depth the chosen format cannot carry.
+Changed in 3.6.0: adds Bitrate, Rate Mode, Resampler, Stream copy and If
+Output Exists, all read from the tool's shared option lists (WP-4).
 """
 
 import tkinter as tk
@@ -23,9 +25,12 @@ from tkinter import ttk
 from typing import TYPE_CHECKING, Callable, Optional
 
 from audio_suite_shared import styles
-from music_format_converter.core.ffmpeg_params import (
+from music_format_converter.core.encoding_options import (
     BIT_DEPTH_PRESETS,
+    OVERWRITE_RULES,
     QUALITY_PRESETS,
+    RATE_MODES,
+    RESAMPLERS,
     SAMPLE_RATE_PRESETS,
 )
 from music_format_converter.core.formats import supports_bit_depth
@@ -115,6 +120,90 @@ def _build_rows(
         width=12,
         font=styles.FONT_BODY,
         values=QUALITY_PRESETS,
+    ).pack(side=tk.LEFT, padx=6)
+
+    # Changed in 3.6.0: explicit bitrate and rate mode (WP-4).
+    r1b = tk.Frame(body, bg=styles.BG_WHITE)
+    r1b.pack(fill="x", pady=1)
+    tk.Label(
+        r1b,
+        text="Bitrate (kbps):",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=26,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    tk.Entry(
+        r1b,
+        textvariable=state.converter_bitrate_kbps,
+        width=8,
+        font=styles.FONT_BODY,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        insertbackground=styles.FG_MAIN,
+    ).pack(side=tk.LEFT, padx=(6, 6))
+    ttk.Combobox(
+        r1b,
+        textvariable=state.converter_rate_mode,
+        state="readonly",
+        width=8,
+        font=styles.FONT_BODY,
+        values=RATE_MODES,
+    ).pack(side=tk.LEFT, padx=6)
+
+    r1c = tk.Frame(body, bg=styles.BG_WHITE)
+    r1c.pack(fill="x", pady=1)
+    tk.Label(
+        r1c,
+        text="Resampler:",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=26,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    ttk.Combobox(
+        r1c,
+        textvariable=state.converter_resampler,
+        state="readonly",
+        width=12,
+        font=styles.FONT_BODY,
+        values=RESAMPLERS,
+    ).pack(side=tk.LEFT, padx=6)
+
+    r1d = tk.Frame(body, bg=styles.BG_WHITE)
+    r1d.pack(fill="x", pady=(2, 1))
+    tk.Checkbutton(
+        r1d,
+        text="Stream copy (remux, no re-encode)",
+        variable=state.converter_copy_stream,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        selectcolor=styles.BG_WHITE,
+        activebackground=styles.BG_WHITE,
+        activeforeground=styles.FG_MAIN,
+    ).pack(side=tk.LEFT)
+
+    r1e = tk.Frame(body, bg=styles.BG_WHITE)
+    r1e.pack(fill="x", pady=1)
+    tk.Label(
+        r1e,
+        text="If Output Exists:",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=26,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    ttk.Combobox(
+        r1e,
+        textvariable=state.converter_overwrite,
+        state="readonly",
+        width=12,
+        font=styles.FONT_BODY,
+        values=OVERWRITE_RULES,
     ).pack(side=tk.LEFT, padx=6)
 
     # Changed in 3.4.0: the window's own presets, so the card offers no rate

@@ -73,6 +73,12 @@ from audio_suite_shared.constants import (
 from audio_suite_shared.tool_plugin import get_registry
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from library_stats.utils.cli_args import INCREMENTAL_SCAN
+from music_format_converter.core.encoding_options import (
+    RATE_MODES as CONVERTER_RATE_MODES,
+)
+from music_format_converter.core.encoding_options import (
+    RESAMPLER as CONVERTER_RESAMPLER,
+)
 from music_format_converter.core.formats import (
     LOSSLESS_FORMATS as CONVERTER_LOSSLESS_FORMATS,
 )
@@ -145,6 +151,11 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "converter_bit_depth",
     "converter_normalize_mp3",
     "converter_dither",
+    "converter_bitrate_kbps",
+    "converter_rate_mode",
+    "converter_resampler",
+    "converter_copy_stream",
+    "converter_overwrite",
     "converter_target_lufs",
     "art_normalizer_size",
     "art_normalizer_recursive",
@@ -444,17 +455,29 @@ class AppState:
         # ── Converter extra controls ──────────────────────────────────────────
         # Changed in 3.4.0: the dither switch joins them, on by default like the
         # window's, so a cleared switch is the only one that sends --no-dither.
+        # Changed in 3.6.0: adds Bitrate, Rate Mode, Resampler, Stream copy and
+        # If Output Exists, read from the tool's shared option lists (WP-4).
         (
             self.converter_sample_rate,
             self.converter_bit_depth,
             self.converter_normalize_mp3,
             self.converter_dither,
+            self.converter_bitrate_kbps,
+            self.converter_rate_mode,
+            self.converter_resampler,
+            self.converter_copy_stream,
+            self.converter_overwrite,
             self.converter_target_lufs,
         ) = (
             tk.StringVar(master, value="source"),
             tk.StringVar(master, value="auto"),
             tk.BooleanVar(master, value=False),
             tk.BooleanVar(master, value=True),
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=CONVERTER_RATE_MODES[0]),
+            tk.StringVar(master, value=CONVERTER_RESAMPLER),
+            tk.BooleanVar(master, value=False),
+            tk.StringVar(master, value="replace"),
             tk.StringVar(master, value="-16.0"),
         )
 

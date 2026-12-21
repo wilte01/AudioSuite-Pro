@@ -204,6 +204,11 @@ def _make_state(root_widget):
     state.converter_sample_rate = tk.StringVar(root_widget, value="source")
     state.converter_normalize_mp3 = tk.BooleanVar(root_widget, value=False)
     state.converter_dither = tk.BooleanVar(root_widget, value=True)
+    state.converter_bitrate_kbps = tk.StringVar(root_widget, value="")
+    state.converter_rate_mode = tk.StringVar(root_widget, value="auto")
+    state.converter_resampler = tk.StringVar(root_widget, value="soxr")
+    state.converter_copy_stream = tk.BooleanVar(root_widget, value=False)
+    state.converter_overwrite = tk.StringVar(root_widget, value="replace")
     state.converter_target_lufs = tk.StringVar(root_widget, value="-16.0")
 
     state.asx_extractor_toggle = tk.BooleanVar(root_widget, value=False)
@@ -1476,6 +1481,49 @@ class TestConverterCard:
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
 
         assert any(str(state.converter_dither) in v for v in variables)
+
+    def test_encoding_controls_wired(self, parent, root, _import):
+        """Changed in 3.6.0: the card has the WP-4 encoding controls."""
+        from tkinter import ttk
+
+        state = _make_state(root)
+        _import.build(parent, state, on_browse_output=lambda: None)
+        combos = _find_widgets_by_class(parent, ttk.Combobox)
+        combo_vars = [str(c.cget("textvariable")) for c in combos]
+        assert str(state.converter_rate_mode) in combo_vars
+        assert str(state.converter_resampler) in combo_vars
+        assert str(state.converter_overwrite) in combo_vars
+        rate_combo = next(
+            c
+            for c in combos
+            if str(c.cget("textvariable")) == str(state.converter_rate_mode)
+        )
+        resampler_combo = next(
+            c
+            for c in combos
+            if str(c.cget("textvariable")) == str(state.converter_resampler)
+        )
+        overwrite_combo = next(
+            c
+            for c in combos
+            if str(c.cget("textvariable")) == str(state.converter_overwrite)
+        )
+        assert tuple(rate_combo.cget("values")) == ("auto", "vbr", "cbr")
+        assert tuple(resampler_combo.cget("values")) == ("soxr", "swr")
+        assert tuple(overwrite_combo.cget("values")) == (
+            "replace",
+            "skip",
+            "rename",
+        )
+        entries = _find_widgets_by_class(parent, tk.Entry)
+        assert any(
+            str(e.cget("textvariable")) == str(state.converter_bitrate_kbps)
+            for e in entries
+        )
+        checks = _find_checkbuttons(parent)
+        assert any(
+            str(c.cget("variable")) == str(state.converter_copy_stream) for c in checks
+        )
 
     def test_delete_originals_and_output_dir_both_remain_independently_settable(
         self, parent, root, _import, tmp_path

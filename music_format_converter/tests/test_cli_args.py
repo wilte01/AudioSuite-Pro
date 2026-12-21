@@ -117,6 +117,59 @@ class TestValidateArgs:
         errors = validate_args(args)
         assert len(errors) >= 2
 
+    # Changed in 3.6.0: the WP-4 encoding options are validated together.
+    def test_valid_encoding_options_accepted(self):
+        args = ConverterArgs(
+            output_format="mp3",
+            bitrate_kbps="192",
+            rate_mode="cbr",
+            resampler="swr",
+            copy=False,
+            overwrite="rename",
+        )
+        assert validate_args(args) == []
+
+    def test_unsupported_bitrate_for_codec_is_reported(self):
+        args = ConverterArgs(output_format="ogg", bitrate_kbps="128")
+        errors = validate_args(args)
+        assert any(
+            "OGG does not accept an explicit bitrate" in error for error in errors
+        )
+
+    def test_unsupported_rate_mode_for_codec_is_reported(self):
+        args = ConverterArgs(output_format="wma", rate_mode="vbr")
+        errors = validate_args(args)
+        assert any("WMA does not support VBR" in error for error in errors)
+
+    def test_spx_explicit_sample_rate_is_reported(self):
+        args = ConverterArgs(output_format="spx", sample_rate="48000")
+        errors = validate_args(args)
+        assert any("SPX accepts only 8, 16 or 32 kHz" in error for error in errors)
+
+    def test_non_numeric_bitrate_is_reported(self):
+        args = ConverterArgs(output_format="mp3", bitrate_kbps="fast")
+        errors = validate_args(args)
+        assert any("whole number of kbps" in error for error in errors)
+
+    def test_invalid_resampler_and_overwrite_are_reported(self):
+        args = ConverterArgs(resampler="sox", overwrite="merge")
+        errors = validate_args(args)
+        assert any("Invalid resampler" in error for error in errors)
+        assert any("Invalid overwrite rule" in error for error in errors)
+
+    def test_copy_conflicts_are_reported(self):
+        args = ConverterArgs(
+            output_format="mp3",
+            copy=True,
+            bitrate_kbps="128",
+            sample_rate="48000",
+        )
+        errors = validate_args(args)
+        assert any("Stream copy cannot set a bitrate" in error for error in errors)
+        assert any(
+            "Stream copy cannot change the sample rate" in error for error in errors
+        )
+
 
 # ═════════════════════════════════════════════════════════════════════════════
 # parse()
@@ -279,6 +332,52 @@ class TestParse:
         monkeypatch.setattr(sys, "argv", ["prog", str(tmp_path)])
         result = parse()
         assert result.folder_path == str(tmp_path)
+
+    # Changed in 3.6.0: the WP-4 encoding flags (parser + validator).
+    def test_encoding_flags_parsed_and_normalised(self, tmp_path):
+        result = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--bitrate",
+                "192",
+                "--rate-mode",
+                "CBR",
+                "--resampler",
+                "SWR",
+                "--overwrite",
+                "RENAME",
+            ]
+        )
+        assert result.bitrate_kbps == "192"
+        assert result.rate_mode == "cbr"
+        assert result.resampler == "swr"
+        assert result.copy is None
+        assert result.overwrite == "rename"
+
+    def test_copy_flag_parsed(self, tmp_path):
+        result = parse(["prog", str(tmp_path), "--copy"])
+        assert result.copy is True
+
+    def test_no_copy_flag_sets_false(self, tmp_path):
+        result = parse(["prog", str(tmp_path), "--no-copy"])
+        assert result.copy is False
+
+    def test_encoding_flags_default_to_none(self, tmp_path):
+        result = parse(["prog", str(tmp_path)])
+        assert result.bitrate_kbps is None
+        assert result.rate_mode is None
+        assert result.resampler is None
+        assert result.copy is None
+        assert result.overwrite is None
+
+    def test_invalid_rate_mode_raises_system_exit(self, tmp_path):
+        with pytest.raises(SystemExit):
+            parse(["prog", str(tmp_path), "--rate-mode", "fast"])
+
+    def test_copy_with_bitrate_raises_system_exit(self, tmp_path):
+        with pytest.raises(SystemExit):
+            parse(["prog", str(tmp_path), "--bitrate", "128", "--copy"])
 
 
 class TestParseInvalidFolderPath:

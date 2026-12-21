@@ -15,6 +15,9 @@ still reports it, and an all-skipped tree stays at 0.
 Changed in 2.6.0: a same-format WAV run is driven through the command surface
 with a bit depth and a sample rate, so the CLI and the processor agree on when a
 same-format job renders instead of skipping (D142).
+
+Changed in 3.6.0: adds the WP-4 conversion option flags and their validation
+cases.
 """
 
 import json
@@ -137,6 +140,130 @@ class TestQualityOption:
         assert result.exit_code == 2
         assert "Unsupported quality" in result.output
         assert m.call_count == 0
+
+
+class TestEncodingOptionsCli:
+    """WP-4: the new flags are parsed, validated and sent to the core."""
+
+    def test_new_flags_reach_the_core(self, tmp_path):
+        kwargs = _invoke(
+            str(tmp_path),
+            "--format",
+            "mp3",
+            "--bitrate",
+            "192",
+            "--rate-mode",
+            "cbr",
+            "--resampler",
+            "swr",
+            "--overwrite",
+            "rename",
+        )
+        assert kwargs["bitrate_kbps"] == 192
+        assert kwargs["rate_mode"] == "cbr"
+        assert kwargs["resampler"] == "swr"
+        assert kwargs["copy"] is False
+        assert kwargs["overwrite"] == "rename"
+
+    def test_copy_flag_reaches_the_core(self, tmp_path):
+        kwargs = _invoke(str(tmp_path), "--format", "mp3", "--copy")
+        assert kwargs["copy"] is True
+
+    def test_defaults_reach_the_core(self, tmp_path):
+        kwargs = _invoke(str(tmp_path), "--format", "mp3")
+        assert kwargs["bitrate_kbps"] is None
+        assert kwargs["rate_mode"] == "auto"
+        assert kwargs["resampler"] == "soxr"
+        assert kwargs["copy"] is False
+        assert kwargs["overwrite"] == "replace"
+
+    def test_no_copy_reaches_the_core(self, tmp_path):
+        assert (
+            _invoke(str(tmp_path), "--format", "mp3", "--copy", "--no-copy")["copy"]
+            is False
+        )
+
+    def test_preset_encoding_values_override_the_command_line(self, tmp_path):
+        with patch(
+            "music_format_converter.cli.load_preset",
+            return_value={
+                "output_format": "mp3",
+                "quality_preset": "highest",
+                "sample_rate": "source",
+                "bit_depth": "auto",
+                "delete_originals": False,
+                "bitrate_kbps": "256",
+                "rate_mode": "cbr",
+                "resampler": "swr",
+                "copy_stream": False,
+                "overwrite": "ask",
+            },
+        ):
+            kwargs = _invoke(str(tmp_path), "--preset", "p", "--bitrate", "128")
+        assert kwargs["bitrate_kbps"] == 256
+        assert kwargs["rate_mode"] == "cbr"
+        assert kwargs["resampler"] == "swr"
+        assert kwargs["copy"] is False
+        # A GUI preset stores Ask; the CLI has no prompt, so it replaces.
+        assert kwargs["overwrite"] == "replace"
+
+    def test_preset_copy_value_reaches_the_core(self, tmp_path):
+        with patch(
+            "music_format_converter.cli.load_preset",
+            return_value={
+                "output_format": "mp3",
+                "quality_preset": "highest",
+                "copy_stream": True,
+            },
+        ):
+            kwargs = _invoke(str(tmp_path), "--preset", "p")
+        assert kwargs["copy"] is True
+
+    @pytest.mark.parametrize(
+        "fmt,flags,message",
+        [
+            ("ogg", ["--bitrate", "128"], "OGG does not accept an explicit bitrate"),
+            ("spx", ["--rate-mode", "cbr"], "SPX does not support CBR"),
+            ("spx", ["--sample-rate", "48000"], "SPX accepts only 8, 16 or 32 kHz"),
+            ("wma", ["--rate-mode", "vbr"], "WMA does not support VBR"),
+            ("flac", ["--bitrate", "128"], "FLAC does not accept an explicit bitrate"),
+            (
+                "mp3",
+                ["--bitrate", "128", "--rate-mode", "vbr"],
+                "MP3 does not accept a bitrate with VBR",
+            ),
+            ("mp3", ["--bitrate", "999"], "between 32 and 320 kbps"),
+            (
+                "mp3",
+                ["--copy", "--bitrate", "128"],
+                "Stream copy cannot set a bitrate or rate mode",
+            ),
+            (
+                "mp3",
+                ["--copy", "--sample-rate", "48000"],
+                "Stream copy cannot change the sample rate",
+            ),
+        ],
+    )
+    def test_unsupported_pairs_are_usage_errors(self, tmp_path, fmt, flags, message):
+        with patch("music_format_converter.core.file_processor.run_conversion") as m:
+            result = CliRunner().invoke(
+                cli.convert, [str(tmp_path), "--format", fmt, *flags]
+            )
+        assert result.exit_code == 2
+        assert message in result.output
+        assert m.call_count == 0
+
+    def test_help_lists_the_new_options(self):
+        out = CliRunner().invoke(cli.convert, ["--help"]).output
+        for flag in (
+            "--bitrate",
+            "--rate-mode",
+            "--resampler",
+            "--copy",
+            "--overwrite",
+        ):
+            assert flag in out, flag
 
 
 class TestRecursiveMixedCli:

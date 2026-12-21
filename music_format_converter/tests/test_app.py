@@ -18,6 +18,8 @@ instance of the class.  No assertion changed.
 Changed in 2.9.0: the preset trio is the shell's, so the preset cases patch
 ``audio_suite_shared.suite_app.suite_config`` and the trio's methods where
 they now live (D58).
+Changed in 3.6.0: adds the WP-4 encoding option stubs and the overwrite-rule
+prompt tests.
 """
 
 import os
@@ -77,6 +79,11 @@ def _make_cli_stub():
     stub.normalize_mp3 = _FakeVar(False)
     stub.target_lufs = _FakeVar(-16.0)
     stub.dither = _FakeVar(True)
+    stub.bitrate_kbps = _FakeVar("")
+    stub.rate_mode = _FakeVar("auto")
+    stub.resampler = _FakeVar("soxr")
+    stub.copy_stream = _FakeVar(False)
+    stub.overwrite = _FakeVar("ask")
     stub.auto_start_var = _FakeVar(False)
     stub.auto_end_var = _FakeVar(False)
     stub.clear_logs_var = _FakeVar(False)
@@ -270,6 +277,12 @@ def _make_start_stub():
     stub.delete_originals = _FakeVar(False)
     stub.normalize_mp3 = _FakeVar(False)
     stub.target_lufs = _FakeVar(-16.0)
+    stub.dither = _FakeVar(True)
+    stub.bitrate_kbps = _FakeVar("")
+    stub.rate_mode = _FakeVar("auto")
+    stub.resampler = _FakeVar("soxr")
+    stub.copy_stream = _FakeVar(False)
+    stub.overwrite = _FakeVar("ask")
     stub.ffmpeg_available = True
     stub._available_formats = ["mp3", "ogg", "opus"]
     stub.start_btn = MagicMock()
@@ -469,6 +482,12 @@ class TestRunNormalizeMp3Forwarding:
         stub.delete_originals = _FakeVar(False)
         stub.normalize_mp3 = _FakeVar(var_overrides.get("normalize_mp3", True))
         stub.target_lufs = _FakeVar(var_overrides.get("target_lufs", -16.0))
+        stub.dither = _FakeVar(var_overrides.get("dither", True))
+        stub.bitrate_kbps = _FakeVar(var_overrides.get("bitrate_kbps", ""))
+        stub.rate_mode = _FakeVar(var_overrides.get("rate_mode", "auto"))
+        stub.resampler = _FakeVar(var_overrides.get("resampler", "soxr"))
+        stub.copy_stream = _FakeVar(var_overrides.get("copy_stream", False))
+        stub.overwrite = _FakeVar(var_overrides.get("overwrite", "replace"))
         stub.run_mode = _FakeVar(var_overrides.get("run_mode", "Live Update"))
         stub._log_path = os.path.join(tmp_path, "conversion_live_log_mp3.txt")
         stub.progress = MagicMock()
@@ -733,6 +752,235 @@ class TestDitherWiring:
         assert stub.dither.get() is True
 
 
+class TestApplyCliArgsEncodingOptions:
+    """WP-4: the new CLI flags reach the GUI variables."""
+
+    def test_encoding_options_applied(self, tmp_path, monkeypatch):
+        stub = _make_cli_stub()
+        monkeypatch.setattr(
+            app_module.cli_args,
+            "parse",
+            lambda: ConverterArgs(
+                folder_path=str(tmp_path),
+                bitrate_kbps="192",
+                rate_mode="cbr",
+                resampler="swr",
+                copy=True,
+                overwrite="skip",
+            ),
+        )
+        MusicFormatConverterApp._apply_cli_args(stub)
+        assert stub.bitrate_kbps.get() == "192"
+        assert stub.rate_mode.get() == "cbr"
+        assert stub.resampler.get() == "swr"
+        assert stub.copy_stream.get() is True
+        assert stub.overwrite.get() == "skip"
+
+    def test_absent_values_keep_gui_defaults(self, tmp_path, monkeypatch):
+        stub = _make_cli_stub()
+        stub.rate_mode.set("vbr")
+        monkeypatch.setattr(
+            app_module.cli_args,
+            "parse",
+            lambda: ConverterArgs(folder_path=str(tmp_path)),
+        )
+        MusicFormatConverterApp._apply_cli_args(stub)
+        assert stub.bitrate_kbps.get() == ""
+        assert stub.rate_mode.get() == "vbr"
+        assert stub.resampler.get() == "soxr"
+        assert stub.copy_stream.get() is False
+        assert stub.overwrite.get() == "ask"
+
+    def test_no_copy_flag_applies_false(self, tmp_path, monkeypatch):
+        stub = _make_cli_stub()
+        stub.copy_stream.set(True)
+        monkeypatch.setattr(
+            app_module.cli_args,
+            "parse",
+            lambda: ConverterArgs(folder_path=str(tmp_path), copy=False),
+        )
+        MusicFormatConverterApp._apply_cli_args(stub)
+        assert stub.copy_stream.get() is False
+
+
+class TestPresetEncodingOptions:
+    """WP-4: the new fields travel through presets."""
+
+    def test_settings_collected(self):
+        stub = _PresetStub(
+            output_format="mp3",
+            quality_preset="high",
+            sample_rate="source",
+            bit_depth="auto",
+            delete_originals=False,
+            normalize_mp3=False,
+            target_lufs=-16.0,
+            dither=True,
+            bitrate_kbps="192",
+            rate_mode="cbr",
+            resampler="swr",
+            copy_stream=True,
+            overwrite="rename",
+            run_mode="Live Update",
+        )
+        settings = MusicFormatConverterApp._collect_settings(stub)
+        assert settings["bitrate_kbps"] == "192"
+        assert settings["rate_mode"] == "cbr"
+        assert settings["resampler"] == "swr"
+        assert settings["copy_stream"] is True
+        assert settings["overwrite"] == "rename"
+
+    def test_preset_applied(self):
+        stub = _PresetStub()
+        MusicFormatConverterApp._apply_preset(
+            stub,
+            {
+                "bitrate_kbps": "256",
+                "rate_mode": "vbr",
+                "resampler": "swr",
+                "copy_stream": True,
+                "overwrite": "skip",
+            },
+        )
+        assert stub.bitrate_kbps.get() == "256"
+        assert stub.rate_mode.get() == "vbr"
+        assert stub.resampler.get() == "swr"
+        assert stub.copy_stream.get() is True
+        assert stub.overwrite.get() == "skip"
+
+    def test_preset_without_new_keys_keeps_defaults(self):
+        stub = _PresetStub(overwrite="ask", rate_mode="auto")
+        MusicFormatConverterApp._apply_preset(stub, {"quality_preset": "low"})
+        assert stub.overwrite.get() == "ask"
+        assert stub.rate_mode.get() == "auto"
+
+
+class TestRunEncodingOptionsForwarding:
+    """WP-4: _run forwards the options and records them in the header."""
+
+    @staticmethod
+    def _stub(tmp_path, **overrides):
+        return TestRunNormalizeMp3Forwarding()._make_run_stub(
+            str(tmp_path), normalize_mp3=False, **overrides
+        )
+
+    def test_forwards_encoding_options(self, tmp_path, monkeypatch):
+        captured = {}
+
+        def fake_run_conversion(**kw):
+            captured.update(kw)
+
+        monkeypatch.setattr(
+            app_module.file_processor, "run_conversion", fake_run_conversion
+        )
+        stub = self._stub(
+            tmp_path,
+            bitrate_kbps="192",
+            rate_mode="cbr",
+            resampler="swr",
+            copy_stream=True,
+            overwrite="rename",
+        )
+        MusicFormatConverterApp._run(stub)
+        assert captured["bitrate_kbps"] == 192
+        assert captured["rate_mode"] == "cbr"
+        assert captured["resampler"] == "swr"
+        assert captured["copy"] is True
+        assert captured["overwrite"] == "rename"
+
+    def test_header_records_encoding_options(self, tmp_path, monkeypatch):
+        captured = {}
+
+        def fake_run_conversion(**kw):
+            captured.update(kw)
+
+        monkeypatch.setattr(
+            app_module.file_processor, "run_conversion", fake_run_conversion
+        )
+        stub = self._stub(
+            tmp_path,
+            bitrate_kbps="192",
+            rate_mode="cbr",
+            resampler="swr",
+            copy_stream=True,
+            overwrite="rename",
+        )
+        MusicFormatConverterApp._run(stub)
+        captured["on_complete"](
+            total=1,
+            processed=1,
+            converted=1,
+            skipped=0,
+            errors=0,
+            duration_secs=1.0,
+            log_entries=[],
+            output_dir=str(tmp_path),
+        )
+        joined = "".join(stub._on_complete.call_args.kwargs["header"])
+        assert "Bitrate: 192 kbps" in joined
+        assert "Rate Mode: cbr" in joined
+        assert "Resampler: swr" in joined
+        assert "Stream Copy: YES" in joined
+        assert "Overwrite: rename" in joined
+
+    def test_header_says_preset_when_bitrate_is_blank(self, tmp_path, monkeypatch):
+        captured = {}
+
+        def fake_run_conversion(**kw):
+            captured.update(kw)
+
+        monkeypatch.setattr(
+            app_module.file_processor, "run_conversion", fake_run_conversion
+        )
+        stub = self._stub(tmp_path)
+        MusicFormatConverterApp._run(stub)
+        captured["on_complete"](
+            total=0,
+            processed=0,
+            converted=0,
+            skipped=0,
+            errors=0,
+            duration_secs=0.0,
+            log_entries=[],
+            output_dir=str(tmp_path),
+        )
+        joined = "".join(stub._on_complete.call_args.kwargs["header"])
+        assert "Bitrate: preset" in joined
+        assert "Stream Copy: NO" in joined
+        assert "Overwrite: replace" in joined
+
+    def test_pending_options_win_over_variables(self, tmp_path, monkeypatch):
+        from music_format_converter.core.encoding_options import EncodingOptions
+
+        captured = {}
+
+        def fake_run_conversion(**kw):
+            captured.update(kw)
+
+        monkeypatch.setattr(
+            app_module.file_processor, "run_conversion", fake_run_conversion
+        )
+        stub = self._stub(tmp_path)
+        stub._pending_options = EncodingOptions(
+            quality="low",
+            bitrate_kbps=96,
+            rate_mode="cbr",
+            resampler="swr",
+            copy=True,
+            overwrite="skip",
+            sample_rate="48000",
+            bit_depth="auto",
+            dither=False,
+        )
+        MusicFormatConverterApp._run(stub)
+        assert captured["quality"] == "low"
+        assert captured["bitrate_kbps"] == 96
+        assert captured["overwrite"] == "skip"
+        assert captured["sample_rate"] == "48000"
+        assert captured["dither"] is False
+        assert stub._pending_options is None
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # start_processing — validation gates
 # ═════════════════════════════════════════════════════════════════════════════
@@ -880,6 +1128,150 @@ class TestStartProcessingValidation:
         assert len(errors) == 0
         assert len(thread_calls) == 1
         assert thread_calls[0].get("daemon") is True
+
+
+class TestStartProcessingEncodingOptions:
+    """WP-4: option validation and the interactive overwrite rule."""
+
+    @staticmethod
+    def _patch_threads(monkeypatch):
+        thread_calls = []
+        mock_thread = MagicMock()
+        monkeypatch.setattr(
+            threading,
+            "Thread",
+            lambda **kw: thread_calls.append(kw) or mock_thread,
+        )
+        return thread_calls
+
+    @staticmethod
+    def _audio(tmp_path, name="track.mp3"):
+        (tmp_path / name).write_bytes(b"\xff\xfb\x90\x00")
+
+    def test_invalid_bitrate_text_shows_error_and_starts_nothing(
+        self, tmp_path, monkeypatch
+    ):
+        errors = []
+        monkeypatch.setattr(messagebox, "showerror", lambda *a, **kw: errors.append(a))
+        self._audio(tmp_path)
+        thread_calls = self._patch_threads(monkeypatch)
+        stub = _make_start_stub()
+        stub.folder_path = _FakeVar(str(tmp_path))
+        stub.bitrate_kbps = _FakeVar("abc")
+        MusicFormatConverterApp.start_processing(stub)
+        assert len(errors) == 1
+        assert "whole number" in errors[0][1]
+        assert thread_calls == []
+
+    def test_unsupported_pair_shows_error_and_starts_nothing(
+        self, tmp_path, monkeypatch
+    ):
+        errors = []
+        monkeypatch.setattr(messagebox, "showerror", lambda *a, **kw: errors.append(a))
+        self._audio(tmp_path)
+        thread_calls = self._patch_threads(monkeypatch)
+        stub = _make_start_stub()
+        stub.folder_path = _FakeVar(str(tmp_path))
+        stub.output_format = _FakeVar("ogg")
+        stub.bitrate_kbps = _FakeVar("128")
+        MusicFormatConverterApp.start_processing(stub)
+        assert len(errors) == 1
+        assert errors[0][0] == "Invalid Encoding Options"
+        assert "OGG does not accept an explicit bitrate" in errors[0][1]
+        assert thread_calls == []
+
+    @staticmethod
+    def _prompt_stub(monkeypatch, answer):
+        prompts = []
+
+        def fake_prompt(*args, **kwargs):
+            prompts.append(args)
+            return answer
+
+        monkeypatch.setattr(messagebox, "askyesnocancel", fake_prompt)
+        return prompts
+
+    def _collision_stub(self, tmp_path):
+        in_dir = tmp_path / "in"
+        out_dir = tmp_path / "out"
+        in_dir.mkdir()
+        out_dir.mkdir()
+        (in_dir / "track.wav").write_bytes(b"x")
+        (out_dir / "track.mp3").write_bytes(b"old")
+        stub = _make_start_stub()
+        stub.folder_path = _FakeVar(str(in_dir))
+        stub.output_folder = _FakeVar(str(out_dir))
+        stub.output_format = _FakeVar("mp3")
+        return stub, in_dir, out_dir
+
+    def test_ask_rule_no_skips_existing_outputs(self, tmp_path, monkeypatch):
+        prompts = self._prompt_stub(monkeypatch, False)
+        thread_calls = self._patch_threads(monkeypatch)
+        stub, _in_dir, _out_dir = self._collision_stub(tmp_path)
+        MusicFormatConverterApp.start_processing(stub)
+        assert len(prompts) == 1
+        assert "Existing Output Files" in prompts[0][0]
+        assert stub._pending_options.overwrite == "skip"
+        assert len(thread_calls) == 1
+
+    def test_ask_rule_yes_replaces_existing_outputs(self, tmp_path, monkeypatch):
+        prompts = self._prompt_stub(monkeypatch, True)
+        thread_calls = self._patch_threads(monkeypatch)
+        stub, _in_dir, _out_dir = self._collision_stub(tmp_path)
+        MusicFormatConverterApp.start_processing(stub)
+        assert len(prompts) == 1
+        assert stub._pending_options.overwrite == "replace"
+        assert len(thread_calls) == 1
+
+    def test_ask_rule_cancel_stops_the_run(self, tmp_path, monkeypatch):
+        prompts = self._prompt_stub(monkeypatch, None)
+        thread_calls = self._patch_threads(monkeypatch)
+        stub, _in_dir, _out_dir = self._collision_stub(tmp_path)
+        stub._pending_options = None
+        MusicFormatConverterApp.start_processing(stub)
+        assert len(prompts) == 1
+        assert stub._pending_options is None
+        assert thread_calls == []
+
+    def test_explicit_rule_never_prompts(self, tmp_path, monkeypatch):
+        def fail_prompt(*_a, **_kw):
+            raise AssertionError("ask prompt must not run for an explicit rule")
+
+        monkeypatch.setattr(messagebox, "askyesnocancel", fail_prompt)
+        thread_calls = self._patch_threads(monkeypatch)
+        stub, _in_dir, _out_dir = self._collision_stub(tmp_path)
+        stub.overwrite = _FakeVar("replace")
+        MusicFormatConverterApp.start_processing(stub)
+        assert stub._pending_options.overwrite == "replace"
+        assert len(thread_calls) == 1
+
+    def test_dry_run_ask_never_prompts(self, tmp_path, monkeypatch):
+        def fail_prompt(*_a, **_kw):
+            raise AssertionError("dry run must not ask about existing outputs")
+
+        monkeypatch.setattr(messagebox, "askyesnocancel", fail_prompt)
+        thread_calls = self._patch_threads(monkeypatch)
+        stub, _in_dir, _out_dir = self._collision_stub(tmp_path)
+        stub.run_mode = _FakeVar("Dry Run")
+        MusicFormatConverterApp.start_processing(stub)
+        assert stub._pending_options.overwrite == "replace"
+        assert len(thread_calls) == 1
+
+    def test_ask_rule_without_collision_does_not_prompt(self, tmp_path, monkeypatch):
+        def fail_prompt(*_a, **_kw):
+            raise AssertionError("no prompt is needed when no output exists")
+
+        monkeypatch.setattr(messagebox, "askyesnocancel", fail_prompt)
+        thread_calls = self._patch_threads(monkeypatch)
+        in_dir = tmp_path / "in"
+        in_dir.mkdir()
+        (in_dir / "track.wav").write_bytes(b"x")
+        stub = _make_start_stub()
+        stub.folder_path = _FakeVar(str(in_dir))
+        stub.output_format = _FakeVar("mp3")
+        MusicFormatConverterApp.start_processing(stub)
+        assert stub._pending_options.overwrite == "replace"
+        assert len(thread_calls) == 1
 
 
 # ═════════════════════════════════════════════════════════════════════════════

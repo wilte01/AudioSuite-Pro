@@ -310,6 +310,17 @@ class TestAppStateAttributeExistence:
     def test_converter_target_lufs_exists(self, state):
         assert hasattr(state, "converter_target_lufs")
 
+    # Changed in 3.6.0: the WP-4 encoding option variables.
+    def test_converter_encoding_options_exist(self, state):
+        for name in (
+            "converter_bitrate_kbps",
+            "converter_rate_mode",
+            "converter_resampler",
+            "converter_copy_stream",
+            "converter_overwrite",
+        ):
+            assert hasattr(state, name), name
+
     # ── Album Art Normalizer ───────────────────────────────────────────────
 
     def test_art_normalizer_size_exists(self, state):
@@ -552,6 +563,13 @@ class TestAppStateDefaults:
 
     def test_converter_target_lufs_default(self, state):
         assert state.converter_target_lufs.get() == "-16.0"
+
+    def test_converter_encoding_option_defaults(self, state):
+        assert state.converter_bitrate_kbps.get() == ""
+        assert state.converter_rate_mode.get() == "auto"
+        assert state.converter_resampler.get() == "soxr"
+        assert state.converter_copy_stream.get() is False
+        assert state.converter_overwrite.get() == "replace"
 
     def test_art_normalizer_size_default(self, state):
         assert state.art_normalizer_size.get() == "800"

@@ -125,6 +125,12 @@ OPTION_MAP: dict[str, dict[str, Mapping]] = {
         "--target-lufs": _card("converter_target_lufs"),
         "--dither": _card("converter_dither"),
         "--no-dither": _card("converter_dither"),
+        "--bitrate": _card("converter_bitrate_kbps"),
+        "--rate-mode": _card("converter_rate_mode"),
+        "--resampler": _card("converter_resampler"),
+        "--copy": _card("converter_copy_stream"),
+        "--no-copy": _card("converter_copy_stream"),
+        "--overwrite": _card("converter_overwrite"),
     },
     "album_art_normalizer": {
         "--size": _card("art_normalizer_size"),

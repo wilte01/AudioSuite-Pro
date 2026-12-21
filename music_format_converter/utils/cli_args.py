@@ -15,6 +15,11 @@ Positional + named-flag layout:
     --normalize-mp3            - losslessly adjust MP3 output to target LUFS
     --target-lufs VALUE        - target loudness (default -16.0)
     --dither / --no-dither     - TPDF dither on bit-depth reduction (default on)
+    --bitrate N                - explicit bitrate in kbps for lossy output
+    --rate-mode MODE           - 'auto' | 'vbr' | 'cbr'
+    --resampler ENGINE         - 'soxr' | 'swr'
+    --copy / --no-copy         - remux without re-encoding when possible
+    --overwrite RULE           - 'replace' | 'skip' | 'rename'
     display-only flags: --clear-logs|--no-clear-logs,
                         --parallel-run|--no-parallel-run
 
@@ -22,6 +27,8 @@ BaseCLIArgs provides: folder_path, live_mode, auto_start, auto_end.
 
 Changed in 3.4.0: the validator and parser read ``QUALITY_PRESETS`` from the
 core, so the accepted qualities cannot drift from the window or card.
+Changed in 3.6.0: adds the WP-4 encoding options and validates them through
+the shared ``EncodingOptions`` set (WP-4).
 """
 
 import os
@@ -38,10 +45,13 @@ from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
 
-from ..core.ffmpeg_params import (
+from ..core.encoding_options import (
     BIT_DEPTH_PRESETS,
     QUALITY_PRESETS,
     SAMPLE_RATE_PRESETS,
+    EncodingOptions,
+    parse_bitrate,
+    validation_errors,
 )
 
 # Byte-exact per-tool handshake subset: the pre-change ladder handled --start
@@ -77,6 +87,12 @@ class ConverterArgs(BaseCLIArgs):
     dither: Optional[bool] = None
     """Tri-state: None = flag absent, so the GUI default (dither on) stands.
     Only an explicit --no-dither resolves to False."""
+    bitrate_kbps: Optional[str] = None
+    rate_mode: Optional[str] = None
+    resampler: Optional[str] = None
+    copy: Optional[bool] = None
+    """Tri-state: None = flag absent; an explicit --copy/--no-copy wins."""
+    overwrite: Optional[str] = None
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
 
@@ -89,6 +105,7 @@ def validate_args(args: ConverterArgs) -> list[str]:
             errors.append(f"Folder path does not exist: {args.folder_path}")
         elif not os.path.isdir(args.folder_path):
             errors.append(f"Path is not a directory: {args.folder_path}")
+    valid_format = ""
     if args.output_format:
         from music_format_converter.core.formats import ALL_FORMATS
 
@@ -97,6 +114,8 @@ def validate_args(args: ConverterArgs) -> list[str]:
                 f"Invalid output format: {args.output_format}. "
                 f"Valid formats: {', '.join(ALL_FORMATS)}"
             )
+        else:
+            valid_format = args.output_format
     if args.quality and args.quality not in QUALITY_PRESETS:
         errors.append(f"Invalid quality: {args.quality}.")
     if args.sample_rate and args.sample_rate not in SAMPLE_RATE_PRESETS:
@@ -109,6 +128,27 @@ def validate_args(args: ConverterArgs) -> list[str]:
             f"Invalid bit depth: {args.bit_depth}. "
             f"Valid: {', '.join(BIT_DEPTH_PRESETS)}"
         )
+    try:
+        bitrate = parse_bitrate(args.bitrate_kbps)
+    except ValueError as exc:
+        errors.append(str(exc))
+        bitrate = None
+    options = EncodingOptions(
+        quality=args.quality if args.quality in QUALITY_PRESETS else "highest",
+        bitrate_kbps=bitrate,
+        rate_mode=args.rate_mode if args.rate_mode else "auto",
+        resampler=args.resampler if args.resampler else "soxr",
+        copy=bool(args.copy),
+        overwrite=args.overwrite if args.overwrite else "replace",
+        sample_rate=(
+            args.sample_rate if args.sample_rate in SAMPLE_RATE_PRESETS else "source"
+        ),
+        bit_depth=(args.bit_depth if args.bit_depth in BIT_DEPTH_PRESETS else "auto"),
+        dither=True if args.dither is None else args.dither,
+    )
+    for message in validation_errors(options, valid_format):
+        if message not in errors:
+            errors.append(message)
     if args.output_dir:
         if not os.path.exists(args.output_dir):
             errors.append(f"Output directory does not exist: {args.output_dir}")
@@ -175,6 +215,24 @@ def parse(argv: list[str] | None = None) -> ConverterArgs:
         elif arg == "--no-dither":
             args.dither = False
             i += 1
+        elif arg == "--bitrate" and i + 1 < len(argv):
+            args.bitrate_kbps = argv[i + 1]
+            i += 2
+        elif arg == "--rate-mode" and i + 1 < len(argv):
+            args.rate_mode = argv[i + 1].lower()
+            i += 2
+        elif arg == "--resampler" and i + 1 < len(argv):
+            args.resampler = argv[i + 1].lower()
+            i += 2
+        elif arg == "--copy":
+            args.copy = True
+            i += 1
+        elif arg == "--no-copy":
+            args.copy = False
+            i += 1
+        elif arg == "--overwrite" and i + 1 < len(argv):
+            args.overwrite = argv[i + 1].lower()
+            i += 2
         else:
             i += 1
     errors = validate_args(args)

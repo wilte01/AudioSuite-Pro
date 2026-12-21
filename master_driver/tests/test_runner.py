@@ -216,8 +216,25 @@ def _make_state(
         state.converter_sample_rate,
         state.converter_bit_depth,
         state.converter_normalize_mp3,
+        state.converter_dither,
+        state.converter_bitrate_kbps,
+        state.converter_rate_mode,
+        state.converter_resampler,
+        state.converter_copy_stream,
+        state.converter_overwrite,
         state.converter_target_lufs,
-    ) = (_str_var("source"), _str_var("auto"), _bool_var(False), _str_var("-16.0"))
+    ) = (
+        _str_var("source"),
+        _str_var("auto"),
+        _bool_var(False),
+        _bool_var(True),
+        _str_var(""),
+        _str_var("auto"),
+        _str_var("soxr"),
+        _bool_var(False),
+        _str_var("replace"),
+        _str_var("-16.0"),
+    )
     state.art_normalizer_size = _str_var("800")
     state.art_normalizer_recursive = _bool_var(False)
     (
@@ -907,6 +924,61 @@ class TestBuildUtilityArgs:
         conv_entry = next(e for e in args_list if "Converter" in e[1].name)
         assert "--target-lufs" in conv_entry[2]
         assert "-14.0" == conv_entry[2][conv_entry[2].index("--target-lufs") + 1]
+
+    # Changed in 3.6.0: the WP-4 encoding options on the converter card.
+    def test_converter_bitrate_and_rate_mode_in_args(self):
+        state = _make_state()
+        state.converter_bitrate_kbps = _str_var("192")
+        state.converter_rate_mode = _str_var("cbr")
+        args_list = build_utility_args(state)
+        conv_entry = next(e for e in args_list if "Converter" in e[1].name)
+        args = conv_entry[2]
+        assert args[args.index("--bitrate") + 1] == "192"
+        assert args[args.index("--rate-mode") + 1] == "cbr"
+
+    def test_converter_resampler_copy_and_overwrite_in_args(self):
+        state = _make_state()
+        state.converter_resampler = _str_var("swr")
+        state.converter_copy_stream = _bool_var(True)
+        state.converter_overwrite = _str_var("rename")
+        args_list = build_utility_args(state)
+        conv_entry = next(e for e in args_list if "Converter" in e[1].name)
+        args = conv_entry[2]
+        assert args[args.index("--resampler") + 1] == "swr"
+        assert "--copy" in args
+        assert args[args.index("--overwrite") + 1] == "rename"
+
+    def test_converter_new_flags_absent_by_default(self):
+        state = _make_state()
+        args_list = build_utility_args(state)
+        conv_entry = next(e for e in args_list if "Converter" in e[1].name)
+        args = conv_entry[2]
+        flags = (
+            "--bitrate",
+            "--rate-mode",
+            "--resampler",
+            "--copy",
+            "--overwrite",
+        )
+        for flag in flags:
+            assert flag not in args, flag
+
+    def test_converter_invalid_pair_blocks_the_step(self):
+        state = _make_state()
+        state.converter_output_format = _str_var("wma")
+        state.converter_rate_mode = _str_var("vbr")
+        args_list = build_utility_args(state)
+        conv_entry = next(e for e in args_list if "Converter" in e[1].name)
+        assert conv_entry[2] == []
+        assert "WMA does not support VBR" in getattr(conv_entry[2], "reason", "")
+
+    def test_converter_non_numeric_bitrate_blocks_the_step(self):
+        state = _make_state()
+        state.converter_bitrate_kbps = _str_var("fast")
+        args_list = build_utility_args(state)
+        conv_entry = next(e for e in args_list if "Converter" in e[1].name)
+        assert conv_entry[2] == []
+        assert "whole number of kbps" in getattr(conv_entry[2], "reason", "")
 
     def test_art_normalizer_size_in_args(self):
         state = _make_state()

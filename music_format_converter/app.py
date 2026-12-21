@@ -28,6 +28,9 @@ Changed in 2.9.0: the run report's ``SUMMARY:`` footer is
 every window writes with (D36).
 Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
+Changed in 3.6.0: adds Bitrate, Rate Mode, Resampler, Stream copy and If
+Output Exists, validates them through ``EncodingOptions`` and resolves the
+``ask`` overwrite rule before a live run (WP-4).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -54,9 +57,20 @@ from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from .core import file_processor
+from .core.encoding_options import (
+    RESAMPLER,
+    EncodingOptions,
+    parse_bitrate,
+    validation_errors,
+)
 from .core.formats import (
     ALL_FORMATS,
     LOSSY_FORMATS,
+    can_convert,
+    detect_format,
+    discover_input_files,
+    output_extension,
+    rerender_requested,
     scan_input_directory,
 )
 from .ui import setup_tab
@@ -71,6 +85,102 @@ TOOL_ID = "music_format_converter"
 #: recorded under any other key is never read.  Locked to the manifest by
 #: ``tests/test_run_outcome_contract.py``.
 DRIVER_TOOL_ID = "converter"
+
+
+def _read_encoding_choices(app: Any) -> dict[str, Any]:
+    """Read the Setup tab's encoding variables into ``EncodingOptions`` fields.
+
+    Returns:
+        Keyword arguments for :class:`EncodingOptions`, with the raw overwrite
+        choice (which may be ``ask``).
+
+    Raises:
+        ValueError: The bitrate field is not a whole number.
+    """
+    try:
+        bitrate = parse_bitrate(app.bitrate_kbps.get())
+    except ValueError as exc:
+        raise ValueError(str(exc)) from exc
+    return {
+        "quality": str(app.quality_preset.get()).strip().lower() or "highest",
+        "bitrate_kbps": bitrate,
+        "rate_mode": str(app.rate_mode.get()).strip().lower() or "auto",
+        "resampler": str(app.resampler.get()).strip().lower() or RESAMPLER,
+        "copy": bool(app.copy_stream.get()),
+        "overwrite": str(app.overwrite.get()).strip().lower() or "ask",
+        "sample_rate": str(app.sample_rate.get()),
+        "bit_depth": str(app.bit_depth.get()),
+        "dither": bool(app.dither.get()),
+    }
+
+
+def _existing_output_collisions(
+    input_folder: str,
+    output_folder: str,
+    output_format: str,
+    options: EncodingOptions,
+) -> list[str]:
+    """Return output paths this run would hit that already exist on disk.
+
+    Same-format no-op candidates are skipped, exactly as the processor skips
+    them; a same-format render admitted by a depth/rate change or stream copy
+    is included.
+    """
+    extension = output_extension(output_format)
+    same_format_allowed = options.copy or rerender_requested(
+        output_format, options.sample_rate, options.bit_depth
+    )
+    collisions: list[str] = []
+    for rel_path in discover_input_files(input_folder, recursive=True):
+        fmt = detect_format(rel_path)
+        if not fmt:
+            continue
+        ok, _reason = can_convert(
+            fmt, output_format, allow_same_format=same_format_allowed
+        )
+        if not ok:
+            continue
+        candidate = os.path.join(
+            output_folder, f"{os.path.splitext(rel_path)[0]}.{extension}"
+        )
+        if os.path.exists(candidate):
+            collisions.append(candidate)
+    return collisions
+
+
+def _ask_overwrite_rule(
+    input_folder: str,
+    output_folder: str,
+    output_format: str,
+    options: EncodingOptions,
+    overwrite_rule: str,
+    is_dry_run: bool,
+) -> str | None:
+    """Resolve the GUI's ``ask`` overwrite rule for one run.
+
+    Returns:
+        ``replace``, ``skip``, ``rename``, or None when the user cancels the
+        prompt.
+    """
+    if overwrite_rule != "ask" or is_dry_run:
+        return "replace" if overwrite_rule == "ask" else overwrite_rule
+    collisions = _existing_output_collisions(
+        input_folder, output_folder, output_format, options
+    )
+    if not collisions:
+        return "replace"
+    preview = "\n".join(collisions[:5])
+    if len(collisions) > 5:
+        preview += f"\n... and {len(collisions) - 5} more"
+    answer = messagebox.askyesnocancel(
+        "Existing Output Files",
+        f"{len(collisions)} output file(s) already exist:\n{preview}\n\n"
+        "Yes replaces them, No skips them, and Cancel stops the run.",
+        icon="warning",
+    )
+    if answer is None:
+        return None
+    return "replace" if answer else "skip"
 
 
 class MusicFormatConverterApp(SuiteApp):
@@ -98,6 +208,11 @@ class MusicFormatConverterApp(SuiteApp):
         "normalize_mp3",
         "target_lufs",
         "dither",
+        "bitrate_kbps",
+        "rate_mode",
+        "resampler",
+        "copy_stream",
+        "overwrite",
         "run_mode",
     )
 
@@ -118,6 +233,13 @@ class MusicFormatConverterApp(SuiteApp):
         # what makes a bit-depth reduction artefact-free. The checkbox is the
         # documented opt-out for bit-exact legacy output.
         self.dither = tk.BooleanVar(value=True)
+        # WP-4 encoding controls; the GUI asks before replacing an existing
+        # output, while the CLI and Master Driver default to replace.
+        self.bitrate_kbps = tk.StringVar(value="")
+        self.rate_mode = tk.StringVar(value="auto")
+        self.resampler = tk.StringVar(value=RESAMPLER)
+        self.copy_stream = tk.BooleanVar(value=False)
+        self.overwrite = tk.StringVar(value="ask")
         self.run_mode = tk.StringVar(value="Live Update")
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
@@ -130,6 +252,7 @@ class MusicFormatConverterApp(SuiteApp):
         # ── State ─────────────────────────────────────────────────────────────
         self._log_path: str = ""
         self._out_dir: str = ""
+        self._pending_options: EncodingOptions | None = None
         self._available_formats: list[Any] = list(ALL_FORMATS)
         self.ffmpeg_available: bool = check_ffmpeg()
 
@@ -171,6 +294,11 @@ class MusicFormatConverterApp(SuiteApp):
             normalize_mp3=self.normalize_mp3,
             target_lufs=self.target_lufs,
             dither=self.dither,
+            bitrate_kbps=self.bitrate_kbps,
+            rate_mode=self.rate_mode,
+            resampler=self.resampler,
+            copy_stream=self.copy_stream,
+            overwrite=self.overwrite,
             run_mode=self.run_mode,
             auto_start_var=self.auto_start_var,
             auto_end_var=self.auto_end_var,
@@ -235,6 +363,16 @@ class MusicFormatConverterApp(SuiteApp):
         # switches it off.
         if parsed.dither is not None:
             self.dither.set(parsed.dither)
+        if parsed.bitrate_kbps is not None:
+            self.bitrate_kbps.set(str(parsed.bitrate_kbps))
+        if parsed.rate_mode:
+            self.rate_mode.set(parsed.rate_mode)
+        if parsed.resampler:
+            self.resampler.set(parsed.resampler)
+        if parsed.copy is not None:
+            self.copy_stream.set(parsed.copy)
+        if parsed.overwrite:
+            self.overwrite.set(parsed.overwrite)
         if parsed.output_dir:
             self.output_folder.set(parsed.output_dir)
 
@@ -376,6 +514,36 @@ class MusicFormatConverterApp(SuiteApp):
                     )
                     return
 
+            try:
+                choices = _read_encoding_choices(self)
+            except ValueError as exc:
+                messagebox.showerror("Invalid Encoding Options", str(exc))
+                return
+            requested_overwrite = choices["overwrite"]
+            safe_overwrite = (
+                "replace" if requested_overwrite == "ask" else requested_overwrite
+            )
+            base_options = EncodingOptions(**{**choices, "overwrite": safe_overwrite})
+            option_errors = validation_errors(base_options, output_format)
+            if option_errors:
+                messagebox.showerror(
+                    "Invalid Encoding Options", "\n".join(option_errors)
+                )
+                return
+            overwrite_rule = _ask_overwrite_rule(
+                input_folder,
+                output_folder or input_folder,
+                output_format,
+                base_options,
+                requested_overwrite,
+                self.run_mode.get() == "Dry Run",
+            )
+            if overwrite_rule is None:
+                return
+            self._pending_options = EncodingOptions(
+                **{**choices, "overwrite": overwrite_rule}
+            )
+
             if self.delete_originals.get():
                 if not messagebox.askyesno(
                     "Confirm Delete Originals",
@@ -411,26 +579,43 @@ class MusicFormatConverterApp(SuiteApp):
         input_dir = self.folder_path.get()
         output_dir = self.output_folder.get() or input_dir
         fmt = self.output_format.get()
-        quality = self.quality_preset.get()
-        sample_rate = self.sample_rate.get()
-        bit_depth = self.bit_depth.get()
+        pending = getattr(self, "_pending_options", None)
+        if isinstance(pending, EncodingOptions):
+            options = pending
+            self._pending_options = None
+        else:
+            # Direct calls (tests, shell) and a bare instance read the current
+            # variables; the interactive ask rule resolves to replace here.
+            choices = _read_encoding_choices(self)
+            if choices["overwrite"] == "ask":
+                choices["overwrite"] = "replace"
+            options = EncodingOptions(**choices)
         delete = self.delete_originals.get()
         is_dry_run = self.run_mode.get() == "Dry Run"
         normalize_mp3 = self.normalize_mp3.get() and fmt == "mp3"
         target_lufs = self.target_lufs.get()
-        dither = self.dither.get()
 
         log_name = f"conversion_{'dry_run' if is_dry_run else 'live'}_log_{fmt}.txt"
         self._log_path = os.path.join(output_dir, log_name)
         self.progress["value"] = 0
 
+        bitrate_text = (
+            f"{options.bitrate_kbps} kbps"
+            if options.bitrate_kbps is not None
+            else "preset"
+        )
         header: list[str] = [
             "MUSIC FORMAT CONVERSION REPORT\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"Output Format: {fmt.upper()}\n",
-            f"Quality Preset: {quality}\n",
-            f"Sample Rate: {sample_rate}\n",
-            f"Bit Depth: {bit_depth}\n",
+            f"Quality Preset: {options.quality}\n",
+            f"Bitrate: {bitrate_text}\n",
+            f"Rate Mode: {options.rate_mode}\n",
+            f"Resampler: {options.resampler}\n",
+            f"Stream Copy: {'YES' if options.copy else 'NO'}\n",
+            f"Overwrite: {options.overwrite}\n",
+            f"Sample Rate: {options.sample_rate}\n",
+            f"Bit Depth: {options.bit_depth}\n",
             f"Input Directory: {input_dir}\n",
             f"Output Directory: {output_dir}\n",
             f"Delete Originals: {'YES' if delete else 'NO'}\n",
@@ -452,7 +637,7 @@ class MusicFormatConverterApp(SuiteApp):
             )
         else:
             header.append("Normalize MP3 (Lossless): NO\n")
-        header.append(f"Dither (TPDF): {'ON' if dither else 'OFF'}\n")
+        header.append(f"Dither (TPDF): {'ON' if options.dither else 'OFF'}\n")
         header.append("=" * 60 + "\n")
 
         with active_batch("music_format_converter", "file_delete"):
@@ -460,7 +645,7 @@ class MusicFormatConverterApp(SuiteApp):
                 input_dir=input_dir,
                 output_dir=output_dir,
                 output_format=fmt,
-                quality=quality,
+                quality=options.quality,
                 delete_originals=delete,
                 is_dry_run=is_dry_run,
                 lossy_formats=LOSSY_FORMATS,
@@ -471,11 +656,16 @@ class MusicFormatConverterApp(SuiteApp):
                     header=header, delete=delete, **kw
                 ),
                 on_error=self._on_error,
-                sample_rate=sample_rate,
-                bit_depth=bit_depth,
+                sample_rate=options.sample_rate,
+                bit_depth=options.bit_depth,
                 normalize_mp3=normalize_mp3,
                 target_lufs=target_lufs,
-                dither=dither,
+                dither=options.dither,
+                bitrate_kbps=options.bitrate_kbps,
+                rate_mode=options.rate_mode,
+                resampler=options.resampler,
+                copy=options.copy,
+                overwrite=options.overwrite,
             )
 
     def _on_progress(

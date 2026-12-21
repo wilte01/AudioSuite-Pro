@@ -24,6 +24,8 @@ core, so the window and the Master Driver card offer one list.
 
 Changed in 3.5.1: the Setup explanations become Guide links to the guide
 sections (Phase 5).
+Changed in 3.6.0: adds Bitrate, Rate Mode, Resampler, Stream copy and If
+Output Exists controls built from ``encoding_options`` (WP-4).
 """
 
 import tkinter as tk
@@ -33,9 +35,12 @@ from typing import Any, Callable
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
-from ..core.ffmpeg_params import (
+from ..core.encoding_options import (
     BIT_DEPTH_PRESETS,
+    GUI_OVERWRITE_RULES,
     QUALITY_PRESETS,
+    RATE_MODES,
+    RESAMPLERS,
     SAMPLE_RATE_PRESETS,
 )
 from ..core.formats import format_info, supports_bit_depth
@@ -53,6 +58,11 @@ def build(
     normalize_mp3: tk.BooleanVar,
     target_lufs: tk.DoubleVar,
     dither: tk.BooleanVar,
+    bitrate_kbps: tk.StringVar,
+    rate_mode: tk.StringVar,
+    resampler: tk.StringVar,
+    copy_stream: tk.BooleanVar,
+    overwrite: tk.StringVar,
     run_mode: tk.StringVar,
     auto_start_var: tk.BooleanVar,
     auto_end_var: tk.BooleanVar,
@@ -106,6 +116,11 @@ def build(
         normalize_mp3=normalize_mp3,
         target_lufs=target_lufs,
         dither=dither,
+        bitrate_kbps=bitrate_kbps,
+        rate_mode=rate_mode,
+        resampler=resampler,
+        copy_stream=copy_stream,
+        overwrite=overwrite,
         ffmpeg_available=ffmpeg_available,
         all_formats=all_formats,
         on_browse_output=on_browse_output,
@@ -137,6 +152,11 @@ class _SetupFrame(BaseSetupFrame):
         normalize_mp3: tk.BooleanVar,
         target_lufs: tk.DoubleVar,
         dither: tk.BooleanVar,
+        bitrate_kbps: tk.StringVar,
+        rate_mode: tk.StringVar,
+        resampler: tk.StringVar,
+        copy_stream: tk.BooleanVar,
+        overwrite: tk.StringVar,
         ffmpeg_available: bool,
         all_formats: list[str],
         on_browse_output: Callable[..., Any],
@@ -152,6 +172,11 @@ class _SetupFrame(BaseSetupFrame):
         self._normalize_mp3_var = normalize_mp3
         self._target_lufs_var = target_lufs
         self._dither_var = dither
+        self._bitrate_kbps_var = bitrate_kbps
+        self._rate_mode_var = rate_mode
+        self._resampler_var = resampler
+        self._copy_stream_var = copy_stream
+        self._overwrite_var = overwrite
         self._ffmpeg_available = ffmpeg_available
         self._all_formats = all_formats
         self._on_browse_output = on_browse_output
@@ -270,6 +295,31 @@ class _SetupFrame(BaseSetupFrame):
         format_menu.bind("<<ComboboxSelected>>", lambda _e: _update_format_info())
         _update_format_info()
 
+        # ── If Output Exists ─────────────────────────────────────────────────
+        overwrite_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        overwrite_row.pack(fill="x", pady=(8, 0))
+        tk.Label(
+            overwrite_row,
+            text="If Output Exists:",
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            overwrite_row,
+            textvariable=self._overwrite_var,
+            values=GUI_OVERWRITE_RULES,
+            state="readonly",
+            width=10,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=(6, 8))
+        ui_common.GuideLink(
+            overwrite_row,
+            "music_format_converter.setup.overwrite",
+            text="Guide: Overwrite Rule",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT)
+
         # ── Quality preset ────────────────────────────────────────────────────
         tk.Label(
             self.options_target,
@@ -292,6 +342,76 @@ class _SetupFrame(BaseSetupFrame):
             text="Guide: Quality Options",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
+
+        # ── Bitrate, rate mode, resampler and stream copy (WP-4) ─────────────
+        encoding_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        encoding_row.pack(fill="x", pady=(8, 0))
+        tk.Label(
+            encoding_row,
+            text="Bitrate (kbps):",
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            encoding_row,
+            textvariable=self._bitrate_kbps_var,
+            width=7,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=(6, 12))
+        tk.Label(
+            encoding_row,
+            text="Rate Mode:",
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            encoding_row,
+            textvariable=self._rate_mode_var,
+            values=RATE_MODES,
+            state="readonly",
+            width=7,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=(6, 8))
+        ui_common.GuideLink(
+            encoding_row,
+            "music_format_converter.setup.encoding",
+            text="Guide: Encoding Options",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT)
+
+        resampler_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        resampler_row.pack(fill="x", pady=(6, 0))
+        tk.Label(
+            resampler_row,
+            text="Resampler:",
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            resampler_row,
+            textvariable=self._resampler_var,
+            values=RESAMPLERS,
+            state="readonly",
+            width=7,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=(6, 12))
+        tk.Checkbutton(
+            resampler_row,
+            text="Stream copy (remux, no re-encode)",
+            variable=self._copy_stream_var,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
 
         # ── Sample rate ──────────────────────────────────────────────────────
         ui_common.choice_slider_row(
