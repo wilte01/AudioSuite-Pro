@@ -542,7 +542,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "232k lines of tests alongside",
+            "233k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
@@ -850,7 +850,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("871", "commits in 90 days", "one continuous build cycle", NAVY),
+        ("872", "commits in 90 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

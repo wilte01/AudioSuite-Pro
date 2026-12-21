@@ -29,10 +29,10 @@ used once, and every bullet belongs to exactly one of them.
   `missing_dependency_reason`, `require_dpdfnet`, `denoise_samples` calling
   `dpdfnet.enhance` once per channel at the source rate with float32 length
   clamping, blend and `attn_limit_db=DPDFNET_ATTN_LIMIT_DB` (12.0 dB, changed
-  2026-12-21 after the live music run; see Fixed), and `denoise_segment` keeping
-  rate, channels, length and `sample_width`. `noise_reducer.py` routes `rnnoise` to `neural_gate` and
-  `dpdfnet` to `dpdfnet_gate`; `neural_dependency_reason` refuses unknown
-  engines and checks the selected package lazily; `check_neural_bit_depth` and
+  2026-12-21 after the live music run; see Fixed), and `denoise_segment` keeping rate,
+  channels, length and `sample_width`. `noise_reducer.py` routes `rnnoise` to
+  `neural_gate` and `dpdfnet` to `dpdfnet_gate`; `neural_dependency_reason` refuses
+  unknown engines and checks the selected package lazily; `check_neural_bit_depth` and
   the pipeline's 16-bit suffix/`_neural_output_is_16_bit` apply only to RNNoise,
   so DPDFNet preserves source bit depth and accepts 24-bit sources.
   `audio_suite_shared/optional_deps.py` adds `DPDFNET` (module `dpdfnet`,
