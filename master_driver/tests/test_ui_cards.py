@@ -62,7 +62,8 @@ Changed in 3.5.1: each card carries one Guide link to its guide section
 Changed in 3.6.0: the Waveform Editor card joins the card locks (WP-1).
 
 Changed in 3.7.0: the shared stem-separator state stub carries the guitar,
-piano, two-stem, format, bit-depth and sample-rate controls (WP-6).
+piano, two-stem, format, bit-depth and sample-rate controls (WP-6), and
+TestStemSeparatorCard locks the Model and Device rows above Stems (D42).
 """
 
 import sys
@@ -2307,9 +2308,9 @@ class TestStemSeparatorCard:
         state = _make_state(root)
         _import.build(parent, state)
         texts = [str(label.cget("text")).strip() for label in _find_labels(parent)]
-        model_at = next(i for i, text in enumerate(texts) if text.startswith("Model"))
-        device_at = next(i for i, text in enumerate(texts) if text.startswith("Device"))
-        stems_at = next(i for i, text in enumerate(texts) if text.startswith("Stems"))
+        model_at = texts.index("Model:")
+        device_at = texts.index("Device:")
+        stems_at = texts.index("Stems:")
         assert model_at < stems_at
         assert device_at < stems_at
 

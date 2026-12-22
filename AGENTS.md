@@ -408,7 +408,9 @@ host with the `ml` extra and fail on CI without it.
 The UI of every program in the suite must be as intuitive as possible. Place
 controls in the order the user needs them: when one setting depends on, enables
 or limits the choices of another, the controlling setting comes first, followed
-by the setting it controls.
+by the setting it controls. When an existing window or card is next touched,
+bring its field order into line with this rule; a violation found in that work
+is a defect, fixed in the same change.
 
 - **A dependency sets the order.** If field 2 needs the result of field 1, field
   1 is first and field 2 follows it, top to bottom and left to right. Examples:
@@ -426,8 +428,9 @@ by the setting it controls.
   used.
 - **Lock the order and the pictures.** When a window or card is built or
   reordered, add a test that asserts the group or field order, and update the
-  guide bullets, the guide figure and the presentation slide to match. Worked
-  example: Stem Separator's Setup tab runs Output, Model and device, Stems,
+  guide bullets, the guide figure and, where the layout or controls changed,
+  the presentation slide to match. Worked example: Stem Separator's Setup tab
+  runs Output, Model and device, Stems,
   locked by `stem_separator/tests/test_setup_tab.py::TestGroupOrder`; the Master
   Driver card follows the same order, locked by
   `master_driver/tests/test_ui_cards.py::TestStemSeparatorCard`.

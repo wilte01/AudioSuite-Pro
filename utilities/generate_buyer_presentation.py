@@ -12,7 +12,7 @@ Usage (from anywhere, under the project .venv)::
 Changed in 3.6.0: initial version - reproduces the 15-slide buyer deck in
 code, including the Undo Tag Edits callouts and current layout.
 
-Changed in 3.7.0: refreshes the measured figures for the WP-6 tree (58,736
+Changed in 3.7.0: refreshes the measured figures for the WP-6 tree (58,739
 Markdown lines, 16,125 collected tests, £267k - 779k replacement range, 234k
 test lines on the cover).
 """
@@ -46,7 +46,7 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (58,736 exact at 3.7.0).
+#: Rounded Markdown line count quoted on slide 7 (58,739 exact at 3.7.0).
 MARKDOWN_LINES = "58,700"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "181k"
@@ -854,7 +854,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("875", "commits in 90 days", "one continuous build cycle", NAVY),
+        ("876", "commits in 90 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

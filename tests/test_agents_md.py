@@ -51,6 +51,8 @@ file can be locked the same way.
 Changed in 2.5.0: ``Launchers Are Linted`` joins the section inventory -
 the launcher lint policy (one E402 exemption, the Ruff file-set lock) was
 recorded in AGENTS.md and is frozen like every other section.
+Changed in 3.7.0: freezes the ``Field Order Follows Dependencies`` section and
+its four rule bullets (D42), so the UI field-order rule cannot vanish.
 """
 
 from __future__ import annotations
@@ -78,7 +80,7 @@ from tests.external_records import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 AGENTS = REPO_ROOT / "AGENTS.md"
 
-#: Every ``- **lead-in**`` rule bullet, frozen at 35 entries.
+#: Every ``- **lead-in**`` rule bullet, frozen at 39 entries.
 RULE_INVENTORY: tuple[str, ...] = (
     "Legacy `§N` citations.",
     "The `PLAN_*.md` files are the decision record, not instructions.",
@@ -115,9 +117,13 @@ RULE_INVENTORY: tuple[str, ...] = (
     "Unused scaffold must not remain.",
     "Lock deleted public APIs with an AST test.",
     "Clean up alongside deletion.",
+    "A dependency sets the order.",
+    "Apply it on every surface.",
+    "Show the dependency, not only its position.",
+    "Lock the order and the pictures.",
 )
 
-#: Every ``## `` section, frozen at 21 entries.
+#: Every ``## `` section, frozen at 22 entries.
 SECTION_INVENTORY: tuple[str, ...] = (
     "Scope & Authority",
     "The Gate — run before marking anything done",
@@ -127,6 +133,7 @@ SECTION_INVENTORY: tuple[str, ...] = (
     "Test File Naming",
     "Shared Config Pattern",
     "GUI (Tkinter) Testing",
+    "Field Order Follows Dependencies",
     "Startup Pre-Flight Guard (Do Not Disable)",
     "Launchers Are Linted",
     "Byte-level Safety",
