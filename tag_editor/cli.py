@@ -9,6 +9,10 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+
+Changed in 3.7.0: ``--field`` accepts a free field name (including
+``disc``, ``artwork``, ``lyrics``, ``synced_lyrics`` and ``custom:NAME``)
+so the CLI matches the extended Tag Editor field list (plan WP-7).
 """
 
 from __future__ import annotations
@@ -30,7 +34,6 @@ from audio_suite_shared.tag_templates import (
 )
 from tag_editor.core.csv_io import CsvImportPlan, build_import_plan
 from tag_editor.core.processor import (
-    FIELD_LABELS,
     EditResult,
     FieldEdit,
     TagEditorProcessor,
@@ -213,8 +216,8 @@ def _run_copy(
 @_opt_json
 @click.option(
     "--field",
-    type=click.Choice(list(FIELD_LABELS)),
-    help="Editable tag field to write (single-file mode).",
+    type=str,
+    help=("Tag field to write: a key or label, or custom:NAME (single-file mode)."),
 )
 @click.option("--value", default=None, help="New field value.")
 @click.option("--clear", is_flag=True, default=False, help="Remove the field.")

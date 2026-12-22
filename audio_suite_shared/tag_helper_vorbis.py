@@ -31,13 +31,19 @@ shared field engine can drive Vorbis comments without its own container code
 Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
+Changed in 3.7.0: adds custom-field writes and discovery, artwork removal,
+lyrics removal, and native multi-value list writes for the extended Tag
+Editor field list (plan WP-7).
+
 """
 
 import logging
 import os
+from collections.abc import Sequence
 from typing import Any
 
 from .exceptions import AudioTagError
+from .tag_helper_base import _MULTI_VALUE_FIELDS as MULTI_VALUE_FIELDS
 from .tag_helper_base import BaseTagHandler, LyricsTags
 
 # Emit through the tag-helper subsystem logger: the logger name is part of
@@ -53,6 +59,10 @@ class VorbisHandler(BaseTagHandler):
     """Handler for Vorbis-comment files: FLAC, OGG, Opus, and Speex."""
 
     convention = "vorbis"
+    supports_plain_lyrics = True
+    supports_synced_lyrics = True
+    supports_multi_value = True
+    supports_custom_fields = True
 
     def load(self) -> None:
         """Load the audio file and its Vorbis comment tags."""
@@ -336,6 +346,28 @@ class VorbisHandler(BaseTagHandler):
                 )
         return None
 
+    def remove_artwork(self) -> None:
+        """Remove embedded cover art from FLAC or Ogg/Opus and save."""
+        ext = os.path.splitext(self.path)[1].lower()
+        if ext == ".flac":
+            if self._audio is None:
+                return
+            self._audio.clear_pictures()
+            self._audio.save()
+            return
+        if self._audio is None:
+            return
+        matched = [
+            key
+            for key in list(self._audio.keys())
+            if str(key).lower() == "metadata_block_picture"
+        ]
+        if not matched:
+            return
+        for key in matched:
+            del self._audio[key]
+        self.save()
+
     def read_custom_genre_fields(self) -> dict[str, str | None]:
         """Read suite-specific custom genre fields from Vorbis comment fields.
 
@@ -445,6 +477,69 @@ class VorbisHandler(BaseTagHandler):
                 return str(values[0])
         return None
 
+    _RESERVED_COMMENT_KEYS: frozenset[str] = frozenset(
+        {
+            "title",
+            "artist",
+            "album",
+            "albumartist",
+            "tracknumber",
+            "discnumber",
+            "date",
+            "genre",
+            "comment",
+            "description",
+            "lyrics",
+            "syncedlyrics",
+            "metadata_block_picture",
+        }
+    )
+
+    def read_custom_fields(self) -> dict[str, str]:
+        """Return every non-core Vorbis comment as a custom field.
+
+        Core editable keys, lyric slots and the cover-art comment are left out
+        because they have first-class fields of their own.
+
+        Returns:
+            Comment name -> first value, in stored order.
+        """
+        found: dict[str, str] = {}
+        if not self._audio:
+            return found
+        for key in list(self._audio.keys()):
+            name = str(key)
+            if name.lower() in self._RESERVED_COMMENT_KEYS:
+                continue
+            values = self._audio[key]
+            if not values:
+                continue
+            found[name] = str(values[0])
+        return found
+
+    def write_custom_field(self, name: str, value: str | None) -> None:
+        """Write or remove one Vorbis comment and save.
+
+        Comment names are case-insensitive here, so existing spellings are
+        removed before the new value is stored in place (keeping FLAC's
+        in-place comment dict mutation intact).
+
+        Args:
+            name: Vorbis comment name.
+            value: Value to store, or ``None`` to remove the comment.
+        """
+        cleaned = name.strip()
+        if not cleaned:
+            raise AudioTagError("A custom field needs a name")
+        self._ensure_tags()
+        target = cleaned.lower()
+        for key in list(self._audio.keys()):
+            if str(key).lower() == target:
+                del self._audio[key]
+        if value is not None:
+            self._audio[cleaned] = [str(value)]
+        self.save()
+
     def read_isrcs(self) -> tuple[str, ...]:
         """Read the ISRCs stored in the ``ISRC`` Vorbis comment.
 
@@ -509,15 +604,21 @@ class VorbisHandler(BaseTagHandler):
         )
         return track_gain, album_gain
 
-    def write_synced_lyrics(self, lrc_text: str) -> None:
+    def write_synced_lyrics(self, lrc_text: str | None) -> None:
         """Write LRC text to the ``SYNCEDLYRICS`` Vorbis comment and save.
 
         Plain unsynced lyrics stored in ``LYRICS`` are left untouched so both
-        coexist.
+        coexist. ``None`` removes the synced comment.
 
         Args:
-            lrc_text: LRC lyrics text to store verbatim.
+            lrc_text: LRC lyrics text to store verbatim, or ``None`` to remove.
         """
+        if lrc_text is None:
+            if self._audio is None or "syncedlyrics" not in self._audio:
+                return
+            del self._audio["syncedlyrics"]
+            self.save()
+            return
         self._ensure_tags()
         self._audio["syncedlyrics"] = [lrc_text]
         self.save()
@@ -558,15 +659,21 @@ class VorbisHandler(BaseTagHandler):
                 plain = str(self._audio["lyrics"][0])
         return LyricsTags(synced=synced, plain=plain)
 
-    def write_plain_lyrics(self, text: str) -> None:
+    def write_plain_lyrics(self, text: str | None) -> None:
         """Write plain lyrics to the ``LYRICS`` Vorbis comment and save.
 
         Synced lyrics stored in ``SYNCEDLYRICS`` are left untouched so both
-        can coexist.
+        can coexist. ``None`` removes the plain comment.
 
         Args:
-            text: Plain lyric text to store.
+            text: Plain lyric text to store, or ``None`` to remove it.
         """
+        if text is None:
+            if self._audio is None or "lyrics" not in self._audio:
+                return
+            del self._audio["lyrics"]
+            self.save()
+            return
         self._ensure_tags()
         self._audio["lyrics"] = [text]
         self.save()
@@ -632,6 +739,62 @@ class VorbisHandler(BaseTagHandler):
                 del self._audio[key]
         if value is not None:
             self._audio[keys[0]] = [value]
+        self.save()
+
+    _MULTI_KEYS_BY_FIELD: dict[str, tuple[str, ...]] = {
+        "title": ("title",),
+        "artist": ("artist",),
+        "album": ("album",),
+        "album_artist": ("albumartist",),
+        "genre": ("genre",),
+    }
+
+    def read_multi_values(self, field: str) -> list[str]:
+        """Read every list value stored in the field's Vorbis comment.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+
+        Returns:
+            Stored values in order, or an empty list when absent.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        keys = self._MULTI_KEYS_BY_FIELD.get(field)
+        if keys is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if not self._audio:
+            return []
+        for key in keys:
+            if key in self._audio:
+                return [str(value) for value in self._audio[key]]
+        return []
+
+    def write_multi_values(self, field: str, values: Sequence[str] | None) -> None:
+        """Write or clear one multi-value Vorbis comment and save.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+            values: Values to store, or ``None`` to remove the comment.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        keys = self._MULTI_KEYS_BY_FIELD.get(field)
+        if keys is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if values is None or len(values) == 0:
+            self.write_editable_tag(field, None)
+            return
+        if len(values) == 1:
+            self.write_editable_tag(field, str(values[0]))
+            return
+        self._ensure_tags()
+        for key in keys:
+            if key in self._audio:
+                del self._audio[key]
+        self._audio[keys[0]] = [str(value) for value in values]
         self.save()
 
     def delete_tags(self) -> None:

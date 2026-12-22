@@ -23,6 +23,24 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The Tag Editor gains extended fields, custom fields, multi-value cells,
+  lyrics and artwork.** The Field list now includes Disc, Artwork, Plain
+  Lyrics, Synced Lyrics and any `custom:NAME` freeform field, while the
+  shared nine-field `EDITABLE_FIELDS` list and the ASX stub schema v1 stay
+  unchanged. Title, Artist, Album, Album Artist and Genre accept several
+  values separated by ` | ` (with `\|` and `\\` escapes) and store them
+  natively: ID3v2.4 null-separated frames for MP3/WAV/AIFF/DSF, Vorbis
+  comment lists, MP4 data atom lists, NUL-separated APEv2 items and
+  repeated WMA/ASF attributes. Artwork can be set from a JPEG path or data
+  URI and removed; plain and synced lyrics are independent slots (M4A/MP4
+  supports plain lyrics only); custom fields read, write and clear on every
+  supported container. The grid shows the new columns and a Custom Fields
+  summary, CSV export/import covers the extended fields and appends sorted
+  `custom:NAME` columns (artwork cells accept a data URI or a JPEG path
+  inside the library folder), and Copy Fields, Templates and `audiosuite
+  tag-edit --field` accept the new fields. Bulk operations stay on the nine
+  core fields, and every write keeps the audio unchanged and joins the
+  normal undo batch.
 - **WMA files now carry editable tags across the suite.** WMA/ASF has a shared
   tag handler: the nine editable fields map to `Title`, `Author`,
   `WM/AlbumTitle`, `WM/AlbumArtist`, `WM/TrackNumber`, `WM/PartOfSet`,

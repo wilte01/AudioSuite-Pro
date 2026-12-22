@@ -17,6 +17,9 @@ embedded picture and its mime type, ``image_dimensions`` measures it, and
 bytes**, never from the mime the container claims: some writers store
 ``image/jpeg`` over PNG data, and a ``.jpg`` file holding PNG bytes is the kind
 of lie a user only discovers when a player rejects it.
+
+Changed in 3.7.0: adds ``remove_artwork`` for the extended Tag Editor
+artwork field (plan WP-7).
 """
 
 from __future__ import annotations
@@ -223,3 +226,14 @@ def embed_artwork(path: str, jpeg_bytes: bytes) -> None:
     """
     record_tag_edit_snapshot(path, "embed_artwork")
     TagHandlerFactory.get_handler(path).embed_artwork(jpeg_bytes)
+
+
+@handle_audio_errors(reraise=True, context="artwork_remove")
+def remove_artwork(path: str) -> None:
+    """Remove embedded cover art from any supported audio file.
+
+    Args:
+        path: Path to the audio file.
+    """
+    record_tag_edit_snapshot(path, "remove_artwork")
+    TagHandlerFactory.get_handler(path).remove_artwork()

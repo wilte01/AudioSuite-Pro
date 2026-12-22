@@ -32,11 +32,16 @@ interface and each handler declares its ``convention`` — the two primitives
 every container without the engine touching mutagen (WP-6).
 
 Changed in 3.7.0: re-exports the new ``ASFHandler`` for ``.wma`` (plan WP-7).
+
+Changed in 3.7.0: adds ``write_custom_field``, custom-field discovery,
+artwork removal, lyrics removal through ``None``, and the multi-value
+handler hooks used by the extended Tag Editor field list (plan WP-7).
 """
 
 import abc
 import logging
 from collections.abc import Callable as Callable
+from collections.abc import Sequence as _Sequence
 from dataclasses import dataclass
 from importlib import import_module as _import_module
 from typing import TYPE_CHECKING, Any, Union
@@ -84,6 +89,20 @@ already had a disc *read* (``read_disc_number``); only the write mapping was
 missing.
 """
 
+#: The freeform fields that can hold more than one value per file.  Each
+#: container stores them natively: ID3v2.4 null-separated text frames, Vorbis
+#: comment lists, APEv2 NUL-separated text values, repeated MP4 data atoms and
+#: repeated ASF attributes.  Numeric pair fields (track/disc), the date and the
+#: comment slot stay single-valued.
+_MULTI_VALUE_FIELDS: tuple[str, ...] = (
+    "title",
+    "artist",
+    "album",
+    "album_artist",
+    "genre",
+)
+"""Canonical editable fields that support multi-value editing (plan WP-7)."""
+
 
 @dataclass(frozen=True)
 class LyricsTags:
@@ -115,6 +134,14 @@ class BaseTagHandler(abc.ABC):
     #: container key, so a new handler must declare it and implement the two key
     #: primitives below.
     convention: str = ""
+
+    #: Capability flags for the Tag Editor's extended field list.  A concrete
+    #: handler sets the flags it supports; the base defaults keep an unknown or
+    #: stub handler honest (fields are hidden rather than failing halfway).
+    supports_plain_lyrics: bool = False
+    supports_synced_lyrics: bool = False
+    supports_multi_value: bool = False
+    supports_custom_fields: bool = False
 
     def __init__(self, path: str) -> None:
         """Initialise the handler with the path to the audio file.
@@ -292,6 +319,69 @@ class BaseTagHandler(abc.ABC):
         """
         return None
 
+    def read_custom_fields(self) -> dict[str, str]:
+        """Return every discoverable custom/freeform field in the file.
+
+        The base implementation returns an empty mapping; each concrete
+        handler lists its own freeform namespace (ID3 ``TXXX`` descriptions,
+        non-core Vorbis comments and APEv2 items, MP4 iTunes freeform atoms
+        and discoverable ASF attributes).
+
+        Returns:
+            Custom field name -> first text value, in stored order.
+        """
+        return {}
+
+    def write_custom_field(self, name: str, value: str | None) -> None:
+        """Write or remove one custom/freeform tag and save immediately.
+
+        Args:
+            name: Custom field name, e.g. ``'MUSICBRAINZ_ALBUMID'``.
+            value: String value to store, or ``None`` to remove the field.
+
+        Raises:
+            AudioTagError: If the handler has no custom-field writer.
+        """
+        raise AudioTagError(
+            f"write_custom_field is not supported for {type(self).__name__}"
+        )
+
+    def read_multi_values(self, field: str) -> list[str]:
+        """Read every stored value for one multi-value editable field.
+
+        Args:
+            field: Canonical field name, normally one of
+                :data:`_MULTI_VALUE_FIELDS`.
+
+        Returns:
+            The stored values in order; an empty list when the field is absent.
+        """
+        value = self.read_editable_tags().get(field)
+        return [value] if value is not None else []
+
+    def write_multi_values(self, field: str, values: _Sequence[str] | None) -> None:
+        """Write or clear one multi-value editable field and save immediately.
+
+        The base implementation can only hold a single value; handlers whose
+        containers support lists override this method.
+
+        Args:
+            field: Canonical field name.
+            values: Values to store, or ``None`` to remove the field.
+
+        Raises:
+            AudioTagError: If the container cannot store multiple values.
+        """
+        if values is None or len(values) == 0:
+            self.write_editable_tag(field, None)
+            return
+        if len(values) == 1:
+            self.write_editable_tag(field, values[0])
+            return
+        raise AudioTagError(
+            f"Multi-value editing is not supported for {type(self).__name__}"
+        )
+
     def read_isrcs(self) -> tuple[str, ...]:
         """Read every ISRC recorded in the file.
 
@@ -392,11 +482,12 @@ class BaseTagHandler(abc.ABC):
         """
         return None
 
-    def write_synced_lyrics(self, lrc_text: str) -> None:
+    def write_synced_lyrics(self, lrc_text: str | None) -> None:
         """Embed LRC-formatted synced lyrics and save immediately.
 
         Args:
-            lrc_text: LRC lyrics text to store.
+            lrc_text: LRC lyrics text to store, or ``None`` to remove the
+                synced lyrics field.
 
         Raises:
             AudioTagError: If the file's handler does not support synced
@@ -415,11 +506,12 @@ class BaseTagHandler(abc.ABC):
         """
         return LyricsTags()
 
-    def write_plain_lyrics(self, text: str) -> None:
+    def write_plain_lyrics(self, text: str | None) -> None:
         """Embed unsynced (plain text) lyrics and save immediately.
 
         Args:
-            text: Plain lyric text to store.
+            text: Plain lyric text to store, or ``None`` to remove the plain
+                lyrics field.
 
         Raises:
             AudioTagError: If the file's handler does not support plain
@@ -436,6 +528,16 @@ class BaseTagHandler(abc.ABC):
             True when cover art is present in the file's tag container.
         """
         return False
+
+    def remove_artwork(self) -> None:
+        """Remove any embedded cover artwork and save immediately.
+
+        Raises:
+            AudioTagError: If the handler cannot remove artwork.
+        """
+        raise AudioTagError(
+            f"remove_artwork is not supported for {type(self).__name__}"
+        )
 
     def read_replaygain(self) -> tuple[str | None, str | None]:
         """Read the ReplayGain track and album gain tags.

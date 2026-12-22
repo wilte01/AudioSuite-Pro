@@ -17,6 +17,41 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WP-7 stage 2: extended Tag Editor field list, custom/multi-value editing,
+  lyrics/artwork UI and CSV extension (PLAN_2026-12-17_feature_roadmap.md).**
+  `tag_helper_base.py` adds capability flags (`supports_plain_lyrics`,
+  `supports_synced_lyrics`, `supports_multi_value`,
+  `supports_custom_fields`), the private `_MULTI_VALUE_FIELDS` list, and base
+  methods `read_custom_fields`, `write_custom_field`, `read_multi_values`,
+  `write_multi_values`, `remove_artwork` plus `None` clearing for lyrics.
+  Every convention implements them: MP3/IFF/DSF (TXXX custom frames, ID3v2.4
+  null-separated text frames, ID3 SYLT/USLT clearing), Vorbis (comment lists,
+  METADATA_BLOCK_PICTURE/FLAC pictures), MP4 (iTunes freeform atoms, multiple
+  data atoms, `covr`), APEv2 (NUL-separated items, cover art) and ASF
+  (discovered attributes, repeated attributes, `WM/Picture`).
+  `tag_helper_writer.py`, `tag_helper_reader.py`, `tag_helper_art.py` and
+  `tag_helper.py` add the facade helpers (`write_custom_field`,
+  `read_custom_fields`, `remove_artwork`, `write_multi_values`).
+  `tag_field_engine.py` adds `EDITOR_FIELD_LABELS`, `EXTENDED_EDITOR_FIELDS`,
+  `canonical_editor_field`, `join_multi_values`/`split_multi_values`, artwork
+  data-URI helpers, `read_editor_fields`, `write_editor_field`,
+  `supports_editor_field`, `diff_template` and `write_template`; the locked
+  nine-field `FIELD_RULES` and `EDITABLE_FIELDS` are untouched.
+  `tag_templates.py` resolves extended/custom fields and multi-value cells for
+  Copy Fields and saved templates. The Tag Editor gains the extended
+  `FIELD_LABELS` plus `CORE_FIELD_LABELS`, editable Field combobox, extended
+  grid columns and Custom Fields summary, processor dispatch through the shared
+  engine with validation/dry-run/undo kept, CSV dynamic `custom:NAME` columns
+  and artwork path containment, and a free-form `tag-edit --field` option.
+  `asx_stub.py` schema v1 remains at nine fields; `test_tag_helper.py` still
+  freezes `EDITABLE_FIELDS`. Tests add
+  `tests/test_tag_editor_extended.py` covering real MP3/FLAC/OGG/Opus/M4A/WMA/
+  APEv2 round trips with decoded PCM and FLAC frame-byte comparisons, custom
+  and multi-value data, CSV, Copy Fields, CLI and the frozen contracts; the
+  earlier tag-helper writer, processor, app and CLI patch seams are updated to
+  the extended reader. Guides (Tag Editor, CLI reference), the new-user
+  presentation, CHANGELOG and this file are updated; sale-pack figures are
+  refreshed.
 - **WP-7 stage 1: ASF/WMA tag handler and shared tag-field support
   (PLAN_2026-12-17_feature_roadmap.md).** NEW
   `audio_suite_shared/tag_helper_asf.py` implements `ASFHandler` (family

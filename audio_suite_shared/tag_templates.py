@@ -16,6 +16,10 @@ message instead of being silently dropped.  Every write of one template to many
 files runs inside a single undo batch, so Undo Tag Edits reverts the whole apply.
 
 Changed in 2.6.0: new — plan F-E7 (tag copy/template).
+
+Changed in 3.7.0: Copy Fields and templates include the extended Tag Editor
+fields (disc, artwork, plain/synced lyrics, ``custom:NAME`` and multi-value
+lists) through ``TagFieldEngine.read_editor_fields`` (plan WP-7).
 """
 
 from __future__ import annotations
@@ -29,8 +33,14 @@ from typing import Any
 from . import suite_config
 from .batch_undo import active_batch, get_active_batch_id
 from .exceptions import AudioSuiteError, AudioTagError, user_message_for
-from .tag_field_engine import TagFieldEngine, rule_for
+from .tag_field_engine import (
+    TagFieldEngine,
+    canonical_editor_field,
+    is_extended_editor_field,
+    rule_for,
+)
 from .tag_handler_factory import TagHandlerFactory
+from .tag_helper_base import EDITABLE_FIELDS
 
 #: Shared-config key the templates live under (``audio_suite_config.json``).
 CONFIG_KEY = "tag_templates"
@@ -172,7 +182,9 @@ def parse_fields(text: str | Iterable[str]) -> tuple[str, ...]:
     for name in names:
         if not name:
             continue
-        canonical = rule_for(name).name
+        canonical = canonical_editor_field(name)
+        if canonical is None:
+            canonical = rule_for(name).name
         if canonical not in resolved:
             resolved.append(canonical)
     if not resolved:
@@ -203,15 +215,28 @@ def template_from_file(
     """
     names = parse_fields(fields)
     engine = TagFieldEngine(path, snapshot_operation=SNAPSHOT_OPERATION)
-    stored = engine.read_fields()
-    for field_name in names:
-        if field_name not in stored:
-            raise AudioTagError(
-                f"field {field_name!r} is not available for {engine.convention} files"
-            )
+    stored = engine.read_editor_fields()
+    rule_stored: dict[str, str | None] | None = None
     values: dict[str, str] = {}
     for field_name in names:
-        value = stored[field_name]
+        if field_name in EDITABLE_FIELDS:
+            value = stored.get(field_name)
+        elif is_extended_editor_field(field_name):
+            if not engine.supports_editor_field(field_name):
+                raise AudioTagError(
+                    f"field {field_name!r} is not available for "
+                    f"{engine.convention} files"
+                )
+            value = stored.get(field_name)
+        else:
+            if rule_stored is None:
+                rule_stored = engine.read_fields()
+            if field_name not in rule_stored:
+                raise AudioTagError(
+                    f"field {field_name!r} is not available for "
+                    f"{engine.convention} files"
+                )
+            value = rule_stored[field_name]
         if value:
             values[field_name] = value
     if not values:
@@ -276,7 +301,9 @@ def apply_template(
         path = Path(target)
         try:
             engine = TagFieldEngine(path, snapshot_operation=SNAPSHOT_OPERATION)
-            result = TemplateResult(path=path, changes=engine.diff(template.fields))
+            result = TemplateResult(
+                path=path, changes=engine.diff_template(template.fields)
+            )
         except AudioSuiteError as exc:
             results.append(TemplateResult(path=path, error=user_message_for(exc)))
             continue
@@ -301,7 +328,7 @@ def _write_pending(
     """Write every planned file, recording one file's failure on its result."""
     for result, engine in pending:
         try:
-            engine.write_fields(template.fields)
+            engine.write_template(template.fields)
         except AudioSuiteError as exc:
             result.error = user_message_for(exc)
             continue

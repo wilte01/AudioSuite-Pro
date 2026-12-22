@@ -35,14 +35,20 @@ this module may be the first tag-helper module imported in a fresh interpreter
 Changed in 3.7.0: new ASF/WMA tag handler (plan WP-7) — nine editable
 fields, custom attributes, artwork, lyrics, ReplayGain and the shared
 key-rule fields, with convention ``"asf"`` for the field engine.
+
+Changed in 3.7.0: adds custom-field writes and discovery, artwork removal,
+lyrics removal, and repeated ASF attributes for multi-value editing (plan
+WP-7).
 """
 
 import logging
 import os
 import struct
+from collections.abc import Sequence
 from typing import Any
 
 from .exceptions import AudioTagError
+from .tag_helper_base import _MULTI_VALUE_FIELDS as MULTI_VALUE_FIELDS
 from .tag_helper_base import BaseTagHandler, LyricsTags
 
 # Emit through the tag-helper subsystem logger: the logger name is part of
@@ -207,6 +213,10 @@ class ASFHandler(BaseTagHandler):
     """Handler for WMA files using ASF attributes."""
 
     convention = "asf"
+    supports_plain_lyrics = True
+    supports_synced_lyrics = True
+    supports_multi_value = True
+    supports_custom_fields = True
 
     def load(self) -> None:
         """Load the WMA/ASF file and its ASF attribute list.
@@ -468,6 +478,13 @@ class ASFHandler(BaseTagHandler):
             return False
         return any(str(key).lower() == _PICTURE_KEY.lower() for key, _ in self._tags)
 
+    def remove_artwork(self) -> None:
+        """Remove every ``WM/Picture`` attribute and save when present."""
+        if not self.has_artwork():
+            return
+        self._delete_attributes(_PICTURE_KEY)
+        self.save()
+
     def read_custom_genre_fields(self) -> dict[str, str | None]:
         """Read suite-specific custom genre fields from ASF attributes.
 
@@ -539,6 +556,39 @@ class ASFHandler(BaseTagHandler):
         """
         return self._read_text(name)
 
+    def read_custom_fields(self) -> dict[str, str]:
+        """Return discoverable custom ASF attributes with their first value.
+
+        Uses the same filter as the Metadata Scrubber checklist: standard ASF
+        fields, the ``WM/`` namespace and the handler's technical attributes
+        are not custom fields.
+
+        Returns:
+            Attribute name -> first text value, in stored order.
+        """
+        found: dict[str, str] = {}
+        for name in discoverable_asf_attribute_names(self._tags):
+            value = self._read_text(name)
+            if value is not None:
+                found[name] = value
+        return found
+
+    def write_custom_field(self, name: str, value: str | None) -> None:
+        """Write or remove one custom ASF attribute and save.
+
+        Args:
+            name: Attribute name.
+            value: Value to store, or ``None`` to remove every matching
+                attribute case-insensitively.
+        """
+        cleaned = name.strip()
+        if not cleaned:
+            raise AudioTagError("A custom field needs a name")
+        if value is None and self._tags is None:
+            return
+        self.set_field_key(cleaned, value)
+        self.save()
+
     def read_isrcs(self) -> tuple[str, ...]:
         """Read ISRCs stored in ``ISRC`` or ``WM/ISRC`` attributes.
 
@@ -593,26 +643,41 @@ class ASFHandler(BaseTagHandler):
             plain=self._read_text(*_PLAIN_LYRICS_KEYS),
         )
 
-    def write_synced_lyrics(self, lrc_text: str) -> None:
+    def _delete_text_if_present(self, *names: str) -> None:
+        """Remove matching attributes and save only when one existed."""
+        if self._tags is None:
+            return
+        before = len(self._tags)
+        self._delete_attributes(*names)
+        if len(self._tags) != before:
+            self.save()
+
+    def write_synced_lyrics(self, lrc_text: str | None) -> None:
         """Write LRC text to ``WM/SyncedLyrics`` and save.
 
         Plain lyrics stored in ``WM/Lyrics`` are left untouched so both
-        coexist.
+        coexist. ``None`` removes the synced attributes.
 
         Args:
-            lrc_text: LRC lyrics text to store verbatim.
+            lrc_text: LRC lyrics text to store verbatim, or ``None`` to remove.
         """
+        if lrc_text is None:
+            self._delete_text_if_present(*_SYNCED_LYRICS_KEYS)
+            return
         self._write_text("WM/SyncedLyrics", lrc_text)
 
-    def write_plain_lyrics(self, text: str) -> None:
+    def write_plain_lyrics(self, text: str | None) -> None:
         """Write plain lyrics to ``WM/Lyrics`` and save.
 
         Synced lyrics stored in ``WM/SyncedLyrics`` are left untouched so both
-        can coexist.
+        can coexist. ``None`` removes the plain attributes.
 
         Args:
-            text: Plain lyric text to store.
+            text: Plain lyric text to store, or ``None`` to remove it.
         """
+        if text is None:
+            self._delete_text_if_present(*_PLAIN_LYRICS_KEYS)
+            return
         self._write_text("WM/Lyrics", text)
 
     def read_editable_tags(self) -> dict[str, str | None]:
@@ -641,6 +706,60 @@ class ASFHandler(BaseTagHandler):
         if key is None:
             raise AudioTagError(f"Unsupported editable tag field: {field}")
         self.set_field_key(key, value)
+        self.save()
+
+    _MULTI_KEYS_BY_FIELD: dict[str, str] = {
+        "title": "Title",
+        "artist": "Author",
+        "album": "WM/AlbumTitle",
+        "album_artist": "WM/AlbumArtist",
+        "genre": "WM/Genre",
+    }
+
+    def read_multi_values(self, field: str) -> list[str]:
+        """Read every repeated ASF attribute value for the field.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+
+        Returns:
+            Values in stored attribute order, or an empty list when absent.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        key = self._MULTI_KEYS_BY_FIELD.get(field)
+        if key is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        values: list[str] = []
+        for attribute in self._attributes(key):
+            text = self._attribute_text(attribute)
+            if text is not None:
+                values.append(text)
+        return values
+
+    def write_multi_values(self, field: str, values: Sequence[str] | None) -> None:
+        """Write or clear repeated ASF attributes for one field and save.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+            values: Values to store, or ``None`` to remove the field.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        key = self._MULTI_KEYS_BY_FIELD.get(field)
+        if key is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if values is None or len(values) == 0:
+            self.write_editable_tag(field, None)
+            return
+        if len(values) == 1:
+            self.write_editable_tag(field, str(values[0]))
+            return
+        tags = self._ensure_tags()
+        self._delete_attributes(key)
+        tags[key] = [str(value) for value in values]
         self.save()
 
     def delete_tags(self) -> None:

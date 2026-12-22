@@ -1,4 +1,10 @@
-"""csv_io.py — CSV import and export for the freeform Tag Editor."""
+"""csv_io.py — CSV import and export for the freeform Tag Editor.
+
+Changed in 3.7.0: exports and imports the extended field list (disc,
+artwork, plain/synced lyrics, ``custom:NAME`` columns and ``" | "``
+multi-value cells).  CSV artwork cells accept a data URI or an image path
+confined to the library root (plan WP-7).
+"""
 
 from __future__ import annotations
 
@@ -15,6 +21,7 @@ from audio_suite_shared.exceptions import (
     AudioTagError,
     map_to_audio_error,
 )
+from audio_suite_shared.tag_field_engine import ARTWORK_FIELD, CUSTOM_FIELD_PREFIX
 from tag_editor.core.processor import (
     FIELD_LABELS,
     FieldEdit,
@@ -152,10 +159,19 @@ def _read_rows(
             value = row.get(header)
             if not isinstance(value, str) or value == "":
                 continue
+            if field_name == ARTWORK_FIELD and not value.startswith("data:"):
+                artwork_path = _contained_path(value, root)
+                if artwork_path is None:
+                    row_errors.append(
+                        f"Row {line}: outside the library folder: {value}"
+                    )
+                    continue
+                value = str(artwork_path)
             try:
                 validated = validate_field_value(field_name, value)
             except AudioSuiteError as exc:
-                row_errors.append(f"Row {line}: {FIELD_LABELS[field_name]} — {exc}")
+                label = FIELD_LABELS.get(field_name, field_name)
+                row_errors.append(f"Row {line}: {label} — {exc}")
                 continue
             if validated is not None:
                 edits.append(FieldEdit(path=path, field=field_name, value=validated))
@@ -265,17 +281,28 @@ def export_csv(
         except (OSError, ValueError):
             root_path = None
     written = 0
+    loaded_rows = [row for row in rows if row.error is None]
+    custom_fields = sorted(
+        {
+            key
+            for row in loaded_rows
+            for key in row.values
+            if key.startswith(CUSTOM_FIELD_PREFIX)
+        }
+    )
+    fieldnames = [*EXPORT_FIELDNAMES, *custom_fields]
     try:
         with open(target, "w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(EXPORT_FIELDNAMES))
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
             writer.writeheader()
-            for row in rows:
-                if row.error is not None:
-                    continue
+            for row in loaded_rows:
                 record: dict[str, str] = {
                     FILE_COLUMN: _display_path(row.path, root_path)
                 }
                 for field_name in FIELD_LABELS:
+                    value = row.values.get(field_name)
+                    record[field_name] = value if value is not None else ""
+                for field_name in custom_fields:
                     value = row.values.get(field_name)
                     record[field_name] = value if value is not None else ""
                 writer.writerow(record)

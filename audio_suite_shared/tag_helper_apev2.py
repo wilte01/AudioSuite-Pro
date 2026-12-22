@@ -37,13 +37,19 @@ case-insensitive name so a rewrite cannot leave a duplicate behind (WP-6).
 Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
+Changed in 3.7.0: adds custom-field writes and discovery, artwork removal,
+lyrics removal, and NUL-separated multi-value item writes for the extended
+Tag Editor field list (plan WP-7).
+
 """
 
 import logging
 import os
+from collections.abc import Sequence
 from typing import Any
 
 from .exceptions import AudioTagError
+from .tag_helper_base import _MULTI_VALUE_FIELDS as MULTI_VALUE_FIELDS
 from .tag_helper_base import BaseTagHandler, LyricsTags
 
 # Emit through the tag-helper subsystem logger: the logger name is part of
@@ -61,6 +67,10 @@ class APEv2Handler(BaseTagHandler):
     """Handler for APEv2-tagged files: WavPack, Monkey's Audio, Musepack."""
 
     convention = "apev2"
+    supports_plain_lyrics = True
+    supports_synced_lyrics = True
+    supports_multi_value = True
+    supports_custom_fields = True
 
     def load(self) -> None:
         """Load the audio file and its APEv2 tags.
@@ -323,6 +333,21 @@ class APEv2Handler(BaseTagHandler):
             return False
         return any(key.lower() == _COVER_ART_KEY.lower() for key in self._tags.keys())
 
+    def remove_artwork(self) -> None:
+        """Remove the ``Cover Art (Front)`` item and save when present."""
+        if self._tags is None:
+            return
+        matched = [
+            key
+            for key in list(self._tags.keys())
+            if str(key).lower() == _COVER_ART_KEY.lower()
+        ]
+        if not matched:
+            return
+        for key in matched:
+            del self._tags[key]
+        self.save()
+
     def read_custom_genre_fields(self) -> dict[str, str | None]:
         """Read suite-specific custom genre fields from APEv2 items.
 
@@ -404,6 +429,50 @@ class APEv2Handler(BaseTagHandler):
         """
         return self._read_text(name)
 
+    def read_custom_fields(self) -> dict[str, str]:
+        """Return every non-core APEv2 text item as a custom field.
+
+        Core editable item names and the lyric/cover-art items are left out
+        because they have first-class fields of their own.
+
+        Returns:
+            Item name -> first value, in stored order.
+        """
+        found: dict[str, str] = {}
+        if self._tags is None:
+            return found
+        reserved = {
+            key.upper() for keys in self._KEYS_BY_FIELD.values() for key in keys
+        }
+        reserved.update({_COVER_ART_KEY.upper(), "LYRICS", "SYNCEDLYRICS"})
+        for key in list(self._tags.keys()):
+            name = str(key)
+            if name.upper() in reserved:
+                continue
+            try:
+                values = list(self._tags[key])
+            except (TypeError, ValueError):
+                continue
+            if not values:
+                continue
+            found[name] = str(values[0])
+        return found
+
+    def write_custom_field(self, name: str, value: str | None) -> None:
+        """Write or remove one arbitrary APEv2 text item and save.
+
+        Args:
+            name: APEv2 item name.
+            value: Value to store, or ``None`` to remove the item.
+        """
+        cleaned = name.strip()
+        if not cleaned:
+            raise AudioTagError("A custom field needs a name")
+        if value is None and self._tags is None:
+            return
+        self.set_field_key(cleaned, value)
+        self.save()
+
     def read_isrcs(self) -> tuple[str, ...]:
         """Read the ISRCs stored in the ``ISRC`` APEv2 item.
 
@@ -475,26 +544,45 @@ class APEv2Handler(BaseTagHandler):
             plain=self._read_text("LYRICS"),
         )
 
-    def write_synced_lyrics(self, lrc_text: str) -> None:
+    def _delete_text(self, *keys: str) -> None:
+        """Remove matching APEv2 items case-insensitively and save if any."""
+        if self._tags is None:
+            return
+        wanted = {key.upper() for key in keys}
+        removed = False
+        for existing in list(self._tags.keys()):
+            if str(existing).upper() in wanted:
+                del self._tags[existing]
+                removed = True
+        if removed:
+            self.save()
+
+    def write_synced_lyrics(self, lrc_text: str | None) -> None:
         """Write LRC text to the ``SYNCEDLYRICS`` APEv2 item and save.
 
         Plain unsynced lyrics stored in ``LYRICS`` are left untouched so both
-        coexist.
+        coexist. ``None`` removes the synced item.
 
         Args:
-            lrc_text: LRC lyrics text to store verbatim.
+            lrc_text: LRC lyrics text to store verbatim, or ``None`` to remove.
         """
+        if lrc_text is None:
+            self._delete_text("SYNCEDLYRICS")
+            return
         self._write_text("SYNCEDLYRICS", lrc_text)
 
-    def write_plain_lyrics(self, text: str) -> None:
+    def write_plain_lyrics(self, text: str | None) -> None:
         """Write plain lyrics to the ``LYRICS`` APEv2 item and save.
 
         Synced lyrics stored in ``SYNCEDLYRICS`` are left untouched so both
-        can coexist.
+        can coexist. ``None`` removes the plain item.
 
         Args:
-            text: Plain lyric text to store.
+            text: Plain lyric text to store, or ``None`` to remove it.
         """
+        if text is None:
+            self._delete_text("LYRICS")
+            return
         self._write_text("LYRICS", text)
 
     _KEYS_BY_FIELD: dict[str, tuple[str, ...]] = {
@@ -541,6 +629,60 @@ class APEv2Handler(BaseTagHandler):
                 del tags[key]
         if value is not None:
             tags[keys[0]] = value
+        self.save()
+
+    def read_multi_values(self, field: str) -> list[str]:
+        """Read every NUL-separated value stored in the field's item.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+
+        Returns:
+            Stored values in order, or an empty list when absent.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        keys = self._KEYS_BY_FIELD.get(field)
+        if keys is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if self._tags is None:
+            return []
+        for key in keys:
+            if key in self._tags:
+                try:
+                    return [str(value) for value in list(self._tags[key])]
+                except (TypeError, ValueError):
+                    return []
+        return []
+
+    def write_multi_values(self, field: str, values: Sequence[str] | None) -> None:
+        """Write or clear one multi-value APEv2 item and save.
+
+        Multiple values share one item separated by NUL bytes, matching the
+        D20 semantics pinned for ISRCs.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+            values: Values to store, or ``None`` to remove the item.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        keys = self._KEYS_BY_FIELD.get(field)
+        if keys is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if values is None or len(values) == 0:
+            self.write_editable_tag(field, None)
+            return
+        if len(values) == 1:
+            self.write_editable_tag(field, str(values[0]))
+            return
+        tags = self._ensure_tags()
+        for key in keys:
+            if key in tags:
+                del tags[key]
+        tags[keys[0]] = "\x00".join(str(value) for value in values)
         self.save()
 
     def delete_tags(self) -> None:

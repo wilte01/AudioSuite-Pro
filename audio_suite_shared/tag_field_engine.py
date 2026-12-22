@@ -45,21 +45,33 @@ persisted through a handler that saves immediately with no undo entry at all.
 
 Changed in 3.7.0: adds the ``asf`` convention and its key-rule attributes so
 WMA files are driven by the same field table (plan WP-7).
+
+Changed in 3.7.0: adds the extended Tag Editor field list (artwork, plain
+lyrics, synced lyrics and ``custom:NAME`` fields), multi-value edit syntax
+and ``write_editor_field`` with the ``diff_template`` / ``write_template``
+paths for Copy Fields and templates (plan WP-7).  ``EDITABLE_FIELDS`` and
+``FIELD_RULES`` stay the nine-field core used by the other tools.
 """
 
 from __future__ import annotations
 
+import base64
 import logging
 import os
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .audio_formats import FORMAT_MATRIX
-from .batch_undo import record_tag_edit_snapshot
+from .batch_undo import discard_tag_edit_snapshot, record_tag_edit_snapshot
 from .exceptions import AudioFormatError, AudioTagError
 from .tag_handler_factory import TagHandlerFactory
-from .tag_helper_base import EDITABLE_FIELDS
+from .tag_helper_art import sniff_image_format
+from .tag_helper_base import _MULTI_VALUE_FIELDS, EDITABLE_FIELDS
+
+MULTI_VALUE_FIELDS: tuple[str, ...] = _MULTI_VALUE_FIELDS
 
 if TYPE_CHECKING:
     from .tag_helper_base import BaseTagHandler
@@ -75,6 +87,180 @@ MP4 = "mp4"
 APEV2 = "apev2"
 ASF = "asf"
 CONVENTIONS: tuple[str, ...] = (ID3, VORBIS, MP4, APEV2, ASF)
+
+#: The extended Tag Editor fields.  These sit beside the nine core fields;
+#: they are not members of ``EDITABLE_FIELDS`` and are not written by
+#: ``TagFieldEngine.write_fields``'s core table rules.
+ARTWORK_FIELD = "artwork"
+PLAIN_LYRICS_FIELD = "lyrics"
+SYNCED_LYRICS_FIELD = "synced_lyrics"
+EXTENDED_EDITOR_FIELDS: tuple[str, ...] = (
+    ARTWORK_FIELD,
+    PLAIN_LYRICS_FIELD,
+    SYNCED_LYRICS_FIELD,
+)
+CUSTOM_FIELD_PREFIX = "custom:"
+
+#: Display labels for the Tag Editor field list (core nine plus the three
+#: static extended fields).  ``tag_editor.core.processor`` re-exports this
+#: mapping as ``FIELD_LABELS`` so the UI, CSV and Copy Fields share one list.
+EDITOR_FIELD_LABELS: dict[str, str] = {
+    "title": "Title",
+    "artist": "Artist",
+    "album": "Album",
+    "album_artist": "Album Artist",
+    "track": "Track",
+    "disc": "Disc",
+    "year": "Year",
+    "genre": "Genre",
+    "comment": "Comment",
+    ARTWORK_FIELD: "Artwork",
+    PLAIN_LYRICS_FIELD: "Plain Lyrics",
+    SYNCED_LYRICS_FIELD: "Synced Lyrics",
+}
+
+#: Separator used in Tag Editor cells, CSV cells and Copy Fields values to
+#: represent a multi-value list.  A literal backslash escapes the next
+#: character and ``\|`` keeps a literal pipe inside a single value.
+MULTI_VALUE_SEPARATOR = " | "
+_CUSTOM_FIELD_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9 _.-]{0,127}$")
+
+
+def split_multi_values(text: str) -> tuple[str, ...]:
+    """Split a Tag Editor multi-value cell into its decoded values.
+
+    Args:
+        text: Cell text using ``" | "`` between values; backslash escapes the
+            next character so a literal ``|`` or ``\\`` survives round trips.
+
+    Returns:
+        One or more decoded values, in order.
+    """
+    values: list[str] = []
+    current: list[str] = []
+    index = 0
+    length = len(text)
+    separator = MULTI_VALUE_SEPARATOR
+    while index < length:
+        char = text[index]
+        if char == "\\" and index + 1 < length:
+            current.append(text[index + 1])
+            index += 2
+            continue
+        if text.startswith(separator, index):
+            values.append("".join(current))
+            current = []
+            index += len(separator)
+            continue
+        current.append(char)
+        index += 1
+    values.append("".join(current))
+    return tuple(values)
+
+
+def join_multi_values(values: Sequence[str]) -> str:
+    """Encode stored values into one Tag Editor multi-value cell.
+
+    Args:
+        values: Stored values, in order.
+
+    Returns:
+        The cell text with ``" | "`` separators and escaped literals.
+    """
+    escaped = [str(value).replace("\\", "\\\\").replace("|", "\\|") for value in values]
+    return MULTI_VALUE_SEPARATOR.join(escaped)
+
+
+def canonical_editor_field(name: str) -> str | None:
+    """Resolve a Tag Editor field key, label or custom field name.
+
+    Args:
+        name: A canonical key (``album_artist``), display label
+            (``Album Artist``), extended field (``artwork``), or
+            ``custom:NAME``.
+
+    Returns:
+        The canonical field name, or ``None`` when *name* is not an editor
+        field (``tag_templates`` still accepts its own key-rule names).
+    """
+    raw = name.strip()
+    if not raw:
+        return None
+    lower = raw.lower()
+    if lower.startswith(CUSTOM_FIELD_PREFIX):
+        custom_name = raw[len(CUSTOM_FIELD_PREFIX) :].strip()
+        if _CUSTOM_FIELD_NAME_RE.fullmatch(custom_name) is None:
+            return None
+        # Custom names are case-insensitive across containers (Vorbis comment
+        # keys are stored lower-case by mutagen); canonical upper-case keeps
+        # Tag Editor, CSV and Copy Fields keys stable for every container.
+        return f"{CUSTOM_FIELD_PREFIX}{custom_name.upper()}"
+    if raw in EDITABLE_FIELDS or raw in EXTENDED_EDITOR_FIELDS:
+        return raw
+    by_label = {label.lower(): key for key, label in EDITOR_FIELD_LABELS.items()}
+    if lower in by_label:
+        return by_label[lower]
+    canonical = lower.replace(" ", "_")
+    if canonical in EDITABLE_FIELDS or canonical in EXTENDED_EDITOR_FIELDS:
+        return canonical
+    if lower in ("plain_lyrics", "plainlyrics"):
+        return PLAIN_LYRICS_FIELD
+    if lower == "syncedlyrics":
+        return SYNCED_LYRICS_FIELD
+    return None
+
+
+def is_extended_editor_field(name: str) -> bool:
+    """Report whether *name* is an extended or ``custom:`` editor field."""
+    return name in EXTENDED_EDITOR_FIELDS or name.startswith(CUSTOM_FIELD_PREFIX)
+
+
+def encode_artwork_data_uri(data: bytes) -> str:
+    """Encode embedded picture bytes as a self-contained data URI.
+
+    Args:
+        data: Raw image bytes.
+
+    Returns:
+        A ``data:<mime>;base64,...`` string.
+    """
+    fmt = sniff_image_format(data)
+    mime = fmt[0] if fmt else "application/octet-stream"
+    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+def load_artwork_bytes(value: str) -> bytes:
+    """Load JPEG bytes from a data URI or an image file path.
+
+    Args:
+        value: ``data:image/...;base64,...`` text or a path to a JPEG file.
+
+    Returns:
+        Raw JPEG bytes.
+
+    Raises:
+        AudioTagError: When the value cannot be read or is not JPEG data.
+    """
+    if value.startswith("data:"):
+        if ";base64," not in value:
+            raise AudioTagError("Artwork data URI must be base64 encoded.")
+        _header, payload = value.split(",", 1)
+        try:
+            data = base64.b64decode(payload, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise AudioTagError("Artwork data URI is not valid base64.") from exc
+    else:
+        candidate = Path(value).expanduser()
+        if not candidate.is_file():
+            raise AudioTagError(f"Artwork file not found: {value}")
+        try:
+            data = candidate.read_bytes()
+        except OSError as exc:
+            raise AudioTagError(f"Could not read artwork file: {value}") from exc
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise AudioTagError("Artwork must be a JPEG image.")
+    return data
+
 
 #: No value rewrite: the text is stored as given.
 TRANSFORM_VERBATIM = "verbatim"
@@ -423,6 +609,345 @@ class TagFieldEngine:
                     rule.key_for(self.convention)
                 )
         return values
+
+    def supports_editor_field(self, name: str) -> bool:
+        """Report whether this handler can carry one extended editor field.
+
+        Args:
+            name: Canonical editor field name.
+
+        Returns:
+            True when the field is supported for this container.
+        """
+        if name in EDITABLE_FIELDS:
+            return True
+        if name == ARTWORK_FIELD:
+            return True
+        if name == PLAIN_LYRICS_FIELD:
+            return bool(getattr(self._handler, "supports_plain_lyrics", False))
+        if name == SYNCED_LYRICS_FIELD:
+            return bool(getattr(self._handler, "supports_synced_lyrics", False))
+        if name.startswith(CUSTOM_FIELD_PREFIX):
+            return bool(getattr(self._handler, "supports_custom_fields", False))
+        return False
+
+    def read_editor_fields(self) -> dict[str, str | None]:
+        """Read the nine core fields plus every supported extended field.
+
+        Core multi-value fields are returned in the Tag Editor's
+        ``" | "`` list syntax; artwork is returned as a data URI; custom
+        fields use ``custom:NAME`` keys.  Fields the container cannot carry
+        (for example synced lyrics on M4A/MP4) are omitted.
+
+        Returns:
+            Editor field name -> value, or ``None`` when unset.
+        """
+        values: dict[str, str | None] = dict(self._handler.read_editable_tags())
+        if getattr(self._handler, "supports_multi_value", False):
+            for field_name in MULTI_VALUE_FIELDS:
+                try:
+                    stored_values = self._handler.read_multi_values(field_name)
+                except AudioTagError:
+                    stored_values = []
+                values[field_name] = (
+                    join_multi_values(stored_values) if stored_values else None
+                )
+        artwork = self._handler.extract_artwork()
+        values[ARTWORK_FIELD] = encode_artwork_data_uri(artwork) if artwork else None
+        if getattr(self._handler, "supports_plain_lyrics", False):
+            lyrics = self._handler.read_lyrics_tags()
+            values[PLAIN_LYRICS_FIELD] = lyrics.plain
+            if getattr(self._handler, "supports_synced_lyrics", False):
+                values[SYNCED_LYRICS_FIELD] = lyrics.synced
+        if getattr(self._handler, "supports_custom_fields", False):
+            for custom_name, custom_value in self._handler.read_custom_fields().items():
+                values[f"{CUSTOM_FIELD_PREFIX}{custom_name.upper()}"] = custom_value
+        return values
+
+    def _write_editor_value(self, field: str, value: str | None) -> None:
+        """Apply one canonical editor write through the handler, no snapshot.
+
+        Args:
+            field: Canonical core, extended or ``custom:NAME`` field.
+            value: Value to store, or ``None`` to remove it.
+        """
+        if field in EDITABLE_FIELDS:
+            if field in MULTI_VALUE_FIELDS:
+                if value is None:
+                    self._handler.write_editable_tag(field, None)
+                    return
+                parts = split_multi_values(value)
+                if len(parts) == 1:
+                    self._handler.write_editable_tag(field, parts[0])
+                    return
+                if not getattr(self._handler, "supports_multi_value", False):
+                    raise AudioTagError(
+                        "Multi-value editing is not available for "
+                        f"{self.convention} files"
+                    )
+                self._handler.write_multi_values(field, list(parts))
+                return
+            self._handler.write_editable_tag(field, value)
+            return
+        if field == ARTWORK_FIELD:
+            if value is None:
+                self._handler.remove_artwork()
+            else:
+                self._handler.embed_artwork(load_artwork_bytes(value))
+            return
+        if field == PLAIN_LYRICS_FIELD:
+            if value is not None:
+                from .security.input_validator import InputValidator
+
+                if not InputValidator.validate_tag_value(value, 4096):
+                    raise AudioTagError(
+                        "Tag values may contain at most 4096 characters and no "
+                        "control characters other than tab, newline, and "
+                        "carriage return."
+                    )
+            self._handler.write_plain_lyrics(value)
+            return
+        if field == SYNCED_LYRICS_FIELD:
+            if value is not None:
+                from .lrc_handler import parse_lrc
+                from .security.input_validator import InputValidator
+
+                if not InputValidator.validate_tag_value(value, 4096):
+                    raise AudioTagError(
+                        "Tag values may contain at most 4096 characters and no "
+                        "control characters other than tab, newline, and "
+                        "carriage return."
+                    )
+                parse_lrc(value)
+            self._handler.write_synced_lyrics(value)
+            return
+        if field.startswith(CUSTOM_FIELD_PREFIX):
+            custom_name = field[len(CUSTOM_FIELD_PREFIX) :]
+            if value is not None:
+                from .security.input_validator import InputValidator
+
+                if not InputValidator.validate_tag_value(value, 4096):
+                    raise AudioTagError(
+                        "Tag values may contain at most 4096 characters and no "
+                        "control characters other than tab, newline, and "
+                        "carriage return."
+                    )
+            self._handler.write_custom_field(custom_name, value)
+            return
+        raise AudioTagError(f"Unknown tag field: {field}")
+
+    def write_editor_field(self, field: str, value: str | None) -> None:
+        """Write or remove one Tag Editor field and record one undo snapshot.
+
+        Args:
+            field: Core, extended or ``custom:NAME`` field name or label.
+            value: Value to store, or ``None`` to remove it.
+
+        Raises:
+            AudioTagError: If the field is unknown or unavailable for this
+                container, or the handler refuses the value.
+        """
+        canonical = canonical_editor_field(field)
+        if canonical is None or not (
+            canonical in EDITABLE_FIELDS or is_extended_editor_field(canonical)
+        ):
+            raise AudioTagError(f"Unknown tag field: {field}")
+        if not self.supports_editor_field(canonical):
+            raise AudioTagError(
+                f"field {canonical!r} is not available for {self.convention} files"
+            )
+        recorded = record_tag_edit_snapshot(self.path, self._snapshot_operation)
+        try:
+            self._write_editor_value(canonical, value)
+        except Exception:
+            if recorded:
+                discard_tag_edit_snapshot(self.path)
+            raise
+
+    def _resolve_template_field(self, name: str) -> tuple[str, FieldRule | None]:
+        """Resolve a template field to an editor field or an engine rule."""
+        canonical = canonical_editor_field(name)
+        if canonical is not None and (
+            canonical in EDITABLE_FIELDS or is_extended_editor_field(canonical)
+        ):
+            return canonical, _RULES_BY_NAME.get(canonical)
+        try:
+            rule = rule_for(name)
+        except AudioTagError:
+            raise AudioTagError(
+                f"Unknown tag field: {name}. Valid fields: {', '.join(_RULES_BY_NAME)}"
+            ) from None
+        return rule.name, rule
+
+    def diff_template(
+        self, values: Mapping[str, str]
+    ) -> dict[str, tuple[str | None, str]]:
+        """Diff fields for Copy Fields and templates, including extended ones.
+
+        Args:
+            values: Canonical field name -> value to store.
+
+        Returns:
+            Field name -> ``(stored, candidate)`` for fields that differ.
+
+        Raises:
+            AudioTagError: For an unknown field or one this container cannot
+                carry.
+        """
+        stored = self.read_editor_fields()
+        changes: dict[str, tuple[str | None, str]] = {}
+        for original, raw in values.items():
+            canonical, rule = self._resolve_template_field(original)
+            if is_extended_editor_field(canonical):
+                if not self.supports_editor_field(canonical):
+                    raise AudioTagError(
+                        f"field {canonical!r} is not available for "
+                        f"{self.convention} files"
+                    )
+                current = stored.get(canonical)
+                if current != raw:
+                    changes[canonical] = (current, raw)
+                continue
+            if canonical in MULTI_VALUE_FIELDS:
+                rule_eff = _RULES_BY_NAME.get(canonical)
+                candidate = (
+                    apply_transform(rule_eff.transform, raw)
+                    if rule_eff is not None
+                    else raw
+                )
+                candidate = join_multi_values(split_multi_values(candidate))
+                current = stored.get(canonical)
+                if current != candidate:
+                    changes[canonical] = (current, candidate)
+                continue
+            if canonical in EDITABLE_FIELDS:
+                rule_eff = _RULES_BY_NAME.get(canonical)
+                candidate = (
+                    apply_transform(rule_eff.transform, raw)
+                    if rule_eff is not None
+                    else raw
+                )
+                current = stored.get(canonical)
+                if current != candidate:
+                    changes[canonical] = (current, candidate)
+                continue
+            if rule is None or not rule.supports(self.convention):
+                raise AudioTagError(
+                    f"field {canonical!r} is not available for {self.convention} files"
+                )
+            candidate = apply_transform(rule.transform, raw)
+            current = self._handler.read_field_key(rule.key_for(self.convention))
+            if current != candidate:
+                changes[canonical] = (current, candidate)
+        return changes
+
+    def write_template(
+        self, values: Mapping[str, str], *, dry_run: bool = False
+    ) -> FieldWrite:
+        """Write Copy Fields/template fields, including extended fields.
+
+        Args:
+            values: Canonical field name -> value to store.
+            dry_run: When True, report changes and write nothing.
+
+        Returns:
+            The write outcome.
+
+        Raises:
+            AudioTagError: For an unknown field, an unavailable field, or a
+                handler write failure.
+        """
+        stored = self.read_editor_fields()
+        changed: list[str] = []
+        skipped: list[str] = []
+        keys: list[str] = []
+        editor_writes: list[tuple[str, str]] = []
+        rule_writes: list[tuple[str, str]] = []
+        for original, raw in values.items():
+            canonical, rule = self._resolve_template_field(original)
+            if is_extended_editor_field(canonical):
+                if not self.supports_editor_field(canonical):
+                    raise AudioTagError(
+                        f"field {canonical!r} is not available for "
+                        f"{self.convention} files"
+                    )
+                current = stored.get(canonical)
+                if current == raw:
+                    skipped.append(canonical)
+                    continue
+                changed.append(canonical)
+                keys.append(canonical)
+                editor_writes.append((canonical, raw))
+                continue
+            if canonical in MULTI_VALUE_FIELDS:
+                rule_eff = _RULES_BY_NAME.get(canonical)
+                candidate = (
+                    apply_transform(rule_eff.transform, raw)
+                    if rule_eff is not None
+                    else raw
+                )
+                candidate = join_multi_values(split_multi_values(candidate))
+                current = stored.get(canonical)
+                if current == candidate:
+                    skipped.append(canonical)
+                    continue
+                changed.append(canonical)
+                if (
+                    rule_eff is not None
+                    and rule_eff.kind == _KEY
+                    and rule_eff.supports(self.convention)
+                ):
+                    keys.append(rule_eff.key_for(self.convention))
+                editor_writes.append((canonical, candidate))
+                continue
+            if canonical in EDITABLE_FIELDS:
+                rule_eff = _RULES_BY_NAME.get(canonical)
+                candidate = (
+                    apply_transform(rule_eff.transform, raw)
+                    if rule_eff is not None
+                    else raw
+                )
+                current = stored.get(canonical)
+                if current == candidate:
+                    skipped.append(canonical)
+                    continue
+                changed.append(canonical)
+                editor_writes.append((canonical, candidate))
+                continue
+            if rule is None or not rule.supports(self.convention):
+                raise AudioTagError(
+                    f"field {canonical!r} is not available for {self.convention} files"
+                )
+            candidate = apply_transform(rule.transform, raw)
+            key = rule.key_for(self.convention)
+            current = self._handler.read_field_key(key)
+            if current == candidate:
+                skipped.append(canonical)
+                continue
+            changed.append(canonical)
+            keys.append(key)
+            rule_writes.append((key, candidate))
+
+        if not dry_run and (editor_writes or rule_writes):
+            record_tag_edit_snapshot(self.path, self._snapshot_operation)
+            for field, candidate in editor_writes:
+                self._write_editor_value(field, candidate)
+            if rule_writes:
+                for key, candidate in rule_writes:
+                    self._handler.set_field_key(key, candidate)
+                self._handler.save()
+        elif dry_run and (editor_writes or rule_writes):
+            logger.info(
+                "Dry run: %s would update %s",
+                os.path.basename(self.path),
+                ", ".join(changed),
+            )
+        return FieldWrite(
+            changed=tuple(changed),
+            keys=tuple(keys),
+            skipped=tuple(skipped),
+            dry_run=dry_run,
+        )
 
     def diff(self, values: Mapping[str, str]) -> dict[str, tuple[str | None, str]]:
         """Return the requested fields whose stored value would change.

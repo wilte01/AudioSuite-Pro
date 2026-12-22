@@ -17,6 +17,12 @@ Changed in 2.4.2: the editor's writes already went through the shared tag layer
 cross-tool import of ``tag_field_updater``'s transform is gone — and no write
 path changed.  Its nine-field edit is the second half of the cross-tool
 equality lock in ``tests/test_tag_equality_across_tools.py`` (plan WP-6).
+
+Changed in 3.7.0: the Tag Editor field list gains ``disc``, artwork, plain
+lyrics, synced lyrics and ``custom:NAME`` fields, plus ``" | "`` multi-value
+syntax for the container list fields.  The core nine-field ``EDITABLE_FIELDS``
+tuple is unchanged; extended reads and writes go through
+``TagFieldEngine.read_editor_fields`` / ``write_editor_field`` (plan WP-7).
 """
 
 from __future__ import annotations
@@ -39,9 +45,25 @@ from audio_suite_shared.exceptions import (
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.lrc_handler import parse_lrc
 from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.security.input_validator import InputValidator
-from audio_suite_shared.tag_field_engine import split_slash_genre
+from audio_suite_shared.tag_field_engine import (
+    ARTWORK_FIELD,
+    CUSTOM_FIELD_PREFIX,
+    EDITOR_FIELD_LABELS,
+    MULTI_VALUE_FIELDS,
+    PLAIN_LYRICS_FIELD,
+    SYNCED_LYRICS_FIELD,
+    TagFieldEngine,
+    canonical_editor_field,
+    encode_artwork_data_uri,
+    is_extended_editor_field,
+    join_multi_values,
+    load_artwork_bytes,
+    split_multi_values,
+    split_slash_genre,
+)
 from audio_suite_shared.tag_helper import (
     EDITABLE_FIELDS,
     read_editable_tags,
@@ -52,15 +74,13 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "tag_editor"
 MAX_TAG_VALUE_LENGTH = 4096
-FIELD_LABELS: dict[str, str] = {
-    "title": "Title",
-    "artist": "Artist",
-    "album": "Album",
-    "album_artist": "Album Artist",
-    "track": "Track",
-    "year": "Year",
-    "genre": "Genre",
-    "comment": "Comment",
+#: The Tag Editor's field list: the nine core fields (including ``disc``) plus
+#: the static extended fields.  Dynamic ``custom:NAME`` fields are accepted by
+#: :func:`normalize_field` alongside this list.
+FIELD_LABELS: dict[str, str] = dict(EDITOR_FIELD_LABELS)
+#: The nine core fields in the shared order; bulk operations stay on these.
+CORE_FIELD_LABELS: dict[str, str] = {
+    field: FIELD_LABELS[field] for field in EDITABLE_FIELDS
 }
 BULK_OPERATION_LABELS: dict[str, str] = {
     "set_blank": "Set Blank",
@@ -124,62 +144,113 @@ class EditStats:
 
 
 def normalize_field(field: str) -> str:
-    """Return the canonical editable field name for *field*.
+    """Return the canonical Tag Editor field name for *field*.
 
     Args:
-        field: User- or caller-supplied field name.
+        field: User- or caller-supplied field name, label, or ``custom:NAME``.
 
     Returns:
-        Canonical field name from ``EDITABLE_FIELDS``.
+        Canonical core field, extended field, or ``custom:NAME``.
 
     Raises:
-        AudioSuiteError: If the field is not editable.
+        AudioSuiteError: If the field is not in the Tag Editor field list.
     """
-    display = field.strip().lower()
-    canonical_by_label = {label.lower(): key for key, label in FIELD_LABELS.items()}
-    canonical = canonical_by_label.get(display, display.replace(" ", "_"))
-    if canonical not in EDITABLE_FIELDS:
-        valid = ", ".join(EDITABLE_FIELDS)
-        raise AudioTagError(f"Unsupported tag field: {field}. Valid fields: {valid}")
+    canonical = canonical_editor_field(field)
+    if canonical is None:
+        valid = ", ".join(FIELD_LABELS)
+        raise AudioTagError(
+            f"Unsupported tag field: {field}. Valid fields: {valid}, custom:<NAME>"
+        )
     return canonical
 
 
-def validate_field_value(field: str, value: str | None) -> str | None:
-    """Validate a field value without altering its content.
+def read_editor_fields(path: str) -> dict[str, str | None]:
+    """Read every Tag Editor field for one file through the shared engine.
 
     Args:
-        field: Canonical editable field name.
+        path: Audio file path.
+
+    Returns:
+        Editor field name -> value, including multi-value cells, artwork data
+        URI, lyrics and discovered ``custom:NAME`` fields.
+    """
+    return TagFieldEngine(path, snapshot_operation="tag_edit").read_editor_fields()
+
+
+def write_editor_field(path: str, field: str, value: str | None) -> None:
+    """Write one extended or multi-value Tag Editor field through the engine.
+
+    Args:
+        path: Audio file path.
+        field: Canonical extended, custom or multi-value field name.
+        value: Canonical editor value, or ``None`` to remove the field.
+    """
+    TagFieldEngine(path, snapshot_operation="tag_edit").write_editor_field(field, value)
+
+
+def _validate_tag_text(value: str) -> None:
+    """Reject over-long or control-character text using the shared validator."""
+    if not InputValidator.validate_tag_value(value, MAX_TAG_VALUE_LENGTH):
+        raise AudioTagError(
+            "Tag values may contain at most 4096 characters and no control "
+            "characters other than tab, newline, and carriage return."
+        )
+
+
+def validate_field_value(field: str, value: str | None) -> str | None:
+    """Validate a field value and return its canonical editor form.
+
+    Args:
+        field: Canonical editor field name.
         value: String value to store, or ``None`` to clear the field.
 
     Returns:
-        The validated value unchanged.
+        The validated value; multi-value cells are returned in canonical
+        ``" | "`` escaped form and artwork becomes a data URI.
 
     Raises:
         AudioSuiteError: If the value is invalid for the field.
     """
     if value is None:
         return None
-    if not InputValidator.validate_tag_value(value, MAX_TAG_VALUE_LENGTH):
-        raise AudioTagError(
-            "Tag values may contain at most 4096 characters and no control "
-            "characters other than tab, newline, and carriage return."
-        )
-    if field == "track":
+    _validate_tag_text(value)
+    if field in EDITABLE_FIELDS:
+        if field in MULTI_VALUE_FIELDS:
+            parts = split_multi_values(value)
+            for part in parts:
+                _validate_tag_text(part)
+            return join_multi_values(parts)
+        if field == "track":
+            if value == "":
+                return value
+            match = _TRACK_PATTERN.fullmatch(value)
+            if match is None:
+                raise AudioTagError("Track must be 'N' or 'N/M' using numbers 1-9999.")
+            track = int(match.group(1))
+            total = int(match.group(2)) if match.group(2) is not None else None
+            if total is not None and total < track:
+                raise AudioTagError(
+                    "Track total must be greater than or equal to track."
+                )
+        elif field == "year":
+            if value == "":
+                return value
+            if _YEAR_PATTERN.fullmatch(value) is None:
+                raise AudioTagError("Year must be a four-digit year or ISO date.")
+        return value
+    if field == ARTWORK_FIELD:
         if value == "":
-            return value
-        match = _TRACK_PATTERN.fullmatch(value)
-        if match is None:
-            raise AudioTagError("Track must be 'N' or 'N/M' using numbers 1-9999.")
-        track = int(match.group(1))
-        total = int(match.group(2)) if match.group(2) is not None else None
-        if total is not None and total < track:
-            raise AudioTagError("Track total must be greater than or equal to track.")
-    elif field == "year":
-        if value == "":
-            return value
-        if _YEAR_PATTERN.fullmatch(value) is None:
-            raise AudioTagError("Year must be a four-digit year or ISO date.")
-    return value
+            raise AudioTagError("Artwork must be a JPEG file path or data URI.")
+        return encode_artwork_data_uri(load_artwork_bytes(value))
+    if field == PLAIN_LYRICS_FIELD:
+        return value
+    if field == SYNCED_LYRICS_FIELD:
+        if value != "":
+            parse_lrc(value)
+        return value
+    if field.startswith(CUSTOM_FIELD_PREFIX):
+        return value
+    raise AudioTagError(f"Unsupported tag field: {field}")
 
 
 def summarize_results(results: Iterable[EditResult]) -> EditStats:
@@ -292,6 +363,10 @@ def build_bulk_edits(
     bulk_operation = normalize_bulk_operation(operation)
     primary = normalize_field(field)
     secondary = normalize_field(second_field) if second_field else None
+    if primary not in EDITABLE_FIELDS or (
+        secondary is not None and secondary not in EDITABLE_FIELDS
+    ):
+        raise AudioTagError("Bulk operations support the nine core fields only.")
     mode = normalize_case_mode(case_mode)
 
     if bulk_operation == "swap_fields":
@@ -441,7 +516,7 @@ class TagEditorProcessor:
             A :class:`TagRow`; ``error`` is set when the tags could not be read.
         """
         try:
-            values = read_editable_tags(str(path))
+            values = read_editor_fields(str(path))
             return TagRow(path=path, values=values)
         except AudioSuiteError as exc:
             return TagRow(path=path, values={}, error=user_message_for(exc))
@@ -464,7 +539,7 @@ class TagEditorProcessor:
         Raises:
             AudioSuiteError: If the file cannot be read.
         """
-        values = read_editable_tags(str(path))
+        values = read_editor_fields(str(path))
         return TagRow(path=path, values=values)
 
     def apply_bulk(
@@ -524,11 +599,38 @@ class TagEditorProcessor:
             normalized.append(replace(edit, field=field, value=value))
 
         results: list[EditResult] = []
-        pending_writes: list[tuple[FieldEdit, EditResult]] = []
+        pending_writes: list[tuple[FieldEdit, EditResult, str]] = []
         for edit in normalized:
             try:
-                old_values = read_editable_tags(str(edit.path))
-                old_value = old_values.get(edit.field)
+                multi_edit = False
+                if edit.field in MULTI_VALUE_FIELDS and edit.value is not None:
+                    multi_edit = len(split_multi_values(edit.value)) > 1
+                if is_extended_editor_field(edit.field) or multi_edit:
+                    editor_values = read_editor_fields(str(edit.path))
+                    old_value = editor_values.get(edit.field)
+                    write_mode = "editor"
+                else:
+                    old_values = read_editable_tags(str(edit.path))
+                    old_raw = old_values.get(edit.field)
+                    if edit.field in MULTI_VALUE_FIELDS:
+                        # The core reader returns only the first value; read
+                        # the full list so collapsing a multi-value cell to
+                        # one value is detected as a change.  Fall back to
+                        # the core value when the file cannot be opened.
+                        try:
+                            old_value = read_editor_fields(str(edit.path)).get(
+                                edit.field
+                            )
+                        # BLE001 boundary: fallback on any extended-read failure.
+                        except Exception:  # noqa: BLE001
+                            old_value = (
+                                join_multi_values([old_raw])
+                                if old_raw is not None
+                                else None
+                            )
+                    else:
+                        old_value = old_raw
+                    write_mode = "core"
                 changed = old_value != edit.value
                 result = EditResult(
                     path=edit.path,
@@ -539,7 +641,7 @@ class TagEditorProcessor:
                     written=False,
                 )
                 if changed and not dry_run:
-                    pending_writes.append((edit, result))
+                    pending_writes.append((edit, result, write_mode))
             except AudioSuiteError as exc:
                 result = EditResult(
                     path=edit.path,
@@ -567,15 +669,23 @@ class TagEditorProcessor:
         self.stopped_pending = 0
         if pending_writes:
             with active_batch(TOOL_NAME, "tag_edit"):
-                for edit, result in pending_writes:
+                for edit, result, write_mode in pending_writes:
                     # A stop ends the batch after the write in flight, so no
                     # file is left half-written (phase 2b).
                     if stop_requested():
                         self.stopped_pending += 1
                         continue
                     try:
-                        write_editable_tag(str(edit.path), edit.field, edit.value)
+                        if write_mode == "editor":
+                            write_editor_field(str(edit.path), edit.field, edit.value)
+                        else:
+                            value = edit.value
+                            if edit.field in MULTI_VALUE_FIELDS and value is not None:
+                                value = split_multi_values(value)[0]
+                            write_editable_tag(str(edit.path), edit.field, value)
                         result.written = True
+                    except AudioTagError as exc:
+                        result.error = str(exc)
                     except AudioSuiteError as exc:
                         result.error = user_message_for(exc)
                     # BLE001 boundary: a field write failure is per row
@@ -603,6 +713,8 @@ def _value_text(value: str | None) -> str:
         return "(cleared)"
     if value == "":
         return "(blank)"
+    if len(value) > 200:
+        return f"{value[:197]!r}... ({len(value)} chars)"
     return repr(value)
 
 

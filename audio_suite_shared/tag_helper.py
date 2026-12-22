@@ -13,6 +13,9 @@ Changed in 2.4.1: ``TagHandlerFactory`` is re-exported from the leaf
 ``tag_handler_factory`` module (WP-2).
 
 Changed in 3.7.0: re-exports ``ASFHandler`` for WMA files (plan WP-7).
+
+Changed in 3.7.0: re-exports custom-field, artwork-removal and multi-value
+facades for the extended Tag Editor field list (plan WP-7).
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ if TYPE_CHECKING:
 
 from .audio_formats import SUPPORTED_EXTENSIONS
 from .tag_handler_factory import TagHandlerFactory
-from .tag_helper_art import embed_artwork
+from .tag_helper_art import embed_artwork, remove_artwork
 from .tag_helper_base import (
     EDITABLE_FIELDS,
     APEv2Handler,
@@ -45,6 +48,8 @@ from .tag_helper_reader import (
     read_artist_album,
     read_artist_title,
     read_bpm,
+    read_custom_field,
+    read_custom_fields,
     read_custom_genre_fields,
     read_editable_tags,
     read_energy,
@@ -60,6 +65,7 @@ from .tag_helper_reader import (
 from .tag_helper_writer import (
     write_album_genre_result,
     write_bpm,
+    write_custom_field,
     write_editable_tag,
     write_energy,
     write_genre,
@@ -68,6 +74,7 @@ from .tag_helper_writer import (
     write_key,
     write_mood,
     write_mood_confidence,
+    write_multi_values,
     write_replaygain,
     write_synced_lyrics,
     write_tags_raw,
@@ -113,6 +120,8 @@ __all__ = [
     "embed_artwork",
     "has_artwork",
     "is_supported",
+    "read_custom_field",
+    "read_custom_fields",
     "map_to_audio_error",
     "read_mood",
     "read_album_artist",
@@ -130,8 +139,10 @@ __all__ = [
     "read_tag_text",
     "read_tags_raw",
     "read_tempo_marking",
+    "remove_artwork",
     "write_album_genre_result",
     "write_bpm",
+    "write_custom_field",
     "write_editable_tag",
     "write_energy",
     "write_genre",
@@ -140,6 +151,7 @@ __all__ = [
     "write_key",
     "write_mood",
     "write_mood_confidence",
+    "write_multi_values",
     "write_replaygain",
     "write_synced_lyrics",
     "write_tags_raw",

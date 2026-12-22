@@ -53,6 +53,9 @@ so this window supplies only the run's rows (D32).
 """
 # Changed in 3.7.0: Copy Fields uses the shared taggable format list, so WMA
 # and every other writable tag container is selectable (plan WP-7).
+# Changed in 3.7.0: the grid shows the extended fields and a Custom Fields
+# summary; templates and Copy Fields carry extended and custom fields, and
+# artwork cells show a short summary instead of the data URI (plan WP-7).
 # Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
@@ -77,6 +80,12 @@ from audio_suite_shared.exceptions import (
 from audio_suite_shared.run_stop import clear_stop, request_stop
 from audio_suite_shared.styles import bootstrap_theme
 from audio_suite_shared.suite_app import SuiteApp
+from audio_suite_shared.tag_field_engine import (
+    ARTWORK_FIELD,
+    CUSTOM_FIELD_PREFIX,
+    canonical_editor_field,
+    is_extended_editor_field,
+)
 from audio_suite_shared.tag_templates import (
     TagTemplate,
     load_templates,
@@ -445,6 +454,29 @@ class TagEditorApp(SuiteApp):
             ("complete", total, tagged, skipped, errors, duration_secs, summary_rows)
         )
 
+    @staticmethod
+    def _grid_cell(field: str, value: str | None) -> str:
+        """Render one value for a grid cell, keeping artwork compact."""
+        if not value:
+            return ""
+        if field == ARTWORK_FIELD:
+            mime = value.split(";", 1)[0].removeprefix("data:") or "image"
+            return f"Embedded ({mime})"
+        if len(value) > 120:
+            return value[:117] + "..."
+        return value
+
+    @classmethod
+    def _custom_summary(cls, values: dict[str, str | None]) -> str:
+        """Return the Custom Fields summary text for one row."""
+        parts = [
+            f"{name[len(CUSTOM_FIELD_PREFIX) :]}={value}"
+            for name, value in sorted(values.items())
+            if name.startswith(CUSTOM_FIELD_PREFIX) and value
+        ]
+        summary = "; ".join(parts)
+        return summary if len(summary) <= 200 else summary[:197] + "..."
+
     def _fill_grid(self, rows: list[TagRow]) -> None:
         """Replace the grid with *rows* (main thread).
 
@@ -455,8 +487,19 @@ class TagEditorApp(SuiteApp):
         self._rows.clear()
         for row in rows:
             iid = str(row.path)
-            values = tuple(row.values.get(field) or "" for field in FIELD_LABELS)
-            self.tree.insert("", "end", iid=iid, values=(row.path.name, *values))
+            values = tuple(
+                self._grid_cell(field, row.values.get(field)) for field in FIELD_LABELS
+            )
+            self.tree.insert(
+                "",
+                "end",
+                iid=iid,
+                values=(
+                    row.path.name,
+                    *values,
+                    self._custom_summary(row.values),
+                ),
+            )
             self._rows[iid] = (row.path, dict(row.values))
         self.overall_status.set(f"Loaded {len(rows)} audio file(s)")
 
@@ -623,7 +666,7 @@ class TagEditorApp(SuiteApp):
             FieldEdit(path=path, field=name, value=value)
             for path in self._selected_paths()
             for name, value in template.fields.items()
-        ]
+        ]  # extended/custom fields copy through the same FieldEdit apply path
         if absent:
             self.overall_status.set(
                 "Reference has none of: "
@@ -670,9 +713,13 @@ class TagEditorApp(SuiteApp):
         selection = self.tree.selection()
         values = dict(self._rows[selection[0]][1])
         fields = {
-            field: value
+            canonical: value
             for field, value in values.items()
-            if field in FIELD_LABELS and isinstance(value, str) and value
+            if (
+                (canonical := canonical_editor_field(field)) is not None
+                and isinstance(value, str)
+                and value
+            )
         }
         if not fields:
             messagebox.showwarning(
@@ -710,7 +757,7 @@ class TagEditorApp(SuiteApp):
             FieldEdit(path=path, field=field, value=value)
             for path in paths
             for field, value in template.fields.items()
-            if field in FIELD_LABELS
+            if field in FIELD_LABELS or is_extended_editor_field(field)
         ]
         if not edits:
             messagebox.showerror(
@@ -1018,7 +1065,12 @@ class TagEditorApp(SuiteApp):
         if len(selection) != 1 or selection[0] not in self._rows:
             return
         _path, values = self._rows[selection[0]]
-        field = normalize_field(self.field_var.get())
+        try:
+            field = normalize_field(self.field_var.get())
+        except AudioSuiteError:
+            self.value_var.set("")
+            self.clear_var.set(False)
+            return
         self.value_var.set(values.get(field) or "")
         self.clear_var.set(False)
 
@@ -1033,7 +1085,12 @@ class TagEditorApp(SuiteApp):
             return
         path, values = self._rows[iid]
         values[result.field] = result.new_value
-        self.tree.set(iid, result.field, result.new_value or "")
+        if result.field in tuple(FIELD_LABELS):
+            self.tree.set(
+                iid, result.field, self._grid_cell(result.field, result.new_value)
+            )
+        if any(key.startswith(CUSTOM_FIELD_PREFIX) for key in values):
+            self.tree.set(iid, "custom_fields", self._custom_summary(values))
         self._rows[iid] = (path, values)
 
 

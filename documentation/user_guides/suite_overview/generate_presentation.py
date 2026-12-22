@@ -56,7 +56,8 @@ Changed in 3.7.0: the Stem Separator rows and card name the six-stem model,
 two-stem mode and WAV/FLAC output (WP-6). WMA/ASF joins the taggable format
 notes: the Metadata Scrubber refuses raw AAC only, the Tag Editor, Genre Sync
 and Tag Field Updater cover WMA, and the Album Genre Tagger and Album Art
-Synchronizer rows name it (WP-7).
+Synchronizer rows name it (WP-7). The Tag Editor card names custom fields,
+multi-value lists, lyrics and artwork (WP-7 stage 2).
 
 Changed in 2.8.0: the deck's tool prose and counts follow the 32-tool registry.
 
@@ -2429,8 +2430,8 @@ def slide_inspect_edit(prs: Presentation, number: int) -> None:
         "Tag Editor",
         [
             Line(
-                "An interactive grid over the common tag fields - load a "
-                "library folder, select rows, edit in place",
+                "An interactive grid over the common tag fields plus custom "
+                "fields, multi-value lists, lyrics and artwork",
                 marker="\u2022",
             ),
             Line(

@@ -27,12 +27,18 @@ in a fresh interpreter (WP-2).
 Changed in 2.4.2: declares ``convention = "mp4"`` and implements
 ``read_field_key`` / ``set_field_key``, which stores a freeform key as the
 canonical ``MP4FreeForm`` payload instead of a bare string (WP-6).
+
+Changed in 3.7.0: adds custom-field writes and discovery, artwork removal,
+plain-lyrics removal, and multiple data-atom values for the extended Tag
+Editor field list (plan WP-7).
 """
 
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 from .exceptions import AudioTagError
+from .tag_helper_base import _MULTI_VALUE_FIELDS as MULTI_VALUE_FIELDS
 from .tag_helper_base import BaseTagHandler, LyricsTags
 
 # Emit through the tag-helper subsystem logger: the logger name is part of
@@ -48,6 +54,9 @@ class MP4Handler(BaseTagHandler):
     """Handler for M4A/MP4 files using iTunes-style atoms."""
 
     convention = "mp4"
+    supports_plain_lyrics = True
+    supports_multi_value = True
+    supports_custom_fields = True
 
     def load(self) -> None:
         """Load the MP4/M4A file and its atom-based tags."""
@@ -303,6 +312,13 @@ class MP4Handler(BaseTagHandler):
         except (IndexError, TypeError, ValueError):
             return None
 
+    def remove_artwork(self) -> None:
+        """Remove the ``covr`` atom and save when it is present."""
+        if not self._tags or "covr" not in self._tags:
+            return
+        del self._tags["covr"]
+        self.save()
+
     def read_custom_genre_fields(self) -> dict[str, str | None]:
         """Read suite-specific custom genre fields from iTunes freeform atoms.
 
@@ -418,12 +434,18 @@ class MP4Handler(BaseTagHandler):
             plain = str(self._tags["\xa9lyr"][0])
         return LyricsTags(synced=None, plain=plain)
 
-    def write_plain_lyrics(self, text: str) -> None:
+    def write_plain_lyrics(self, text: str | None) -> None:
         """Embed plain lyrics in the ``\xa9lyr`` MP4 atom and save.
 
         Args:
-            text: Plain lyric text to store.
+            text: Plain lyric text to store, or ``None`` to remove the atom.
         """
+        if text is None:
+            if not self._tags or "\xa9lyr" not in self._tags:
+                return
+            del self._tags["\xa9lyr"]
+            self.save()
+            return
         self._ensure_tags()
         self._tags["\xa9lyr"] = [text]
         self.save()
@@ -465,8 +487,26 @@ class MP4Handler(BaseTagHandler):
                     album_gain = value
         return track_gain, album_gain
 
+    def _freeform_key(self, name: str) -> str | None:
+        """Return the existing iTunes freeform key matching *name* ignoring case."""
+        if not self._tags:
+            return None
+        prefix = "----:com.apple.iTunes:"
+        target = name.strip().casefold()
+        for key in self._tags.keys():
+            key_text = str(key)
+            if (
+                key_text.startswith(prefix)
+                and key_text[len(prefix) :].casefold() == target
+            ):
+                return key_text
+        return None
+
     def read_custom_field(self, name: str) -> str | None:
         """Read one custom tag from its iTunes freeform atom.
+
+        Atom names are matched case-insensitively, as in the other handler
+        conventions, so Picard-style mixed-case freeform atoms are found.
 
         Args:
             name: Canonical field name, e.g. ``'MUSICBRAINZ_ALBUMID'``.
@@ -474,15 +514,73 @@ class MP4Handler(BaseTagHandler):
         Returns:
             The atom's decoded value as a string, or None if absent or empty.
         """
-        if not self._tags:
-            return None
-        key = f"----:com.apple.iTunes:{name}"
-        if key not in self._tags:
+        key = self._freeform_key(name)
+        if key is None:
             return None
         try:
             return str(self._tags[key][0].decode())
         except (IndexError, AttributeError, UnicodeDecodeError):
             return None
+
+    def read_custom_fields(self) -> dict[str, str]:
+        """Return every iTunes freeform atom as a custom field.
+
+        Returns:
+            Field name (the part after ``----:com.apple.iTunes:``) -> decoded
+            first value, in atom order.
+        """
+        found: dict[str, str] = {}
+        if not self._tags:
+            return found
+        prefix = "----:com.apple.iTunes:"
+        for key in list(self._tags.keys()):
+            name = str(key)
+            if not name.startswith(prefix):
+                continue
+            field_name = name[len(prefix) :]
+            if not field_name:
+                continue
+            values = self._tags[key]
+            if not values:
+                continue
+            first = values[0]
+            if isinstance(first, bytes):
+                found[field_name] = first.decode("utf-8", "replace")
+            else:
+                found[field_name] = str(first)
+        return found
+
+    def write_custom_field(self, name: str, value: str | None) -> None:
+        """Write or remove one iTunes freeform atom and save.
+
+        Every existing freeform atom whose name matches case-insensitively is
+        removed before an update or clear, so a mixed-case atom written by
+        another tagger cannot survive as a duplicate.
+
+        Args:
+            name: Freeform field name, e.g. ``'MUSICBRAINZ_ALBUMID'``.
+            value: Value to store, or ``None`` to remove the atom.
+        """
+        from mutagen.mp4 import MP4FreeForm
+
+        cleaned = name.strip()
+        if not cleaned:
+            raise AudioTagError("A custom field needs a name")
+        if value is None and self._tags is None:
+            return
+        self._ensure_tags()
+        prefix = "----:com.apple.iTunes:"
+        target = cleaned.casefold()
+        for key in list(self._tags.keys()):
+            key_text = str(key)
+            if (
+                key_text.startswith(prefix)
+                and key_text[len(prefix) :].casefold() == target
+            ):
+                del self._tags[key]
+        if value is not None:
+            self._tags[f"{prefix}{cleaned}"] = [MP4FreeForm(str(value).encode("utf-8"))]
+        self.save()
 
     def read_isrcs(self) -> tuple[str, ...]:
         """Read the ISRCs stored in the iTunes freeform ``ISRC`` atom.
@@ -596,6 +694,64 @@ class MP4Handler(BaseTagHandler):
                 del self._tags[key]
             if value is not None:
                 self._tags[key] = [value]
+        self.save()
+
+    _MULTI_KEYS_BY_FIELD: dict[str, str] = {
+        "title": "\xa9nam",
+        "artist": "\xa9ART",
+        "album": "\xa9alb",
+        "album_artist": "aART",
+        "genre": "\xa9gen",
+    }
+
+    def read_multi_values(self, field: str) -> list[str]:
+        """Read every data atom stored for one multi-value field.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+
+        Returns:
+            Values in atom order, or an empty list when absent.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        key = self._MULTI_KEYS_BY_FIELD.get(field)
+        if key is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if not self._tags or key not in self._tags:
+            return []
+        values: list[str] = []
+        for value in self._tags[key]:
+            if isinstance(value, bytes):
+                values.append(value.decode("utf-8", "replace"))
+            else:
+                values.append(str(value))
+        return values
+
+    def write_multi_values(self, field: str, values: Sequence[str] | None) -> None:
+        """Write or clear one multi-value MP4 atom list and save.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+            values: Values to store, or ``None`` to remove the field.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        key = self._MULTI_KEYS_BY_FIELD.get(field)
+        if key is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if values is None or len(values) == 0:
+            self.write_editable_tag(field, None)
+            return
+        if len(values) == 1:
+            self.write_editable_tag(field, str(values[0]))
+            return
+        self._ensure_tags()
+        if key in self._tags:
+            del self._tags[key]
+        self._tags[key] = [str(value) for value in values]
         self.save()
 
     def delete_tags(self) -> None:

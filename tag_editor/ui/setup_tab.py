@@ -17,6 +17,10 @@ its callback, so a skeleton built without one carries neither.
 Changed in 3.7.0: the Clear field switch sits above the Value entry it
 overrides, so the single-field row reads Field, Clear field, Value, then
 Apply to Selection (D42).
+
+Changed in 3.7.0: the Field combobox becomes editable so ``custom:NAME``
+can be typed, the grid gains the extended columns and a Custom Fields
+summary, and bulk selectors stay on the nine core fields (plan WP-7).
 """
 
 from __future__ import annotations
@@ -28,7 +32,12 @@ from typing import Any, Callable
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import BaseSetupFrame
 
-from ..core.processor import BULK_OPERATION_LABELS, CASE_MODE_LABELS, FIELD_LABELS
+from ..core.processor import (
+    BULK_OPERATION_LABELS,
+    CASE_MODE_LABELS,
+    CORE_FIELD_LABELS,
+    FIELD_LABELS,
+)
 
 
 def build(
@@ -235,8 +244,8 @@ class _SetupFrame(BaseSetupFrame):
             frame,
             textvariable=self._field_var,
             values=list(FIELD_LABELS),
-            state="readonly",
-            width=14,
+            state="normal",
+            width=18,
         ).pack(side=tk.LEFT, padx=(5, 10))
 
         # Changed in 3.7.0: Clear field overrides the value, so the switch sits
@@ -297,8 +306,8 @@ class _SetupFrame(BaseSetupFrame):
                 list(BULK_OPERATION_LABELS.values()),
                 26,
             ),
-            ("Field:", self._bulk_field_var, list(FIELD_LABELS), 14),
-            ("Swap With:", self._second_field_var, list(FIELD_LABELS), 14),
+            ("Field:", self._bulk_field_var, list(CORE_FIELD_LABELS), 14),
+            ("Swap With:", self._second_field_var, list(CORE_FIELD_LABELS), 14),
             ("Case:", self._case_mode_var, list(CASE_MODE_LABELS.values()), 12),
         )
         for label, var, values, width in rows:
@@ -359,7 +368,7 @@ class _SetupFrame(BaseSetupFrame):
         )
         frame.pack(fill="both", expand=True)
 
-        columns = ("file", *tuple(FIELD_LABELS))
+        columns = ("file", *tuple(FIELD_LABELS), "custom_fields")
         self.tree = ttk.Treeview(
             frame, columns=columns, show="headings", selectmode="extended"
         )
@@ -368,6 +377,8 @@ class _SetupFrame(BaseSetupFrame):
         for field, label in FIELD_LABELS.items():
             self.tree.heading(field, text=label)
             self.tree.column(field, width=110, stretch=True)
+        self.tree.heading("custom_fields", text="Custom Fields")
+        self.tree.column("custom_fields", width=160, stretch=True)
         self.tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
 

@@ -7,7 +7,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 ## Overview
 
-The Tag Editor is an interactive grid for common audio metadata fields. It recursively loads supported audio files, displays their tag values in an editable table, and applies validated single-field edits, bulk transformations, and CSV imports to the selected files. Every live write is recorded as one undoable batch, so an entire apply run can be restored from Undo Tag Edits.
+The Tag Editor is an interactive grid for common audio metadata fields. It recursively loads supported audio files, displays their tag values in an editable table, and applies validated single-field edits, bulk transformations, and CSV imports to the selected files. Beside the nine core fields, the editor lists `disc`, artwork, plain and synced lyrics, custom fields and multi-value cells for the containers that support them. Every live write is recorded as one undoable batch, so an entire apply run can be restored from Undo Tag Edits.
 
 ## Quick Start
 
@@ -59,24 +59,43 @@ The Tag Editor uses the AudioSuite shared tag handlers and supports the suite's 
 | WMA | .wma | ASF attributes |
 | AAC | .aac | No handler - listed, read as an error |
 
-WMA files use the shared ASF handler: the editable fields map to `Title`, `Author`, `WM/AlbumTitle`, `WM/AlbumArtist`, `WM/TrackNumber`, `WM/PartOfSet`, `WM/Year`, `WM/Genre` and `Description`, and custom attributes, artwork (`WM/Picture`), lyrics and key-rule fields are supported through the same handler. AAC is listed by the load walk because the shared format list contains it, but the suite's tag layer has no ADTS handler, so an AAC file appears with a read error instead of a row of editable values.
+WMA files use the shared ASF handler: the editable fields map to `Title`, `Author`, `WM/AlbumTitle`, `WM/AlbumArtist`, `WM/TrackNumber`, `WM/PartOfSet`, `WM/Year`, `WM/Genre` and `Description`, and custom attributes, artwork (`WM/Picture`), lyrics, multi-value attributes and key-rule fields are supported through the same handler. AAC is listed by the load walk because the shared format list contains it, but the suite's tag layer has no ADTS handler, so an AAC file appears with a read error instead of a row of editable values.
 
 ## Editable Fields
 
+The Tag Editor's field list includes the nine core fields shared by the suite (Title, Artist, Album, Album Artist, Track, Disc, Year, Genre and Comment), plus Artwork, Plain Lyrics, Synced Lyrics and any number of `custom:NAME` fields. The shared nine-field list used by the other tools is unchanged; bulk operations in the Tag Editor use those core fields only.
+
 | Field | Validation | Clear Behaviour |
 | --- | --- | --- |
-| Title | Free-form text up to 4096 characters | Removes the title tag |
-| Artist | Free-form text up to 4096 characters | Removes the artist tag |
-| Album | Free-form text up to 4096 characters | Removes the album tag |
-| Album Artist | Free-form text up to 4096 characters | Removes the album-artist tag |
+| Title | Free-form text up to 4096 characters; space-pipe-space separates multiple values | Removes the title tag or list |
+| Artist | Free-form text up to 4096 characters; space-pipe-space separates multiple values | Removes the artist tag or list |
+| Album | Free-form text up to 4096 characters; space-pipe-space separates multiple values | Removes the album tag or list |
+| Album Artist | Free-form text up to 4096 characters; space-pipe-space separates multiple values | Removes the album-artist tag or list |
 | Track | 'N' or 'N/M', numbers 1–9999 | Removes the track tag |
+| Disc | Free-form text | Removes the disc tag |
 | Year | Four-digit year or ISO date | Removes the year/date tag |
-| Genre | Free-form text up to 4096 characters | Removes the genre tag |
+| Genre | Free-form text up to 4096 characters; space-pipe-space separates multiple values | Removes the genre tag or list |
 | Comment | Multiline text up to 4096 characters | Removes the comment tag |
+| Artwork | JPEG image file path or `data:image/...;base64,...` URI | Removes the embedded picture |
+| Plain Lyrics | Multiline text up to 4096 characters | Removes plain lyrics without changing synced lyrics |
+| Synced Lyrics | Valid LRC text up to 4096 characters (timestamped lines) | Removes synced lyrics without changing plain lyrics |
+| custom:NAME | Text up to 4096 characters; NAME starts with a letter, digit or underscore and uses letters, digits, spaces, underscores, dots or dashes (up to 128 characters) | Removes that custom field |
+
+## Extended Fields, Multi-Value, Lyrics and Artwork
+
+The Field combobox can be typed into: choose one of the listed fields or type `custom:NAME` directly to read, write or clear a freeform field. Discovered custom fields appear in the grid's **Custom Fields** column and in CSV exports, and you can also select one by typing its `custom:NAME` key in the Field box. Custom field names are case-insensitive and are shown in upper case (`custom:MY_FIELD`), so the key is the same on every container.
+
+**Multi-value editing.** Title, Artist, Album, Album Artist and Genre accept a list in one cell. Separate the values with ` | ` (space, vertical bar, space). A literal vertical bar inside one value is written `\|` and a literal backslash is written `\\`. A plain value with no separator is stored as a single value exactly as typed, so an existing genre such as `Rock; Pop` stays one value. Multiple values are stored in each container's native form: ID3v2.4 null-separated text frames (MP3 and the ID3-based WAV/AIFF/DSF containers are upgraded automatically), Vorbis comment lists (FLAC, Ogg Vorbis, Opus, Speex), multiple MP4 data atoms, NUL-separated APEv2 items, and repeated WMA/ASF attributes.
+
+**Artwork.** Choose Artwork in the Field box and put either a JPEG file path or a `data:image/jpeg;base64,...` data URI in Value. Clear field removes the picture. The grid shows a short summary such as `Embedded (image/jpeg)` instead of the full data URI, and selecting the row loads the data URI into Value. CSV exports write the data URI; CSV imports accept a data URI or a JPEG path inside the loaded library folder. Only JPEG bytes can be written by the editor; a PNG cover embedded by another program is read into the grid, but replacing it requires JPEG input.
+
+**Lyrics.** Plain Lyrics and Synced Lyrics are independent slots: clearing or writing one leaves the other untouched. Synced Lyrics must be valid LRC with timestamped lines. MP3, WAV, AIFF, DSF, FLAC, Ogg Vorbis, Opus, Speex, WavPack, Monkey's Audio, Musepack and WMA support both slots; M4A/MP4 supports plain lyrics only and reports synced lyrics as not available.
+
+**Custom fields.** Every supported container can carry custom fields. The Metadata Scrubber and the shared handler API use the same names: ID3 TXXX descriptions, Vorbis comments, iTunes freeform atoms, APEv2 items and ASF attributes. A custom field value is validated as text up to 4096 characters; Clear field removes the matching field.
 
 ## Using the Grid
 
-The Library Grid sits at the bottom of the Setup tab. The File column shows each filename; the remaining columns show the current editable values. Rows can be selected individually or with the keyboard and mouse (Ctrl and Shift work as usual). Selecting one row loads its current value into the edit form.
+The Library Grid sits at the bottom of the Setup tab. The File column shows each filename; the remaining columns show the current values for the nine core fields, plus Artwork, Plain Lyrics, Synced Lyrics and a Custom Fields summary. Rows can be selected individually or with the keyboard and mouse (Ctrl and Shift work as usual). Selecting one row loads its current value into the edit form (for a custom field, type its `custom:NAME` key first).
 
 Apply to Selection sends the same field edit to every highlighted file. Files whose current value already matches the requested value are reported as unchanged and are not rewritten.
 
@@ -96,19 +115,22 @@ The Bulk Operations panel applies a transformation to every selected row in one 
 | Case Convert | Converts the selected field to Title Case, Upper Case, or Lower Case. |
 | Normalize Slashes (TXXX Rule) | Replaces bare '/' separators with '; ' while preserving ' / ', matching the Tag Field Updater rule. |
 
-Swap Fields uses both field selectors and ignores rows where the two values are already equal. Normalize Slashes is limited to text fields so track totals and dates cannot be corrupted.
+Swap Fields uses both field selectors and ignores rows where the two values are already equal. Normalize Slashes is limited to text fields so track totals and dates cannot be corrupted. Bulk operations stay on the nine core fields; edits to Artwork, Lyrics, Synced Lyrics and custom fields use Apply to Selection, Copy Fields, Templates or CSV import.
 
 ## Copy Fields and Templates
 
 **Copy Fields…** copies tag values from a reference track onto the rows you have
 selected: choose the reference file, give the fields (comma-separated, e.g.
-`title,artist,album,album_artist`), then run it as a dry run to see each field's
-before and after value. Fields that already match are listed as unchanged, and
-fields the reference file does not carry are left alone and named in the status
-line. **Templates…** stores the selected row's values under a name in your suite
-preferences; type a saved template's name to apply it, or `save:<name>` to store
-the current selection instead. Every apply is one undo batch, so **Undo** reverts
-the whole run.
+`title,artist,album,album_artist` or
+`disc,artwork,lyrics,synced_lyrics,custom:MY_FIELD`), then run it as a dry run
+to see each field's before and after value. Multi-value cells copy in the same
+` | ` syntax. Fields that already match are listed as unchanged, and fields the
+reference file does not carry are left alone and named in the status line. A
+field the reference container cannot carry (for example synced lyrics on M4A)
+is reported as not available. **Templates…** stores the selected row's values
+under a name in your suite preferences; type a saved template's name to apply
+it, or `save:<name>` to store the current selection instead. Every apply is one
+undo batch, so **Undo** reverts the whole run.
 
 From the command line: `audiosuite tag-edit TARGET --copy-from REFERENCE
 --fields title,artist,album`, where `TARGET` is a file or a folder (the folder is
@@ -116,15 +138,14 @@ walked for tag-writable files). Add `--dry` for the diff without writing.
 
 ## CSV Import and Export
 
-Import CSV... applies a batch of per-file edits to the loaded library. The CSV needs a file column (file, filename, or path) plus one column per editable field. Column headers may use the field key (album_artist) or the display label (Album Artist). The exported layout is:
+Import CSV... applies a batch of per-file edits to the loaded library. The CSV needs a file column (file, filename, or path) plus one column per editable field. Column headers may use the field key (`disc`, `artwork`, `lyrics`, `synced_lyrics`, `custom:MY_FIELD`, `album_artist`) or the display label (Album Artist). Export CSV... always writes the extended columns in the order Title, Artist, Album, Album Artist, Track, Disc, Year, Genre, Comment, Artwork, Plain Lyrics, Synced Lyrics, and appends one sorted `custom:NAME` column for every custom field found in the loaded rows. The exported layout begins:
 
-| file | title | album_artist | year |
-| --- | --- | --- | --- |
-| Artist/01 - One.mp3 | One | Various | 1999 |
-| Artist/02 - Two.mp3 | Two | Various | 1999 |
-| Artist/03 - Three.mp3 | Three | Various | 2001 |
+| file | title | album_artist | disc | year | custom:MY_FIELD |
+| --- | --- | --- | --- | --- | --- |
+| Artist/01 - One.mp3 | One | Various | 1/2 | 1999 | value |
+| Artist/02 - Two.mp3 | Two | Various | 1/2 | 1999 | |
 
-File values may be absolute or relative to the loaded library folder, so a spreadsheet exported by Export CSV... can be edited and re-imported directly. Export CSV... writes the loaded grid as UTF-8 CSV with one row per file, using an empty cell for a tag that is not set.
+Multi-value cells use ` | ` and the same backslash escaping as the editor. Artwork cells hold the full `data:image/...;base64,...` URI; an import cell may also name a JPEG file inside the loaded library folder. File values may be absolute or relative to the loaded library folder, so a spreadsheet exported by Export CSV... can be edited and re-imported directly. Export CSV... writes the loaded grid as UTF-8 CSV with one row per file, using an empty cell for a tag that is not set.
 
 Every file value must point inside the loaded library folder. A value that climbs out with a parent-directory reference (..), names a folder elsewhere on the machine, or uses a drive-relative path is reported as an error for that row and skipped, so a pasted spreadsheet can never retag files outside the folder you loaded. Import CSV... also refuses to run until a library folder is selected, because that folder is what file values are resolved against.
 
@@ -164,7 +185,7 @@ audiosuite tag-edit PATH --field comment --clear --dry
 
 audiosuite tag-edit /Music --csv /Music/edits.csv --dry
 
-With --csv, PATH is the library directory used to resolve relative file values, and it is also the boundary those values may not escape; --field, --value, and --clear cannot be combined with it. Use --json for machine-readable output, including the parsed row count, planned edits, per-row errors, and ignored columns. The command exits with a nonzero status when validation, a row, or a tag write fails.
+`--field` accepts any editor field key or label, including `disc`, `artwork`, `lyrics`, `synced_lyrics` and `custom:NAME`; artwork takes a JPEG path or data URI, lyrics take text, and multi-value fields take the ` | ` syntax. With --csv, PATH is the library directory used to resolve relative file values, and it is also the boundary those values may not escape; --field, --value, and --clear cannot be combined with it. Use --json for machine-readable output, including the parsed row count, planned edits, per-row errors, and ignored columns. The command exits with a nonzero status when validation, a row, or a tag write fails.
 
 ## Master Driver
 

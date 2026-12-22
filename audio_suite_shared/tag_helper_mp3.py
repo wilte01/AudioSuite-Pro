@@ -23,13 +23,18 @@ Changed in 2.4.2: declares ``convention = "id3"`` and implements
 ``read_field_key`` / ``set_field_key``, so the shared field engine drives ID3
 frames instead of each tool walking mutagen itself (WP-6).  The WAV/AIFF and DSF
 handlers inherit both through this class.
+
+Changed in 3.7.0: adds custom-field writes and discovery, artwork removal,
+lyrics removal, and ID3v2.4 multi-value text writes for the extended Tag
+Editor field list (plan WP-7).
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from .exceptions import AudioTagError
+from .tag_helper_base import _MULTI_VALUE_FIELDS as MULTI_VALUE_FIELDS
 from .tag_helper_base import BaseTagHandler, LyricsTags
 
 # Emit through the tag-helper subsystem logger: the logger name is part of
@@ -45,6 +50,10 @@ class MP3Handler(BaseTagHandler):
     """Handler for MP3 files using ID3 tags."""
 
     convention = "id3"
+    supports_plain_lyrics = True
+    supports_synced_lyrics = True
+    supports_multi_value = True
+    supports_custom_fields = True
 
     def load(self) -> None:
         """Load the MP3 file and its ID3 tags.
@@ -333,6 +342,13 @@ class MP3Handler(BaseTagHandler):
         data: bytes = frames[0].data
         return data
 
+    def remove_artwork(self) -> None:
+        """Remove every APIC frame and save when tags are present."""
+        if not self._tags:
+            return
+        self._tags.delall("APIC")
+        self.save()
+
     def read_custom_genre_fields(self) -> dict[str, str | None]:
         """Read suite-specific custom genre fields from TXXX frames.
 
@@ -488,6 +504,54 @@ class MP3Handler(BaseTagHandler):
                 return str(frame.text[0])
         return None
 
+    def read_custom_fields(self) -> dict[str, str]:
+        """Return every ``TXXX`` description and its first value.
+
+        ``SYNCEDLYRICS`` is a lyric slot rather than a user custom field, so
+        it is left out to avoid a duplicate column in the extended editor.
+
+        Returns:
+            Description -> first value, in stored order.
+        """
+        found: dict[str, str] = {}
+        seen: set[str] = set()
+        if not self._tags:
+            return found
+        for frame in self._tags.getall("TXXX"):
+            name = str(frame.desc)
+            lower = name.lower()
+            if not name or lower in seen or lower == "syncedlyrics":
+                continue
+            if not frame.text:
+                continue
+            seen.add(lower)
+            found[name] = str(frame.text[0])
+        return found
+
+    def write_custom_field(self, name: str, value: str | None) -> None:
+        """Write or remove one ``TXXX`` custom frame and save.
+
+        Description matching is case-insensitive, so a rewrite replaces the
+        existing spelling instead of leaving a duplicate frame behind.
+
+        Args:
+            name: TXXX description, e.g. ``'MUSICBRAINZ_ALBUMID'``.
+            value: Value to store, or ``None`` to remove the frame.
+        """
+        from mutagen.id3 import TXXX
+
+        cleaned = name.strip()
+        if not cleaned:
+            raise AudioTagError("A custom field needs a name")
+        self._ensure_tags()
+        target = cleaned.upper()
+        for frame in list(self._tags.getall("TXXX")):
+            if str(frame.desc).upper() == target:
+                self._tags.delall(f"TXXX:{frame.desc}")
+        if value is not None:
+            self._tags.add(TXXX(encoding=3, desc=cleaned, text=[value]))
+        self.save()
+
     def read_isrcs(self) -> tuple[str, ...]:
         """Read the ISRCs stored in the ``TSRC`` ID3 frame(s).
 
@@ -524,25 +588,33 @@ class MP3Handler(BaseTagHandler):
                 return None
         return None
 
-    def write_synced_lyrics(self, lrc_text: str) -> None:
+    def write_synced_lyrics(self, lrc_text: str | None) -> None:
         """Embed LRC lyrics as an ID3 SYLT frame and save.
 
         Uses ``SYLT`` with ``format=2`` (enhanced text / LRC), ``type=1``
         (lyrics) and the neutral ``lang="XXX"`` description key so players
         recognise the frame as synchronised lyrics. Any existing SYLT frame
-        is replaced.
+        is replaced. ``None`` removes the synced lyric frames instead.
 
         Any legacy ``TXXX:SYNCEDLYRICS`` frames (written by MusicBrainz
         Picard and similar taggers) are also removed to prevent duplicates.
 
         Args:
-            lrc_text: LRC lyrics text. Timestamps are validated.
+            lrc_text: LRC lyrics text, or ``None`` to remove synced lyrics.
 
         Raises:
             LrcParseError: If *lrc_text* contains lyric text without a
                 timestamp or a malformed ``[offset:]`` tag.
         """
         from mutagen.id3 import SYLT
+
+        if lrc_text is None:
+            if not self._tags:
+                return
+            self._tags.delall("SYLT")
+            self._tags.delall("TXXX:SYNCEDLYRICS")
+            self.save()
+            return
 
         from .lrc_handler import parse_lrc
 
@@ -619,17 +691,24 @@ class MP3Handler(BaseTagHandler):
                 plain = str(uslt_frames[0].text)
         return LyricsTags(synced=synced, plain=plain)
 
-    def write_plain_lyrics(self, text: str) -> None:
+    def write_plain_lyrics(self, text: str | None) -> None:
         """Embed unsynced lyrics as an ID3 USLT frame and save.
 
         Uses ``USLT`` with the neutral ``lang="XXX"`` and an empty
         description so players recognise the frame as plain lyrics. Any
-        existing USLT frame is replaced.
+        existing USLT frame is replaced. ``None`` removes the lyric frame.
 
         Args:
-            text: Plain lyric text to store.
+            text: Plain lyric text to store, or ``None`` to remove it.
         """
         from mutagen.id3 import USLT
+
+        if text is None:
+            if not self._tags:
+                return
+            self._tags.delall("USLT")
+            self.save()
+            return
 
         self._ensure_tags()
         self._tags.delall("USLT")
@@ -730,6 +809,83 @@ class MP3Handler(BaseTagHandler):
             self._tags.delall(frame_id)
             if value is not None:
                 self._tags.add(frame_cls(encoding=3, text=[value]))
+        self.save()
+
+    _MULTI_FRAME_BY_FIELD: dict[str, str] = {
+        "title": "TIT2",
+        "artist": "TPE1",
+        "album": "TALB",
+        "album_artist": "TPE2",
+        "genre": "TCON",
+    }
+
+    def read_multi_values(self, field: str) -> list[str]:
+        """Read every ID3v2.4 text value stored in the field's frame.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+
+        Returns:
+            Values in frame/text order, or an empty list when absent.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        frame_id = self._MULTI_FRAME_BY_FIELD.get(field)
+        if frame_id is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if not self._tags:
+            return []
+        values: list[str] = []
+        for frame in self._tags.getall(frame_id):
+            for value in getattr(frame, "text", None) or []:
+                values.append(str(value))
+        return values
+
+    def write_multi_values(self, field: str, values: Sequence[str] | None) -> None:
+        """Write or clear one multi-value ID3v2.4 text frame and save.
+
+        A single value delegates to :meth:`write_editable_tag`; two or more
+        values update the ID3 tag to v2.4 and store the list as a
+        null-separated text frame, the format's native multi-value layout.
+
+        Args:
+            field: One of ``MULTI_VALUE_FIELDS``.
+            values: Values to store, or ``None`` to remove the frame.
+
+        Raises:
+            AudioTagError: If *field* is not a multi-value field.
+        """
+        from mutagen.id3 import (
+            TALB,
+            TCON,
+            TIT2,
+            TPE1,
+            TPE2,
+        )
+
+        frame_id = self._MULTI_FRAME_BY_FIELD.get(field)
+        if frame_id is None or field not in MULTI_VALUE_FIELDS:
+            raise AudioTagError(f"Unsupported multi-value field: {field}")
+        if values is None or len(values) == 0:
+            self.write_editable_tag(field, None)
+            return
+        if len(values) == 1:
+            self.write_editable_tag(field, str(values[0]))
+            return
+        frame_classes: dict[str, Callable[..., object]] = {
+            "TIT2": TIT2,
+            "TPE1": TPE1,
+            "TALB": TALB,
+            "TPE2": TPE2,
+            "TCON": TCON,
+        }
+        self._ensure_tags()
+        version = getattr(self._tags, "version", (2, 4, 0))
+        if version < (2, 4, 0) and hasattr(self._tags, "update_to_v24"):
+            self._tags.update_to_v24()
+        self._tags.delall(frame_id)
+        self._tags.add(frame_classes[frame_id](encoding=3, text=list(values)))
         self.save()
 
     def delete_tags(self) -> None:

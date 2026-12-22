@@ -9,6 +9,9 @@ by the Audio Fingerprinter's MusicBrainz integration (D29).
 
 Changed in 2.4.1: imports ``TagHandlerFactory`` from the leaf
 ``tag_handler_factory`` module rather than from ``tag_helper_base`` (WP-2).
+
+Changed in 3.7.0: adds custom-field and custom-field-list readers for the
+extended Tag Editor field list (plan WP-7).
 """
 
 from __future__ import annotations
@@ -183,6 +186,33 @@ def read_energy(path: str) -> str | None:
         Energy level string (e.g. ``'5'``), or None if absent.
     """
     return TagHandlerFactory.get_handler(path).read_energy()
+
+
+@handle_audio_errors(reraise=False, return_on_error=None, context="tag_read")
+def read_custom_field(path: str, name: str) -> str | None:
+    """Read one custom/freeform tag from any supported audio file.
+
+    Args:
+        path: Path to the audio file.
+        name: Custom field name.
+
+    Returns:
+        The first value as a string, or None if absent or unreadable.
+    """
+    return TagHandlerFactory.get_handler(path).read_custom_field(name)
+
+
+@handle_audio_errors(reraise=False, return_on_error={}, context="tag_read")
+def read_custom_fields(path: str) -> dict[str, str]:
+    """Read every discoverable custom/freeform field from an audio file.
+
+    Args:
+        path: Path to the audio file.
+
+    Returns:
+        Custom field name -> first text value; empty on failure.
+    """
+    return TagHandlerFactory.get_handler(path).read_custom_fields()
 
 
 @handle_audio_errors(reraise=False, return_on_error=False, context="tag_read")

@@ -7,6 +7,9 @@ lines, and a stop that ends the walk after the file it is reading.
 
 Changed in 3.5.1: a stop set before ``scan_directory`` starts is kept and ends
 the walk at once.
+
+Changed in 3.7.0: the scan mocks target ``read_editor_fields`` because the
+load walk reads the extended Tag Editor field list (plan WP-7 stage 2).
 """
 
 from __future__ import annotations
@@ -233,7 +236,7 @@ class TestScanDirectory:
         (tmp_path / "notes.txt").touch()
 
         with patch(
-            "tag_editor.core.processor.read_editable_tags",
+            "tag_editor.core.processor.read_editor_fields",
             return_value={field: None for field in ("title", "artist")},
         ) as reader:
             rows = TagEditorProcessor().scan_directory(tmp_path)
@@ -244,7 +247,7 @@ class TestScanDirectory:
     def test_read_error_becomes_row_error(self, tmp_path: Path) -> None:
         (tmp_path / "broken.mp3").touch()
         with patch(
-            "tag_editor.core.processor.read_editable_tags",
+            "tag_editor.core.processor.read_editor_fields",
             side_effect=AudioSuiteError("cannot read"),
         ):
             rows = TagEditorProcessor().scan_directory(tmp_path)
@@ -254,7 +257,7 @@ class TestScanDirectory:
         (tmp_path / "a.mp3").touch()
         (tmp_path / "b.flac").touch()
         callback = MagicMock()
-        with patch("tag_editor.core.processor.read_editable_tags", return_value={}):
+        with patch("tag_editor.core.processor.read_editor_fields", return_value={}):
             TagEditorProcessor().scan_directory(tmp_path, progress_callback=callback)
         assert callback.call_args_list[0].args == ("a.mp3", 1)
         assert callback.call_args_list[1].args == ("b.flac", 2)
@@ -464,7 +467,7 @@ class TestRunScan:
         progress: list[dict[str, object]] = []
         complete: list[dict[str, object]] = []
 
-        with patch("tag_editor.core.processor.read_editable_tags", return_value={}):
+        with patch("tag_editor.core.processor.read_editor_fields", return_value={}):
             run_scan(
                 str(tmp_path),
                 on_progress=lambda **kw: progress.append(kw),
@@ -485,7 +488,7 @@ class TestRunScan:
         complete: list[dict[str, object]] = []
 
         with patch(
-            "tag_editor.core.processor.read_editable_tags",
+            "tag_editor.core.processor.read_editor_fields",
             side_effect=AudioSuiteError("cannot read"),
         ):
             run_scan(
@@ -635,7 +638,7 @@ class TestStop:
         def _stop(_filename: str, _loaded: int) -> None:
             processor.stop()
 
-        with patch("tag_editor.core.processor.read_editable_tags", return_value={}):
+        with patch("tag_editor.core.processor.read_editor_fields", return_value={}):
             rows = processor.scan_directory(tmp_path, progress_callback=_stop)
 
         assert len(rows) == 1
@@ -691,7 +694,7 @@ class TestStop:
         processor = TagEditorProcessor()
         processor.stop()
 
-        with patch("tag_editor.core.processor.read_editable_tags", return_value={}):
+        with patch("tag_editor.core.processor.read_editor_fields", return_value={}):
             rows = processor.scan_directory(tmp_path)
 
         assert rows == []
@@ -711,7 +714,7 @@ class TestSharedStopSignal:
             request_stop()
 
         try:
-            with patch("tag_editor.core.processor.read_editable_tags", return_value={}):
+            with patch("tag_editor.core.processor.read_editor_fields", return_value={}):
                 run_scan(
                     str(tmp_path),
                     on_progress=_stop,

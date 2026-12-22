@@ -56,6 +56,7 @@ from audio_suite_shared.ui_common import BaseSetupFrame
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from tag_editor.core.csv_io import CsvImportPlan
 from tag_editor.core.processor import (
+    FIELD_LABELS,
     EditResult,
     FieldEdit,
     TagEditorProcessor,
@@ -486,7 +487,7 @@ class TestLoadRun:
         (tmp_path / "a.mp3").write_bytes(b"x")
         (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
         monkeypatch.setattr(
-            "tag_editor.core.processor.read_editable_tags",
+            "tag_editor.core.processor.read_editor_fields",
             lambda _path: {"title": "One", "artist": None},
         )
 
@@ -515,7 +516,7 @@ class TestLoadRun:
         (tmp_path / "a.mp3").write_bytes(b"x")
         (tmp_path / "b.mp3").write_bytes(b"x")
         monkeypatch.setattr(
-            "tag_editor.core.processor.read_editable_tags", lambda _path: {"title": "T"}
+            "tag_editor.core.processor.read_editor_fields", lambda _path: {"title": "T"}
         )
         processor = TagEditorProcessor()
         completed: list[dict[str, Any]] = []
@@ -897,6 +898,47 @@ class TestGridInteraction:
         app._on_tree_select(None)
 
         app.value_var.set.assert_not_called()
+
+    def test_invalid_typed_field_clears_the_form_without_raising(
+        self, tmp_path: Path
+    ) -> None:
+        app = _make_shell_app()
+        app.field_var.get.return_value = "not_a_field"
+        path = tmp_path / "track.mp3"
+        app.tree.selection.return_value = (str(path),)
+        app._rows[str(path)] = (path, {"title": "My Title"})
+
+        app._on_tree_select(None)
+
+        app.value_var.set.assert_called_once_with("")
+        app.clear_var.set.assert_called_once_with(False)
+
+    def test_fill_grid_shows_extended_columns_and_custom_summary(
+        self, tmp_path: Path
+    ) -> None:
+        app = _make_shell_app()
+        path = tmp_path / "track.flac"
+        app._fill_grid(
+            [
+                TagRow(
+                    path,
+                    {
+                        "title": "One",
+                        "disc": "2/3",
+                        "artwork": "data:image/jpeg;base64,AAAA",
+                        "custom:MY_FIELD": "custom value",
+                    },
+                )
+            ]
+        )
+
+        values = app.tree.insert.call_args.kwargs["values"]
+        order = list(FIELD_LABELS)
+        assert values[0] == "track.flac"
+        assert values[1 + order.index("disc")] == "2/3"
+        assert values[1 + order.index("artwork")] == "Embedded (image/jpeg)"
+        assert values[-1] == "MY_FIELD=custom value"
+        assert app._rows[str(path)][1]["custom:MY_FIELD"] == "custom value"
 
     def test_copy_fields_picker_offers_every_taggable_container(
         self, stubbed_dialogs: tuple[MagicMock, MagicMock]

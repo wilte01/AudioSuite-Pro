@@ -820,9 +820,10 @@ audiosuite tag-update "D:\Music" --list-action-groups
 
 ### Tag Editor
 
-Edit common tag fields, or import a CSV of per-file edits. Single-file mode
-writes one field; CSV mode takes a library directory and applies the edits the
-CSV records.
+Edit tag fields, or import a CSV of per-file edits. Single-file mode writes
+one field, including the extended Tag Editor fields (`disc`, `artwork`,
+`lyrics`, `synced_lyrics` and `custom:NAME`) and ` | ` multi-value cells;
+CSV mode takes a library directory and applies the edits the CSV records.
 
 ```bash
 audiosuite tag-edit PATH --field FIELD --value TEXT [--dry] [--json]
@@ -833,7 +834,7 @@ audiosuite tag-edit TARGET --copy-from REFERENCE --fields FIELD[,FIELD...] [--dr
 **Options:**
 
 - `--dry` / `--live` — Preview the edit, or write it (default: live)
-- `--field [title|artist|album|album_artist|track|year|genre|comment]` — field to write in single-file mode
+- `--field FIELD` — field to write in single-file mode: a core key or label, `disc`, `artwork`, `lyrics`, `synced_lyrics`, or `custom:NAME`
 - `--value TEXT` — new field value
 - `--clear` — remove the field instead of setting it
 - `--csv PATH` — import a CSV of per-file edits; the command's path argument must then be a library directory
@@ -843,6 +844,8 @@ audiosuite tag-edit TARGET --copy-from REFERENCE --fields FIELD[,FIELD...] [--dr
 ```bash
 audiosuite tag-edit /Music/track.mp3 --field title --value "New Title"
 audiosuite tag-edit /Music/track.mp3 --field comment --clear --dry
+audiosuite tag-edit /Music/track.mp3 --field "custom:MY_FIELD" --value "value"
+audiosuite tag-edit /Music/track.mp3 --field artwork --value cover.jpg
 audiosuite tag-edit /Music --csv /Music/edits.csv --dry
 audiosuite tag-edit /Music --copy-from /Music/ref.flac --fields title,artist,album --dry
 ```

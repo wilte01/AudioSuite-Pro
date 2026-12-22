@@ -12,9 +12,9 @@ Usage (from anywhere, under the project .venv)::
 Changed in 3.6.0: initial version - reproduces the 15-slide buyer deck in
 code, including the Undo Tag Edits callouts and current layout.
 
-Changed in 3.7.0: refreshes the measured figures for the D43 tree (58,854
-Markdown lines, 16,216 collected tests, £269k - 784k replacement range, 236k
-test lines on the cover).
+Changed in 3.7.0: refreshes the measured figures for the WP-7 stage 2 tree
+(58,935 Markdown lines, 16,248 collected tests, £270k - 788k replacement
+range, 236k test lines on the cover).
 """
 
 from __future__ import annotations
@@ -46,14 +46,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (58,854 exact at 3.7.0).
+#: Rounded Markdown line count quoted on slide 7 (58,935 exact at 3.7.0).
 MARKDOWN_LINES = "58,900"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "182k"
-PRODUCTION_ROUND = "182,000"
-TEST_COUNT = "16,216"
-TEST_MODULES = "564"
-REPLACEMENT_RANGE = "£269k - 784k (central ~418k)"
+PRODUCTION_K = "184k"
+PRODUCTION_ROUND = "184,000"
+TEST_COUNT = "16,248"
+TEST_MODULES = "565"
+REPLACEMENT_RANGE = "£270k - 788k (central ~420k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -854,7 +854,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("880", "commits in 91 days", "one continuous build cycle", NAVY),
+        ("881", "commits in 92 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

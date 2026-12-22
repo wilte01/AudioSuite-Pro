@@ -19,6 +19,9 @@ Changed in 2.4.1: imports ``TagHandlerFactory`` from the leaf
 
 Changed in 3.7.0: writes raw ReplayGain, MusicBrainz, ISRC and AcoustID
 attributes to WMA/ASF files without calling ``add_tags`` (plan WP-7).
+
+Changed in 3.7.0: adds ``write_custom_field`` and allows ``None`` to clear
+lyrics in ``write_synced_lyrics`` / ``write_plain_lyrics`` (plan WP-7).
 """
 
 import os
@@ -163,15 +166,16 @@ def write_album_genre_result(
 
 
 @handle_audio_errors(reraise=True, context="tag_write")
-def write_synced_lyrics(path: str, lrc_text: str) -> None:
-    """Write LRC synced lyrics to any supported audio file.
+def write_synced_lyrics(path: str, lrc_text: str | None) -> None:
+    """Write or clear LRC synced lyrics on any supported audio file.
 
     MP3/WAV/AIFF embed an ID3 SYLT frame; FLAC/OGG/Opus store the LRC text
-    in the ``SYNCEDLYRICS`` Vorbis comment field.
+    in the ``SYNCEDLYRICS`` Vorbis comment field; APEv2 and ASF use their
+    own lyric slots.  ``None`` removes the synced lyrics.
 
     Args:
         path: Path to the audio file.
-        lrc_text: LRC lyrics text to embed.
+        lrc_text: LRC lyrics text to embed, or ``None`` to remove it.
 
     Raises:
         LrcParseError: If *lrc_text* is not valid LRC (e.g. a lyric line
@@ -184,21 +188,58 @@ def write_synced_lyrics(path: str, lrc_text: str) -> None:
 
 
 @handle_audio_errors(reraise=True, context="tag_write")
-def write_plain_lyrics(path: str, text: str) -> None:
-    """Write unsynced (plain text) lyrics to any supported audio file.
+def write_plain_lyrics(path: str, text: str | None) -> None:
+    """Write or clear unsynced (plain text) lyrics on any supported audio file.
 
     MP3/WAV/AIFF embed an ID3 USLT frame; FLAC/OGG/Opus store the text in
-    the ``LYRICS`` Vorbis comment field; M4A/MP4 write the ``\xa9lyr`` atom.
+    the ``LYRICS`` Vorbis comment field; M4A/MP4 write the ``\xa9lyr`` atom;
+    APEv2 and ASF use their own lyric slots.  ``None`` removes plain lyrics.
 
     Args:
         path: Path to the audio file.
-        text: Plain lyric text to embed.
+        text: Plain lyric text to embed, or ``None`` to remove it.
 
     Raises:
         AudioTagError: If the file's format does not support the write.
     """
     record_tag_edit_snapshot(path, "write_plain_lyrics")
     TagHandlerFactory.get_handler(path).write_plain_lyrics(text)
+
+
+@handle_audio_errors(reraise=True, context="tag_write")
+def write_custom_field(path: str, name: str, value: str | None) -> None:
+    """Write or remove one custom/freeform tag in any supported audio file.
+
+    Args:
+        path: Path to the audio file.
+        name: Custom field name, e.g. ``'MUSICBRAINZ_ALBUMID'``.
+        value: String value to store, or ``None`` to remove the field.
+    """
+    recorded = record_tag_edit_snapshot(path, "write_custom_field")
+    try:
+        TagHandlerFactory.get_handler(path).write_custom_field(name, value)
+    except Exception:
+        if recorded:
+            discard_tag_edit_snapshot(path)
+        raise
+
+
+@handle_audio_errors(reraise=True, context="tag_write")
+def write_multi_values(path: str, field: str, values: Sequence[str] | None) -> None:
+    """Write or clear one multi-value editable field in any supported file.
+
+    Args:
+        path: Path to the audio file.
+        field: One of ``MULTI_VALUE_FIELDS``.
+        values: Values to store, or ``None`` to remove the field.
+    """
+    recorded = record_tag_edit_snapshot(path, "write_multi_values")
+    try:
+        TagHandlerFactory.get_handler(path).write_multi_values(field, values)
+    except Exception:
+        if recorded:
+            discard_tag_edit_snapshot(path)
+        raise
 
 
 @handle_audio_errors(reraise=True, context="tag_write")

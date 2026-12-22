@@ -10,7 +10,7 @@ quoted sale-pack figure occurrence, and the commit-history card against
 ``git rev-list --count HEAD``.
 
 Changed in 3.7.0: the Markdown-line comment lock names the 3.7.0 figure
-(58,854 exact at 3.7.0) after the D43 tree refresh.
+(58,935 exact at 3.7.0) after the WP-7 stage 2 tree refresh.
 """
 
 from __future__ import annotations
@@ -1364,7 +1364,7 @@ def test_commit_history_card_matches_head() -> None:
     """The deck's commit count always matches ``git rev-list --count HEAD``."""
     count = _head_commit_count()
     texts = _slide_texts(gen.build_deck())
-    assert f"{count}\ncommits in 91 days" in texts[5]
+    assert f"{count}\ncommits in 92 days" in texts[5]
     if SALE_DIR.is_dir():
         problems = _commit_count_problems(SALE_DIR, count)
         assert not problems, "stale commit count:\n  " + "\n  ".join(problems)
