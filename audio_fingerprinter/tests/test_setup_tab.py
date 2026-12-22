@@ -10,6 +10,10 @@ to the bottom edge so it renders below the settings and the scope switch.
 supplies and the direct construction could not see it.
 
 Changed in 3.3.0: the match score and audio length are locked to sliders.
+
+Changed in 3.7.0: locks the dependency order of the fields (D42): the AcoustID
+lookup switch above the API key controls, and MBID Region directly below the
+MusicBrainz-identifier write switch it serves.
 """
 
 from __future__ import annotations
@@ -486,6 +490,56 @@ class TestRecursiveSwitch:
         frame.update_idletasks()
 
         assert tk_vars["recursive"].get() is True
+
+
+def _ordered_fields(widget: tk.Widget) -> list[tuple[str, str]]:
+    """Return (kind, value) pairs in widget traversal order for fields."""
+    found: list[tuple[str, str]] = []
+    for child in widget.winfo_children():
+        if isinstance(child, (tk.Checkbutton, tk.Label)):
+            found.append(("text", str(child.cget("text"))))
+        elif isinstance(child, tk.Entry):
+            found.append(("var", str(child.cget("textvariable"))))
+        found.extend(_ordered_fields(child))
+    return found
+
+
+class TestFieldOrder:
+    """Controlling switches sit above the fields they govern (D42)."""
+
+    def test_lookup_switch_precedes_api_key_controls(self, root, tk_vars):
+        order = _ordered_fields(_make_frame(root, tk_vars))
+        lookup = ("text", "Look up tracks in the AcoustID database")
+        assert order.count(lookup) == 1
+        assert order.index(lookup) < order.index(("text", "AcoustID API Key:"))
+        assert order.index(lookup) < order.index(("var", str(tk_vars["api_key"])))
+
+    def test_mbid_region_follows_the_mbid_write_switch(self, root, tk_vars):
+        order = _ordered_fields(_make_frame(root, tk_vars))
+        write_mbids = (
+            "text",
+            "Also write MusicBrainz identifiers (track / artist / album) on a match",
+        )
+        region = ("var", str(tk_vars["mbid_region"]))
+        assert order.count(write_mbids) == 1
+        assert order.index(write_mbids) < order.index(("text", "MBID Region:"))
+        assert order.index(write_mbids) < order.index(region)
+
+    def test_write_switches_follow_the_dependencies_they_need(self, root, tk_vars):
+        order = _ordered_fields(_make_frame(root, tk_vars))
+        write_tags = ("text", "Write AcoustID tags to matched files")
+        write_mbids = (
+            "text",
+            "Also write MusicBrainz identifiers (track / artist / album) on a match",
+        )
+        musicbrainz = ("text", "Query MusicBrainz directly")
+        write_isrc = ("text", "Also write the retrieved ISRCs")
+        submit = ("text", "Submit the files' own ISRCs to MusicBrainz")
+        token = ("text", "MusicBrainz Token (OAuth, scope submit_isrc):")
+        assert order.index(write_tags) < order.index(write_mbids)
+        assert order.index(musicbrainz) < order.index(write_isrc)
+        assert order.index(musicbrainz) < order.index(submit)
+        assert order.index(submit) < order.index(token)
 
 
 class TestSetupScrolls:

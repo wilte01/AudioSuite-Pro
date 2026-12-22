@@ -76,8 +76,8 @@ The control panel holds these groups:
   selection, undo history and clipboard.
 - **Selection (seconds)** — the start and end of the range, plus the playhead
   readout. A drag on the waveform fills both boxes.
-- **Edit** — **Crop**, **Delete**, **Copy**, **Paste**, **Fade in**,
-  **Fade out**, **Fade curve**, **Gain (dB)** with its **Gain** button, **Peak
+- **Edit** — **Fade curve**, **Crop**, **Delete**, **Copy**, **Paste**, **Fade in**,
+  **Fade out**, **Gain (dB)** with its **Gain** button, **Peak
   target (dBFS)** with its **Normalise** button, and the **Edit script** box
   with **Apply script**.
 - **View and history** — **Zoom -** and **Zoom +** change the visible time span;

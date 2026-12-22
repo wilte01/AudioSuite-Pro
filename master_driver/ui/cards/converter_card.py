@@ -18,6 +18,11 @@ bit-depth row follows a write trace on the output format, and the card says
 when it resets a depth the chosen format cannot carry.
 Changed in 3.6.0: adds Bitrate, Rate Mode, Resampler, Stream copy and If
 Output Exists, all read from the tool's shared option lists (WP-4).
+Changed in 3.7.0: field order follows dependencies (D43): the card mirrors the
+window with Output Directory first, If Output Exists and Stream copy before
+the encode settings they govern, Rate Mode before Bitrate, Sample Rate before
+Resampler, Delete originals before the loudness settings, and Normalize MP3
+loudness before its Target LUFS slider.
 """
 
 import tkinter as tk
@@ -81,6 +86,34 @@ def _build_rows(
     )
     state._converter_detected_label.pack(anchor="w", pady=(0, 6))
 
+    # Changed in 3.7.0: the destination leads the body, mirroring the window
+    # (D43).
+    tk.Label(
+        body,
+        text="Output Directory (optional):",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+    ).pack(anchor="w", pady=(8, 2))
+    out_f = tk.Frame(body, bg=styles.BG_WHITE)
+    out_f.pack(fill="x", pady=(0, 2))
+    tk.Entry(
+        out_f,
+        textvariable=state.converter_output_dir,
+        font=styles.FONT_BODY,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        insertbackground=styles.FG_MAIN,
+    ).pack(side=tk.LEFT, fill="x", expand=True, padx=(0, 5))
+    tk.Button(
+        out_f,
+        text="Browse",
+        command=on_browse_output,
+        font=styles.FONT_BUTTON,
+        bg=styles.get_main(),
+        fg="white",
+    ).pack(side=tk.RIGHT)
+
     r0 = tk.Frame(body, bg=styles.BG_WHITE)
     r0.pack(fill="x", pady=1)
     tk.Label(
@@ -101,6 +134,43 @@ def _build_rows(
     )
     state._converter_format_menu["values"] = tuple(state.converter_all_formats)
     state._converter_format_menu.pack(side=tk.LEFT, padx=6)
+
+    # Changed in 3.7.0: the overwrite rule and Stream copy come before the
+    # encode settings they govern, Rate Mode precedes Bitrate, and Sample Rate
+    # precedes Resampler (D43).
+    r_over = tk.Frame(body, bg=styles.BG_WHITE)
+    r_over.pack(fill="x", pady=1)
+    tk.Label(
+        r_over,
+        text="If Output Exists:",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=26,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    ttk.Combobox(
+        r_over,
+        textvariable=state.converter_overwrite,
+        state="readonly",
+        width=12,
+        font=styles.FONT_BODY,
+        values=OVERWRITE_RULES,
+    ).pack(side=tk.LEFT, padx=6)
+
+    r_copy = tk.Frame(body, bg=styles.BG_WHITE)
+    r_copy.pack(fill="x", pady=(2, 1))
+    tk.Checkbutton(
+        r_copy,
+        text="Stream copy (remux, no re-encode)",
+        variable=state.converter_copy_stream,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        selectcolor=styles.BG_WHITE,
+        activebackground=styles.BG_WHITE,
+        activeforeground=styles.FG_MAIN,
+    ).pack(side=tk.LEFT)
 
     r1 = tk.Frame(body, bg=styles.BG_WHITE)
     r1.pack(fill="x", pady=1)
@@ -123,10 +193,30 @@ def _build_rows(
     ).pack(side=tk.LEFT, padx=6)
 
     # Changed in 3.6.0: explicit bitrate and rate mode (WP-4).
-    r1b = tk.Frame(body, bg=styles.BG_WHITE)
-    r1b.pack(fill="x", pady=1)
+    r_rate = tk.Frame(body, bg=styles.BG_WHITE)
+    r_rate.pack(fill="x", pady=1)
     tk.Label(
-        r1b,
+        r_rate,
+        text="Rate Mode:",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=26,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    ttk.Combobox(
+        r_rate,
+        textvariable=state.converter_rate_mode,
+        state="readonly",
+        width=8,
+        font=styles.FONT_BODY,
+        values=RATE_MODES,
+    ).pack(side=tk.LEFT, padx=6)
+
+    r_bit = tk.Frame(body, bg=styles.BG_WHITE)
+    r_bit.pack(fill="x", pady=1)
+    tk.Label(
+        r_bit,
         text="Bitrate (kbps):",
         font=styles.FONT_CAPTION,
         bg=styles.BG_WHITE,
@@ -135,7 +225,7 @@ def _build_rows(
         anchor="w",
     ).pack(side=tk.LEFT)
     tk.Entry(
-        r1b,
+        r_bit,
         textvariable=state.converter_bitrate_kbps,
         width=8,
         font=styles.FONT_BODY,
@@ -143,68 +233,6 @@ def _build_rows(
         fg=styles.FG_MAIN,
         insertbackground=styles.FG_MAIN,
     ).pack(side=tk.LEFT, padx=(6, 6))
-    ttk.Combobox(
-        r1b,
-        textvariable=state.converter_rate_mode,
-        state="readonly",
-        width=8,
-        font=styles.FONT_BODY,
-        values=RATE_MODES,
-    ).pack(side=tk.LEFT, padx=6)
-
-    r1c = tk.Frame(body, bg=styles.BG_WHITE)
-    r1c.pack(fill="x", pady=1)
-    tk.Label(
-        r1c,
-        text="Resampler:",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=26,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    ttk.Combobox(
-        r1c,
-        textvariable=state.converter_resampler,
-        state="readonly",
-        width=12,
-        font=styles.FONT_BODY,
-        values=RESAMPLERS,
-    ).pack(side=tk.LEFT, padx=6)
-
-    r1d = tk.Frame(body, bg=styles.BG_WHITE)
-    r1d.pack(fill="x", pady=(2, 1))
-    tk.Checkbutton(
-        r1d,
-        text="Stream copy (remux, no re-encode)",
-        variable=state.converter_copy_stream,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        selectcolor=styles.BG_WHITE,
-        activebackground=styles.BG_WHITE,
-        activeforeground=styles.FG_MAIN,
-    ).pack(side=tk.LEFT)
-
-    r1e = tk.Frame(body, bg=styles.BG_WHITE)
-    r1e.pack(fill="x", pady=1)
-    tk.Label(
-        r1e,
-        text="If Output Exists:",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=26,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    ttk.Combobox(
-        r1e,
-        textvariable=state.converter_overwrite,
-        state="readonly",
-        width=12,
-        font=styles.FONT_BODY,
-        values=OVERWRITE_RULES,
-    ).pack(side=tk.LEFT, padx=6)
 
     # Changed in 3.4.0: the window's own presets, so the card offers no rate
     # or depth the validator refuses, and the same values the window's sliders
@@ -217,6 +245,26 @@ def _build_rows(
         tuple(SAMPLE_RATE_PRESETS),
         range_text="source, 44100 to 192000 Hz",
     )
+
+    r_resample = tk.Frame(body, bg=styles.BG_WHITE)
+    r_resample.pack(fill="x", pady=1)
+    tk.Label(
+        r_resample,
+        text="Resampler:",
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=26,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    ttk.Combobox(
+        r_resample,
+        textvariable=state.converter_resampler,
+        state="readonly",
+        width=12,
+        font=styles.FONT_BODY,
+        values=RESAMPLERS,
+    ).pack(side=tk.LEFT, padx=6)
 
     bit_depth_combo = add_choice_slider_row(
         body,
@@ -255,16 +303,24 @@ def _build_rows(
     state.converter_output_format.trace_add("write", _sync_bit_depth_state)
     _sync_bit_depth_state()
 
-    add_slider_row(
-        body,
-        state,
-        "Target LUFS:",
-        "converter_target_lufs",
-        from_=-40.0,
-        to=-5.0,
-        resolution=0.5,
-    )
+    # Changed in 3.7.0: Delete originals leads the post-conversion options, as
+    # in the window (D43).
+    r6 = tk.Frame(body, bg=styles.BG_WHITE)
+    r6.pack(fill="x", pady=(2, 1))
+    tk.Checkbutton(
+        r6,
+        text="Delete original files after conversion",
+        variable=state.converter_delete_originals,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        selectcolor=styles.BG_WHITE,
+        activebackground=styles.BG_WHITE,
+        activeforeground=styles.FG_MAIN,
+    ).pack(side=tk.LEFT)
 
+    # Changed in 3.7.0: the Normalize MP3 loudness switch precedes the Target
+    # LUFS slider it controls (D43).
     r5 = tk.Frame(body, bg=styles.BG_WHITE)
     r5.pack(fill="x", pady=(6, 1))
     tk.Checkbutton(
@@ -278,6 +334,16 @@ def _build_rows(
         activebackground=styles.BG_WHITE,
         activeforeground=styles.FG_MAIN,
     ).pack(side=tk.LEFT)
+
+    add_slider_row(
+        body,
+        state,
+        "Target LUFS:",
+        "converter_target_lufs",
+        from_=-40.0,
+        to=-5.0,
+        resolution=0.5,
+    )
 
     # Changed in 3.4.0: the window's dither switch. The default is on, so only
     # a cleared switch travels as ``--no-dither``.
@@ -294,43 +360,3 @@ def _build_rows(
         activebackground=styles.BG_WHITE,
         activeforeground=styles.FG_MAIN,
     ).pack(side=tk.LEFT)
-
-    r6 = tk.Frame(body, bg=styles.BG_WHITE)
-    r6.pack(fill="x", pady=(2, 1))
-    tk.Checkbutton(
-        r6,
-        text="Delete original files after conversion",
-        variable=state.converter_delete_originals,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        selectcolor=styles.BG_WHITE,
-        activebackground=styles.BG_WHITE,
-        activeforeground=styles.FG_MAIN,
-    ).pack(side=tk.LEFT)
-
-    tk.Label(
-        body,
-        text="Output Directory (optional):",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-    ).pack(anchor="w", pady=(8, 2))
-    out_f = tk.Frame(body, bg=styles.BG_WHITE)
-    out_f.pack(fill="x", pady=(0, 2))
-    tk.Entry(
-        out_f,
-        textvariable=state.converter_output_dir,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        insertbackground=styles.FG_MAIN,
-    ).pack(side=tk.LEFT, fill="x", expand=True, padx=(0, 5))
-    tk.Button(
-        out_f,
-        text="Browse",
-        command=on_browse_output,
-        font=styles.FONT_BUTTON,
-        bg=styles.get_main(),
-        fg="white",
-    ).pack(side=tk.RIGHT)

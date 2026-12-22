@@ -24,6 +24,10 @@ Changed in 3.0.0: the Repair mode selector and the de-crackle settings (F-M4
 order #6).
 Changed in 3.6.0: optional stage-list, chain-preset and Diagnose controls sit
 inside the Repair mode group when the window asks for them (WP-3).
+
+Changed in 3.7.0: with the stage chain shown, the stage list and its controls
+sit above the Mode selector, because selecting a stage loads its mode and
+settings into the controls below (D42).
 """
 
 from __future__ import annotations
@@ -213,8 +217,12 @@ class _SetupFrame(BaseSetupFrame):
         )
 
     def _build_options(self) -> None:
-        """Emit the mode selector and each mode's settings."""
+        """Emit the chain, the mode selector and each mode's settings."""
         chooser = self.add_config_group("Repair mode")
+        # Changed in 3.7.0: the stage list comes before the Mode selector,
+        # because selecting a stage loads its mode and settings below (D42).
+        if self._chain_ui:
+            self._build_chain_controls(chooser)
         row = tk.Frame(chooser, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=(2, 4))
         tk.Label(
@@ -239,9 +247,6 @@ class _SetupFrame(BaseSetupFrame):
             text="Guide: Repair modes",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 4))
-
-        if self._chain_ui:
-            self._build_chain_controls(chooser)
 
         declip = self.add_config_group("Declip settings")
         ui_common.slider_row(

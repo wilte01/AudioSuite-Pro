@@ -27,6 +27,8 @@ Changed in 3.5.1: Phase 3 moves the stage explanations into the guide and
 locks the Guide links and short control labels.
 
 Changed in 3.6.0: locks the engine picker, DPDFNet and the broadband switch.
+Changed in 3.7.0: locks the dependency order of the Trim, EQ and Normalise
+panels (D43).
 """
 
 from __future__ import annotations
@@ -1779,3 +1781,102 @@ class TestPreviewRunner:
 
         assert _settle(parent, lambda: bool(opened))
         assert button.cget("state") == "disabled"
+
+
+class TestFieldOrder:
+    """Stage fields follow the controls they depend on (D43)."""
+
+    def _build(self, parent: tk.Frame, config: Any) -> dict[str, Any]:
+        from audio_refinery.ui import setup_tab
+
+        return setup_tab.build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=None,
+            config=config,
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+        )
+
+    @staticmethod
+    def _index(widgets: list[Any], text: str) -> int:
+        matches = [
+            i
+            for i, widget in enumerate(widgets)
+            if "text" in widget.keys() and str(widget.cget("text")).strip() == text
+        ]
+        assert len(matches) == 1, f"expected one widget labelled {text!r}"
+        return matches[0]
+
+    def test_trim_mode_precedes_its_fields_and_range(self, parent: tk.Frame) -> None:
+        from audio_refinery.core.models import StageConfig
+
+        self._build(parent, StageConfig())
+        widgets = _walk_widgets(parent)
+        order = [
+            self._index(widgets, text)
+            for text in (
+                "Trim by:",
+                "Silence",
+                "Exact range",
+                "Silence Threshold (dB):",
+                "Apply Smart Fades",
+                "Fade-in (ms):",
+                "Fade-out (ms):",
+                "Start (ms):",
+                "End (ms):",
+                "Duration (ms):",
+                "Stream copy",
+            )
+        ]
+        assert order == sorted(order)
+
+    def test_eq_buttons_follow_their_values(self, parent: tk.Frame) -> None:
+        from audio_refinery.core.models import StageConfig
+        from audio_refinery.ui import setup_tab
+
+        self._build(parent, StageConfig(eq=True))
+        widgets = _walk_widgets(parent)
+        kinds = [
+            i
+            for i, widget in enumerate(widgets)
+            if isinstance(widget, ttk.Combobox)
+            and tuple(str(v) for v in widget.cget("values"))
+            == tuple(setup_tab.EQ_BAND_KINDS)
+        ]
+        assert len(kinds) == 1
+        add_at = self._index(widgets, "Add / Update")
+        order = [
+            kinds[0],
+            self._index(widgets, "Frequency (Hz):"),
+            self._index(widgets, "Gain (dB):"),
+            self._index(widgets, "Q:"),
+            add_at,
+        ]
+        assert order == sorted(order)
+        add_button = widgets[add_at]
+        assert [
+            str(child.cget("text")) for child in add_button.master.pack_slaves()
+        ] == ["Add / Update", "Remove"]
+
+    def test_normalise_target_precedes_its_fields(self, parent: tk.Frame) -> None:
+        from audio_refinery.core.models import StageConfig
+
+        self._build(parent, StageConfig())
+        widgets = _walk_widgets(parent)
+        order = [
+            self._index(widgets, text)
+            for text in (
+                "Target:",
+                "Target LUFS:",
+                "Tolerance (LUFS):",
+                "True peak ceiling (dBTP):",
+                "Loudness range (LU):",
+                "True peak target (dBTP):",
+                "Strategy:",
+                "Album loudness",
+            )
+        ]
+        assert order == sorted(order)

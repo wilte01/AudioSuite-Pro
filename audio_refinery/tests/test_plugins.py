@@ -10,6 +10,7 @@ the settings round-trip, the Driver's argument hand-off and the chain panel
 (F-M1 order-of-work #3).
 Changed in 3.5.1: Phase 3 locks the Plugins card's Guide links for the worker
 caption and the empty parameter dialog.
+Changed in 3.7.0: locks Safe mode above the chain list it bypasses (D43).
 """
 
 from __future__ import annotations
@@ -626,6 +627,26 @@ class TestPanel:
         assert all(slot.bypass for slot in config.plugins.slots)
         panel["set_safe_mode"](False)
         assert [slot.bypass for slot in config.plugins.slots] == [False, True]
+
+    def test_safe_mode_sits_above_the_chain_list(self, root: tk.Tk) -> None:
+        config = StageConfig(plugins=PluginChain((_slot("Alpha"),)))
+        panel = self._build(root, config)
+        panel["toggle"]()
+        widgets = _descendants(root)
+        safe_at = next(
+            i
+            for i, widget in enumerate(widgets)
+            if isinstance(widget, tk.Checkbutton)
+            and str(widget.cget("text")) == "Safe mode"
+        )
+        list_at = widgets.index(panel["listbox"])
+        bypass_at = next(
+            i
+            for i, widget in enumerate(widgets)
+            if isinstance(widget, tk.Button) and str(widget.cget("text")) == "Bypass"
+        )
+        assert safe_at < list_at
+        assert safe_at < bypass_at
 
     def test_safe_mode_keeps_its_record_across_a_settings_reload(
         self, root: tk.Tk

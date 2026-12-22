@@ -14,6 +14,8 @@ the score threshold and analysis window are sliders bounded by the parser's own
 accepted ranges.
 Changed in 3.5.1: the description becomes a Guide link to the Overview, and the
 ISRC switch keeps its control words without the parenthetical hint (Phase 6).
+Changed in 3.7.0: the fpcalc Path row leads the options as in the window, and
+the AcoustID API Key row follows the Lookup switch it serves (D43).
 """
 
 import tkinter as tk
@@ -42,6 +44,28 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
 
+        # Changed in 3.7.0: fpcalc Path comes first, mirroring the window (D43).
+        r4 = tk.Frame(body, bg=styles.BG_WHITE)
+        r4.pack(fill="x", pady=1)
+        tk.Label(
+            r4,
+            text="fpcalc Path (optional):",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            r4,
+            textvariable=state.fingerprinter_fpcalc,
+            width=20,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=6)
+
         r0b = tk.Frame(body, bg=styles.BG_WHITE)
         r0b.pack(fill="x", pady=1)
         tk.Checkbutton(
@@ -55,6 +79,29 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
         ).pack(side=tk.LEFT)
+
+        # Changed in 3.7.0: the API key belongs to the lookup switch above it
+        # (D43).
+        r5 = tk.Frame(body, bg=styles.BG_WHITE)
+        r5.pack(fill="x", pady=1)
+        tk.Label(
+            r5,
+            text="AcoustID API Key:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            r5,
+            textvariable=state.fingerprinter_api_key,
+            width=20,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=6)
 
         r1 = tk.Frame(body, bg=styles.BG_WHITE)
         r1.pack(fill="x", pady=1)
@@ -116,48 +163,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             to=600,
             resolution=5,
         )
-
-        r4 = tk.Frame(body, bg=styles.BG_WHITE)
-        r4.pack(fill="x", pady=1)
-        tk.Label(
-            r4,
-            text="fpcalc Path (optional):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r4,
-            textvariable=state.fingerprinter_fpcalc,
-            width=20,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        r5 = tk.Frame(body, bg=styles.BG_WHITE)
-        r5.pack(fill="x", pady=1)
-        tk.Label(
-            r5,
-            text="AcoustID API Key:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r5,
-            textvariable=state.fingerprinter_api_key,
-            width=20,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
 
     build_card_shell(
         parent,

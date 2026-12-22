@@ -19,6 +19,10 @@ Changed in 3.5.1: Phase 5 locks the Setup Guide links and the shortened
 control labels.
 Changed in 3.6.0: locks the WP-4 encoding controls, overwrite combo and Guide
 links.
+Changed in 3.7.0: locks the dependency order the Setup tab reads in - format
+above its dependent controls, Stream copy above the encode settings it
+bypasses, Rate Mode before Bitrate, Sample Rate before Resampler, normalise
+before Target Loudness, and Bit Depth before dither (D42).
 """
 
 import tkinter as tk
@@ -593,3 +597,77 @@ class TestGuideLinks:
         assert not any("lossless, no re-encode" in text for text in texts)
         assert not any("MP3 output only" in text for text in texts)
         assert not any("recommended: prevents distortion" in text for text in texts)
+
+
+class TestFieldOrder:
+    """Each controlling field sits above the fields it decides (3.7.0, D42)."""
+
+    @staticmethod
+    def _assert_once(texts: list[str], label: str) -> int:
+        assert texts.count(label) == 1, (
+            f"expected one {label!r}, got {texts.count(label)}"
+        )
+        return texts.index(label)
+
+    def test_output_format_precedes_format_dependent_fields(
+        self, parent: tk.Frame
+    ) -> None:
+        _build(parent)
+        texts = _descendant_texts(parent)
+        fmt = self._assert_once(texts, "Output Format:")
+        for label in (
+            "Quality Preset:",
+            "Rate Mode:",
+            "Bitrate (kbps):",
+            "Stream copy (remux, no re-encode)",
+            "Sample Rate:",
+            "Resampler:",
+            "Bit Depth:",
+            "Normalize MP3 output to target loudness",
+            "Apply TPDF dither when reducing bit depth",
+        ):
+            assert fmt < self._assert_once(texts, label), label
+
+    def test_stream_copy_precedes_the_encode_settings_it_bypasses(
+        self, parent: tk.Frame
+    ) -> None:
+        _build(parent)
+        texts = _descendant_texts(parent)
+        copy = self._assert_once(texts, "Stream copy (remux, no re-encode)")
+        for label in (
+            "Quality Preset:",
+            "Rate Mode:",
+            "Bitrate (kbps):",
+            "Sample Rate:",
+            "Resampler:",
+            "Bit Depth:",
+        ):
+            assert copy < self._assert_once(texts, label), label
+
+    def test_rate_mode_precedes_bitrate(self, parent: tk.Frame) -> None:
+        _build(parent)
+        texts = _descendant_texts(parent)
+        assert self._assert_once(texts, "Rate Mode:") < self._assert_once(
+            texts, "Bitrate (kbps):"
+        )
+
+    def test_sample_rate_precedes_resampler(self, parent: tk.Frame) -> None:
+        _build(parent)
+        texts = _descendant_texts(parent)
+        assert self._assert_once(texts, "Sample Rate:") < self._assert_once(
+            texts, "Resampler:"
+        )
+
+    def test_normalize_mp3_precedes_target_loudness(self, parent: tk.Frame) -> None:
+        _build(parent)
+        texts = _descendant_texts(parent)
+        assert self._assert_once(
+            texts, "Normalize MP3 output to target loudness"
+        ) < self._assert_once(texts, "Target Loudness (LUFS):")
+
+    def test_bit_depth_precedes_dither(self, parent: tk.Frame) -> None:
+        _build(parent)
+        texts = _descendant_texts(parent)
+        assert self._assert_once(texts, "Bit Depth:") < self._assert_once(
+            texts, "Apply TPDF dither when reducing bit depth"
+        )

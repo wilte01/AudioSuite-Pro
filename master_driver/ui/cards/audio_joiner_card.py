@@ -9,6 +9,8 @@ Changed in 3.4.0: the output file row is the shared file control, so its Browse
 button picks the file the joiner writes instead of leaving the path typed.
 Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
+Changed in 3.7.0: the Output file row follows the segment order and precedes
+the gap and crossfade sliders, mirroring the window (D43).
 """
 
 import tkinter as tk
@@ -58,6 +60,18 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=6)
 
+        # Changed in 3.7.0: the output file follows the segments and precedes
+        # the gap and crossfade sliders, mirroring the window (D43).
+        add_file_row(
+            body,
+            state,
+            "Output file (optional):",
+            "audio_joiner_output",
+            title="Select Joined Output File",
+            defaultextension=".wav",
+            filetypes=[("WAV files", "*.wav"), ("All files", "*.*")],
+        )
+
         add_slider_row(
             body,
             state,
@@ -77,16 +91,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             to=10000,
             resolution=100,
             label_width=24,
-        )
-
-        add_file_row(
-            body,
-            state,
-            "Output file (optional):",
-            "audio_joiner_output",
-            title="Select Joined Output File",
-            defaultextension=".wav",
-            filetypes=[("WAV files", "*.wav"), ("All files", "*.*")],
         )
 
         tk.Checkbutton(

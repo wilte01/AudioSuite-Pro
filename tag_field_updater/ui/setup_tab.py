@@ -13,6 +13,9 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 
 Changed in 3.5.1: the Setup explanations become Guide links to the guide
 sections (Phase 2).
+
+Changed in 3.7.0: the Action group selector moves above the filename switch,
+pattern box and blank-fill choice it fills (D43).
 """
 
 from __future__ import annotations
@@ -197,6 +200,30 @@ class _SetupFrame(BaseSetupFrame):
         )
         frame.pack(fill="both", expand=True, pady=(0, 10))
 
+        # Changed in 3.7.0: the Action group selector and Load button come
+        # before the filename switch, pattern box and blank-fill choice it
+        # fills (D43).
+        group_row = tk.Frame(frame, bg=styles.BG_WHITE)
+        group_row.pack(fill="x", pady=(0, 6))
+        tk.Label(
+            group_row,
+            text="Action group:",
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        self.group_combo = ttk.Combobox(
+            group_row, textvariable=self._action_group, state="readonly", width=28
+        )
+        self.group_combo.pack(side=tk.LEFT, padx=(5, 5))
+        self.group_combo["values"] = sorted(self._group_names)
+        ttk.Button(group_row, text="Load", command=self._on_load_group).pack(
+            side=tk.LEFT, padx=(0, 5)
+        )
+        ttk.Button(group_row, text="Save as...", command=self._on_save_group).pack(
+            side=tk.LEFT
+        )
+
         filename_row = tk.Frame(frame, bg=styles.BG_WHITE)
         filename_row.pack(fill="x", anchor="w")
         tk.Checkbutton(
@@ -264,24 +291,3 @@ class _SetupFrame(BaseSetupFrame):
             text="Guide: Only fill blanks",
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(8, 0))
-
-        group_row = tk.Frame(frame, bg=styles.BG_WHITE)
-        group_row.pack(fill="x", pady=(6, 0))
-        tk.Label(
-            group_row,
-            text="Action group:",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        self.group_combo = ttk.Combobox(
-            group_row, textvariable=self._action_group, state="readonly", width=28
-        )
-        self.group_combo.pack(side=tk.LEFT, padx=(5, 5))
-        self.group_combo["values"] = sorted(self._group_names)
-        ttk.Button(group_row, text="Load", command=self._on_load_group).pack(
-            side=tk.LEFT, padx=(0, 5)
-        )
-        ttk.Button(group_row, text="Save as...", command=self._on_save_group).pack(
-            side=tk.LEFT
-        )

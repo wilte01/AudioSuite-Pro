@@ -13,6 +13,8 @@ Changed in 3.4.0: the pitch slider steps by 0.1 semitone, the window's own
 step, so a drag can land on the same shift either way.
 Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
+Changed in 3.7.0: the Change mode row precedes both sliders, because the mode
+decides which slider takes part (D43).
 """
 
 import tkinter as tk
@@ -43,27 +45,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
 
-        add_slider_row(
-            body,
-            state,
-            "Tempo rate (factor):",
-            "pitch_time_rate",
-            from_=MIN_RATE,
-            to=MAX_RATE,
-            resolution=0.05,
-            label_width=24,
-        )
-        add_slider_row(
-            body,
-            state,
-            "Pitch shift (semitones):",
-            "pitch_time_semitones",
-            from_=MIN_SEMITONES,
-            to=MAX_SEMITONES,
-            resolution=0.1,
-            label_width=24,
-        )
-
+        # Changed in 3.7.0: the mode row comes first because it decides which
+        # slider takes part (D43).
         row = tk.Frame(body, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=(4, 0))
         tk.Label(
@@ -88,6 +71,27 @@ def build(parent: tk.Frame, state: "AppState") -> None:
                 activebackground=styles.BG_WHITE,
                 activeforeground=styles.FG_MAIN,
             ).pack(side=tk.LEFT, padx=(0, 10))
+
+        add_slider_row(
+            body,
+            state,
+            "Tempo rate (factor):",
+            "pitch_time_rate",
+            from_=MIN_RATE,
+            to=MAX_RATE,
+            resolution=0.05,
+            label_width=24,
+        )
+        add_slider_row(
+            body,
+            state,
+            "Pitch shift (semitones):",
+            "pitch_time_semitones",
+            from_=MIN_SEMITONES,
+            to=MAX_SEMITONES,
+            resolution=0.1,
+            label_width=24,
+        )
 
     build_card_shell(
         parent,

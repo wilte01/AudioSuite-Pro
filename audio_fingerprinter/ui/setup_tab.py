@@ -22,6 +22,10 @@ column.  The preset row and the *Include subfolders* switch stay outside it,
 above it, so the page reads control strip, global options, local options,
 then the **START FINGERPRINTING** button at the bottom.  The match score and
 audio length are sliders, each bounded by the range the command accepts.
+
+Changed in 3.7.0: field order follows dependencies (D42).  The AcoustID lookup
+switch moves above the API key controls it governs, and MBID Region moves
+directly below the MusicBrainz-identifier switch whose tie-breaking it does.
 """
 
 import tkinter as tk
@@ -211,6 +215,21 @@ class _SetupFrame(BaseSetupFrame):
         )
         self._fpcalc_status.pack(anchor="w")
 
+        # ── Lookup switch ─────────────────────────────────────────────────────
+        # The lookup switch decides whether an AcoustID key is needed, so it
+        # sits above the key controls it governs (D42 field-order rule).
+        tk.Checkbutton(
+            self.options_target,
+            text="Look up tracks in the AcoustID database",
+            variable=self._lookup_enabled_var,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            font=styles.FONT_BODY,
+        ).pack(anchor="w", pady=(8, 0))
+
         # ── AcoustID API key ──────────────────────────────────────────────────
         tk.Label(
             self.options_target,
@@ -262,19 +281,7 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(2, 0))
 
-        # ── Lookup + write options ────────────────────────────────────────────
-        tk.Checkbutton(
-            self.options_target,
-            text="Look up tracks in the AcoustID database",
-            variable=self._lookup_enabled_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=(8, 0))
-
+        # ── Write options ─────────────────────────────────────────────────────
         def add_guide_checkbutton(
             text: str,
             variable: tk.Variable,
@@ -317,6 +324,26 @@ class _SetupFrame(BaseSetupFrame):
             "Guide: MusicBrainz tags",
             wraplength=520,
         )
+        # MBID Region breaks ties between releases when writing those MBIDs, so
+        # it follows the switch that enables the writing (D42 field-order rule).
+        region_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        region_row.pack(fill="x", pady=(2, 0))
+        tk.Label(
+            region_row,
+            text="MBID Region:",
+            font=styles.FONT_BODY,
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(0, 5))
+        tk.Entry(
+            region_row,
+            textvariable=self._mbid_region_var,
+            width=5,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT)
         add_guide_checkbutton(
             "Query MusicBrainz directly",
             self._musicbrainz_var,
@@ -414,25 +441,6 @@ class _SetupFrame(BaseSetupFrame):
             1,
             label_width=22,
         )
-
-        row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=(8, 0))
-        tk.Label(
-            row,
-            text="MBID Region:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(0, 5))
-        tk.Entry(
-            row,
-            textvariable=self._mbid_region_var,
-            width=5,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
 
         def update_fpcalc_status(text: str, ok: bool) -> None:
             self._fpcalc_status.config(

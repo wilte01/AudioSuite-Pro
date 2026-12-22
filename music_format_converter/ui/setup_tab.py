@@ -26,6 +26,11 @@ Changed in 3.5.1: the Setup explanations become Guide links to the guide
 sections (Phase 5).
 Changed in 3.6.0: adds Bitrate, Rate Mode, Resampler, Stream copy and If
 Output Exists controls built from ``encoding_options`` (WP-4).
+
+Changed in 3.7.0: orders the controls by dependency (D42): Stream copy sits
+before the encode settings it bypasses, Rate Mode precedes Bitrate, the
+Sample Rate slider precedes the Resampler row it governs, and Resampler has
+its own row after Bit Depth.
 """
 
 import tkinter as tk
@@ -320,6 +325,23 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT)
 
+        # ── Stream copy (remux, no re-encode) ────────────────────────────────
+        # Changed in 3.7.0: the switch sits above the encode settings it
+        # bypasses; it only depends on the output format chosen above.
+        copy_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        copy_row.pack(fill="x", pady=(8, 0))
+        tk.Checkbutton(
+            copy_row,
+            text="Stream copy (remux, no re-encode)",
+            variable=self._copy_stream_var,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+
         # ── Quality preset ────────────────────────────────────────────────────
         tk.Label(
             self.options_target,
@@ -343,9 +365,24 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
-        # ── Bitrate, rate mode, resampler and stream copy (WP-4) ─────────────
+        # ── Rate mode and bitrate (WP-4; Rate Mode first, D42) ───────────────
         encoding_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         encoding_row.pack(fill="x", pady=(8, 0))
+        tk.Label(
+            encoding_row,
+            text="Rate Mode:",
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            encoding_row,
+            textvariable=self._rate_mode_var,
+            values=RATE_MODES,
+            state="readonly",
+            width=7,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=(6, 12))
         tk.Label(
             encoding_row,
             text="Bitrate (kbps):",
@@ -362,55 +399,11 @@ class _SetupFrame(BaseSetupFrame):
             fg=styles.FG_MAIN,
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=(6, 12))
-        tk.Label(
-            encoding_row,
-            text="Rate Mode:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            encoding_row,
-            textvariable=self._rate_mode_var,
-            values=RATE_MODES,
-            state="readonly",
-            width=7,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=(6, 8))
         ui_common.GuideLink(
             encoding_row,
             "music_format_converter.setup.encoding",
             text="Guide: Encoding Options",
             bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT)
-
-        resampler_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        resampler_row.pack(fill="x", pady=(6, 0))
-        tk.Label(
-            resampler_row,
-            text="Resampler:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            resampler_row,
-            textvariable=self._resampler_var,
-            values=RESAMPLERS,
-            state="readonly",
-            width=7,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=(6, 12))
-        tk.Checkbutton(
-            resampler_row,
-            text="Stream copy (remux, no re-encode)",
-            variable=self._copy_stream_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
         ).pack(side=tk.LEFT)
 
         # ── Sample rate ──────────────────────────────────────────────────────
@@ -429,6 +422,25 @@ class _SetupFrame(BaseSetupFrame):
             text="Guide: Sample Rate",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
+
+        # ── Resampler (only used when the sample rate changes, D42) ──────────
+        resampler_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
+        resampler_row.pack(fill="x", pady=(6, 0))
+        tk.Label(
+            resampler_row,
+            text="Resampler:",
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            resampler_row,
+            textvariable=self._resampler_var,
+            values=RESAMPLERS,
+            state="readonly",
+            width=7,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=(6, 0))
 
         # ── Bit depth (WAV output only) ───────────────────────────────────────
         self._bit_depth_scale = ui_common.choice_slider_row(

@@ -77,10 +77,10 @@ At least one stage must be enabled. The window opens with Pop & Click Remover, S
 
 **Plugins** hosts third-party VST3 (Windows and macOS) and Audio Unit (macOS) plugins: the bundles your DAW uses, not the suite's own Python extensions. The suite ships no plugin binaries and downloads none, so the chain is empty until you add one.
 
+- **Safe mode** sits above the chain and bypasses every plugin in one action. Unticking it restores exactly the switches it changed, so a plugin you had already bypassed stays bypassed.
 - **Add…** picks a `.vst3` or `.component` bundle and appends it. The list is the render order; **Up** and **Down** move a plugin, **Remove** takes it out, and **Bypass** leaves it in the chain without rendering it.
 - **Parameters…** lists the plugin's parameters - the ones the last **Scan plugins…** read, plus any value you pinned earlier - and saves them with the chain. There is no bespoke editor per plugin: this generic list is the whole parameter surface. If no parameters are known for a plugin yet, the dialog says so; **Scan plugins…** reads the ones a metadata loader reports.
 - **Scan plugins…** finds the bundles installed in the standard folders so their parameters can be listed. Scanning reads the folders; it never processes a file and never renders anything.
-- **Safe mode** bypasses every plugin in one action. Unticking it restores exactly the switches it changed, so a plugin you had already bypassed stays bypassed.
 
 The chain renders in a separate worker process, one worker per file, after the EQ, Dynamics and Enhancement stages and before the file is written. A plugin that crashes, refuses to load or overruns its two-minute limit fails **that file only**: the run reports the plugin by name, skips it for the remaining files, and finishes them. When the failure names no plugin - a timeout, or a worker that died before it could say which plugin it was running - the whole chain is skipped for the rest of the run instead, which is the safe reading of the same event. The batch report then carries one caveat naming what was skipped, so a chain that stopped working is visible instead of silent. Every plugin runs with your permissions - a bundle you did not install yourself is a trust decision.
 
@@ -120,9 +120,9 @@ The written file is measured again afterwards. If it misses what the run claimed
 
 #### Silence Trimmer / Fader
 
+- **Trim by: **Silence (the default) trims detected leading and trailing silence. Exact range keeps the millisecond span you enter instead: set Start (default 0) plus either End or Duration, never both. The range is checked against each file's own length before anything is written, so a range past the end of a file fails that file with both lengths in the message.
 - **Trim threshold: **Default -50 dBFS; defines silence for trimming.
 - **Fades: **Optional fade-in default 500 ms and fade-out default 1000 ms after trimming.
-- **Trim by: **Silence (the default) trims detected leading and trailing silence. Exact range keeps the millisecond span you enter instead: set Start (default 0) plus either End or Duration, never both. The range is checked against each file's own length before anything is written, so a range past the end of a file fails that file with both lengths in the message.
 - **Exact trim accuracy: **Without Stream copy the range is cut from the decoded audio, so it is sample-accurate to the millisecond, and the file is written once through the normal export path with its bit depth preserved. With Stream copy on, the source's own frames are copied, so nothing is re-encoded but the cut lands on the container's frame boundary: an MP3 frame is about 26 ms, and the run log reports the length the copy actually produced and how far it moved. Stream copy cannot run beside the Declick, Noise Reduction, EQ, Enhance or Normalise stage, because those need the decoded audio; the run refuses that combination before touching a file rather than quietly re-encoding and calling it a copy. It supports MP3, FLAC, M4A/MP4, OGG and Opus; other containers are refused with a message that names the container.
 
 #### Noise Reduction

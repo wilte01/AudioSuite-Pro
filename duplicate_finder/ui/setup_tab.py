@@ -21,6 +21,9 @@ offer a range this window does not.
 
 Changed in 3.5.1: the threshold, exact-matching, quarantine and safety
 explanations become Guide links (Phase 5).
+
+Changed in 3.7.0: Exact matching sits above Similarity threshold, since the
+mode decides whether the fingerprint threshold is used (D42).
 """
 
 from __future__ import annotations
@@ -150,28 +153,13 @@ class _SetupFrame(BaseSetupFrame):
         """Emit the similarity threshold and the quarantine destination."""
         group = self.add_config_group("Comparison")
 
-        ui_common.slider_row(
-            group,
-            "Similarity threshold",
-            self._threshold,
-            THRESHOLD_MIN,
-            THRESHOLD_MAX,
-            0.01,
-        )
-        ui_common.GuideLink(
-            group,
-            "duplicate_finder.setup.threshold",
-            text="Guide: Similarity threshold",
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(4, 8))
-
         tk.Label(
             group,
             text="Exact matching:",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(6, 0))
+        ).pack(anchor="w")
 
         ttk.Combobox(
             group,
@@ -186,6 +174,21 @@ class _SetupFrame(BaseSetupFrame):
             text="Guide: Exact matching",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 8))
+
+        ui_common.slider_row(
+            group,
+            "Similarity threshold",
+            self._threshold,
+            THRESHOLD_MIN,
+            THRESHOLD_MAX,
+            0.01,
+        )
+        ui_common.GuideLink(
+            group,
+            "duplicate_finder.setup.threshold",
+            text="Guide: Similarity threshold",
+            bg=styles.BG_WHITE,
+        ).pack(anchor="w", pady=(4, 8))
 
         tk.Label(
             group,

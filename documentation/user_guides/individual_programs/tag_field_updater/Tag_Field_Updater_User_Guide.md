@@ -177,13 +177,13 @@ The tab opens with the suite's **Run Controls** strip, in the same order and wit
 
 When Tag Field Updater is launched from the Master Driver, the source, Mode and Browse controls are locked. The driver owns that run — the values you see are exactly the arguments it passed — and the start button re-runs the same source and mode.
 
+**Action group: **Pick a saved pattern set and click Load to fill the switch, pattern box and blank-fill choice below, or click Save as... to store the current box under a new name.
+
 **Tag from Filenames: **Switches the run to the filename source described above. Enabling it also ticks Dry Run, so the first run only reports what it parsed; untick Dry Run deliberately when the parse is right.
 
 **Pattern box: **One pattern per line, tried from the top. The box opens with a sensible default list, scrolls when the list is longer than the panel, and grows with the window.
 
 **Only fill blank tags: **When ticked (the default), a parsed field never overwrites a tag that already has a value.
-
-**Action group: **Pick a saved pattern set and click Load to fill the box and the write mode, or click Save as... to store the current box under a new name.
 
 The tool targets the custom TXXX fields ALBUMARTISTGENRE, ALBUMGENRE and ARTISTGENRE, plus the standard TIT1 (content group) and TCON (genre). The replacement rules — a bare '/' becomes '; ' while ' / ' is preserved, and only fields that already exist are touched — are documented in full in **Tag Fields Updated** and **Slash Replacement Rules** above.
 

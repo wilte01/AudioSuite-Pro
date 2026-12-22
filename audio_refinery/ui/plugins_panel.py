@@ -32,6 +32,8 @@ re-applies them when a reload replaces the chain.
 Changed in 3.5.1: the worker-isolation caption and the empty parameter message
 become Guide links to the Audio Refinery guide (PLAN_2026-12-16,
 Phase 3).
+Changed in 3.7.0: Safe mode moves above the chain list because it bypasses the
+whole list (D43).
 """
 
 from __future__ import annotations
@@ -161,7 +163,23 @@ class _ChainCard:
         ).pack(side=tk.RIGHT)
 
     def _build_body(self) -> None:
-        """Add the chain list, its buttons, the status line and the footer."""
+        """Add Safe mode, the chain list, its buttons, status line and footer."""
+        # Changed in 3.7.0: Safe mode bypasses every slot, so it sits above the
+        # list it governs (D43).
+        safe_row = tk.Frame(self.body, bg=styles.BG_WHITE)
+        safe_row.pack(fill="x", pady=(0, 4))
+        tk.Checkbutton(
+            safe_row,
+            text="Safe mode",
+            variable=self.safe_var,
+            command=self._on_safe_toggle,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+        ).pack(side=tk.LEFT)
         list_row = tk.Frame(self.body, bg=styles.BG_WHITE)
         list_row.pack(fill="x")
         self.listbox = tk.Listbox(list_row, height=4, exportselection=False)
@@ -189,24 +207,10 @@ class _ChainCard:
         self._build_footer()
 
     def _build_footer(self) -> None:
-        """Add Safe mode, the scan button and the guide link."""
+        """Add the scan button and the guide link."""
         footer = tk.Frame(self.body, bg=styles.BG_WHITE)
         footer.pack(fill="x", pady=(4, 0))
-        tk.Checkbutton(
-            footer,
-            text="Safe mode",
-            variable=self.safe_var,
-            command=self._on_safe_toggle,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-        ).pack(side=tk.LEFT)
-        tk.Button(footer, text="Scan plugins…", command=self.scan).pack(
-            side=tk.LEFT, padx=8
-        )
+        tk.Button(footer, text="Scan plugins…", command=self.scan).pack(side=tk.LEFT)
         GuideLink(
             footer,
             "audio_refinery.plugins.worker",

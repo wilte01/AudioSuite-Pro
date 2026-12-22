@@ -30,7 +30,8 @@ Changed in 3.5.1: the output layout and mix explanations become Guide links
 
 Changed in 3.7.0: adds the six stem switches with guitar and piano disabled
 for four-stem models, the two-stem switch, and the format, bit-depth and
-sample-rate drop-downs, with Model and device above Stems (WP-6).
+sample-rate drop-downs, with Model and device above Stems and the two-stem
+switch above the stem switches it disables (WP-6, D42).
 """
 
 from __future__ import annotations
@@ -259,8 +260,23 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w", pady=(6, 0))
 
         stems_group = self.add_config_group("Stems")
+        # Changed in 3.7.0: Two stems disables the individual stem switches, so
+        # the switch sits above them (D42 field-order rule).
+        two_stem_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
+        two_stem_row.pack(fill="x")
+        tk.Checkbutton(
+            two_stem_row,
+            text="Two stems: vocals and instrumental",
+            variable=self._two_stem,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT)
         row = tk.Frame(stems_group, bg=styles.BG_WHITE)
-        row.pack(fill="x")
+        row.pack(fill="x", pady=(6, 0))
         for stem in SIX_STEM_NAMES:
             button = tk.Checkbutton(
                 row,
@@ -275,19 +291,6 @@ class _SetupFrame(BaseSetupFrame):
             )
             button.pack(side=tk.LEFT, padx=(0, 12))
             self._stem_buttons[stem] = button
-        two_stem_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
-        two_stem_row.pack(fill="x", pady=(6, 0))
-        tk.Checkbutton(
-            two_stem_row,
-            text="Two stems: vocals and instrumental",
-            variable=self._two_stem,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
         mix_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
         mix_row.pack(fill="x", pady=(6, 0))
         tk.Checkbutton(

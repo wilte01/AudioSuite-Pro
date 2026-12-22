@@ -19,6 +19,9 @@ is, and the mode list is the tool's own ``MODES``, so a batch and a hand run
 can select the same repair.
 
 Changed in 3.6.0: an optional ordered Stages field carries ``--stages`` (WP-3).
+
+Changed in 3.7.0: Stages precedes Repair mode, because a stage list decides
+which repair runs (D43).
 """
 
 import tkinter as tk
@@ -41,26 +44,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
         add_scope_row(body, state, "restoration_recursive")
 
-        r0 = tk.Frame(body, bg=styles.BG_WHITE)
-        r0.pack(fill="x", pady=1)
-        tk.Label(
-            r0,
-            text="Repair mode:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            r0,
-            textvariable=state.restore_mode,
-            values=list(MODES),
-            state="readonly",
-            width=10,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=6)
-
+        # Changed in 3.7.0: Stages comes before Repair mode because a stage
+        # list decides which repair runs (D43).
         stages_row = tk.Frame(body, bg=styles.BG_WHITE)
         stages_row.pack(fill="x", pady=1)
         tk.Label(
@@ -85,6 +70,26 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
             fg=styles.FG_SUB,
         ).pack(side=tk.LEFT)
+
+        r0 = tk.Frame(body, bg=styles.BG_WHITE)
+        r0.pack(fill="x", pady=1)
+        tk.Label(
+            r0,
+            text="Repair mode:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            r0,
+            textvariable=state.restore_mode,
+            values=list(MODES),
+            state="readonly",
+            width=10,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT, padx=6)
 
         add_slider_row(
             body,

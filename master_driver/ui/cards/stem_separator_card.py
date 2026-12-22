@@ -34,6 +34,10 @@ Changed in 3.7.0: adds the guitar and piano stem switches, the two-stem switch,
 and the format, bit-depth and sample-rate drop-downs; guitar and piano are
 disabled for four-stem models and every stem switch is disabled in two-stem
 mode, like the tool's own Setup tab (WP-6).
+
+Changed in 3.7.0: field order follows dependencies (D43): the Two stems switch
+precedes the Stems row it disables, and the output options follow Output Folder
+and the model fields, mirroring the tool's own Setup tab.
 """
 
 import tkinter as tk
@@ -123,6 +127,23 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             ],
         )
 
+        # Changed in 3.7.0: output options follow Output Folder and come before
+        # the model and stem fields (D43).
+        for label, variable, values in (
+            ("Format", state.stem_separator_format, OUTPUT_FORMATS),
+            ("Bit depth", state.stem_separator_bit_depth, BIT_DEPTH_CHOICES),
+            ("Sample rate", state.stem_separator_sample_rate, SAMPLE_RATE_CHOICES),
+        ):
+            option_row = _row(body, label)
+            ttk.Combobox(
+                option_row,
+                textvariable=variable,
+                state="readonly",
+                width=10,
+                font=styles.FONT_BODY,
+                values=list(values),
+            ).pack(side=tk.LEFT, padx=6)
+
         model_row = _row(body, "Model")
         ttk.Combobox(
             model_row,
@@ -172,6 +193,20 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "write", lambda *_args: _refresh_device_status()
         )
 
+        # Changed in 3.7.0: the Two stems switch precedes the Stems row it
+        # disables (D43).
+        tk.Checkbutton(
+            body,
+            text="Two stems: vocals and instrumental",
+            variable=state.stem_separator_two_stem,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(anchor="w", pady=(4, 0))
+
         stems_row = _row(body, "Stems")
         stems_grid = tk.Frame(stems_row, bg=styles.BG_WHITE)
         stems_grid.pack(side=tk.LEFT)
@@ -208,18 +243,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
 
         tk.Checkbutton(
             body,
-            text="Two stems: vocals and instrumental",
-            variable=state.stem_separator_two_stem,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=(4, 0))
-
-        tk.Checkbutton(
-            body,
             text="Also write the mix (sum of the selected stems)",
             variable=state.stem_separator_mix,
             font=styles.FONT_CAPTION,
@@ -229,21 +252,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
         ).pack(anchor="w", pady=(4, 0))
-
-        for label, variable, values in (
-            ("Format", state.stem_separator_format, OUTPUT_FORMATS),
-            ("Bit depth", state.stem_separator_bit_depth, BIT_DEPTH_CHOICES),
-            ("Sample rate", state.stem_separator_sample_rate, SAMPLE_RATE_CHOICES),
-        ):
-            option_row = _row(body, label)
-            ttk.Combobox(
-                option_row,
-                textvariable=variable,
-                state="readonly",
-                width=10,
-                font=styles.FONT_BODY,
-                values=list(values),
-            ).pack(side=tk.LEFT, padx=6)
 
         state.stem_separator_model.trace_add("write", _sync_stem_controls)
         state.stem_separator_two_stem.trace_add("write", _sync_stem_controls)

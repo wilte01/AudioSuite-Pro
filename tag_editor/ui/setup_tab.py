@@ -13,6 +13,10 @@ Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 2.6.0: the Bulk Operations row gains **Copy Fields…** and
 **Templates…** (plan F-E7). Each button appears only when the window supplies
 its callback, so a skeleton built without one carries neither.
+
+Changed in 3.7.0: the Clear field switch sits above the Value entry it
+overrides, so the single-field row reads Field, Clear field, Value, then
+Apply to Selection (D42).
 """
 
 from __future__ import annotations
@@ -235,6 +239,20 @@ class _SetupFrame(BaseSetupFrame):
             width=14,
         ).pack(side=tk.LEFT, padx=(5, 10))
 
+        # Changed in 3.7.0: Clear field overrides the value, so the switch sits
+        # above the Value entry it makes irrelevant (D42 field-order rule).
+        tk.Checkbutton(
+            frame,
+            text="Clear field",
+            variable=self._clear_var,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+            activeforeground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=(0, 10))
+
         tk.Label(
             frame,
             text="Value:",
@@ -255,18 +273,6 @@ class _SetupFrame(BaseSetupFrame):
             borderwidth=1,
         )
         self.value_entry.pack(side=tk.LEFT, fill="x", expand=True, padx=(5, 10))
-
-        tk.Checkbutton(
-            frame,
-            text="Clear field",
-            variable=self._clear_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=(0, 10))
 
         ttk.Button(
             frame, text="Apply to Selection", command=self._on_apply_selection

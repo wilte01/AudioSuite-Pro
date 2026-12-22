@@ -10,7 +10,7 @@ quoted sale-pack figure occurrence, and the commit-history card against
 ``git rev-list --count HEAD``.
 
 Changed in 3.7.0: the Markdown-line comment lock names the 3.7.0 figure
-(58,739 exact at 3.7.0) after the WP-6 tree refresh.
+(58,798 exact at 3.7.0) after the D43 tree refresh.
 """
 
 from __future__ import annotations
@@ -115,6 +115,22 @@ SUPERSEDED_FIGURES = (
     "£61k–£102k",
     "£26k–£231k",
     "87 days",
+    "181,346",
+    "12,890",
+    "234,331",
+    "16,130",
+    "58,739",
+    "415,677",
+    "5,938",
+    "7,558",
+    "10,392",
+    "267,000",
+    "267k–£779k",
+    "779,000",
+    "267,221",
+    "779,394",
+    "£62k–£103k",
+    "876 commits",
 )
 
 #: Sale sources that must each quote the live commit count.
@@ -1348,7 +1364,7 @@ def test_commit_history_card_matches_head() -> None:
     """The deck's commit count always matches ``git rev-list --count HEAD``."""
     count = _head_commit_count()
     texts = _slide_texts(gen.build_deck())
-    assert f"{count}\ncommits in 90 days" in texts[5]
+    assert f"{count}\ncommits in 91 days" in texts[5]
     if SALE_DIR.is_dir():
         problems = _commit_count_problems(SALE_DIR, count)
         assert not problems, "stale commit count:\n  " + "\n  ".join(problems)

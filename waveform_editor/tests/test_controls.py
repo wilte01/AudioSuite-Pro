@@ -1,6 +1,8 @@
 """Tests for the Waveform Editor control panel.
 
 Changed in 3.6.0: new tests for the Waveform Editor controls (WP-1).
+Changed in 3.7.0: locks the Fade curve and value fields above the buttons that
+use them (D43).
 """
 
 from __future__ import annotations
@@ -179,6 +181,32 @@ class TestControls:
         controls.apply_script_button.config(state="normal")
         controls.apply_script_button.invoke()
         assert calls == ["apply_script"]
+
+    def test_edit_fields_precede_the_buttons_that_use_them(
+        self, panel_parent: tkinter.Toplevel
+    ) -> None:
+        calls: list[str] = []
+        _build(panel_parent, calls)
+        widgets: list[tkinter.Misc] = []
+
+        def walk(widget: tkinter.Misc) -> None:
+            for child in widget.winfo_children():
+                widgets.append(child)
+                walk(child)
+
+        walk(panel_parent.winfo_children()[0])
+
+        def index(text: str) -> int:
+            return next(
+                i
+                for i, widget in enumerate(widgets)
+                if "text" in widget.keys() and str(widget.cget("text")) == text
+            )
+
+        assert index("Fade curve") < index("Fade in")
+        assert index("Fade curve") < index("Fade out")
+        assert index("Gain (dB)") < index("Gain")
+        assert index("Peak target (dBFS)") < index("Normalise")
 
     def test_level_match_check_updates_its_variable(
         self, panel_parent: tkinter.Toplevel

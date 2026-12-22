@@ -64,6 +64,9 @@ missing.
 
 Changed in 3.5.1: Phase 4 replaces the read-only Setup note with a Guide link
 to Overview; the missing-matplotlib runtime notice stays.
+Changed in 3.7.0: the Camelot column checkbox moves into the Export (optional)
+group above the action row, so the export option precedes the Export button
+that uses it (D43).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -394,22 +397,6 @@ class LibraryStatsApp(SuiteApp):
         )
         self._export_btn.pack(side=tk.LEFT, padx=(5, 0))
 
-        # Camelot column for the CSV/HTML exports (functional backlog F-06).
-        # An export is a file the user keeps, so the choice is a widget rather
-        # than a silent default: the column only appears when ticked.
-        self._camelot_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            actions,
-            text="Camelot column",
-            variable=self._camelot_var,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=(10, 0))
-
         GuideLink(
             frame,
             "library_stats.setup.read_only",
@@ -493,6 +480,24 @@ class LibraryStatsApp(SuiteApp):
                 bg=styles.get_main(),
                 fg="white",
             ).pack(side=tk.LEFT)
+
+        # Changed in 3.7.0: the Camelot column lives in the Export group, above
+        # the Export button that applies it (D43).
+        # Camelot column for the CSV/HTML exports (functional backlog F-06).
+        # An export is a file the user keeps, so the choice is a widget rather
+        # than a silent default: the column only appears when ticked.
+        self._camelot_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            export_frame,
+            text="Camelot column",
+            variable=self._camelot_var,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(anchor="w", pady=(4, 0))
 
     def _browse_export(
         self,

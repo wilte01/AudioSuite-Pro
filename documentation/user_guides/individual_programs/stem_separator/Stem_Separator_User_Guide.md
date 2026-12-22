@@ -34,7 +34,7 @@ The PyPI torch wheel for Windows is a CPU build. A machine with an NVIDIA card t
 1. Open Stem_Separator.pyw.
 1. Select the music directory that holds the files to split.
 1. Choose an output folder for the stems.
-1. Choose the model: htdemucs (default, four stems), htdemucs_ft (four stems, slower and finer) or htdemucs_6s (adds guitar and piano). Leave the stems ticked, or clear the ones you do not need; tick Two stems for vocals and instrumental only.
+1. Choose the model: htdemucs (default, four stems), htdemucs_ft (four stems, slower and finer) or htdemucs_6s (adds guitar and piano). Tick Two stems for vocals and instrumental only, or leave the stems ticked and clear the ones you do not need.
 1. Leave the format, bit depth and sample rate at their defaults (16-bit WAV at the model's 44.1 kHz), or choose FLAC, 24-bit, or the source file's own depth and rate.
 1. Leave Dry Run selected and start: the report lists what would be written.
 1. Switch to Live Update and start again to write the stems.
@@ -53,8 +53,8 @@ Setup contains the source and output directory pickers, the output format choice
 - **Sample rate: **model keeps the model's 44.1 kHz (default); source resamples the stems back to the input file's sample rate.
 - **Demucs model: **htdemucs is the default: four stems. htdemucs_ft is the fine-tuned variant: better stems, roughly four times slower because it runs one model per stem. htdemucs_6s adds guitar and piano; it is slower, and its extra stems are lower quality than the four main ones.
 - **Device: **auto uses CUDA when torch reports it usable and CPU otherwise. cpu and cuda force one; forcing cuda when it is not usable stops the run with a message that says why.
+- **Two stems: vocals and instrumental: **Exports the vocal and an instrumental built from every non-vocal stem instead of the stem list. If that sum would exceed full scale it is scaled down so it cannot clip, and the per-file line reports the gain in dB. The stem switches below are greyed out while this is ticked.
 - **Stems: **Vocals, drums, bass, other, guitar and piano. Guitar and piano belong to htdemucs_6s and are greyed out for the four-stem models. At least one must be ticked; only ticked stems are separated, which shortens a run that needs one part.
-- **Two stems: vocals and instrumental: **Exports the vocal and an instrumental built from every non-vocal stem instead of the stem list. If that sum would exceed full scale it is scaled down so it cannot clip, and the per-file line reports the gain in dB. The stem switches are greyed out while this is ticked.
 - **Also write the mix: **Writes the sum of the exported stems next to them. The mix is named mix.wav for WAV output and mix.flac for FLAC. A mix of all the stems reconstructs the original track as closely as the model can.
 - **Dry Run / Live Update: **Dry Run reports the plan and writes nothing. Live Update separates and writes the stems.
 

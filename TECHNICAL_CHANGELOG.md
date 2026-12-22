@@ -58,6 +58,34 @@ used once, and every bullet belongs to exactly one of them.
   `tests/test_release_notes.py` now uses `BASE_COMMIT = "d5d2386"` (the
   v3.6.0 cut) and `NOTE_MARKER = "Changed in 3.7.0"`, so the WP-6 files
   carry the release that will ship them instead of the released 3.6.0.
+- **D43 dependency-order pass across every setup tab, dialog and Master Driver
+  card.** Audited the 25 setup-tab packages, the 12 tools with no setup tab
+  and every Master Driver card and tab against AGENTS.md *Field Order Follows
+  Dependencies* (D42). Fixed Music Format Converter (Output Directory first,
+  Delete originals before the loudness settings, If Output Exists and Stream
+  copy before encode settings, own Rate Mode and Bitrate rows, Rate Mode
+  before Bitrate, Sample Rate before Resampler), Audio Fingerprinter (fpcalc
+  Path first, Lookup switch before API Key, MBID-write switch before MBID
+  Region), Duplicate Finder (Exact matching before Similarity), Stem
+  Separator (Two stems before the Stems grid), Restoration (stage list before
+  Repair mode), Tag Editor (Clear field switch before Value entry), Tag Field
+  Updater (Action group selector before the filename switch, pattern box and
+  blank-fill choice it fills), Audio Refinery (Trim by before silence and
+  range sliders, EQ buttons below sliders, Normalise target selector before
+  target fields, Safe mode before chain list), Audio Enhancer (Karaoke
+  Strength after Karaoke switch), Waveform Editor (Fade curve before Fade
+  buttons) and Library Statistics (Camelot tick inside the Export group).
+  Master Driver cards reordered to mirror their windows (converter, duplicate
+  finder, fingerprinter, audio joiner, tag field updater, stem separator,
+  restoration, pitch/time, library statistics, track splitter, waveform
+  editor, spectral viewer), with order tests in each package's test module
+  (including `tag_field_updater/tests/test_app.py`), pack-order assertions in
+  `master_driver/tests/test_ui_cards.py::TestDependencyOrderCards` and
+  `library_stats/tests/test_app.py`, plus a `Changed in 3.7.0` note in every
+  changed `.py` file. The guide Markdown was updated, `--force-dpi` recaptured
+  the figures and `build_user_guides.py` rebuilt the guides. No tab-level
+  field in the Master Driver tabs (settings, enrich, refinery, undo,
+  utilities window) needed reordering; only the cards changed.
 
 ## [3.6.0] - 2026-12-21
 

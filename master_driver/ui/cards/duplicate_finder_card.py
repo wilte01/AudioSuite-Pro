@@ -13,6 +13,8 @@ tool's core models, so the card offers the same range the window does.
 Changed in 3.4.0: the quarantine row greys its caption, field and Browse button
 for a disposition that does not use a folder, and a write trace keeps it in step
 with every route that sets the disposition, not only the combobox event.
+Changed in 3.7.0: Exact matching precedes the Similarity slider it governs
+(D43).
 """
 
 import tkinter as tk
@@ -40,6 +42,28 @@ from master_driver.ui.cards._card_base import (
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
+        # Changed in 3.7.0: Exact matching comes first because it decides
+        # whether the fuzzy threshold takes part (D43).
+        r3 = tk.Frame(body, bg=styles.BG_WHITE)
+        r3.pack(fill="x", pady=1)
+        tk.Label(
+            r3,
+            text="Exact matching:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            r3,
+            textvariable=state.duplicate_exact_mode,
+            state="readonly",
+            width=18,
+            font=styles.FONT_BODY,
+            values=EXACT_MODES,
+        ).pack(side=tk.LEFT, padx=6)
+
         add_slider_row(
             body,
             state,
@@ -76,26 +100,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         disposition_hint = add_wrapping_caption(
             body, LABELS[DEFAULT_DISPOSITION], pady=(0, 4)
         )
-
-        r3 = tk.Frame(body, bg=styles.BG_WHITE)
-        r3.pack(fill="x", pady=(4, 1))
-        tk.Label(
-            r3,
-            text="Exact matching:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            r3,
-            textvariable=state.duplicate_exact_mode,
-            state="readonly",
-            width=18,
-            font=styles.FONT_BODY,
-            values=EXACT_MODES,
-        ).pack(side=tk.LEFT, padx=6)
 
         quarantine_entry, quarantine_browse, quarantine_caption = add_folder_row(
             body,

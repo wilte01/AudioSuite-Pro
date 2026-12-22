@@ -16,6 +16,8 @@ Changed in 3.4.0: the required hint uses the shared self-wrapping caption and
 hides until the filename source is ticked with an empty box.
 Changed in 3.5.1: the description becomes a Guide link to the Overview, and the
 pattern label keeps only its control words (Phase 6).
+Changed in 3.7.0: the Saved group selector precedes the filename switch, pattern
+box and blank-fill choice that it fills (D43).
 """
 
 import tkinter as tk
@@ -88,6 +90,40 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
 
+        # Changed in 3.7.0: the saved group fills the filename switch, pattern
+        # box and blank-fill choice below it, so it comes first (D43).
+        group_row = tk.Frame(body, bg=styles.BG_WHITE)
+        group_row.pack(fill="x", pady=1)
+        tk.Label(
+            group_row,
+            text="Saved group:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=16,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        combo = ttk.Combobox(
+            group_row,
+            textvariable=state.tag_field_updater_action_group,
+            state="readonly",
+            width=20,
+            font=styles.FONT_BODY,
+            values=sorted(action_config.load_action_groups()),
+        )
+        combo.pack(side=tk.LEFT, padx=6)
+
+        def _load_group(_event: object = None) -> None:
+            name = state.tag_field_updater_action_group.get().strip()
+            group = action_config.get_action_group(name) if name else None
+            if group is None:
+                return
+            state.tag_field_updater_patterns.set("\n".join(group.patterns))
+            state.tag_field_updater_only_fill_blanks.set(group.only_fill_blanks)
+            state.tag_field_updater_filename_mode.set(True)
+
+        combo.bind("<<ComboboxSelected>>", _load_group)
+
         tk.Checkbutton(
             body,
             text="Tag from filenames (patterns below)",
@@ -137,38 +173,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         )
         box.pack(anchor="w", pady=(2, 4))
         _bind_pattern_box(box, state)
-
-        group_row = tk.Frame(body, bg=styles.BG_WHITE)
-        group_row.pack(fill="x", pady=1)
-        tk.Label(
-            group_row,
-            text="Saved group:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=16,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        combo = ttk.Combobox(
-            group_row,
-            textvariable=state.tag_field_updater_action_group,
-            state="readonly",
-            width=20,
-            font=styles.FONT_BODY,
-            values=sorted(action_config.load_action_groups()),
-        )
-        combo.pack(side=tk.LEFT, padx=6)
-
-        def _load_group(_event: object = None) -> None:
-            name = state.tag_field_updater_action_group.get().strip()
-            group = action_config.get_action_group(name) if name else None
-            if group is None:
-                return
-            state.tag_field_updater_patterns.set("\n".join(group.patterns))
-            state.tag_field_updater_only_fill_blanks.set(group.only_fill_blanks)
-            state.tag_field_updater_filename_mode.set(True)
-
-        combo.bind("<<ComboboxSelected>>", _load_group)
 
         tk.Checkbutton(
             body,

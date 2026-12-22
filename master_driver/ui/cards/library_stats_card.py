@@ -16,6 +16,8 @@ Changed in 3.4.0: the card offers the window's M3U and HTML exports beside CSV
 and JSON, so a batch writes every file its own Export dialog can write.
 Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
+Changed in 3.7.0: the Camelot column tick follows the export file rows it
+belongs to, mirroring the window (D43).
 """
 
 import tkinter as tk
@@ -60,20 +62,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             values=SCAN_MODES,
         ).pack(side=tk.LEFT, padx=6)
 
-        r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=1)
-        tk.Checkbutton(
-            r1,
-            text="Camelot column in the CSV export",
-            variable=state.library_stats_camelot,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
-
         add_file_row(
             body,
             state,
@@ -110,6 +98,22 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             defaultextension=".html",
             filetypes=[("HTML files", "*.html")],
         )
+
+        # Changed in 3.7.0: the Camelot column tick follows the export file
+        # rows it belongs to, mirroring the window (D43).
+        r1 = tk.Frame(body, bg=styles.BG_WHITE)
+        r1.pack(fill="x", pady=1)
+        tk.Checkbutton(
+            r1,
+            text="Camelot column in the CSV export",
+            variable=state.library_stats_camelot,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT)
 
     build_card_shell(
         parent,

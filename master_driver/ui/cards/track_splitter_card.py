@@ -13,6 +13,8 @@ Changed in 3.4.0: the boundary list and the naming-pattern rule come from the
 tool's core, and a bad pattern shows the tool's reason on the card.
 Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
+Changed in 3.7.0: the Output folder row leads the body, mirroring the window
+and putting the destination before the options it belongs to (D43).
 """
 
 import tkinter as tk
@@ -44,6 +46,17 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             text="Guide: Overview",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
+
+        # Changed in 3.7.0: the destination leads the body, as in the window
+        # (D43).
+        add_folder_row(
+            body,
+            state,
+            "Output folder (optional):",
+            "track_splitter_output_dir",
+            title="Select Track Splitter Output Folder",
+            label_width=24,
+        )
 
         add_slider_row(
             body,
@@ -119,15 +132,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             body,
             lambda: pattern_error(state.track_splitter_naming.get()),
             [state.track_splitter_naming],
-        )
-
-        add_folder_row(
-            body,
-            state,
-            "Output folder (optional):",
-            "track_splitter_output_dir",
-            title="Select Track Splitter Output Folder",
-            label_width=24,
         )
 
         tk.Checkbutton(

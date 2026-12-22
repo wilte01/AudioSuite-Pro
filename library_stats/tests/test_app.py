@@ -41,6 +41,8 @@ Changed in 3.4.0: the batch CSV honours the Camelot tick, so a driver scan and
 a hand export write the same columns.
 
 Changed in 3.5.1: Phase 4 locks the read-only Setup Guide link.
+Changed in 3.7.0: locks the Camelot column checkbox in the Export group above
+the Export button (D43).
 """
 
 from __future__ import annotations
@@ -1234,9 +1236,21 @@ class TestSetupExportOptions:
 
     @staticmethod
     def _texts(widget: tkinter.Misc) -> list[str]:
-        """Collect every visible caption under *widget*."""
+        """Collect every caption under *widget* in visible layout order."""
         found: list[str] = []
-        for child in widget.winfo_children():
+        packed = list(widget.pack_slaves())
+        if packed:
+            children = packed
+        else:
+            gridded = list(widget.grid_slaves())
+            gridded.sort(
+                key=lambda child: (
+                    int(child.grid_info().get("row", 0)),
+                    int(child.grid_info().get("column", 0)),
+                )
+            )
+            children = gridded if gridded else list(widget.winfo_children())
+        for child in children:
             try:
                 found.append(str(child.cget("text")))
             except tkinter.TclError:
@@ -1265,6 +1279,59 @@ class TestSetupExportOptions:
         # Changed in 3.4.0: the two playlist exports the card now offers.
         assert "Export M3U:" in texts
         assert "Export HTML:" in texts
+
+    def test_camelot_column_precedes_the_export_button(
+        self, app: app_module.LibraryStatsApp
+    ) -> None:
+        """The export option sits in its group, above the button it feeds."""
+        widgets: list[Any] = []
+
+        def walk(widget: Any) -> None:
+            for child in widget.winfo_children():
+                widgets.append(child)
+                walk(child)
+
+        walk(app.notebook)
+        camelot_at = next(
+            i
+            for i, widget in enumerate(widgets)
+            if isinstance(widget, tkinter.Checkbutton)
+            and str(widget.cget("text")) == "Camelot column"
+        )
+        export_at = next(
+            i
+            for i, widget in enumerate(widgets)
+            if isinstance(widget, tkinter.Button)
+            and str(widget.cget("text")) == "Export"
+        )
+        assert camelot_at < export_at
+        camelot = widgets[camelot_at]
+        frame = camelot.master
+        assert isinstance(frame, tkinter.LabelFrame)
+        assert str(frame.cget("text")).strip() == "Export (optional)"
+
+        rows = frame.pack_slaves()
+
+        def row_texts(row: tkinter.Misc) -> list[str]:
+            texts: list[str] = []
+            for widget in [row, *row.winfo_children()]:
+                try:
+                    texts.append(str(widget.cget("text")))
+                except tkinter.TclError:
+                    pass
+            return texts
+
+        export_rows = [
+            next(index for index, row in enumerate(rows) if label in row_texts(row))
+            for label in (
+                "Export CSV:",
+                "Export JSON:",
+                "Export M3U:",
+                "Export HTML:",
+            )
+        ]
+        assert export_rows == sorted(export_rows)
+        assert max(export_rows) < rows.index(camelot)
 
     def test_read_only_note_is_a_guide_link(
         self, app: app_module.LibraryStatsApp

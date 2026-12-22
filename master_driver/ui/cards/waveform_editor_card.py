@@ -2,6 +2,8 @@
 
 Changed in 3.6.0: new card — edit-script, output folder, format and in-place
 controls for the Waveform Editor (PLAN_2026-12-17_feature_roadmap.md WP-1).
+Changed in 3.7.0: the in-place switch precedes the output folder and format
+fields it overrides (D43).
 """
 
 import tkinter as tk
@@ -59,6 +61,20 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=6)
 
+        # Changed in 3.7.0: the in-place switch comes before the output folder
+        # and format fields it overrides (D43).
+        tk.Checkbutton(
+            body,
+            text="Rewrite source files in place",
+            variable=state.waveform_in_place,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(anchor="w", pady=(4, 0))
+
         add_folder_row(
             body,
             state,
@@ -86,18 +102,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             font=styles.FONT_BODY,
             values=FORMAT_CHOICES,
         ).pack(side=tk.LEFT, padx=6)
-
-        tk.Checkbutton(
-            body,
-            text="Rewrite source files in place",
-            variable=state.waveform_in_place,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=(4, 0))
 
         add_card_message(
             body,

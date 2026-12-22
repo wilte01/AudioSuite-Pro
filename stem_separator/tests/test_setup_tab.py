@@ -13,6 +13,8 @@ Changed in 3.7.0: locks the six stem switches (guitar and piano disabled for
 four-stem models, every switch disabled in two-stem mode), the two-stem
 switch, the format, bit-depth and sample-rate drop-downs, the format-neutral
 mix switch label and the Model and device group sitting above Stems (WP-6).
+It also locks the two-stem switch sitting above the stem switches it disables
+(D42).
 """
 
 from __future__ import annotations
@@ -216,6 +218,19 @@ class TestGroupOrder:
 
         assert titles.index("Output") < titles.index("Model and device")
         assert titles.index("Model and device") < titles.index("Stems")
+
+    def test_two_stem_switch_precedes_the_stem_switches(self, parent: tk.Frame) -> None:
+        """Two stems disables the stem list, so the switch comes first (D42)."""
+        _build(parent, None)
+
+        texts = [str(b.cget("text")) for b in _checkbuttons(parent)]
+        two_stem = "Two stems: vocals and instrumental"
+        assert texts.count(two_stem) == 1
+        two_stem_at = texts.index(two_stem)
+        for stem in SIX_STEM_NAMES:
+            label = stem.capitalize()
+            assert texts.count(label) == 1
+            assert two_stem_at < texts.index(label)
 
 
 class TestOutputChoices:

@@ -17,6 +17,8 @@ module, the typed window and frequency are checked against the viewer's own
 rule, and a batch with an export folder runs the headless export path.
 Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
+Changed in 3.7.0: field order mirrors the window (D43): the time window and
+Max frequency come before Colour range, FFT size and Colour map.
 """
 
 import tkinter as tk
@@ -67,24 +69,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             "spectral_output_dir",
             title="Select Spectrogram Export Folder",
         )
-        add_slider_row(
-            body,
-            state,
-            "FFT size (samples):",
-            "spectral_n_fft",
-            from_=MIN_N_FFT,
-            to=MAX_N_FFT,
-            resolution=256,
-        )
-        add_slider_row(
-            body,
-            state,
-            "Colour range (dB):",
-            "spectral_db_range",
-            from_=MIN_DB_RANGE,
-            to=MAX_DB_RANGE,
-            resolution=5,
-        )
 
         # Changed in 3.4.0: the two typed fields the window offers. A time and
         # a frequency depend on the file, so the window types them in and the
@@ -127,6 +111,26 @@ def build(parent: tk.Frame, state: "AppState") -> None:
                 state.spectral_end_s,
                 state.spectral_max_freq,
             ],
+        )
+
+        # Changed in 3.7.0: the sliders follow the window's field order (D43).
+        add_slider_row(
+            body,
+            state,
+            "Colour range (dB):",
+            "spectral_db_range",
+            from_=MIN_DB_RANGE,
+            to=MAX_DB_RANGE,
+            resolution=5,
+        )
+        add_slider_row(
+            body,
+            state,
+            "FFT size (samples):",
+            "spectral_n_fft",
+            from_=MIN_N_FFT,
+            to=MAX_N_FFT,
+            resolution=256,
         )
 
         row = tk.Frame(body, bg=styles.BG_WHITE)

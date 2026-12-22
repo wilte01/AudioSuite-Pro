@@ -6,6 +6,8 @@ the variables and enables or disables buttons as the document state changes.
 
 Changed in 3.6.0: new module — the Waveform Editor control panel
 (PLAN_2026-12-17_feature_roadmap.md WP-1).
+Changed in 3.7.0: the Fade curve choice moves above the Fade in / Fade out
+buttons that use it, so edit fields precede the actions they feed (D43).
 """
 
 from __future__ import annotations
@@ -175,32 +177,9 @@ def _build_edit_actions(
 ) -> dict[str, Any]:
     """Build the edit and script controls and return them by name."""
     _caption(panel, "Edit").pack(anchor="w", pady=(8, 2))
-    grid = tk.Frame(panel, bg=styles.BG_WHITE)
-    grid.pack(fill="x")
-    grid.grid_columnconfigure(0, weight=1)
-    grid.grid_columnconfigure(1, weight=1)
-    buttons = {
-        "crop_button": ("Crop", on_crop),
-        "delete_button": ("Delete", on_delete),
-        "copy_button": ("Copy", on_copy),
-        "paste_button": ("Paste", on_paste),
-        "fade_in_button": ("Fade in", on_fade_in),
-        "fade_out_button": ("Fade out", on_fade_out),
-    }
     widgets: dict[str, Any] = {}
-    for index, (name, (text, command)) in enumerate(buttons.items()):
-        button = _button(grid, text, command, state="disabled")
-        button.grid(
-            row=index // 2,
-            column=index % 2,
-            sticky="ew",
-            padx=(0 if index % 2 == 0 else 3, 0),
-            pady=2,
-        )
-        widgets[name] = button
-
+    # Changed in 3.7.0: Fade curve sits above the buttons that apply it (D43).
     curve_row = _pack_row(panel)
-    curve_row.pack(fill="x", pady=(4, 1))
     tk.Label(
         curve_row,
         text="Fade curve",
@@ -219,6 +198,30 @@ def _build_edit_actions(
         font=styles.FONT_BODY,
     )
     widgets["curve_combo"].pack(side=tk.LEFT)
+
+    grid = tk.Frame(panel, bg=styles.BG_WHITE)
+    grid.pack(fill="x")
+    grid.grid_columnconfigure(0, weight=1)
+    grid.grid_columnconfigure(1, weight=1)
+    buttons = {
+        "crop_button": ("Crop", on_crop),
+        "delete_button": ("Delete", on_delete),
+        "copy_button": ("Copy", on_copy),
+        "paste_button": ("Paste", on_paste),
+        "fade_in_button": ("Fade in", on_fade_in),
+        "fade_out_button": ("Fade out", on_fade_out),
+    }
+
+    for index, (name, (text, command)) in enumerate(buttons.items()):
+        button = _button(grid, text, command, state="disabled")
+        button.grid(
+            row=index // 2,
+            column=index % 2,
+            sticky="ew",
+            padx=(0 if index % 2 == 0 else 3, 0),
+            pady=2,
+        )
+        widgets[name] = button
 
     gain_row = _pack_row(panel)
     tk.Label(

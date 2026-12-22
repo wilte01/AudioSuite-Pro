@@ -124,7 +124,7 @@ After a scan, Export lets the GUI save the same scan in four shapes, chosen by t
 | M3U | An extended M3U playlist a player opens |
 | HTML | A self-contained table page, with no external assets |
 
-The **Camelot column** checkbox adds the harmonic-mixing code for each file's key to the CSV and HTML exports.
+The **Camelot column** checkbox sits at the bottom of the **Export (optional)** group, above the action buttons, and adds the harmonic-mixing code for each file's key to the CSV and HTML exports.
 
 The CSV and HTML exports also carry the artwork facts: `has_art` (yes/no),
 `art_bytes`, `art_width` and `art_height`. They are read from the file's own

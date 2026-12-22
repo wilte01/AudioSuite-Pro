@@ -23,6 +23,8 @@ Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
 Changed in 3.5.1: Phase 3 locks the Custom DSP dialog's Guide link.
+Changed in 3.7.0: locks Karaoke Strength directly below its Karaoke switch
+(D43).
 """
 
 from __future__ import annotations
@@ -533,6 +535,45 @@ class TestCustomDspDialog:
             reopened = built.panel.variable("compressor_ratio")
             assert reopened is not None
             assert reopened.get() == pytest.approx(6.5)
+        finally:
+            _close(built)
+
+    def test_karaoke_strength_follows_karaoke_switch(self, root: tk.Tk) -> None:
+        built = _build(root)
+        try:
+            dialog = built.panel.open()
+            frame = next(
+                widget
+                for widget in _find_all(dialog, tk.LabelFrame)
+                if isinstance(widget, tk.LabelFrame)
+                and str(widget.cget("text")).strip() == "Effects"
+            )
+            slaves = frame.pack_slaves()
+            toggles = [
+                str(child.cget("text"))
+                for child in slaves
+                if isinstance(child, tk.Checkbutton)
+            ]
+            assert toggles == [
+                "Reverse audio",
+                "Karaoke (centre-vocal removal)",
+                "Phaser",
+                "Flanger",
+                "Chorus",
+            ]
+            karaoke_at = next(
+                i
+                for i, child in enumerate(slaves)
+                if isinstance(child, tk.Checkbutton)
+                and "Karaoke" in str(child.cget("text"))
+            )
+            strength_row = slaves[karaoke_at + 1]
+            assert "Karaoke Strength:" in [
+                str(label.cget("text"))
+                for label in _find_all(strength_row, tk.Label)
+                if isinstance(label, tk.Label)
+            ]
+            assert isinstance(slaves[karaoke_at + 2], tk.Checkbutton)
         finally:
             _close(built)
 

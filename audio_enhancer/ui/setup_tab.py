@@ -53,6 +53,8 @@ Changed in 3.3.0: the preset row comes from the shared global-options stage, so
 the tab keeps the suite's order: control strip, presets, settings, button.
 Changed in 3.5.1: the Custom DSP dialog caption becomes a Guide link to the
 Audio Refinery guide's Audio Enhancer section (PLAN_2026-12-16, Phase 3).
+Changed in 3.7.0: Karaoke Strength moves directly below the Karaoke switch it
+belongs to (D43).
 """
 
 from __future__ import annotations
@@ -983,6 +985,19 @@ def build_effect_controls(
 
     effect_vars: dict[str, tk.Variable] = {}
 
+    # Changed in 3.7.0: the Karaoke Strength slider is packed beside its own
+    # switch rather than after every other effect (D43).
+    strength = float(
+        param_values.get("karaoke_strength", getattr(params, "karaoke_strength"))
+    )
+    strength_var = tk.DoubleVar(value=strength)
+    param_values["karaoke_strength"] = strength
+
+    def _strength_trace(*_: object) -> None:
+        param_values["karaoke_strength"] = strength_var.get()
+
+    strength_var.trace_add("write", _strength_trace)
+
     for field_name, label in _EFFECT_TOGGLES:
         initial = bool(param_values.get(field_name, getattr(params, field_name)))
         bool_var = tk.BooleanVar(value=initial)
@@ -1008,18 +1023,10 @@ def build_effect_controls(
             activeforeground=styles.FG_MAIN,
         ).pack(fill="x", anchor="w")
         effect_vars[field_name] = bool_var
-
-    strength = float(
-        param_values.get("karaoke_strength", getattr(params, "karaoke_strength"))
-    )
-    strength_var = tk.DoubleVar(value=strength)
-    param_values["karaoke_strength"] = strength
-
-    def _strength_trace(*_: object) -> None:
-        param_values["karaoke_strength"] = strength_var.get()
-
-    strength_var.trace_add("write", _strength_trace)
-    ui_common.slider_row(frame, "Karaoke Strength", strength_var, 0.0, 1.0, 0.05)
-    effect_vars["karaoke_strength"] = strength_var
+        if field_name == "karaoke":
+            ui_common.slider_row(
+                frame, "Karaoke Strength", strength_var, 0.0, 1.0, 0.05
+            )
+            effect_vars["karaoke_strength"] = strength_var
 
     return effect_vars

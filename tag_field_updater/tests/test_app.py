@@ -44,6 +44,8 @@ so the tests patch ``suite_app.threading`` rather than this window's module
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 3.7.0: locks the Action group selector above the filename switch,
+pattern box and blank-fill choice that it fills (D43).
 """
 
 from __future__ import annotations
@@ -292,6 +294,33 @@ class TestConstructorWiring:
             links["tag_field_updater.setup.only_fill_blanks"]
             == "Guide: Only fill blanks"
         )
+
+    def test_action_group_precedes_the_fields_it_fills(self, app_root) -> None:
+        """Changed in 3.7.0: the saved group fills the controls below it (D43)."""
+        app = _ui_app_module().TagFieldUpdaterApp(app_root)
+        frame = next(
+            widget
+            for widget in _widgets(app.root, tkinter.LabelFrame)
+            if str(widget.cget("text")) == "Tag from Filenames"
+        )
+        rows = frame.pack_slaves()
+
+        def row_texts(row: Any) -> list[str]:
+            texts: list[str] = []
+            for widget in [row, *row.winfo_children()]:
+                try:
+                    texts.append(str(widget.cget("text")))
+                except tkinter.TclError:
+                    pass
+            return texts
+
+        assert "Action group:" in row_texts(rows[0])
+        filename_row = next(
+            index
+            for index, row in enumerate(rows)
+            if "Tag from filenames" in row_texts(row)
+        )
+        assert filename_row > 0
 
 
 def _run_scheduled(app: Any, name: str) -> None:

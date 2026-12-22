@@ -32,6 +32,8 @@ so the tests patch ``suite_app.threading`` rather than this window's module
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 3.7.0: locks the single-field edit row's dependency order - the
+Clear field switch sits above the Value entry it overrides (D42).
 """
 
 from __future__ import annotations
@@ -394,6 +396,51 @@ class TestRunControlsStrip:
                 "save_last_dir": True,
             }
         ]
+
+
+class TestSetupFieldOrder:
+    """The single-field edit row follows its dependency order (D42)."""
+
+    def test_clear_field_switch_precedes_the_value_entry(self, app_root) -> None:
+        """Clear field overrides the value, so it comes before Value (D42)."""
+        app = _ui_app_module().TagEditorApp(app_root)
+        frame = app.value_entry.master
+        children = list(frame.pack_slaves())
+
+        def _only(indexes: list[int]) -> int:
+            assert len(indexes) == 1, indexes
+            return indexes[0]
+
+        def _labelled(kind: type, text: str) -> int:
+            return _only(
+                [
+                    index
+                    for index, child in enumerate(children)
+                    if isinstance(child, kind) and str(child.cget("text")) == text
+                ]
+            )
+
+        field_label = _labelled(tkinter.Label, "Field:")
+        field_combo = _only(
+            [
+                index
+                for index, child in enumerate(children)
+                if isinstance(child, ttk.Combobox)
+            ]
+        )
+        clear = _labelled(tkinter.Checkbutton, "Clear field")
+        value_label = _labelled(tkinter.Label, "Value:")
+        value_entry = _only(
+            [
+                index
+                for index, child in enumerate(children)
+                if isinstance(child, tkinter.Entry)
+                and not isinstance(child, ttk.Combobox)
+            ]
+        )
+        apply_button = _labelled(ttk.Button, "Apply to Selection")
+        assert field_label < field_combo < clear
+        assert clear < value_label < value_entry < apply_button
 
 
 class TestLoadRun:

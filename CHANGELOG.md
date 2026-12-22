@@ -39,6 +39,36 @@ used once, and every bullet belongs to exactly one of them.
   adds a note on installing a CUDA build of PyTorch and confirming it in the
   device report, and the CLI reference lists the new options.
 
+### Changed
+- **Every window and Master Driver card now puts a controlling field before the
+  fields it decides.** If one field changes another field's choices or turns it
+  on or off, the controlling field now comes first, across the whole suite.
+  Visible moves include: the Music Format Converter's Output Directory first,
+  Delete originals before its loudness settings, and If Output Exists, Stream
+  copy, Rate Mode, Sample Rate and MP3 loudness normalisation controls before
+  the encode settings they limit, with Rate Mode before Bitrate, Sample Rate
+  before Resampler and the MP3 loudness switch before its Target LUFS slider;
+  the Stem Separator's Format, Bit depth, Sample rate and Two stems before
+  the stems they govern; Restoration's Stages before Repair mode; Duplicate
+  Finder's Exact matching before Similarity; the Audio Fingerprinter's fpcalc
+  Path first, AcoustID API Key directly after the Lookup switch and MBID
+  Region after the MBID-write switch; the Tag Editor's Clear field switch
+  before the Value entry; Tag Field Updater's Saved group selector before the
+  switch, pattern box and blank-fill choice it fills; Audio Refinery's Trim by
+  before its silence and
+  range fields, its EQ buttons below the sliders, its Normalise target
+  selector before the target fields and its Safe mode switch before the chain
+  list; Audio Enhancer's Karaoke Strength directly after the Karaoke switch;
+  the Waveform Editor's Fade curve before the Fade buttons; and Library
+  Statistics' Camelot column tick after the Export rows. Master Driver cards
+  match their windows, including Audio Joiner's Output file before the gap and
+  crossfade sliders, Track Splitter's Output folder first, Pitch / Time's
+  Change row before both sliders, the Waveform Editor's in-place switch before
+  the output fields it overrides, and the Spectral Viewer's time window and
+  frequency before the colour range, FFT size and colour map. The Tag Field
+  Updater's Action group selector also leads its filename controls. Guides and
+  figures are updated to match.
+
 ## [3.6.0] - 2026-12-21
 
 ### Added

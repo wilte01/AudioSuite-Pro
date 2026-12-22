@@ -64,6 +64,8 @@ Changed in 3.6.0: the Waveform Editor card joins the card locks (WP-1).
 Changed in 3.7.0: the shared stem-separator state stub carries the guitar,
 piano, two-stem, format, bit-depth and sample-rate controls (WP-6), and
 TestStemSeparatorCard locks the Model and Device rows above Stems (D42).
+Changed in 3.7.0: TestDependencyOrderCards locks each reordered Master Driver
+card so a field another field depends on stays above it (D43).
 """
 
 import sys
@@ -3008,3 +3010,235 @@ class TestSpectralViewerCard:
         assert str(state.spectral_start_s) in variables
         assert str(state.spectral_end_s) in variables
         assert str(state.spectral_max_freq) in variables
+
+
+class TestDependencyOrderCards:
+    """Dependency order: a field another field depends on comes first (D43)."""
+
+    @staticmethod
+    def _texts(widget) -> list[str]:
+        """Collect widget texts in visible layout order."""
+        found: list[str] = []
+        try:
+            text = str(widget.cget("text")).strip()
+        except tk.TclError:
+            text = ""
+        if text:
+            found.append(text)
+        packed = list(widget.pack_slaves())
+        gridded = list(widget.grid_slaves())
+        gridded.sort(
+            key=lambda child: (
+                int(child.grid_info().get("row", 0)),
+                int(child.grid_info().get("column", 0)),
+            )
+        )
+        managed = packed + gridded
+        if managed:
+            unmanaged = [
+                child for child in widget.winfo_children() if child not in managed
+            ]
+            children = managed + unmanaged
+        else:
+            children = list(widget.winfo_children())
+        for child in children:
+            found.extend(TestDependencyOrderCards._texts(child))
+        return found
+
+    @staticmethod
+    def _index_starting(texts: list[str], prefix: str) -> int:
+        for index, text in enumerate(texts):
+            if text.startswith(prefix):
+                return index
+        raise AssertionError(f"no widget starts with {prefix!r} in {texts!r}")
+
+    @staticmethod
+    def _assert_order(texts: list[str], *markers: str) -> None:
+        positions = []
+        for marker in markers:
+            if marker in texts:
+                positions.append(texts.index(marker))
+            else:
+                positions.append(
+                    TestDependencyOrderCards._index_starting(texts, marker)
+                )
+        assert positions == sorted(positions), f"{markers!r} are out of order"
+
+    def test_converter_overrides_precede_the_encode_settings(self, parent, root):
+        from master_driver.ui.cards import converter_card
+
+        state = _make_state(root)
+        converter_card.build(parent, state, on_browse_output=lambda: None)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Output Directory (optional):",
+            "Output Format:",
+            "If Output Exists:",
+            "Quality:",
+        )
+        self._assert_order(texts, "Stream copy (remux, no re-encode)", "Quality:")
+        self._assert_order(texts, "Rate Mode:", "Bitrate (kbps):")
+        self._assert_order(texts, "Sample Rate:", "Resampler:")
+        self._assert_order(
+            texts,
+            "Delete original files after conversion",
+            "Normalize MP3 loudness",
+            "Target LUFS:",
+            "Apply TPDF dither when reducing bit depth (WAV/AIFF)",
+        )
+
+    def test_duplicate_finder_exact_matching_precedes_similarity(self, parent, root):
+        from master_driver.ui.cards import duplicate_finder_card
+
+        state = _make_state(root)
+        duplicate_finder_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(texts, "Exact matching:", "Similarity (", "On duplicate:")
+
+    def test_fingerprinter_path_and_api_key_mirror_the_window(self, parent, root):
+        from master_driver.ui.cards import fingerprinter_card
+
+        state = _make_state(root)
+        fingerprinter_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "fpcalc Path (optional):",
+            "Lookup matches via AcoustID",
+            "AcoustID API Key:",
+        )
+
+    def test_audio_joiner_output_file_precedes_gap_and_crossfade(self, parent, root):
+        from master_driver.ui.cards import audio_joiner_card
+
+        state = _make_state(root)
+        audio_joiner_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Segments (comma names):",
+            "Output file (optional):",
+            "Gap (ms):",
+            "Crossfade (ms):",
+            "Stream-copy when every segment already matches",
+        )
+
+    def test_tag_field_updater_saved_group_precedes_fields_it_fills(self, parent, root):
+        from master_driver.ui.cards import tag_field_updater_card
+
+        state = _make_state(root)
+        tag_field_updater_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Saved group:",
+            "Tag from filenames (patterns below)",
+            "Filename patterns:",
+            "Only fill blank tags",
+        )
+
+    def test_stem_separator_two_stems_and_output_options_come_first(self, parent, root):
+        from master_driver.ui.cards import stem_separator_card
+
+        state = _make_state(root)
+        stem_separator_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts, "Output Folder:", "Format:", "Bit depth:", "Sample rate:"
+        )
+        self._assert_order(texts, "Sample rate:", "Model:", "Device:")
+        self._assert_order(texts, "Two stems: vocals and instrumental", "Stems:")
+
+    def test_restoration_stages_precede_repair_mode(self, parent, root):
+        from master_driver.ui.cards import restoration_card
+
+        state = _make_state(root)
+        restoration_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(texts, "Stages (optional):", "Repair mode:")
+
+    def test_pitch_time_mode_precedes_both_sliders(self, parent, root):
+        from master_driver.ui.cards import pitch_time_card
+
+        state = _make_state(root)
+        pitch_time_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Change:",
+            "Tempo (rate)",
+            "Pitch (semitones)",
+            "Tempo rate (factor):",
+            "Pitch shift (semitones):",
+        )
+
+    def test_library_stats_camelot_follows_export_rows(self, parent, root):
+        from master_driver.ui.cards import library_stats_card
+
+        state = _make_state(root)
+        library_stats_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Export CSV (optional):",
+            "Export HTML (optional):",
+            "Camelot column in the CSV export",
+        )
+
+    def test_track_splitter_output_folder_leads_the_body(self, parent, root):
+        from master_driver.ui.cards import track_splitter_card
+
+        state = _make_state(root)
+        track_splitter_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Output folder (optional):",
+            "Minimum silence (ms):",
+            "Naming pattern:",
+            "Write a CUE sheet beside the tracks",
+        )
+
+    def test_waveform_editor_in_place_precedes_output_fields(self, parent, root):
+        from master_driver.ui.cards import waveform_editor_card
+
+        state = _make_state(root)
+        waveform_editor_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Edits (comma-separated):",
+            "Rewrite source files in place",
+            "Output folder (optional):",
+            "Output format:",
+        )
+
+    def test_spectral_viewer_order_mirrors_the_window(self, parent, root):
+        from master_driver.ui.cards import spectral_viewer_card
+
+        state = _make_state(root)
+        spectral_viewer_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Export folder (optional):",
+            "Time window start (s):",
+            "Time window end (s):",
+            "Max frequency (Hz):",
+            "Colour range (dB):",
+            "FFT size (samples):",
+            "Colour map:",
+        )

@@ -78,6 +78,10 @@ noise switches so a restored setting or CLI launch shows what the run uses.
 Changed in 3.5.1: inline stage explanations become Guide links to the Audio
 Refinery guide, and compound checkbox labels keep only the control words
 (PLAN_2026-12-16, Phase 3).
+Changed in 3.7.0: field order follows dependencies - the trim panel's Trim by
+choice precedes the silence and range fields, the EQ Add / Update and Remove
+buttons follow the sliders they use, and the normaliser's Target selector
+precedes the target fields (D43).
 """
 
 from __future__ import annotations
@@ -1057,16 +1061,8 @@ def _build_trim_panel(
         _range_var.trace_add("write", _write_range)
 
     def _extra(body: tk.Frame) -> None:
-        # The shared silence controls first, then the Refinery's own exact-range
-        # fields, so one panel holds one stage's whole surface.
-        trim_ui.build_config_panel(
-            body,
-            run_mode,
-            threshold_var,
-            fade_var,
-            fade_in_var,
-            fade_out_var,
-        )
+        # Changed in 3.7.0: Trim by comes first because it decides which fields
+        # below apply (D43).
         tk.Label(
             body,
             text="Trim by:",
@@ -1091,6 +1087,18 @@ def _build_trim_panel(
                 selectcolor=styles.BG_WHITE,
                 anchor="w",
             ).pack(side=tk.LEFT, padx=5)
+
+        # The shared silence controls follow the choice that selects them, then
+        # the Refinery's own exact-range fields, so one panel holds one stage's
+        # whole surface.
+        trim_ui.build_config_panel(
+            body,
+            run_mode,
+            threshold_var,
+            fade_var,
+            fade_in_var,
+            fade_out_var,
+        )
 
         for label, var in (
             ("Start (ms):", start_var),
@@ -1679,26 +1687,6 @@ class _EqEditor:
         kind_combo.pack(side=tk.LEFT, padx=(5, 4))
         kind_combo.bind("<<ComboboxSelected>>", self.on_kind_change)
 
-        tk.Button(
-            entry_row,
-            text="Add / Update",
-            command=self.add_band,
-            bg=styles.get_main(),
-            fg="white",
-            disabledforeground=styles.FG_ON_ACCENT_LOCKED,
-            font=styles.FONT_CAPTION,
-            padx=8,
-        ).pack(side=tk.LEFT, padx=(6, 3))
-        tk.Button(
-            entry_row,
-            text="Remove",
-            command=self.remove_band,
-            bg=styles.BG_LIGHT,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_CAPTION,
-            padx=8,
-        ).pack(side=tk.LEFT)
-
         # The band's three numbers are sliders bounded by the ranges EqBand
         # enforces, so a band cannot be typed outside them; frequency uses a
         # log axis because a linear 20-20000 Hz track would spend most of its
@@ -1732,6 +1720,30 @@ class _EqEditor:
             0.01,
             label_width=18,
         )
+        # Changed in 3.7.0: the buttons that consume the kind and the three
+        # values sit below them, where the user reaches them last (D43).
+        button_row = tk.Frame(body, bg=styles.BG_WHITE)
+        button_row.pack(fill="x", pady=(4, 0))
+        tk.Button(
+            button_row,
+            text="Add / Update",
+            command=self.add_band,
+            bg=styles.get_main(),
+            fg="white",
+            disabledforeground=styles.FG_ON_ACCENT_LOCKED,
+            font=styles.FONT_CAPTION,
+            padx=8,
+        ).pack(side=tk.LEFT, padx=(5, 3))
+        tk.Button(
+            button_row,
+            text="Remove",
+            command=self.remove_band,
+            bg=styles.BG_LIGHT,
+            fg=styles.FG_MAIN,
+            font=styles.FONT_CAPTION,
+            padx=8,
+        ).pack(side=tk.LEFT)
+
         self._freq_slider_var.trace_add("write", self._on_freq_slider)
         self.freq_var.trace_add("write", self._on_freq_text)
 
@@ -2236,19 +2248,13 @@ def _build_normalise_panel(
             cb()
 
     def _extra(body: tk.Frame) -> None:
-        normalise_ui.build_config_panel(
-            body,
-            run_mode,
-            target_var,
-            tolerance_var,
-            true_peak=peak_var,
-            lra=lra_var,
-        )
         # Changed in 2.6.0: the normalise target (F-E2).  Playlist loudness is
         # the LUFS target the panel already had; Peak targets the true peak with
         # one static gain, so the file's dynamics are left alone.
+        # Changed in 3.7.0: the Target selector comes first because it decides
+        # which target fields below apply (D43).
         target_row = tk.Frame(body, bg=styles.BG_WHITE)
-        target_row.pack(fill="x", pady=(4, 0))
+        target_row.pack(fill="x", pady=(2, 0))
         tk.Label(
             target_row,
             text="Target:",
@@ -2266,6 +2272,20 @@ def _build_normalise_panel(
             font=styles.FONT_CAPTION,
             width=30,
         ).pack(side=tk.LEFT, padx=6)
+        GuideLink(
+            body,
+            "audio_refinery.normalise.target_mode",
+            text="Guide: Target mode",
+            bg=styles.BG_WHITE,
+        ).pack(anchor="w", padx=5)
+        normalise_ui.build_config_panel(
+            body,
+            run_mode,
+            target_var,
+            tolerance_var,
+            true_peak=peak_var,
+            lra=lra_var,
+        )
         peak_target_row = tk.Frame(body, bg=styles.BG_WHITE)
         peak_target_row.pack(fill="x", pady=(2, 0))
         ui_common.slider_row(
@@ -2277,12 +2297,6 @@ def _build_normalise_panel(
             0.1,
             label_width=28,
         )
-        GuideLink(
-            body,
-            "audio_refinery.normalise.target_mode",
-            text="Guide: Target mode",
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", padx=5)
 
         strategy_row = tk.Frame(body, bg=styles.BG_WHITE)
         strategy_row.pack(fill="x", pady=(4, 0))
