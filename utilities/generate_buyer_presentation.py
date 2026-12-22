@@ -11,6 +11,10 @@ Usage (from anywhere, under the project .venv)::
 
 Changed in 3.6.0: initial version - reproduces the 15-slide buyer deck in
 code, including the Undo Tag Edits callouts and current layout.
+
+Changed in 3.7.0: refreshes the measured figures for the WP-6 tree (58,702
+Markdown lines, 16,125 collected tests, £267k - 779k replacement range, 234k
+test lines on the cover).
 """
 
 from __future__ import annotations
@@ -42,14 +46,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (58,621 exact at 3.6.0).
-MARKDOWN_LINES = "58,600"
+#: Rounded Markdown line count quoted on slide 7 (58,702 exact at 3.7.0).
+MARKDOWN_LINES = "58,700"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "181k"
 PRODUCTION_ROUND = "181,000"
-TEST_COUNT = "16,034"
+TEST_COUNT = "16,129"
 TEST_MODULES = "563"
-REPLACEMENT_RANGE = "£266k - 775k (central ~413k)"
+REPLACEMENT_RANGE = "£267k - 779k (central ~416k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -542,7 +546,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "233k lines of tests alongside",
+            "234k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
@@ -850,7 +854,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("873", "commits in 90 days", "one continuous build cycle", NAVY),
+        ("874", "commits in 90 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(
@@ -1374,7 +1378,7 @@ def _slide_limitations(prs: Presentation) -> None:
             ],
             [
                 "History & bus factor",
-                "Single author, one continuous 12-week build cycle",
+                "Single author, one continuous 13-week build cycle",
                 "Handover period plus retainer",
                 "Shared",
             ],

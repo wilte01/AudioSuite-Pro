@@ -52,6 +52,9 @@ containers.
 Changed in 2.5.0: the deck names the Track Splitter (F-E4).
 Changed in 2.6.0: the format matrix names the CUE Sheet Generator (F-E8).
 
+Changed in 3.7.0: the Stem Separator rows and card name the six-stem model,
+two-stem mode and WAV/FLAC output (WP-6).
+
 Changed in 2.8.0: the deck's tool prose and counts follow the 32-tool registry.
 
 Changed in 3.0.0: Spectral Repair joins the format table and the single-file
@@ -686,7 +689,7 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Plus MP4, WAV, AIFF - reads any suite format, writes WAV stems",
+        "Plus MP4, WAV, AIFF - reads any suite format, writes WAV or FLAC stems",
     ],
     [
         "Restoration (Declip)",
@@ -755,7 +758,7 @@ CHOOSER_ROWS: list[list[str]] = [
     ["See what a click or a hum looks like", "Spectral Viewer - PNG spectrograms"],
     [
         "Pull out a vocal or make a karaoke track",
-        "Stem Separator - vocals, drums, bass and other",
+        "Stem Separator - two-stem or six-stem separation",
     ],
     # Changed in 3.6.0: the Waveform Editor chooser row (WP-1).
     [
@@ -2336,8 +2339,9 @@ def slide_model_tools(prs: Presentation, number: int) -> None:
         "Stem Separator",
         [
             Line(
-                "Splits a mixed track into vocals, drums, bass and other with "
-                "Demucs, an open-source source-separation model",
+                "Splits a mixed track into vocals, drums, bass and other - or "
+                "guitar and piano with htdemucs_6s - using Demucs, an "
+                "open-source source-separation model",
                 marker="\u2022",
             ),
             Line(
@@ -2346,8 +2350,9 @@ def slide_model_tools(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Two models (htdemucs, htdemucs_ft), a selectable stem list, "
-                "and an optional mix of the parts you exported",
+                "Three models, two-stem mode (vocals plus instrumental), WAV or "
+                "FLAC at 16 or 24 bits, a selectable stem list, and an optional "
+                "mix of the parts you exported",
                 marker="\u2022",
             ),
             Line(

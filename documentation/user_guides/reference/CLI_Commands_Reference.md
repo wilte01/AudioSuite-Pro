@@ -848,11 +848,13 @@ audiosuite tag-edit /Music --copy-from /Music/ref.flac --fields title,artist,alb
 
 ### Stem Separator
 
-Separate audio files into vocals, drums, bass and other stems with Demucs, an
-optional extra installed by `uv sync --extra ml`.
+Separate audio files into stems with Demucs, an optional extra installed by
+`uv sync --extra ml`. The default model splits into vocals, drums, bass and
+other; `htdemucs_6s` adds guitar and piano, and `--two-stem` writes the vocal
+and the summed instrumental.
 
 ```bash
-audiosuite stems <directory> --output-dir DIR [--model NAME] [--stems LIST] [--recursive | --no-recursive] [OPTIONS]
+audiosuite stems <directory> --output-dir DIR [--model NAME] [--stems LIST] [--two-stem] [--format FMT] [--bit-depth DEPTH] [--sample-rate RATE] [--recursive | --no-recursive] [OPTIONS]
 ```
 
 **Options:**
@@ -860,9 +862,13 @@ audiosuite stems <directory> --output-dir DIR [--model NAME] [--stems LIST] [--r
 - `--dry` / `--live` — List the stems that would be written, or run the separation (default: live)
 - `--recursive` / `--no-recursive` — also separate supported audio files in subfolders, keyed by their own track name
 - `--output-dir DIR` — directory the per-track stem folders are written into
-- `--model [htdemucs|htdemucs_ft]` — Demucs model (default: htdemucs)
-- `--stems LIST` — comma-separated stems to export (default: vocals,drums,bass,other)
-- `--mix` / `--no-mix` — also write `mix.wav`, the sum of the exported stems (default: no-mix)
+- `--model [htdemucs|htdemucs_ft|htdemucs_6s]` — Demucs model (default: htdemucs)
+- `--stems LIST` — comma-separated stems to export; when omitted, every stem of the model is exported
+- `--two-stem` — export two stems instead: vocals and instrumental; an instrumental that would clip is scaled by its peak and the gain is reported
+- `--format [wav|flac]` — output format for the stems and the mix (default: wav)
+- `--bit-depth [source|16|24]` — output bit depth; `source` matches the input file (default: 16)
+- `--sample-rate [model|source]` — output sample rate; `source` matches the input (default: model)
+- `--mix` / `--no-mix` — also write the mix (`mix.wav` or `mix.flac`), the sum of the exported stems (default: no-mix)
 - `--device [auto|cpu|cuda]` — compute device; `auto` uses CUDA when torch reports it usable (default: auto)
 
 **Examples:**
@@ -870,6 +876,9 @@ audiosuite stems <directory> --output-dir DIR [--model NAME] [--stems LIST] [--r
 ```bash
 audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --dry
 audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --model htdemucs_ft --mix
+audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --model htdemucs_6s --stems guitar,piano --format flac --bit-depth 24
+audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --two-stem --format flac
+audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --sample-rate source --bit-depth source
 audiosuite stems "D:\Music" --output-dir "D:\Music\Stems" --recursive --dry
 ```
 

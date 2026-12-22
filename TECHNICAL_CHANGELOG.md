@@ -16,7 +16,48 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **WP-6 Stem Separator breadth (PLAN_2026-12-17_feature_roadmap.md).**
+  `stem_separator/core/models.py` maps each model to its stems
+  (`MODEL_CHOICES` adds `htdemucs_6s`; `STEM_NAMES` stays the four-stem list,
+  `SIX_STEM_NAMES` adds `guitar` and `piano`), adds `TWO_STEM_NAMES`,
+  `MODEL_STEMS`, `stems_for_model`, `selectable_stems`, `split_stem_list`,
+  `output_suffix`, `mix_filename`, the output-choice tuples (`OUTPUT_FORMATS`,
+  `BIT_DEPTH_CHOICES`, `SAMPLE_RATE_CHOICES`), model-aware
+  `normalise_stems(stems, model=..., two_stem=...)`, the new
+  `StemSeparationParams` fields (`two_stem`, `output_format`, `bit_depth`,
+  `sample_rate`, empty `stems` default) with validation, and
+  `SeparatedTrack.instrumental_gain_db`; the dead `STEM_SUFFIX` is removed.
+  `demucs_engine.py` adds `output_subtype`, `source_bit_depth` (from the
+  shared `audio_probe.probe_stream` stream info), `resample_audio` (SciPy
+  `resample_poly`), `scale_to_peak`, `build_two_stem` (unclipped float sum,
+  peak scaling and dB gain) and a `two_stem` argument to `separate`;
+  `write_stem` writes 16/24-bit PCM WAV and FLAC and float WAV through
+  `soundfile`. `pyproject.toml` declares `soundfile>=0.12.1` as a direct
+  dependency (already resolved in `uv.lock`; no new wheel).
+  `file_processor.py` writes the chosen format, depth and rate (probing the
+  source only for the `source` options and never in a dry run), re-checks a
+  two-stem instrumental's peak after resampling and reports the total gain,
+  and puts the model and output choices in the run header. `cli.py`,
+  `utils/cli_args.py`, `app.py`, `ui/setup_tab.py`,
+  `master_driver/runner/arg_builder.py`, `master_driver/state/app_state.py`
+  and `stem_separator_card.py` carry the new options, sharing
+  `selectable_stems` and `split_stem_list`; Model and device sits above Stems
+  in the Setup tab, the mix switch reads "Also write the mix" (the guide
+  anchor and ledger follow), guitar and piano are disabled for four-stem
+  models and every stem switch in two-stem mode.
+  Tests cover six-stem stubs, 24-bit WAV/FLAC decoding, source depth and
+  rate, two-stem scaling including a post-resample overshoot, dry-run
+  non-writing, the Setup group order, the CLI/parser/GUI/driver paths and a
+  deselected `real_ml` six-stem FLAC run; the recorded `stems` payload and
+  `cli_schema.json` example headers and `--stems` default phrase are
+  refreshed (the rest of `cli_schema.json` is unchanged).
+
+### Changed
+- **Per-file change-note lock re-baselined to 3.7.0.**
+  `tests/test_release_notes.py` now uses `BASE_COMMIT = "d5d2386"` (the
+  v3.6.0 cut) and `NOTE_MARKER = "Changed in 3.7.0"`, so the WP-6 files
+  carry the release that will ship them instead of the released 3.6.0.
 
 ## [3.6.0] - 2026-12-21
 

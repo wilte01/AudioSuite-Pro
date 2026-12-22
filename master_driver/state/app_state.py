@@ -57,6 +57,8 @@ reads, so ``suite_config`` saves and restores them between sessions.
 Changed in 3.6.0: adds the Waveform Editor card's controls (WP-1).
 Changed in 3.6.0: adds the Restoration card's ordered ``restore_stages`` field
 (WP-3).
+Changed in 3.7.0: adds the Stem Separator card's guitar, piano, two-stem,
+format, bit-depth and sample-rate controls (WP-6).
 """
 
 from __future__ import annotations
@@ -86,6 +88,16 @@ from music_format_converter.core.formats import (
     LOSSY_FORMATS as CONVERTER_LOSSY_FORMATS,
 )
 from spectral_viewer.core.spectrogram import DEFAULT_CMAP
+from stem_separator.core.models import (
+    DEFAULT_BIT_DEPTH as STEM_BIT_DEPTH,
+)
+from stem_separator.core.models import (
+    DEFAULT_FORMAT as STEM_FORMAT,
+)
+from stem_separator.core.models import DEFAULT_MODEL
+from stem_separator.core.models import (
+    DEFAULT_SAMPLE_RATE as STEM_SAMPLE_RATE,
+)
 from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
 from track_splitter.core.models import DEFAULT_NAMING
 from waveform_editor.core.file_processor import DEFAULT_FORMAT
@@ -205,6 +217,13 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "stem_separator_drums",
     "stem_separator_bass",
     "stem_separator_other",
+    # Changed in 3.7.0: the six-stem, two-stem and output-format controls.
+    "stem_separator_guitar",
+    "stem_separator_piano",
+    "stem_separator_two_stem",
+    "stem_separator_format",
+    "stem_separator_bit_depth",
+    "stem_separator_sample_rate",
     "stem_recursive",
     "duplicate_threshold",
     "duplicate_quarantine_dir",
@@ -312,6 +331,30 @@ class AppState:
         self.waveform_output_dir = tk.StringVar(master, value="")
         self.waveform_format = tk.StringVar(master, value=DEFAULT_FORMAT)
         self.waveform_in_place = tk.BooleanVar(master, value=False)
+
+    def _init_stem_separator_vars(self, master: tk.Misc | None) -> None:
+        """Create the Stem Separator card's variables on ``self``."""
+        # No output directory default: a separation writes whole new trees, so
+        # the driver must not guess a destination.
+        self.stem_separator_output_dir = tk.StringVar(master, value="")
+        self.stem_separator_model = tk.StringVar(master, value=DEFAULT_MODEL)
+        self.stem_separator_device = tk.StringVar(master, value="auto")
+        # Changed in 3.4.0: the sentence the window shows beside its device
+        # row, filled by the card from the shared helper.
+        self.stem_separator_device_status = tk.StringVar(master, value="")
+        self.stem_separator_mix = tk.BooleanVar(master, value=False)
+        self.stem_separator_vocals = tk.BooleanVar(master, value=True)
+        self.stem_separator_drums = tk.BooleanVar(master, value=True)
+        self.stem_separator_bass = tk.BooleanVar(master, value=True)
+        self.stem_separator_other = tk.BooleanVar(master, value=True)
+        # Changed in 3.7.0: guitar/piano match the window's default (ticked,
+        # disabled for a four-stem model); the output choices match the tool.
+        self.stem_separator_guitar = tk.BooleanVar(master, value=True)
+        self.stem_separator_piano = tk.BooleanVar(master, value=True)
+        self.stem_separator_two_stem = tk.BooleanVar(master, value=False)
+        self.stem_separator_format = tk.StringVar(master, value=STEM_FORMAT)
+        self.stem_separator_bit_depth = tk.StringVar(master, value=STEM_BIT_DEPTH)
+        self.stem_separator_sample_rate = tk.StringVar(master, value=STEM_SAMPLE_RATE)
 
     def __init__(self, master: tk.Misc | None = None) -> None:
         registry = get_registry()
@@ -547,19 +590,7 @@ class AppState:
         self.cd_ripper_cue = tk.BooleanVar(master, value=False)
 
         # ── Stem Separator controls ──────────────────────────────────────────
-        # No output directory default: a separation writes whole new trees, so
-        # the driver must not guess a destination.
-        self.stem_separator_output_dir = tk.StringVar(master, value="")
-        self.stem_separator_model = tk.StringVar(master, value="htdemucs")
-        self.stem_separator_device = tk.StringVar(master, value="auto")
-        # Changed in 3.4.0: the sentence the window shows beside its device
-        # row, filled by the card from the shared helper.
-        self.stem_separator_device_status = tk.StringVar(master, value="")
-        self.stem_separator_mix = tk.BooleanVar(master, value=False)
-        self.stem_separator_vocals = tk.BooleanVar(master, value=True)
-        self.stem_separator_drums = tk.BooleanVar(master, value=True)
-        self.stem_separator_bass = tk.BooleanVar(master, value=True)
-        self.stem_separator_other = tk.BooleanVar(master, value=True)
+        self._init_stem_separator_vars(master)
 
         # ── Duplicate Finder controls ────────────────────────────────────────
         # The threshold is the measured default (0.10 bit-error rate), and the

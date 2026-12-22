@@ -4,10 +4,10 @@
 setup_tab.py
 Setup tab for the Stem Separator.
 
-Holds the source and output directory pickers, the model and stem selection,
-the optional mix, and the compute device.  The device caption states what torch
-actually reported, so a CPU-only torch build is visible before a run starts
-rather than only in the log afterwards.
+Holds the source and output directory pickers, the output format choices, the
+model and stem selection, the optional mix, and the compute device.  The device
+caption states what torch actually reported, so a CPU-only torch build is
+visible before a run starts rather than only in the log afterwards.
 
 Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
 
@@ -27,6 +27,10 @@ the tab and the Master Driver card offer one list.
 
 Changed in 3.5.1: the output layout and mix explanations become Guide links
 (Phase 5).
+
+Changed in 3.7.0: adds the six stem switches with guitar and piano disabled
+for four-stem models, the two-stem switch, and the format, bit-depth and
+sample-rate drop-downs, with Model and device above Stems (WP-6).
 """
 
 from __future__ import annotations
@@ -39,7 +43,14 @@ from audio_suite_shared import styles
 from audio_suite_shared.gpu_utils import DEVICE_CHOICES
 from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, path_row
 
-from ..core.models import MODEL_CHOICES, STEM_NAMES
+from ..core.models import (
+    BIT_DEPTH_CHOICES,
+    MODEL_CHOICES,
+    OUTPUT_FORMATS,
+    SAMPLE_RATE_CHOICES,
+    SIX_STEM_NAMES,
+    selectable_stems,
+)
 
 
 def build(
@@ -58,6 +69,10 @@ def build(
     on_start: Callable[[], None],
     auto_start_var: tk.BooleanVar,
     auto_end_var: tk.BooleanVar,
+    two_stem: tk.BooleanVar,
+    output_format: tk.StringVar,
+    bit_depth: tk.StringVar,
+    sample_rate: tk.StringVar,
     clear_logs_var: tk.BooleanVar | None = None,
     parallel_var: tk.BooleanVar | None = None,
     recursive: tk.BooleanVar | None = None,
@@ -81,6 +96,10 @@ def build(
         output_dir=output_dir,
         model=model,
         stem_vars=stem_vars,
+        two_stem=two_stem,
+        output_format=output_format,
+        bit_depth=bit_depth,
+        sample_rate=sample_rate,
         write_mix=write_mix,
         device=device,
         device_status=device_status,
@@ -99,6 +118,10 @@ class _SetupFrame(BaseSetupFrame):
         output_dir: tk.StringVar,
         model: tk.StringVar,
         stem_vars: dict[str, tk.BooleanVar],
+        two_stem: tk.BooleanVar,
+        output_format: tk.StringVar,
+        bit_depth: tk.StringVar,
+        sample_rate: tk.StringVar,
         write_mix: tk.BooleanVar,
         device: tk.StringVar,
         device_status: tk.StringVar,
@@ -110,11 +133,16 @@ class _SetupFrame(BaseSetupFrame):
         self._output_dir = output_dir
         self._model = model
         self._stem_vars = stem_vars
+        self._two_stem = two_stem
+        self._output_format = output_format
+        self._bit_depth = bit_depth
+        self._sample_rate = sample_rate
         self._write_mix = write_mix
         self._device = device
         self._device_status = device_status
         self._on_browse_output = on_browse_output
         self._on_refresh_device = on_refresh_device
+        self._stem_buttons: dict[str, tk.Checkbutton] = {}
         super().__init__(
             parent,
             recursive_var=recursive,
@@ -122,6 +150,16 @@ class _SetupFrame(BaseSetupFrame):
             scrollable_options=True,
             **kwargs,
         )
+
+    def _sync_stem_controls(self, *_args: Any) -> None:
+        """Disable guitar/piano for four-stem models; disable all in two-stem."""
+        if self._two_stem.get():
+            for button in self._stem_buttons.values():
+                button.config(state="disabled")
+            return
+        allowed = selectable_stems(self._model.get())
+        for stem, button in self._stem_buttons.items():
+            button.config(state="normal" if stem in allowed else "disabled")
 
     def _build_options(self) -> None:
         output_group = self.add_config_group("Output")
@@ -131,47 +169,34 @@ class _SetupFrame(BaseSetupFrame):
             self._output_dir,
             self._on_browse_output,
         )
+        format_row = tk.Frame(output_group, bg=styles.BG_WHITE)
+        format_row.pack(fill="x", pady=(6, 0))
+        for label, variable, values, width in (
+            ("Format:", self._output_format, OUTPUT_FORMATS, 6),
+            ("Bit depth:", self._bit_depth, BIT_DEPTH_CHOICES, 7),
+            ("Sample rate:", self._sample_rate, SAMPLE_RATE_CHOICES, 8),
+        ):
+            tk.Label(
+                format_row,
+                text=label,
+                font=styles.FONT_BODY,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+            ).pack(side=tk.LEFT)
+            ttk.Combobox(
+                format_row,
+                textvariable=variable,
+                values=list(values),
+                state="readonly",
+                width=width,
+                font=styles.FONT_BODY,
+            ).pack(side=tk.LEFT, padx=(4, 12))
         GuideLink(
             output_group,
             "stem_separator.output_layout",
             text="Guide: Output layout",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(4, 0))
-
-        stems_group = self.add_config_group("Stems")
-        row = tk.Frame(stems_group, bg=styles.BG_WHITE)
-        row.pack(fill="x")
-        for stem in STEM_NAMES:
-            tk.Checkbutton(
-                row,
-                text=stem.capitalize(),
-                variable=self._stem_vars[stem],
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=(0, 14))
-        mix_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
-        mix_row.pack(fill="x", pady=(6, 0))
-        tk.Checkbutton(
-            mix_row,
-            text="Also write mix.wav",
-            variable=self._write_mix,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            mix_row,
-            "stem_separator.setup.mix",
-            text="Guide: Mix file",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
 
         model_group = self.add_config_group("Model and device")
         model_row = tk.Frame(model_group, bg=styles.BG_WHITE)
@@ -232,3 +257,57 @@ class _SetupFrame(BaseSetupFrame):
             wraplength=720,
             justify=tk.LEFT,
         ).pack(anchor="w", pady=(6, 0))
+
+        stems_group = self.add_config_group("Stems")
+        row = tk.Frame(stems_group, bg=styles.BG_WHITE)
+        row.pack(fill="x")
+        for stem in SIX_STEM_NAMES:
+            button = tk.Checkbutton(
+                row,
+                text=stem.capitalize(),
+                variable=self._stem_vars[stem],
+                font=styles.FONT_BODY,
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                selectcolor=styles.BG_WHITE,
+                activebackground=styles.BG_WHITE,
+                activeforeground=styles.FG_MAIN,
+            )
+            button.pack(side=tk.LEFT, padx=(0, 12))
+            self._stem_buttons[stem] = button
+        two_stem_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
+        two_stem_row.pack(fill="x", pady=(6, 0))
+        tk.Checkbutton(
+            two_stem_row,
+            text="Two stems: vocals and instrumental",
+            variable=self._two_stem,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT)
+        mix_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
+        mix_row.pack(fill="x", pady=(6, 0))
+        tk.Checkbutton(
+            mix_row,
+            text="Also write the mix",
+            variable=self._write_mix,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT)
+        GuideLink(
+            mix_row,
+            "stem_separator.setup.mix",
+            text="Guide: Mix file",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
+
+        self._model.trace_add("write", self._sync_stem_controls)
+        self._two_stem.trace_add("write", self._sync_stem_controls)
+        self._sync_stem_controls()

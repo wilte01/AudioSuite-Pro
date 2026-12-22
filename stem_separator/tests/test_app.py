@@ -22,6 +22,10 @@ supplies the shell's results frame, and the report write moved into
 
 Changed in 3.2.0: the scan scope is snapshotted on the Tk thread, saved for
 the next run and passed to the worker.
+
+Changed in 3.7.0: covers the six stem switches, the two-stem switch and the
+format, bit-depth and sample-rate choices reaching the window and the run
+parameters (WP-6).
 """
 
 from __future__ import annotations
@@ -43,7 +47,9 @@ from stem_separator.app import StemSeparatorApp
 from stem_separator.core import demucs_engine, file_processor
 from stem_separator.core.models import (
     MODEL_SAMPLE_RATE,
+    SIX_STEM_NAMES,
     STEM_NAMES,
+    TWO_STEM_NAMES,
     SeparatedTrack,
     StemSeparationParams,
 )
@@ -240,7 +246,11 @@ class TestStartupMode:
         app.folder_path = _Var("")
         app.output_dir = _Var("")
         app.model = _Var("htdemucs")
-        app.stem_vars = {stem: _Var(True) for stem in STEM_NAMES}
+        app.stem_vars = {stem: _Var(True) for stem in SIX_STEM_NAMES}
+        app.two_stem = _Var(False)
+        app.output_format = _Var("wav")
+        app.bit_depth = _Var("16")
+        app.sample_rate = _Var("model")
         app.write_mix = _Var(False)
         app.device = _Var("auto")
         app.run_mode = _Var("Dry Run")
@@ -322,6 +332,58 @@ class TestStartupMode:
         assert app.auto_start_var.get() is True
         assert app.root.after.call_args.args[0] == 1500
 
+    def test_output_options_and_six_stems_reach_the_window(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        self._launch(
+            monkeypatch,
+            str(tmp_path),
+            "--live",
+            "--output-dir",
+            str(tmp_path / "stems"),
+            "--model",
+            "htdemucs_6s",
+            "--stems",
+            "piano,guitar",
+            "--format",
+            "flac",
+            "--bit-depth",
+            "24",
+            "--sample-rate",
+            "source",
+        )
+        app = self._shell()
+
+        app._apply_cli_args()
+
+        assert app.model.get() == "htdemucs_6s"
+        assert app.output_format.get() == "flac"
+        assert app.bit_depth.get() == "24"
+        assert app.sample_rate.get() == "source"
+        assert app.two_stem.get() is False
+        assert {stem for stem, var in app.stem_vars.items() if var.get()} == {
+            "guitar",
+            "piano",
+        }
+
+    def test_two_stem_launch_sets_the_switch(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        self._launch(
+            monkeypatch,
+            str(tmp_path),
+            "--live",
+            "--output-dir",
+            str(tmp_path / "stems"),
+            "--two-stem",
+        )
+        app = self._shell()
+
+        app._apply_cli_args()
+
+        assert app.two_stem.get() is True
+        assert all(var.get() is True for var in app.stem_vars.values())
+
 
 class TestValidation:
     """A run that cannot work is refused with a message, before the thread."""
@@ -333,9 +395,13 @@ class TestValidation:
         app.folder_path.get.return_value = str(tmp_path)
         app.output_dir = MagicMock()
         app.output_dir.get.return_value = str(tmp_path / "out")
-        app.stem_vars = {stem: MagicMock() for stem in STEM_NAMES}
+        app.model = MagicMock()
+        app.model.get.return_value = "htdemucs"
+        app.stem_vars = {stem: MagicMock() for stem in SIX_STEM_NAMES}
         for var in app.stem_vars.values():
             var.get.return_value = True
+        app.two_stem = MagicMock()
+        app.two_stem.get.return_value = False
         app.run_mode = MagicMock()
         app.run_mode.get.return_value = "Dry Run"
         app.device = MagicMock()
@@ -402,6 +468,29 @@ class TestValidation:
 
         assert app._selected_stems() == ("vocals", "bass")
 
+    def test_guitar_and_piano_follow_the_six_stem_model(self, tmp_path: Path) -> None:
+        app = self._app(tmp_path)
+        for stem, var in app.stem_vars.items():
+            var.get.return_value = stem in {"guitar", "piano"}
+
+        assert app._selected_stems() == ()
+        assert app._validate_start() is not None
+
+        app.model.get.return_value = "htdemucs_6s"
+        assert app._selected_stems() == ("guitar", "piano")
+        assert app._validate_start() is None
+
+    def test_two_stem_mode_selects_vocals_and_instrumental(
+        self, tmp_path: Path
+    ) -> None:
+        app = self._app(tmp_path)
+        for var in app.stem_vars.values():
+            var.get.return_value = False
+        app.two_stem.get.return_value = True
+
+        assert app._selected_stems() == TWO_STEM_NAMES
+        assert app._validate_start() is None
+
 
 class TestDemucsInstallOnFirstUse:
     """A live run installs Demucs itself the first time it needs it.
@@ -420,7 +509,9 @@ class TestDemucsInstallOnFirstUse:
         app.root = MagicMock()
         app.folder_path = _Var(str(tmp_path))
         app.output_dir = _Var(str(tmp_path / "out"))
-        app.stem_vars = {stem: _Var(True) for stem in STEM_NAMES}
+        app.model = _Var("htdemucs")
+        app.two_stem = _Var(False)
+        app.stem_vars = {stem: _Var(True) for stem in SIX_STEM_NAMES}
         app.run_mode = _Var("Live Update")
         app.device = _Var("auto")
         app._begin_run = MagicMock()
@@ -522,7 +613,11 @@ class TestRecursiveScope:
         app.folder_path = _Var("D:/music")
         app.output_dir = _Var("D:/stems")
         app.model = _Var("htdemucs")
-        app.stem_vars = {stem: _Var(True) for stem in STEM_NAMES}
+        app.stem_vars = {stem: _Var(True) for stem in SIX_STEM_NAMES}
+        app.two_stem = _Var(False)
+        app.output_format = _Var("wav")
+        app.bit_depth = _Var("16")
+        app.sample_rate = _Var("model")
         app.write_mix = _Var(False)
         app.device = _Var("auto")
         app.run_mode = _Var("Dry Run")
@@ -557,3 +652,23 @@ class TestRecursiveScope:
             app._begin_run()
 
         assert ("stem_recursive", False) in [call.args for call in save.call_args_list]
+
+    def test_output_options_and_two_stem_reach_the_worker(self) -> None:
+        app = self._shell(False)
+        app.two_stem = _Var(True)
+        app.output_format = _Var("flac")
+        app.bit_depth = _Var("24")
+        app.sample_rate = _Var("source")
+
+        with (
+            patch("stem_separator.app.suite_config.save_value"),
+            patch("stem_separator.app.threading.Thread") as thread,
+        ):
+            app._begin_run()
+
+        params = thread.call_args.kwargs["args"][1]
+        assert params.two_stem is True
+        assert params.resolved_stems() == TWO_STEM_NAMES
+        assert params.output_format == "flac"
+        assert params.bit_depth == "24"
+        assert params.sample_rate == "source"

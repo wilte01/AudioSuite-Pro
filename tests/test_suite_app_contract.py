@@ -93,6 +93,9 @@ owns the three tab frames - so ``_destroy_window`` tears those down and the
 declaration a leftover used to need is gone.
 
 Changed in 3.2.0: the retired window leaves the migrated table and its stubs (REC-5).
+Changed in 3.7.0: the Stem Separator's process-edge stub carries the new
+``two_stem``, ``output_format``, ``bit_depth`` and ``sample_rate`` attributes
+(WP-6).
 Changed in 3.5.1: the writing-window sweep parses the source with ``ast``, so a
 comment or a string that names the confirmation cannot pass it.
 """
@@ -246,7 +249,11 @@ def _stub_stem_separator_edges(monkeypatch: pytest.MonkeyPatch) -> None:
             auto_end=False,
             output_dir="",
             model=DEFAULT_MODEL,
-            stems=(),
+            stems=None,
+            two_stem=False,
+            output_format="wav",
+            bit_depth="16",
+            sample_rate="model",
             mix=False,
             device="auto",
             clear_logs=False,

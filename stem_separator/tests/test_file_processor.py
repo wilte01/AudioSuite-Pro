@@ -16,6 +16,12 @@ instead of a completion with zeroes.
 
 Changed in 3.2.0: the scan scope is the caller's, the report states which
 scope ran, and a two-level tree is covered.
+
+Changed in 3.7.0: covers the six-stem model and its subsets, 24-bit FLAC and
+WAV (and the mix) decoded through soundfile, source bit depth and source
+sample rate, two-stem output with its reported gain (including a resampled
+peak that overshoots and is scaled again), and a dry run with the source
+options writing nothing (WP-6).
 """
 
 from __future__ import annotations
@@ -28,6 +34,7 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
+import soundfile as sf
 from pydub import AudioSegment
 
 from audio_suite_shared.exceptions import (
@@ -35,9 +42,11 @@ from audio_suite_shared.exceptions import (
     AudioMissingDependencyError,
 )
 from stem_separator.core import demucs_engine, file_processor
+from stem_separator.core.demucs_engine import build_two_stem, resample_audio
 from stem_separator.core.models import (
     MIX_FILENAME,
     MODEL_SAMPLE_RATE,
+    SIX_STEM_NAMES,
     STEM_NAMES,
     SeparatedTrack,
     StemSeparationParams,
@@ -56,13 +65,15 @@ def _source(path: Path, seconds: float = 0.25) -> Path:
     return path
 
 
-def _track(*, amplitude: float = 0.1) -> SeparatedTrack:
-    """Return four distinguishable stems."""
+def _track(
+    *, amplitude: float = 0.1, names: tuple[str, ...] = STEM_NAMES
+) -> SeparatedTrack:
+    """Return one distinguishable stem per name."""
     return SeparatedTrack(
         sample_rate=SR,
         stems={
             name: np.full((2, SAMPLES), amplitude * (index + 1), dtype=np.float32)
-            for index, name in enumerate(STEM_NAMES)
+            for index, name in enumerate(names)
         },
     )
 
@@ -74,6 +85,8 @@ def _run(
     patch_model: bool = True,
     patch_require: bool = True,
     recursive: bool | None = None,
+    track: SeparatedTrack | None = None,
+    separate_impl: Any = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
     """Drive the real processor and return completion, progress and errors.
 
@@ -99,7 +112,11 @@ def _run(
         if patch_require:
             patch.setattr(demucs_engine, "require_demucs", lambda: None)
         if patch_model:
-            patch.setattr(file_processor, "separate", lambda *_a, **_k: _track())
+            if separate_impl is not None:
+                patch.setattr(file_processor, "separate", separate_impl)
+            else:
+                result = track if track is not None else _track()
+                patch.setattr(file_processor, "separate", lambda *_a, **_k: result)
         file_processor.run_stem_separation(
             str(directory),
             params,
@@ -256,6 +273,396 @@ class TestLiveRun:
         assert completion["separated"] == 0
         assert not (out / "song").exists()
         assert progress[0]["display_text"].startswith("[ERROR]")
+
+
+class TestSixStemMode:
+    """htdemucs_6s writes all six stems or only the subset selected."""
+
+    def test_a_six_stem_model_writes_six_stems(self, tmp_path: Path) -> None:
+        _source(tmp_path / "song.wav")
+        out = tmp_path / "out"
+        track = _track(names=SIX_STEM_NAMES)
+
+        completion, _progress, errors = _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out), device="cpu", model="htdemucs_6s"
+            ),
+            track=track,
+        )
+
+        folder = out / "song"
+        assert sorted(p.name for p in folder.iterdir()) == [
+            f"{stem}.wav" for stem in sorted(SIX_STEM_NAMES)
+        ]
+        assert completion["files_written"] == 6
+        assert not errors
+        for name in ("guitar", "piano"):
+            decoded, rate = sf.read(str(folder / f"{name}.wav"), dtype="float64")
+            assert rate == SR
+            assert decoded.shape == (SAMPLES, 2)
+            assert float(np.sqrt(np.mean(np.square(decoded)))) == pytest.approx(
+                track.stems[name][0, 0], rel=0.01
+            )
+
+    def test_a_six_stem_subset_writes_only_those_stems(self, tmp_path: Path) -> None:
+        _source(tmp_path / "song.wav")
+        out = tmp_path / "out"
+
+        completion, _progress, _errors = _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out),
+                device="cpu",
+                model="htdemucs_6s",
+                stems=("piano", "guitar"),
+            ),
+            track=_track(names=SIX_STEM_NAMES),
+        )
+
+        assert sorted(p.name for p in (out / "song").iterdir()) == [
+            "guitar.wav",
+            "piano.wav",
+        ]
+        assert completion["files_written"] == 2
+
+    def test_the_dry_run_plan_lists_all_six_stems(self, tmp_path: Path) -> None:
+        _source(tmp_path / "song.wav")
+        out = tmp_path / "out"
+
+        completion, progress, _errors = _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out), model="htdemucs_6s", dry_run=True
+            ),
+            patch_model=False,
+            patch_require=False,
+        )
+
+        assert completion["files_written"] == 0
+        assert "would write 6 stems" in progress[0]["display_text"]
+        assert not (out / "song").exists()
+
+
+class TestOutputFormats:
+    """24-bit FLAC/WAV decode at the declared depth; source options follow input."""
+
+    def test_24_bit_flac_and_mix_decode_at_the_declared_depth(
+        self, tmp_path: Path
+    ) -> None:
+        _source(tmp_path / "song.wav")
+        out = tmp_path / "out"
+
+        completion, _progress, _errors = _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out),
+                device="cpu",
+                write_mix=True,
+                output_format="flac",
+                bit_depth="24",
+            ),
+            track=_track(amplitude=0.05),
+        )
+
+        folder = out / "song"
+        assert sorted(p.name for p in folder.iterdir()) == sorted(
+            [f"{stem}.flac" for stem in STEM_NAMES] + ["mix.flac"]
+        )
+        assert completion["files_written"] == 5
+        for name, amplitude in (("vocals", 0.05), ("other", 0.2), ("mix", 0.5)):
+            info = sf.info(str(folder / f"{name}.flac"))
+            assert info.format == "FLAC"
+            assert info.subtype == "PCM_24"
+            assert info.samplerate == SR
+            assert info.channels == 2
+            assert info.frames == SAMPLES
+            decoded, rate = sf.read(str(folder / f"{name}.flac"), dtype="float64")
+            assert rate == SR
+            assert float(np.sqrt(np.mean(np.square(decoded)))) == pytest.approx(
+                amplitude, rel=0.002
+            )
+
+    def test_24_bit_wav_decodes_at_the_declared_depth(self, tmp_path: Path) -> None:
+        _source(tmp_path / "song.wav")
+        out = tmp_path / "out"
+
+        _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out), device="cpu", bit_depth="24", stems=("vocals",)
+            ),
+        )
+
+        folder = out / "song"
+        assert sorted(p.name for p in folder.iterdir()) == ["vocals.wav"]
+        info = sf.info(str(folder / "vocals.wav"))
+        assert info.format == "WAV"
+        assert info.subtype == "PCM_24"
+        assert info.samplerate == SR
+        assert info.frames == SAMPLES
+        decoded, _rate = sf.read(str(folder / "vocals.wav"), dtype="float64")
+        assert float(np.sqrt(np.mean(np.square(decoded)))) == pytest.approx(
+            0.1, rel=0.002
+        )
+
+    def test_source_bit_depth_copies_a_24_bit_input(self, tmp_path: Path) -> None:
+        source = tmp_path / "song.wav"
+        sf.write(
+            str(source),
+            np.full((12000, 2), 0.25, dtype=np.float32),
+            48000,
+            format="WAV",
+            subtype="PCM_24",
+        )
+        out = tmp_path / "out"
+
+        _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out), device="cpu", bit_depth="source", stems=("vocals",)
+            ),
+        )
+
+        info = sf.info(str(out / "song" / "vocals.wav"))
+        assert info.subtype == "PCM_24"
+        assert info.samplerate == SR
+
+    def test_source_sample_rate_matches_the_input_rate(self, tmp_path: Path) -> None:
+        source = tmp_path / "song.wav"
+        sf.write(
+            str(source),
+            np.zeros((12000, 2), dtype=np.float32),
+            48000,
+            format="WAV",
+            subtype="PCM_16",
+        )
+        out = tmp_path / "out"
+
+        _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out),
+                device="cpu",
+                sample_rate="source",
+                write_mix=True,
+            ),
+        )
+
+        folder = out / "song"
+        for name in (*STEM_NAMES, "mix"):
+            info = sf.info(str(folder / f"{name}.wav"))
+            assert info.samplerate == 48000
+            assert info.frames == pytest.approx(12000, abs=2)
+        assert sf.info(str(folder / "vocals.wav")).subtype == "PCM_16"
+
+    def test_dry_run_with_source_options_writes_nothing(self, tmp_path: Path) -> None:
+        _source(tmp_path / "song.wav")
+        out = tmp_path / "out"
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(
+                file_processor,
+                "probe_stream",
+                lambda *_a, **_k: pytest.fail("a dry run probed the source"),
+            )
+            completion, progress, _errors = _run(
+                tmp_path,
+                StemSeparationParams(
+                    output_dir=str(out),
+                    dry_run=True,
+                    bit_depth="source",
+                    sample_rate="source",
+                    output_format="flac",
+                ),
+                patch_model=False,
+                patch_require=False,
+            )
+
+        assert completion["files_written"] == 0
+        assert "would write 4 stems" in progress[0]["display_text"]
+        assert not (out / "song").exists()
+
+
+class TestTwoStemMode:
+    """--two-stem writes vocals and a non-clipping instrumental, with gain."""
+
+    def test_a_clipping_instrumental_is_scaled_and_reported(
+        self, tmp_path: Path
+    ) -> None:
+        _source(tmp_path / "song.wav")
+        out = tmp_path / "out"
+        seen: dict[str, Any] = {}
+        levels = {"vocals": 0.2, "drums": 0.5, "bass": 0.4, "other": 0.3}
+
+        def fake_separate(
+            _path: str,
+            *,
+            model: str,
+            device: str,
+            stems: Any,
+            two_stem: bool = False,
+        ) -> SeparatedTrack:
+            seen.update(model=model, stems=tuple(stems), two_stem=two_stem)
+            arrays = {
+                name: np.full((2, SAMPLES), level, dtype=np.float32)
+                for name, level in levels.items()
+            }
+            instrumental, gain = build_two_stem(arrays, STEM_NAMES)
+            return SeparatedTrack(
+                sample_rate=SR,
+                stems={
+                    "vocals": arrays["vocals"],
+                    "instrumental": instrumental,
+                },
+                instrumental_gain_db=gain,
+            )
+
+        completion, progress, errors = _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out), device="cpu", two_stem=True, write_mix=False
+            ),
+            separate_impl=fake_separate,
+        )
+
+        assert seen == {
+            "model": "htdemucs",
+            "stems": ("vocals", "instrumental"),
+            "two_stem": True,
+        }
+        folder = out / "song"
+        assert sorted(p.name for p in folder.iterdir()) == [
+            "instrumental.wav",
+            "vocals.wav",
+        ]
+        assert completion["files_written"] == 2
+        assert not errors
+        expected_gain = float(20.0 * np.log10(1.0 / 1.2))
+        assert (
+            f"instrumental scaled by {expected_gain:.2f} dB to avoid clipping"
+            in progress[0]["display_text"]
+        )
+        assert f"{expected_gain:.2f} dB" in completion["log_entries"][-1]
+        assert "two-stem" in completion["log_entries"][0]
+
+        instrumental, rate = sf.read(str(folder / "instrumental.wav"), dtype="float64")
+        vocals, _vocals_rate = sf.read(str(folder / "vocals.wav"), dtype="float64")
+        assert rate == SR
+        assert instrumental.shape == (SAMPLES, 2)
+        # Never clips: the 1.2 float sum is scaled by its measured peak to 1.0,
+        # and the decoded file is that scaled sum within 16-bit tolerance.
+        assert float(np.max(np.abs(instrumental))) <= 1.0
+        assert float(np.max(np.abs(instrumental))) == pytest.approx(1.0, abs=1e-4)
+        assert np.mean(instrumental) == pytest.approx(1.0 / 1.2 * 1.2, abs=1e-4)
+        assert float(np.max(np.abs(vocals))) == pytest.approx(0.2, abs=1e-4)
+
+    def test_an_in_scale_instrumental_is_not_scaled_or_reported(
+        self, tmp_path: Path
+    ) -> None:
+        _source(tmp_path / "song.wav")
+        out = tmp_path / "out"
+        levels = {"vocals": 0.2, "drums": 0.2, "bass": 0.2, "other": 0.2}
+
+        def fake_separate(
+            _path: str,
+            *,
+            model: str,
+            device: str,
+            stems: Any,
+            two_stem: bool = False,
+        ) -> SeparatedTrack:
+            arrays = {
+                name: np.full((2, SAMPLES), level, dtype=np.float32)
+                for name, level in levels.items()
+            }
+            instrumental, gain = build_two_stem(arrays, STEM_NAMES)
+            return SeparatedTrack(
+                sample_rate=SR,
+                stems={
+                    "vocals": arrays["vocals"],
+                    "instrumental": instrumental,
+                },
+                instrumental_gain_db=gain,
+            )
+
+        _completion, progress, _errors = _run(
+            tmp_path,
+            StemSeparationParams(output_dir=str(out), device="cpu", two_stem=True),
+            separate_impl=fake_separate,
+        )
+
+        assert "instrumental scaled" not in progress[0]["display_text"]
+        instrumental, _rate = sf.read(
+            str(out / "song" / "instrumental.wav"), dtype="float64"
+        )
+        assert np.allclose(instrumental, 0.6, atol=2e-4)
+
+    def test_a_resampled_instrumental_is_scaled_again_if_the_peak_overshoots(
+        self, tmp_path: Path
+    ) -> None:
+        """A 44.1 kHz sum that fits can overshoot after resampling; it must
+        still be scaled so the written PCM never clips, and the reported gain
+        must cover both reductions."""
+        source = tmp_path / "song.wav"
+        sf.write(
+            str(source),
+            np.zeros((48000, 2), dtype=np.float32),
+            48000,
+            format="WAV",
+            subtype="PCM_16",
+        )
+        out = tmp_path / "out"
+        t = np.arange(SAMPLES, dtype=np.float32) / SR
+        wave = np.sign(np.sin(2.0 * np.pi * 1000.0 * t)).astype(np.float32)
+        instrumental = np.stack([wave, wave])
+        resampled = resample_audio(instrumental, source_rate=SR, target_rate=48000)
+        overshoot = float(np.max(np.abs(resampled)))
+        assert overshoot > 1.0
+
+        def fake_separate(
+            _path: str,
+            *,
+            model: str,
+            device: str,
+            stems: Any,
+            two_stem: bool = False,
+        ) -> SeparatedTrack:
+            return SeparatedTrack(
+                sample_rate=SR,
+                stems={
+                    "vocals": np.zeros((2, SAMPLES), dtype=np.float32),
+                    "instrumental": instrumental,
+                },
+                instrumental_gain_db=0.0,
+            )
+
+        completion, progress, errors = _run(
+            tmp_path,
+            StemSeparationParams(
+                output_dir=str(out),
+                device="cpu",
+                two_stem=True,
+                sample_rate="source",
+                bit_depth="16",
+            ),
+            separate_impl=fake_separate,
+        )
+
+        assert not errors
+        assert completion["files_written"] == 2
+        expected_gain = float(20.0 * np.log10(1.0 / overshoot))
+        assert (
+            f"instrumental scaled by {expected_gain:.2f} dB to avoid clipping"
+            in progress[0]["display_text"]
+        )
+        decoded, rate = sf.read(str(out / "song" / "instrumental.wav"), dtype="float64")
+        assert rate == 48000
+        assert float(np.max(np.abs(decoded))) <= 1.0
+        # Every sample matches the scaled float sum, so no sample was hard
+        # clipped by the PCM writer.
+        expected = (resampled / overshoot).T
+        assert np.allclose(decoded, expected, atol=2e-4)
 
 
 class TestFatalCases:

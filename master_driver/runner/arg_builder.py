@@ -64,6 +64,10 @@ selection and analysis window, and the Tag Field Updater's filename source.
 
 Changed in 3.6.0: builds the waveform editor argv from its saved edit script
 and output options (WP-1).
+
+Changed in 3.7.0: the Stem Separator entry emits the model's stem list (six
+for htdemucs_6s, four for the other models), ``--two-stem`` in two-stem mode,
+and the format, bit-depth and sample-rate choices (WP-6).
 """
 
 from __future__ import annotations
@@ -94,6 +98,7 @@ from noise_reduction.core.models import (
     SPECTRAL_ENGINE,
     normalise_broadband_engine,
 )
+from stem_separator.core.models import selectable_stems
 
 from ..state.app_state import AppState
 
@@ -1158,25 +1163,23 @@ def _build_stem_separator_args(
     A separation writes a whole output tree, so it cannot run without a
     destination; with no output folder (or no stem ticked) the builder returns
     an empty list and the card shows a required-field hint.  An empty list
-    never emits a broken flag.
+    never emits a broken flag.  Four-stem models ignore the guitar and piano
+    switches, and two-stem mode emits ``--two-stem`` instead of ``--stems``.
     """
     output = state.stem_separator_output_dir.get().strip()
     if not output:
         return BlockedArgs("Output Folder is required — choose a destination folder.")
-    stems = [
-        name
-        for name, var in (
-            ("vocals", state.stem_separator_vocals),
-            ("drums", state.stem_separator_drums),
-            ("bass", state.stem_separator_bass),
-            ("other", state.stem_separator_other),
-        )
-        if var.get()
-    ]
-    if not stems:
-        return BlockedArgs(
-            "At least one stem must be ticked (Vocals, Drums, Bass or Other)."
-        )
+    model = state.stem_separator_model.get()
+    if state.stem_separator_two_stem.get():
+        selection = ["--two-stem"]
+    else:
+        allowed = selectable_stems(model)
+        stems = [
+            name for name in allowed if getattr(state, f"stem_separator_{name}").get()
+        ]
+        if not stems:
+            return BlockedArgs("At least one stem must be ticked.")
+        selection = ["--stems", ",".join(stems)]
     args = [
         path,
         mode_flag,
@@ -1185,9 +1188,14 @@ def _build_stem_separator_args(
         "--output-dir",
         output,
         "--model",
-        state.stem_separator_model.get(),
-        "--stems",
-        ",".join(stems),
+        model,
+        *selection,
+        "--format",
+        state.stem_separator_format.get(),
+        "--bit-depth",
+        state.stem_separator_bit_depth.get(),
+        "--sample-rate",
+        state.stem_separator_sample_rate.get(),
         "--device",
         state.stem_separator_device.get(),
     ]

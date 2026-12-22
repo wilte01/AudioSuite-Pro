@@ -1,6 +1,8 @@
 # Changed in 3.5.1: adds the master_driver.undo guide target.
 # Changed in 3.6.0: adds the Music Format Converter encoding and overwrite
 # targets (WP-4).
+# Changed in 3.7.0: the stem_separator.setup.mix anchor follows the renamed
+# "Also write the mix:" guide bullet (WP-6).
 """Stable links from a window control to one section of a user guide.
 
 Every guide link in the suite names a key in :data:`GUIDE_TARGETS`; no window
@@ -960,7 +962,7 @@ def _build_registry() -> None:
         "stem_separator.setup.mix",
         "stem_separator",
         "Setup",
-        anchor="Also write mix.wav:",
+        anchor="Also write the mix:",
         label="Mix file",
     )
 

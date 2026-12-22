@@ -10,11 +10,15 @@ Layout
 ------
 ::
 
-    <output>/<track>/vocals.wav
-    <output>/<track>/drums.wav
-    <output>/<track>/bass.wav
-    <output>/<track>/other.wav
-    <output>/<track>/mix.wav        # only when a mix is requested
+    <output>/<track>/vocals.<ext>
+    <output>/<track>/drums.<ext>
+    <output>/<track>/bass.<ext>
+    <output>/<track>/other.<ext>
+    <output>/<track>/mix.<ext>       # only when a mix is requested
+
+``<ext>`` is ``wav`` or ``flac`` as chosen by the run; htdemucs_6s adds
+``guitar`` and ``piano``, and two-stem mode writes ``vocals`` and
+``instrumental`` instead.
 
 Two sources with the same stem (``song.flac`` and ``song.wav``) resolve to the
 same ``<output>/song`` folder.  The first worker claims it and the second is
@@ -44,6 +48,10 @@ exits 1 and its ``--json`` document carries the reason.
 
 Changed in 3.2.0: discovery honours the caller's ``recursive`` scope, and
 the report states which scope ran.
+
+Changed in 3.7.0: writes the chosen format, bit depth and sample rate (with
+``source`` following the input file), separates with two-stem mode and
+reports the instrumental's peak-scaling gain in the per-file line (WP-6).
 """
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
@@ -59,6 +67,7 @@ from pathlib import Path
 from queue import Queue
 from typing import Any
 
+from audio_suite_shared.audio_probe import probe_stream
 from audio_suite_shared.constants import (
     DEFAULT_MAX_WORKERS,
     DEFAULT_RECURSIVE_SCAN,
@@ -68,12 +77,19 @@ from audio_suite_shared.file_processor_base import BaseFileProcessor
 from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
 from . import demucs_engine
-from .demucs_engine import mix_stems, separate, write_stem
+from .demucs_engine import (
+    mix_stems,
+    resample_audio,
+    scale_to_peak,
+    separate,
+    source_bit_depth,
+    write_stem,
+)
 from .models import (
-    MIX_FILENAME,
-    STEM_SUFFIX,
     SeparatedTrack,
     StemSeparationParams,
+    mix_filename,
+    output_suffix,
 )
 
 logger = logging.getLogger(__name__)
@@ -128,20 +144,55 @@ def _write_track(
     track: SeparatedTrack,
     folder: Path,
     params: StemSeparationParams,
-) -> list[Path]:
-    """Write every requested stem (and the mix) and return the written paths."""
+    *,
+    output_rate: int,
+    bit_depth: str,
+) -> tuple[list[Path], float]:
+    """Write every requested stem (and the mix); return the paths and extra gain.
+
+    Stems are resampled to *output_rate* first; the mix sums the resampled
+    arrays so it stays the same length as the stems.  A two-stem instrumental
+    is peak-checked again after resampling, because a resampler can overshoot
+    a sum that fitted at 44.1 kHz; any extra reduction is returned in dB so
+    the caller can report the total gain the file received.  Every file
+    follows the run's format and the resolved *bit_depth*.
+    """
     written: list[Path] = []
     stems = params.resolved_stems()
+    suffix = output_suffix(params.output_format)
+    arrays = {
+        stem: resample_audio(
+            track.stems[stem],
+            source_rate=track.sample_rate,
+            target_rate=output_rate,
+        )
+        for stem in stems
+    }
+    resample_gain_db = 0.0
+    if "instrumental" in arrays:
+        arrays["instrumental"], resample_gain_db = scale_to_peak(arrays["instrumental"])
     for stem in stems:
-        path = folder / f"{stem}{STEM_SUFFIX}"
-        write_stem(track.stems[stem], track.sample_rate, path)
+        path = folder / f"{stem}{suffix}"
+        write_stem(
+            arrays[stem],
+            output_rate,
+            path,
+            output_format=params.output_format,
+            bit_depth=bit_depth,
+        )
         written.append(path)
     if params.write_mix:
-        mixed = mix_stems(track.stems, stems)
-        mix_path = folder / MIX_FILENAME
-        write_stem(mixed, track.sample_rate, mix_path)
+        mixed = mix_stems(arrays, stems)
+        mix_path = folder / mix_filename(params.output_format)
+        write_stem(
+            mixed,
+            output_rate,
+            mix_path,
+            output_format=params.output_format,
+            bit_depth=bit_depth,
+        )
         written.append(mix_path)
-    return written
+    return written, resample_gain_db
 
 
 def process_single_file(
@@ -212,13 +263,35 @@ def process_single_file(
         return
 
     try:
+        # The probe runs before the model so an unreadable stream is reported
+        # without paying for a separation; it is only needed for source rate
+        # or source depth.
+        source_stream = (
+            probe_stream(source)
+            if params.bit_depth == "source" or params.sample_rate == "source"
+            else None
+        )
         track = separate(
             source,
             model=params.model,
             device=params.device,
             stems=stems,
+            two_stem=params.two_stem,
         )
-        written = _write_track(track, folder, params)
+        output_rate = track.sample_rate
+        bit_depth = params.bit_depth
+        if source_stream is not None:
+            if params.sample_rate == "source":
+                output_rate = source_stream.sample_rate
+            if params.bit_depth == "source":
+                bit_depth = source_bit_depth(source_stream, params.output_format)
+        written, resample_gain_db = _write_track(
+            track,
+            folder,
+            params,
+            output_rate=output_rate,
+            bit_depth=bit_depth,
+        )
     except Exception as exc:  # noqa: BLE001 - failure_reason reports it
         reason = failure_reason(exc)
         logger.warning(
@@ -228,12 +301,16 @@ def process_single_file(
         return
 
     detail = ", ".join(path.name for path in written)
+    gain_note = ""
+    gain_db = track.instrumental_gain_db + resample_gain_db
+    if gain_db < 0.0:
+        gain_note = f" - instrumental scaled by {gain_db:.2f} dB to avoid clipping"
     _report(
         1,
         0,
         0,
-        f"[SEPARATED] {name} - {len(written)} file(s): {detail}",
-        f"[SEPARATED] {name} - wrote {detail} to {folder}\n",
+        f"[SEPARATED] {name} - {len(written)} file(s): {detail}{gain_note}",
+        f"[SEPARATED] {name} - wrote {detail} to {folder}{gain_note}\n",
         files_written=len(written),
     )
 
@@ -362,11 +439,17 @@ def run_stem_separation(
 
     processor.process_batch(files, _worker)
 
+    depth_label = (
+        f"{params.bit_depth}-bit" if params.bit_depth.isdigit() else "source depth"
+    )
+    rate_label = "source rate" if params.sample_rate == "source" else "model rate"
+    mode_label = " two-stem" if params.two_stem else ""
     log_entries.insert(
         0,
         f"=== Stem separation - {len(files)} file(s) - "
         f"{'Dry Run' if params.dry_run else 'Live Update'} - "
-        f"{demucs_engine.describe_device(device)} ===\n",
+        f"{params.model}{mode_label} - {params.output_format}, {depth_label}, "
+        f"{rate_label} - {demucs_engine.describe_device(device)} ===\n",
     )
     scope = DEFAULT_RECURSIVE_SCAN if recursive is None else recursive
     log_entries.insert(1, f"Sub-folders: {'yes' if scope else 'no'}\n")

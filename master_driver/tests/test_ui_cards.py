@@ -60,6 +60,9 @@ and the Tag Field Updater filename source.
 Changed in 3.5.1: each card carries one Guide link to its guide section
 (Phase 6).
 Changed in 3.6.0: the Waveform Editor card joins the card locks (WP-1).
+
+Changed in 3.7.0: the shared stem-separator state stub carries the guitar,
+piano, two-stem, format, bit-depth and sample-rate controls (WP-6).
 """
 
 import sys
@@ -154,6 +157,13 @@ def _make_state(root_widget):
     state.stem_separator_drums = tk.BooleanVar(root_widget, value=True)
     state.stem_separator_bass = tk.BooleanVar(root_widget, value=True)
     state.stem_separator_other = tk.BooleanVar(root_widget, value=True)
+    # Changed in 3.7.0: the six-stem, two-stem and output-option controls.
+    state.stem_separator_guitar = tk.BooleanVar(root_widget, value=True)
+    state.stem_separator_piano = tk.BooleanVar(root_widget, value=True)
+    state.stem_separator_two_stem = tk.BooleanVar(root_widget, value=False)
+    state.stem_separator_format = tk.StringVar(root_widget, value="wav")
+    state.stem_separator_bit_depth = tk.StringVar(root_widget, value="16")
+    state.stem_separator_sample_rate = tk.StringVar(root_widget, value="model")
 
     state.scrubber_preserve_lyrics = tk.BooleanVar(root_widget, value=True)
     state.scrubber_preserve_album_artist = tk.BooleanVar(root_widget, value=True)

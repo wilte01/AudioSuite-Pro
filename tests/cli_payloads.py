@@ -38,6 +38,9 @@ at a missing one.
 Changed in 2.8.0: the recorded payloads drop the ``denoise`` command.
 
 Changed in 3.2.0: the retired command's recorder leaves the corpus (REC-5).
+
+Changed in 3.7.0: the Stem Separator's run header names the model and output
+choices, so the recorded ``stems`` payload is refreshed (WP-6).
 """
 
 from __future__ import annotations

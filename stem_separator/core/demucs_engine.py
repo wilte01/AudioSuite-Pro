@@ -22,6 +22,12 @@ Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
 Changed in 2.1.0: the missing-dependency message no longer tells a GUI user to
     run ``uv sync --extra ml``; the tool installs Demucs on first use and the
     hint remains only for a headless run.
+
+Changed in 3.7.0: separates with the six-stem model, builds the two-stem
+    instrumental with a measured peak-scaling gain (re-checked after any
+    resample), writes 16/24-bit PCM WAV and FLAC (float WAV when the source
+    is float) through ``soundfile``, and resamples stems to the source rate
+    (WP-6).
 """
 
 from __future__ import annotations
@@ -29,22 +35,30 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Mapping, Sequence
+from math import gcd
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+import soundfile as sf
 from pydub import AudioSegment
+from scipy.signal import resample_poly
 
+from audio_suite_shared.audio_probe import StreamInfo
 from audio_suite_shared.exceptions import AudioMissingDependencyError
 from audio_suite_shared.gpu_utils import CUDA, DeviceInfo, resolve_device
 
 from .models import (
+    DEFAULT_BIT_DEPTH,
+    DEFAULT_FORMAT,
     DEFAULT_MODEL,
     MODEL_CHOICES,
     MODEL_SAMPLE_RATE,
+    OUTPUT_FORMATS,
     SeparatedTrack,
     normalise_stems,
+    stems_for_model,
 )
 
 logger = logging.getLogger(__name__)
@@ -139,12 +153,141 @@ def _load_audio(path: str) -> npt.NDArray[np.float32]:
     return samples
 
 
+#: soundfile subtype for each resolved output bit depth.
+_SUBTYPES: dict[str, str] = {"16": "PCM_16", "24": "PCM_24", "float": "FLOAT"}
+
+#: Floating-point codecs ffprobe reports; FLAC cannot hold them.
+_FLOAT_CODECS: frozenset[str] = frozenset(
+    {"pcm_f32le", "pcm_f32be", "pcm_f64le", "pcm_f64be"}
+)
+
+
+def output_subtype(bit_depth: str, output_format: str = DEFAULT_FORMAT) -> str:
+    """Return the soundfile subtype for a resolved *bit_depth* and format.
+
+    Args:
+        bit_depth: ``"16"``, ``"24"`` or ``"float"`` (a float source).
+        output_format: ``"wav"`` or ``"flac"``.
+
+    Returns:
+        The subtype name; a float depth becomes ``PCM_24`` for FLAC, which has
+        no floating-point encoding.
+
+    Raises:
+        ValueError: The format or depth is unknown.
+    """
+    if output_format not in OUTPUT_FORMATS:
+        raise ValueError(
+            f"unknown output format {output_format!r}; choose from "
+            f"{list(OUTPUT_FORMATS)}"
+        )
+    subtype = _SUBTYPES.get(bit_depth)
+    if subtype is None:
+        raise ValueError(
+            f"unknown bit depth {bit_depth!r}; choose from {list(_SUBTYPES)}"
+        )
+    if output_format == "flac" and subtype == "FLOAT":
+        return "PCM_24"
+    return subtype
+
+
+def source_bit_depth(stream: StreamInfo, output_format: str = DEFAULT_FORMAT) -> str:
+    """Return the resolved depth for ``--bit-depth source`` on *stream*.
+
+    A floating-point WAV source stays float for WAV and becomes 24-bit PCM for
+    FLAC; 24- or 32-bit integer PCM becomes 24-bit; anything else, including a
+    lossy source whose decoder depth is not the file's, becomes 16-bit.
+    """
+    if stream.codec in _FLOAT_CODECS:
+        return "float" if output_format == "wav" else "24"
+    if stream.bit_depth is not None and stream.bit_depth >= 24:
+        return "24"
+    return "16"
+
+
+def resample_audio(
+    audio: npt.NDArray[np.float32] | Any,
+    *,
+    source_rate: int,
+    target_rate: int,
+) -> npt.NDArray[np.float32]:
+    """Resample a ``(channels, samples)`` float array to *target_rate*.
+
+    Returns the input array unchanged when the rates match.  Uses SciPy's
+    polyphase resampler over the rational ratio, so a 44.1 kHz stem written at
+    the source's 48 kHz keeps its duration.
+
+    Raises:
+        ValueError: Either rate is not a positive number.
+    """
+    array = np.asarray(audio, dtype=np.float32)
+    if source_rate == target_rate:
+        return array
+    if source_rate <= 0 or target_rate <= 0:
+        raise ValueError(
+            f"sample rates must be positive; got {source_rate} and {target_rate}"
+        )
+    factor = gcd(int(source_rate), int(target_rate))
+    up = int(target_rate) // factor
+    down = int(source_rate) // factor
+    resampled = resample_poly(array, up, down, axis=-1)
+    return np.ascontiguousarray(resampled, dtype=np.float32)
+
+
+def scale_to_peak(
+    audio: npt.NDArray[np.float32] | Any,
+) -> tuple[npt.NDArray[np.float32], float]:
+    """Return *audio* scaled so its peak is at most 1.0, and the gain in dB.
+
+    The reduction is ``0.0`` when the peak already fits (or the array is
+    empty); otherwise it is the negative dB value that was applied.
+    """
+    array = np.asarray(audio, dtype=np.float32)
+    peak = float(np.max(np.abs(array))) if array.size else 0.0
+    if peak > 1.0:
+        scaled = (array / peak).astype(np.float32, copy=False)
+        return scaled, float(20.0 * np.log10(1.0 / peak))
+    return array, 0.0
+
+
+def build_two_stem(
+    arrays: Mapping[str, Any], model_stems: Sequence[str]
+) -> tuple[npt.NDArray[np.float32], float]:
+    """Return the non-vocal sum for two-stem mode and its peak-scaling gain.
+
+    The sum is the unclipped float sum of every model stem except ``vocals``.
+    When its peak exceeds 0 dBFS it is scaled by that peak so nothing clips,
+    and the reduction is returned in dB (``0.0`` when the sum already fits).
+
+    Raises:
+        ValueError: No non-vocal stem is named, or the shapes disagree.
+    """
+    non_vocal = [name for name in model_stems if name != "vocals"]
+    if not non_vocal:
+        raise ValueError("two-stem mode needs at least one non-vocal stem")
+    missing = [name for name in model_stems if name not in arrays]
+    if missing:
+        raise ValueError(f"no audio for stem(s) {missing}")
+    first = np.asarray(arrays[non_vocal[0]], dtype=np.float32)
+    total = np.zeros(first.shape, dtype=np.float32)
+    for name in model_stems:
+        array = np.asarray(arrays[name], dtype=np.float32)
+        if array.shape != total.shape:
+            raise ValueError(
+                f"stem {name!r} has shape {array.shape}, expected {total.shape}"
+            )
+        if name != "vocals":
+            np.add(total, array, out=total)
+    return scale_to_peak(total)
+
+
 def separate(
     path: str,
     *,
     model: str = DEFAULT_MODEL,
     device: str = "auto",
     stems: Sequence[str] | None = None,
+    two_stem: bool = False,
 ) -> SeparatedTrack:
     """Separate *path* into its stems with Demucs.
 
@@ -152,10 +295,14 @@ def separate(
         path: Source audio file.
         model: Demucs model name, one of ``MODEL_CHOICES``.
         device: ``"auto"``, ``"cpu"`` or ``"cuda"``.
-        stems: Stems to keep; ``None`` keeps all four.
+        stems: Stems to keep; ``None`` keeps every stem of the model (or both
+            two-stem names when ``two_stem`` is set).
+        two_stem: Build ``vocals`` and ``instrumental`` (the float sum of every
+            non-vocal model stem, peak-scaled when it would clip).
 
     Returns:
-        A :class:`SeparatedTrack` whose arrays are float32 in -1..1.
+        A :class:`SeparatedTrack` whose arrays are float32 in -1..1, with the
+        instrumental's peak-scaling gain in dB when it was scaled.
 
     Raises:
         AudioMissingDependencyError: Demucs (or torch) is not installed.
@@ -164,7 +311,10 @@ def separate(
     require_demucs()
     if model not in MODEL_CHOICES:
         raise ValueError(f"unknown model {model!r}; choose from {list(MODEL_CHOICES)}")
-    selected = normalise_stems(tuple(stems) if stems else None)
+    selected = normalise_stems(
+        tuple(stems) if stems else None, model=model, two_stem=two_stem
+    )
+    model_stems = stems_for_model(model)
     info = device_for(device)
 
     import torch
@@ -174,16 +324,32 @@ def separate(
     tensor = torch.from_numpy(samples)
     _origin, separated = separator.separate_tensor(tensor, MODEL_SAMPLE_RATE)
 
-    kept: dict[str, Any] = {}
-    for stem in selected:
+    def _array(stem: str) -> Any:
         if stem not in separated:
             raise ValueError(
                 f"model {model!r} returned no {stem!r} stem (got {sorted(separated)})"
             )
         value = separated[stem]
         array = value.detach().cpu().numpy() if hasattr(value, "detach") else value
-        kept[stem] = np.ascontiguousarray(array, dtype=np.float32)
-    return SeparatedTrack(sample_rate=MODEL_SAMPLE_RATE, stems=kept)
+        return np.ascontiguousarray(array, dtype=np.float32)
+
+    kept: dict[str, Any] = {}
+    gain_db = 0.0
+    if two_stem:
+        # The instrumental needs every non-vocal stem, and the vocal output
+        # needs the vocal stem, even when only one of the two is kept.
+        arrays = {name: _array(name) for name in model_stems}
+        instrumental, gain_db = build_two_stem(arrays, model_stems)
+        for stem in selected:
+            kept[stem] = arrays[stem] if stem == "vocals" else instrumental
+    else:
+        for stem in selected:
+            kept[stem] = _array(stem)
+    return SeparatedTrack(
+        sample_rate=MODEL_SAMPLE_RATE,
+        stems=kept,
+        instrumental_gain_db=gain_db,
+    )
 
 
 def mix_stems(
@@ -223,32 +389,43 @@ def mix_stems(
 
 
 def write_stem(
-    audio: npt.NDArray[np.float32] | Any, sample_rate: int, path: Path
+    audio: npt.NDArray[np.float32] | Any,
+    sample_rate: int,
+    path: Path,
+    *,
+    output_format: str = DEFAULT_FORMAT,
+    bit_depth: str = DEFAULT_BIT_DEPTH,
 ) -> None:
-    """Write one stem array to *path* as 16-bit PCM WAV.
+    """Write one stem array to *path* through ``soundfile``.
 
     Args:
         audio: ``(channels, samples)`` or ``(samples,)`` float array in -1..1.
         sample_rate: Sample rate of *audio*.
         path: Destination file; its parent directory is created.
+        output_format: ``"wav"`` or ``"flac"``.
+        bit_depth: Resolved depth: ``"16"``, ``"24"`` or ``"float"``.  Float
+            writes 32-bit float WAV, and 24-bit PCM when the container is
+            FLAC.  Integer PCM clips to full scale so a hot sample cannot wrap.
 
     Raises:
+        ValueError: The format or bit depth is unknown.
         OSError: The destination cannot be created or written.
     """
+    subtype = output_subtype(bit_depth, output_format)
     array = np.asarray(audio, dtype=np.float32)
     if array.ndim == 1:
         array = np.stack([array, array], axis=0)
-    channels = int(array.shape[0])
-    clipped = np.clip(array, -1.0, 1.0)
-    pcm: npt.NDArray[np.int16] = (clipped * 32767.0).T.astype(np.int16)
-    segment = AudioSegment(
-        data=pcm.tobytes(),
-        sample_width=2,
-        frame_rate=sample_rate,
-        channels=channels,
-    )
+    if subtype.startswith("PCM"):
+        array = np.clip(array, -1.0, 1.0)
+    data = np.ascontiguousarray(array.T)
     path.parent.mkdir(parents=True, exist_ok=True)
-    segment.export(str(path), format="wav")
+    sf.write(
+        str(path),
+        data,
+        int(sample_rate),
+        format=output_format.upper(),
+        subtype=subtype,
+    )
 
 
 def describe_device(info: DeviceInfo) -> str:

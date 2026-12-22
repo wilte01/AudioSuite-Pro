@@ -1,13 +1,19 @@
 """Tests for the Stem Separator's GUI argument parser.
 
 The parser is what the Master Driver and a launcher invoke, so its defaults
-must match the tool's own (`htdemucs`, every stem, auto device) and an invalid
-stem or model must fail at launch rather than in the middle of a run.
+must match the tool's own (``htdemucs``, every stem of the model, auto device,
+16-bit WAV at model rate) and an invalid stem or model must fail at launch
+rather than in the middle of a run.
 
 Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
 
 Changed in 3.2.0: the driver's ``--recursive`` / ``--no-recursive`` pair
 reaches the parsed namespace.
+
+Changed in 3.7.0: covers ``--two-stem``, ``--format``, ``--bit-depth`` and
+``--sample-rate``, the unset ``--stems`` default and the model-aware stem
+check (piano/guitar accepted for htdemucs_6s, refused for four-stem models)
+(WP-6).
 """
 
 from __future__ import annotations
@@ -18,7 +24,12 @@ from pathlib import Path
 import pytest
 
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
-from stem_separator.core.models import DEFAULT_MODEL, STEM_NAMES
+from stem_separator.core.models import (
+    DEFAULT_MODEL,
+    SIX_STEM_NAMES,
+    STEM_NAMES,
+    TWO_STEM_NAMES,
+)
 from stem_separator.utils import cli_args
 
 
@@ -39,7 +50,11 @@ class TestDefaults:
         assert args.live_mode is False
         assert args.output_dir == ""
         assert args.model == DEFAULT_MODEL
-        assert args.stems == STEM_NAMES
+        assert args.stems is None
+        assert args.two_stem is False
+        assert args.output_format == "wav"
+        assert args.bit_depth == "16"
+        assert args.sample_rate == "model"
         assert args.mix is False
         assert args.device == "auto"
         assert args.auto_start is False
@@ -66,6 +81,12 @@ class TestToolOptions:
                 "htdemucs_ft",
                 "--stems",
                 "vocals,bass",
+                "--format",
+                "flac",
+                "--bit-depth",
+                "24",
+                "--sample-rate",
+                "source",
                 "--mix",
                 "--device",
                 "cpu",
@@ -79,8 +100,39 @@ class TestToolOptions:
         assert args.output_dir == str(tmp_path / "stems")
         assert args.model == "htdemucs_ft"
         assert args.stems == ("vocals", "bass")
+        assert args.output_format == "flac"
+        assert args.bit_depth == "24"
+        assert args.sample_rate == "source"
         assert args.mix is True
         assert args.device == "cpu"
+
+    def test_the_six_stem_model_and_its_extra_stems_parse(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        args = _parse(
+            monkeypatch,
+            ["--model", "htdemucs_6s", "--stems", "piano,guitar"],
+        )
+
+        assert args.model == "htdemucs_6s"
+        assert args.stems == ("piano", "guitar")
+
+    def test_without_stems_the_model_exports_its_own_stems(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        args = _parse(monkeypatch, ["--model", "htdemucs_6s"])
+
+        from stem_separator.core.models import normalise_stems
+
+        assert normalise_stems(args.stems, model=args.model) == SIX_STEM_NAMES
+        assert normalise_stems(args.stems, model=DEFAULT_MODEL) == STEM_NAMES
+
+    def test_two_stem_flag_and_names(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        args = _parse(monkeypatch, ["--two-stem"])
+        from stem_separator.core.models import normalise_stems
+
+        assert args.two_stem is True
+        assert normalise_stems(args.stems, two_stem=True) == TWO_STEM_NAMES
 
     def test_dry_is_the_default_and_live_is_explicit(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -107,17 +159,52 @@ class TestToolOptions:
 class TestValidation:
     """A value the tool cannot honour fails at launch."""
 
-    def test_unknown_stem_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_piano_is_refused_for_a_four_stem_model(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
         with pytest.raises(SystemExit):
             _parse(monkeypatch, ["--stems", "piano"])
+        assert "piano" in capsys.readouterr().err
+
+    def test_guitar_is_refused_for_the_finetuned_four_stem_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with pytest.raises(SystemExit):
+            _parse(monkeypatch, ["--model", "htdemucs_ft", "--stems", "guitar"])
+
+    def test_two_stem_mode_refuses_a_model_stem(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with pytest.raises(SystemExit):
+            _parse(monkeypatch, ["--two-stem", "--stems", "drums"])
 
     def test_empty_stem_list_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         with pytest.raises(SystemExit):
             _parse(monkeypatch, ["--stems", ","])
 
+    def test_unknown_stem_fails_for_the_six_stem_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with pytest.raises(SystemExit):
+            _parse(monkeypatch, ["--model", "htdemucs_6s", "--stems", "kazoo"])
+
     def test_unknown_model_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         with pytest.raises(SystemExit):
             _parse(monkeypatch, ["--model", "mdx_extra"])
+
+    @pytest.mark.parametrize(
+        "option",
+        [
+            ["--format", "ogg"],
+            ["--bit-depth", "32"],
+            ["--sample-rate", "48000"],
+        ],
+    )
+    def test_unknown_output_choice_fails(
+        self, monkeypatch: pytest.MonkeyPatch, option: list[str]
+    ) -> None:
+        with pytest.raises(SystemExit):
+            _parse(monkeypatch, option)
 
     def test_missing_folder_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         with pytest.raises(SystemExit):

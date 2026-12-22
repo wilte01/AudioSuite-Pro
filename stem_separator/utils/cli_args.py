@@ -9,6 +9,10 @@ Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
 
 Changed in 3.2.0: the parser reads the driver's ``--recursive`` /
 ``--no-recursive`` pair, so the window mirrors the batch's scan scope.
+
+Changed in 3.7.0: reads ``--two-stem``, ``--format``, ``--bit-depth`` and
+``--sample-rate``, leaves ``--stems`` unset by default so a model exports
+its own stems, and validates stem names against the selected model (WP-6).
 """
 
 from __future__ import annotations
@@ -20,16 +24,27 @@ from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
-from stem_separator.core.models import DEFAULT_MODEL, MODEL_CHOICES, STEM_NAMES
+from stem_separator.core.models import (
+    BIT_DEPTH_CHOICES,
+    DEFAULT_BIT_DEPTH,
+    DEFAULT_FORMAT,
+    DEFAULT_MODEL,
+    DEFAULT_SAMPLE_RATE,
+    MODEL_CHOICES,
+    OUTPUT_FORMATS,
+    SAMPLE_RATE_CHOICES,
+    SIX_STEM_NAMES,
+    normalise_stems,
+    split_stem_list,
+)
 
 
 def _stems(value: str) -> tuple[str, ...]:
-    """Split a comma-separated stem list, validating each name."""
-    names = tuple(part.strip().lower() for part in value.split(",") if part.strip())
-    unknown = [name for name in names if name not in STEM_NAMES]
-    if unknown or not names:
+    """Split a comma-separated stem list; the model check runs after parsing."""
+    names = split_stem_list(value)
+    if not names:
         raise argparse.ArgumentTypeError(
-            f"choose one or more of {', '.join(STEM_NAMES)}; got {value!r}"
+            f"choose one or more of {', '.join(SIX_STEM_NAMES)}; got {value!r}"
         )
     return names
 
@@ -40,13 +55,17 @@ def parse() -> argparse.Namespace:
     Returns:
         A Namespace with attributes ``folder_path``, ``live_mode``,
         ``auto_start``, ``auto_end``, ``output_dir``, ``model``, ``stems``,
+        ``two_stem``, ``output_format``, ``bit_depth``, ``sample_rate``,
         ``mix``, ``device``, ``recursive``, ``clear_logs`` and ``parallel_run``.
 
     Raises:
         SystemExit: A value or the folder path is invalid.
     """
     parser = argparse.ArgumentParser(
-        description="Stem Separator — split tracks into vocals, drums, bass and other.",
+        description=(
+            "Stem Separator — split tracks into stems (vocals, drums, bass, "
+            "other, guitar, piano)."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
@@ -102,16 +121,49 @@ def parse() -> argparse.Namespace:
     parser.add_argument(
         "--stems",
         type=_stems,
-        default=STEM_NAMES,
+        default=None,
         metavar="LIST",
-        help=f"Comma-separated stems to export. Default: {','.join(STEM_NAMES)}.",
+        help=(
+            "Comma-separated stems to export. Default: every stem of the chosen model."
+        ),
+    )
+    parser.add_argument(
+        "--two-stem",
+        action="store_true",
+        dest="two_stem",
+        default=False,
+        help="Export two stems instead: vocals and instrumental.",
+    )
+    parser.add_argument(
+        "--format",
+        dest="output_format",
+        default=DEFAULT_FORMAT,
+        choices=list(OUTPUT_FORMATS),
+        help=f"Output format for the stems and mix. Default: {DEFAULT_FORMAT}.",
+    )
+    parser.add_argument(
+        "--bit-depth",
+        dest="bit_depth",
+        default=DEFAULT_BIT_DEPTH,
+        choices=list(BIT_DEPTH_CHOICES),
+        help=f"Output bit depth. Default: {DEFAULT_BIT_DEPTH}.",
+    )
+    parser.add_argument(
+        "--sample-rate",
+        dest="sample_rate",
+        default=DEFAULT_SAMPLE_RATE,
+        choices=list(SAMPLE_RATE_CHOICES),
+        help=(
+            "Output sample rate; source matches the input. "
+            f"Default: {DEFAULT_SAMPLE_RATE}."
+        ),
     )
     parser.add_argument(
         "--mix",
         action="store_true",
         dest="mix",
         default=False,
-        help="Also write mix.wav: the sum of the exported stems.",
+        help="Also write the mix: the sum of the exported stems (mix.wav or mix.flac).",
     )
     parser.add_argument(
         "--device",
@@ -162,6 +214,12 @@ def parse() -> argparse.Namespace:
     )
 
     args, _unknown = parser.parse_known_args()
+
+    if args.stems is not None:
+        try:
+            normalise_stems(args.stems, model=args.model, two_stem=args.two_stem)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     errors: list[str] = []
     if args.folder_path:

@@ -1209,7 +1209,7 @@
       "duration_secs": 0.003,
       "duration_str": "0.0s",
       "log_entries": [
-        "=== Stem separation - 1 file(s) - Live Update - CPU ===\n",
+        "=== Stem separation - 1 file(s) - Live Update - htdemucs - wav, 16-bit, model rate - CPU ===\n",
         "Sub-folders: no\n",
         "[SEPARATED] track.wav - wrote vocals.wav, drums.wav to <run>\\out\\track\n"
       ],

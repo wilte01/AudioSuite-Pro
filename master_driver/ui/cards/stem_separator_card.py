@@ -1,6 +1,7 @@
 """
 stem_separator_card.py — Stem Separator module card.
-Holds the destination, model, stem selection and device for a driver run.
+Holds the destination, model, stem selection, output options and device for a
+driver run.
 
 Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
 
@@ -28,6 +29,11 @@ a batch says up front whether torch will use the GPU.
 
 Changed in 3.4.0: the required hint uses the shared self-wrapping caption and
 hides once an output folder and at least one stem are set.
+
+Changed in 3.7.0: adds the guitar and piano stem switches, the two-stem switch,
+and the format, bit-depth and sample-rate drop-downs; guitar and piano are
+disabled for four-stem models and every stem switch is disabled in two-stem
+mode, like the tool's own Setup tab (WP-6).
 """
 
 import tkinter as tk
@@ -45,7 +51,14 @@ from master_driver.ui.cards._card_base import (
     add_scope_row,
     build_card_shell,
 )
-from stem_separator.core.models import MODEL_CHOICES
+from stem_separator.core.models import (
+    BIT_DEPTH_CHOICES,
+    MODEL_CHOICES,
+    OUTPUT_FORMATS,
+    SAMPLE_RATE_CHOICES,
+    SIX_STEM_NAMES,
+    selectable_stems,
+)
 
 
 def _row(body: tk.Frame, label: str) -> tk.Frame:
@@ -77,27 +90,36 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             label_width=16,
         )
 
+        stem_vars = {
+            "vocals": state.stem_separator_vocals,
+            "drums": state.stem_separator_drums,
+            "bass": state.stem_separator_bass,
+            "other": state.stem_separator_other,
+            "guitar": state.stem_separator_guitar,
+            "piano": state.stem_separator_piano,
+        }
+        stem_buttons: dict[str, tk.Checkbutton] = {}
+
+        def _needs_required() -> bool:
+            if not state.stem_separator_output_dir.get().strip():
+                return True
+            if state.stem_separator_two_stem.get():
+                return False
+            names = selectable_stems(state.stem_separator_model.get())
+            return not any(stem_vars[name].get() for name in names)
+
         add_required_caption(
             body,
             (
                 "Required \u2014 each track gets its own subfolder here: vocals, "
                 "drums, bass, other. At least one stem must be ticked."
             ),
-            lambda: (
-                not state.stem_separator_output_dir.get().strip()
-                or not (
-                    state.stem_separator_vocals.get()
-                    or state.stem_separator_drums.get()
-                    or state.stem_separator_bass.get()
-                    or state.stem_separator_other.get()
-                )
-            ),
+            _needs_required,
             [
                 state.stem_separator_output_dir,
-                state.stem_separator_vocals,
-                state.stem_separator_drums,
-                state.stem_separator_bass,
-                state.stem_separator_other,
+                state.stem_separator_model,
+                state.stem_separator_two_stem,
+                *(stem_vars[stem] for stem in SIX_STEM_NAMES),
             ],
         )
 
@@ -151,27 +173,54 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         )
 
         stems_row = _row(body, "Stems")
-        for label, var in (
-            ("Vocals", state.stem_separator_vocals),
-            ("Drums", state.stem_separator_drums),
-            ("Bass", state.stem_separator_bass),
-            ("Other", state.stem_separator_other),
-        ):
-            tk.Checkbutton(
-                stems_row,
-                text=label,
-                variable=var,
+        stems_grid = tk.Frame(stems_row, bg=styles.BG_WHITE)
+        stems_grid.pack(side=tk.LEFT)
+        for index, stem in enumerate(SIX_STEM_NAMES):
+            button = tk.Checkbutton(
+                stems_grid,
+                text=stem.capitalize(),
+                variable=stem_vars[stem],
                 font=styles.FONT_CAPTION,
                 bg=styles.BG_WHITE,
                 fg=styles.FG_MAIN,
+                disabledforeground=styles.FG_SUB,
                 selectcolor=styles.BG_WHITE,
                 activebackground=styles.BG_WHITE,
                 activeforeground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=(0, 4))
+            )
+            button.grid(
+                row=index // 3,
+                column=index % 3,
+                sticky="w",
+                padx=(0, 8),
+                pady=1,
+            )
+            stem_buttons[stem] = button
+
+        def _sync_stem_controls(*_args: object) -> None:
+            if state.stem_separator_two_stem.get():
+                for button in stem_buttons.values():
+                    button.config(state="disabled")
+                return
+            allowed = selectable_stems(state.stem_separator_model.get())
+            for stem, button in stem_buttons.items():
+                button.config(state="normal" if stem in allowed else "disabled")
 
         tk.Checkbutton(
             body,
-            text="Also write mix.wav (sum of the selected stems)",
+            text="Two stems: vocals and instrumental",
+            variable=state.stem_separator_two_stem,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(anchor="w", pady=(4, 0))
+
+        tk.Checkbutton(
+            body,
+            text="Also write the mix (sum of the selected stems)",
             variable=state.stem_separator_mix,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -180,6 +229,25 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
         ).pack(anchor="w", pady=(4, 0))
+
+        for label, variable, values in (
+            ("Format", state.stem_separator_format, OUTPUT_FORMATS),
+            ("Bit depth", state.stem_separator_bit_depth, BIT_DEPTH_CHOICES),
+            ("Sample rate", state.stem_separator_sample_rate, SAMPLE_RATE_CHOICES),
+        ):
+            option_row = _row(body, label)
+            ttk.Combobox(
+                option_row,
+                textvariable=variable,
+                state="readonly",
+                width=10,
+                font=styles.FONT_BODY,
+                values=list(values),
+            ).pack(side=tk.LEFT, padx=6)
+
+        state.stem_separator_model.trace_add("write", _sync_stem_controls)
+        state.stem_separator_two_stem.trace_add("write", _sync_stem_controls)
+        _sync_stem_controls()
 
     build_card_shell(
         parent,

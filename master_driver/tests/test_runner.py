@@ -48,6 +48,9 @@ Changed in 3.4.0: pins every utility card option the audit found unwired — the
 CUE sheet fields, the Library Statistics scan mode and Camelot tick, the Track
 Splitter naming pattern, the Spectrum Viewer colour map, the Spectral Repair
 selection and the Tag Field Updater filename source.
+
+Changed in 3.7.0: covers the Stem Separator's six-stem model, two-stem flag
+and format/bit-depth/sample-rate arguments (WP-6).
 pinned.
 """
 
@@ -122,6 +125,13 @@ def _add_stem_separator_state(state: Any) -> None:
     state.stem_separator_drums = _bool_var(True)
     state.stem_separator_bass = _bool_var(True)
     state.stem_separator_other = _bool_var(True)
+    # Changed in 3.7.0: the six-stem, two-stem and output-option controls.
+    state.stem_separator_guitar = _bool_var(True)
+    state.stem_separator_piano = _bool_var(True)
+    state.stem_separator_two_stem = _bool_var(False)
+    state.stem_separator_format = _str_var("wav")
+    state.stem_separator_bit_depth = _str_var("16")
+    state.stem_separator_sample_rate = _str_var("model")
 
 
 def _make_state(
@@ -1414,6 +1424,65 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         entry = next(e for e in args_list if "Stem Separator" in e[1].name)
         assert "--mix" in entry[2]
+
+    def test_stem_separator_emits_output_format_depth_and_rate(self):
+        state = _make_state()
+        state.stem_separator_output_dir = _str_var("D:/stems")
+        state.stem_separator_format = _str_var("flac")
+        state.stem_separator_bit_depth = _str_var("24")
+        state.stem_separator_sample_rate = _str_var("source")
+        args_list = build_utility_args(state)
+        entry = next(e for e in args_list if "Stem Separator" in e[1].name)
+        args = entry[2]
+        assert "flac" == args[args.index("--format") + 1]
+        assert "24" == args[args.index("--bit-depth") + 1]
+        assert "source" == args[args.index("--sample-rate") + 1]
+
+    def test_stem_separator_six_stem_model_lists_all_six(self):
+        state = _make_state()
+        state.stem_separator_output_dir = _str_var("D:/stems")
+        state.stem_separator_model = _str_var("htdemucs_6s")
+        args_list = build_utility_args(state)
+        entry = next(e for e in args_list if "Stem Separator" in e[1].name)
+        args = entry[2]
+        assert args[args.index("--stems") + 1] == (
+            "vocals,drums,bass,other,guitar,piano"
+        )
+        assert "--model" in args and args[args.index("--model") + 1] == "htdemucs_6s"
+
+    def test_stem_separator_four_stem_model_ignores_guitar_and_piano(self):
+        state = _make_state()
+        state.stem_separator_output_dir = _str_var("D:/stems")
+        state.stem_separator_model = _str_var("htdemucs")
+        for name in ("guitar", "piano"):
+            setattr(state, f"stem_separator_{name}", _bool_var(False))
+        args_list = build_utility_args(state)
+        entry = next(e for e in args_list if "Stem Separator" in e[1].name)
+        args = entry[2]
+        assert args[args.index("--stems") + 1] == "vocals,drums,bass,other"
+
+    def test_stem_separator_six_stem_model_needs_one_stem(self):
+        state = _make_state()
+        state.stem_separator_output_dir = _str_var("D:/stems")
+        state.stem_separator_model = _str_var("htdemucs_6s")
+        for name in ("vocals", "drums", "bass", "other", "guitar", "piano"):
+            setattr(state, f"stem_separator_{name}", _bool_var(False))
+        args_list = build_utility_args(state)
+        entry = next(e for e in args_list if "Stem Separator" in e[1].name)
+        assert entry[2] == []
+        assert "At least one stem must be ticked" in entry[2].reason
+
+    def test_stem_separator_two_stem_replaces_the_stem_list(self):
+        state = _make_state()
+        state.stem_separator_output_dir = _str_var("D:/stems")
+        state.stem_separator_two_stem = _bool_var(True)
+        for name in ("vocals", "drums", "bass", "other"):
+            setattr(state, f"stem_separator_{name}", _bool_var(False))
+        args_list = build_utility_args(state)
+        entry = next(e for e in args_list if "Stem Separator" in e[1].name)
+        args = entry[2]
+        assert "--two-stem" in args
+        assert "--stems" not in args
 
 
 # ═════════════════════════════════════════════════════════════════════════════

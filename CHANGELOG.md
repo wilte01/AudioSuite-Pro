@@ -22,7 +22,22 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **Stem Separator gains a six-stem model, two-stem mode and WAV or FLAC
+  output.** The model list now has three choices: `htdemucs` (the default,
+  four stems), `htdemucs_ft` (four stems, slower and finer) and `htdemucs_6s`,
+  which adds **Guitar** and **Piano**; piano and guitar are refused for the
+  four-stem models. **Two stems** (or `--two-stem`) exports `vocals` and an
+  `instrumental` that is the sum of every other stem, scaled by its measured
+  peak when it would clip, with the gain reported in the per-file line.
+  **Format** (WAV or FLAC), **Bit depth** (16 or 24 bits, or the source file's
+  depth) and **Sample rate** (the model's 44.1 kHz or the source file's rate)
+  are offered in the window, the CLI and the Master Driver card; the mix
+  follows the same choices, and 16-bit WAV at 44.1 kHz stays the default. The
+  run log names the model and the output choices. The window puts Model and
+  device above Stems, and the mix switch is named for both formats. The guide
+  adds a note on installing a CUDA build of PyTorch and confirming it in the
+  device report, and the CLI reference lists the new options.
 
 ## [3.6.0] - 2026-12-21
 

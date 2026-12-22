@@ -23,6 +23,10 @@ with the SUMMARY block the shell's contract reads.
 
 Changed in 3.2.0: the window holds the *Include subfolders* switch, snapshots
 it on the Tk thread and mirrors a driver launch's own choice.
+
+Changed in 3.7.0: the window holds all six stem switches, the two-stem switch
+and the format, bit-depth and sample-rate choices; they reach the run
+parameters and follow a driver launch (WP-6).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -52,10 +56,15 @@ from audio_suite_shared.suite_app import SuiteApp
 from .core import demucs_engine
 from .core.file_processor import run_stem_separation
 from .core.models import (
+    DEFAULT_BIT_DEPTH,
+    DEFAULT_FORMAT,
     DEFAULT_MODEL,
-    STEM_NAMES,
+    DEFAULT_SAMPLE_RATE,
+    SIX_STEM_NAMES,
+    TWO_STEM_NAMES,
     StemSeparationParams,
     normalise_stems,
+    selectable_stems,
 )
 from .ui import setup_tab
 from .utils import cli_args
@@ -88,8 +97,12 @@ class StemSeparatorApp(SuiteApp):
         )
         self.model: tk.StringVar = tk.StringVar(value=DEFAULT_MODEL)
         self.stem_vars: dict[str, tk.BooleanVar] = {
-            stem: tk.BooleanVar(value=True) for stem in STEM_NAMES
+            stem: tk.BooleanVar(value=True) for stem in SIX_STEM_NAMES
         }
+        self.two_stem: tk.BooleanVar = tk.BooleanVar(value=False)
+        self.output_format: tk.StringVar = tk.StringVar(value=DEFAULT_FORMAT)
+        self.bit_depth: tk.StringVar = tk.StringVar(value=DEFAULT_BIT_DEPTH)
+        self.sample_rate: tk.StringVar = tk.StringVar(value=DEFAULT_SAMPLE_RATE)
         self.write_mix: tk.BooleanVar = tk.BooleanVar(value=False)
         self.device: tk.StringVar = tk.StringVar(value="auto")
         self.device_status: tk.StringVar = tk.StringVar()
@@ -136,6 +149,10 @@ class StemSeparatorApp(SuiteApp):
             output_dir=self.output_dir,
             model=self.model,
             stem_vars=self.stem_vars,
+            two_stem=self.two_stem,
+            output_format=self.output_format,
+            bit_depth=self.bit_depth,
+            sample_rate=self.sample_rate,
             write_mix=self.write_mix,
             device=self.device,
             device_status=self.device_status,
@@ -161,10 +178,17 @@ class StemSeparatorApp(SuiteApp):
             self.output_dir.set(parsed.output_dir)
         if parsed.model:
             self.model.set(parsed.model)
-        if parsed.stems:
+        self.two_stem.set(parsed.two_stem)
+        if parsed.stems and not parsed.two_stem:
             selected = set(parsed.stems)
             for stem, var in self.stem_vars.items():
                 var.set(stem in selected)
+        if parsed.output_format:
+            self.output_format.set(parsed.output_format)
+        if parsed.bit_depth:
+            self.bit_depth.set(parsed.bit_depth)
+        if parsed.sample_rate:
+            self.sample_rate.set(parsed.sample_rate)
         self.write_mix.set(parsed.mix)
         if parsed.device:
             self.device.set(parsed.device)
@@ -224,8 +248,11 @@ class StemSeparatorApp(SuiteApp):
     # ── Run ───────────────────────────────────────────────────────────────
 
     def _selected_stems(self) -> tuple[str, ...]:
-        """Return the stems ticked on the Setup tab."""
-        return tuple(stem for stem in STEM_NAMES if self.stem_vars[stem].get())
+        """Return the stems the Setup tab and model currently select."""
+        if self.two_stem.get():
+            return TWO_STEM_NAMES
+        model_stems = selectable_stems(self.model.get())
+        return tuple(stem for stem in model_stems if self.stem_vars[stem].get())
 
     def _validate_start(self) -> str | None:
         """Return why the run cannot start, or None when it can."""
@@ -244,15 +271,17 @@ class StemSeparatorApp(SuiteApp):
             return f"The output path is a file, not a folder:\n{output}"
 
         # An empty tick-box set is *not* the same as "no selection made":
-        # ``normalise_stems(())`` means all four for a headless default, so the
-        # GUI has to refuse an explicit nothing-ticked itself.
+        # ``normalise_stems(())`` means every stem of the model for a headless
+        # default, so the GUI has to refuse an explicit nothing-ticked itself.
         selected = self._selected_stems()
         if not selected:
             return "Select at least one stem to export."
         try:
-            normalise_stems(selected)
-        except ValueError:
-            return "Select at least one stem to export."
+            normalise_stems(
+                selected, model=self.model.get(), two_stem=self.two_stem.get()
+            )
+        except ValueError as exc:
+            return str(exc)
         return None
 
     def start_processing(self) -> None:
@@ -299,11 +328,15 @@ class StemSeparatorApp(SuiteApp):
             write_mix=self.write_mix.get(),
             device=self.device.get(),
             dry_run=self.run_mode.get() != "Live Update",
+            two_stem=self.two_stem.get(),
+            output_format=self.output_format.get(),
+            bit_depth=self.bit_depth.get(),
+            sample_rate=self.sample_rate.get(),
         )
 
         logger.info(
             "start_processing: folder=%s output=%s model=%s stems=%s "
-            "mix=%s device=%s dry_run=%s",
+            "mix=%s device=%s dry_run=%s format=%s bit_depth=%s sample_rate=%s",
             folder,
             output,
             params.model,
@@ -311,6 +344,9 @@ class StemSeparatorApp(SuiteApp):
             params.write_mix,
             params.device,
             params.dry_run,
+            params.output_format,
+            params.bit_depth,
+            params.sample_rate,
         )
 
         self.start_btn.config(state="disabled")

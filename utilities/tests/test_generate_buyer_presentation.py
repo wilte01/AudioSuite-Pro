@@ -8,6 +8,9 @@ Changed in 3.6.0: new file - locks the generated 15-slide buyer deck, its Undo
 callouts, CLI write path, measured figures against the tree and sale pack, every
 quoted sale-pack figure occurrence, and the commit-history card against
 ``git rev-list --count HEAD``.
+
+Changed in 3.7.0: the Markdown-line comment lock names the 3.7.0 figure
+(58,702 exact at 3.7.0) after the WP-6 tree refresh.
 """
 
 from __future__ import annotations
@@ -1307,7 +1310,7 @@ def test_generator_measured_figures_match_the_tree(figures: TreeFigures) -> None
     assert gen.MARKDOWN_LINES == f"{round(figures.markdown_lines, -2):,}"
     assert gen.REPLACEMENT_RANGE == _expected_replacement_range(figures)
     source = Path(gen.__file__).read_text(encoding="utf-8")
-    assert f"({figures.markdown_lines:,} exact at 3.6.0)" in source
+    assert f"({figures.markdown_lines:,} exact at 3.7.0)" in source
     texts = _slide_texts(gen.build_deck())
     assert f"{_k(figures.test_lines)} lines of tests alongside" in texts[1]
 

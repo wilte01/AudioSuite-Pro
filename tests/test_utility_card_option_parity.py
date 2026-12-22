@@ -8,6 +8,10 @@ each tool's declared option map must be non-empty.
 
 Changed in 3.4.0: initial version — the utility card option sweep.
 Changed in 3.6.0: the Waveform Editor parser joins the sweep (WP-1).
+
+Changed in 3.7.0: the Stem Separator map lists guitar and piano and the new
+``--two-stem``, ``--format``, ``--bit-depth`` and ``--sample-rate`` options
+(WP-6).
 """
 
 from __future__ import annotations
@@ -247,8 +251,14 @@ OPTION_MAP: dict[str, dict[str, Mapping]] = {
                 "stem_separator_drums",
                 "stem_separator_bass",
                 "stem_separator_other",
+                "stem_separator_guitar",
+                "stem_separator_piano",
             )
         ),
+        "--two-stem": _card("stem_separator_two_stem"),
+        "--format": _card("stem_separator_format"),
+        "--bit-depth": _card("stem_separator_bit_depth"),
+        "--sample-rate": _card("stem_separator_sample_rate"),
         "--mix": _card("stem_separator_mix"),
         "--recursive": _card("stem_recursive"),
         "--no-recursive": _card("stem_recursive"),
