@@ -20,6 +20,10 @@ editable-field engine and drop the frames it exists to preserve.
 Changed in 3.2.0: the shared walker's sub-folder scope reaches discovery, and a
 recursive run names each file by its path relative to the scanned folder
 (REC-4).
+
+Changed in 3.7.0: adds the ASF/WMA loader, its discovery probe and a real-file
+scrub/preserve test; raw ``.aac`` becomes the one unsupported container
+(plan WP-7).
 """
 
 import shutil
@@ -571,15 +575,20 @@ class TestRunScrubbing:
         _, complete, _ = self._run(tmp_path, is_dry_run=True)
         assert complete[0]["total"] == 1
 
-    def test_wma_files_no_longer_enumerated(self, tmp_path):
-        """Regression: the scrubber has no WMA/ASF tag handler, so .wma files
-        must not be discovered (they previously failed at load with an
-        'Unsupported audio format' error)."""
+    def test_wma_files_are_discovered(self, tmp_path):
+        """``.wma`` has an ASF loader now, so discovery counts it."""
         _make_mp3(tmp_path, "track.mp3", tags={"TPE1": "A"})
-        (tmp_path / "old.wma").write_bytes(b"not really wma")
+        path = tmp_path / "old.wma"
+        _sine_segment(0.25).export(
+            str(path),
+            format="asf",
+            parameters=["-c:a", "wmav2", "-b:a", "192k"],
+        )
+        before_pcm = _asf_pcm(str(path))
         _, complete, errors = self._run(tmp_path, is_dry_run=True)
-        assert complete[0]["total"] == 1
+        assert complete[0]["total"] == 2
         assert errors == []
+        assert _asf_pcm(str(path)) == before_pcm
 
     def test_live_scrub_all_files_processed(self, tmp_path):
         for i in range(3):
@@ -2127,10 +2136,14 @@ _EXPORT_FORMAT = {
     ".aiff": "aiff",
     ".aif": "aiff",
     ".wv": "wv",
+    ".wma": "asf",
 }
 
 #: Export arguments for formats pydub cannot pick a codec for by itself.
-_EXPORT_ARGS: dict[str, dict] = {".spx": {"codec": "libspeex"}}
+_EXPORT_ARGS: dict[str, dict] = {
+    ".spx": {"codec": "libspeex"},
+    ".wma": {"codec": "wmav2"},
+}
 
 #: Containers FFmpeg cannot encode, covered by the committed mutagen fixtures
 #: instead of a generated probe file.
@@ -2146,9 +2159,10 @@ _FIXTURE_FOR_EXT = {
 _CORE_CONTAINERS = (".mp3", ".flac", ".ogg", ".wav", ".m4a")
 
 #: Containers the user's library may hold that the scrubber cannot scrub yet.
-#: B2 removed WavPack/APE/MPC/Speex/DSF one step at a time from this tuple;
-#: keeping WMA here makes the remaining gap visible rather than an empty tuple.
-_UNSUPPORTED_CONTAINERS = (".wma",)
+#: B2 removed WavPack/APE/MPC/Speex/DSF one step at a time and WP-7 removed
+#: WMA; keeping raw AAC here makes the remaining gap visible rather than an
+#: empty tuple.
+_UNSUPPORTED_CONTAINERS = (".aac",)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -2199,7 +2213,7 @@ class TestFormatDiscoveryMatchesLoader:
         )
 
     def test_unsupported_containers_are_not_advertised(self):
-        """WMA stays out until its loader exists; B2 removed the other five."""
+        """Raw AAC stays out until it has a tag loader."""
         from metadata_scrubber.core.scrubber import SUPPORTED_EXTENSIONS
 
         assert SUPPORTED_EXTENSIONS.isdisjoint(_UNSUPPORTED_CONTAINERS)
@@ -2301,6 +2315,11 @@ def _format_and_audio(path: str) -> tuple[float, list[float]]:
         float(np.sqrt(np.mean(channel.astype(np.float64) ** 2))) for channel in samples
     ]
     return len(segment) / 1000.0, rms
+
+
+def _asf_pcm(path: str) -> bytes:
+    """Decode a real WMA to raw PCM for before/after comparison."""
+    return AudioSegment.from_file(path, format="asf").raw_data
 
 
 def _run_one(path: Path, **kwargs) -> list[dict]:
@@ -2480,6 +2499,90 @@ class TestDSFScrub:
         assert fresh.tags.get("TPE1") is not None
         assert fresh.tags.get("TALB") is not None
         assert fresh.tags.get("TCON") is None
+
+
+class TestASFScrub:
+    """WMA/ASF scrub, preserve and sample-integrity checks."""
+
+    @staticmethod
+    def _make_wma(path: Path) -> str:
+        _sine_segment().export(
+            str(path),
+            format="asf",
+            parameters=["-c:a", "wmav2", "-b:a", "192k"],
+        )
+        return str(path)
+
+    @staticmethod
+    def _tag_asf(path: str, *, cover: bytes | None = None) -> None:
+        from mutagen.asf import ASF
+
+        audio = ASF(path)
+        audio.tags["Title"] = "Title"
+        audio.tags["Author"] = "Artist"
+        audio.tags["WM/AlbumTitle"] = "Album"
+        audio.tags["WM/AlbumArtist"] = "Album Artist"
+        audio.tags["WM/Year"] = "2020"
+        audio.tags["WM/Genre"] = "Junk"
+        audio.tags["WM/Lyrics"] = "plain line"
+        audio.tags["CUSTOMJUNK"] = "scrub me"
+        if cover is not None:
+            audio.tags["WM/Picture"] = cover
+        audio.save()
+
+    def test_scrub_removes_junk_and_preserves_essentials(self, tmp_path):
+        """WMA is scrubbed, keeps essentials, and its samples are untouched."""
+        from mutagen.asf import ASF
+
+        path = Path(self._make_wma(tmp_path / "track.wma"))
+        self._tag_asf(str(path))
+        before_pcm = _asf_pcm(str(path))
+        before_duration, before_rms = _format_and_audio(str(path))
+
+        results = _run_one(path)
+
+        assert any("CLEANED" in r.get("display_text", "") for r in results), results
+        fresh = ASF(str(path))
+        assert str(fresh.tags["Title"][0]) == "Title"
+        assert str(fresh.tags["Author"][0]) == "Artist"
+        assert str(fresh.tags["WM/AlbumTitle"][0]) == "Album"
+        assert "WM/AlbumArtist" not in fresh.tags
+        assert "WM/Year" not in fresh.tags
+        assert "WM/Genre" not in fresh.tags
+        assert "WM/Lyrics" not in fresh.tags
+        assert "CUSTOMJUNK" not in fresh.tags
+
+        after_duration, after_rms = _format_and_audio(str(path))
+        assert after_duration == pytest.approx(before_duration, abs=0.05)
+        assert after_rms == pytest.approx(before_rms, rel=1e-6, abs=1e-9)
+        assert _asf_pcm(str(path)) == before_pcm
+
+    def test_preserve_flags_and_list_keep_selected_attributes(self, tmp_path):
+        """Album artist, lyrics, artwork and listed attributes survive."""
+        from mutagen.asf import ASF
+
+        path = Path(self._make_wma(tmp_path / "art.wma"))
+        payload = b"\xff\xd8fake-jpeg-bytes"
+        self._tag_asf(str(path), cover=payload)
+        before_pcm = _asf_pcm(str(path))
+
+        results = _run_one(
+            path,
+            preserve_list=["WM/Year"],
+            preserve_lyrics=True,
+            preserve_album_artist=True,
+            preserve_embedded_art=True,
+        )
+
+        assert any("CLEANED" in r.get("display_text", "") for r in results), results
+        fresh = ASF(str(path))
+        assert str(fresh.tags["WM/AlbumArtist"][0]) == "Album Artist"
+        assert str(fresh.tags["WM/Year"][0]) == "2020"
+        assert str(fresh.tags["WM/Lyrics"][0]) == "plain line"
+        assert bytes(fresh.tags["WM/Picture"][0].value) == payload
+        assert "WM/Genre" not in fresh.tags
+        assert "CUSTOMJUNK" not in fresh.tags
+        assert _asf_pcm(str(path)) == before_pcm
 
 
 # ---------------------------------------------------------------------------

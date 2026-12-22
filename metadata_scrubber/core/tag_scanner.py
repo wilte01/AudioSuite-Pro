@@ -17,6 +17,9 @@ Changed in 3.2.0: the checklist scan uses the shared walker and follows the
 run's sub-folder scope, so a recursive run offers the tags found in the tree it
 will actually scrub (REC-4).
 
+Changed in 3.7.0: WMA/ASF custom attribute discovery reads the handler's
+filtered attribute names, so the preserve checklist offers WMA custom fields
+(plan WP-7).
 """
 
 import logging
@@ -61,6 +64,7 @@ def _extract_tag_descriptions(handler: Any) -> list[str]:
     For Vorbis-based formats (FLAC, OGG, Opus, Speex), returns Vorbis comment keys.
     For MP4-based formats (M4A, MP4), returns freeform atom keys.
     For APEv2 containers (WavPack, Monkey's Audio, Musepack), returns item keys.
+    For ASF (WMA), returns custom attribute names.
     """
     raw = handler.get_raw_tags()
     if raw is None:
@@ -86,6 +90,11 @@ def _extract_tag_descriptions(handler: Any) -> list[str]:
             if key.startswith("----:com.apple.iTunes:"):
                 keys.append(key.split(":", 3)[-1])
         return keys
+
+    if ext == ".wma":
+        from audio_suite_shared.tag_helper_asf import discoverable_asf_attribute_names
+
+        return discoverable_asf_attribute_names(raw)
 
     return []
 

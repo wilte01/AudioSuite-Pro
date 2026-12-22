@@ -341,6 +341,10 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
+```{automodule} audio_suite_shared.tag_helper_asf
+:members:
+```
+
 ```{automodule} audio_suite_shared.tag_helper_art
 :members:
 ```

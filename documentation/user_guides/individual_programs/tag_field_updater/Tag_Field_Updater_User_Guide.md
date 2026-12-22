@@ -26,11 +26,8 @@ Version 2.2.0 added the filename source. Everything in the slash-replacement sec
 
 ## Supported File Formats
 
-The tool processes the following audio formats. A `.wma` file is
-listed but not rewritten: WMA's ASF tags have no writer in the suite's
-shared tag layer, so the run reports
-`Unsupported format: .wma (WMA carries no tag writer)` and leaves the
-file untouched.
+The tool processes the following audio formats through the suite's shared
+tag handlers and field engine:
 
 | Format | Extensions | Tag Type |
 | --- | --- | --- |
@@ -41,8 +38,7 @@ file untouched.
 | Opus | .opus | Vorbis Comments |
 | WAV | .wav | ID3 (v2.4) |
 | AIFF / AIF | .aiff, .aif | ID3 (v2.4) |
-| WMA | .wma | — not processed |
-|  |  |  |
+| WMA | .wma | ASF attributes |
 
 ## Tag Fields Updated
 
@@ -56,7 +52,7 @@ The tool targets specific custom TXXX fields and standard genre-related fields. 
 
 **TXXX/ARTISTGENRE** — Artist Genre
 
-On non-ID3 formats these custom fields are stored with the format-equivalent convention: Vorbis comment keys (FLAC, OGG, Opus) and MP4 freeform tags (M4A/MP4, “----:TXXX:<name>”).
+On non-ID3 formats these custom fields are stored with the format-equivalent convention: Vorbis comment keys (FLAC, OGG, Opus), MP4 freeform tags (M4A/MP4, “----:TXXX:<name>”), and ASF attributes of the same names (WMA).
 
 ### Standard Fields by Format
 
@@ -69,8 +65,7 @@ On non-ID3 formats these custom fields are stored with the format-equivalent con
 | Opus | CONTENTGROUP | GENRE |  |
 | WAV | TIT1 (Content Group) | TCON (Genre) |  |
 | AIFF / AIF | TIT1 (Content Group) | TCON (Genre) |  |
-| WMA | — | — |  |
-|  |  |  |  |
+| WMA | WM/ContentGroupDescription (Content Group) | WM/Genre (Genre) |  |  |
 
 ## Slash Replacement Rules
 
@@ -291,7 +286,7 @@ The Stop button requests the processor to stop after the current file completes.
 
 ## Troubleshooting
 
-No files processed: Verify the directory contains supported audio formats (.mp3, .flac, .mp4, .m4a, .ogg, .opus, .wav, .aiff, .aif). Check directory permissions.
+No files processed: Verify the directory contains supported audio formats (.mp3, .flac, .mp4, .m4a, .ogg, .opus, .wav, .aiff, .aif, .wma). Check directory permissions.
 
 Files updated: 0: In the original mode this is normal if your files already use the semicolon-space delimiter or if none of the target fields contain a bare slash. In filename mode it also means every parsed value already matched the stored tag, or that no file name matched a pattern — the run prints a `[NO MATCH]` line for each of those. Check the run report (**View Log**) for skip details.
 
@@ -314,7 +309,7 @@ Large libraries: Processing is threaded so the UI remains responsive. SSD drives
 The tool is structured as a clean Python package with separated concerns:
 
 - **core/mapping_engine.py: **Tag field mappings, supported extensions, and slash-replacement logic
-- **core/transformation_rules.py: **Per-format processing functions (Mutagen I/O)
+- **core/transformation_rules.py: **The single engine-driven slash rule
 - **core/filename_patterns.py: **The filename pattern parser (pure: name in, fields out)
 - **core/filename_tags.py: **Writes parsed fields through the shared editable-tag API
 - **core/processor.py: **TagProcessor orchestrating directory scanning and file dispatch, selecting the source, and `run_scan`, the GUI's entry point that publishes the progress/completion/error callbacks and builds the run report

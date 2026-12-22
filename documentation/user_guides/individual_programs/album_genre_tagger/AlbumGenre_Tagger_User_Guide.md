@@ -15,11 +15,11 @@ The selected folder is one album. The *Include subfolders* switch keeps that rul
 
 ## Supported Input and Output
 
-- **Input files: **Any of the fourteen suite audio formats whose tags the shared tag layer can read are scanned: .mp3, .flac, .ogg, .m4a, .mp4, .opus, .wav, .aiff, .aif, .wv, .ape, .mpc, .spx, and .dsf. `.wma` and `.aac` have no tag handler, so their tags cannot be read.
-- **Input tag: **TITLEGENRE is read from each file through the shared, format-aware tag handler (TXXX for ID3 files, Vorbis comments for FLAC/OGG/Opus/Speex, APEv2 items for WavPack/Monkey's Audio/Musepack, and MP4 freeform tags for M4A/MP4).
+- **Input files: **Any of the fifteen suite audio formats whose tags the shared tag layer can read are scanned: .mp3, .flac, .ogg, .m4a, .mp4, .opus, .wav, .aiff, .aif, .wv, .ape, .mpc, .spx, .dsf, and .wma. `.aac` has no tag handler, so its tags cannot be read.
+- **Input tag: **TITLEGENRE is read from each file through the shared, format-aware tag handler (TXXX for ID3 files, Vorbis comments for FLAC/OGG/Opus/Speex, APEv2 items for WavPack/Monkey's Audio/Musepack, MP4 freeform tags for M4A/MP4, and ASF attributes for WMA).
 - **Output tag: **ALBUMGENRE receives the sorted unique genres joined with semicolons and spaces, stored through the same format-aware handler as the input.
 - **Derived flag: **ALBUMDERIVED is written as Y when the consolidation write runs.
-- **Other files: **Files outside those fourteen extensions are not part of this operation. Sub-folders are included only when *Include subfolders* is ticked.
+- **Other files: **Files outside those fifteen extensions are not part of this operation. Sub-folders are included only when *Include subfolders* is ticked.
 
 ## How Consolidation Works
 
@@ -28,9 +28,9 @@ The selected folder is one album. The *Include subfolders* switch keeps that rul
 1. Coverage is calculated per album folder, as files with TITLEGENRE divided by the audio files whose tags can be read.
 1. If a folder's coverage meets the configured minimum, its unique genre values are sorted alphabetically.
 1. The sorted values are joined into one string, for example Rock; Soul; Vocal.
-1. Phase 2 writes that folder's ALBUMGENRE and ALBUMDERIVED to every supported file whose tags can be read in that folder. A `.wma` or `.aac` file is reported as skipped and is not written, because it has no tag handler to write through.
+1. Phase 2 writes that folder's ALBUMGENRE and ALBUMDERIVED to every supported file whose tags can be read in that folder. An `.aac` file is reported as skipped and is not written, because it has no tag handler to write through.
 
-A file without tags, without TITLEGENRE, or with an unreadable tag is counted as a read error and does not contribute to coverage. A `.wma` or `.aac` file has no tag handler, so it can never carry TITLEGENRE: it is reported as a read error and left out of the coverage denominator, which keeps it from lowering the percentage for an otherwise fully tagged album. If every file in the folder is one of those containers, there is no coverage figure to measure: the run stops and reports that no file could be read.
+A file without tags, without TITLEGENRE, or with an unreadable tag is counted as a read error and does not contribute to coverage. An `.aac` file has no tag handler, so it can never carry TITLEGENRE: it is reported as a read error and left out of the coverage denominator, which keeps it from lowering the percentage for an otherwise fully tagged album. If every file in the folder is raw AAC, there is no coverage figure to measure: the run stops and reports that no file could be read.
 
 ## Quick Start
 
@@ -104,7 +104,7 @@ From the Master Driver, open ENRICH and select Album Genre Tagger. The driver pa
 
 ## Troubleshooting
 
-- **No supported audio files found: **Select a directory containing files in one of the fourteen audio formats whose tags it can read. Other file types are ignored, and sub-folders are scanned only when *Include subfolders* is ticked.
+- **No supported audio files found: **Select a directory containing files in one of the fifteen audio formats whose tags it can read. Other file types are ignored, and sub-folders are scanned only when *Include subfolders* is ticked.
 - **Coverage check failed: **Add or repair TITLEGENRE tags, choose a directory with the intended album files, or lower the minimum only when the available metadata is sufficient for your workflow.
 - **Genres are missing: **The source file may have no tags, no TITLEGENRE field, or an unreadable tag. Review Phase 1 entries and the log.
 - **The result contains several genres: **That is expected when multiple unique TITLEGENRE values exist; the tool sorts them and joins them in one ALBUMGENRE string.

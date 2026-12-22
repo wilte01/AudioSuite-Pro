@@ -11,6 +11,8 @@ built on first use.
 
 Changed in 2.4.1: new leaf module extracted from ``tag_helper_base`` (plan
 WP-2, C-M7).
+
+Changed in 3.7.0: registers the ASF handler for ``.wma`` (plan WP-7).
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ _HANDLER_FAMILIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("tag_helper_iffid3", "IFFID3Handler", (".wav", ".aiff", ".aif")),
     ("tag_helper_apev2", "APEv2Handler", (".wv", ".ape", ".mpc")),
     ("tag_helper_dsf", "DSFID3Handler", (".dsf",)),
+    ("tag_helper_asf", "ASFHandler", (".wma",)),
 )
 
 
@@ -59,7 +62,7 @@ def _normalise(extension: str) -> str:
 def _handlers() -> dict[str, type[BaseTagHandler]]:
     """Build the extension-to-handler-class table.
 
-    The six handler modules are imported *inside* this function: each of them
+    The handler modules are imported *inside* this function: each of them
     imports ``BaseTagHandler``, so importing them at module level is exactly the
     cycle this module exists to avoid.
 

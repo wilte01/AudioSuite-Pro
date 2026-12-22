@@ -12,11 +12,15 @@ Copies are used because a write mutates the file.
 
 Changed in 1.2.0: new suite for ``write_isrc`` / ``read_isrcs``
 (PLAN_feature_expansion.md D29).
+
+Changed in 3.7.0: includes a real wmav2 WMA fixture and the ASF handler's ISRC
+attribute convention (plan WP-7).
 """
 
 from __future__ import annotations
 
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 
 import mutagen
@@ -25,6 +29,7 @@ import pytest
 from audio_suite_shared.exceptions import AudioTagError
 from audio_suite_shared.tag_helper import (
     APEv2Handler,
+    ASFHandler,
     BaseTagHandler,
     DSFID3Handler,
     IFFID3Handler,
@@ -55,6 +60,11 @@ OTHER_ISRC = "USRC17607839"
 def _silent(duration_ms: int = 100) -> "AudioSegment":
     """Return a short silent segment for pydub-backed fixtures."""
     return AudioSegment.silent(duration=duration_ms)
+
+
+def _wma_pcm(path: str) -> bytes:
+    """Decode a real WMA to raw PCM for before/after comparison."""
+    return AudioSegment.from_file(path, format="asf").raw_data
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -109,6 +119,19 @@ def aiff_file(tmp_path: Path) -> str:
     return str(path)
 
 
+@pytest.fixture
+def wma_file(tmp_path: Path) -> Iterator[str]:
+    path = tmp_path / "test.wma"
+    _silent().export(
+        str(path),
+        format="asf",
+        parameters=["-c:a", "wmav2", "-b:a", "192k"],
+    )
+    before = _wma_pcm(str(path))
+    yield str(path)
+    assert _wma_pcm(str(path)) == before, "ASF tag writes changed decoded PCM"
+
+
 def _copy_fixture(tmp_path: Path, name: str) -> str:
     """Copy a committed fixture into *tmp_path* so the write is disposable."""
     source = DATA_DIR / name
@@ -153,6 +176,7 @@ _PYDUB_FORMATS = {
     "m4a": "mp4",
     "wav": "wav",
     "aiff": "aiff",
+    "wma": "asf",
 }
 
 #: Committed fixture per extension, for the formats pydub cannot encode.
@@ -166,15 +190,26 @@ _COMMITTED_FORMATS = {
 
 
 @pytest.fixture(params=[*_PYDUB_FORMATS, *_COMMITTED_FORMATS])
-def isrc_file(request: pytest.FixtureRequest, tmp_path: Path) -> str:
+def isrc_file(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[str]:
     """One writable file in every container that can hold an ISRC."""
     extension = str(request.param)
     committed = _COMMITTED_FORMATS.get(extension)
     if committed is not None:
-        return _copy_fixture(tmp_path, committed)
+        yield _copy_fixture(tmp_path, committed)
+        return
     path = tmp_path / f"test.{extension}"
+    if extension == "wma":
+        _silent().export(
+            str(path),
+            format="asf",
+            parameters=["-c:a", "wmav2", "-b:a", "192k"],
+        )
+        before = _wma_pcm(str(path))
+        yield str(path)
+        assert _wma_pcm(str(path)) == before, "ASF tag writes changed decoded PCM"
+        return
     _silent().export(str(path), format=_PYDUB_FORMATS[extension])
-    return str(path)
+    yield str(path)
 
 
 # ── Round trips ───────────────────────────────────────────────────────────────
@@ -250,6 +285,13 @@ class TestIsrcContainerConventions:
         assert tags is not None
         assert tags.getall("TSRC")[0].text == [ISRC]
 
+    def test_wma_uses_asf_isrc_attributes(self, wma_file: str):
+        write_isrc(wma_file, [ISRC, OTHER_ISRC])
+        audio = mutagen.File(wma_file)
+        assert audio is not None
+        values = audio.tags["ISRC"]
+        assert [str(value) for value in values] == [ISRC, OTHER_ISRC]
+
 
 class TestIsrcFailures:
     def test_unsupported_container_raises_audio_tag_error(self, tmp_path: Path):
@@ -283,6 +325,7 @@ class TestHandlerSurface:
             VorbisHandler,
             MP4Handler,
             APEv2Handler,
+            ASFHandler,
             DSFID3Handler,
         ],
     )

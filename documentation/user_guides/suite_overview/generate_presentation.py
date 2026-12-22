@@ -53,7 +53,10 @@ Changed in 2.5.0: the deck names the Track Splitter (F-E4).
 Changed in 2.6.0: the format matrix names the CUE Sheet Generator (F-E8).
 
 Changed in 3.7.0: the Stem Separator rows and card name the six-stem model,
-two-stem mode and WAV/FLAC output (WP-6).
+two-stem mode and WAV/FLAC output (WP-6). WMA/ASF joins the taggable format
+notes: the Metadata Scrubber refuses raw AAC only, the Tag Editor, Genre Sync
+and Tag Field Updater cover WMA, and the Album Genre Tagger and Album Art
+Synchronizer rows name it (WP-7).
 
 Changed in 2.8.0: the deck's tool prose and counts follow the 32-tool registry.
 
@@ -484,7 +487,7 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Plus WAV, AIFF/AIF, Speex, WavPack, APE, Musepack, DSF - no WMA or AAC",
+        "Plus WAV, AIFF/AIF, Speex, WavPack, APE, Musepack, DSF, WMA - no AAC",
     ],
     [
         "Album Genre Tagger",
@@ -493,9 +496,9 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Plus WAV, AIFF/AIF - format-aware genre tags",
+        "Plus WAV, AIFF/AIF, WMA - format-aware genre tags",
     ],
-    ["Genre Sync", YES, YES, YES, YES, YES, "Plus WAV, AIFF/AIF"],
+    ["Genre Sync", YES, YES, YES, YES, YES, "Plus WAV, AIFF/AIF, WMA"],
     [
         "Mood Analyzer",
         YES,
@@ -505,7 +508,7 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         "Plus MP4, WAV, AIFF - signal-based; Include subfolders covers a library tree",
     ],
-    ["Album Art Synchronizer", YES, YES, YES, YES, YES, "Plus WAV, AIFF"],
+    ["Album Art Synchronizer", YES, YES, YES, YES, YES, "Plus WAV, AIFF, WMA"],
     [
         "Album Art Normalizer",
         YES,
@@ -532,7 +535,7 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Plus WAV, AIFF/AIF",
+        "Plus WAV, AIFF/AIF, WMA",
     ],
     [
         "Tag Field Updater",
@@ -541,7 +544,7 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Plus WAV, AIFF/AIF, WavPack, APE, Musepack, Speex, DSF",
+        "Plus WAV, AIFF/AIF, WMA - ASF attributes",
     ],
     [
         "Music Format Converter",
@@ -662,7 +665,8 @@ FORMAT_ROWS: list[list[str]] = [
         YES,
         YES,
         YES,
-        "Plus WAV, AIFF/AIF - every live write is one undoable batch",
+        "Plus WAV, AIFF/AIF, WavPack, APE, Musepack, DSF, WMA - every live "
+        "write is one undoable batch",
     ],
     [
         "Spectral Viewer",
@@ -1685,7 +1689,7 @@ def slide_genre_chain(prs: Presentation, number: int) -> None:
             Line(
                 "Every taggable suite format - MP3, FLAC, OGG, M4A, "
                 "MP4, Opus, WAV, AIFF/AIF, WavPack, APE, Musepack, "
-                "Speex, DSF",
+                "Speex, DSF, WMA",
                 marker="\u2022",
             ),
         ],
@@ -1715,7 +1719,7 @@ def slide_cleaning(prs: Presentation, number: int) -> None:
         [
             Line(
                 "Cleans tag clutter across all supported formats "
-                "(except WMA and AAC) while always preserving Artist, "
+                "(except AAC) while always preserving Artist, "
                 "Album, and Title",
                 marker="\u2022",
             ),

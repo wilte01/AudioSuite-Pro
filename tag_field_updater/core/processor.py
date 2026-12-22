@@ -28,6 +28,8 @@ them and the eight per-format delegates are gone.  The processor is a consumer
 of ``audio_suite_shared.tag_field_engine``: one rule for every container, and
 the container work lives in the tag handler that owns it (plan WP-6, C-M2).
 Changed in 3.3.1: scan_directory checks the shared stop signal per file.
+Changed in 3.7.0: WMA/ASF reaches the same field engine with a tag writer
+(plan WP-7).
 """
 
 import logging
@@ -320,7 +322,7 @@ class TagProcessor:
         The per-format delegates this used to call are gone: the container keys
         belong to ``audio_suite_shared.tag_field_engine`` now, so the dispatch
         is the extension check plus the skip/error accounting this class owns.
-        A container the format matrix refuses (``.wma``) reaches the rule and
+        A container the format matrix refuses (``.aac``) reaches the rule and
         comes back as a per-file error naming it, rather than vanishing as an
         unsupported-extension skip.
 

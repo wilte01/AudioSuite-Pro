@@ -51,6 +51,8 @@ window supplies only ``_dispatch_ui_message`` (D31).
 Changed in 2.9.0: the run report is the shell's ``_write_run_report_standard``,
 so this window supplies only the run's rows (D32).
 """
+# Changed in 3.7.0: Copy Fields uses the shared taggable format list, so WMA
+# and every other writable tag container is selectable (plan WP-7).
 # Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
@@ -64,6 +66,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
 
 from audio_suite_shared import suite_config as _suite_config
+from audio_suite_shared.audio_formats import FORMAT_MATRIX
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
 from audio_suite_shared.exceptions import (
     AudioSuiteError,
@@ -113,6 +116,14 @@ PROGRAM_LOG_NAME = "tag_editor.log"
 RUN_REPORT_SCAN = "tag_editor_scan_log.txt"
 RUN_REPORT_DRY_RUN = "tag_editor_dry_run_log.txt"
 RUN_REPORT_LIVE = "tag_editor_sync_log.txt"
+
+#: File-dialog filter for the Copy Fields reference picker, derived from the
+#: shared format matrix so every taggable container is selectable.
+TAGGABLE_AUDIO_PATTERN = " ".join(
+    f"*{extension}"
+    for extension, capability in FORMAT_MATRIX.items()
+    if capability.tag_writable
+)
 
 #: The two labels the shared Run Controls strip binds its Mode combobox to.
 #: They are the Master Driver's own strings.
@@ -588,10 +599,7 @@ class TagEditorApp(SuiteApp):
         reference = filedialog.askopenfilename(
             title="Copy Fields From",
             filetypes=[
-                (
-                    "Audio files",
-                    "*.mp3 *.flac *.m4a *.ogg *.opus *.wav *.aiff *.aif",
-                ),
+                ("Audio files", TAGGABLE_AUDIO_PATTERN),
                 ("All files", "*.*"),
             ],
         )

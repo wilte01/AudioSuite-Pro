@@ -18,6 +18,9 @@ module keeps only the tool's own statement of *which* canonical fields the slash
 rule rewrites (``SLASH_FIELDS``); ``update_value`` / ``should_update_value``
 delegate to that module so there is one slash rule in the suite (plan WP-6,
 C-M2).
+
+Changed in 3.7.0: WMA/ASF is tag-writable through the shared engine, so the
+comment no longer describes it as a matrix refusal (plan WP-7).
 """
 
 import logging
@@ -100,9 +103,8 @@ SUPPORTED_EXTENSIONS: tuple[str, ...] = (
 #: standard genre.  The per-container keys live in
 #: ``audio_suite_shared.tag_field_engine``; naming a field here that the table
 #: cannot place in a container fails in that table, not silently at run time.
-#: ``.wma`` stays in ``SUPPORTED_EXTENSIONS`` so a scan reports the refusal the
-#: format matrix gives it (``tag_writable = False``) rather than skipping the
-#: file without a word.
+#: The list covers every container the slash rule and filename source can tag;
+#: WMA now has the ASF handler and is driven by the same engine as the rest.
 SLASH_FIELDS: tuple[str, ...] = (
     "album_artist_genre",
     "album_genre",

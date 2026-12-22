@@ -22,18 +22,23 @@ Changed in 2.4.2: the per-rule table, its marker-writing stand-ins and the
 ``process_*_file`` sweep are replaced by the one rule's real-file sweep plus an
 engine stand-in; the ``TAG_MAPPINGS`` import is gone with the table it read
 (plan WP-6, C-M2).
+
+Changed in 3.7.0: WMA joins the real-file sweep and raw ``.aac`` becomes the
+refusal fixture (plan WP-7).
 """
 
 from __future__ import annotations
 
 import hashlib
 import inspect
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from mutagen.aiff import AIFF
+from mutagen.asf import ASF
 from mutagen.flac import FLAC
 from mutagen.id3 import ID3, TCON
 from mutagen.mp3 import MP3
@@ -42,7 +47,8 @@ from mutagen.oggvorbis import OggVorbis
 from mutagen.wave import WAVE
 from pydub import AudioSegment
 
-from audio_suite_shared.tag_field_engine import FIELD_RULES
+from audio_suite_shared.exceptions import AudioFormatError
+from audio_suite_shared.tag_field_engine import FIELD_RULES, TagFieldEngine
 from audio_suite_shared.tag_field_engine import ID3 as ID3_CONVENTION
 from tag_field_updater.core import transformation_rules as rules
 from tag_field_updater.core.mapping_engine import SLASH_FIELDS, SUPPORTED_EXTENSIONS
@@ -67,10 +73,22 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _asf_pcm(path: Path) -> bytes:
+    """Decode a real WMA to raw PCM for before/after comparison."""
+    return AudioSegment.from_file(str(path), format="asf").raw_data
+
+
 def _encode(path: Path, exporter: str) -> bool:
     """Encode a short silent file, reporting whether this host can."""
     try:
-        AudioSegment.silent(duration=200).export(str(path), format=exporter)
+        if exporter == "asf":
+            AudioSegment.silent(duration=200).export(
+                str(path),
+                format=exporter,
+                parameters=["-c:a", "wmav2", "-b:a", "192k"],
+            )
+        else:
+            AudioSegment.silent(duration=200).export(str(path), format=exporter)
     except Exception:  # pragma: no cover - host without the encoder
         return False
     return True
@@ -85,6 +103,11 @@ def _write_genre(path: Path, extension: str) -> None:
         audio.tags.add(TCON(encoding=3, text=ORIGINAL_VALUE))
         audio.save()
         return
+    if extension == ".wma":
+        audio = ASF(str(path))
+        audio.tags["WM/Genre"] = ORIGINAL_VALUE
+        audio.save()
+        return
     audio = _VORBIS_OPENERS[extension](str(path))
     audio["genre"] = [ORIGINAL_VALUE]
     audio.save()
@@ -96,6 +119,10 @@ def _read_genre(path: Path, extension: str) -> str | None:
         audio = _ID3_OPENERS[extension](str(path))
         frames = audio.tags.getall("TCON") if audio.tags else []
         return str(frames[0]) if frames else None
+    if extension == ".wma":
+        audio = ASF(str(path))
+        values = audio.tags.get("WM/Genre") or []
+        return str(values[0]) if values else None
     audio = _VORBIS_OPENERS[extension](str(path))
     values = audio.get("genre") or []
     return str(values[0]) if values else None
@@ -114,18 +141,22 @@ REAL_CONTAINERS: list[tuple[str, str]] = [
     (".opus", "opus"),
     (".wav", "wav"),
     (".aiff", "aiff"),
+    (".wma", "asf"),
 ]
 
 
 @pytest.fixture(params=REAL_CONTAINERS, ids=lambda item: item[0])
-def tagged_file(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
+def tagged_file(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Path]:
     """A real file in the requested container whose genre carries a bare slash."""
     extension, exporter = request.param
     path = tmp_path / f"source{extension}"
     if not _encode(path, exporter):
         pytest.skip(f"this host cannot encode {extension}")
     _write_genre(path, extension)
-    return path
+    before_pcm = _asf_pcm(path) if extension == ".wma" else None
+    yield path
+    if before_pcm is not None:
+        assert _asf_pcm(path) == before_pcm, "ASF tag writes changed decoded PCM"
 
 
 # ---------------------------------------------------------------------------
@@ -234,19 +265,26 @@ class TestSkipAndRefusal:
         assert result.error, "a corrupt file was reported as clean"
         assert digest(path) == before
 
-    def test_wma_is_refused_and_left_alone(self, tmp_path: Path) -> None:
-        """``.wma`` has no tag writer, so the rule reports an error and writes nothing.
+    def test_aac_is_refused_and_left_alone(self, tmp_path: Path) -> None:
+        """Raw ``.aac`` has no tag writer, so the engine refuses it and writes nothing.
 
-        The container stays in ``SUPPORTED_EXTENSIONS`` on purpose: reaching the
-        rule and being refused is visible in the report, while dropping it would
-        make every WMA file vanish as a silent skip (WP-1's matrix marks the
-        container ``tag_writable = False``).
+        Raw AAC is not in the updater's scan list (that list holds taggable
+        containers), so the standard refusal is checked on the shared engine
+        directly; the rule still maps that failure to a per-file error if a
+        caller hands it the path.  Refusal happens at the format matrix before
+        decoding, so non-audio bytes are enough here.  ``.wma`` now has the ASF
+        handler and is covered by the real-file sweep above.
         """
-        path = tmp_path / "refused.wma"
-        if not _encode(path, "asf"):
-            pytest.skip("this host cannot encode .wma")
-        assert path.suffix in SUPPORTED_EXTENSIONS
+        path = tmp_path / "refused.aac"
+        path.write_bytes(b"not really aac")
+        assert ".aac" not in SUPPORTED_EXTENSIONS
         before = digest(path)
+
+        with pytest.raises(
+            AudioFormatError, match=r"Unsupported format: \.aac"
+        ) as caught:
+            TagFieldEngine(path)
+        assert "AAC carries no tag writer" in str(caught.value)
 
         result = process_file(path)
 

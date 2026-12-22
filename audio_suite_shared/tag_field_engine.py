@@ -23,6 +23,7 @@ Convention   key form                    example
 ``vorbis``   a comment name               ``CONTENTGROUP``
 ``mp4``      an atom or freeform key      ``©grp``, ``----:TXXX:ALBUMGENRE``
 ``apev2``    an item name                 ``ContentGroup``
+``asf``      an ASF attribute name        ``WM/ContentGroupDescription``
 ===========  ==========================  ==============================
 
 Those keys are the ones the suite already wrote, character for character, so
@@ -41,6 +42,9 @@ Changed in 2.6.0: ``write_fields`` records its undo snapshot once, before the
 first handler mutation, for editable-field and key-rule writes alike. The
 snapshot used to live only on the key-rule branch, so an editable-only write
 persisted through a handler that saves immediately with no undo entry at all.
+
+Changed in 3.7.0: adds the ``asf`` convention and its key-rule attributes so
+WMA files are driven by the same field table (plan WP-7).
 """
 
 from __future__ import annotations
@@ -69,7 +73,8 @@ ID3 = "id3"
 VORBIS = "vorbis"
 MP4 = "mp4"
 APEV2 = "apev2"
-CONVENTIONS: tuple[str, ...] = (ID3, VORBIS, MP4, APEV2)
+ASF = "asf"
+CONVENTIONS: tuple[str, ...] = (ID3, VORBIS, MP4, APEV2, ASF)
 
 #: No value rewrite: the text is stored as given.
 TRANSFORM_VERBATIM = "verbatim"
@@ -226,6 +231,7 @@ _KEY_RULES: tuple[FieldRule, ...] = (
             (VORBIS, "ALBUMARTISTGENRE"),
             (MP4, "----:TXXX:ALBUMARTISTGENRE"),
             (APEV2, "ALBUMARTISTGENRE"),
+            (ASF, "ALBUMARTISTGENRE"),
         ),
         transform=TRANSFORM_SLASH_GENRE,
     ),
@@ -237,6 +243,7 @@ _KEY_RULES: tuple[FieldRule, ...] = (
             (VORBIS, "ALBUMGENRE"),
             (MP4, "----:TXXX:ALBUMGENRE"),
             (APEV2, "ALBUMGENRE"),
+            (ASF, "ALBUMGENRE"),
         ),
         transform=TRANSFORM_SLASH_GENRE,
     ),
@@ -248,6 +255,7 @@ _KEY_RULES: tuple[FieldRule, ...] = (
             (VORBIS, "ARTISTGENRE"),
             (MP4, "----:TXXX:ARTISTGENRE"),
             (APEV2, "ARTISTGENRE"),
+            (ASF, "ARTISTGENRE"),
         ),
         transform=TRANSFORM_SLASH_GENRE,
     ),
@@ -259,13 +267,20 @@ _KEY_RULES: tuple[FieldRule, ...] = (
             (VORBIS, "CONTENTGROUP"),
             (MP4, "©grp"),
             (APEV2, "ContentGroup"),
+            (ASF, "WM/ContentGroupDescription"),
         ),
         transform=TRANSFORM_SLASH_GENRE,
     ),
     FieldRule(
         name="genre",
         kind=_KEY,
-        keys=((ID3, "TCON"), (VORBIS, "GENRE"), (MP4, "©gen"), (APEV2, "Genre")),
+        keys=(
+            (ID3, "TCON"),
+            (VORBIS, "GENRE"),
+            (MP4, "©gen"),
+            (APEV2, "Genre"),
+            (ASF, "WM/Genre"),
+        ),
         transform=TRANSFORM_SLASH_GENRE,
     ),
 )

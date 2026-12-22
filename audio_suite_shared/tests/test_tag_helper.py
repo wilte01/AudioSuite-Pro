@@ -8,6 +8,10 @@ Marked with 'integration' so they can be skipped in environments without ffmpeg.
 
 Changed in 2.1.4: adds ``TestAPEv2Handler`` (audit R-07, plan C2) — WavPack,
 Monkey's Audio and Musepack were writable but only incidentally exercised.
+
+Changed in 3.7.0: adds ``TestASFHandler`` and a real wmav2 WMA fixture,
+including the all-nine-fields plus custom-attribute round trip with decoded
+PCM compared before and after (plan WP-7).
 """
 
 import hashlib
@@ -32,6 +36,7 @@ from mutagen.flac import FLAC
 from audio_suite_shared.tag_helper import (
     EDITABLE_FIELDS,
     APEv2Handler,
+    ASFHandler,
     IFFID3Handler,
     MP3Handler,
     MP4Handler,
@@ -120,6 +125,24 @@ def aiff_file(tmp_path):
     return str(path)
 
 
+def _wma_pcm(path: str) -> bytes:
+    """Decode a real WMA to raw PCM for before/after comparison."""
+    return AudioSegment.from_file(path, format="asf").raw_data
+
+
+@pytest.fixture
+def wma_file(tmp_path):
+    path = tmp_path / "test.wma"
+    _silent(200).export(
+        str(path),
+        format="asf",
+        parameters=["-c:a", "wmav2", "-b:a", "192k"],
+    )
+    before = _wma_pcm(str(path))
+    yield str(path)
+    assert _wma_pcm(str(path)) == before, "ASF tag writes changed decoded PCM"
+
+
 # ── APEv2 fixtures (WavPack / Monkey's Audio / Musepack) ──────────────────────
 #
 # pydub cannot encode these containers, so the fixtures are the committed
@@ -189,6 +212,7 @@ class TestIsSupported:
             "sample.wav",
             "recording.aiff",
             "recording.aif",
+            "sample.wma",
         ],
     )
     def test_supported_formats(self, filename):
@@ -233,6 +257,11 @@ class TestTagHandlerFactory:
         os.replace(aiff_file, short_path)
         h = TagHandlerFactory.get_handler(str(short_path))
         assert isinstance(h, IFFID3Handler)
+
+    def test_wma_returns_asfhandler(self, wma_file):
+        h = TagHandlerFactory.get_handler(wma_file)
+        assert isinstance(h, ASFHandler)
+        assert h._audio is not None
 
     def test_unsupported_extension_raises(self, tmp_path):
         bad = tmp_path / "file.xyz"
@@ -708,6 +737,174 @@ class TestMP4Handler:
         assert all(v is None for v in fields.values())
 
 
+# ── ASFHandler (WMA) ──────────────────────────────────────────────────────────
+
+
+class TestASFHandler:
+    """WMA/ASF round trips on a real FFmpeg wmav2 file."""
+
+    @staticmethod
+    def _open(path: str) -> ASFHandler:
+        handler = ASFHandler(path)
+        handler.load()
+        return handler
+
+    def test_load_refuses_a_non_wma_extension(self, tmp_path):
+        path = tmp_path / "song.flac"
+        path.write_bytes(b"not really a flac")
+        with pytest.raises(AudioTagError, match="cannot load extension: .flac"):
+            ASFHandler(str(path)).load()
+
+    def test_load_wraps_a_corrupt_asf_file(self, tmp_path):
+        path = tmp_path / "broken.wma"
+        path.write_bytes(b"not an ASF header")
+        with pytest.raises(AudioTagError, match="Could not read ASF tags"):
+            ASFHandler(str(path)).load()
+
+    def test_editable_tags_mapping(self, wma_file):
+        values = {
+            "title": "Song",
+            "artist": "Artist",
+            "album": "Album",
+            "album_artist": "Album Artist",
+            "track": "02/10",
+            "disc": "1/2",
+            "year": "2004",
+            "genre": "Jazz",
+            "comment": "a comment",
+        }
+        assert set(values) == set(EDITABLE_FIELDS)
+
+        h = self._open(wma_file)
+        for field, value in values.items():
+            h.write_editable_tag(field, value)
+
+        assert self._open(wma_file).read_editable_tags() == values
+
+    def test_editable_tag_none_clears_the_field(self, wma_file):
+        h = self._open(wma_file)
+        h.write_editable_tag("comment", "temporary")
+        h.write_editable_tag("comment", None)
+        assert self._open(wma_file).read_editable_tags()["comment"] is None
+
+    def test_write_editable_tag_refuses_an_unknown_field(self, wma_file):
+        with pytest.raises(AudioTagError, match="Unsupported editable tag field"):
+            self._open(wma_file).write_editable_tag("bpm", "120")
+
+    def test_custom_attribute_round_trip(self, wma_file):
+        h = self._open(wma_file)
+        h.set_field_key("CUSTOM_ATTRIBUTE", "custom value")
+        h.save()
+
+        audio = mutagen.File(wma_file)
+        assert [str(v) for v in audio.tags["CUSTOM_ATTRIBUTE"]] == ["custom value"]
+        assert self._open(wma_file).read_custom_field("custom_attribute") == (
+            "custom value"
+        )
+
+    def test_nine_fields_and_custom_keep_decoded_pcm_unchanged(self, wma_file):
+        before = _wma_pcm(wma_file)
+        assert before
+        values = {
+            "title": "Song",
+            "artist": "Artist",
+            "album": "Album",
+            "album_artist": "Album Artist",
+            "track": "2/10",
+            "disc": "1/2",
+            "year": "2004",
+            "genre": "Jazz",
+            "comment": "a comment",
+        }
+        h = self._open(wma_file)
+        for field, value in values.items():
+            h.write_editable_tag(field, value)
+        h.set_field_key("CUSTOM_ATTRIBUTE", "custom value")
+        h.save()
+
+        assert _wma_pcm(wma_file) == before
+        fresh = self._open(wma_file)
+        assert fresh.read_editable_tags() == values
+        assert fresh.read_custom_field("CUSTOM_ATTRIBUTE") == "custom value"
+
+    def test_reads_bpm_key_genre_mood_and_energy(self, wma_file):
+        h = self._open(wma_file)
+        h.write_bpm(86)
+        h.write_key("Am")
+        h.write_genre("Hip Hop")
+        h.write_tempo_marking("Andante")
+        h.write_mood("Dark")
+        h.write_mood_confidence("0.87")
+        h.write_energy("7")
+
+        fresh = self._open(wma_file)
+        assert fresh.read_bpm() == 86
+        assert fresh.read_key() == "Am"
+        assert fresh.read_genre() == "Hip Hop"
+        assert fresh.read_tempo_marking() == "Andante"
+        assert fresh.read_mood() == "Dark"
+        assert fresh.read_energy() == "7"
+        assert fresh.read_custom_field("MOODCONFIDENCE") == "0.87"
+
+    def test_custom_genre_fields_are_read_by_canonical_name(self, wma_file):
+        h = self._open(wma_file)
+        h.set_field_key("TITLEGENRE", "t")
+        h.write_genre_sync_result("Folk", "derived-folk")
+        h.write_album_genre_result("Jazz;Blues")
+
+        fresh = self._open(wma_file)
+        fields = fresh.read_custom_genre_fields()
+        assert set(fields) == {
+            "TITLEGENRE",
+            "ARTISTGENRE",
+            "ALBUMGENRE",
+            "ALBUMARTISTGENRE",
+            "GENREDERIVED",
+        }
+        assert fields["TITLEGENRE"] == "t"
+        assert fields["GENREDERIVED"] == "derived-folk"
+        assert fields["ALBUMGENRE"] == "Jazz;Blues"
+        assert fresh.read_custom_field("ALBUMDERIVED") == "Y"
+        assert fresh.read_genre() == "Folk"
+
+    def test_artwork_uses_wm_picture_layout(self, wma_file):
+        h = self._open(wma_file)
+        assert h.has_artwork() is False
+        assert h.extract_artwork() is None
+
+        h.embed_artwork(_TINY_JPEG)
+
+        fresh = self._open(wma_file)
+        assert fresh.has_artwork() is True
+        assert fresh.extract_artwork() == _TINY_JPEG
+        raw = mutagen.File(wma_file).tags["WM/Picture"][0].value
+        assert raw[0] == 3
+        assert int.from_bytes(raw[1:5], "little") == len(_TINY_JPEG)
+        assert "image/jpeg".encode("utf-16-le") in raw
+
+    def test_lyrics_attributes_coexist(self, wma_file):
+        h = self._open(wma_file)
+        h.write_synced_lyrics("[00:01.00] line one")
+        h.write_plain_lyrics("plain line")
+
+        fresh = self._open(wma_file)
+        lyrics = fresh.read_lyrics_tags()
+        assert lyrics.synced == "[00:01.00] line one"
+        assert lyrics.plain == "plain line"
+        assert fresh.read_synced_lyrics() == "[00:01.00] line one"
+
+    def test_delete_tags_keeps_the_audio_stream(self, wma_file):
+        duration_before = mutagen.File(wma_file).info.length
+        h = self._open(wma_file)
+        h.write_bpm(100)
+        h.delete_tags()
+
+        fresh = self._open(wma_file)
+        assert fresh.read_bpm() is None
+        assert all(value is None for value in fresh.read_editable_tags().values())
+        assert mutagen.File(wma_file).info.length == pytest.approx(duration_before)
+
+
 # ── APEv2Handler (WavPack / Monkey's Audio / Musepack) ───────────────────────
 
 
@@ -1170,7 +1367,8 @@ class TestHandlerResidualBranches:
             assert h.read_mood() is None
 
     @pytest.mark.parametrize(
-        "fixture_name", ["flac_file", "ogg_file", "m4a_file", "wav_file"]
+        "fixture_name",
+        ["flac_file", "ogg_file", "m4a_file", "wav_file", "wma_file"],
     )
     def test_artist_album_and_album_artist(self, fixture_name, request):
         path = request.getfixturevalue(fixture_name)
@@ -1419,6 +1617,23 @@ class TestWriteReplaygain:
         assert audio["REPLAYGAIN_TRACK_GAIN"][0] == "+0.50 dB"
         assert audio["REPLAYGAIN_TRACK_PEAK"][0] == "0.800000"
 
+    def test_wma_persisted_as_asf_attributes(self, wma_file):
+        from audio_suite_shared.tag_helper import read_replaygain, write_replaygain
+
+        write_replaygain(
+            wma_file,
+            {
+                "REPLAYGAIN_TRACK_GAIN": "+1.25 dB",
+                "REPLAYGAIN_ALBUM_GAIN": "-0.75 dB",
+            },
+        )
+
+        import mutagen
+
+        audio = mutagen.File(wma_file)
+        assert str(audio.tags["REPLAYGAIN_TRACK_GAIN"][0]) == "+1.25 dB"
+        assert read_replaygain(wma_file) == ("+1.25 dB", "-0.75 dB")
+
     def test_nonexistent_file_raises_audio_tag_error(self, tmp_path):
         from audio_suite_shared.exceptions import AudioSuiteError
         from audio_suite_shared.tag_helper import write_replaygain
@@ -1484,6 +1699,7 @@ class TestMusicBrainzIds:
             "opus_file",
             "m4a_file",
             "wav_file",
+            "wma_file",
         ],
     )
     def test_round_trip_preserves_all_ids(self, fixture_name, request):
@@ -1589,6 +1805,16 @@ class TestReadDiscNumber:
         audio.save()
         assert read_disc_number(m4a_file) == "1"
 
+    def test_wma_part_of_set(self, wma_file):
+        import mutagen
+
+        from audio_suite_shared.tag_helper_reader import read_disc_number
+
+        audio = mutagen.File(wma_file)
+        audio.tags["WM/PartOfSet"] = "2"
+        audio.save()
+        assert read_disc_number(wma_file) == "2"
+
     def test_absent_returns_none(self, mp3_file):
         from audio_suite_shared.tag_helper_reader import read_disc_number
 
@@ -1609,6 +1835,7 @@ _ALL_FORMAT_FIXTURES = [
     "mp4_file",
     "wav_file",
     "aiff_file",
+    "wma_file",
 ]
 
 
@@ -1617,6 +1844,8 @@ def _album_derived_marker(handler) -> str | None:
     if isinstance(handler, MP3Handler):  # IFFID3Handler subclasses MP3Handler
         frame = handler.get_raw_tags().get("TXXX:ALBUMDERIVED")
         return str(frame.text[0]) if frame else None
+    if isinstance(handler, ASFHandler):
+        return handler.read_custom_field("ALBUMDERIVED")
     if isinstance(handler, VorbisHandler):
         tags = handler.get_raw_tags()
         return str(tags["ALBUMDERIVED"][0]) if "ALBUMDERIVED" in tags else None

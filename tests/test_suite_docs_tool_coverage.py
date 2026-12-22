@@ -56,6 +56,9 @@ today Undo Tag Edits) may only have a card on the UNDO tab slide, the Master
 Driver slide must name all five tabs, the category-count lock subtracts
 excluded tools from the UTIL row, and suite-overview.md must carry the UNDO
 tab row.
+
+Changed in 3.7.0: the format-matrix lock checks that the Genre Sync and Album
+Art Synchronizer rows advertise WMA, the two rows WMA support reached in WP-7.
 """
 
 from __future__ import annotations
@@ -502,6 +505,20 @@ class TestDeckCoversEveryTool:
             "these tools have no card or slide heading outside the format "
             f"matrix and task chooser: {missing}"
         )
+
+    def test_genre_sync_and_album_art_sync_rows_name_wma(self) -> None:
+        """The two WMA-capable artwork/genre rows name it in the built deck."""
+        slides = _deck_slides()
+        matrix = next(
+            cells
+            for title, _paragraphs, _headings, cells in slides
+            if title == "Format Support at a Glance"
+        )
+        for tool in ("Genre Sync", "Album Art Synchronizer"):
+            index = matrix.index(tool)
+            assert "WMA" in matrix[index + 6], (
+                f"{tool}'s format-matrix notes omit WMA: {matrix[index + 6]!r}"
+            )
 
     def test_no_retired_tool_is_still_advertised(self) -> None:
         """A retired tool's name must be gone from the deck, not just its row.

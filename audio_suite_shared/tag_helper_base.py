@@ -5,11 +5,12 @@ Part of audio_suite_shared. Single canonical copy used by all suite tools.
 Refactored to use OO patterns for better maintainability and extensibility.
 
 Supports: MP3, FLAC, OGG (Vorbis), M4A/MP4, Opus, WAV, AIFF, WavPack,
-Monkey's Audio, Musepack, Speex, DSF
+Monkey's Audio, Musepack, Speex, DSF, WMA/ASF
 
 Each format handler lives in its own module (``tag_helper_mp3.py``,
 ``tag_helper_iffid3.py``, ``tag_helper_vorbis.py``, ``tag_helper_mp4.py``,
-``tag_helper_apev2.py``, ``tag_helper_dsf.py``); this module keeps the
+``tag_helper_apev2.py``, ``tag_helper_dsf.py``, ``tag_helper_asf.py``); this
+module keeps the
 shared base and resolves the handler classes and the factory lazily, on
 first access, so every existing importer keeps working while no handler
 module has to be imported here at import time. These are the rules that make
@@ -29,6 +30,8 @@ Changed in 2.4.2: ``read_field_key`` / ``set_field_key`` join the handler
 interface and each handler declares its ``convention`` — the two primitives
 ``audio_suite_shared.tag_field_engine`` needs so one field table can drive
 every container without the engine touching mutagen (WP-6).
+
+Changed in 3.7.0: re-exports the new ``ASFHandler`` for ``.wma`` (plan WP-7).
 """
 
 import abc
@@ -107,9 +110,10 @@ class BaseTagHandler(abc.ABC):
     """Abstract base class for format-specific tag handling."""
 
     #: The tag convention this handler speaks: ``"id3"``, ``"vorbis"``,
-    #: ``"mp4"`` or ``"apev2"``.  ``audio_suite_shared.tag_field_engine`` reads
-    #: it to pick a field's container key, so a new handler must declare it and
-    #: implement the two key primitives below.
+    #: ``"mp4"``, ``"apev2"`` or ``"asf"``.
+    #: ``audio_suite_shared.tag_field_engine`` reads it to pick a field's
+    #: container key, so a new handler must declare it and implement the two key
+    #: primitives below.
     convention: str = ""
 
     def __init__(self, path: str) -> None:
@@ -538,6 +542,7 @@ class BaseTagHandler(abc.ABC):
 # release; drop that entry once a minor has passed.
 _LAZY_REEXPORTS: dict[str, str] = {
     "APEv2Handler": "tag_helper_apev2",
+    "ASFHandler": "tag_helper_asf",
     "DSFID3Handler": "tag_helper_dsf",
     "IFFID3Handler": "tag_helper_iffid3",
     "MP3Handler": "tag_helper_mp3",

@@ -16,6 +16,9 @@ Fingerprinter's MusicBrainz integration (PLAN_feature_expansion.md D29).
 
 Changed in 2.4.1: imports ``TagHandlerFactory`` from the leaf
 ``tag_handler_factory`` module rather than from ``tag_helper_base`` (WP-2).
+
+Changed in 3.7.0: writes raw ReplayGain, MusicBrainz, ISRC and AcoustID
+attributes to WMA/ASF files without calling ``add_tags`` (plan WP-7).
 """
 
 import os
@@ -33,6 +36,9 @@ _MP4_BACKED_EXTENSIONS: tuple[str, ...] = (".m4a", ".mp4")
 #: so multiple values are NUL-joined into one item (mutagen splits them back on
 #: read — the D20 pinned semantics).
 _APEV2_BACKED_EXTENSIONS: tuple[str, ...] = (".wv", ".ape", ".mpc")
+#: ASF containers: the loaded ASFTags list always exists, and ``add_tags``
+#: raises ASFError, so these branches assign attributes directly.
+_ASF_BACKED_EXTENSIONS: tuple[str, ...] = (".wma",)
 
 
 @handle_audio_errors(reraise=True, context="tag_write")
@@ -252,7 +258,8 @@ def write_replaygain(path: str, rg_tags: dict[str, str]) -> None:
 
     The canonical ReplayGain fields are stored as ``TXXX`` frames for
     ID3-backed formats (MP3, WAV, AIFF), ``----:com.apple.iTunes:`` freeform
-    atoms for M4A/MP4, and native VorbisComment fields for FLAC/OGG/Opus.
+    atoms for M4A/MP4, native VorbisComment fields for FLAC/OGG/Opus, and
+    ASF attributes for WMA.
 
     Args:
         path:    Path to the audio file.
@@ -284,6 +291,13 @@ def write_replaygain(path: str, rg_tags: dict[str, str]) -> None:
             audio.tags[f"----:com.apple.iTunes:{desc}"] = [
                 MP4FreeForm(value.encode("utf-8"))
             ]
+    elif ext in _ASF_BACKED_EXTENSIONS:
+        from mutagen.asf import ASFTags
+
+        if audio.tags is None:
+            audio.tags = ASFTags()
+        for desc, value in rg_tags.items():
+            audio.tags[desc] = value
     else:
         if audio.tags is None:
             audio.add_tags()
@@ -299,8 +313,8 @@ def write_musicbrainz_ids(path: str, mbids: dict[str, str]) -> None:
     Mirrors MusicBrainz Picard: ``MUSICBRAINZ_TRACKID`` /
     ``MUSICBRAINZ_ALBUMID`` / ``MUSICBRAINZ_ARTISTID`` stored as ``TXXX``
     frames for ID3-backed formats (MP3, WAV, AIFF),
-    ``----:com.apple.iTunes:`` freeform atoms for M4A/MP4, and native
-    VorbisComment fields for FLAC/OGG/Opus.
+    ``----:com.apple.iTunes:`` freeform atoms for M4A/MP4, native
+    VorbisComment fields for FLAC/OGG/Opus, and ASF attributes for WMA.
 
     Args:
         path:  Path to the audio file.
@@ -337,6 +351,13 @@ def write_musicbrainz_ids(path: str, mbids: dict[str, str]) -> None:
             audio.tags[f"----:com.apple.iTunes:{desc}"] = [
                 MP4FreeForm(value.encode("utf-8"))
             ]
+    elif ext in _ASF_BACKED_EXTENSIONS:
+        from mutagen.asf import ASFTags
+
+        if audio.tags is None:
+            audio.tags = ASFTags()
+        for desc, value in fields.items():
+            audio.tags[desc] = value
     else:
         if audio.tags is None:
             audio.add_tags()
@@ -351,8 +372,9 @@ def write_isrc(path: str, isrcs: Sequence[str]) -> None:
 
     Mirrors MusicBrainz Picard: the ID3 ``TSRC`` frame for ID3-backed formats
     (MP3, WAV, AIFF, DSF), the ``----:com.apple.iTunes:ISRC`` freeform atom for
-    M4A/MP4, and the ``ISRC`` comment/item for FLAC, OGG, Opus, Speex,
-    WavPack, Monkey's Audio and Musepack.  Values are upper-cased
+    M4A/MP4, the ``ISRC`` comment/item for FLAC, OGG, Opus, Speex,
+    WavPack, Monkey's Audio and Musepack, and repeated ``ISRC`` attributes for
+    WMA.  Values are upper-cased
     (ISO 3901 ISRCs are case-insensitive) and deduplicated in order.
 
     Args:
@@ -396,6 +418,17 @@ def write_isrc(path: str, isrcs: Sequence[str]) -> None:
         if audio.tags is None:
             audio.add_tags()
         audio.tags["ISRC"] = "\x00".join(values)
+    elif ext in _ASF_BACKED_EXTENSIONS:
+        from mutagen.asf import ASFTags
+
+        if audio.tags is None:
+            audio.tags = ASFTags()
+        audio.tags[:] = [
+            (key, attribute)
+            for key, attribute in audio.tags
+            if str(key).lower() not in {"isrc", "wm/isrc"}
+        ]
+        audio.tags["ISRC"] = values
     else:
         if audio.tags is None:
             audio.add_tags()
@@ -409,8 +442,8 @@ def write_acoustid(path: str, fingerprint: str, acoustid_id: str) -> None:
 
     Mirrors MusicBrainz Picard: ``Acoustid Fingerprint`` / ``Acoustid Id``
     stored as ``TXXX`` frames for ID3-backed formats (MP3, WAV, AIFF),
-    ``----:com.apple.iTunes:`` freeform atoms for M4A/MP4, and native
-    VorbisComment fields for FLAC/OGG/Opus.
+    ``----:com.apple.iTunes:`` freeform atoms for M4A/MP4, native
+    VorbisComment fields for FLAC/OGG/Opus, and ASF attributes for WMA.
 
     Args:
         path: Path to the audio file.
@@ -446,6 +479,13 @@ def write_acoustid(path: str, fingerprint: str, acoustid_id: str) -> None:
             audio.tags[f"----:com.apple.iTunes:{desc}"] = [
                 MP4FreeForm(value.encode("utf-8"))
             ]
+    elif ext in _ASF_BACKED_EXTENSIONS:
+        from mutagen.asf import ASFTags
+
+        if audio.tags is None:
+            audio.tags = ASFTags()
+        for desc, value in fields.items():
+            audio.tags[desc] = value
     else:
         if audio.tags is None:
             audio.add_tags()

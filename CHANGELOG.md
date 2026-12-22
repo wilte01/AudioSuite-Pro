@@ -23,6 +23,17 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WMA files now carry editable tags across the suite.** WMA/ASF has a shared
+  tag handler: the nine editable fields map to `Title`, `Author`,
+  `WM/AlbumTitle`, `WM/AlbumArtist`, `WM/TrackNumber`, `WM/PartOfSet`,
+  `WM/Year`, `WM/Genre` and `Description`, and custom attributes, artwork
+  (`WM/Picture`), plain and synced lyrics, ReplayGain, ISRC and the key-rule
+  genre fields are supported. The Tag Editor loads WMA files, the Tag Field
+  Updater rewrites their genre fields and writes filename fields, Album Genre
+  Tagger reads and writes `TITLEGENRE`/`ALBUMGENRE`/`ALBUMDERIVED`, Album Art
+  Sync embeds cover art, Copy Fields accepts WMA references, and Metadata
+  Scrubber discovers WMA custom attributes to scrub and preserve them. Raw
+  AAC is still refused because it has no tag handler.
 - **Stem Separator gains a six-stem model, two-stem mode and WAV or FLAC
   output.** The model list now has three choices: `htdemucs` (the default,
   four stems), `htdemucs_ft` (four stems, slower and finer) and `htdemucs_6s`,
@@ -68,6 +79,11 @@ used once, and every bullet belongs to exactly one of them.
   frequency before the colour range, FFT size and colour map. The Tag Field
   Updater's Action group selector also leads its filename controls. Guides and
   figures are updated to match.
+
+### Fixed
+- **M4A and MP4 files now accept the `disc` field.** A shared editable-tag
+  guard rejected `disc` before the existing `disk` atom branch could run. Tag
+  Editor, Copy Fields, CSV import and filename patterns can write it now.
 
 ## [3.6.0] - 2026-12-21
 

@@ -23,6 +23,9 @@ handlers.
 
 Changed in 2.4.1: ``os`` and ``AudioFormatError`` left the facade with the
 factory, so the frozen public-name set no longer lists them (WP-2).
+
+Changed in 3.7.0: adds ``ASFHandler`` to the facade locks and ``.wma`` to the
+factory registry set (plan WP-7).
 """
 
 from __future__ import annotations
@@ -717,6 +720,7 @@ class TestFacadeSurface:
     _PRE_SPLIT_PUBLIC_NAMES: frozenset[str] = frozenset(
         {
             "APEv2Handler",
+            "ASFHandler",
             "Any",
             "AudioTagError",
             "BaseTagHandler",
@@ -750,6 +754,7 @@ class TestFacadeSurface:
         """The facade names bind to the per-format modules' real classes."""
         import audio_suite_shared.tag_helper_base as facade
         from audio_suite_shared import (
+            tag_helper_asf,
             tag_helper_iffid3,
             tag_helper_mp3,
             tag_helper_mp4,
@@ -760,12 +765,14 @@ class TestFacadeSurface:
         assert facade.IFFID3Handler is tag_helper_iffid3.IFFID3Handler
         assert facade.VorbisHandler is tag_helper_vorbis.VorbisHandler
         assert facade.MP4Handler is tag_helper_mp4.MP4Handler
+        assert facade.ASFHandler is tag_helper_asf.ASFHandler
 
         for handler_cls in (
             facade.MP3Handler,
             facade.IFFID3Handler,
             facade.VorbisHandler,
             facade.MP4Handler,
+            facade.ASFHandler,
         ):
             assert issubclass(handler_cls, facade.BaseTagHandler)
 
@@ -788,4 +795,5 @@ class TestFacadeSurface:
             ".ape",
             ".mpc",
             ".dsf",
+            ".wma",
         }

@@ -131,7 +131,8 @@ class TestAlbumGenreAbortedRun:
     def unreadable_dir(self, tmp_path: Path) -> Path:
         d = tmp_path / "unreadable"
         d.mkdir()
-        (d / "track.wma").write_bytes(b"not really a wma")
+        # Changed in 3.7.0: WMA/ASF has a handler now; raw .aac is the
+        # remaining container the tag layer cannot read (plan WP-7).
         (d / "track.aac").write_bytes(b"not really an aac")
         return d
 

@@ -16,6 +16,10 @@ filename source can write a parsed ``%disc%`` (functional backlog F-01).
 ``_parse_track_value`` became ``_parse_number_pair`` because both atoms now
 share it and its error message has to name the field it was parsing.
 
+Changed in 3.7.0: ``write_editable_tag`` now accepts ``disc`` (the guard
+rejected it even though the ``disk`` atom branch existed), so MP4 carries all
+nine editable fields as the shared table states (plan WP-7).
+
 Changed in 2.4.1: drops the import-order warning — the factory imports
 this module inside its builder, so it may be the first tag-helper import
 in a fresh interpreter (WP-2).
@@ -570,7 +574,7 @@ class MP4Handler(BaseTagHandler):
             "genre": "\xa9gen",
             "comment": "\xa9cmt",
         }
-        if field != "track" and field not in keys_by_field:
+        if field not in keys_by_field and field not in ("track", "disc"):
             raise AudioTagError(f"Unsupported editable tag field: {field}")
 
         self._ensure_tags()

@@ -17,6 +17,44 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WP-7 stage 1: ASF/WMA tag handler and shared tag-field support
+  (PLAN_2026-12-17_feature_roadmap.md).** NEW
+  `audio_suite_shared/tag_helper_asf.py` implements `ASFHandler` (family
+  `asf`, convention `asf`, key form = ASF attribute name) over
+  `mutagen.asf.ASF` / `ASFTags`: the nine editable fields map to `Title`,
+  `Author`, `WM/AlbumTitle`, `WM/AlbumArtist`, `WM/TrackNumber`,
+  `WM/PartOfSet`, `WM/Year`, `WM/Genre` and `Description`; custom attributes
+  are read/written case-insensitively; `WM/Picture` artwork uses ASF's
+  type/length/MIME/description/image payload; BPM, key, tempo, mood, energy,
+  mood confidence, ISRC, ReplayGain, plain/synced lyrics, the five custom
+  genre fields (plain `TITLEGENRE`, `ARTISTGENRE`, `ALBUMGENRE`,
+  `ALBUMARTISTGENRE`, `GENREDERIVED`) and `ALBUMDERIVED` are supported; load
+  wraps non-ASF bytes in `AudioTagError` and refuses extensions other than
+  `.wma`. `tag_handler_factory.py` registers the family for `.wma`;
+  `audio_formats.py` sets only `.wma` `tag_writable = True`; `tag_helper*.py`
+  re-exports and lazy-loader table include `ASFHandler`;
+  `tag_field_engine.py` adds `ASF = "asf"` to `CONVENTIONS` and its five
+  key-rule attributes (`ALBUMARTISTGENRE`, `ALBUMGENRE`, `ARTISTGENRE`,
+  `WM/ContentGroupDescription`, `WM/Genre`);   `tag_helper_writer.py` writes
+  ReplayGain, MusicBrainz IDs, ISRC (repeated attributes, removing prior
+  `ISRC`/`WM/ISRC` case-insensitively) and AcoustID to ASF without calling
+  `add_tags`; `metadata_scrubber/core/scrubber.py` adds the ASF loader,
+  raw attribute collection and restore path (essentials plus preserve flags
+  and list), and `metadata_scrubber/core/tag_scanner.py` offers custom WMA
+  attributes through `discoverable_asf_attribute_names`;
+  `tag_editor/ui/app.py` derives the Copy Fields picker from `FORMAT_MATRIX`
+  so WMA is selectable. `tag_helper_mp4.py` fixes the `write_editable_tag`
+  guard that rejected `disc` before its existing `disk` atom branch. Tests
+  add a real FFmpeg `wmav2` WMA fixture covering the nine fields plus a
+  custom attribute with decoded PCM compared before/after, artwork layout,
+  lyrics, key-rule fields, scrub/preserve, custom-tag discovery and
+  ISRC/ReplayGain, plus factory/engine/equality, import-isolation, logger,
+  guide-claim and full-suite updates; the WMA tag-write paths tested here
+  compare decoded PCM before and after. Guides (Tag Editor, Tag Field
+  Updater, Album Genre Tagger, Metadata Scrubber, Album Art Sync, CLI
+  reference), the new-user presentation, CHANGELOG and this file are
+  updated. Stage 2 (extended Tag Editor field list, custom/multi-value UI,
+  lyrics/artwork UI and CSV extension) remains open under WP-7.
 - **WP-6 Stem Separator breadth (PLAN_2026-12-17_feature_roadmap.md).**
   `stem_separator/core/models.py` maps each model to its stems
   (`MODEL_CHOICES` adds `htdemucs_6s`; `STEM_NAMES` stays the four-stem list,

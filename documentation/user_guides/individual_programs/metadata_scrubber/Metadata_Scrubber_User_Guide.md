@@ -13,18 +13,18 @@ Dry Run reports what would be scrubbed without changing files. Live Update perfo
 
 ## Supported Files
 
-The scrubber works with fourteen containers: MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF, AIF, WavPack (.wv), Monkey's Audio (.ape), Musepack (.mpc), Speex (.spx), and DSD (.dsf). Those are the only files it lists, samples, or processes.
+The scrubber works with fifteen containers: MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF, AIF, WavPack (.wv), Monkey's Audio (.ape), Musepack (.mpc), Speex (.spx), DSD (.dsf), and WMA (.wma). Those are the only files it lists, samples, or processes.
 
-WMA and AAC are the formats the suite can read that the scrubber still refuses: the suite's tag layer has no ASF or ADTS handler, so the file could not be read or rewritten. A folder holding only WMA or AAC files reports "No supported audio files found" rather than an error per file.
+AAC is the format the suite can read that the scrubber still refuses: the suite's tag layer has no ADTS handler, so the file could not be read or rewritten. A folder holding only AAC files reports "No supported audio files found" rather than an error per file.
 
-The five containers added in 2.1.7 keep their own tag model through the wipe-and-restore cycle: WavPack, Monkey's Audio and Musepack preserve raw APEv2 items (so multi-value text stays multi-value and cover art stays binary), Speex preserves Vorbis comments like OGG does, and DSF preserves ID3 frames like WAV does. A scrub is metadata-only: the audio samples are not re-encoded.
+The five containers added in 2.1.7 keep their own tag model through the wipe-and-restore cycle: WavPack, Monkey's Audio and Musepack preserve raw APEv2 items (so multi-value text stays multi-value and cover art stays binary), Speex preserves Vorbis comments like OGG does, and DSF preserves ID3 frames like WAV does. WMA preserves raw ASF attributes through the shared ASF handler, including multi-value attributes and `WM/Picture` artwork. A scrub is metadata-only: the audio samples are not re-encoded.
 
 The GUI discovers custom tags by sampling up to 100 supported audio files in the selected directory, or in the whole tree when **Include subfolders** is ticked. Processing then scans the supported files the same way.
 
 - **Always preserved: **Artist, album, and title, using format-specific tag representations.
-- **Optional lyrics: **MP3 USLT/SYLT, Vorbis lyrics/syncedlyrics (including OGG Speex), APEv2 lyrics/syncedlyrics, and the M4A/MP4 lyrics atom where supported.
-- **Optional Album Artist: **MP3 TPE2 and corresponding Album Artist fields in supported containers.
-- **Optional artwork: **MP3 APIC, Vorbis metadata block picture, and MP4/M4A cover art.
+- **Optional lyrics: **MP3 USLT/SYLT, Vorbis lyrics/syncedlyrics (including OGG Speex), APEv2 lyrics/syncedlyrics, the M4A/MP4 lyrics atom where supported, and WMA `WM/Lyrics`/`WM/SyncedLyrics` attributes.
+- **Optional Album Artist: **MP3 TPE2 and corresponding Album Artist fields in supported containers, including WMA `WM/AlbumArtist`.
+- **Optional artwork: **MP3 APIC, Vorbis metadata block picture, MP4/M4A cover art, and WMA `WM/Picture`.
 - **Custom tags: **Discovered custom fields are selectable and restored through the shared format-aware tag handler.
 
 ## Quick Start
@@ -52,7 +52,7 @@ Setup contains the directory/run-controls panel, presets, preservation toggles, 
 
 ## Tag Discovery
 
-The GUI scans up to 100 supported audio files for custom tag descriptions: TXXX descriptions for ID3-based formats (MP3, WAV, AIFF, AIF, DSF), Vorbis comment keys for FLAC/OGG/Opus/Speex, APEv2 item keys for WavPack/Monkey's Audio/Musepack, and MP4 freeform tag names for M4A/MP4. It excludes known system or technical descriptions containing terms such as ReplayGain, BPM, Tempo, Initial Key, MusicBrainz, AcousticID, Barcode, MediaType, or OriginalDate. This keeps the checklist focused on user-defined metadata rather than fields managed by other suite tools.
+The GUI scans up to 100 supported audio files for custom tag descriptions: TXXX descriptions for ID3-based formats (MP3, WAV, AIFF, AIF, DSF), Vorbis comment keys for FLAC/OGG/Opus/Speex, APEv2 item keys for WavPack/Monkey's Audio/Musepack, MP4 freeform tag names for M4A/MP4, and ASF attribute names for WMA. It excludes known system or technical descriptions containing terms such as ReplayGain, BPM, Tempo, Initial Key, MusicBrainz, AcousticID, Barcode, MediaType, or OriginalDate. This keeps the checklist focused on user-defined metadata rather than fields managed by other suite tools.
 
 If no custom tags are found, the checklist displays No custom tags found, while the always-preserved identity tags and optional standard controls remain available.
 

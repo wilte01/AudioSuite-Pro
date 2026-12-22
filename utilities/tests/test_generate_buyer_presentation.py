@@ -10,7 +10,7 @@ quoted sale-pack figure occurrence, and the commit-history card against
 ``git rev-list --count HEAD``.
 
 Changed in 3.7.0: the Markdown-line comment lock names the 3.7.0 figure
-(58,798 exact at 3.7.0) after the D43 tree refresh.
+(58,854 exact at 3.7.0) after the D43 tree refresh.
 """
 
 from __future__ import annotations

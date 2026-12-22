@@ -3,6 +3,9 @@ Tests for album_genre_tagger.core.consolidator
 Gap G-28: run_analysis() — two-phase consolidation, coverage gate,
           majority-vote, tie-break, all-unknown, dry-run.
 
+Changed in 3.7.0: WMA/ASF has a tag handler, so TestUnreadableContainers now
+parametrizes on raw ``.aac`` alone (plan WP-7).
+
 Changed in 2.9.0: locks TestUnreadableContainers - a .wma or .aac file, which
 has no tag handler, is skipped as one unreadable file instead of aborting the
 whole album run, and is left out of the coverage denominator.
@@ -388,14 +391,15 @@ class TestDirectoryScanErrors:
 class TestUnreadableContainers:
     """A file the tag layer has no handler for is one skipped read.
 
-    ``TagHandlerFactory`` raises ``AudioFormatError`` for ``.wma`` and
-    ``.aac``. Before 2.9.0 that escaped ``read_titlegenre`` into
+    ``TagHandlerFactory`` raises ``AudioFormatError`` for raw ``.aac`` (the
+    remaining container without a handler). Before 2.9.0 that escaped
+    ``read_titlegenre`` into
     ``run_analysis``'s ``handle_audio_errors`` decorator, which swallowed
     it and returned, so one such file ended the whole album run with no
     completion report.
     """
 
-    @pytest.mark.parametrize("ext", [".wma", ".aac"])
+    @pytest.mark.parametrize("ext", [".aac"])
     def test_container_without_a_handler_is_skipped_not_fatal(self, tmp_path, ext):
         _make_mp3(tmp_path, "a.mp3", "Rock")
         _make_mp3(tmp_path, "b.mp3", "Jazz")
@@ -413,7 +417,7 @@ class TestUnreadableContainers:
         assert f"c{ext}" in log_text
         assert "no tag handler" in log_text
 
-    @pytest.mark.parametrize("ext", [".wma", ".aac"])
+    @pytest.mark.parametrize("ext", [".aac"])
     def test_unreadable_container_is_outside_the_coverage_denominator(
         self, tmp_path, ext
     ):
@@ -441,7 +445,7 @@ class TestUnreadableContainers:
         log_text = "".join(complete[0]["log_entries"])
         assert "Unreadable containers (not counted in coverage): 1" in log_text
 
-    @pytest.mark.parametrize("ext", [".wma", ".aac"])
+    @pytest.mark.parametrize("ext", [".aac"])
     def test_unreadable_container_is_not_written_in_phase2(self, tmp_path, ext):
         """Phase 2 reports the unreadable file as skipped, not as a write error.
 
@@ -464,7 +468,7 @@ class TestUnreadableContainers:
         assert "unreadable container" in skipped[0]["display_text"]
         assert not any("[WRITE ERROR]" in r["display_text"] for r in p2)
 
-    @pytest.mark.parametrize("ext", [".wma", ".aac"])
+    @pytest.mark.parametrize("ext", [".aac"])
     def test_folder_of_only_unreadable_containers_reports_no_readable_file(
         self, tmp_path, ext
     ):

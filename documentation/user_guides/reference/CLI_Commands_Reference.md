@@ -32,8 +32,9 @@ two modes do something different.
 
 Strip tag clutter from supported audio files - comment spam, foreign frames,
 and the tools that wrote them - while keeping what makes the file usable. WMA
-and AAC are the formats the scrubber refuses, because it has no tag handler
-for them; every other supported container is scrubbed.
+is scrubbed through its ASF attributes; AAC is the one format the scrubber
+refuses, because it has no tag handler for it. Every other supported container
+is scrubbed.
 
 ```bash
 audiosuite scrub <directory> [--preserve-lyrics/--no-preserve-lyrics]

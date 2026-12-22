@@ -12,6 +12,9 @@ returns an unreadable-file message instead of letting ``AudioFormatError``
 escape into ``run_analysis``'s decorator, where one such file aborted the
 whole run. :func:`is_unreadable_container` names that outcome, so the
 consolidator can leave such a file out of the coverage denominator.
+
+Changed in 3.7.0: WMA/ASF now has a handler, so raw ``.aac`` is the remaining
+container that reports the no-handler outcome (plan WP-7).
 """
 
 import logging
@@ -67,9 +70,9 @@ def read_titlegenre(filepath: str) -> tuple[Optional[str], Optional[str]]:
         return value, None
 
     except AudioFormatError as exc:
-        # .wma and .aac have no handler in the shared tag layer, so this
-        # error is a per-file outcome: report the file as unreadable and
-        # let the run continue instead of aborting the whole album.
+        # .aac has no handler in the shared tag layer, so this error is a
+        # per-file outcome: report the file as unreadable and let the run
+        # continue instead of aborting the whole album.
         logger.info("[SKIP] %s - %s", filepath, exc)
         return None, f"{exc} {NO_HANDLER_SUFFIX}"
 

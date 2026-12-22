@@ -11,8 +11,8 @@ callbacks so this module is independently testable.
 
 Changed in 2.9.0: the report's summary marker is ``SUMMARY:`` like every other
 window's, so the suite's run-report lock reads this report the way it reads the
-shell's (C1 stage 3, D50). A file the tag layer has no handler for (a ``.wma``
-or ``.aac``) is reported as a read error but left out of the coverage
+shell's (C1 stage 3, D50). A file the tag layer has no handler for (a raw
+``.aac`` file) is reported as a read error but left out of the coverage
 denominator, so a fully tagged album still passes the gate, and Phase 2 skips
 it instead of attempting a write that has no handler either.
 
@@ -28,6 +28,9 @@ recursive run keeps each folder as its own album: every folder is read, gated
 and written separately, so one folder's genres never reach another folder's
 files.  The report names the scan scope, and a run covering more than one
 folder reports one ``folder: genres`` line per album.
+
+Changed in 3.7.0: WMA/ASF has a handler now, so ``.aac`` is the remaining
+no-handler container (plan WP-7).
 """
 
 from __future__ import annotations
@@ -61,7 +64,7 @@ _SECTION = "-" * 60
 #: no handler for, so there is no coverage figure to measure.
 NO_READABLE_FILE = (
     "No file could be read in the selected directory: every audio file found "
-    "is a container the tag layer has no handler for (.wma, .aac)."
+    "is a container the tag layer has no handler for (.aac)."
 )
 
 

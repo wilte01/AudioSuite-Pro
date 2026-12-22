@@ -29,6 +29,8 @@ Two locks live here:
 
 Changed in 2.9.0: ``audio_suite_shared.tool_app_base`` is deleted, so it
 leaves the audit-trail module list (D37).
+Changed in 3.7.0: the new ASF handler joins the shared tag-helper logger lock
+(plan WP-7).
 """
 
 from __future__ import annotations
@@ -164,6 +166,7 @@ class TestEveryModuleLoggerIsNamespaced:
         purpose (its name is pinned by caplog filters); C8 moved that name
         under the namespace without splitting the group."""
         from audio_suite_shared import (
+            tag_helper_asf,
             tag_helper_base,
             tag_helper_iffid3,
             tag_helper_mp3,
@@ -174,6 +177,7 @@ class TestEveryModuleLoggerIsNamespaced:
         expected = f"{NAMESPACE}.audio_suite_shared.tag_helper_base"
         assert tag_helper_base.logger.name == expected
         for module in (
+            tag_helper_asf,
             tag_helper_iffid3,
             tag_helper_mp3,
             tag_helper_mp4,

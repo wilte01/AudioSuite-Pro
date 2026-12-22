@@ -56,10 +56,10 @@ The Tag Editor uses the AudioSuite shared tag handlers and supports the suite's 
 | Monkey's Audio | .ape | APEv2 |
 | Musepack | .mpc | APEv2 |
 | DSD | .dsf | Embedded ID3v2 |
-| WMA | .wma | No handler - listed, read as an error |
+| WMA | .wma | ASF attributes |
 | AAC | .aac | No handler - listed, read as an error |
 
-WMA and AAC are listed by the load walk because the shared format list contains them, but the suite's tag layer has no ASF or ADTS handler, so each of those files appears with a read error instead of a row of editable values.
+WMA files use the shared ASF handler: the editable fields map to `Title`, `Author`, `WM/AlbumTitle`, `WM/AlbumArtist`, `WM/TrackNumber`, `WM/PartOfSet`, `WM/Year`, `WM/Genre` and `Description`, and custom attributes, artwork (`WM/Picture`), lyrics and key-rule fields are supported through the same handler. AAC is listed by the load walk because the shared format list contains it, but the suite's tag layer has no ADTS handler, so an AAC file appears with a read error instead of a row of editable values.
 
 ## Editable Fields
 

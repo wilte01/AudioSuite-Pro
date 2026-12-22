@@ -15,10 +15,14 @@ compared, not file bytes: two writers legitimately differ in atom ordering and
 padding, and a byte comparison would fail for the wrong reason.
 
 The refusal half is the same argument one level down: a container with no tag
-writer (``.wma``) must be refused by both tools with the same message, or one of
+writer (``.aac``) must be refused by both tools with the same message, or one of
 them is quietly writing somewhere it should not.
 
 Changed in 2.4.2: new — plan WP-6 (C-M2), the cross-tool equality lock.
+
+Changed in 3.7.0: WMA/ASF joins the equal-write containers, MP4 writes all nine
+fields (the stale ``disc`` exception is gone), and raw ``.aac`` takes over the
+refusal test (plan WP-7).
 """
 
 from __future__ import annotations
@@ -30,6 +34,8 @@ import mutagen
 import pytest
 from pydub import AudioSegment
 
+from audio_suite_shared.exceptions import AudioFormatError, user_message_for
+from audio_suite_shared.tag_field_engine import TagFieldEngine
 from audio_suite_shared.tag_helper_reader import read_editable_tags
 from tag_editor.core.processor import FieldEdit, TagEditorProcessor
 from tag_field_updater.core.processor import TagProcessor
@@ -63,20 +69,25 @@ _ORDER: tuple[str, ...] = (
 #: ``~~`` is the separator because a tag value may contain " - " but not this.
 _SEPARATOR = "~~"
 
-#: Fields a container's tag layer does not carry.  ``.m4a`` has no ``disc``
-#: mapping in the shared editable layer (its MP4 helper refuses the field), which
-#: is pre-existing behaviour this change does not touch; the other eight fields
-#: still prove the equal-write contract for that container.
-_UNSUPPORTED: dict[str, tuple[str, ...]] = {".m4a": ("disc",)}
+#: Fields a container's tag layer does not carry.  Every tag-writable
+#: container now carries all nine editable fields, so the map stays empty as
+#: a declaration point rather than an exemption list.
+_UNSUPPORTED: dict[str, tuple[str, ...]] = {}
 
 _EXPORTERS: dict[str, str] = {
     ".mp3": "mp3",
     ".flac": "flac",
     ".m4a": "ipod",
     ".wav": "wav",
+    ".wma": "asf",
 }
 
-CONTAINERS = [".mp3", ".flac", ".m4a", ".wav"]
+CONTAINERS = [".mp3", ".flac", ".m4a", ".wav", ".wma"]
+
+
+def _asf_pcm(path: Path) -> bytes:
+    """Decode a real WMA to raw PCM for before/after comparison."""
+    return AudioSegment.from_file(str(path), format="asf").raw_data
 
 
 def _fields(extension: str) -> dict[str, str]:
@@ -110,8 +121,13 @@ def _source(tmp_path: Path, extension: str) -> Path:
     """
     path = tmp_path / f"source{extension}"
     try:
+        kwargs = (
+            {"parameters": ["-c:a", "wmav2", "-b:a", "192k"]}
+            if extension == ".wma"
+            else {}
+        )
         AudioSegment.silent(duration=200).export(
-            str(path), format=_EXPORTERS[extension]
+            str(path), format=_EXPORTERS[extension], **kwargs
         )
     except Exception as exc:  # pragma: no cover - host without the encoder
         pytest.skip(
@@ -142,6 +158,10 @@ def _raw_view(path: Path) -> dict[str, str]:
             desc = getattr(frame, "desc", "")
             view[f"{key}:{desc}" if desc else key] = str(frame)
         return view
+    if extension == ".wma":
+        for key, attribute in audio.tags:
+            view[str(key)] = str(getattr(attribute, "value", attribute))
+        return view
     for key, values in audio.tags.items():
         renamed = str(key)
         if renamed.startswith("----:com.apple.iTunes:"):
@@ -166,6 +186,7 @@ class TestBothToolsWriteTheSameTags:
         updater_copy = tmp_path / f"{_filename(extension)}{extension}"
         shutil.copyfile(source, editor_copy)
         shutil.copyfile(source, updater_copy)
+        before_pcm = _asf_pcm(source) if extension == ".wma" else None
 
         edits = _fields(extension)
         results = TagEditorProcessor().apply_edits(
@@ -189,6 +210,9 @@ class TestBothToolsWriteTheSameTags:
             "the two tools read back different tags for the same edit"
         )
         assert {name: editor_tags.get(name) for name in edits} == edits
+        if before_pcm is not None:
+            assert _asf_pcm(editor_copy) == before_pcm
+            assert _asf_pcm(updater_copy) == before_pcm
 
     def test_the_raw_containers_are_equal(self, tmp_path: Path, extension: str) -> None:
         """Not just the canonical view: the atoms themselves agree.
@@ -202,6 +226,7 @@ class TestBothToolsWriteTheSameTags:
         updater_copy = tmp_path / f"{_filename(extension)}{extension}"
         shutil.copyfile(source, editor_copy)
         shutil.copyfile(source, updater_copy)
+        before_pcm = _asf_pcm(source) if extension == ".wma" else None
         edits = _fields(extension)
         TagEditorProcessor().apply_edits(
             [FieldEdit(editor_copy, name, value) for name, value in edits.items()]
@@ -213,37 +238,39 @@ class TestBothToolsWriteTheSameTags:
 
         assert editor_view, f"the editor wrote no tags on {extension}"
         assert editor_view == updater_view
+        if before_pcm is not None:
+            assert _asf_pcm(editor_copy) == before_pcm
+            assert _asf_pcm(updater_copy) == before_pcm
 
 
 class TestTheRefusalIsTheSame:
     """A container neither tool can tag is refused identically."""
 
-    def test_wma_is_refused_by_both_tools(self, tmp_path: Path) -> None:
-        """``.wma`` has no tag handler, so both tools must say the same thing.
+    def test_aac_is_refused_with_the_standard_message(self, tmp_path: Path) -> None:
+        """Raw ``.aac`` has no tag writer, so the layer refuses it.
 
-        The matrix marks the container ``tag_writable = False`` (WP-1); the
-        refusal is the user-visible consequence and it must not differ between
-        the two tools — one of them writing where the other refuses would be the
-        drift this change exists to remove.
+        The Tag Editor goes through the handler factory; the Tag Field Updater
+        never offers raw AAC to its rule (its scan list holds taggable
+        containers only), so its refusal is checked on the shared field engine
+        directly.  Both report the same mapped error, and neither touches the
+        bytes.  Refusal happens at the format table before decoding, so
+        non-audio bytes are enough for this lock.
         """
-        source = tmp_path / "refused.wma"
-        try:
-            AudioSegment.silent(duration=200).export(str(source), format="asf")
-        except Exception as exc:  # pragma: no cover - host without the encoder
-            pytest.skip(f"this host cannot encode .wma ({type(exc).__name__})")
-
-        updater_copy = tmp_path / f"{_filename('.wma')}.wma"
-        editor_copy = tmp_path / "editor.wma"
-        shutil.copyfile(source, updater_copy)
+        source = tmp_path / "refused.aac"
+        source.write_bytes(b"not really aac")
+        editor_copy = tmp_path / "editor.aac"
         shutil.copyfile(source, editor_copy)
 
         editor_results = TagEditorProcessor().apply_edits(
             [FieldEdit(editor_copy, "title", "Title")]
         )
-        updater_result = TagProcessor(patterns=(_pattern(".wma"),)).process_file(
-            updater_copy
-        )
+        with pytest.raises(
+            AudioFormatError, match=r"Unsupported format: \.aac"
+        ) as caught:
+            TagFieldEngine(source)
 
-        assert editor_results[0].error, "the editor reported no error for .wma"
-        assert updater_result.error, "the updater reported no error for .wma"
-        assert updater_result.error == editor_results[0].error
+        assert "AAC carries no tag writer" in str(caught.value)
+        assert editor_results[0].error, "the editor reported no error for .aac"
+        assert user_message_for(caught.value) == editor_results[0].error
+        assert source.read_bytes() == b"not really aac"
+        assert editor_copy.read_bytes() == b"not really aac"

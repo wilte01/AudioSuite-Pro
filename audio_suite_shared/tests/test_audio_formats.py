@@ -19,6 +19,9 @@ per writable row. They live here rather than in a composite file because
 this module is the one under test.
 
 Changed in 2.9.0: TestExportSegment measures the written depth (B2).
+
+Changed in 3.7.0: ``.wma`` is now tag-writable; raw ``.aac`` remains the
+refused container (plan WP-7).
 """
 
 import shutil
@@ -545,9 +548,9 @@ class TestTagWritabilityIsHonest:
         )
 
     def test_formats_beyond_the_handlers_refuse_rather_than_lie(self) -> None:
-        for ext in (".wma", ".aac"):
-            assert ext in FORMAT_MATRIX
-            assert FORMAT_MATRIX[ext].tag_writable is False
+        assert FORMAT_MATRIX[".wma"].tag_writable is True
+        assert ".aac" in FORMAT_MATRIX
+        assert FORMAT_MATRIX[".aac"].tag_writable is False
 
 
 class TestExportRefusesWhatItCannotWrite:

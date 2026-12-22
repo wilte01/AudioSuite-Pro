@@ -11,6 +11,8 @@ and storage for the Audio Fingerprinter, D29).
 
 Changed in 2.4.1: ``TagHandlerFactory`` is re-exported from the leaf
 ``tag_handler_factory`` module (WP-2).
+
+Changed in 3.7.0: re-exports ``ASFHandler`` for WMA files (plan WP-7).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from .tag_helper_art import embed_artwork
 from .tag_helper_base import (
     EDITABLE_FIELDS,
     APEv2Handler,
+    ASFHandler,
     BaseTagHandler,
     DSFID3Handler,
     IFFID3Handler,
@@ -97,6 +100,7 @@ def read_tag_text(audio: "ID3", frame_key: str) -> str | None:
 __all__ = [
     "AudioTagError",
     "APEv2Handler",
+    "ASFHandler",
     "BaseTagHandler",
     "DSFID3Handler",
     "EDITABLE_FIELDS",

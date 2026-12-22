@@ -12,6 +12,9 @@ cannot see the cycle: each check here runs a subprocess with a clean module
 table. The handler-module case fails at HEAD and is the regression test.
 
 Changed in 2.4.1: new lock for the tag-helper import direction.
+
+Changed in 3.7.0: adds the ASF handler module to the fresh-import and factory
+laziness locks (plan WP-7).
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: as the first tag-helper import of a fresh interpreter.
 HANDLER_MODULES: tuple[str, ...] = (
     "tag_helper_apev2",
+    "tag_helper_asf",
     "tag_helper_dsf",
     "tag_helper_iffid3",
     "tag_helper_mp3",
@@ -74,7 +78,7 @@ class TestFirstImport:
 
     def test_the_scan_set_covers_every_handler_module(self) -> None:
         # An empty or shortened parametrization would make the lock vacuous.
-        assert len(HANDLER_MODULES) == 6
+        assert len(HANDLER_MODULES) == 7
         modules = {
             path.stem
             for path in (REPO_ROOT / "audio_suite_shared").glob("tag_helper_*.py")
@@ -101,7 +105,8 @@ class TestFactoryLaziness:
             "handlers = {n.rsplit('.', 1)[-1] for n in sys.modules}\n"
             "missing = [m for m in "
             "('tag_helper_mp3', 'tag_helper_vorbis', 'tag_helper_mp4', "
-            "'tag_helper_iffid3', 'tag_helper_apev2', 'tag_helper_dsf') "
+            "'tag_helper_iffid3', 'tag_helper_apev2', 'tag_helper_dsf', "
+            "'tag_helper_asf') "
             "if m not in handlers]\n"
             "assert missing == [], missing\n"
             "assert loaded == [], loaded\n"

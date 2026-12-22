@@ -45,6 +45,10 @@ Changed in 2.9.0: the normaliser's nine-format and the Album Genre
 Tagger's fourteen-format claims join SUBSET_FORMAT_CLAIMS. The embedded-art
 dispatcher maps nine containers and the tag layer has no .wma/.aac handler,
 so both counts are deliberate subsets of SUPPORTED_EXTENSIONS, not drift.
+
+Changed in 3.7.0: WMA/ASF has a handler and a scrubber loader, so the Album
+Genre Tagger and Metadata Scrubber fifteen-format claims replace the
+fourteen-format exemptions; raw .aac is the one remaining gap (plan WP-7).
 """
 
 from __future__ import annotations
@@ -118,9 +122,9 @@ SUBSET_FORMAT_CLAIMS: dict[str, dict[str, str]] = {
         )
     },
     "AlbumGenre_Tagger_User_Guide.md": {
-        "fourteen": (
-            "the tag layer has no .wma or .aac handler, so the tagger can "
-            "read two fewer containers than the suite supports"
+        "fifteen": (
+            "the tag layer has no .aac handler, so the tagger can read one "
+            "fewer container than the suite supports"
         )
     },
     # The normaliser guide's "seven" entry went with that tool's standalone
@@ -128,9 +132,9 @@ SUBSET_FORMAT_CLAIMS: dict[str, dict[str, str]] = {
     # makes any more.
     "Metadata_Scrubber_User_Guide.md": {
         "five": "the containers added in 2.1.7, named as a subset of the shared set",
-        "fourteen": (
-            "the scrubber's own loader set: it has no ASF or ADTS path, so it "
-            "processes fewer containers than the suite supports"
+        "fifteen": (
+            "the scrubber's own loader set: it has no ADTS path, so it "
+            "processes one fewer container than the suite supports"
         ),
     },
 }

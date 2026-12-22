@@ -30,6 +30,9 @@ Changed in 3.2.0: discovery is the shared walker, so one run can cover a whole
 tree on request (REC-4).  A recursive run's names are root-relative paths; the
 per-file worker already joins them onto the scanned folder.
 
+Changed in 3.7.0: WMA/ASF joins the loader table and the preserve/restore path,
+using the raw ASF attribute list through the shared ASF handler (plan WP-7).
+
 """
 
 import logging
@@ -40,6 +43,7 @@ from queue import Queue
 from typing import Any, Callable, Optional, cast
 
 from mutagen.aiff import AIFF
+from mutagen.asf import ASF
 from mutagen.dsf import DSF
 from mutagen.flac import FLAC
 from mutagen.id3 import APIC, ID3, SYLT, TPE2, TXXX, USLT
@@ -98,6 +102,7 @@ _LOADERS: dict[str, Callable[[str], Any]] = {
     ".ape": MonkeysAudio,
     ".mpc": Musepack,
     ".dsf": DSF,
+    ".wma": ASF,
 }
 
 #: Containers whose tags are APEv2 items (WavPack, Monkey's Audio, Musepack).
@@ -108,6 +113,9 @@ _VORBIS_EXTENSIONS: frozenset[str] = frozenset({".flac", ".ogg", ".opus", ".spx"
 
 #: ID3-backed containers, including DSF's ID3 chunk.
 _ID3_EXTENSIONS: frozenset[str] = frozenset({".wav", ".aiff", ".aif", ".dsf"})
+
+#: ASF containers (Windows Media Audio).
+_ASF_EXTENSIONS: frozenset[str] = frozenset({".wma"})
 
 SUPPORTED_EXTENSIONS: frozenset[str] = frozenset(_LOADERS)
 
@@ -287,6 +295,47 @@ def _collect_apev2_tags(
     return preserved
 
 
+def _collect_asf_tags(
+    audio: Any,
+    preserve_list: list[str],
+    preserve_lyrics: bool,
+    preserve_album_artist: bool,
+    preserve_embedded_art: bool,
+) -> dict[str, Any]:
+    """Collect ASF attributes (WMA), keeping their raw attribute objects."""
+    preserved: dict[str, Any] = {}
+    wanted_preserve = {p.lower() for p in preserve_list}
+    essentials = {"title", "author", "wm/albumtitle"}
+    if audio.tags is None:
+        return preserved
+    for key, attribute in list(audio.tags):
+        try:
+            lower = str(key).lower()
+            preserve = (
+                lower in essentials
+                or (
+                    preserve_lyrics
+                    and lower
+                    in {
+                        "wm/lyrics",
+                        "lyrics",
+                        "wm/syncedlyrics",
+                        "syncedlyrics",
+                    }
+                )
+                or (
+                    preserve_album_artist and lower in {"wm/albumartist", "albumartist"}
+                )
+                or (preserve_embedded_art and lower == "wm/picture")
+                or lower in wanted_preserve
+            )
+            if preserve:
+                preserved.setdefault(str(key), []).append(attribute)
+        except Exception as exc:  # noqa: BLE001 - one bad ASF attribute is skipped
+            logger.debug("Skipping unreadable ASF attribute %s: %s", key, exc)
+    return preserved
+
+
 def _collect_mp4_tags(
     audio: Any,
     preserve_list: list[str],
@@ -373,6 +422,14 @@ def _collect_tags_to_preserve(
             preserve_embedded_art,
             require_existing_tags=True,
         )
+    if ext in _ASF_EXTENSIONS:
+        return _collect_asf_tags(
+            audio,
+            preserve_list,
+            preserve_lyrics,
+            preserve_album_artist,
+            preserve_embedded_art,
+        )
     return {}
 
 
@@ -409,6 +466,13 @@ def _restore_tags(audio: Any, preserved: dict[str, Any]) -> None:
             # BLE001 boundary: a frame that cannot restore is skipped
             except Exception as exc:  # noqa: BLE001
                 logger.debug("Could not restore ID3 frame: %s", exc)
+    elif ext in _ASF_EXTENSIONS:
+        for key, values in preserved.items():
+            try:
+                audio.tags[key] = values
+            # BLE001 boundary: an attribute that cannot restore is skipped
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Could not restore ASF attribute %s: %s", key, exc)
 
 
 def process_single_file(
@@ -428,7 +492,7 @@ def process_single_file(
     Acquire a worker slot, scrub one audio file, release the slot.
 
     Supports MP3, FLAC, OGG, Opus, Speex, M4A, MP4, WAV, AIFF/AIF, WavPack,
-    Monkey's Audio, Musepack, and DSF.
+    Monkey's Audio, Musepack, DSF, and WMA.
 
     on_progress signature:
         on_progress(n_skipped=0, n_errors=0, display_text="", log_text="")

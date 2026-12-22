@@ -10,6 +10,8 @@ Covers the handlers added for the Tag Completeness Dashboard (gap 4.4):
 
 Artwork and ReplayGain reads are exercised via direct mutagen ID3 objects
 (no file I/O) and mocked handler facades, so no ffmpeg is required.
+
+Changed in 3.7.0: adds the ASF/WMA handler to the registry coverage (plan WP-7).
 """
 
 from __future__ import annotations
@@ -312,7 +314,17 @@ class TestCompletenessFacades:
     def test_handlers_registered_for_all_supported_formats(self) -> None:
         from audio_suite_shared.tag_helper_base import TagHandlerFactory
 
-        for ext in (".mp3", ".flac", ".ogg", ".opus", ".m4a", ".mp4", ".wav", ".aiff"):
+        for ext in (
+            ".mp3",
+            ".flac",
+            ".ogg",
+            ".opus",
+            ".m4a",
+            ".mp4",
+            ".wav",
+            ".aiff",
+            ".wma",
+        ):
             handler_cls = TagHandlerFactory._handlers[ext]
             assert hasattr(handler_cls, "has_artwork")
             assert hasattr(handler_cls, "read_replaygain")

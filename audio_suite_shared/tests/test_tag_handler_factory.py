@@ -11,6 +11,9 @@ format matrix. The import direction itself is locked separately, in a fresh
 interpreter, by ``tests/test_import_isolation.py``.
 
 Changed in 2.4.1: new lock module for the extracted tag-handler factory.
+
+Changed in 3.7.0: ``.wma`` joins the registered handlers; raw ``.aac`` remains
+the one writable-but-untaggable refusal (plan WP-7).
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ FACTORY_EXTENSIONS: frozenset[str] = frozenset(
         ".ape",
         ".mpc",
         ".dsf",
+        ".wma",
     }
 )
 
@@ -55,13 +59,14 @@ class TestRegistry:
             assert FORMAT_MATRIX[ext].tag_writable is True
 
     def test_writable_but_untaggable_containers_are_refused(self) -> None:
-        # Both decode and encode, but no ASF or ADTS tag handler exists yet
-        # (WP-6 owns ASF), so a writer must refuse them rather than discover
-        # an untaggable file halfway through a batch.
-        for ext in (".wma", ".aac"):
-            assert ext in FORMAT_MATRIX
-            assert FORMAT_MATRIX[ext].tag_writable is False
-            assert TagHandlerFactory.is_supported(ext) is False
+        # Raw ADTS has no tag handler, so a writer must refuse it rather than
+        # discover an untaggable file halfway through a batch.  WMA now has the
+        # ASF handler and is tagged like every other writable container.
+        assert ".aac" in FORMAT_MATRIX
+        assert FORMAT_MATRIX[".aac"].tag_writable is False
+        assert TagHandlerFactory.is_supported(".aac") is False
+        assert FORMAT_MATRIX[".wma"].tag_writable is True
+        assert TagHandlerFactory.is_supported(".wma") is True
 
     def test_is_supported_accepts_bare_and_upper_case_extensions(self) -> None:
         assert TagHandlerFactory.is_supported("MP3") is True
@@ -92,6 +97,7 @@ class TestForExtension:
             (".ape", "APEv2Handler"),
             (".mpc", "APEv2Handler"),
             (".dsf", "DSFID3Handler"),
+            (".wma", "ASFHandler"),
         ],
     )
     def test_resolves_the_declared_handler_class(
@@ -119,7 +125,7 @@ class TestGetHandler:
             TagHandlerFactory.get_handler(str(target))
 
     def test_refuses_a_writable_but_untaggable_container(self, tmp_path) -> None:
-        target = tmp_path / "file.wma"
+        target = tmp_path / "file.aac"
         target.write_bytes(b"x")
         with pytest.raises(AudioFormatError, match="Unsupported"):
             TagHandlerFactory.get_handler(str(target))

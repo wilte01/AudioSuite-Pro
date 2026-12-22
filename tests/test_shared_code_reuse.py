@@ -61,6 +61,9 @@ The suite already locks two neighbouring boundaries, and this module does not
 repeat them: ``tests/test_subprocess_boundary.py`` owns process spawning and
 ``tests/test_filename_safety.py`` owns the filename character set.
 Changed in 2.7.0: the tag-copy extension list moves to ``tag_copy`` (F-S4).
+
+Changed in 3.7.0: the Tag Field Updater's extension allowlist reason now
+reflects that WMA/ASF is tag-writable (plan WP-7).
 """
 
 from __future__ import annotations
@@ -100,9 +103,8 @@ EXTENSION_LIST_ALLOWLIST: dict[str, str] = {
         "subset of the format matrix, shared by the joiner and Pitch / Time"
     ),
     "tag_field_updater/core/mapping_engine.py": (
-        "the containers its per-format rules cover, deliberately including the "
-        "read-only .wma so a scan reports the refusal instead of skipping the "
-        "file without a word"
+        "the containers its slash and filename rules cover, drawn from the "
+        "shared capabilities now that WMA/ASF has a tag handler too"
     ),
 }
 

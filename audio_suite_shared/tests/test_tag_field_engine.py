@@ -13,11 +13,15 @@ call log, because the gate lives in the write path: a mock that is never called
 because the code took a different branch would pass a call-count assertion.
 
 Changed in 2.4.2: new — plan WP-6 (C-M2), the one tag layer.
+
+Changed in 3.7.0: adds the ``asf`` convention, its key-rule attributes and
+WMA to the real-file sweep (plan WP-7).
 """
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterator
 from pathlib import Path
 
 import mutagen
@@ -30,6 +34,7 @@ from audio_suite_shared.batch_undo import active_batch, list_recent_batches
 from audio_suite_shared.exceptions import AudioFormatError, AudioTagError
 from audio_suite_shared.tag_field_engine import (
     APEV2,
+    ASF,
     CONVENTIONS,
     FIELD_RULES,
     ID3,
@@ -53,15 +58,21 @@ _EXPORTERS: dict[str, str] = {
     ".m4a": "ipod",
     ".wav": "wav",
     ".ogg": "ogg",
+    ".wma": "asf",
 }
 
 #: The containers the real-file tests run on, in table order.
-REAL_CONTAINERS = [".mp3", ".flac", ".m4a", ".wav", ".ogg"]
+REAL_CONTAINERS = [".mp3", ".flac", ".m4a", ".wav", ".ogg", ".wma"]
 
 
 def _digest(path: Path) -> str:
     """Return the file's SHA-256, the byte-level "did anything move" check."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _asf_pcm(path: Path) -> bytes:
+    """Decode a real WMA to raw PCM for before/after comparison."""
+    return AudioSegment.from_file(str(path), format="asf").raw_data
 
 
 def _export(tmp_path: Path, extension: str) -> Path:
@@ -106,6 +117,8 @@ def _seed_genre(path: Path, value: str) -> None:
         audio.tags.add(TCON(encoding=3, text=value))
     elif extension in (".flac", ".ogg"):
         audio["genre"] = value
+    elif extension == ".wma":
+        audio.tags["WM/Genre"] = value
     else:
         audio.tags["\xa9gen"] = value
     audio.save()
@@ -127,6 +140,9 @@ def _raw_genre(path: Path) -> str | None:
         return str(frame.text[0]) if frame is not None and frame.text else None
     if extension in (".flac", ".ogg"):
         values = audio.get("genre")
+        return str(values[0]) if values else None
+    if extension == ".wma":
+        values = audio.tags.get("WM/Genre")
         return str(values[0]) if values else None
     values = audio.tags.get("\xa9gen")
     return str(values[0]) if values else None
@@ -182,6 +198,11 @@ class TestFieldTable:
             ("artist_genre", APEV2, "ARTISTGENRE"),
             ("content_group", APEV2, "ContentGroup"),
             ("genre", APEV2, "Genre"),
+            ("album_artist_genre", ASF, "ALBUMARTISTGENRE"),
+            ("album_genre", ASF, "ALBUMGENRE"),
+            ("artist_genre", ASF, "ARTISTGENRE"),
+            ("content_group", ASF, "WM/ContentGroupDescription"),
+            ("genre", ASF, "WM/Genre"),
         ],
     )
     def test_the_container_keys_are_the_ones_the_tools_wrote(
@@ -238,15 +259,25 @@ class TestFieldTable:
         assert needs_slash_genre_split(value) is expected
 
 
+@pytest.fixture
+def sample_file(tmp_path: Path, extension: str) -> Iterator[Path]:
+    """Build the container under test and hold WMA PCM fixed across the test."""
+    path = _export(tmp_path, extension)
+    before_pcm = _asf_pcm(path) if extension == ".wma" else None
+    yield path
+    if before_pcm is not None:
+        assert _asf_pcm(path) == before_pcm, "ASF tag writes changed decoded PCM"
+
+
 @pytest.mark.parametrize("extension", REAL_CONTAINERS)
 class TestEngineOnRealFiles:
     """Reads and writes through the handler, read back with mutagen."""
 
     def test_read_fields_reports_the_stored_value(
-        self, tmp_path: Path, extension: str
+        self, sample_file: Path, extension: str
     ) -> None:
         """The engine reads what an outside tool stored."""
-        path = _export(tmp_path, extension)
+        path = sample_file
         _seed_genre(path, "Rock/Pop")
 
         engine = TagFieldEngine(path)
@@ -254,10 +285,10 @@ class TestEngineOnRealFiles:
         assert engine.read_fields()["genre"] == "Rock/Pop"
 
     def test_write_fields_stores_the_transformed_value(
-        self, tmp_path: Path, extension: str
+        self, sample_file: Path, extension: str
     ) -> None:
         """A write lands in the container and reads back through mutagen."""
-        path = _export(tmp_path, extension)
+        path = sample_file
         _seed_genre(path, "Rock")
         engine = TagFieldEngine(path)
 
@@ -268,10 +299,10 @@ class TestEngineOnRealFiles:
         assert _raw_genre(path) == "Rock; Pop"
 
     def test_dry_run_leaves_the_file_untouched(
-        self, tmp_path: Path, extension: str
+        self, sample_file: Path, extension: str
     ) -> None:
         """The gate is at the write site: no bytes, no mtime, no value."""
-        path = _export(tmp_path, extension)
+        path = sample_file
         _seed_genre(path, "Rock/Pop")
         before_digest = _digest(path)
         before_mtime = path.stat().st_mtime_ns
@@ -285,10 +316,10 @@ class TestEngineOnRealFiles:
         assert _raw_genre(path) == "Rock/Pop"
 
     def test_a_value_that_already_matches_is_skipped(
-        self, tmp_path: Path, extension: str
+        self, sample_file: Path, extension: str
     ) -> None:
         """Re-running an applied rule rewrites nothing and says so."""
-        path = _export(tmp_path, extension)
+        path = sample_file
         _seed_genre(path, "Rock; Pop")
         before_digest = _digest(path)
 
@@ -299,10 +330,10 @@ class TestEngineOnRealFiles:
         assert _digest(path) == before_digest
 
     def test_raw_updates_names_the_container_keys(
-        self, tmp_path: Path, extension: str
+        self, sample_file: Path, extension: str
     ) -> None:
         """The report deals in container keys, which is what a user sees."""
-        path = _export(tmp_path, extension)
+        path = sample_file
         _seed_genre(path, "Rock")
 
         updates = TagFieldEngine(path).raw_updates(
@@ -316,10 +347,10 @@ class TestEngineOnRealFiles:
         assert len(updates) == 2
 
     def test_delete_fields_removes_the_key(
-        self, tmp_path: Path, extension: str
+        self, sample_file: Path, extension: str
     ) -> None:
         """Removal goes through the same handler, so the container stays valid."""
-        path = _export(tmp_path, extension)
+        path = sample_file
         _seed_genre(path, "Rock")
 
         removed = TagFieldEngine(path).delete_fields(["genre"])
@@ -366,8 +397,8 @@ class TestRefusals:
 
     def test_the_message_names_the_container(self, tmp_path: Path) -> None:
         """A refusal that does not say which container it refused is a mystery."""
-        with pytest.raises(AudioFormatError, match=r"\.wma"):
-            TagFieldEngine(tmp_path / "x.wma")
+        with pytest.raises(AudioFormatError, match=r"\.aac"):
+            TagFieldEngine(tmp_path / "x.aac")
 
 
 class TestHasTags:

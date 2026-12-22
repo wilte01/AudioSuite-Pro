@@ -34,6 +34,8 @@ depth pin, export) the segment-producing tools shared by hand, so the F-10 pin
 cannot be dropped from one caller while the others keep it.
 
 Changed in 2.9.0: export_segment is the one three-step write (B2).
+Changed in 3.7.0: ``.wma`` is now ``tag_writable = True``, matching the new
+ASF tag handler; raw ADTS ``.aac`` stays untaggable (plan WP-7).
 """
 
 from __future__ import annotations
@@ -383,9 +385,10 @@ FORMAT_MATRIX: dict[str, FormatCapability] = {
         # audio_suite_shared/tests/test_audio_formats.py.
         output_extension=".wma",
         export_args=("-c:a", "wmav2", "-b:a", "192k"),
-        # No ASF handler in TagHandlerFactory yet, so a writer must refuse
-        # rather than discover a file it cannot tag (WP-6 adds the handler).
-        tag_writable=False,
+        # WMA/ASF tags are handled by ASFHandler through TagHandlerFactory
+        # (plan WP-7).  Raw ADTS (.aac) remains the only tag-writable=False
+        # row.
+        tag_writable=True,
     ),
     ".aac": FormatCapability(
         extension=".aac",

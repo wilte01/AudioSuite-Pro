@@ -92,7 +92,7 @@ When the GUI receives candidates, it opens a modal picker on the main UI thread.
 
 The applier downloads the selected image, creates a folder.jpg copy at up to 1000 x 1000 pixels, and prepares embedded JPEG bytes at the selected embedded size. It then calls the shared artwork tag helper for each supported file. A file-level embedding warning is logged while processing continues with other files; a fatal preparation error produces a failed result.
 
-The directory is scanned for every extension in the shared Audio Suite format list: MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF/AIF, WavPack, Monkey's Audio, Musepack, Speex, DSF, WMA and AAC. The source lookup identity is taken from the first supported file, while the selected image is applied across the files in the directory: the 14 containers the shared tag layer can write receive the artwork, and a WMA or AAC file is logged as a file-level warning because the tag layer has no handler for it.
+The directory is scanned for every extension in the shared Audio Suite format list: MP3, FLAC, OGG, Opus, M4A, MP4, WAV, AIFF/AIF, WavPack, Monkey's Audio, Musepack, Speex, DSF, WMA and AAC. The source lookup identity is taken from the first supported file, while the selected image is applied across the files in the directory: the containers the shared tag layer can write receive the artwork (WMA stores it in its `WM/Picture` ASF attribute), and an AAC file is logged as a file-level warning because the tag layer has no handler for it.
 
 ## Configuration
 

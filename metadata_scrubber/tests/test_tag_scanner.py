@@ -10,10 +10,14 @@ container the scrubber cannot open (R-05).
 
 Changed in 2.1.7: the APEv2, Speex and DSF containers join the format sweep and
 the custom-tag sampler (B2).
+
+Changed in 3.7.0: real WMA/ASF files join the custom-tag sampler and standard
+ASF attributes are filtered out (plan WP-7).
 """
 
 import pytest
 from mutagen.aiff import AIFF
+from mutagen.asf import ASF, ASFTags, ASFUnicodeAttribute
 from mutagen.flac import FLAC
 from mutagen.id3 import ID3, TXXX
 from mutagen.mp4 import MP4
@@ -21,6 +25,7 @@ from mutagen.oggvorbis import OggVorbis
 from mutagen.wave import WAVE
 from pydub import AudioSegment
 
+from audio_suite_shared.tag_helper_asf import discoverable_asf_attribute_names
 from metadata_scrubber.core.tag_scanner import (
     _IGNORED_KEYWORDS,
     is_ignored,
@@ -98,6 +103,21 @@ def _make_aiff_with_txxx(tmp_path, filename: str, txxx_tags: dict) -> str:
     audio.add_tags()
     for desc, value in txxx_tags.items():
         audio.tags.add(TXXX(encoding=3, desc=desc, text=value))
+    audio.save()
+    return str(path)
+
+
+def _make_wma_with_attributes(tmp_path, filename: str, attributes: dict) -> str:
+    """Create a real FFmpeg wmav2 WMA with the given ASF attributes."""
+    path = tmp_path / filename
+    AudioSegment.silent(duration=200).export(
+        str(path),
+        format="asf",
+        parameters=["-c:a", "wmav2", "-b:a", "192k"],
+    )
+    audio = ASF(str(path))
+    for key, value in attributes.items():
+        audio.tags[key] = value
     audio.save()
     return str(path)
 
@@ -328,6 +348,100 @@ class TestScanCustomTagsMP4:
         result = scan_custom_tags(str(tmp_path))
         assert "BPM" not in result
         assert "MOOD" in result
+
+
+class TestScanCustomTagsASF:
+    def test_wma_custom_attributes_are_discovered(self, tmp_path):
+        _make_wma_with_attributes(
+            tmp_path,
+            "a.wma",
+            {
+                "Title": "Song",
+                "Author": "Artist",
+                "Copyright": "2026 Label",
+                "Rating": "5",
+                "WM/AlbumTitle": "Album",
+                "WM/EncodingSettings": "Lavf",
+                "WM/BeatsPerMinute": "120",
+                "REPLAYGAIN_TRACK_GAIN": "+2.0 dB",
+                "ISRC": "GBAYE0601498",
+                "CUSTOMJUNK": "junk",
+                "TITLEGENRE": "Rock",
+                "ALBUMGENRE": "Jazz",
+            },
+        )
+        result = scan_custom_tags(str(tmp_path))
+        assert {"CUSTOMJUNK", "TITLEGENRE", "ALBUMGENRE"}.issubset(result)
+        assert (
+            not {
+                "Title",
+                "Author",
+                "Copyright",
+                "Rating",
+                "WM/AlbumTitle",
+                "WM/EncodingSettings",
+                "WM/BeatsPerMinute",
+                "REPLAYGAIN_TRACK_GAIN",
+                "ISRC",
+            }
+            & result
+        )
+
+    def test_wma_technical_attributes_are_filtered(self, tmp_path):
+        filtered = {
+            "REPLAYGAIN_TRACK_GAIN",
+            "REPLAYGAIN_ALBUM_GAIN",
+            "BPM",
+            "TEMPO",
+            "ISRC",
+            "WM/ISRC",
+            "INITIALKEY",
+            "KEY",
+            "MOOD",
+            "MOODCONFIDENCE",
+            "ENERGYLEVEL",
+            "ENERGY",
+            "LYRICS",
+            "SYNCEDLYRICS",
+            "WM/Mood",
+            "WM/InitialKey",
+            "WM/Lyrics",
+            "WM/SyncedLyrics",
+        }
+        _make_wma_with_attributes(
+            tmp_path,
+            "tech.wma",
+            {name: "value" for name in filtered} | {"CUSTOMJUNK": "junk"},
+        )
+        result = scan_custom_tags(str(tmp_path))
+        assert result.isdisjoint(filtered)
+        assert "CUSTOMJUNK" in result
+
+    def test_discoverable_asf_attribute_names_dedupes_and_handles_none(self):
+        tags = ASFTags()
+        tags.extend(
+            [
+                ("Copyright", ASFUnicodeAttribute("2026")),
+                ("Rating", ASFUnicodeAttribute("5")),
+                ("Title", ASFUnicodeAttribute("Song")),
+                ("MOOD", ASFUnicodeAttribute("Dark")),
+                ("CUSTOMJUNK", ASFUnicodeAttribute("one")),
+                ("CustomJunk", ASFUnicodeAttribute("two")),
+                ("ALBUMGENRE", ASFUnicodeAttribute("Jazz")),
+            ]
+        )
+        assert discoverable_asf_attribute_names(tags) == ["CUSTOMJUNK", "ALBUMGENRE"]
+        assert discoverable_asf_attribute_names(None) == []
+
+    def test_wma_picture_attribute_is_not_a_custom_tag(self, tmp_path):
+        _make_wma_with_attributes(
+            tmp_path,
+            "cover.wma",
+            {"WM/Picture": b"\xff\xd8fake-jpeg", "MYCUSTOM": "value"},
+        )
+        result = scan_custom_tags(str(tmp_path))
+        assert "WM/Picture" not in result
+        assert "MYCUSTOM" in result
 
 
 class TestScanCustomTagsWAVAIFF:

@@ -50,6 +50,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from audio_suite_shared import suite_app
+from audio_suite_shared.audio_formats import FORMAT_MATRIX
 from audio_suite_shared.event_pump import DEFAULT_POLL_MS
 from audio_suite_shared.ui_common import BaseSetupFrame
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
@@ -896,6 +897,30 @@ class TestGridInteraction:
         app._on_tree_select(None)
 
         app.value_var.set.assert_not_called()
+
+    def test_copy_fields_picker_offers_every_taggable_container(
+        self, stubbed_dialogs: tuple[MagicMock, MagicMock]
+    ) -> None:
+        """The reference picker follows the shared format matrix, WMA included."""
+        _, filedialog = stubbed_dialogs
+        filedialog.askopenfilename.return_value = ""
+        app = _make_shell_app()
+        app.tree.selection.return_value = ("a",)
+        app._rows = {"a": (Path("a.mp3"), {})}
+
+        app.copy_fields()
+
+        filetypes = filedialog.askopenfilename.call_args.kwargs["filetypes"]
+        pattern = next(
+            pattern for label, pattern in filetypes if label == "Audio files"
+        )
+        expected = {
+            f"*{extension}"
+            for extension, capability in FORMAT_MATRIX.items()
+            if capability.tag_writable
+        }
+        assert set(pattern.split()) == expected
+        assert "*.wma" in expected
 
     def test_updating_a_row_refreshes_the_model_and_the_tree(
         self, tmp_path: Path

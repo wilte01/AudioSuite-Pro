@@ -250,6 +250,8 @@ Each item below is deliberately outside the WPs. It is not a hidden gap.
 
 **Risk:** mutagen's ASF writer rewrites the ASF object layout. Every WMA test decodes the audio and compares PCM, and uses a real WMA file, not a stub.
 
+**Progress (2026-12-22, stage 1):** ASF/WMA handler and shared tag-field support landed: NEW `audio_suite_shared/tag_helper_asf.py`, factory registration and `.wma` `tag_writable = True`, `asf` convention and key-rule attributes in `tag_field_engine.py`, ASF branches in `tag_helper_writer.py` and the Metadata Scrubber loader/preserve/restore path; MP4 `disc` guard fixed so the existing nine-field claim is true. Tests cover a real FFmpeg `wmav2` WMA file round-tripping all nine fields and a custom attribute with decoded PCM unchanged, matrix/factory parity, `.aac` refusal, scrub/preserve and cross-tool equality. Guides, new-user presentation, changelogs and sale pack refreshed. Stage 2 (separate Tag Editor field list, custom/multi-value/lyrics/artwork UI and CSV extension) remains to do; `EDITABLE_FIELDS` and `asx_stub` schema v1 stay at nine fields.
+
 ---
 
 ### WP-8 Discogs/MusicBrainz lookup and Tag Field Updater rules — `3.8.0`, Portable core, L
