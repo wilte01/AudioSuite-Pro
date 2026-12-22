@@ -2,7 +2,7 @@
 
 Changed in 3.6.0: new tests for the Waveform Editor controls (WP-1).
 Changed in 3.7.0: locks the Fade curve and value fields above the buttons that
-use them (D43).
+use them through visible pack/grid layout order (D43).
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import pytest
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
+from tests.layout_order import layout_widgets
 from tests.tk_cleanup import destroy_tk_tree
 from waveform_editor.core.edit_script import FADE_CURVES
 from waveform_editor.ui.controls import EditorControls, build_controls
@@ -187,14 +188,7 @@ class TestControls:
     ) -> None:
         calls: list[str] = []
         _build(panel_parent, calls)
-        widgets: list[tkinter.Misc] = []
-
-        def walk(widget: tkinter.Misc) -> None:
-            for child in widget.winfo_children():
-                widgets.append(child)
-                walk(child)
-
-        walk(panel_parent.winfo_children()[0])
+        widgets = layout_widgets(panel_parent.winfo_children()[0])
 
         def index(text: str) -> int:
             return next(

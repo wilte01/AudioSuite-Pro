@@ -25,6 +25,7 @@ import pytest
 
 from audio_fingerprinter.ui.setup_tab import _SetupFrame, build
 from audio_suite_shared.suite_app import SuiteApp
+from tests.layout_order import layout_widgets
 
 
 @pytest.fixture
@@ -493,14 +494,13 @@ class TestRecursiveSwitch:
 
 
 def _ordered_fields(widget: tk.Widget) -> list[tuple[str, str]]:
-    """Return (kind, value) pairs in widget traversal order for fields."""
+    """Return (kind, value) pairs in visible pack/grid layout order."""
     found: list[tuple[str, str]] = []
-    for child in widget.winfo_children():
+    for child in layout_widgets(widget):
         if isinstance(child, (tk.Checkbutton, tk.Label)):
             found.append(("text", str(child.cget("text"))))
         elif isinstance(child, tk.Entry):
             found.append(("var", str(child.cget("textvariable"))))
-        found.extend(_ordered_fields(child))
     return found
 
 

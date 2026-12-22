@@ -32,8 +32,9 @@ so the tests patch ``suite_app.threading`` rather than this window's module
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
-Changed in 3.7.0: locks the single-field edit row's dependency order - the
-Clear field switch sits above the Value entry it overrides (D42).
+Changed in 3.7.0: locks the single-field edit row's dependency order through
+visible pack/grid layout order - the Clear field switch sits above the Value
+entry it overrides (D42).
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ from tag_editor.core.processor import (
     TagEditorProcessor,
     TagRow,
 )
+from tests.layout_order import layout_children
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -405,7 +407,7 @@ class TestSetupFieldOrder:
         """Clear field overrides the value, so it comes before Value (D42)."""
         app = _ui_app_module().TagEditorApp(app_root)
         frame = app.value_entry.master
-        children = list(frame.pack_slaves())
+        children = layout_children(frame)
 
         def _only(indexes: list[int]) -> int:
             assert len(indexes) == 1, indexes

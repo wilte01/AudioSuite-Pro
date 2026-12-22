@@ -28,7 +28,7 @@ locks the Guide links and short control labels.
 
 Changed in 3.6.0: locks the engine picker, DPDFNet and the broadband switch.
 Changed in 3.7.0: locks the dependency order of the Trim, EQ and Normalise
-panels (D43).
+panels through visible pack/grid layout order (D43).
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ from audio_suite_shared import ui_common
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
+from tests.layout_order import layout_widgets
 
 _MODE_VAR_IDS = itertools.count()
 
@@ -875,7 +876,7 @@ class TestEqPanel:
 
         config = StageConfig(eq=True)
         state = self._build(parent, config)
-        widgets = _walk_widgets(parent)
+        widgets = layout_widgets(parent)
         typed = {
             str(widget.cget("textvariable"))
             for widget in widgets
@@ -914,15 +915,6 @@ def _walk_labels(widget: Any) -> list[tk.Label]:
     return found
 
 
-def _walk_widgets(widget: Any) -> list[Any]:
-    """Return every widget under *widget*, depth first."""
-    found: list[Any] = []
-    for child in widget.winfo_children():
-        found.append(child)
-        found.extend(_walk_widgets(child))
-    return found
-
-
 class TestDynamicsPanel:
     """The eight controls write the settings object the stage renders (F-S2)."""
 
@@ -948,7 +940,7 @@ class TestDynamicsPanel:
 
         config = StageConfig(dynamics=True)
         state = self._build(parent, config)
-        widgets = _walk_widgets(parent)
+        widgets = layout_widgets(parent)
         bound = {
             str(widget.cget("variable"))
             for widget in widgets
@@ -1814,7 +1806,7 @@ class TestFieldOrder:
         from audio_refinery.core.models import StageConfig
 
         self._build(parent, StageConfig())
-        widgets = _walk_widgets(parent)
+        widgets = layout_widgets(parent)
         order = [
             self._index(widgets, text)
             for text in (
@@ -1838,7 +1830,7 @@ class TestFieldOrder:
         from audio_refinery.ui import setup_tab
 
         self._build(parent, StageConfig(eq=True))
-        widgets = _walk_widgets(parent)
+        widgets = layout_widgets(parent)
         kinds = [
             i
             for i, widget in enumerate(widgets)
@@ -1865,7 +1857,7 @@ class TestFieldOrder:
         from audio_refinery.core.models import StageConfig
 
         self._build(parent, StageConfig())
-        widgets = _walk_widgets(parent)
+        widgets = layout_widgets(parent)
         order = [
             self._index(widgets, text)
             for text in (

@@ -9,8 +9,9 @@ and that the start button stays outside it.
 Changed in 3.5.1: Phase 5 locks the threshold, exact-matching, quarantine and
 safety Guide links.
 
-Changed in 3.7.0: locks the dependency order - Exact matching above Similarity
-threshold, and On duplicate above the quarantine folder it enables (D42).
+Changed in 3.7.0: locks the dependency order through visible pack/grid layout
+order - Exact matching above Similarity threshold, and On duplicate above the
+quarantine folder it enables (D42).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from audio_suite_shared.suite_app import SuiteApp
 from duplicate_finder.core.disposition import DEFAULT_DISPOSITION
 from duplicate_finder.core.models import DEFAULT_THRESHOLD
 from duplicate_finder.ui import setup_tab
+from tests.layout_order import layout_texts
 from tests.quick_help import guide_link_pairs, iter_widgets
 
 
@@ -114,16 +116,8 @@ class TestFieldOrder:
 
     @staticmethod
     def _texts(parent: tk.Frame) -> list[str]:
-        found: list[str] = []
-
-        def _walk(widget: tk.Misc) -> None:
-            for child in widget.winfo_children():
-                if isinstance(child, (tk.Label, tk.Checkbutton)):
-                    found.append(str(child.cget("text")))
-                _walk(child)
-
-        _walk(parent)
-        return found
+        """Labels and checkbuttons in visible pack/grid layout order."""
+        return layout_texts(parent)
 
     def test_exact_matching_precedes_similarity_threshold(
         self, parent: tk.Frame

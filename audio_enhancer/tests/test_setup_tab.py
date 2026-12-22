@@ -24,7 +24,7 @@ Changed in 3.3.0: the window it builds is torn down through
 so suite teardown is shorter and nothing a test asserts changes.
 Changed in 3.5.1: Phase 3 locks the Custom DSP dialog's Guide link.
 Changed in 3.7.0: locks Karaoke Strength directly below its Karaoke switch
-(D43).
+through visible pack/grid layout order (D43).
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ import pytest
 from audio_enhancer.ui import setup_tab
 from audio_suite_shared.dsp_models import PRESETS, EnhancementParams, PresetName
 from audio_suite_shared.ui_common import GuideLink
+from tests.layout_order import layout_children, layout_texts
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -548,7 +549,7 @@ class TestCustomDspDialog:
                 if isinstance(widget, tk.LabelFrame)
                 and str(widget.cget("text")).strip() == "Effects"
             )
-            slaves = frame.pack_slaves()
+            slaves = layout_children(frame)
             toggles = [
                 str(child.cget("text"))
                 for child in slaves
@@ -574,6 +575,12 @@ class TestCustomDspDialog:
                 if isinstance(label, tk.Label)
             ]
             assert isinstance(slaves[karaoke_at + 2], tk.Checkbutton)
+
+            texts = layout_texts(dialog)
+            switch_at = texts.index("Karaoke (centre-vocal removal)")
+            strength_at = texts.index("Karaoke Strength:")
+            phaser_at = texts.index("Phaser")
+            assert switch_at < strength_at < phaser_at
         finally:
             _close(built)
 
