@@ -52,7 +52,7 @@ MARKDOWN_LINES = "58,800"
 PRODUCTION_K = "181k"
 PRODUCTION_ROUND = "181,000"
 TEST_COUNT = "16,164"
-TEST_MODULES = "563"
+TEST_MODULES = "564"
 REPLACEMENT_RANGE = "£268k - 781k (central ~417k)"
 
 
@@ -854,7 +854,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("877", "commits in 91 days", "one continuous build cycle", NAVY),
+        ("879", "commits in 91 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(
