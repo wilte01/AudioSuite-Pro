@@ -403,6 +403,35 @@ it as a neural run and offers the model install before it reaches the guard
 under test - the same stand-in that made the output-folder test pass on a
 host with the `ml` extra and fail on CI without it.
 
+## Field Order Follows Dependencies
+
+The UI of every program in the suite must be as intuitive as possible. Place
+controls in the order the user needs them: when one setting depends on, enables
+or limits the choices of another, the controlling setting comes first, followed
+by the setting it controls.
+
+- **A dependency sets the order.** If field 2 needs the result of field 1, field
+  1 is first and field 2 follows it, top to bottom and left to right. Examples:
+  the source folder precedes its *Include subfolders* switch; the model precedes
+  the stem switches it decides (Model and device above Stems in Stem
+  Separator); the output format precedes format-specific choices such as bit
+  depth and sample rate; an enable switch precedes the controls it enables; a
+  destination precedes the mix option.
+- **Apply it on every surface.** The rule covers each tool's Setup tab and
+  dialogs, the shared shell rows and the Master Driver card, so a window and its
+  card present the same order.
+- **Show the dependency, not only its position.** A field that changes another
+  field's values or enabled state sits above it, updates it at once, and keeps
+  the dependent control's label and disabled state clear while it cannot be
+  used.
+- **Lock the order and the pictures.** When a window or card is built or
+  reordered, add a test that asserts the group or field order, and update the
+  guide bullets, the guide figure and the presentation slide to match. Worked
+  example: Stem Separator's Setup tab runs Output, Model and device, Stems,
+  locked by `stem_separator/tests/test_setup_tab.py::TestGroupOrder`; the Master
+  Driver card follows the same order, locked by
+  `master_driver/tests/test_ui_cards.py::TestStemSeparatorCard`.
+
 ## GUI Callback Contract (progress, complete, error)
 
 Every GUI tool starts its processor through a `run_*` entry point that takes
@@ -1146,6 +1175,10 @@ a broken Help button warns):
     Logs* describes, names it in `_log_path` when a run starts, and has a test
     that reads the written file back. Its View Log must open that report, never
     `logs/<program>.log`.
+
+13. **Field order** — order the Setup tab and the card so each controlling
+    setting comes before the fields it decides (*Field Order Follows
+    Dependencies*), and lock the order in a widget test.
 
 **Verification:** a per-package `pytest <pkg>/tests` is NOT sufficient proof —
 the integration tests in `master_driver/tests/` and `audio_suite_shared/tests/`

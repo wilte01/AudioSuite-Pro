@@ -2302,6 +2302,17 @@ class TestStemSeparatorCard:
             text.startswith("Required") and "subfolder" in text for text in texts
         )
 
+    def test_model_and_device_rows_precede_stems(self, parent, root, _import):
+        """Dependency order: the model decides the stems, so it comes first."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(label.cget("text")).strip() for label in _find_labels(parent)]
+        model_at = next(i for i, text in enumerate(texts) if text.startswith("Model"))
+        device_at = next(i for i, text in enumerate(texts) if text.startswith("Device"))
+        stems_at = next(i for i, text in enumerate(texts) if text.startswith("Stems"))
+        assert model_at < stems_at
+        assert device_at < stems_at
+
     def test_browse_button_fills_the_output_dir(self, parent, root, _import, tmp_path):
         """The card's Browse action writes the chosen folder into the state var."""
         state = _make_state(root)
