@@ -1,4 +1,5 @@
 """Tests for cd_ripper.ui.format_config_panel — the quality selector.
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 
 Changed in 3.3.0: the quality drop-down is now a slider that snaps only to the
 current output format's own options, rebuilt whenever the format changes; its
@@ -80,6 +81,26 @@ def test_a_driver_verify_mode_is_shown(parent: tk.Frame) -> None:
     panel.apply_verify("accuraterip")
 
     assert panel.verify_var.get() == "accuraterip"
+
+
+def test_read_mode_attempts_and_test_and_copy_controls(parent: tk.Frame) -> None:
+    """WP-9: the Setup tab exposes read mode, attempts and test-and-copy."""
+    panel = FormatConfigPanel(parent)
+    assert panel.read_mode_var.get() == "secure"
+    assert panel.read_attempts_var.get() == "4"
+    assert panel.test_copy_var.get() is False
+
+    panel.apply_read_mode("paranoid")
+    panel.apply_read_attempts("5")
+    panel.apply_test_and_copy(True)
+    assert panel.read_mode_var.get() == "paranoid"
+    assert panel.read_attempts_var.get() == "5"
+    assert panel.test_copy_var.get() is True
+
+    panel.apply_read_mode("turbo")
+    panel.apply_read_attempts("2")
+    assert panel.read_mode_var.get() == "paranoid"
+    assert panel.read_attempts_var.get() == "5"
 
 
 def test_a_format_write_updates_the_same_slider_with_no_event(

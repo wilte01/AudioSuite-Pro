@@ -1,4 +1,5 @@
 """
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for cd_ripper.ui.metadata_config_panel — album metadata and track editing.
 
 Real ``Toplevel`` off the shared hidden root for widget-level behaviour
@@ -20,7 +21,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -344,3 +345,82 @@ class TestTrackDoubleClick:
         panel = self._shell_panel(tree)
         panel._on_track_double_click(MagicMock(x=1, y=1))
         assert panel._tracks[0]["title"] == "First"
+
+
+class TestDiscogsCandidates:
+    """WP-9: Discogs search uses the WP-8 provider; candidates never auto-pick."""
+
+    @staticmethod
+    def _candidate(provider_id: str, artist: str, title: str, year: str = ""):
+        candidate = MagicMock()
+        candidate.provider_id = provider_id
+        candidate.artist = artist
+        candidate.title = title
+        candidate.album = title
+        candidate.year = year
+        return candidate
+
+    @staticmethod
+    def _search_result(candidates):
+        result = MagicMock()
+        result.ok = True
+        result.candidates = candidates
+        result.reason = ""
+        return result
+
+    def test_result_populates_combo_without_selecting(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        candidates = [
+            self._candidate("r-1", "Artist A", "Album A", "1999"),
+            self._candidate("r-2", "Artist A", "Album A Deluxe", "2001"),
+        ]
+        panel._on_discogs_result(self._search_result(candidates))
+        assert panel._discogs_combo["values"] == (
+            "Artist A \u2013 Album A (1999)",
+            "Artist A \u2013 Album A Deluxe (2001)",
+        )
+        assert panel._discogs_combo.get() == ""
+        assert panel._discogs_combo.current() == -1
+
+    def test_query_prefers_barcode_over_artist_title(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        panel._artist_var.set("Artist")
+        panel._album_var.set("Album")
+        assert panel.build_discogs_query() == "Artist Album"
+        panel._barcode_var.set("5012345678900")
+        assert panel.build_discogs_query() == "5012345678900"
+
+    def test_apply_selected_candidate_preserves_user_edited_title(
+        self, panel_root
+    ) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        tracks = [
+            _track(1, title="My Title", artist="Old Artist"),
+            _track(2, title="Second", artist="Old Artist"),
+        ]
+        tracks[0]["album_artist"] = "Old Album Artist"
+        tracks[1]["album_artist"] = "Old Album Artist"
+        tracks[0]["_user_edited_fields"] = ["title"]
+        panel.populate_tracks(tracks)
+        candidate = self._candidate("r-1", "Artist A", "Album A", "1999")
+        result = MagicMock()
+        result.status = "ok"
+        result.title = "Album A"
+        result.artist = "Artist A"
+        result.year = "1999"
+        result.genres = ("Rock",)
+        result.track_titles = ("Release Title One", "Release Title Two")
+        panel._apply_discogs_release(candidate, result)
+        assert tracks[0]["title"] == "My Title"
+        assert tracks[0]["artist"] == "Artist A"
+        assert tracks[0]["album_artist"] == "Artist A"
+        assert tracks[0]["album"] == "Album A"
+        assert tracks[1]["title"] == "Release Title Two"
+        assert tracks[1]["album_artist"] == "Artist A"
+
+    def test_apply_without_selection_does_not_fetch(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        with patch("audio_suite_shared.metadata_providers.DiscogsClient") as client_cls:
+            panel.apply_selected_discogs()
+        client_cls.assert_not_called()
+        assert "Select a Discogs candidate" in panel._discogs_status.cget("text")

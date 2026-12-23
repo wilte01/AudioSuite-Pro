@@ -13,6 +13,8 @@ only the CD ripper's own directory-reference rule on top.
 
 Changed in 3.4.0: ``CD_RIPPER_FORMATS`` is declared beside ``FORMAT_OPTIONS``,
 so the CLI choice, the window and the Master Driver card read one list.
+Changed in 3.8.0: adds ``READ_MODES``, the single list used by the CLI, GUI
+and Master Driver card for ``--read-mode`` (WP-9).
 """
 
 import logging as _logging
@@ -50,6 +52,11 @@ CD_RIPPER_FORMATS: tuple[str, ...] = tuple(name.lower() for name in FORMAT_OPTIO
 #: window offers is one the ripper understands.
 # Changed in 3.4.0: one list for the CLI choice and the CD Ripper card.
 VERIFY_MODES: tuple[str, ...] = ("twice", "off", "accuraterip")
+
+#: The low-level CD read modes the ripper accepts.  ``secure`` preserves the
+#: pre-WP-9 verified read; ``paranoid`` adds C2 rejection and extra agreeing
+#: reads; ``burst`` reads each chunk once.
+READ_MODES: tuple[str, ...] = ("burst", "secure", "paranoid")
 
 MP3_QUALITY_ARGS = {
     "VBR V0 (best)": ["-c:a", "libmp3lame", "-q:a", "0"],

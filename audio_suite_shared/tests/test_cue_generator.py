@@ -1,4 +1,5 @@
 """
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 tests/test_cue_generator.py — tests for audio_suite_shared/cue_generator.py.
 """
 
@@ -252,3 +253,49 @@ class TestScanAudioFiles:
         source = inspect.getsource(scan_audio_files)
         assert "os.walk" not in source
         assert "find_audio_files" in source
+
+
+class TestPregapAndIndex00:
+    """WP-9: optional PREGAP / INDEX 00 fields for archival CUE sheets."""
+
+    def test_track_fields_emit_pregap_and_index00(self) -> None:
+        cue = build_cue(
+            files=(
+                CueFileSpec(
+                    filename="Album.flac",
+                    tracks=(
+                        TrackSpec(
+                            1,
+                            "One",
+                            start_ms=2000,
+                            pregap_ms=0,
+                            index00_ms=0,
+                        ),
+                    ),
+                ),
+            )
+        )
+        assert "    PREGAP 00:00:00" in cue
+        assert "    INDEX 00 00:00:00" in cue
+        assert "    INDEX 01 00:02:00" in cue
+        assert cue.index("INDEX 00") < cue.index("INDEX 01")
+
+    def test_file_defaults_apply_to_first_track_only(self) -> None:
+        cue = build_cue(
+            files=(
+                CueFileSpec(
+                    filename="Album.flac",
+                    pregap_ms=2000,
+                    index00_ms=0,
+                    tracks=(TrackSpec(1, "One"), TrackSpec(2, "Two")),
+                ),
+            )
+        )
+        assert cue.count("PREGAP 00:02:00") == 1
+        assert cue.count("INDEX 00 00:00:00") == 1
+
+    def test_negative_pregap_and_index00_are_rejected(self) -> None:
+        with pytest.raises(ValueError):
+            TrackSpec(1, "One", pregap_ms=-1)
+        with pytest.raises(ValueError):
+            CueFileSpec("x.flac", index00_ms=-1)

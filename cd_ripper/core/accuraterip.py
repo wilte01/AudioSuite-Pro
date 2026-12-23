@@ -1,4 +1,5 @@
 """
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 accuraterip.py  –  Clean-room AccurateRip verification client.
 
 Computes the AccurateRip Disc ID and the per-track AccurateRip v1/v2
@@ -28,7 +29,8 @@ clean-room client, no reference code is copied):
   ``high32(product) + low32(product)`` mod 2^32.
 * Database payload: one record per disc — 1 byte track count, three
   little-endian lens (discId1, discId2, cddb id), then 9 bytes per track
-  (1 confidence byte, 4-byte LE CRC1, 4-byte LE CRC2). Multiple disc
+  (1 confidence byte, 4-byte LE primary checksum submitted as either v1 or
+  v2, 4-byte LE Frame450CRC used for read-offset detection). Multiple disc
   records are concatenated in a single .bin response.
 
 Network failures and "no entry" conditions are deliberately first-class
@@ -252,14 +254,18 @@ class DBTrackEntry:
     """One track record inside an AccurateRip database response.
 
     Attributes:
-        confidence: Number of rips that agreed on these checksums.
-        crc1: AccurateRip v1 checksum stored for this track.
-        crc2: AccurateRip v2 checksum stored for this track.
+        confidence: Number of rips that agreed on this checksum.
+        crc: The submitted primary checksum.  Rippers send either the v1 or
+            the v2 checksum, and the database does not record which, so
+            clients try their local v1 and v2 against this single field.
+        frame450_crc: Checksum of the single sector at frame 450 of the
+            track (v1 weighting inside that sector), used by tools to
+            detect read offsets; 0 for older entries that predate it.
     """
 
     confidence: int
-    crc1: int
-    crc2: int
+    crc: int
+    frame450_crc: int = 0
 
 
 @dataclass(frozen=True)
@@ -302,9 +308,9 @@ def parse_db_entry(data: bytes) -> DBEntry:
     pos = 13
     for _ in range(track_count):
         confidence = data[pos]
-        crc1 = struct.unpack_from("<I", data, pos + 1)[0]
-        crc2 = struct.unpack_from("<I", data, pos + 5)[0]
-        tracks.append(DBTrackEntry(confidence, crc1, crc2))
+        crc = struct.unpack_from("<I", data, pos + 1)[0]
+        frame450_crc = struct.unpack_from("<I", data, pos + 5)[0]
+        tracks.append(DBTrackEntry(confidence, crc, frame450_crc))
         pos += 9
     return DBEntry(disc_id1, disc_id2, cddb_id, tuple(tracks))
 
@@ -460,6 +466,7 @@ class VerificationMethod(str, Enum):
     RIP_TWICE = "rip-twice"
     ACCURATERIP_TRACK = "accuraterip-track"
     ACCURATERIP_GAP = "accuraterip-gap"
+    CTDB = "ctdb"
 
 
 @dataclass(frozen=True)
@@ -492,7 +499,10 @@ def match_track(
     A disc can carry several records (different pressings of the same
     tracklist). Every matching record is a confirmation, so the one with the
     highest confidence is returned: that is the count of submissions agreeing
-    with the rip, and it is the number to show the user.
+    with the rip, and it is the number to show the user.  Each record stores
+    one submitted checksum (v1 or v2 depending on the submitting ripper), so
+    both local checksums are tried against that single field; Frame450CRC is
+    an offset-detection aid and never verifies a track.
 
     Args:
         local: Checksums computed from the rip.
@@ -508,9 +518,9 @@ def match_track(
         if track_index >= len(entry.tracks):
             continue
         db_track = entry.tracks[track_index]
-        if local.crc1 == db_track.crc1:
+        if local.crc1 == db_track.crc:
             matched_crc = "v1"
-        elif local.crc2 == db_track.crc2:
+        elif local.crc2 == db_track.crc:
             matched_crc = "v2"
         else:
             continue
@@ -578,6 +588,8 @@ def describe_verification(
             return f"Accurate (confidence {confidence})"
         if method is VerificationMethod.RIP_TWICE:
             return "Rip-twice verified"
+        if method is VerificationMethod.CTDB:
+            return f"CTDB verified (confidence {confidence})"
         return "Verified"
     if status is VerificationStatus.MISMATCH:
         return "Not accurate"

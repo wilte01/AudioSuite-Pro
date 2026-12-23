@@ -1,4 +1,5 @@
 """
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for cd_ripper.core.ripper (G-38)
 
 Changed in 1.4.0: locks that an unavailable drive (AudioIOError) and an
@@ -121,6 +122,7 @@ from cd_ripper.core.ripper import (  # noqa: E402
     LookupFound,
     LookupNotFound,
     LookupOffline,
+    ReadMode,
     RipSession,
     RipTask,
     RipVerificationConfig,
@@ -2412,13 +2414,11 @@ def _offset_disc_toc() -> list:
 
 
 def _offset_db_entries(phys: bytes, toc: list) -> tuple:
+    # Modern DB records submit the v2 checksum as the single primary CRC.
     tracks = tuple(
         DBTrackEntry(
             confidence=5,
-            crc1=compute_track_checksums(
-                _offset_nominal_window(phys, entry), entry["number"], len(toc)
-            ).crc1,
-            crc2=compute_track_checksums(
+            crc=compute_track_checksums(
                 _offset_nominal_window(phys, entry), entry["number"], len(toc)
             ).crc2,
         )
@@ -2818,12 +2818,12 @@ class TestReadTrackPcm:
 # ===========================================================================
 
 
-def _db_entry_with_track(track_count, index, crc1, crc2, confidence=20):
+def _db_entry_with_track(track_count, index, crc, confidence=20):
     tracks = (
-        tuple(DBTrackEntry(confidence=confidence, crc1=0, crc2=0) for _ in range(index))
-        + (DBTrackEntry(confidence=confidence, crc1=crc1, crc2=crc2),)
+        tuple(DBTrackEntry(confidence=confidence, crc=0) for _ in range(index))
+        + (DBTrackEntry(confidence=confidence, crc=crc),)
         + tuple(
-            DBTrackEntry(confidence=confidence, crc1=0, crc2=0)
+            DBTrackEntry(confidence=confidence, crc=0)
             for _ in range(track_count - index - 1)
         )
     )
@@ -2948,9 +2948,7 @@ class TestVerifyExtractedTrack:
     def test_accuraterip_track_window_match_verifies_with_single_read(self):
         second = _sectors_pcm(0x33, 10)
         sums = compute_track_checksums(second, track_number=2, track_count=3)
-        plan = self._acqui_plan(
-            [_db_entry_with_track(3, 1, sums.crc1, sums.crc2, confidence=7)]
-        )
+        plan = self._acqui_plan([_db_entry_with_track(3, 1, sums.crc1, confidence=7)])
         outcome, mock_read = self._verify(second, plan)
         assert outcome.status is VerificationStatus.VERIFIED
         assert outcome.method is VerificationMethod.ACCURATERIP_TRACK
@@ -2964,9 +2962,9 @@ class TestVerifyExtractedTrack:
         sums = compute_track_checksums(second, track_number=2, track_count=3)
         plan = self._acqui_plan(
             [
-                _db_entry_with_track(3, 1, sums.crc1, sums.crc2, confidence=3),
-                _db_entry_with_track(3, 1, sums.crc1, sums.crc2, confidence=41),
-                _db_entry_with_track(3, 1, sums.crc1, sums.crc2, confidence=12),
+                _db_entry_with_track(3, 1, sums.crc2, confidence=3),
+                _db_entry_with_track(3, 1, sums.crc2, confidence=41),
+                _db_entry_with_track(3, 1, sums.crc2, confidence=12),
             ]
         )
         outcome, _ = self._verify(second, plan)
@@ -2999,9 +2997,7 @@ class TestVerifyExtractedTrack:
         toc = self._toc()
         gap_pcm = with_gap_window(second, prev_tail, next_head)
         gap_sums = compute_track_checksums(gap_pcm, track_number=2, track_count=3)
-        plan = self._acqui_plan(
-            [_db_entry_with_track(3, 1, gap_sums.crc1, gap_sums.crc2)]
-        )
+        plan = self._acqui_plan([_db_entry_with_track(3, 1, gap_sums.crc1)])
 
         with patch(
             "cd_ripper.core.track_processor.read_track_pcm", side_effect=_fake_read
@@ -3030,7 +3026,7 @@ class TestVerifyExtractedTrack:
         # share a crc2 collision, so use a non-constant pattern here).
         other_pcm = (bytes(range(16)) * 9999)[: 10 * SECTOR_SIZE]
         other = compute_track_checksums(other_pcm, 2, 3)
-        entry = _db_entry_with_track(3, 1, other.crc1, other.crc2)
+        entry = _db_entry_with_track(3, 1, other.crc1)
         plan = self._acqui_plan([entry])
 
         toc = self._toc()
@@ -3446,14 +3442,22 @@ class TestRipSessionVerificationPlan:
                 disc_id1=0,
                 disc_id2=0,
                 cddb_id=0,
-                tracks=(DBTrackEntry(confidence=1, crc1=0, crc2=0),),
+                tracks=(DBTrackEntry(confidence=1, crc=0),),
             ),
         )
         found = LookupFound(entries=entries, url="https://x.test/raw/0")
         log_lines = []
         session.log_cb = log_lines.append
 
-        with patch("cd_ripper.core.ripper.AccurateRipClient") as mock_client_cls:
+        from cd_ripper.core.ctdb import CtdbOffline
+
+        with (
+            patch("cd_ripper.core.ripper.AccurateRipClient") as mock_client_cls,
+            patch(
+                "cd_ripper.core.ripper.lookup_ctdb",
+                return_value=CtdbOffline("test offline"),
+            ),
+        ):
             mock_client_cls.return_value.resolve.return_value = found
             plan = session._build_verification_plan(toc)
 
@@ -3475,9 +3479,17 @@ class TestRipSessionVerificationPlan:
         session = self._session(tmp_path, "accuraterip")
         offline = LookupOffline(reason="network down")
         session.log_cb = _noop
-        with patch(
-            "cd_ripper.core.ripper.AccurateRipClient",
-            return_value=MagicMock(resolve=MagicMock(return_value=offline)),
+        from cd_ripper.core.ctdb import CtdbOffline
+
+        with (
+            patch(
+                "cd_ripper.core.ripper.AccurateRipClient",
+                return_value=MagicMock(resolve=MagicMock(return_value=offline)),
+            ),
+            patch(
+                "cd_ripper.core.ripper.lookup_ctdb",
+                return_value=CtdbOffline("test offline"),
+            ),
         ):
             plan = session._build_verification_plan(toc)
         assert isinstance(plan.lookup, LookupOffline)
@@ -3510,6 +3522,7 @@ class TestRipSessionVerificationPlan:
         with (
             patch("cd_ripper.core.ripper.probe_ffmpeg", return_value={"version": "t"}),
             patch("cd_ripper.core.ripper.read_toc", return_value=toc),
+            patch("cd_ripper.core.ripper.read_full_toc", return_value=[]),
             patch("cd_ripper.core.ripper.spin_down_drive"),
             patch("cd_ripper.core.ripper.RipTask", _CaptureTask),
         ):
@@ -3518,3 +3531,248 @@ class TestRipSessionVerificationPlan:
         plan = captures[0]
         assert plan.mode is RipVerificationMode.TWICE
         assert plan.toc == tuple(toc)
+
+
+class TestTestAndCopy:
+    """WP-9: verify every track first; encode only tracks that passed."""
+
+    def test_encode_runs_after_verification_and_never_for_mismatch(self, tmp_path):
+        from cd_ripper.core.ripper import (
+            TrackVerification,
+            VerificationMethod,
+            VerificationStatus,
+            write_pcm_wav,
+        )
+
+        events: list[tuple[str, int]] = []
+        encoded_inputs: list[str] = []
+        results: dict[int, tuple[bool, str]] = {}
+        toc = [
+            _make_toc_entry(number=1, start_lba=0, sectors=10),
+            _make_toc_entry(number=2, start_lba=10, sectors=10),
+        ]
+        tracks = [
+            _make_track(number=1, title="One"),
+            _make_track(number=2, title="Two"),
+        ]
+
+        def fake_extract(**kwargs):
+            events.append(("extract", kwargs["track_num"]))
+            write_pcm_wav(kwargs["out_wav"], b"\x11" * 2352)
+
+        def fake_verify(**kwargs):
+            num = kwargs["track_num"]
+            events.append(("verify", num))
+            status = (
+                VerificationStatus.VERIFIED if num == 1 else VerificationStatus.MISMATCH
+            )
+            return TrackVerification(status, "test", 0, VerificationMethod.RIP_TWICE)
+
+        def fake_ffmpeg(_ffmpeg, args, **_kwargs):
+            num = int(args[args.index("-i") + 1].rsplit("_", 1)[1].split(".")[0])
+            events.append(("encode", num))
+            encoded_inputs.append(args[args.index("-i") + 1])
+            return 0, ""
+
+        def on_done(num, ok, _path, msg):
+            results[num] = (ok, msg)
+
+        session = RipSession(
+            drive="D:",
+            tracks=tracks,
+            out_dir=str(tmp_path),
+            fmt="FLAC",
+            quality_args=None,
+            progress_cb=_noop,
+            track_done_cb=on_done,
+            session_done_cb=_noop,
+            ffmpeg_path="ffmpeg",
+            log_cb=_noop,
+            verify_mode="off",
+            test_and_copy=True,
+            enable_htoa=False,
+        )
+        assert session.verify_mode is RipVerificationMode.TWICE
+        with (
+            patch("cd_ripper.core.ripper.probe_ffmpeg", return_value={"version": "t"}),
+            patch("cd_ripper.core.ripper.read_toc", return_value=toc),
+            patch("cd_ripper.core.ripper.read_full_toc", return_value=[]),
+            patch("cd_ripper.core.ripper.extract_htoa"),
+            patch("cd_ripper.core.ripper.spin_down_drive"),
+            patch(
+                "cd_ripper.core.encoding_pipeline.extract_track_scsi",
+                side_effect=fake_extract,
+            ),
+            patch(
+                "cd_ripper.core.encoding_pipeline.read_wav_pcm",
+                return_value=b"\x00" * 2352,
+            ),
+            patch(
+                "cd_ripper.core.encoding_pipeline.verify_extracted_track",
+                side_effect=fake_verify,
+            ),
+            patch(
+                "cd_ripper.core.encoding_pipeline._run_ffmpeg_streaming",
+                side_effect=fake_ffmpeg,
+            ),
+        ):
+            session._run_session()
+
+        assert events == [
+            ("extract", 1),
+            ("verify", 1),
+            ("extract", 2),
+            ("verify", 2),
+            ("encode", 1),
+        ]
+        assert len(encoded_inputs) == 1
+        assert not os.path.exists(encoded_inputs[0])
+        assert not os.path.exists(os.path.dirname(encoded_inputs[0]))
+        assert results[1][0] is True
+        assert results[2][0] is False
+        assert "Not accurate" in results[2][1]
+        log_text = (tmp_path / "rip.log").read_text(encoding="utf-8")
+        assert "Test and copy: yes" in log_text
+        assert "Track 01: One" in log_text
+        assert "Track 02: Two" in log_text
+
+
+class TestHtoaCueArchival:
+    """WP-9: HTOA.wav and CUE output measured from fixture PCM."""
+
+    def test_session_writes_htoa_wav_and_cue_indexes(self, tmp_path):
+        from cd_ripper.core.track_processor import read_wav_pcm, write_pcm_wav
+
+        pcm = bytes(((i * 13) % 251) + 1 for i in range(150 * 2352))
+        toc = [_make_toc_entry(number=1, start_lba=0, sectors=100)]
+        track = _make_track(number=1, title="One")
+
+        def fake_extract(**kwargs):
+            write_pcm_wav(kwargs["out_wav"], b"\x22" * 2352)
+
+        session = RipSession(
+            drive="D:",
+            tracks=[track],
+            out_dir=str(tmp_path),
+            fmt="WAV",
+            quality_args=None,
+            progress_cb=_noop,
+            track_done_cb=_noop,
+            session_done_cb=_noop,
+            ffmpeg_path="ffmpeg",
+            log_cb=_noop,
+            verify_mode="off",
+            write_cue=True,
+        )
+        with (
+            patch("cd_ripper.core.ripper.probe_ffmpeg", return_value={"version": "t"}),
+            patch("cd_ripper.core.ripper.read_toc", return_value=toc),
+            patch("cd_ripper.core.ripper.read_full_toc", return_value=[]),
+            patch(
+                "cd_ripper.core.track_processor.read_htoa_pcm",
+                return_value=pcm,
+            ),
+            patch("cd_ripper.core.ripper.spin_down_drive"),
+            patch(
+                "cd_ripper.core.encoding_pipeline.extract_track_scsi",
+                side_effect=fake_extract,
+            ),
+            patch(
+                "cd_ripper.core.encoding_pipeline._run_ffmpeg_streaming",
+                return_value=(0, ""),
+            ),
+        ):
+            session._run_session()
+
+        album_dir = tmp_path / "Album Artist" / "[2024] Album"
+        htoa_path = album_dir / "HTOA.wav"
+        assert htoa_path.exists()
+        assert read_wav_pcm(str(htoa_path)) == pcm
+        cue_text = (album_dir / "Album.cue").read_text(encoding="utf-8")
+        assert "REM HTOA: 150 sectors" in cue_text
+        assert "REM HTOA file: HTOA.wav" in cue_text
+        assert 'FILE "HTOA.wav"' not in cue_text
+        # The CUE stays a valid per-track sheet: one FILE per encoded track.
+        sheet = parse_cue_file(str(album_dir / "Album.cue"))
+        assert len(sheet.files) == 1
+        assert sheet.files[0].filename == "01 - One.wav"
+        assert sheet.files[0].tracks[0].index01 is not None
+        assert session.htoa_result.status == "present"
+        assert session.htoa_result.sectors == 150
+
+
+class TestSessionConfigAndCdtext:
+    """WP-9 audit fixes: injected verification config and CD-TEXT log summary."""
+
+    def test_injected_verification_config_is_not_overwritten(self, tmp_path):
+        config = RipVerificationConfig(read_mode="paranoid", read_attempts=6)
+        session = RipSession(
+            drive="D:",
+            tracks=[_make_track(number=1)],
+            out_dir=str(tmp_path),
+            fmt="FLAC",
+            quality_args=None,
+            progress_cb=_noop,
+            track_done_cb=_noop,
+            session_done_cb=_noop,
+            log_cb=_noop,
+            verification_config=config,
+            cdtext_summary="album='CD Album', tracks=1",
+        )
+        assert session.verification_config.read_mode is ReadMode.PARANOID
+        assert session.verification_config.read_attempts == 6
+        assert session.cdtext_summary == "album='CD Album', tracks=1"
+        assert session.verification_config.read_mode is config.read_mode
+
+    def test_full_toc_pregap_reaches_htoa_and_log_carries_cdtext(self, tmp_path):
+        from cd_ripper.core.ripper import HtoaResult
+
+        legacy = [
+            {
+                "number": 1,
+                "start_lba": 0,
+                "end_lba": 9,
+                "sectors": 10,
+            }
+        ]
+        full = [
+            {
+                "number": 1,
+                "start_lba": 0,
+                "end_lba": 9,
+                "sectors": 10,
+                "pregap_start_lba": -150,
+                "pregap_sectors": 150,
+            }
+        ]
+        captured: list[tuple[int, int]] = []
+
+        def fake_htoa(_drive, _out, _log, *, pregap_sectors, pregap_start_lba):
+            captured.append((pregap_sectors, pregap_start_lba))
+            return HtoaResult("none", sectors=pregap_sectors)
+
+        session = RipSession(
+            drive="D:",
+            tracks=[],
+            out_dir=str(tmp_path),
+            fmt="FLAC",
+            quality_args=None,
+            progress_cb=_noop,
+            track_done_cb=_noop,
+            session_done_cb=_noop,
+            log_cb=_noop,
+            verify_mode="off",
+            cdtext_summary="album='CD Album', tracks=1",
+        )
+        with (
+            patch("cd_ripper.core.ripper.probe_ffmpeg", return_value={"version": "t"}),
+            patch("cd_ripper.core.ripper.read_toc", return_value=legacy),
+            patch("cd_ripper.core.ripper.read_full_toc", return_value=full),
+            patch("cd_ripper.core.ripper.extract_htoa", side_effect=fake_htoa),
+            patch("cd_ripper.core.ripper.spin_down_drive"),
+        ):
+            session._run_session()
+        assert captured == [(150, -150)]
+        log_text = (tmp_path / "rip.log").read_text(encoding="utf-8")
+        assert "CD-TEXT: album='CD Album', tracks=1" in log_text
+        assert "Track 01: start LBA 0, 10 sectors" in log_text

@@ -1,4 +1,5 @@
 """
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 tests/test_accuraterip.py
 
 Tests for cd_ripper/core/accuraterip.py — the clean-room AccurateRip
@@ -267,11 +268,11 @@ class TestWithGapWindow:
 def _fixture_payload() -> bytes:
     header = bytes([2]) + struct.pack("<III", 0x0000F21C, 0x00027EF8, 0x05021002)
 
-    def track(confidence: int, crc1: int) -> bytes:
-        return bytes([confidence]) + struct.pack("<II", crc1, 0)
+    def track(confidence: int, crc: int, frame450_crc: int = 0) -> bytes:
+        return bytes([confidence]) + struct.pack("<II", crc, frame450_crc)
 
-    entry0 = header + track(12, 0x284FC705) + track(20, 0x9CC1F32E)
-    entry1 = header + track(7, 0xDC77F9AB) + track(7, 0xDD97D2C3)
+    entry0 = header + track(12, 0x284FC705, 0x11223344) + track(20, 0x9CC1F32E)
+    entry1 = header + track(7, 0xDC77F9AB, 0x55667788) + track(7, 0xDD97D2C3)
     return entry0 + entry1
 
 
@@ -285,14 +286,14 @@ class TestParseDbPayload:
         assert e0.disc_id2 == 0x00027EF8
         assert e0.cddb_id == 0x05021002
         assert e0.tracks == (
-            DBTrackEntry(confidence=12, crc1=0x284FC705, crc2=0),
-            DBTrackEntry(confidence=20, crc1=0x9CC1F32E, crc2=0),
+            DBTrackEntry(confidence=12, crc=0x284FC705, frame450_crc=0x11223344),
+            DBTrackEntry(confidence=20, crc=0x9CC1F32E, frame450_crc=0),
         )
 
         e1 = entries[1]
         assert e1.tracks == (
-            DBTrackEntry(confidence=7, crc1=0xDC77F9AB, crc2=0),
-            DBTrackEntry(confidence=7, crc1=0xDD97D2C3, crc2=0),
+            DBTrackEntry(confidence=7, crc=0xDC77F9AB, frame450_crc=0x55667788),
+            DBTrackEntry(confidence=7, crc=0xDD97D2C3, frame450_crc=0),
         )
 
     def test_parse_entry_rejects_truncation(self) -> None:
@@ -403,37 +404,44 @@ class TestVerifyTrack:
                 disc_id2=0,
                 cddb_id=0,
                 tracks=tuple(
-                    DBTrackEntry(confidence=c, crc1=a, crc2=b) for c, a, b in tracks
+                    DBTrackEntry(confidence=c, crc=crc, frame450_crc=crc450)
+                    for c, crc, crc450 in tracks
                 ),
             )
             for tracks in track_lists
         ]
 
-    def test_crc1_match_verifies(self) -> None:
-        entries = self._entries([(5, 0xAAAA, 0xBBBB)])
+    def test_v1_submitted_crc_match_verifies(self) -> None:
+        entries = self._entries([(5, 0xAAAA, 0)])
         status = verify_track(TrackChecksums(0xAAAA, 0), entries, 0)
         assert status is VerificationStatus.VERIFIED
 
-    def test_crc2_match_verifies(self) -> None:
-        entries = self._entries([(5, 0xAAAA, 0xBBBB)])
+    def test_v2_submitted_crc_match_verifies(self) -> None:
+        # The database stores one primary checksum, submitted as v1 or v2.
+        entries = self._entries([(5, 0xBBBB, 0)])
         status = verify_track(TrackChecksums(0xCCCC, 0xBBBB), entries, 0)
         assert status is VerificationStatus.VERIFIED
 
-    def test_no_match_is_mismatch(self) -> None:
+    def test_frame450_crc_does_not_verify_track(self) -> None:
         entries = self._entries([(5, 0xAAAA, 0xBBBB)])
+        status = verify_track(TrackChecksums(0xCCCC, 0xBBBB), entries, 0)
+        assert status is VerificationStatus.MISMATCH
+
+    def test_no_match_is_mismatch(self) -> None:
+        entries = self._entries([(5, 0xAAAA, 0)])
         status = verify_track(TrackChecksums(0x1111, 0x2222), entries, 0)
         assert status is VerificationStatus.MISMATCH
 
     def test_any_record_matching_wins(self) -> None:
         entries = self._entries(
-            [(3, 0x1111, 0x2222)],
-            [(9, 0xAAAA, 0x3333)],
+            [(3, 0x1111, 0)],
+            [(9, 0xAAAA, 0)],
         )
         status = verify_track(TrackChecksums(0xAAAA, 0xFFFF), entries, 0)
         assert status is VerificationStatus.VERIFIED
 
     def test_track_beyond_entry_count_is_mismatch(self) -> None:
-        entries = self._entries([(5, 0xAAAA, 0xBBBB)])
+        entries = self._entries([(5, 0xAAAA, 0)])
         status = verify_track(TrackChecksums(0xAAAA, 0), entries, 3)
         assert status is VerificationStatus.MISMATCH
 
@@ -458,33 +466,38 @@ class TestMatchTrack:
                 disc_id2=0,
                 cddb_id=0,
                 tracks=tuple(
-                    DBTrackEntry(confidence=c, crc1=a, crc2=b) for c, a, b in tracks
+                    DBTrackEntry(confidence=c, crc=crc, frame450_crc=crc450)
+                    for c, crc, crc450 in tracks
                 ),
             )
             for tracks in track_lists
         ]
 
     def test_v1_match_reports_confidence_and_which_crc(self) -> None:
-        entries = self._entries([(5, 0xAAAA, 0xBBBB)])
+        entries = self._entries([(5, 0xAAAA, 0)])
         match = match_track(TrackChecksums(0xAAAA, 0), entries, 0)
         assert match == DBMatch(confidence=5, crc="v1", entry_index=0)
 
-    def test_v2_match_reports_which_crc(self) -> None:
-        entries = self._entries([(5, 0xAAAA, 0xBBBB)])
+    def test_v2_submitted_match_reports_which_crc(self) -> None:
+        entries = self._entries([(5, 0xBBBB, 0)])
         match = match_track(TrackChecksums(0xCCCC, 0xBBBB), entries, 0)
         assert match is not None
         assert match.crc == "v2"
         assert match.confidence == 5
 
-    def test_no_match_is_none(self) -> None:
+    def test_frame450_crc_never_matches_primary(self) -> None:
         entries = self._entries([(5, 0xAAAA, 0xBBBB)])
+        assert match_track(TrackChecksums(0xCCCC, 0xBBBB), entries, 0) is None
+
+    def test_no_match_is_none(self) -> None:
+        entries = self._entries([(5, 0xAAAA, 0)])
         assert match_track(TrackChecksums(0x1111, 0x2222), entries, 0) is None
 
     def test_highest_confidence_wins_across_records(self) -> None:
         entries = self._entries(
-            [(3, 0xAAAA, 0x1111)],
-            [(41, 0xAAAA, 0x2222)],
-            [(12, 0xAAAA, 0x3333)],
+            [(3, 0xAAAA, 0)],
+            [(41, 0xAAAA, 0)],
+            [(12, 0xAAAA, 0)],
         )
         match = match_track(TrackChecksums(0xAAAA, 0), entries, 0)
         assert match is not None
@@ -494,13 +507,13 @@ class TestMatchTrack:
     def test_track_beyond_a_record_is_skipped_not_fatal(self) -> None:
         # A record with fewer tracks (a short pressing) must not abort the
         # search for a later record that does describe this track.
-        entries = self._entries([(9, 0x1111, 0x2222)], [(4, 0xAAAA, 0x3333)])
+        entries = self._entries([(9, 0x1111, 0)], [(4, 0xAAAA, 0)])
         match = match_track(TrackChecksums(0xAAAA, 0), entries, 0)
         assert match is not None
         assert match.confidence == 4
 
     def test_verify_track_remains_a_status_only_view(self) -> None:
-        entries = self._entries([(5, 0xAAAA, 0xBBBB)])
+        entries = self._entries([(5, 0xAAAA, 0)])
         assert (
             verify_track(TrackChecksums(0xAAAA, 0), entries, 0)
             is VerificationStatus.VERIFIED
@@ -576,4 +589,5 @@ class TestDescribeVerification:
             "rip-twice",
             "accuraterip-track",
             "accuraterip-gap",
+            "ctdb",
         ]

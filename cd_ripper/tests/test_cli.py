@@ -1,4 +1,5 @@
 """
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 tests/test_cli.py
 Tests for cd_ripper/cli.py — the click command that drives a RipSession
 and formats the results.
@@ -78,6 +79,66 @@ class TestCdRipDryRun:
         )
         assert result.exit_code == 0
         assert "1,2" in result.output
+
+
+class TestWp9ReadOptions:
+    def test_dry_run_shows_read_options(self, runner: CliRunner) -> None:
+        result = runner.invoke(
+            cli,
+            [
+                "cd-rip",
+                "D:",
+                "--output-dir",
+                "/out",
+                "--dry",
+                "--read-mode",
+                "paranoid",
+                "--read-attempts",
+                "5",
+                "--test-and-copy",
+            ],
+        )
+        assert result.exit_code == 0
+        assert "Read mode: paranoid (attempts: 5)" in result.output
+        assert "Test/copy: yes" in result.output
+
+    def test_options_reach_ripsession(self, runner: CliRunner) -> None:
+        captured: dict[str, Any] = {}
+        with patch.object(
+            ripper, "RipSession", side_effect=_fake_session_factory(captured)
+        ):
+            result = runner.invoke(
+                cli,
+                [
+                    "cd-rip",
+                    "D:",
+                    "--output-dir",
+                    "/out",
+                    "--read-mode",
+                    "paranoid",
+                    "--read-attempts",
+                    "5",
+                    "--test-and-copy",
+                ],
+            )
+        assert result.exit_code == 0
+        assert captured["read_mode"] == "paranoid"
+        assert captured["read_attempts"] == 5
+        assert captured["test_and_copy"] is True
+
+    def test_read_attempts_below_three_is_rejected(self, runner: CliRunner) -> None:
+        result = runner.invoke(
+            cli,
+            ["cd-rip", "D:", "--output-dir", "/out", "--read-attempts", "2"],
+        )
+        assert result.exit_code == 2
+
+    def test_unknown_read_mode_is_rejected(self, runner: CliRunner) -> None:
+        result = runner.invoke(
+            cli,
+            ["cd-rip", "D:", "--output-dir", "/out", "--read-mode", "turbo"],
+        )
+        assert result.exit_code == 2
 
 
 class TestQualityOptions:

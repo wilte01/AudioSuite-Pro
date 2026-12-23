@@ -23,6 +23,26 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **CD Ripper gains archival extraction, verification and logging.** Read TOC
+  in full mode and CD-TEXT packs, so disc titles and artists fill empty
+  metadata before the online lookup and never overwrite fields you edited. A
+  non-silent pre-track-1 hidden track is saved as `HTOA.wav` in the album
+  folder and noted in the CUE sheet with `REM HTOA` lines; a
+  silent pregap reports none and a refused read reports HTOA unreadable and
+  continues. AccurateRip mode also checks the verify-only CUETools Database
+  (CTDB): a match can upgrade a no-entry or offline result, a mismatch blocks
+  the track, and nothing is uploaded. Read Mode offers Burst, Secure (the
+  default) and Paranoid, where Paranoid requests the C2 check on every read
+  and needs Read Attempts (default 4, minimum 3) clean agreeing reads.
+  Test and Copy verifies every track to temporary PCM before encoding only
+  the tracks that passed. Every session writes an EAC-style `rip.log` with
+  the drive, TOC, HTOA, CD-TEXT, read mode, retries, C2/SCSI errors,
+  AccurateRip/CTDB results and per-track outcomes. The Metadata step adds
+  Discogs candidate search by barcode/catalogue number or artist and title
+  through the shared provider; candidates are shown and never selected for
+  you. The same options are on the Setup tab, the Master Driver card and as
+  `--read-mode`, `--read-attempts` and `--test-and-copy` on `audiosuite cd-rip`.
+  CD Ripper remains Windows-only.
 - **The Tag Editor looks up release metadata from MusicBrainz and Discogs.**
   **Lookup...** on the Setup tab opens a panel that prefills Artist, Title,
   Album and Year from the selected file, searches MusicBrainz, Discogs or
@@ -125,6 +145,14 @@ used once, and every bullet belongs to exactly one of them.
   figures are updated to match.
 
 ### Fixed
+- **CD Ripper now verifies AccurateRip v2 submissions correctly and detects
+  read offsets on discs whose database entries carry the v2 checksum.**
+  Matching tries both local checksums against the single primary checksum the
+  database stores, never against the Frame450CRC field, and the offset scan
+  uses Frame450CRC for entries submitted as v2 before confirming with the full
+  verification pass; a read-offset scan also retries transient drive errors
+  with a reopened handle before skipping a track. MusicBrainz network
+  timeouts are now a non-fatal warning, so CD-TEXT and manual metadata load.
 - **M4A and MP4 files now accept the `disc` field.** A shared editable-tag
   guard rejected `disc` before the existing `disk` atom branch could run. Tag
   Editor, Copy Fields, CSV import and filename patterns can write it now.

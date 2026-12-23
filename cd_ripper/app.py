@@ -16,6 +16,9 @@ mode into the Setup tab, so the card's two choices reach the rip.
 
 Changed in 3.5.1: adds the shared Quick Help section index beside Help and
 Glossary.
+
+Changed in 3.8.0: carries read mode, read attempts and test-and-copy from a
+driver launch into the Setup tab (WP-9).
 """
 
 import tkinter as tk
@@ -54,6 +57,9 @@ class CDRipperApp(UIHelperMixin):
         verify: str = "",
         tracks: str = "",
         cue: bool = False,
+        read_mode: str = "",
+        read_attempts: str = "",
+        test_and_copy: bool = False,
     ) -> None:
         self.root = root
         self.error_logger, _ = bootstrap_tool_app(
@@ -75,6 +81,9 @@ class CDRipperApp(UIHelperMixin):
             verify=verify,
             tracks=tracks,
             cue=cue,
+            read_mode=read_mode,
+            read_attempts=read_attempts,
+            test_and_copy=test_and_copy,
         )
 
     def _apply_styles(self) -> None:
@@ -196,6 +205,9 @@ class CDRipperApp(UIHelperMixin):
         verify: str,
         tracks: str,
         cue: bool,
+        read_mode: str = "",
+        read_attempts: str = "",
+        test_and_copy: bool = False,
     ) -> None:
         """Pre-fill widgets from the Master Driver / CLI arguments.
 
@@ -213,6 +225,9 @@ class CDRipperApp(UIHelperMixin):
             cue=cue,
             quality=quality,
             verify=verify,
+            read_mode=read_mode,
+            read_attempts=read_attempts,
+            test_and_copy=test_and_copy,
         )
         selection = cli_args.parse_track_selection(tracks)
         if selection:
@@ -263,5 +278,8 @@ def main() -> None:
         verify=args.verify,
         tracks=args.tracks,
         cue=args.cue,
+        read_mode=args.read_mode,
+        read_attempts=args.read_attempts,
+        test_and_copy=args.test_and_copy,
     )
     root.mainloop()

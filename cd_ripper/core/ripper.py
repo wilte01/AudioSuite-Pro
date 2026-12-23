@@ -22,11 +22,15 @@ Changed in 1.4.0: a session always signals completion (an unhandled
 fatal TOC/drive error for the caller, and treats a failed spin-down as
 non-fatal.
 Changed in 3.3.1: the track loop honours the shared stop signal.
+Changed in 3.8.0: adds read modes, CTDB lookup, HTOA archival, test-and-copy
+staging and the EAC-style rip log (WP-9).
 """
 
 import dataclasses
 import logging as _logging
 import os
+import shutil
+import tempfile
 import threading
 from collections.abc import Callable
 from typing import Any, cast
@@ -68,6 +72,25 @@ from cd_ripper.core.accuraterip import (  # noqa: F401
     with_gap_window,
 )
 
+# ── Re-exports from ctdb ──────────────────────────────────────────────────
+from cd_ripper.core.ctdb import (  # noqa: F401
+    CTDB_LOOKUP_URL,
+    CtdbClient,
+    CtdbEntry,
+    CtdbFound,
+    CtdbLookupResult,
+    CtdbNotFound,
+    CtdbOffline,
+    CtdbStatus,
+    CtdbTrackOutcome,
+    build_ctdb_toc,
+    compute_disc_crc,
+    compute_track_crc,
+    evaluate_track,
+    lookup_ctdb,
+    parse_ctdb_xml,
+)
+
 # ── Re-exports from drive_handler ─────────────────────────────────────────
 from cd_ripper.core.drive_handler import (  # noqa: F401
     _CDROM_TOC,
@@ -79,6 +102,11 @@ from cd_ripper.core.drive_handler import (  # noqa: F401
     _msf_to_lba,
     _open_device,
     _read_cd_scsi,
+    build_read_cd_cdb,
+    build_read_toc_cdb,
+    read_cdtext,
+    read_full_toc,
+    read_htoa_pcm,
     read_toc,
     spin_down_drive,
 )
@@ -119,8 +147,27 @@ from cd_ripper.core.read_offset import (  # noqa: F401
     set_read_offset_frames,
 )
 
+# ── Re-exports from rip_log ───────────────────────────────────────────────
+from cd_ripper.core.rip_log import (  # noqa: F401
+    RipLogRecord,
+    TrackLogEntry,
+    format_eac_log,
+    write_rip_log,
+)
+
+# ── Re-exports from toc_parser ────────────────────────────────────────────
+from cd_ripper.core.toc_parser import (  # noqa: F401
+    CdText,
+    CdTextTrack,
+    parse_cdtext_packs,
+    parse_full_toc,
+)
+
 # ── Re-exports from track_processor ───────────────────────────────────────
 from cd_ripper.core.track_processor import (  # noqa: F401
+    HtoaResult,
+    ReadMode,
+    ReadStatistics,
     RipVerificationConfig,
     RipVerificationMode,
     TrackVerification,
@@ -129,15 +176,30 @@ from cd_ripper.core.track_processor import (  # noqa: F401
     _read_verified_chunk,
     _resolve_by_majority,
     diagnose_c2_reliability,
+    extract_htoa,
     extract_track_scsi,
     read_track_pcm,
     read_wav_pcm,
     verify_extracted_track,
+    write_pcm_wav,
 )
 
 __all__ = [
     "ACCURATERIP_URL",
+    "CTDB_LOOKUP_URL",
     "C2_FLAG_BYTES_PER_SECTOR",
+    "CtdbClient",
+    "CtdbEntry",
+    "CtdbFound",
+    "CtdbNotFound",
+    "CtdbOffline",
+    "CtdbStatus",
+    "CtdbTrackOutcome",
+    "HtoaResult",
+    "ReadMode",
+    "ReadStatistics",
+    "RipLogRecord",
+    "TrackLogEntry",
     "DBEntry",
     "DBMatch",
     "DBTrackEntry",
@@ -182,20 +244,35 @@ __all__ = [
     "_resolve_by_majority",
     "_safe_filename",
     "aligned_track_pcm",
+    "build_ctdb_toc",
+    "build_read_cd_cdb",
+    "build_read_toc_cdb",
+    "compute_disc_crc",
     "compute_disc_ids",
+    "compute_track_crc",
     "compute_track_checksums",
     "compute_track_read_layout",
     "describe_verification",
     "detect_read_offset_frames",
     "diagnose_c2_reliability",
+    "evaluate_track",
+    "extract_htoa",
     "extract_track_scsi",
+    "format_eac_log",
     "get_quality_options",
     "get_read_offset_frames",
+    "lookup_ctdb",
     "match_track",
     "pad_tail_shortfall",
+    "parse_cdtext_packs",
+    "parse_ctdb_xml",
     "parse_db_entry",
     "parse_db_payload",
+    "parse_full_toc",
     "probe_ffmpeg",
+    "read_cdtext",
+    "read_full_toc",
+    "read_htoa_pcm",
     "read_toc",
     "read_track_pcm",
     "read_wav_pcm",
@@ -205,6 +282,8 @@ __all__ = [
     "verify_extracted_track",
     "verify_track",
     "with_gap_window",
+    "write_pcm_wav",
+    "write_rip_log",
 ]
 
 # ── RipSession (orchestration) ─────────────────────────────────────────────
@@ -228,6 +307,12 @@ class RipSession:
         write_cue: bool = False,
         verification_config: RipVerificationConfig | None = None,
         verify_mode: str | RipVerificationMode = "off",
+        read_mode: str | ReadMode | None = None,
+        read_attempts: int | None = None,
+        test_and_copy: bool = False,
+        enable_htoa: bool = True,
+        ctdb_client: CtdbClient | None = None,
+        cdtext_summary: str = "none",
     ) -> None:
         self.drive = drive
         self.tracks = tracks
@@ -261,11 +346,26 @@ class RipSession:
             base_config = dataclasses.replace(
                 base_config, read_offset_frames=stored_offset
             )
+        overrides: dict[str, Any] = {}
+        if read_mode is not None:
+            overrides["read_mode"] = read_mode
+        if read_attempts is not None:
+            overrides["read_attempts"] = read_attempts
+        if overrides:
+            base_config = dataclasses.replace(base_config, **overrides)
         self.verification_config = base_config
         if isinstance(verify_mode, RipVerificationMode):
             self.verify_mode = verify_mode
         else:
             self.verify_mode = RipVerificationMode(str(verify_mode or "off"))
+        self.test_and_copy = test_and_copy
+        if self.test_and_copy and self.verify_mode is RipVerificationMode.OFF:
+            self.verify_mode = RipVerificationMode.TWICE
+            self.log_cb("[Verify] Test and copy requires verification; using rip-twice")
+        self.enable_htoa = enable_htoa
+        self._ctdb_client = ctdb_client
+        self.htoa_result = HtoaResult("none")
+        self.cdtext_summary = cdtext_summary or "none"
         self._cancelled = False
         self._current_task: RipTask | None = None
         self._thread: threading.Thread | None = None
@@ -317,44 +417,96 @@ class RipSession:
             self.fatal_error = str(e) or type(e).__name__
             toc = []
 
+        if toc:
+            try:
+                full_toc = read_full_toc(drive_letter, self.log_cb)
+            except (OSError, RuntimeError, AudioSuiteError, ValueError) as exc:
+                _logging.getLogger(__name__).debug("Full TOC read skipped: %s", exc)
+                full_toc = []
+            if full_toc:
+                toc = full_toc
+
         toc_map = {e["number"]: e for e in toc}
         verification_plan = self._build_verification_plan(toc)
 
         done_paths: list[tuple[int, str]] = []
+        track_log: dict[int, TrackLogEntry] = {}
+        for track in self.tracks:
+            num = int(track["number"])
+            track_log[num] = TrackLogEntry(
+                number=num, title=str(track.get("title", ""))
+            )
 
         def _track_done_wrap(num: int, ok: bool, path: str, msg: str) -> None:
+            entry = track_log.setdefault(num, TrackLogEntry(number=num))
+            entry.status = "OK" if ok else "Failed"
+            entry.output = path if ok else ""
+            if ok:
+                entry.verification = msg or entry.verification
+            else:
+                entry.error = msg
             if ok and path:
                 done_paths.append((num, path))
             self.track_done_cb(num, ok, path, msg)
 
-        for index, track in enumerate(self.tracks):
-            if self._cancelled:
-                break
-            if stop_requested():
-                # Stop ends the rip after the track in progress, like cancel.
-                self.log_cb(stopped_note(len(self.tracks) - index, "track").rstrip())
-                break
-            toc_entry = toc_map.get(track["number"])
-            if not toc_entry:
-                self.log_cb(f"[WARN] No TOC entry for track {track['number']}")
-                self.track_done_cb(track["number"], False, "", "No TOC entry found")
-                continue
-            task = RipTask(
-                drive=self.drive,
-                track=track,
-                toc_entry=toc_entry,
-                out_dir=self.out_dir,
-                fmt=self.fmt,
-                codec_args=self.codec_args,
-                progress_cb=self.progress_cb,
-                done_cb=_track_done_wrap,
-                ffmpeg_path=self.ffmpeg,
-                log_cb=self.log_cb,
-                verification_config=self.verification_config,
-                verification=verification_plan,
+        if toc and self.enable_htoa:
+            first = toc[0]
+            pregap_sectors = int(first.get("pregap_sectors", 150))
+            pregap_start = int(
+                first.get(
+                    "pregap_start_lba",
+                    int(first.get("start_lba", 0)) - pregap_sectors,
+                )
             )
-            self._current_task = task
-            task.run()
+            self.htoa_result = extract_htoa(
+                drive_letter,
+                self._htoa_target_dir(),
+                self.log_cb,
+                pregap_sectors=pregap_sectors,
+                pregap_start_lba=pregap_start,
+            )
+        else:
+            self.htoa_result = HtoaResult("none")
+
+        if self.test_and_copy:
+            self._run_test_and_copy(
+                drive_letter,
+                toc_map,
+                verification_plan,
+                _track_done_wrap,
+                track_log,
+            )
+        else:
+            for index, track in enumerate(self.tracks):
+                if self._cancelled:
+                    break
+                if stop_requested():
+                    self.log_cb(
+                        stopped_note(len(self.tracks) - index, "track").rstrip()
+                    )
+                    break
+                toc_entry = toc_map.get(track["number"])
+                if not toc_entry:
+                    self.log_cb(f"[WARN] No TOC entry for track {track['number']}")
+                    _track_done_wrap(track["number"], False, "", "No TOC entry found")
+                    continue
+                task = RipTask(
+                    drive=self.drive,
+                    track=track,
+                    toc_entry=toc_entry,
+                    out_dir=self.out_dir,
+                    fmt=self.fmt,
+                    codec_args=self.codec_args,
+                    progress_cb=self.progress_cb,
+                    done_cb=_track_done_wrap,
+                    ffmpeg_path=self.ffmpeg,
+                    log_cb=self.log_cb,
+                    verification_config=self.verification_config,
+                    verification=verification_plan,
+                )
+                self._current_task = task
+                task.run()
+                self._merge_task_log(track_log, task)
         # Spin down the drive now ripping is complete.
         # Best-effort: a spin-down failure must not abort the session, but it
         # must never be silently swallowed -- we log it at WARNING level.
@@ -369,6 +521,174 @@ class RipSession:
             )
         if self.write_cue and done_paths:
             self._write_rip_cue(done_paths)
+        self._write_session_log(toc, verification_plan, track_log)
+
+    def _htoa_target_dir(self) -> str:
+        """Return the album folder where ``HTOA.wav`` belongs."""
+        if not self.tracks:
+            return self.out_dir
+        t = self.tracks[0]
+        track_artist = _safe_filename(t.get("artist", ""))
+        album_artist = _safe_filename(t.get("album_artist", "")) or track_artist
+        album = _safe_filename(t.get("album", "Unknown Album"))
+        year = _safe_filename(t.get("year", ""))
+        album_folder = f"[{year}] {album}" if year else album
+        return os.path.join(
+            self.out_dir, album_artist or "Unknown Artist", album_folder
+        )
+
+    @staticmethod
+    def _merge_task_log(track_log: dict[int, TrackLogEntry], task: RipTask) -> None:
+        track = getattr(task, "track", None) or {}
+        number = track.get("number") if isinstance(track, dict) else None
+        if number is None:
+            return
+        num = int(number)
+        entry = track_log.setdefault(num, TrackLogEntry(number=num))
+        stats = getattr(task, "stats", None)
+        if stats is not None:
+            entry.reads = stats.reads
+            entry.retries = stats.retries
+            entry.c2_errors = stats.c2_errors
+            entry.scsi_errors = stats.scsi_errors
+        label = getattr(task, "verification_label", "")
+        if label:
+            entry.verification = label
+        outcome = getattr(task, "verification_outcome", None)
+        if outcome is not None and getattr(outcome, "ctdb", None) is not None:
+            entry.ctdb = outcome.ctdb.label
+
+    def _run_test_and_copy(
+        self,
+        drive_letter: str,
+        toc_map: dict[int, dict[str, int]],
+        verification_plan: VerificationPlan,
+        track_done_cb: Callable[[int, bool, str, str], None],
+        track_log: dict[int, TrackLogEntry],
+    ) -> None:
+        """Extract and verify every track first, then encode only passes."""
+        tmp_root = tempfile.mkdtemp(prefix="cd_ripper_test_copy_")
+        staged: list[tuple[dict[str, Any], RipTask, str]] = []
+        try:
+            for index, track in enumerate(self.tracks):
+                if self._cancelled:
+                    break
+                if stop_requested():
+                    self.log_cb(
+                        stopped_note(len(self.tracks) - index, "track").rstrip()
+                    )
+                    break
+                num = int(track["number"])
+                toc_entry = toc_map.get(num)
+                if not toc_entry:
+                    self.log_cb(f"[WARN] No TOC entry for track {num}")
+                    track_done_cb(num, False, "", "No TOC entry found")
+                    continue
+                stage_path = os.path.join(tmp_root, f"track_{num:02d}.wav")
+                result: dict[str, Any] = {"ok": False, "msg": "Cancelled"}
+
+                def _stage_done(
+                    _n: int,
+                    ok: bool,
+                    _path: str,
+                    msg: str,
+                    captured: dict[str, Any] = result,
+                ) -> None:
+                    captured["ok"] = ok
+                    captured["msg"] = msg
+
+                stage_task = RipTask(
+                    drive=self.drive,
+                    track=track,
+                    toc_entry=toc_entry,
+                    out_dir=self.out_dir,
+                    fmt=self.fmt,
+                    codec_args=self.codec_args,
+                    progress_cb=self.progress_cb,
+                    done_cb=_stage_done,
+                    ffmpeg_path=self.ffmpeg,
+                    log_cb=self.log_cb,
+                    verification_config=self.verification_config,
+                    verification=verification_plan,
+                    stage_only=True,
+                    staged_wav_path=stage_path,
+                )
+                self._current_task = stage_task
+                stage_task.run()
+                self._merge_task_log(track_log, stage_task)
+                if result["ok"] and not self._cancelled and os.path.exists(stage_path):
+                    staged.append((track, stage_task, stage_path))
+                else:
+                    track_done_cb(num, False, "", str(result["msg"]))
+
+            for track, stage_task, stage_path in staged:
+                if self._cancelled or stop_requested():
+                    break
+
+                task = RipTask(
+                    drive=self.drive,
+                    track=track,
+                    toc_entry=toc_map[int(track["number"])],
+                    out_dir=self.out_dir,
+                    fmt=self.fmt,
+                    codec_args=self.codec_args,
+                    progress_cb=self.progress_cb,
+                    done_cb=track_done_cb,
+                    ffmpeg_path=self.ffmpeg,
+                    log_cb=self.log_cb,
+                    verification_config=self.verification_config,
+                    verification=verification_plan,
+                    staged_wav_path=stage_path,
+                )
+                task.verification_label = stage_task.verification_label
+                task.verification_outcome = stage_task.verification_outcome
+                task.stats = stage_task.stats
+                self._current_task = task
+                task.run()
+                self._merge_task_log(track_log, task)
+        finally:
+            shutil.rmtree(tmp_root, ignore_errors=True)
+
+    def _write_session_log(
+        self,
+        toc: list[dict[str, int]],
+        plan: VerificationPlan,
+        track_log: dict[int, TrackLogEntry],
+    ) -> None:
+        """Write the EAC-style rip log into the output folder."""
+        ar_summary = "not looked up"
+        if isinstance(plan.lookup, LookupFound):
+            ar_summary = f"{len(plan.lookup.entries)} record(s)"
+        elif isinstance(plan.lookup, LookupNotFound):
+            ar_summary = f"not found ({plan.lookup.reason})"
+        elif isinstance(plan.lookup, LookupOffline):
+            ar_summary = f"offline ({plan.lookup.reason})"
+        ctdb_summary = "not looked up"
+        if isinstance(plan.ctdb_lookup, CtdbFound):
+            ctdb_summary = f"{len(plan.ctdb_lookup.entries)} entry(ies)"
+        elif isinstance(plan.ctdb_lookup, CtdbNotFound):
+            ctdb_summary = f"not found ({plan.ctdb_lookup.reason})"
+        elif isinstance(plan.ctdb_lookup, CtdbOffline):
+            ctdb_summary = f"offline ({plan.ctdb_lookup.reason})"
+        read_mode = self.verification_config.read_mode
+        record = RipLogRecord(
+            drive=self.drive,
+            toc=list(toc),
+            htoa_status=self.htoa_result.status,
+            htoa_sectors=self.htoa_result.sectors,
+            cdtext_summary=self.cdtext_summary,
+            read_mode=read_mode.value
+            if isinstance(read_mode, ReadMode)
+            else str(read_mode),
+            read_attempts=self.verification_config.read_attempts,
+            test_and_copy=self.test_and_copy,
+            accurate_rip_summary=ar_summary,
+            ctdb_summary=ctdb_summary,
+            tracks=[track_log[k] for k in sorted(track_log)],
+        )
+        path = os.path.join(self.out_dir, "rip.log")
+        if write_rip_log(path, record):
+            self.log_cb(f"Rip log written: {path}")
 
     def _build_verification_plan(self, toc: list[dict[str, int]]) -> VerificationPlan:
         """Resolve the disc-level verification plan once per session.
@@ -415,7 +735,21 @@ class RipSession:
         else:
             reason = lookup.reason if isinstance(lookup, LookupOffline) else str(lookup)
             self.log_cb(f"[Verify] AccurateRip: offline \u2014 {reason}")
-        return VerificationPlan(mode=self.verify_mode, lookup=lookup, toc=tuple(toc))
+        ctdb_lookup = lookup_ctdb(toc, self._ctdb_client)
+        if isinstance(ctdb_lookup, CtdbFound):
+            self.log_cb(
+                f"[Verify] CTDB: {len(ctdb_lookup.entries)} entry(ies) for this disc"
+            )
+        elif isinstance(ctdb_lookup, CtdbNotFound):
+            self.log_cb(f"[Verify] CTDB: {ctdb_lookup.reason}")
+        else:
+            self.log_cb(f"[Verify] CTDB: offline \u2014 {ctdb_lookup.reason}")
+        return VerificationPlan(
+            mode=self.verify_mode,
+            lookup=lookup,
+            toc=tuple(toc),
+            ctdb_lookup=ctdb_lookup,
+        )
 
     def _write_rip_cue(self, done_paths: list[tuple[int, str]]) -> None:
         """Write one .cue sheet per album folder once all tracks succeeded.
@@ -470,9 +804,18 @@ class RipSession:
                             ),
                         )
                     )
+                rem = (
+                    (
+                        f"HTOA: {self.htoa_result.sectors} sectors",
+                        "HTOA file: HTOA.wav",
+                    )
+                    if self.htoa_result.present
+                    else ()
+                )
                 cue_text = build_cue(
                     title=album_title,
                     performer=album_artist,
+                    rem=rem,
                     files=tuple(files),
                 )
                 write_cue(cue_name, cue_text)

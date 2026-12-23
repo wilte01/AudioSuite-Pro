@@ -1,4 +1,5 @@
 """
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
 
@@ -374,6 +375,11 @@ class TestAppStateAttributeExistence:
     def test_cd_ripper_cue_exists(self, state):
         assert hasattr(state, "cd_ripper_cue")
 
+    def test_cd_ripper_wp9_read_controls_exist(self, state):
+        assert hasattr(state, "cd_ripper_read_mode")
+        assert hasattr(state, "cd_ripper_read_attempts")
+        assert hasattr(state, "cd_ripper_test_and_copy")
+
 
 # ===========================================================================
 # AppState — default values
@@ -609,6 +615,11 @@ class TestAppStateDefaults:
 
     def test_cd_ripper_cue_default_false(self, state):
         assert state.cd_ripper_cue.get() is False
+
+    def test_cd_ripper_wp9_defaults(self, state):
+        assert state.cd_ripper_read_mode.get() == "secure"
+        assert state.cd_ripper_read_attempts.get() == "4"
+        assert state.cd_ripper_test_and_copy.get() is False
 
 
 # ===========================================================================

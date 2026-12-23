@@ -20,6 +20,8 @@ Changed in 3.4.0: the format name is resolved through
 and the Master Driver card) instead of an inline scan of ``FORMAT_OPTIONS``.
 Changed in 3.4.0: the ``--format`` choice reads ``CD_RIPPER_FORMATS`` from the
 core instead of keeping its own list of names.
+Changed in 3.8.0: adds ``--read-mode``, ``--read-attempts`` and
+``--test-and-copy`` (WP-9).
 """
 
 from __future__ import annotations
@@ -33,7 +35,11 @@ import click
 
 from audio_suite_shared.cli_base import RunFailure, _echo, cli, finish_batch
 from audio_suite_shared.cli_schema import build_payload
-from cd_ripper.core.metadata_resolver import CD_RIPPER_FORMATS, VERIFY_MODES
+from cd_ripper.core.metadata_resolver import (
+    CD_RIPPER_FORMATS,
+    READ_MODES,
+    VERIFY_MODES,
+)
 
 
 def _rip_payload(
@@ -163,6 +169,30 @@ def _offset_payload(
     ),
 )
 @click.option(
+    "--read-mode",
+    "read_mode",
+    default="secure",
+    type=click.Choice(list(READ_MODES)),
+    help=(
+        "Low-level sector read mode: burst (one read), secure (two agreeing "
+        "reads), or paranoid (C2 check plus --read-attempts clean agreeing reads)."
+    ),
+)
+@click.option(
+    "--read-attempts",
+    "read_attempts",
+    default=4,
+    type=click.IntRange(min=3),
+    help="Agreeing reads required in paranoid read mode (default 4, minimum 3).",
+)
+@click.option(
+    "--test-and-copy",
+    "test_and_copy",
+    is_flag=True,
+    default=False,
+    help="Verify every track first; encode only tracks that pass verification.",
+)
+@click.option(
     "--dry/--live",
     default=False,
     help="Show what would be ripped without writing files.",
@@ -191,6 +221,9 @@ def cd_rip_cli(
     quality: str | None,
     write_cue: bool,
     verify_mode: str,
+    read_mode: str,
+    read_attempts: int,
+    test_and_copy: bool,
     dry: bool,
     json_output: bool,
     detect_offset: bool,
@@ -255,6 +288,11 @@ def cd_rip_cli(
         _echo(f"  Tracks:    {tracks or 'all'}", err=True)
         _echo(f"  CUE sheet: {'yes' if write_cue else 'no'}", err=True)
         _echo(f"  Verify:    {verify_mode}", err=True)
+        _echo(f"  Read mode: {read_mode} (attempts: {read_attempts})", err=True)
+        _echo(
+            f"  Test/copy: {'yes' if test_and_copy else 'no'}",
+            err=True,
+        )
         return
 
     # The --format Choice uses lowercase values ('wav', 'opus') while
@@ -314,6 +352,9 @@ def cd_rip_cli(
         log_cb=log_cb,
         write_cue=write_cue,
         verify_mode=verify_mode,
+        read_mode=read_mode,
+        read_attempts=read_attempts,
+        test_and_copy=test_and_copy,
     )
     started = time.monotonic()
     session.start()

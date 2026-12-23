@@ -1,4 +1,5 @@
 """
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for cd_ripper.core.disc (G-39)
 
 Changed in 1.0.1: added regression test TestDiscidImportGuard for the
@@ -579,6 +580,28 @@ class TestMbLookup:
         assert info.error is not None
         assert "MusicBrainz" in info.error
 
+    def test_mbz_network_timeout_is_non_fatal(self):
+        class FakeMusicBrainzError(Exception):
+            pass
+
+        class FakeNetworkError(FakeMusicBrainzError):
+            pass
+
+        info = _make_disc_info(disc_id="abc")
+        with (
+            patch("cd_ripper.core.disc.HAS_MBZ", True),
+            patch("cd_ripper.core.disc.mbz") as mock_mbz,
+        ):
+            mock_mbz.MusicBrainzError = FakeMusicBrainzError
+            mock_mbz.get_releases_by_discid.side_effect = FakeNetworkError(
+                "connection timed out"
+            )
+            _mb_lookup(info)
+
+        assert info.error is not None
+        assert "MusicBrainz lookup failed" in info.error
+        assert info.mb_releases == []
+
 
 # ===========================================================================
 # read_disc — integration of all paths
@@ -837,3 +860,146 @@ class TestDiscidImportGuard:
             sys.meta_path.remove(finder)
             if saved_discid is not None:
                 sys.modules["discid"] = saved_discid
+
+
+class TestCdTextAndDiscogs:
+    """WP-9: CD-TEXT seeds metadata before network lookup and edits survive."""
+
+    def _disc(self):
+        from cd_ripper.core.disc import DiscInfo
+
+        info = DiscInfo()
+        info.drive = "D:"
+        info.tracks = [
+            {
+                "number": 1,
+                "title": "Track 01",
+                "artist": "",
+                "album": "",
+                "year": "",
+                "genre": "",
+                "duration": 10.0,
+            }
+        ]
+        return info
+
+    def test_cdtext_seeds_empty_track_fields(self, tmp_path) -> None:
+        from cd_ripper.core.disc import _apply_cdtext, _apply_release
+        from cd_ripper.core.toc_parser import CdText, CdTextTrack
+
+        info = self._disc()
+        text = CdText(
+            album_title="CD Album",
+            album_artist="CD Artist",
+            tracks={1: CdTextTrack("CD Title", "CD Track Artist")},
+        )
+        with patch("cd_ripper.core.drive_handler.read_cdtext", return_value=text):
+            _apply_cdtext(info)
+        assert info.cdtext is text
+        assert info.cdtext_summary == text.summary()
+        assert info.tracks[0]["title"] == "CD Title"
+        assert info.tracks[0]["artist"] == "CD Track Artist"
+        assert info.tracks[0]["album"] == "CD Album"
+        # A later network release may still replace non-user-edited fields.
+        _apply_release(
+            info,
+            {
+                "title": "MB Album",
+                "date": "1999",
+                "artist-credit": [{"artist": {"name": "MB Artist"}}],
+                "medium-list": [
+                    {
+                        "position": 1,
+                        "track-list": [
+                            {
+                                "position": 1,
+                                "recording": {
+                                    "title": "MB Title",
+                                    "artist-credit": [
+                                        {"artist": {"name": "MB Artist"}}
+                                    ],
+                                },
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        assert info.tracks[0]["title"] == "MB Title"
+        assert info.tracks[0]["album"] == "MB Album"
+
+    def test_user_edited_track_title_is_never_overridden(self) -> None:
+        from cd_ripper.core.disc import _apply_release
+
+        info = self._disc()
+        info.tracks[0]["title"] = "My Edit"
+        info.tracks[0]["_user_edited_fields"] = ["title"]
+        _apply_release(
+            info,
+            {
+                "title": "Release Album",
+                "artist-credit": [{"artist": {"name": "Album Artist"}}],
+                "medium-list": [
+                    {
+                        "track-list": [
+                            {
+                                "position": 1,
+                                "recording": {
+                                    "title": "Release Title",
+                                    "artist-credit": [],
+                                },
+                            }
+                        ]
+                    }
+                ],
+            },
+        )
+        assert info.tracks[0]["title"] == "My Edit"
+        assert info.tracks[0]["album"] == "Release Album"
+
+    def test_cdtext_failure_does_not_set_disc_error(self) -> None:
+        from cd_ripper.core.disc import _apply_cdtext
+
+        info = self._disc()
+        info.error = ""
+        with patch(
+            "cd_ripper.core.drive_handler.read_cdtext",
+            side_effect=RuntimeError("no CD-TEXT"),
+        ):
+            _apply_cdtext(info)
+        assert info.error == ""
+        assert info.cdtext is None
+
+    def test_read_disc_applies_cdtext_before_musicbrainz(self) -> None:
+        from cd_ripper.core import disc
+        from cd_ripper.core.toc_parser import CdText, CdTextTrack
+
+        text = CdText(
+            album_title="CD Album",
+            tracks={1: CdTextTrack("CD Title", "CD Artist")},
+        )
+        seen: list[str] = []
+
+        def fake_mb(info):
+            seen.append(str(info.tracks[0].get("title", "")))
+
+        base_track = {
+            "number": 1,
+            "title": "Track 01",
+            "artist": "",
+            "album": "",
+            "year": "",
+            "genre": "",
+            "duration": 10.0,
+        }
+        with (
+            patch.object(disc, "HAS_DISCID", False),
+            patch.object(disc, "HAS_MBZ", True),
+            patch.object(disc, "_ffprobe_tracks", return_value=[dict(base_track)]),
+            patch.object(disc, "_mb_lookup", side_effect=fake_mb),
+            patch("cd_ripper.core.drive_handler.read_cdtext", return_value=text),
+        ):
+            info = disc.read_disc("D:")
+        assert seen == ["CD Title"]
+        assert info.tracks[0]["title"] == "CD Title"
+        assert info.tracks[0]["album"] == "CD Album"

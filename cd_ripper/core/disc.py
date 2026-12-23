@@ -26,6 +26,12 @@ multi-disc release, so ``_apply_release`` now selects the medium that matches
 the disc in the drive (disc ID first, then track count and durations) instead
 of merging every medium by track position. Each track also carries its
 ``disc_number`` and ``disc_total`` for the album metadata display.
+
+Changed in 3.8.0: reads CD-TEXT metadata before the MusicBrainz lookup and
+adds Discogs candidate search through the shared WP-8 provider; release
+application never overrides fields marked as user-edited, and MusicBrainz
+network errors degrade to a non-fatal warning so CD-TEXT/manual metadata
+still works (WP-9).
 """
 
 import logging as _logging
@@ -33,6 +39,7 @@ import os
 import string
 from typing import Any, Optional
 
+from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.secure_subprocess import (
     SubprocessSecurityError,
     run_secure_subprocess,
@@ -179,6 +186,9 @@ class DiscInfo:
         ] = []  # [{number, title, artist, album, year, genre, duration}]
         self.release_info: Optional[dict[str, Any]] = None  # raw MusicBrainz release
         self.mb_releases: list[dict[str, Any]] = []  # multiple candidates if ambiguous
+        self.cdtext: Any = None
+        self.cdtext_summary: str = "none"
+        self.discogs_candidates: list[Any] = []
         self.error: Optional[str] = None
 
 
@@ -233,11 +243,62 @@ def read_disc(drive: str) -> DiscInfo:
                 "Could not read disc TOC automatically. Please check drive and disc."
             )
 
-    # 2. MusicBrainz lookup
+    # 2. CD-TEXT (local disc metadata) before any network lookup
+    _apply_cdtext(info)
+
+    # 3. MusicBrainz lookup
     if HAS_MBZ and not info.error:
         _mb_lookup(info)
 
     return info
+
+
+def _apply_cdtext(info: DiscInfo) -> None:
+    """Read CD-TEXT from the drive and seed any empty track fields.
+
+    Failures are non-fatal and never set ``info.error``: a disc without
+    CD-TEXT simply continues to the network lookup.  Fields that already hold
+    a real value are left alone, so CD-TEXT is used before (not instead of)
+    the online lookup and never overrides user edits.
+    """
+    if not platform_supported() or not info.tracks:
+        return
+    try:
+        from cd_ripper.core.drive_handler import read_cdtext
+
+        text = read_cdtext(info.drive.rstrip(":/\\"), lambda _msg: None)
+    except (OSError, RuntimeError, ValueError, AudioSuiteError) as exc:
+        _logging.getLogger(__name__).debug("CD-TEXT read skipped: %s", exc)
+        return
+    if text is None or not getattr(text, "has_text", False):
+        return
+    info.cdtext = text
+    info.cdtext_summary = text.summary()
+    for track in info.tracks:
+        number = int(track.get("number", 0))
+        item = text.tracks.get(number)
+        title = item.title if item else ""
+        artist = item.artist if item else ""
+        if title and (
+            not track.get("title") or str(track.get("title")).startswith("Track ")
+        ):
+            track["title"] = title
+        if artist and not track.get("artist"):
+            track["artist"] = artist
+        if text.album_title and not track.get("album"):
+            track["album"] = text.album_title
+        if text.album_artist and not track.get("album_artist"):
+            track["album_artist"] = text.album_artist
+
+
+def _is_mbz_error(exc: BaseException) -> bool:
+    """Return True when *exc* belongs to musicbrainzngs' error hierarchy."""
+    error_type = getattr(mbz, "MusicBrainzError", None)
+    return (
+        isinstance(error_type, type)
+        and issubclass(error_type, BaseException)
+        and isinstance(exc, error_type)
+    )
 
 
 def _mb_lookup(info: DiscInfo) -> None:
@@ -258,7 +319,9 @@ def _mb_lookup(info: DiscInfo) -> None:
         if releases:
             _apply_release(info, releases[0])
 
-    except (OSError, KeyError, ValueError) as e:
+    except Exception as e:
+        if not (isinstance(e, (OSError, KeyError, ValueError)) or _is_mbz_error(e)):
+            raise
         _logging.getLogger(__name__).error(
             "MusicBrainz lookup failed: %s", e, exc_info=True
         )
@@ -426,11 +489,17 @@ def _apply_release(info: DiscInfo, release: dict[str, Any]) -> None:
     for t in info.tracks:
         num = t["number"]
         rec = recording_map.get(num, {})
-        t["title"] = rec.get("title", t["title"])
-        t["artist"] = rec.get("artist", album_artist)
-        t["album_artist"] = album_artist
-        t["album"] = album
-        t["year"] = year
+        edited = t.get("_user_edited_fields", ())
+
+        def _set(field: str, value: Any) -> None:
+            if field not in edited and value not in (None, ""):
+                t[field] = value
+
+        _set("title", rec.get("title", t["title"]))
+        _set("artist", rec.get("artist", album_artist))
+        _set("album_artist", album_artist)
+        _set("album", album)
+        _set("year", year)
         if selected is not None:
             t["disc_number"] = disc_number
             t["disc_total"] = total_discs

@@ -207,6 +207,9 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "cd_ripper_format",
     "cd_ripper_quality",
     "cd_ripper_verify",
+    "cd_ripper_read_mode",
+    "cd_ripper_read_attempts",
+    "cd_ripper_test_and_copy",
     "cd_ripper_tracks",
     "cd_ripper_cue",
     "stem_separator_output_dir",
@@ -587,6 +590,11 @@ class AppState:
             tk.StringVar(master, value=""),
             tk.StringVar(master, value="twice"),
         )
+        # Changed in 3.8.0: the low-level read mode, paranoid attempt count
+        # and test-and-copy option the standalone Setup tab offers (WP-9).
+        self.cd_ripper_read_mode = tk.StringVar(master, value="secure")
+        self.cd_ripper_read_attempts = tk.StringVar(master, value="4")
+        self.cd_ripper_test_and_copy = tk.BooleanVar(master, value=False)
         self.cd_ripper_tracks = tk.StringVar(master, value="")
         self.cd_ripper_cue = tk.BooleanVar(master, value=False)
 

@@ -17,6 +17,10 @@ Changed in 2.1.2: the per-track output path is checked for containment inside
 ``out_dir`` before any directory is created, so a tag value can never write
 outside the chosen tree (security finding R-03). ``_safe_filename`` already
 refuses ``.``/``..``; this is the backstop.
+
+Changed in 3.8.0: carries per-track read statistics and supports the
+``--test-and-copy`` two-phase flow (extract/verify to a staged PCM WAV, then
+encode only verified tracks) (WP-9).
 """
 
 import logging as _logging
@@ -35,8 +39,10 @@ from cd_ripper.core.metadata_resolver import (
     _safe_filename,
 )
 from cd_ripper.core.track_processor import (
+    ReadStatistics,
     RipVerificationConfig,
     RipVerificationMode,
+    TrackVerification,
     VerificationPlan,
     extract_track_scsi,
     read_wav_pcm,
@@ -85,6 +91,8 @@ class RipTask:
         log_cb: Callable[[str], None] | None = None,
         verification_config: RipVerificationConfig | None = None,
         verification: VerificationPlan | None = None,
+        stage_only: bool = False,
+        staged_wav_path: str | None = None,
     ) -> None:
         self.drive = drive
         self.track = track
@@ -99,6 +107,10 @@ class RipTask:
         self.verification_config = verification_config or RipVerificationConfig()
         self.verification = verification or VerificationPlan()
         self.verification_label = ""
+        self.stage_only = stage_only
+        self.staged_wav_path = staged_wav_path
+        self.stats = ReadStatistics()
+        self.verification_outcome: TrackVerification | None = None
         self._cancelled = False
 
     def cancel(self) -> None:
@@ -141,7 +153,8 @@ class RipTask:
             self.log_cb(f"[ERROR] {exc}")
             self.done_cb(num, False, "", str(exc))
             return
-        os.makedirs(album_dir, exist_ok=True)
+        if not self.stage_only and not self.staged_wav_path:
+            os.makedirs(album_dir, exist_ok=True)
 
         duration = self.track.get("duration", 0)
 
@@ -150,74 +163,95 @@ class RipTask:
         succeeded = False
         encode_started = False
         try:
-            tmp_fd, tmp_wav = tempfile.mkstemp(
-                suffix=".wav", prefix=f"cd_rip_{num:02d}_"
-            )
-            os.close(tmp_fd)
-
             drive_letter = self.drive.rstrip("/\\").rstrip(":")
+            if self.staged_wav_path and not self.stage_only:
+                tmp_wav = self.staged_wav_path
+                os.makedirs(album_dir, exist_ok=True)
+            else:
+                tmp_fd, tmp_wav = tempfile.mkstemp(
+                    suffix=".wav", prefix=f"cd_rip_{num:02d}_"
+                )
+                os.close(tmp_fd)
 
-            # Stage 1: SCSI READ CD
-            extract_track_scsi(
-                drive_letter=drive_letter,
-                start_lba=self.toc_entry["start_lba"],
-                sectors=self.toc_entry["sectors"],
-                out_wav=tmp_wav,
-                progress_cb=self.progress_cb,
-                track_num=num,
-                cancelled_fn=self._is_cancelled,
-                log_cb=self.log_cb,
-                verification_config=self.verification_config,
-                is_last_track=self._is_last_track(),
-            )
+                # Stage 1: SCSI READ CD
+                extract_track_scsi(
+                    drive_letter=drive_letter,
+                    start_lba=self.toc_entry["start_lba"],
+                    sectors=self.toc_entry["sectors"],
+                    out_wav=tmp_wav,
+                    progress_cb=self.progress_cb,
+                    track_num=num,
+                    cancelled_fn=self._is_cancelled,
+                    log_cb=self.log_cb,
+                    verification_config=self.verification_config,
+                    is_last_track=self._is_last_track(),
+                    stats=self.stats,
+                )
 
-            if self._cancelled:
-                self.done_cb(num, False, "", "Cancelled")
-                return
-
-            if not os.path.exists(tmp_wav) or os.path.getsize(tmp_wav) < 44:
-                self.done_cb(num, False, "", "Extraction produced empty file")
-                return
-
-            # Stage 1.5: verification (rip-twice and/or AccurateRip)
-            if self.verification.mode is not RipVerificationMode.OFF:
-                self.progress_cb(num, 91, "Verifying\u2026")
-                try:
-                    first_pcm = read_wav_pcm(tmp_wav)
-                except (OSError, ValueError) as exc:
-                    self.done_cb(num, False, "", f"Verification failed: {exc}")
-                    return
-                try:
-                    outcome = verify_extracted_track(
-                        drive_letter=drive_letter,
-                        toc_entry=self.toc_entry,
-                        toc=self.verification.toc,
-                        first_pcm=first_pcm,
-                        plan=self.verification,
-                        verification_config=self.verification_config,
-                        track_num=num,
-                        cancelled_fn=self._is_cancelled,
-                        log_cb=self.log_cb,
-                    )
-                except (OSError, ValueError) as exc:
-                    self.done_cb(num, False, "", f"Verification failed: {exc}")
-                    return
                 if self._cancelled:
                     self.done_cb(num, False, "", "Cancelled")
                     return
-                if outcome.is_mismatch:
-                    self.log_cb(
-                        f"[Verify] Track {num:02d}: {outcome.label} "
-                        f"\u2014 {outcome.detail}"
-                    )
-                    self.done_cb(num, False, "", f"{outcome.label}: {outcome.detail}")
+
+                if not os.path.exists(tmp_wav) or os.path.getsize(tmp_wav) < 44:
+                    self.done_cb(num, False, "", "Extraction produced empty file")
                     return
-                if not outcome.was_cancelled:
-                    self.verification_label = outcome.label
-                    self.log_cb(
-                        f"[Verify] Track {num:02d}: {outcome.label} \u2014 "
-                        f"{outcome.detail}"
-                    )
+
+                # Stage 1.5: verification (rip-twice, AccurateRip and/or CTDB)
+                if self.verification.mode is not RipVerificationMode.OFF:
+                    self.progress_cb(num, 91, "Verifying\u2026")
+                    try:
+                        first_pcm = read_wav_pcm(tmp_wav)
+                    except (OSError, ValueError) as exc:
+                        self.done_cb(num, False, "", f"Verification failed: {exc}")
+                        return
+                    try:
+                        outcome = verify_extracted_track(
+                            drive_letter=drive_letter,
+                            toc_entry=self.toc_entry,
+                            toc=self.verification.toc,
+                            first_pcm=first_pcm,
+                            plan=self.verification,
+                            verification_config=self.verification_config,
+                            track_num=num,
+                            cancelled_fn=self._is_cancelled,
+                            log_cb=self.log_cb,
+                            stats=self.stats,
+                        )
+                    except (OSError, ValueError) as exc:
+                        self.done_cb(num, False, "", f"Verification failed: {exc}")
+                        return
+                    if self._cancelled:
+                        self.done_cb(num, False, "", "Cancelled")
+                        return
+                    self.verification_outcome = outcome
+                    if outcome.is_mismatch:
+                        self.log_cb(
+                            f"[Verify] Track {num:02d}: {outcome.label} "
+                            f"\u2014 {outcome.detail}"
+                        )
+                        self.done_cb(
+                            num, False, "", f"{outcome.label}: {outcome.detail}"
+                        )
+                        return
+                    if not outcome.was_cancelled:
+                        self.verification_label = outcome.label
+                        self.log_cb(
+                            f"[Verify] Track {num:02d}: {outcome.label} \u2014 "
+                            f"{outcome.detail}"
+                        )
+
+            if self.stage_only:
+                if not os.path.exists(tmp_wav) or os.path.getsize(tmp_wav) < 44:
+                    self.done_cb(num, False, "", "Extraction produced empty file")
+                    return
+                if self.staged_wav_path:
+                    os.replace(tmp_wav, self.staged_wav_path)
+                    tmp_wav = None
+                self.progress_cb(num, 100, "Verified")
+                self.done_cb(
+                    num, True, self.staged_wav_path or "", self.verification_label
+                )
+                return
 
             # Stage 2: encode
             self.progress_cb(num, 92, "Encoding\u2026")
@@ -246,7 +280,12 @@ class RipTask:
             if rc == 0:
                 self.progress_cb(num, 100, "Done")
                 succeeded = True
-                self.done_cb(num, True, out_path, self.verification_label)
+                done_label = self.verification_label
+                if self.verification_outcome is not None:
+                    ctdb = self.verification_outcome.ctdb
+                    if ctdb is not None and ctdb.status.value == "match":
+                        done_label = f"{done_label}; {ctdb.label}"
+                self.done_cb(num, True, out_path, done_label)
             else:
                 err_lines = [
                     line.strip() for line in stderr.splitlines() if line.strip()

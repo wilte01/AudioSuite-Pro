@@ -16,6 +16,9 @@ quality slider follows a write trace on the format variable; its choices are
 updated in place instead of rebuilding the row on every change.
 Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
+
+Changed in 3.8.0: adds Read Mode, Read Attempts and Test & Copy controls
+(WP-9).
 """
 
 import tkinter as tk
@@ -30,6 +33,7 @@ from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_rows import choice_slider_row, update_choice_slider
 from cd_ripper.core.metadata_resolver import (
     CD_RIPPER_FORMATS,
+    READ_MODES,
     VERIFY_MODES,
     quality_options_for_format,
 )
@@ -134,6 +138,42 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             values=VERIFY_MODES,
         ).pack(side=tk.LEFT, padx=6)
 
+        r_read = tk.Frame(body, bg=styles.BG_WHITE)
+        r_read.pack(fill="x", pady=row_pady)
+        tk.Label(
+            r_read,
+            text="Read Mode:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=26,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        ttk.Combobox(
+            r_read,
+            textvariable=state.cd_ripper_read_mode,
+            state="readonly",
+            width=12,
+            font=styles.FONT_BODY,
+            values=READ_MODES,
+        ).pack(side=tk.LEFT, padx=6)
+        tk.Label(
+            r_read,
+            text="Attempts:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=(8, 0))
+        tk.Entry(
+            r_read,
+            textvariable=state.cd_ripper_read_attempts,
+            width=4,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=4)
+
         r2 = tk.Frame(body, bg=styles.BG_WHITE)
         r2.pack(fill="x", pady=row_pady)
         tk.Label(
@@ -168,6 +208,17 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
         ).pack(side=tk.LEFT)
+        tk.Checkbutton(
+            r3,
+            text="Test & Copy",
+            variable=state.cd_ripper_test_and_copy,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, padx=(12, 0))
 
         tk.Label(
             body,

@@ -1,6 +1,8 @@
 """
 Tests for cd_ripper.core.offset_detect
 
+Changed in 3.8.0: Frame450CRC grading and read-retry coverage.
+
 Coverage strategy
 -----------------
 - A synthetic mis-aligned drive (raw frame k = phys[read_start*588 + k - o],
@@ -18,11 +20,12 @@ Coverage strategy
 from __future__ import annotations
 
 from collections.abc import Callable
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import numpy as np
 import pytest
 
+from audio_suite_shared.exceptions import AudioIOError
 from cd_ripper.core.accuraterip import (
     EDGE_SKIP_FRAMES,
     FIRST_TRACK_SKIP_FRAMES,
@@ -45,13 +48,15 @@ FRAMES = FRAMES_PER_SECTOR
 LEADIN_SECTORS = 16  # readable pre-LBA-0 content the drive model delivers
 SLACK_SECTORS = 16
 
-# Three-track disc mirroring a real TOC: track 1 starts at LBA 0.
+# Three-track disc mirroring a real TOC: track 1 starts at LBA 0.  Each
+# track is longer than 450 sectors so Frame450CRC grading has a sector at
+# frame 450 inside every candidate window.
 _TOC = (
-    {"number": 1, "start_lba": 0, "end_lba": 99, "sectors": 100},
-    {"number": 2, "start_lba": 100, "end_lba": 219, "sectors": 120},
-    {"number": 3, "start_lba": 220, "end_lba": 382, "sectors": 163},
+    {"number": 1, "start_lba": 0, "end_lba": 459, "sectors": 460},
+    {"number": 2, "start_lba": 460, "end_lba": 939, "sectors": 480},
+    {"number": 3, "start_lba": 940, "end_lba": 1439, "sectors": 500},
 )
-_LEADOUT_LBA = 383
+_LEADOUT_LBA = 1440
 
 
 def _phys_bytes() -> bytes:
@@ -87,17 +92,38 @@ def _nominal_window(phys: bytes, track: dict[str, int]) -> bytes:
     return phys[lo * 4 : hi * 4]
 
 
+def _crc450(window: bytes) -> int:
+    """AccurateRip v1 checksum of the sector at frame 450 (positions 1..588)."""
+    sector = np.frombuffer(window, dtype="<u4")[450 * FRAMES : 451 * FRAMES].astype(
+        np.uint64
+    )
+    positions = np.arange(1, FRAMES + 1, dtype=np.uint64)
+    return int(np.sum(sector * positions)) & 0xFFFFFFFF
+
+
 def _db_entries(phys: bytes) -> tuple[DBEntry, ...]:
-    """Entries whose crcs come from the REAL production checksum."""
+    """Entries whose primary CRC comes from the REAL production checksum."""
     tracks = tuple(
         DBTrackEntry(
             confidence=1,
-            crc1=compute_track_checksums(
+            crc=compute_track_checksums(
                 _nominal_window(phys, t), t["number"], len(_TOC)
             ).crc1,
-            crc2=compute_track_checksums(
+        )
+        for t in _TOC
+    )
+    return (DBEntry(disc_id1=0, disc_id2=0, cddb_id=0, tracks=tracks),)
+
+
+def _db_entries_v2(phys: bytes) -> tuple[DBEntry, ...]:
+    """Modern entries: primary CRC is v2, plus the Frame450CRC field."""
+    tracks = tuple(
+        DBTrackEntry(
+            confidence=1,
+            crc=compute_track_checksums(
                 _nominal_window(phys, t), t["number"], len(_TOC)
             ).crc2,
+            frame450_crc=_crc450(_nominal_window(phys, t)),
         )
         for t in _TOC
     )
@@ -138,6 +164,29 @@ class TestDetectReadOffsetFrames:
         assert result == 6
         assert any("candidate +6" in line for line in logs)
 
+    def test_finds_offset_for_v2_primary_with_frame450_crc(self) -> None:
+        phys = _phys_bytes()
+        result, logs = _run_detection(phys, _db_entries_v2(phys), offset=6)
+        assert result == 6
+        assert any("candidate +6" in line for line in logs)
+        assert any("v2=" in line and "VERIFIED" in line for line in logs)
+
+    def test_v2_primary_without_frame450_is_not_graded(self) -> None:
+        phys = _phys_bytes()
+        tracks = tuple(
+            DBTrackEntry(
+                confidence=1,
+                crc=compute_track_checksums(
+                    _nominal_window(phys, t), t["number"], len(_TOC)
+                ).crc2,
+            )
+            for t in _TOC
+        )
+        entries = (DBEntry(0, 0, 0, tracks),)
+        result, logs = _run_detection(phys, entries, offset=6)
+        assert result is None
+        assert any("no candidate checksum matched" in line for line in logs)
+
     def test_zero_offset_drive_detects_zero(self) -> None:
         phys = _phys_bytes()
         result, _ = _run_detection(phys, _db_entries(phys), offset=0)
@@ -148,14 +197,47 @@ class TestDetectReadOffsetFrames:
         result, _ = _run_detection(phys, _db_entries(phys), offset=587)
         assert result == 587
 
-    def test_unreadable_margin_read_degrades_to_other_tracks(self) -> None:
+    def test_unreadable_confirmation_track_is_skipped(self) -> None:
         phys = _phys_bytes()
-        # Track 1's margin read is (0, 116): fail exactly that signature.
+        # Track 2's confirmation read starts at its nominal LBA with one
+        # extra tail sector (460, 481); the sweep read is (444, 512).
         result, logs = _run_detection(
             phys,
             _db_entries(phys),
             offset=6,
-            fail_filter=lambda lba, count: (lba, count) == (0, 116),
+            fail_filter=lambda lba, count: (lba, count) == (460, 481),
+        )
+        assert result == 6
+        assert any(
+            "Track 02: unreadable, confirmation skipped" in line for line in logs
+        )
+
+    def test_all_confirmation_reads_unreadable_returns_none(self) -> None:
+        phys = _phys_bytes()
+        confirm_reads = {(0, 461), (460, 481), (940, 500)}
+        result, logs = _run_detection(
+            phys,
+            _db_entries(phys),
+            offset=6,
+            fail_filter=lambda lba, count: (lba, count) in confirm_reads,
+        )
+        assert result is None
+        assert any("confirmation skipped" in line for line in logs)
+
+    def test_db_crc_set_keeps_a_zero_primary_crc(self) -> None:
+        from cd_ripper.core.offset_detect import _db_crc_set
+
+        entry = (DBEntry(0, 0, 0, (DBTrackEntry(confidence=1, crc=0),)),)
+        assert _db_crc_set(entry, 0) == {0}
+
+    def test_unreadable_margin_read_degrades_to_other_tracks(self) -> None:
+        phys = _phys_bytes()
+        # Track 1's margin read is (0, 476): fail exactly that signature.
+        result, logs = _run_detection(
+            phys,
+            _db_entries(phys),
+            offset=6,
+            fail_filter=lambda lba, count: (lba, count) == (0, 476),
         )
         assert result == 6
         assert any("skipped for grading" in line for line in logs)
@@ -178,9 +260,9 @@ class TestDetectReadOffsetFrames:
 
         # Track 0 and 2 vote for +6, track 1 for -6: no unanimous candidate.
         tracks = (
-            DBTrackEntry(confidence=1, crc1=_crc_at_shift(0, 6), crc2=0),
-            DBTrackEntry(confidence=1, crc1=_crc_at_shift(1, -6), crc2=0),
-            DBTrackEntry(confidence=1, crc1=_crc_at_shift(2, 6), crc2=0),
+            DBTrackEntry(confidence=1, crc=_crc_at_shift(0, 6)),
+            DBTrackEntry(confidence=1, crc=_crc_at_shift(1, -6)),
+            DBTrackEntry(confidence=1, crc=_crc_at_shift(2, 6)),
         )
         entries = (DBEntry(0, 0, 0, tracks),)
         result, logs = _run_detection(phys, entries, offset=6)
@@ -213,7 +295,7 @@ class TestDetectReadOffsetFrames:
                 0,
                 0,
                 0,
-                tuple(DBTrackEntry(confidence=1, crc1=0, crc2=0) for _ in _TOC),
+                tuple(DBTrackEntry(confidence=1, crc=0) for _ in _TOC),
             ),
         )
         result, _ = _run_detection(phys, empty, offset=6)
@@ -368,3 +450,51 @@ class TestV1FastParity:
 def test_read_raw_range_is_exported_for_patching() -> None:
     # The detection tests patch this exact binding; keep it module-level.
     assert callable(_read_raw_range)
+
+
+def test_read_raw_range_retries_a_transient_read_error() -> None:
+    from cd_ripper.core import offset_detect
+
+    attempts: list[tuple[int, int, int]] = []
+
+    def fake_scsi(handle, lba, count, buf, log_cb) -> None:
+        attempts.append((handle, lba, count))
+        if len(attempts) <= 2:
+            raise AudioIOError("transient")
+        payload = bytes([0x5A]) * (count * 2352)
+        buf[: len(payload)] = payload
+
+    with (
+        patch.object(offset_detect, "_open_device", side_effect=[7, 8, 9]) as open_dev,
+        patch.object(offset_detect, "_read_cd_scsi", side_effect=fake_scsi),
+        patch.object(offset_detect.time, "sleep") as mock_sleep,
+        patch.object(offset_detect.ctypes, "windll", MagicMock()) as mock_windll,
+    ):
+        data = _read_raw_range("E", 100, 1)
+    assert data == bytes([0x5A]) * 2352
+    assert attempts == [(7, 100, 1), (8, 100, 1), (9, 100, 1)]
+    assert open_dev.call_count == 3
+    assert mock_sleep.call_args_list == [call(0.75), call(1.5)]
+    assert mock_windll.kernel32.CloseHandle.call_args_list == [
+        call(7),
+        call(8),
+        call(9),
+    ]
+
+
+def test_read_raw_range_persistent_error_returns_none() -> None:
+    from cd_ripper.core import offset_detect
+
+    with (
+        patch.object(offset_detect, "_open_device", return_value=7),
+        patch.object(
+            offset_detect,
+            "_read_cd_scsi",
+            side_effect=AudioIOError("dead drive"),
+        ) as mock_scsi,
+        patch.object(offset_detect.time, "sleep") as mock_sleep,
+        patch.object(offset_detect.ctypes, "windll", MagicMock()),
+    ):
+        assert _read_raw_range("E", 100, 1) is None
+    assert mock_scsi.call_count == 4
+    assert mock_sleep.call_args_list == [call(0.75), call(1.5), call(2.25)]

@@ -9,8 +9,11 @@ flagged track numbers through a fresh session (PLAN_feature_expansion.md D30).
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
 Tk's symbolic defaults (PLAN_restoration_2026-10-31.md T-02).
 Changed in 3.3.0: the button row packs to the bottom of the tab
-(`side=tk.BOTTOM`), so START RIPPING comes after the track grid and the overall
-progress row instead of above them.
+(`side=tk.BOTTOM`), so START RIPPING comes after the track grid and the
+overall progress row instead of above them.
+
+Changed in 3.8.0: passes read mode, read attempts and test-and-copy into the
+rip session (WP-9).
 """
 
 import os
@@ -308,6 +311,10 @@ class RipTab:
             log_cb=write_log_line,
             write_cue=self.state.get("write_cue", False),
             verify_mode=self.state.get("verify_mode", "twice"),
+            read_mode=self.state.get("read_mode", "secure"),
+            read_attempts=int(self.state.get("read_attempts", 4)),
+            test_and_copy=bool(self.state.get("test_and_copy", False)),
+            cdtext_summary=str(self.state.get("cdtext_summary", "none")),
         )
         assert self._session is not None
         self._session.start()

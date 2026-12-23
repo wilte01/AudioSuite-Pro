@@ -1344,6 +1344,16 @@ def _build_cd_ripper_args(
     verify = state.cd_ripper_verify.get()
     if verify:
         args += ["--verify", verify]
+    # Changed in 3.8.0: the low-level read mode, paranoid attempt count and
+    # test-and-copy option reach the ripper the same way the window's do.
+    read_mode = state.cd_ripper_read_mode.get()
+    if read_mode:
+        args += ["--read-mode", read_mode]
+    read_attempts = state.cd_ripper_read_attempts.get()
+    if read_attempts:
+        args += ["--read-attempts", read_attempts]
+    if state.cd_ripper_test_and_copy.get():
+        args.append("--test-and-copy")
     tracks = state.cd_ripper_tracks.get()
     if tracks:
         args += ["--tracks", tracks]

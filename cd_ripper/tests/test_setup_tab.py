@@ -1,4 +1,5 @@
 """Tests for cd_ripper.ui.setup_tab — the CLI pre-fill and the rip it configures.
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 
 Changed in 3.4.0: a Master Driver launch now carries the card's quality level
 and verification mode into the rip. The test drives the real Setup tab through
@@ -49,6 +50,73 @@ def test_the_driver_quality_and_verify_reach_the_rip(
 
     assert state["verify_mode"] == "accuraterip"
     assert state["quality_args"] == get_quality_options("MP3")["CBR 320 kbps"]
+
+
+def test_the_driver_read_mode_attempts_and_test_and_copy_reach_the_rip(
+    parent: tk.Frame,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WP-9: launcher read options and test-and-copy land in session state."""
+    monkeypatch.setattr(setup_tab_module, "set_output_dir", lambda _path: None)
+    state: dict[str, Any] = {"tracks": [{"number": 1}]}
+    tab = SetupTab(parent, state, ready_cb=lambda: None)
+
+    tab.apply_cli_settings(
+        output_dir=str(tmp_path),
+        format_label="FLAC",
+        cue=False,
+        read_mode="paranoid",
+        read_attempts="6",
+        test_and_copy=True,
+    )
+    tab._proceed()
+
+    assert state["read_mode"] == "paranoid"
+    assert state["read_attempts"] == 6
+    assert state["test_and_copy"] is True
+
+
+def test_below_minimum_read_attempts_falls_back_to_four(
+    parent: tk.Frame,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(setup_tab_module, "set_output_dir", lambda _path: None)
+    state: dict[str, Any] = {"tracks": [{"number": 1}]}
+    tab = SetupTab(parent, state, ready_cb=lambda: None)
+    tab.apply_cli_settings(
+        output_dir=str(tmp_path),
+        format_label="FLAC",
+        cue=False,
+        read_attempts="2",
+    )
+    tab._proceed()
+    assert state["read_attempts"] == 4
+
+
+def test_cdtext_only_read_populates_album_fields_and_summary(parent: tk.Frame) -> None:
+    """WP-9: a CD-TEXT-only disc fills Album Metadata without MusicBrainz."""
+    state: dict[str, Any] = {"tracks": []}
+    tab = SetupTab(parent, state, ready_cb=lambda: None)
+    info = DiscInfo()
+    info.tracks = [
+        {
+            "number": 1,
+            "title": "CD Title",
+            "artist": "CD Track Artist",
+            "album": "CD Album",
+            "album_artist": "CD Album Artist",
+            "year": "",
+            "genre": "",
+            "duration": 10.0,
+        }
+    ]
+    info.cdtext_summary = "album='CD Album', tracks=1"
+    tab._on_disc_read(info)
+    assert tab._meta_panel._album_var.get() == "CD Album"
+    assert tab._meta_panel._artist_var.get() == "CD Album Artist"
+    assert state["cdtext_summary"] == "album='CD Album', tracks=1"
 
 
 def test_multi_disc_read_shows_the_matching_disc_and_disc_number(

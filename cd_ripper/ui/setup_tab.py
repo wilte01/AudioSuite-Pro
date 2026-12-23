@@ -12,6 +12,9 @@ shows.
 
 Changed in 3.5.1: Phase 4 replaces the Setup info panel with a Guide link to
 Setup & Lookup.
+
+Changed in 3.8.0: pre-fills and returns the read mode, read attempts and
+test-and-copy settings (WP-9).
 """
 
 import os
@@ -29,6 +32,14 @@ from cd_ripper.core.disc import DiscInfo
 from .drive_config_panel import DriveConfigPanel
 from .format_config_panel import FormatConfigPanel
 from .metadata_config_panel import MetadataConfigPanel
+
+
+def _parse_attempts(raw: str) -> int:
+    """Return a valid paranoid read-attempt count (minimum 3, default 4)."""
+    text = raw.strip()
+    if text.isdigit() and int(text) >= 3:
+        return int(text)
+    return 4
 
 
 class SetupTab:
@@ -109,16 +120,17 @@ class SetupTab:
             "cd_ripper.setup.lookup",
             text="Guide: Setup & Lookup",
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=8)
+        ).pack(anchor="w", pady=(2, 2))
 
         self._drive_panel.refresh_drives()
 
     # ── Callbacks from sub-panels ─────────────────────────────────────────────
 
     def _on_disc_read(self, info: DiscInfo) -> None:
-        if info.release_info:
+        if info.tracks:
             self._meta_panel.populate_album_fields(info.tracks)
         self._meta_panel.populate_tracks(info.tracks)
+        self.state["cdtext_summary"] = getattr(info, "cdtext_summary", "none")
 
     def _on_release_applied(self) -> None:
         if self._drive_panel._disc_info:
@@ -135,6 +147,9 @@ class SetupTab:
         cue: bool = False,
         quality: str = "",
         verify: str = "",
+        read_mode: str = "",
+        read_attempts: str = "",
+        test_and_copy: bool = False,
     ) -> None:
         """Pre-fill the format panel from the Master Driver / CLI arguments.
 
@@ -162,6 +177,12 @@ class SetupTab:
             self._fmt_panel.apply_quality(quality)
         if verify:
             self._fmt_panel.apply_verify(verify)
+        if read_mode:
+            self._fmt_panel.apply_read_mode(read_mode)
+        if read_attempts:
+            self._fmt_panel.apply_read_attempts(read_attempts)
+        if test_and_copy:
+            self._fmt_panel.apply_test_and_copy(True)
 
     def _proceed(self) -> None:
         tracks = self.state.get("tracks", [])
@@ -217,6 +238,11 @@ class SetupTab:
                 "ffmpeg_path": ffmpeg,
                 "write_cue": bool(self._fmt_panel.cue_var.get()),
                 "verify_mode": self._fmt_panel.verify_var.get(),
+                "read_mode": self._fmt_panel.read_mode_var.get(),
+                "read_attempts": _parse_attempts(
+                    self._fmt_panel.read_attempts_var.get()
+                ),
+                "test_and_copy": bool(self._fmt_panel.test_copy_var.get()),
             }
         )
         self.ready_cb()

@@ -631,7 +631,10 @@ audiosuite cd-rip DRIVE [--output-dir DIR] [--format FMT] [--tracks LIST] [--cue
 - `--tracks LIST` — Comma-separated track numbers to rip (default: all)
 - `--quality TEXT` — Format-specific quality preset string
 - `--cue` / `--no-cue` — Write a CUE sheet alongside the ripped tracks (default: no-cue)
-- `--verify [off|twice|accuraterip]` — Track verification: `twice` re-reads each track and compares, `accuraterip` additionally cross-checks against the AccurateRip database, `off` disables verification (default: twice). Per-track outcomes are reported with EAC's wording - `Accurate (confidence N)` for a database match, `Rip-twice verified` for the local check, `Not in database`, `Unavailable (offline)`, or `Not accurate` (which is never written). A failed track can be re-ripped from the Results tab; nothing is retried automatically
+- `--verify [off|twice|accuraterip]` — Track verification: `twice` re-reads each track and compares, `accuraterip` additionally cross-checks against the AccurateRip database and performs a verify-only CTDB lookup, `off` disables verification (default: twice). Per-track outcomes are reported with EAC's wording - `Accurate (confidence N)` for a database match, `Rip-twice verified` for the local check, `Not in database`, `Unavailable (offline)`, or `Not accurate` (which is never written). A CTDB match upgrades a no-entry or offline AccurateRip result; a CTDB mismatch blocks the track. A failed track can be re-ripped from the Results tab; nothing is retried automatically
+- `--read-mode [burst|secure|paranoid]` — Low-level sector read mode: `burst` reads each chunk once, `secure` takes two agreeing reads (default), `paranoid` requests the C2 check on every read and requires `--read-attempts` clean agreeing reads
+- `--read-attempts N` — Clean agreeing reads required in paranoid mode (default: 4); values below 3 are raised to 3.
+- `--test-and-copy` — Extract and verify every track to temporary PCM first, then encode only tracks that pass verification; mismatched tracks are reported and not encoded
 - `--detect-read-offset` — Measure the drive's read offset against the AccurateRip database using the inserted CD and persist it for the drive; applied automatically to future rips. Needs a multi-track disc present in the database and network access; exits non-zero and persists nothing on failure
 
 **Examples:**
@@ -641,6 +644,8 @@ audiosuite cd-rip D: --output-dir /output/flac --format flac
 audiosuite cd-rip D: --output-dir /output/mp3 --format mp3 --tracks 1,2,3
 audiosuite cd-rip D: --output-dir /output/flac --cue
 audiosuite cd-rip D: --output-dir /output/flac --verify accuraterip
+audiosuite cd-rip D: --output-dir /output/flac --read-mode paranoid --read-attempts 6
+audiosuite cd-rip D: --output-dir /output/flac --test-and-copy
 audiosuite cd-rip D: --detect-read-offset
 ```
 

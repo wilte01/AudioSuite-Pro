@@ -17,6 +17,10 @@ Changed in 3.2.0: ``scan_audio_files`` reads the folder through
 ``file_discovery.find_audio_files`` instead of keeping its own ``os.walk``, so
 the suite has one recursive scan; the natural track ordering this module owns
 is applied to the result, unchanged (REC-1).
+
+Changed in 3.8.0: ``TrackSpec`` and ``CueFileSpec`` accept optional
+``pregap_ms`` and ``index00_ms`` fields that emit ``PREGAP`` and ``INDEX 00``
+lines; their defaults leave existing callers' output unchanged (WP-9).
 """
 
 from __future__ import annotations
@@ -74,12 +78,20 @@ class TrackSpec:
     performer: str = ""
     start_ms: int = 0
     isrc: str = ""
+    #: Optional silent pregap before INDEX 01 (emitted as ``PREGAP``).
+    pregap_ms: int | None = None
+    #: Optional index-00 position (emitted as ``INDEX 00`` before INDEX 01).
+    index00_ms: int | None = None
 
     def __post_init__(self) -> None:
         if not 1 <= self.number <= 99:
             raise ValueError(f"Track number must be 01-99, got {self.number}")
         if self.start_ms < 0:
             raise ValueError(f"start_ms must be >= 0, got {self.start_ms}")
+        for field_name in ("pregap_ms", "index00_ms"):
+            value = getattr(self, field_name)
+            if value is not None and value < 0:
+                raise ValueError(f"{field_name} must be >= 0, got {value}")
 
 
 @dataclass(frozen=True)
@@ -89,6 +101,10 @@ class CueFileSpec:
     filename: str
     tracks: tuple[TrackSpec, ...] = ()
     file_type: str | None = None
+    #: File-level defaults applied to the first track when that track has no
+    #: explicit value.  They emit ``PREGAP`` / ``INDEX 00`` lines.
+    pregap_ms: int | None = None
+    index00_ms: int | None = None
 
     def __post_init__(self) -> None:
         if not self.filename:
@@ -97,6 +113,10 @@ class CueFileSpec:
             object.__setattr__(self, "file_type", derive_file_type(self.filename))
         if not self.file_type:
             raise ValueError("CUE file type must not be empty")
+        for field_name in ("pregap_ms", "index00_ms"):
+            value = getattr(self, field_name)
+            if value is not None and value < 0:
+                raise ValueError(f"{field_name} must be >= 0, got {value}")
 
 
 def _quote(value: str) -> str:
@@ -154,7 +174,7 @@ def build_cue(
         lines.append(f'TITLE "{_quote(title)}"')
     for file in files:
         lines.append(f'FILE "{_quote(file.filename)}" {file.file_type}')
-        for track in file.tracks:
+        for index, track in enumerate(file.tracks):
             lines.append(f"  TRACK {track.number:02d} AUDIO")
             if track.title:
                 lines.append(f'    TITLE "{_quote(track.title)}"')
@@ -162,6 +182,16 @@ def build_cue(
                 lines.append(f'    PERFORMER "{_quote(track.performer)}"')
             if track.isrc:
                 lines.append(f"    ISRC {track.isrc}")
+            pregap_ms = track.pregap_ms
+            if pregap_ms is None and index == 0:
+                pregap_ms = file.pregap_ms
+            index00_ms = track.index00_ms
+            if index00_ms is None and index == 0:
+                index00_ms = file.index00_ms
+            if pregap_ms is not None:
+                lines.append(f"    PREGAP {format_msf(ms_to_frames(pregap_ms))}")
+            if index00_ms is not None:
+                lines.append(f"    INDEX 00 {format_msf(ms_to_frames(index00_ms))}")
             lines.append(f"    INDEX 01 {format_msf(ms_to_frames(track.start_ms))}")
     return "\n".join(lines).rstrip("\n") + "\n"
 

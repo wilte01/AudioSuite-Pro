@@ -1,4 +1,5 @@
 """Tests for cd_ripper.utils.cli_args.
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 
 Covers the G2.4 contract: ``CD_Ripper.pyw`` (via ``cd_ripper.app.main``)
 must parse the Master Driver's argv and pre-fill the GUI widgets.
@@ -111,3 +112,24 @@ class TestParse:
     def test_reexports_driver_helper(self) -> None:
         assert callable(was_launched_from_driver)
         assert "cd_ripper.utils.cli_args" in sys.modules
+
+    def test_read_mode_options_and_test_and_copy_are_parsed(self) -> None:
+        args = parse(
+            [
+                "cd_ripper",
+                "--read-mode",
+                "paranoid",
+                "--read-attempts",
+                "6",
+                "--test-and-copy",
+            ]
+        )
+        assert args.read_mode == "paranoid"
+        assert args.read_attempts == "6"
+        assert args.test_and_copy is True
+
+    def test_wp9_defaults_are_unset(self) -> None:
+        args = CdRipperArgs()
+        assert args.read_mode == ""
+        assert args.read_attempts == ""
+        assert args.test_and_copy is False

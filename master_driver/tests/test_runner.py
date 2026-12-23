@@ -324,6 +324,9 @@ def _make_state(
         _str_var(""),
         _str_var("twice"),
     )
+    state.cd_ripper_read_mode = _str_var("secure")
+    state.cd_ripper_read_attempts = _str_var("4")
+    state.cd_ripper_test_and_copy = _bool_var(False)
     state.cd_ripper_tracks = _str_var("")
     state.cd_ripper_cue = _bool_var(False)
     state.enhancer_output_dir = _str_var("")
@@ -1050,6 +1053,18 @@ class TestBuildUtilityArgs:
         rip_entry = next(e for e in args_list if "CD Ripper" in e[1].name)
         args = rip_entry[2]
         assert args[args.index("--verify") + 1] == "twice"
+
+    def test_cd_ripper_wp9_read_options_reach_args(self):
+        state = _make_state()
+        state.cd_ripper_read_mode = _str_var("paranoid")
+        state.cd_ripper_read_attempts = _str_var("6")
+        state.cd_ripper_test_and_copy = _bool_var(True)
+        args_list = build_utility_args(state)
+        rip_entry = next(e for e in args_list if "CD Ripper" in e[1].name)
+        args = rip_entry[2]
+        assert args[args.index("--read-mode") + 1] == "paranoid"
+        assert args[args.index("--read-attempts") + 1] == "6"
+        assert "--test-and-copy" in args
 
     def test_library_stats_incremental_when_selected(self):
         state = _make_state()

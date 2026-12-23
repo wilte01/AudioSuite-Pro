@@ -28,6 +28,9 @@ verification the Master Driver card shows are the ones the rip uses.
 
 Changed in 3.4.0: ``FORMAT_DISPLAY`` is derived from the core format list, so
 the lower-case names and the GUI names cannot drift apart.
+
+Changed in 3.8.0: reads ``--read-mode``, ``--read-attempts`` and
+``--test-and-copy`` (WP-9).
 """
 
 from __future__ import annotations
@@ -68,6 +71,8 @@ _VALUE_OPTIONS: dict[str, str] = {
     "--quality": "quality",
     "--verify": "verify",
     "--tracks": "tracks",
+    "--read-mode": "read_mode",
+    "--read-attempts": "read_attempts",
 }
 
 #: Lowercase format name → GUI display name.
@@ -83,7 +88,10 @@ class CdRipperArgs(BaseCLIArgs):
     quality: str = ""
     verify: str = ""
     tracks: str = ""
+    read_mode: str = ""
+    read_attempts: str = ""
     cue: bool = False
+    test_and_copy: bool = False
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -121,6 +129,7 @@ def parse(argv: list[str] | None = None) -> CdRipperArgs:
     args = CdRipperArgs()
     tail = argv[1:]
     args.cue = "--cue" in tail
+    args.test_and_copy = "--test-and-copy" in tail
     values, _ = scan_value_options(tail, _VALUE_OPTIONS)
     apply_str_options(args, values, _VALUE_OPTIONS)
     # CD Ripper's argv carries no positional path — its destination is

@@ -15,6 +15,9 @@ slider is updated in place, following a write trace on the format variable.
 
 Changed in 3.5.1: Phase 4 replaces the verification hint with a Guide link to
 Rip Verification.
+
+Changed in 3.8.0: adds read mode, read attempts and test-and-copy controls
+(WP-9).
 """
 
 import os
@@ -29,7 +32,7 @@ from audio_suite_shared.ui_common import (
     update_choice_slider,
 )
 from cd_ripper.core.cd_ripper_config import get_output_dir, set_output_dir
-from cd_ripper.core.metadata_resolver import FORMAT_OPTIONS
+from cd_ripper.core.metadata_resolver import FORMAT_OPTIONS, READ_MODES
 
 
 class FormatConfigPanel:
@@ -106,7 +109,7 @@ class FormatConfigPanel:
 
         # Verification mode
         verify_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        verify_row.pack(fill="x", pady=(8, 0))
+        verify_row.pack(fill="x", pady=(6, 0))
         tk.Label(
             verify_row,
             text="Verify Rips:",
@@ -130,10 +133,62 @@ class FormatConfigPanel:
             bg=styles.BG_WHITE,
         ).pack(side="left", padx=(8, 0))
 
+        # Read mode and paranoid attempts
+        read_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
+        read_row.pack(fill="x", pady=(4, 0))
+        tk.Label(
+            read_row,
+            text="Read Mode:",
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            font=styles.FONT_BODY,
+        ).pack(side="left")
+        self.read_mode_var = tk.StringVar(value="secure")
+        ttk.Combobox(
+            read_row,
+            textvariable=self.read_mode_var,
+            values=list(READ_MODES),
+            font=styles.FONT_BODY,
+            state="readonly",
+            width=12,
+        ).pack(side="left", padx=(5, 12))
+        tk.Label(
+            read_row,
+            text="Read Attempts:",
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            font=styles.FONT_BODY,
+        ).pack(side="left")
+        self.read_attempts_var = tk.StringVar(value="4")
+        tk.Entry(
+            read_row,
+            textvariable=self.read_attempts_var,
+            width=4,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side="left", padx=(5, 0))
+
+        self.test_copy_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            read_row,
+            text="Test and copy (verify before encoding)",
+            variable=self.test_copy_var,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+            anchor="w",
+        ).pack(side="left", padx=(18, 0))
+
         # CUE sheet option
         self.cue_var = tk.BooleanVar(value=False)
         tk.Checkbutton(
-            self.frame,
+            read_row,
             text="Write CUE sheet alongside ripped tracks",
             variable=self.cue_var,
             font=styles.FONT_BODY,
@@ -144,7 +199,7 @@ class FormatConfigPanel:
             selectcolor=styles.BG_WHITE,
             disabledforeground=styles.FG_SUB,
             anchor="w",
-        ).pack(anchor="w", pady=(8, 0))
+        ).pack(side="left", padx=(12, 0))
 
     # ── Output / Format ───────────────────────────────────────────────────────
 
@@ -189,6 +244,22 @@ class FormatConfigPanel:
 
         if label in VERIFY_MODES:
             self.verify_var.set(label)
+
+    def apply_read_mode(self, label: str) -> None:
+        """Select the read mode *label* when the ripper accepts it."""
+        if label in READ_MODES:
+            self.read_mode_var.set(label)
+
+    def apply_read_attempts(self, value: str) -> None:
+        """Set the paranoid read-attempt count, refusing values below 3."""
+        text = str(value).strip()
+        if text.isdigit() and int(text) >= 3:
+            self.read_attempts_var.set(str(int(text)))
+
+    def apply_test_and_copy(self, enabled: bool) -> None:
+        """Set the test-and-copy checkbox from a launcher flag."""
+        if enabled:
+            self.test_copy_var.set(True)
 
     def _rebuild_quality(self, preferred: str | None) -> None:
         """Update the slider in place, landing on *preferred* when offered."""

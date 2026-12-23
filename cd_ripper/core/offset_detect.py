@@ -1,12 +1,19 @@
 """offset_detect.py — measure a drive's read offset against the AccurateRip DB.
 
+Changed in 3.8.0: Frame450CRC grading for v2-submitted AccurateRip entries
+and bounded read retries with backoff and a reopened handle on a transient
+SCSI error.
+
 The read offset is discovered empirically from the disc in the drive: read
 each non-last track once with generous context on both sides, then sweep
 every candidate frame shift and score how many track windows match the
-AccurateRip database. The v1 score is O(1) per candidate via modular prefix
-sums (exact production skip semantics); the winning shift is then confirmed
-with the REAL ``compute_track_checksums`` + ``verify_track`` across every
-track before it is reported.
+AccurateRip database.  The primary submitted CRC is v1 or v2 depending on
+the submitting ripper: v1 submissions are scored in O(1) per candidate via
+modular prefix sums (exact production skip semantics), while entries whose
+submitted CRC is v2 are graded with the database's Frame450CRC over the
+single sector at frame 450 of the candidate-aligned window.  The winning
+shift is then confirmed with the REAL ``compute_track_checksums`` +
+``verify_track`` across every track before it is reported.
 
 The margin reads intentionally avoid the lead-out: the final track reads
 with a 16-sector lookback but no lookahead (drives refuse reads past the
@@ -22,6 +29,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import time
 from collections.abc import Callable, Sequence
 from typing import TypeAlias
 
@@ -61,6 +69,9 @@ logger = logging.getLogger(__name__)
 MASK32 = 0xFFFFFFFF
 MARGIN_SECTORS = 16
 SEARCH_BAND_FRAMES = FRAMES_PER_SECTOR
+FRAME450_START = 450 * FRAMES_PER_SECTOR
+_READ_ATTEMPTS = 4
+_READ_RETRY_DELAY_SECONDS = 0.75
 
 _GradedRead: TypeAlias = tuple[
     int,
@@ -70,16 +81,19 @@ _GradedRead: TypeAlias = tuple[
     int,
     int,
     int,
-    int,
+    dict[int, int],
 ]
 
 
 def _read_raw_range(drive_letter: str, lba: int, count: int) -> bytes | None:
     """Single-pass, unverified raw READ CD of ``count`` sectors from ``lba``.
 
+    A transient device error (seen live as Win32 error 1117) is retried with
+    a short backoff and a reopened handle before the track is dropped.
     Returns ``None`` when the drive rejects the range (e.g. attempts to read
     past the lead-out), so callers can degrade gracefully.
     """
+    handle: int | None = None
     try:
         handle = _open_device(drive_letter)
     except (AudioIOError, OSError, RuntimeError):
@@ -90,20 +104,35 @@ def _read_raw_range(drive_letter: str, lba: int, count: int) -> bytes | None:
         done = 0
         while done < count:
             c = min(128, count - done)
-            _read_cd_scsi(handle, lba + done, c, buf, lambda _msg: None)
+            attempt = 0
+            while True:
+                try:
+                    assert handle is not None
+                    _read_cd_scsi(handle, lba + done, c, buf, lambda _msg: None)
+                    break
+                except (AudioIOError, OSError, RuntimeError):
+                    attempt += 1
+                    if attempt >= _READ_ATTEMPTS:
+                        raise
+                    time.sleep(_READ_RETRY_DELAY_SECONDS * attempt)
+                    closed = handle
+                    handle = None
+                    ctypes.windll.kernel32.CloseHandle(closed)
+                    handle = _open_device(drive_letter)
             out += buf.raw[: c * SECTOR_SIZE]
             done += c
         return bytes(out)
-    except (AudioIOError, OSError, RuntimeError):
+    except (AudioIOError, OSError, RuntimeError) as exc:
         logger.warning(
-            "Read-offset scan read at LBA %d (+%d sectors) failed",
+            "Read-offset scan read at LBA %d (+%d sectors) failed: %s",
             lba,
             count,
-            exc_info=True,
+            exc,
         )
         return None
     finally:
-        ctypes.windll.kernel32.CloseHandle(handle)
+        if handle is not None:
+            ctypes.windll.kernel32.CloseHandle(handle)
 
 
 def _prefix_arrays(
@@ -157,8 +186,43 @@ def _window_bounds(
     return start, max(end, 0)
 
 
-def _db_v1_set(entries: Sequence[DBEntry], track_index: int) -> set[int]:
-    return {e.tracks[track_index].crc1 for e in entries if track_index < len(e.tracks)}
+def _db_crc_set(entries: Sequence[DBEntry], track_index: int) -> set[int]:
+    """Primary submitted CRCs (v1 or v2) for one track position."""
+    return {e.tracks[track_index].crc for e in entries if track_index < len(e.tracks)}
+
+
+def _db_frame450_set(entries: Sequence[DBEntry], track_index: int) -> set[int]:
+    """Frame450CRCs for one track position (empty when entries predate it)."""
+    return {
+        e.tracks[track_index].frame450_crc
+        for e in entries
+        if track_index < len(e.tracks) and e.tracks[track_index].frame450_crc
+    }
+
+
+def _frame450_values(raw: bytes, base: int) -> dict[int, int]:
+    """Frame450CRC for every candidate offset in the search band.
+
+    Each value is the AccurateRip v1 checksum of the single sector at frame
+    450 of the candidate-aligned track window (positions restart at 1
+    inside that sector), which is the database's Frame450CRC field.
+    """
+    frames: npt.NDArray[np.uint32] = np.frombuffer(raw, dtype="<u4")
+    total = int(frames.size)
+    positions: npt.NDArray[np.uint64] = np.arange(
+        1, FRAMES_PER_SECTOR + 1, dtype=np.uint64
+    )
+    centre = base + FRAME450_START
+    values: dict[int, int] = {}
+    for candidate in range(-SEARCH_BAND_FRAMES, SEARCH_BAND_FRAMES + 1):
+        start = centre + candidate
+        if start < 0 or start + FRAMES_PER_SECTOR > total:
+            continue
+        window: npt.NDArray[np.uint64] = frames[
+            start : start + FRAMES_PER_SECTOR
+        ].astype(np.uint64)
+        values[candidate] = int(np.sum(window * positions)) & MASK32
+    return values
 
 
 def detect_read_offset_frames(
@@ -206,16 +270,17 @@ def detect_read_offset_frames(
         pj, pw, n_frames = _prefix_arrays(ext)
         frames_total = sectors * FRAMES_PER_SECTOR
         start_idx, end_idx = _window_bounds(frames_total, t["number"], track_count)
+        base = lookback * FRAMES_PER_SECTOR
         graded.append(
             (
                 idx,
-                lookback * FRAMES_PER_SECTOR,
+                base,
                 pj,
                 pw,
                 n_frames,
                 start_idx,
                 end_idx,
-                frames_total,
+                _frame450_values(ext, base),
             )
         )
 
@@ -225,24 +290,39 @@ def detect_read_offset_frames(
     match_counts: dict[int, int] = {}
     eval_counts: dict[int, int] = {}
     for reader in graded:
-        gidx, base, pj, pw, n_frames, start_idx, end_idx, frames_total = reader
-        db_v1 = _db_v1_set(entries, gidx)
-        if not db_v1:
+        gidx, base, pj, pw, n_frames, start_idx, end_idx, crc450 = reader
+        db_crcs = _db_crc_set(entries, gidx)
+        db_450s = _db_frame450_set(entries, gidx)
+        if not db_crcs and not db_450s:
             continue
         for candidate in range(-SEARCH_BAND_FRAMES, SEARCH_BAND_FRAMES + 1):
             s = base + candidate
-            # Grade on the frames the checksum actually hashes: the last
-            # track's final 2940 frames are skipped by AccurateRip, so a
-            # candidate whose un-hashed tail spills past the read margin is
-            # still fully comparable (and the true candidate for the final
-            # track is only evaluable this way when lookahead is 0).
-            if s < 0 or s + end_idx > n_frames:
+            evaluated = False
+            matched = False
+            # v1 fast path: grade on the frames the checksum actually hashes.
+            # The last track's final 2940 frames are skipped by AccurateRip,
+            # so a candidate whose un-hashed tail spills past the read margin
+            # is still fully comparable.
+            if db_crcs and s >= 0 and s + end_idx <= n_frames:
+                evaluated = True
+                if _v1_fast(pj, pw, s, start_idx, end_idx) in db_crcs:
+                    matched = True
+            # Frame450CRC grades entries whose primary CRC was submitted as
+            # v2 (the database stores one CRC per entry, with no version tag).
+            if db_450s and candidate in crc450:
+                evaluated = True
+                if crc450[candidate] in db_450s:
+                    matched = True
+            if not evaluated:
                 continue
             eval_counts[candidate] = eval_counts.get(candidate, 0) + 1
-            if _v1_fast(pj, pw, s, start_idx, end_idx) in db_v1:
+            if matched:
                 match_counts[candidate] = match_counts.get(candidate, 0) + 1
 
     if not eval_counts:
+        return None
+    if max(match_counts.values(), default=0) == 0:
+        log_cb("[Offset] no candidate checksum matched the database")
         return None
     best = max(eval_counts, key=lambda candidate: match_counts.get(candidate, 0))
     if match_counts.get(best, 0) < eval_counts[best]:
@@ -263,8 +343,12 @@ def _confirm_with_production(
     offset_frames: int,
     log_cb: Callable[[str], None],
 ) -> int | None:
-    """Re-verify ``offset_frames`` with the real checksum pipeline on every track."""
+    """Re-verify ``offset_frames`` with the real checksum pipeline on every
+    readable track, skipping tracks the drive cannot read and requiring at
+    least one verified track.
+    """
     track_count = len(toc)
+    verified = 0
     for idx, t in enumerate(toc):
         layout: TrackReadLayout = compute_track_read_layout(
             t["start_lba"], t["sectors"], offset_frames, idx == track_count - 1
@@ -272,10 +356,9 @@ def _confirm_with_production(
         ext = _read_raw_range(drive_letter, layout.read_start_lba, layout.read_sectors)
         if ext is None or len(ext) <= layout.skip_bytes:
             log_cb(
-                f"[Offset] Track {t['number']:02d}: cannot read layout, "
-                f"confirmation failed"
+                f"[Offset] Track {t['number']:02d}: unreadable, confirmation skipped"
             )
-            return None
+            continue
         pcm = aligned_track_pcm(ext, layout, t["sectors"])
         # Pad a short final-track window to nominal length: the checksum's
         # skip boundary derives from the PCM length, and the padding lies
@@ -289,7 +372,8 @@ def _confirm_with_production(
         )
         if status is not VerificationStatus.VERIFIED:
             return None
-    return offset_frames
+        verified += 1
+    return offset_frames if verified else None
 
 
 # ── Shared detection pipeline (CLI + GUI) ──────────────────────────────────

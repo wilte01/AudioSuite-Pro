@@ -306,6 +306,9 @@ def _add_card_state(state, root_widget) -> None:
     state.cd_ripper_format = tk.StringVar(root_widget, value="flac")
     state.cd_ripper_quality = tk.StringVar(root_widget, value="")
     state.cd_ripper_verify = tk.StringVar(root_widget, value="twice")
+    state.cd_ripper_read_mode = tk.StringVar(root_widget, value="secure")
+    state.cd_ripper_read_attempts = tk.StringVar(root_widget, value="4")
+    state.cd_ripper_test_and_copy = tk.BooleanVar(root_widget, value=False)
     state.cd_ripper_tracks = tk.StringVar(root_widget, value="")
     state.cd_ripper_cue = tk.BooleanVar(root_widget, value=False)
 

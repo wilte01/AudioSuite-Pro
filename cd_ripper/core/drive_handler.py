@@ -5,12 +5,17 @@ Provides device opening, TOC reading, raw sector reading through
 IOCTL_SCSI_PASS_THROUGH_DIRECT with the MMC "READ CD" command (0xBE),
 and spin-down control.  Windows-only at runtime; macOS/Linux support is
 not yet implemented.
+
+Changed in 3.8.0: adds SCSI READ TOC CDB builders for format 0x02 (full TOC)
+and 0x05 (CD-TEXT), the relative-address READ CD path for the pre-track-1
+pregap (HTOA), and the raw TOC/CD-TEXT readers (WP-9).
 """
 
 import ctypes
 import logging as _logging
 import sys
 from collections.abc import Callable
+from typing import Any
 
 from audio_suite_shared.exceptions import AudioExternalToolError, AudioIOError
 
@@ -245,6 +250,7 @@ def _read_cd_scsi(
     buf: ctypes.Array[ctypes.c_char],
     log_cb: Callable[[str], None],
     request_c2: bool = False,
+    relative: bool = False,
 ) -> int:
     """
     Issue MMC READ CD (0xBE) command via SCSI pass-through.
@@ -274,18 +280,10 @@ def _read_cd_scsi(
     # Flags=0xF8 (sync+header+subheader+user+edc), or 0xFA to additionally
     # request C2 error flags (bits 2-1 = 01), SubCh=0
     cdb = sptd.Cdb
-    cdb[0] = 0xBE  # READ CD
-    cdb[1] = 0x00  # sector type: any
-    cdb[2] = (lba >> 24) & 0xFF
-    cdb[3] = (lba >> 16) & 0xFF
-    cdb[4] = (lba >> 8) & 0xFF
-    cdb[5] = lba & 0xFF
-    cdb[6] = (count >> 16) & 0xFF
-    cdb[7] = (count >> 8) & 0xFF
-    cdb[8] = count & 0xFF
-    cdb[9] = 0xFA if request_c2 else 0xF8
-    cdb[10] = 0x00
-    cdb[11] = 0x00
+    for index, value in enumerate(
+        build_read_cd_cdb(lba, count, request_c2=request_c2, relative=relative)
+    ):
+        cdb[index] = value
 
     bytes_ret = ctypes.wintypes.DWORD(0)
     ok = kernel32.DeviceIoControl(
@@ -306,6 +304,180 @@ def _read_cd_scsi(
     if sptd.ScsiStatus != 0:
         raise AudioIOError(f"SCSI command failed: SCSI status {sptd.ScsiStatus}")
     return int(sptd.DataTransferLength)
+
+
+# ── SCSI CDB builders and extended TOC/CD-TEXT reads ─────────────────────
+
+
+def build_read_toc_cdb(
+    format_code: int, start_track: int = 0, allocation_length: int = 804
+) -> bytes:
+    """Build a 12-byte MMC READ TOC (0x43) CDB for *format_code*.
+
+    Formats used by the ripper: 0x02 (full/raw TOC) and 0x05 (CD-TEXT packs).
+    """
+    if not 0 <= format_code <= 0x0F:
+        raise ValueError(f"READ TOC format must fit in 4 bits, got {format_code}")
+    length = max(0, min(int(allocation_length), 0xFFFF))
+    cdb = bytearray(12)
+    cdb[0] = 0x43
+    # The MSF bit is required for full TOC responses.
+    cdb[1] = 0x02 if format_code == 0x02 else 0x00
+    cdb[2] = format_code & 0x0F
+    cdb[6] = start_track & 0xFF
+    cdb[7] = (length >> 8) & 0xFF
+    cdb[8] = length & 0xFF
+    return bytes(cdb)
+
+
+def build_read_cd_cdb(
+    lba: int,
+    count: int,
+    request_c2: bool = False,
+    relative: bool = False,
+) -> bytes:
+    """Build a 12-byte MMC READ CD (0xBE) CDB.
+
+    When *relative* is true, CDB byte 1 bit 0 is set and *lba* is encoded as a
+    signed two's-complement 32-bit displacement from the previously accessed
+    block, which is how the two-second pregap before track 1 is addressed.
+    """
+    if count < 0 or count > 0xFFFFFF:
+        raise ValueError(f"READ CD transfer length out of range: {count}")
+    cdb = bytearray(12)
+    cdb[0] = 0xBE
+    cdb[1] = 0x01 if relative else 0x00
+    addr = lba & 0xFFFFFFFF
+    cdb[2] = (addr >> 24) & 0xFF
+    cdb[3] = (addr >> 16) & 0xFF
+    cdb[4] = (addr >> 8) & 0xFF
+    cdb[5] = addr & 0xFF
+    cdb[6] = (count >> 16) & 0xFF
+    cdb[7] = (count >> 8) & 0xFF
+    cdb[8] = count & 0xFF
+    cdb[9] = 0xFA if request_c2 else 0xF8
+    return bytes(cdb)
+
+
+def _read_toc_scsi(
+    handle: int,
+    format_code: int,
+    buf: ctypes.Array[ctypes.c_char],
+    log_cb: Callable[[str], None],
+    start_track: int = 0,
+) -> bytes:
+    """Issue SCSI READ TOC (0x43) with *format_code* and return raw bytes."""
+    kernel32 = _kernel32
+    sptd = SCSI_PASS_THROUGH_DIRECT()
+    sptd.Length = ctypes.sizeof(SCSI_PASS_THROUGH_DIRECT)
+    sptd.CdbLength = 12
+    sptd.DataIn = SCSI_IOCTL_DATA_IN
+    sptd.DataTransferLength = len(buf)
+    sptd.TimeOutValue = 30
+    sptd.DataBuffer = ctypes.cast(buf, ctypes.c_void_p)
+    sptd.SenseInfoOffset = 0
+    sptd.SenseInfoLength = 0
+    cdb = build_read_toc_cdb(format_code, start_track, len(buf))
+    for index, value in enumerate(cdb):
+        sptd.Cdb[index] = value
+    bytes_ret = ctypes.wintypes.DWORD(0)
+    ok = kernel32.DeviceIoControl(
+        handle,
+        IOCTL_SCSI_PASS_THROUGH_DIRECT,
+        ctypes.byref(sptd),
+        ctypes.sizeof(sptd),
+        ctypes.byref(sptd),
+        ctypes.sizeof(sptd),
+        ctypes.byref(bytes_ret),
+        None,
+    )
+    if not ok:
+        err = ctypes.get_last_error()
+        raise AudioIOError(
+            f"SCSI READ TOC (format 0x{format_code:02X}) failed: Win32 error {err}"
+        )
+    if sptd.ScsiStatus != 0:
+        raise AudioIOError(f"SCSI READ TOC failed: SCSI status {sptd.ScsiStatus}")
+    return buf.raw[: len(buf)]
+
+
+def read_full_toc(
+    drive_letter: str, log_cb: Callable[[str], None]
+) -> list[dict[str, int]]:
+    """Read and parse the raw/full TOC (READ TOC format 0x02)."""
+    from cd_ripper.core.toc_parser import parse_full_toc
+
+    _require_windows()
+    handle = _open_device(drive_letter)
+    try:
+        buf = ctypes.create_string_buffer(4096)
+        raw = _read_toc_scsi(handle, 0x02, buf, log_cb)
+    finally:
+        _kernel32.CloseHandle(handle)
+    tracks = parse_full_toc(raw)
+    for track in tracks:
+        log_cb(
+            f"[TOC] Full TOC track {track['number']:02d}: "
+            f"LBA {track['start_lba']}\u2013{track['end_lba']} "
+            f"(pregap {track.get('pregap_sectors', 0)} sectors)"
+        )
+    return tracks
+
+
+def read_cdtext(drive_letter: str, log_cb: Callable[[str], None]) -> Any:
+    """Read and parse CD-TEXT packs (READ TOC format 0x05).
+
+    Returns a :class:`cd_ripper.core.toc_parser.CdText`; callers treat drive
+    or parse failures as non-fatal metadata absence.
+    """
+    from cd_ripper.core.toc_parser import CdText, parse_cdtext_packs
+
+    _require_windows()
+    handle = _open_device(drive_letter)
+    try:
+        buf = ctypes.create_string_buffer(4096)
+        raw = _read_toc_scsi(handle, 0x05, buf, log_cb)
+    finally:
+        _kernel32.CloseHandle(handle)
+    if len(raw) < 4:
+        return CdText()
+    declared = (raw[0] << 8) | raw[1]
+    response = raw[: min(len(raw), declared + 2)] if declared else raw
+    text = parse_cdtext_packs(response)
+    log_cb(f"[CD-TEXT] {text.summary()}")
+    return text
+
+
+def read_htoa_pcm(
+    drive_letter: str,
+    log_cb: Callable[[str], None],
+    *,
+    track1_start_lba: int = 0,
+    pregap_sectors: int = 150,
+) -> bytes:
+    """Read the pre-track-1 pregap via relative-address READ CD (0xBE).
+
+    The signed displacement addresses the previous block relative to the last
+    accessed block (two's complement).  Raises AudioIOError when the drive
+    refuses the read; callers report "HTOA unreadable" and continue.
+    """
+    _require_windows()
+    handle = _open_device(drive_letter)
+    try:
+        if pregap_sectors <= 0:
+            return b""
+        buf = ctypes.create_string_buffer(pregap_sectors * SECTOR_SIZE)
+        _read_cd_scsi(
+            handle,
+            track1_start_lba - pregap_sectors,
+            pregap_sectors,
+            buf,
+            log_cb,
+            relative=True,
+        )
+        return buf.raw[: pregap_sectors * SECTOR_SIZE]
+    finally:
+        _kernel32.CloseHandle(handle)
 
 
 # ── Spin-down ─────────────────────────────────────────────────────────────

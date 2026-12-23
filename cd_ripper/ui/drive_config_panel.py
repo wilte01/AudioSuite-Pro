@@ -6,6 +6,8 @@ its text is not clipped at the 900 px window width.
 
 Changed in 3.5.1: Phase 4 shortens the C2 result summaries and adds a Guide
 link to the C2 Reliability Diagnostic section.
+
+Changed in 3.8.0: reports CD-TEXT discovery in the disc-read status (WP-9).
 """
 
 import threading
@@ -345,6 +347,11 @@ class DriveConfigPanel:
                     " MusicBrainz match found."
                     if info.release_info
                     else " No MusicBrainz match."
+                )
+                + (
+                    " CD-TEXT read."
+                    if getattr(info, "cdtext", None) is not None
+                    else ""
                 )
             )
 

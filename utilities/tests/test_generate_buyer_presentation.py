@@ -13,7 +13,7 @@ Changed in 3.7.0: the Markdown-line comment lock names the 3.7.0 figure
 (58,935 exact at 3.7.0) after the WP-7 stage 2 tree refresh.
 
 Changed in 3.8.0: the Markdown-line comment lock names the 3.8.0 figure
-(59,050 exact at 3.8.0) after the WP-8 tree refresh, and the superseded
+(59,138 exact at 3.8.0) after the WP-9 tree refresh, and the superseded
 figures list covers the 3.7.0 sale-pack figures.
 """
 
@@ -153,6 +153,17 @@ SUPERSEDED_FIGURES = (
     "6,006",
     "7,645",
     "10,511",
+    "59,138",
+    "189,969",
+    "239,800",
+    "13,120",
+    "16,433",
+    "429,769",
+    "6,140",
+    "7,814",
+    "10,744",
+    "276,280",
+    "805,817",
 )
 
 #: Sale sources that must each quote the live commit count.

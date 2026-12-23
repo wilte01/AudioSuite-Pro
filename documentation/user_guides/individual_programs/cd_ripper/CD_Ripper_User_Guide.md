@@ -9,7 +9,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 CD Ripper reads an audio CD, looks up release metadata, extracts selected tracks as raw CDDA sectors, and encodes them with FFmpeg into FLAC, MP3, OGG, M4A, WAV, or Opus files. The GUI separates disc setup and metadata review from the actual rip progress and final results.
 
-On Windows, extraction uses Win32 SCSI Pass-Through with the MMC READ CD command. Administrator rights are required for raw CD audio extraction.
+On Windows, extraction uses Win32 SCSI Pass-Through with the MMC READ CD command. Administrator rights are required for raw CD audio extraction. The archival path also reads the full TOC, CD-TEXT, any non-silent pre-track-1 hidden track (HTOA), and optional CTDB verification results, and writes an EAC-style `rip.log` beside the output.
 
 ## Requirements and Platform
 
@@ -41,17 +41,31 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup & Lookup tab](images/setup_lookup.png)
 
-The Rip and Results tabs, and PROCEED TO RIP, stay disabled until a disc has been read. The Setup & Lookup tab itself stays open. It contains drive selection, disc reading, C2 diagnostics, MusicBrainz release candidates, album metadata, editable track rows, output configuration, and format quality settings.
+The Rip and Results tabs, and PROCEED TO RIP, stay disabled until a disc has been read. The Setup & Lookup tab itself stays open. It contains drive selection, disc reading, C2 diagnostics, MusicBrainz and Discogs candidates, album metadata, editable track rows, read-mode controls, output configuration, and format quality settings.
 
 - **CD Drive: **The ↻ Refresh button reloads the drive list; select the optical drive, and insert the audio CD before reading.
 - **Read Disc: **Reads the TOC in a worker thread, populates track numbers and durations, and attempts MusicBrainz lookup.
 - **Detect Read Offset: **Measures this drive's read offset against the AccurateRip database using the inserted CD and stores it for the drive; every future rip applies the correction automatically. This reads the whole disc twice, so expect a few minutes. Do it once per drive, with a disc that is present in the AccurateRip database and the network reachable. On failure nothing is stored and the status line explains why.
 - **MusicBrainz Matches: **Choose among returned releases and click Apply. If there is no match, enter metadata manually.
-- **Album Metadata: **Edit Album, Album Artist, Year, and Genre, then Apply to all tracks to propagate album-level fields. The read-only Disc line shows the matched release's disc number and total disc count, such as 1 of 2.
+- **Discogs Candidates: **Enter a Barcode/Catalogue # or album artist and album title, click Search Discogs, then choose a candidate and click Use Discogs Release. Candidates are listed but never auto-selected; a candidate only applies when you choose it. CD-TEXT read from the disc seeds empty fields before any network lookup, and a track Title or Artist you edit by hand is never overwritten by later metadata.
+- **Album Metadata: **Edit Album, Album Artist, Year, Genre, and Barcode/Catalogue #, then Apply to all tracks to propagate album-level fields. The read-only Disc line shows the matched release's disc number and total disc count, such as 1 of 2.
 - **Track metadata: **Double-click a track Title or Artist to edit it inline. Track number and duration are not inline-editable.
 - **Output Directory: **Required before proceeding; the last configured location is retained by the tool preferences.
-- **Verify Rips: **Choose the per-track verification level before ripping. Twice (the default) re-reads each extracted track and compares the two independent reads. AccurateRip additionally looks up the disc's AccurateRip database records and cross-checks the rip against them over the network. Off disables verification entirely and only encodes the single extraction.
+- **Verify Rips: **Choose the per-track verification level before ripping. Twice (the default) re-reads each extracted track and compares the two independent reads. AccurateRip additionally looks up the disc's AccurateRip database records and cross-checks the rip against them over the network, and also queries CTDB for its per-track CRC records. Off disables verification entirely and only encodes the single extraction.
+- **Read Mode: **Burst reads each chunk once; Secure (the default) takes two agreeing reads and re-reads up to three attempts; Paranoid requests the C2 error check on every read, rejects flagged reads, and requires the number of clean agreeing reads set by Read Attempts (default 4, minimum 3).
+- **Read Attempts: **The number of clean agreeing reads Paranoid mode requires. Values below 3 fall back to 4.
+- **Test and Copy: **Rips every track to temporary PCM and verifies it first, then encodes only tracks that passed. A mismatched track is reported and never encoded.
 - **Administrator rights: **Raw CD audio extraction requires administrator rights.
+
+## Archival Extraction
+
+When a disc has CD-TEXT, the album and track titles and artists are read from the disc's R-W packs and used to fill empty metadata before the online lookup runs. The online lookup can still fill other fields, but a track field you edited yourself stays as you set it.
+
+Before track 1, CD Ripper reads the two-second pregap with a relative-address READ CD command. A non-silent pregap is written as `HTOA.wav` in the album folder, with its length recorded in `rip.log` and noted in the CUE sheet with `REM HTOA` lines. A silent pregap is reported as none. A drive that refuses the read reports HTOA unreadable and the rip continues.
+
+AccurateRip mode also performs a verify-only CTDB lookup. A CTDB match upgrades an AccurateRip no-entry or offline outcome to verified; a CTDB mismatch blocks the track like any other mismatch; CTDB not-found and offline outcomes are non-fatal and keep the AccurateRip or local result. Nothing is uploaded to CTDB.
+
+Every finished session writes an EAC-style `rip.log` in the output directory with the drive, TOC, HTOA and CD-TEXT summaries, read mode, per-track retries and C2/SCSI error counts, AccurateRip and CTDB results, and each track's verification outcome.
 
 ## MusicBrainz Lookup
 
@@ -126,7 +140,7 @@ With AccurateRip mode the app logs the computed disc ID (ID1 / ID2 / CDDB) and w
 
 Results shows succeeded and failed counts, track titles, output filenames, and status. Open Output Folder opens the destination, Eject Disc requests an operating-system eject, and double-clicking a successful row reveals its file in Explorer.
 
-Re-rip flagged tracks re-rips only the tracks whose rows failed and replaces those rows in place; every other track keeps its result. Nothing is retried automatically — the button is enabled only while at least one track has failed, and pressing it is the only way a re-rip happens. Re-runs use the verification level currently selected on the Setup tab, so a mismatch caused by a mis-measured read offset can be retried after Detect Read Offset has corrected it.
+Re-rip flagged tracks re-rips only the tracks whose rows failed and replaces those rows in place; every other track keeps its result. Nothing is retried automatically — the button is enabled only while at least one track has failed, and pressing it is the only way a re-rip happens. Re-runs use the verification level and read mode currently selected on the Setup tab, so a mismatch caused by a mis-measured read offset can be retried after Detect Read Offset has corrected it.
 
 ## Command Line
 
@@ -140,7 +154,7 @@ python -m audio_suite_shared.cli_app cd-rip D: --output-dir <output> --format fl
 python -m audio_suite_shared.cli_app cd-rip D: --output-dir <output> --format flac --verify off\
 python -m audio_suite_shared.cli_app cd-rip D: --detect-read-offset
 
-CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live, --verify off|twice|accuraterip (default twice), and --json/--text. Dry Run prints the selected settings (including the verification level) and does not read or write tracks. Track lists are comma-separated; invalid or empty track selections are rejected. --output-dir is required for ripping (and for a dry run) but not for --detect-read-offset.
+CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live, --verify off|twice|accuraterip (default twice), --read-mode burst|secure|paranoid (default secure), --read-attempts N (default 4, minimum 3), --test-and-copy, and --json/--text. Dry Run prints the selected settings (including the verification level and read mode) and does not read or write tracks. Track lists are comma-separated; invalid or empty track selections are rejected. --output-dir is required for ripping (and for a dry run) but not for --detect-read-offset.
 
 --detect-read-offset measures the drive's read offset against the AccurateRip database using the CD currently in the drive: it reads each track once with a margin, sweeps every candidate frame shift against the database checksums, requires the winning candidate to agree across the graded tracks, re-confirms it with the production checksum pipeline on every track, and persists the result for the drive in the shared suite configuration. It needs a multi-track disc present in the AccurateRip database and a working network connection; on failure nothing is persisted and the command exits non-zero.
 
@@ -148,19 +162,22 @@ CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live,
 
 - **No drive detected: **Confirm Windows sees the optical drive, refresh the drive list, and insert an audio CD.
 - **Disc cannot be read: **Check administrator rights, disc condition, drive access, FFmpeg/ffprobe availability, and the CD ripper log.
-- **No MusicBrainz match: **Use the fallback track data and enter album, artist, year, genre, title, and artist values manually.
+- **No MusicBrainz match: **Use the fallback track data and enter album, artist, year, genre, title, and artist values manually; CD-TEXT values are kept when the disc supplies them, and Search Discogs can supply candidates.
+- **No Discogs candidates: **Check the barcode or catalogue number, or enter the album artist and album title, then search again. Discogs needs a token saved under Discogs token; offline or missing-token results are reported without stopping the rip.
+- **HTOA unreadable: **The drive refused the relative pregap read. The rip continues without HTOA.wav; this is normal for drives that do not support the command.
+- **A track shows Not in CTDB: **The disc is not in the CUETools Database; the AccurateRip or local verification result still decides the track status. CTDB offline is also non-fatal.
 - **C2 diagnostic is inconclusive: **An all-zero C2 field is not proof of either reliable or unreliable C2 support; test another track or known-problem disc.
 - **C2 test reads differ: **That test spot is not valid, or the drive may have a real read problem; try again on a different track or disc.
 - **Encoding failed: **Check FFmpeg availability, selected quality, output permissions, disk space, and the per-track status message.
 - **Track was not written: **A failed extraction, cancellation, missing TOC entry, failed encode, or a verification failure prevents a successful output file.
-- **A track reports Not accurate: **The re-read differed from the first extraction or the AccurateRip checksum disagreed. Try cleaning the disc, or press Re-rip flagged tracks on the Results tab to re-run just that track; switching to Verify Rips = Twice is the right choice for drives with an audio offset.
+- **A track reports Not accurate: **The re-read differed from the first extraction, or the AccurateRip or CTDB checksum disagreed. Try cleaning the disc, or press Re-rip flagged tracks on the Results tab to re-run just that track; switching to Verify Rips = Twice is the right choice for drives with an audio offset.
 - **Every track reports Not accurate on a known-good disc: **The drive probably has an uncorrected read offset. Click Detect Read Offset on the Setup tab (or run cd-rip <drive> --detect-read-offset) once with a disc that is in the AccurateRip database; the measured offset is stored per drive and applied to every future rip automatically.
 - **A track shows Not in database: **The disc is not (yet) in the AccurateRip database. The rip is treated as a single extraction and written anyway; the label distinguishes this from a verified rip.
 - **A track shows Unavailable (offline): **The database could not be reached; the mode degraded to the local rip-twice re-read. Verify the network connection.
 
 ## Safety and Recovery
 
-Verify metadata and output settings before ripping a full disc. The raw extraction uses low-level drive access and requires administrator rights. Keep the original CD available until all tracks and metadata have been reviewed. A failed, cancelled, or verification-mismatched track does not produce a completed output file, and temporary WAV files are cleaned up after each task.
+Verify metadata and output settings before ripping a full disc. The raw extraction uses low-level drive access and requires administrator rights. Keep the original CD available until all tracks and metadata have been reviewed. A failed, cancelled, or verification-mismatched track does not produce a completed output file, and temporary WAV files are cleaned up after each task. Test and Copy removes its temporary PCM files after the session, and `rip.log` records what happened for later reference.
 
 ## Quick Help
 

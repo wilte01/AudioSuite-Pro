@@ -17,6 +17,54 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WP-9: CD Ripper archival (PLAN_2026-12-17_feature_roadmap.md).** NEW
+  `cd_ripper/core/toc_parser.py` parses READ TOC format `0x02` descriptors
+  (A0/A1/A2 and track POINTs, two-second index-00 pregap for track 1) and
+  format `0x05` R-W CD-TEXT packs (title `0x80` and performer `0x81`),
+  joined per type/block as NUL-terminated streams into `CdText`/`CdTextTrack`. NEW
+  `cd_ripper/core/ctdb.py` builds the relative TOC string, computes
+  whole-disc and per-track zlib CRC-32 with the CTDB 5880-frame front trim
+  and `laststride//2` back trim (offset window ±5879 frames), requests
+  `https://db.cue.tools/lookup2.php?version=3&ctdb=1&fuzzy=1&toc=<toc>`,
+  parses `<entry confidence trackcrcs crc32>` XML and returns typed
+  `CtdbFound`/`CtdbNotFound`/`CtdbOffline` and per-track
+  match/mismatch/not-found/offline outcomes; verification only, no
+  submission. `drive_handler.py` adds `build_read_toc_cdb` (format `0x02`
+  and `0x05`), `build_read_cd_cdb` (relative-address CDB bit and signed
+  LBA), `read_full_toc`, `read_cdtext` and `read_htoa_pcm` (relative READ CD
+  for the pre-track-1 pregap). `track_processor.py` adds `ReadMode`
+  (`burst` one read, `secure` two agreeing reads, `paranoid` C2 check plus
+  `read_attempts` clean agreeing reads, minimum 3), `ReadStatistics`,
+  `extract_htoa` (`HTOA.wav`, silent none, refused unreadable) and CTDB
+  evaluation in `verify_extracted_track` (CTDB match upgrades
+  AccurateRip NO_ENTRY/OFFLINE, mismatch blocks, not-found/offline
+  non-fatal). `audio_suite_shared/cue_generator.py` adds optional
+  `pregap_ms`/`index00_ms` to `TrackSpec`/`CueFileSpec` and emits
+  `PREGAP`/`INDEX 00` before `INDEX 01` without changing existing callers.
+  `encoding_pipeline.py` supports staged PCM (`stage_only`,
+  `staged_wav_path`) and read statistics; `ripper.py` wires
+  `--test-and-copy` (stage all tracks, verify, encode only passes), HTOA,
+  CUE REM HTOA lines, CTDB lookup in `_build_verification_plan` and session
+  `rip.log`. `rip_log.py` adds `RipLogRecord`/`TrackLogEntry`/
+  `format_eac_log`/`write_rip_log`. `disc.py` applies CD-TEXT before the
+  MusicBrainz lookup and preserves user-edited fields. The Metadata panel
+  adds a Discogs search button, a candidate combobox (never
+  auto-selected), an apply action and inline edit tracking in
+  `_user_edited_fields`. CLI
+  `--read-mode`, `--read-attempts` and `--test-and-copy`, the Setup tab
+  controls and state, and the Master Driver card/state/arg builder are
+  wired in parity. Tests: new `test_toc_parser.py`, `test_ctdb.py`,
+  `test_drive_handler.py`, `test_track_processor.py` plus additions to the
+  existing CD Ripper, CLI, panel, setup, cue generator and master-driver
+  suites cover fixtures, CDB builders, mocked retries, HTOA/CUE PCM, CTDB
+  outcomes, test-and-copy ordering, Discogs candidate selection, CD-TEXT
+  ordering and the EAC log. Live drive checks fixed the CD-TEXT multi-pack
+  stream join (`parse_cdtext_packs`), the AccurateRip database track record
+  layout (confidence byte, one primary v1-or-v2 CRC, Frame450CRC; local v1/v2
+  both match the primary and Frame450CRC only grades offset candidates) and
+  read-offset detection for v2-submitted entries via per-track Frame450CRC
+  with bounded read retries (backoff, reopened handle) and confirmation skips
+  for unreadable tracks; MusicBrainz network errors are now non-fatal warnings.
 - **WP-8: shared Discogs/MusicBrainz provider layer, Tag Editor Lookup and
   Tag Field Updater conditions/rule templates
   (PLAN_2026-12-17_feature_roadmap.md).** NEW

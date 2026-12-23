@@ -9,8 +9,13 @@ count from the matched release (for example, Disc: 1 of 2).
 
 Changed in 3.5.1: Phase 4 replaces the track editing hint with a Guide link to
 Setup & Lookup > Track metadata.
+
+Changed in 3.8.0: adds Discogs candidate search (shown, never auto-selected)
+and remembers user-edited track fields so later metadata never overrides them
+(WP-9).
 """
 
+import threading
 import tkinter as tk
 from tkinter import ttk
 from typing import Any
@@ -48,6 +53,9 @@ class MetadataConfigPanel:
         self._year_var = tk.StringVar()
         self._genre_var = tk.StringVar()
         self._disc_var = tk.StringVar()
+        self._barcode_var = tk.StringVar()
+        self._discogs_candidates: list[Any] = []
+        self._discogs_query = ""
 
         for i, (label, var) in enumerate(
             [
@@ -94,6 +102,24 @@ class MetadataConfigPanel:
         )
         self._disc_label.grid(row=4, column=1, sticky="w", pady=2)
 
+        tk.Label(
+            meta_frame,
+            text="Barcode/Catalogue #:",
+            width=18,
+            anchor="e",
+            font=styles.FONT_BODY,
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+        ).grid(row=5, column=0, sticky="e", padx=(0, 6), pady=2)
+        tk.Entry(
+            meta_frame,
+            textvariable=self._barcode_var,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).grid(row=5, column=1, sticky="ew", pady=2)
+
         tk.Button(
             meta_frame,
             text="Apply to all tracks",
@@ -101,7 +127,42 @@ class MetadataConfigPanel:
             fg="white",
             font=styles.FONT_BUTTON,
             command=self.apply_album_to_tracks,
-        ).grid(row=5, column=1, sticky="w", pady=(4, 0))
+        ).grid(row=6, column=1, sticky="w", pady=(4, 0))
+
+        discogs_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
+        discogs_row.pack(fill="x", pady=(8, 0))
+        tk.Button(
+            discogs_row,
+            text="Search Discogs",
+            bg=styles.get_main(),
+            fg="white",
+            font=styles.FONT_BUTTON,
+            command=self.search_discogs,
+        ).pack(side="left")
+        self._discogs_combo = ttk.Combobox(
+            discogs_row,
+            state="readonly",
+            font=styles.FONT_BODY,
+            width=42,
+        )
+        self._discogs_combo.pack(side="left", fill="x", expand=True, padx=5)
+        tk.Button(
+            discogs_row,
+            text="Use Discogs Release",
+            bg=styles.get_main(),
+            fg="white",
+            font=styles.FONT_BUTTON,
+            command=self.apply_selected_discogs,
+        ).pack(side="left")
+        self._discogs_status = tk.Label(
+            self.frame,
+            text="",
+            font=styles.FONT_BODY_I,
+            fg=styles.FG_SUB,
+            bg=styles.BG_WHITE,
+            anchor="w",
+        )
+        self._discogs_status.pack(fill="x", pady=(2, 0))
 
         # Track list
         track_header = tk.Frame(self.frame, bg=styles.BG_WHITE)
@@ -143,7 +204,7 @@ class MetadataConfigPanel:
             return
         t = tracks[0]
         self._album_var.set(t.get("album", ""))
-        self._artist_var.set(t.get("artist", ""))
+        self._artist_var.set(t.get("album_artist") or t.get("artist", ""))
         self._year_var.set(t.get("year", ""))
         self._genre_var.set(t.get("genre", ""))
         disc_number = t.get("disc_number")
@@ -162,6 +223,7 @@ class MetadataConfigPanel:
             t.update({"album": album, "year": year, "genre": genre})
             if artist:
                 t["artist"] = artist
+                t["album_artist"] = artist
         self.populate_tracks(self._tracks)
 
     # ── Track list ────────────────────────────────────────────────────────────
@@ -182,6 +244,109 @@ class MetadataConfigPanel:
                     format_duration(t.get("duration", 0)),
                 ),
             )
+
+    # ── Discogs candidate search ───────────────────────────────────────────────
+
+    def build_discogs_query(self) -> str:
+        """Return barcode/catalogue number, or album artist and album title."""
+        barcode = self._barcode_var.get().strip()
+        if barcode:
+            return barcode
+        artist = self._artist_var.get().strip()
+        title = self._album_var.get().strip()
+        return " ".join(part for part in (artist, title) if part)
+
+    def search_discogs(self) -> None:
+        """Search Discogs through the shared WP-8 provider in a worker."""
+        query = self.build_discogs_query()
+        if not query:
+            self._discogs_status.configure(text="Enter barcode or artist and album.")
+            return
+        self._discogs_query = query
+        self._discogs_status.configure(text="Searching Discogs…")
+        self._discogs_candidates = []
+        self._discogs_combo["values"] = []
+        self._discogs_combo.set("")
+        threading.Thread(
+            target=self._run_discogs_search, args=(query,), daemon=True
+        ).start()
+
+    def _run_discogs_search(self, query: str) -> None:
+        from audio_suite_shared.metadata_providers import DiscogsClient
+
+        result = DiscogsClient().search(query)
+        self.frame.after(0, lambda: self._on_discogs_result(result))
+
+    def _on_discogs_result(self, result: Any) -> None:
+        candidates = list(result.candidates) if getattr(result, "ok", False) else []
+        self._discogs_candidates = candidates
+        if not candidates:
+            reason = getattr(result, "reason", "") or "No Discogs candidates."
+            self._discogs_combo["values"] = [reason]
+            self._discogs_combo.set("")
+            self._discogs_status.configure(text=reason)
+            return
+        labels = [self.discogs_candidate_label(c) for c in candidates]
+        self._discogs_combo["values"] = labels
+        # Never auto-select a candidate: the user must choose deliberately.
+        self._discogs_combo.set("")
+        self._discogs_status.configure(text=f"{len(candidates)} candidates")
+
+    @staticmethod
+    def discogs_candidate_label(candidate: Any) -> str:
+        year = getattr(candidate, "year", "")
+        suffix = f" ({year})" if year else ""
+        artist = getattr(candidate, "artist", "")
+        title = getattr(candidate, "title", "")
+        return f"{artist} – {title}{suffix}"
+
+    def apply_selected_discogs(self) -> None:
+        """Fetch and apply the deliberately selected Discogs candidate."""
+        index = self._discogs_combo.current()
+        if index < 0 or index >= len(self._discogs_candidates):
+            self._discogs_status.configure(text="Select a Discogs candidate first.")
+            return
+        candidate = self._discogs_candidates[index]
+        from audio_suite_shared.metadata_providers import DiscogsClient
+
+        result = DiscogsClient().fetch_release(candidate.provider_id)
+        self._apply_discogs_release(candidate, result)
+
+    def _apply_discogs_release(self, candidate: Any, result: Any) -> None:
+        if getattr(result, "status", "") != "ok":
+            reason = getattr(result, "reason", "") or "Discogs fetch failed."
+            self._discogs_status.configure(text=reason)
+            return
+        album = getattr(result, "title", "") or getattr(candidate, "album", "")
+        artist = getattr(result, "artist", "") or getattr(candidate, "artist", "")
+        year = getattr(result, "year", "") or getattr(candidate, "year", "")
+        genres = getattr(result, "genres", ()) or ()
+        if album:
+            self._album_var.set(album)
+        if artist:
+            self._artist_var.set(artist)
+        if year:
+            self._year_var.set(year)
+        if genres:
+            self._genre_var.set(", ".join(genres))
+        for track in self._tracks:
+            edited = track.get("_user_edited_fields", [])
+            number = int(track.get("number", 0))
+            titles = getattr(result, "track_titles", ()) or ()
+            if 1 <= number <= len(titles) and "title" not in edited:
+                track["title"] = titles[number - 1]
+            if album and "album" not in edited:
+                track["album"] = album
+            if artist and "artist" not in edited:
+                track["artist"] = artist
+            if artist and "album_artist" not in edited:
+                track["album_artist"] = artist
+            if year and "year" not in edited:
+                track["year"] = year
+            if genres and "genre" not in edited:
+                track["genre"] = ", ".join(genres)
+        self.populate_tracks(self._tracks)
+        self._discogs_status.configure(text="Discogs release applied")
 
     def _on_track_double_click(self, event: tk.Event) -> None:
         item = self._tree.identify_row(event.y)
@@ -213,6 +378,9 @@ class MetadataConfigPanel:
 
         def save(_e: Any = None) -> None:
             track[col_key] = popup.get()
+            edited = track.setdefault("_user_edited_fields", [])
+            if col_key not in edited:
+                edited.append(col_key)
             self.populate_tracks(self._tracks)
             popup.destroy()
 
