@@ -16,6 +16,9 @@ sections (Phase 2).
 
 Changed in 3.7.0: the Action group selector moves above the filename switch,
 pattern box and blank-fill choice it fills (D43).
+
+Changed in 3.8.0: adds the Rule Templates selector and Edit... button for
+saved conditional field rule templates (plan WP-8).
 """
 
 from __future__ import annotations
@@ -28,6 +31,10 @@ from audio_suite_shared import styles
 from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
 from ..core.filename_patterns import DEFAULT_PATTERNS
+
+
+def _noop() -> None:
+    """Do nothing; used as the default when an optional callback is omitted."""
 
 
 def build(
@@ -50,6 +57,10 @@ def build(
     group_names: list[str],
     driver_locked: bool = False,
     modes: tuple[str, ...] | None = None,
+    rule_template: tk.StringVar | None = None,
+    rule_template_names: list[str] | None = None,
+    on_rule_template_selected: Callable[[], None] | None = None,
+    on_edit_rule_templates: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """
     Populate the Setup tab.
@@ -79,11 +90,23 @@ def build(
                                  the Run Controls panel to inherited values.
         modes:                   Mode labels for the strip; the driver's own
                                  strings.
+        rule_template:           StringVar for the selected rule template.
+        rule_template_names:     Saved rule-template names for the combobox.
+        on_rule_template_selected: Callback when a rule template is chosen.
+        on_edit_rule_templates:  Callback for the Edit... button.
 
     Returns:
         Dict with keys: setup_frame, start_btn, controls_panel, stop_btn,
-        patterns_text, group_combo.
+        patterns_text, group_combo, rule_template_combo.
     """
+    if rule_template is None:
+        rule_template = tk.StringVar()
+    if rule_template_names is None:
+        rule_template_names = []
+    if on_rule_template_selected is None:
+        on_rule_template_selected = _noop
+    if on_edit_rule_templates is None:
+        on_edit_rule_templates = _noop
     frame = _SetupFrame(
         parent,
         title="Tag Field Updater",
@@ -107,6 +130,10 @@ def build(
         on_load_group=on_load_group,
         on_save_group=on_save_group,
         group_names=group_names,
+        rule_template=rule_template,
+        rule_template_names=rule_template_names,
+        on_rule_template_selected=on_rule_template_selected,
+        on_edit_rule_templates=on_edit_rule_templates,
     )
     widgets = frame.get_widgets()
     widgets["setup_frame"] = frame
@@ -128,6 +155,10 @@ class _SetupFrame(BaseSetupFrame):
         on_load_group: Callable[[], None],
         on_save_group: Callable[[], None],
         group_names: list[str],
+        rule_template: tk.StringVar,
+        rule_template_names: list[str],
+        on_rule_template_selected: Callable[[], None],
+        on_edit_rule_templates: Callable[[], None],
         **kwargs: Any,
     ) -> None:
         # Tool-specific option state must be bound before super().__init__,
@@ -140,9 +171,14 @@ class _SetupFrame(BaseSetupFrame):
         self._on_load_group = on_load_group
         self._on_save_group = on_save_group
         self._group_names = group_names
+        self._rule_template = rule_template
+        self._rule_template_names = rule_template_names
+        self._on_rule_template_selected = on_rule_template_selected
+        self._on_edit_rule_templates = on_edit_rule_templates
         #: Filled by ``_build_options`` and handed back by ``get_widgets``.
         self.patterns_text: tk.Text | None = None
         self.group_combo: ttk.Combobox | None = None
+        self.rule_template_combo: ttk.Combobox | None = None
         self.stop_btn: tk.Button | None = None
         super().__init__(parent, **kwargs)
 
@@ -154,6 +190,7 @@ class _SetupFrame(BaseSetupFrame):
                 "stop_btn": self.stop_btn,
                 "patterns_text": self.patterns_text,
                 "group_combo": self.group_combo,
+                "rule_template_combo": self.rule_template_combo,
             }
         )
         return widgets
@@ -161,6 +198,7 @@ class _SetupFrame(BaseSetupFrame):
     def _build_options(self) -> None:
         """Emit the filename source, the field pointer and the Stop button."""
         self._build_filename_frame()
+        self._build_rule_template_frame()
 
         # A pointer at the guide, not a copy of it: the rules and the field
         # list live in one document the Guide link opens.
@@ -187,6 +225,51 @@ class _SetupFrame(BaseSetupFrame):
             command=self._on_stop,
         )
         self.stop_btn.pack(side=tk.RIGHT)
+
+    def _build_rule_template_frame(self) -> None:
+        """Build the saved rule-template selector and Edit... button (WP-8)."""
+        frame = tk.LabelFrame(
+            self,
+            text="Rule Templates",
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            padx=10,
+            pady=10,
+        )
+        frame.pack(fill="x", pady=(0, 10))
+        row = tk.Frame(frame, bg=styles.BG_WHITE)
+        row.pack(fill="x", anchor="w")
+        tk.Label(
+            row,
+            text="Template:",
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            font=styles.FONT_BODY,
+        ).pack(side=tk.LEFT)
+        self.rule_template_combo = ttk.Combobox(
+            row,
+            textvariable=self._rule_template,
+            state="readonly",
+            width=28,
+        )
+        self.rule_template_combo.pack(side=tk.LEFT, padx=(5, 5))
+        self.rule_template_combo["values"] = sorted(self._rule_template_names)
+        self.rule_template_combo.bind(
+            "<<ComboboxSelected>>", lambda _event: self._on_rule_template_selected()
+        )
+        ttk.Button(row, text="Edit...", command=self._on_edit_rule_templates).pack(
+            side=tk.LEFT
+        )
+        tk.Label(
+            frame,
+            text=("Rule templates start in Dry Run; Live Update writes."),
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+            font=styles.FONT_CAPTION,
+            anchor="w",
+            justify="left",
+            wraplength=460,
+        ).pack(anchor="w", pady=(6, 0))
 
     def _build_filename_frame(self) -> None:
         """Build the filename-source controls (F-01)."""

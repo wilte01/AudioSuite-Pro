@@ -34,6 +34,9 @@ the fixed positional slots, so a batch tags the same fields a hand run does.
 Changed in 3.4.0: ``--pattern`` repeats, one pattern per token, and
 ``--action-group`` names a saved group.  The window tries the patterns in the
 order it receives them, which is the order the box lists them.
+
+Changed in 3.8.0: reads ``--template NAME``, the saved rule template the
+Master Driver card passes (plan WP-8).
 """
 
 from __future__ import annotations
@@ -79,6 +82,8 @@ class TagFieldUpdaterArgs(BaseCLIArgs):
     action_group: str = ""
     #: ``--only-fill-blanks`` (the default) or ``--overwrite``.
     only_fill_blanks: bool = True
+    #: A saved rule template named by ``--template``; empty for none.
+    rule_template: str = ""
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -140,6 +145,10 @@ def parse(argv: list[str] | None = None) -> TagFieldUpdaterArgs:
             continue
         if token == "--action-group" and i + 1 < len(argv):
             args.action_group = argv[i + 1]
+            i += 2
+            continue
+        if token == "--template" and i + 1 < len(argv):
+            args.rule_template = argv[i + 1]
             i += 2
             continue
         if token == "--overwrite":

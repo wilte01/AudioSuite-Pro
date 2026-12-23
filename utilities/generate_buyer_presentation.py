@@ -15,6 +15,10 @@ code, including the Undo Tag Edits callouts and current layout.
 Changed in 3.7.0: refreshes the measured figures for the WP-7 stage 2 tree
 (58,935 Markdown lines, 16,248 collected tests, £270k - 788k replacement
 range, 236k test lines on the cover).
+
+Changed in 3.8.0: refreshes the measured figures for the WP-8 tree
+(59,050 Markdown lines, 16,361 collected tests, £274k - 799k replacement
+range, 238k test lines on the cover).
 """
 
 from __future__ import annotations
@@ -46,14 +50,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (58,935 exact at 3.7.0).
-MARKDOWN_LINES = "58,900"
+#: Rounded Markdown line count quoted on slide 7 (59,050 exact at 3.8.0).
+MARKDOWN_LINES = "59,000"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "184k"
-PRODUCTION_ROUND = "184,000"
-TEST_COUNT = "16,248"
-TEST_MODULES = "565"
-REPLACEMENT_RANGE = "£270k - 788k (central ~420k)"
+PRODUCTION_K = "188k"
+PRODUCTION_ROUND = "188,000"
+TEST_COUNT = "16,361"
+TEST_MODULES = "570"
+REPLACEMENT_RANGE = "£274k - 799k (central ~426k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -546,7 +550,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "236k lines of tests alongside",
+            "238k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
@@ -854,7 +858,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("881", "commits in 92 days", "one continuous build cycle", NAVY),
+        ("882", "commits in 92 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

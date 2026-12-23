@@ -1,4 +1,4 @@
-# Changed in 3.5.1: utility args skip the on-demand UNDO tool.
+# Changed in 3.8.0: Tag Field Updater --template; 3.5.1: undo tool skip.
 # Changed in 2.4.1: every utility builder emits the shared run-mode and
 # start/end handshake; four of them emitted none (F-WP4-1).
 # Changed in 3.2.0: the Mood Analyzer entry emits its sub-folder pair (REC-2).
@@ -615,6 +615,12 @@ def _build_tag_field_updater_args(
     the module instead.
     """
     args = [path, mode_flag, start_flag, end_flag]
+    template = state.tag_field_updater_rule_template.get().strip()
+    if template:
+        args += ["--template", template]
+        if not state.tag_field_updater_only_fill_blanks.get():
+            args.append("--overwrite")
+        return args
     if state.tag_field_updater_filename_mode.get():
         patterns = [
             line.strip()

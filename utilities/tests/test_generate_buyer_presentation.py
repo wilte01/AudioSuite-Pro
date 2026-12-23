@@ -11,6 +11,10 @@ quoted sale-pack figure occurrence, and the commit-history card against
 
 Changed in 3.7.0: the Markdown-line comment lock names the 3.7.0 figure
 (58,935 exact at 3.7.0) after the WP-7 stage 2 tree refresh.
+
+Changed in 3.8.0: the Markdown-line comment lock names the 3.8.0 figure
+(59,050 exact at 3.8.0) after the WP-8 tree refresh, and the superseded
+figures list covers the 3.7.0 sale-pack figures.
 """
 
 from __future__ import annotations
@@ -121,7 +125,7 @@ SUPERSEDED_FIGURES = (
     "16,130",
     "58,739",
     "415,677",
-    "5,938",
+    "59,036",
     "7,558",
     "10,392",
     "267,000",
@@ -131,6 +135,24 @@ SUPERSEDED_FIGURES = (
     "779,394",
     "£62k–£103k",
     "876 commits",
+    "184,034",
+    "236,418",
+    "420,452",
+    "12,968",
+    "16,248",
+    "58,935",
+    "184,000",
+    "184k",
+    "270,000",
+    "788,000",
+    "£270k",
+    "£420k",
+    "£788k",
+    "270,291",
+    "788,348",
+    "6,006",
+    "7,645",
+    "10,511",
 )
 
 #: Sale sources that must each quote the live commit count.
@@ -1326,7 +1348,7 @@ def test_generator_measured_figures_match_the_tree(figures: TreeFigures) -> None
     assert gen.MARKDOWN_LINES == f"{round(figures.markdown_lines, -2):,}"
     assert gen.REPLACEMENT_RANGE == _expected_replacement_range(figures)
     source = Path(gen.__file__).read_text(encoding="utf-8")
-    assert f"({figures.markdown_lines:,} exact at 3.7.0)" in source
+    assert f"({figures.markdown_lines:,} exact at 3.8.0)" in source
     texts = _slide_texts(gen.build_deck())
     assert f"{_k(figures.test_lines)} lines of tests alongside" in texts[1]
 

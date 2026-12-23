@@ -14,6 +14,11 @@ while writing is exact, so a malformed entry that was never saved by this
 module cannot replace a good one.
 
 Changed in 2.2.0: new — the action-group half of F-01.
+
+Changed in 3.8.0: rule templates (named ordered lists of conditional field
+rules) are stored next to the action groups under
+``tag_field_updater_rule_templates``; the action-group format and functions
+are unchanged (plan WP-8).
 """
 
 from __future__ import annotations
@@ -24,10 +29,19 @@ from typing import Any
 
 from audio_suite_shared import suite_config
 
+from ..core.rule_templates import (
+    FieldRule,
+    RuleTemplate,
+    RuleTemplateError,
+    validate_rule,
+)
+
 logger = logging.getLogger(__name__)
 
 #: Single config key holding every saved group.
 ACTION_GROUPS_KEY = "tag_field_updater_action_groups"
+#: Config key holding saved rule templates (WP-8).
+RULE_TEMPLATES_KEY = "tag_field_updater_rule_templates"
 
 
 @dataclass(frozen=True)
@@ -169,4 +183,105 @@ def delete_action_group(name: str) -> bool:
         if existing_name != name
     }
     suite_config.save_value(ACTION_GROUPS_KEY, stored)
+    return True
+
+
+def load_rule_templates() -> dict[str, RuleTemplate]:
+    """Read every saved rule template, skipping unusable entries.
+
+    Returns:
+        Template name → :class:`RuleTemplate`, in stored order.  An absent or
+        malformed config value yields an empty dict rather than raising.
+    """
+    raw = suite_config.load_value(RULE_TEMPLATES_KEY, {})
+    if not isinstance(raw, dict):
+        logger.warning(
+            "Ignoring %s: expected an object, found %s",
+            RULE_TEMPLATES_KEY,
+            type(raw).__name__,
+        )
+        return {}
+    templates: dict[str, RuleTemplate] = {}
+    for name, entry in raw.items():
+        if not isinstance(name, str) or not name.strip():
+            continue
+        template = _coerce_rule_template(name, entry)
+        if template is None:
+            logger.warning("Ignoring unusable rule template %r", name)
+            continue
+        templates[name] = template
+    return templates
+
+
+def _coerce_rule_template(name: str, raw: Any) -> RuleTemplate | None:
+    """Build a rule template from one stored entry, or None if unusable."""
+    if not isinstance(raw, dict):
+        return None
+    rules_raw = raw.get("rules")
+    if not isinstance(rules_raw, list) or not rules_raw:
+        return None
+    rules: list[FieldRule] = []
+    for item in rules_raw:
+        try:
+            rules.append(FieldRule.from_dict(item))
+        except RuleTemplateError as exc:
+            logger.warning("Ignoring unusable rule in template %r: %s", name, exc)
+            return None
+    return RuleTemplate(name=name, rules=tuple(rules))
+
+
+def get_rule_template(name: str) -> RuleTemplate | None:
+    """Return the saved rule template called *name*, or None."""
+    return load_rule_templates().get(name)
+
+
+def save_rule_template(
+    name: str, rules: tuple[FieldRule, ...] | list[FieldRule]
+) -> RuleTemplate:
+    """Store a rule template under *name*, replacing any template there.
+
+    Args:
+        name: Template name; whitespace-trimmed.
+        rules: Ordered rules; every rule is validated before saving.
+
+    Returns:
+        The template as saved.
+
+    Raises:
+        RuleTemplateError: If the name is blank, the rule list is empty or a
+            rule is invalid.
+    """
+    clean_name = name.strip()
+    if not clean_name:
+        raise RuleTemplateError("a rule template needs a name")
+    clean_rules = tuple(rules)
+    if not clean_rules:
+        raise RuleTemplateError(f"rule template {clean_name!r} needs at least one rule")
+    for rule in clean_rules:
+        validate_rule(rule)
+    template = RuleTemplate(name=clean_name, rules=clean_rules)
+    stored = {
+        existing_name: existing.to_dict()
+        for existing_name, existing in load_rule_templates().items()
+    }
+    stored[clean_name] = template.to_dict()
+    suite_config.save_value(RULE_TEMPLATES_KEY, stored)
+    return template
+
+
+def delete_rule_template(name: str) -> bool:
+    """Remove the saved rule template called *name*.
+
+    Returns:
+        True if a template was removed, False if it was not saved.
+    """
+    templates = load_rule_templates()
+    if name not in templates:
+        return False
+    stored = {
+        existing_name: existing.to_dict()
+        for existing_name, existing in templates.items()
+        if existing_name != name
+    }
+    suite_config.save_value(RULE_TEMPLATES_KEY, stored)
     return True

@@ -152,6 +152,16 @@ An explicitly typed `--pattern` (and an explicitly passed `--only-fill-blanks`/`
 
 A parsed genre goes through the same slash rule as the original mode, so `Rock/Pop` becomes `Rock; Pop`. Every other field is written exactly as parsed — in particular, an artist such as `AC/DC` is **not** rewritten, because the slash rule exists for genre lists and would mangle a name.
 
+## Conditions and Rule Templates
+
+A **rule template** is a named, ordered list of conditional field rules, saved in the suite's shared configuration (`audio_suite_config.json`) under `tag_field_updater_rule_templates` next to the action groups. Action groups keep their existing format and behaviour; a rule template is the separate third source for a run, chosen in the Rule Templates box.
+
+Each rule names one editable field and one operation: **set** a value, **replace** text, add a **prefix** or **suffix**, change **case** (Title, Upper or Lower), or run the **slash rule**. A rule can also carry a condition that decides whether it runs: **always**, the field **is empty** or **is not empty**, the field **equals**, **contains** or **matches a regular expression**, or the **filename matches** a pattern. Rules run from the top in order against a working copy of the file's tags, so a later rule sees the value an earlier rule produced.
+
+In the GUI, choose a saved template in the Rule Templates box or click **Edit...** to open the editor. Add, update, remove and reorder rules there, then **Save Template** or **Delete Template**. Selecting a template clears the filename source and ticks Dry Run, so a live run is a deliberate choice of Live Update.
+
+From the command line, `audiosuite tag-update DIR --template NAME` runs a saved template and defaults to a dry run, like filename mode; add `--live` to write. `--preview` forces a dry run and prints a table with the file, field, before value, after value and the rule that fired. Manage saved templates with `--save-template NAME --rule JSON` (repeat `--rule` for each rule), `--list-templates` and `--delete-template NAME`. `--template` cannot be combined with `--pattern` or `--action-group`.
+
 ## Using the GUI
 
 Double-click Tag_Field_Updater.pyw to launch the graphical interface. The window has the same three tabs as every other tool in the suite — **1. Setup**, **2. Processing** and **3. Results** — with **Glossary**, **Help** and **Quick Help** buttons at the top right (Help opens this guide, Glossary opens the suite glossary and Quick Help opens a short help page inside the window), and it grows with the window so a deep library path and a long pattern list are read in place rather than cut off.
@@ -173,6 +183,8 @@ The tab opens with the suite's **Run Controls** strip, in the same order and wit
 When Tag Field Updater is launched from the Master Driver, the source, Mode and Browse controls are locked. The driver owns that run — the values you see are exactly the arguments it passed — and the start button re-runs the same source and mode.
 
 **Action group: **Pick a saved pattern set and click Load to fill the switch, pattern box and blank-fill choice below, or click Save as... to store the current box under a new name.
+
+**Rule template: **Pick a saved rule template to run its conditional field rules in order, or click Edit... to add, edit, reorder, save or delete a template.
 
 **Tag from Filenames: **Switches the run to the filename source described above. Enabling it also ticks Dry Run, so the first run only reports what it parsed; untick Dry Run deliberately when the parse is right.
 
@@ -222,6 +234,12 @@ Options:\
     --save-action-group NAME  Save this run's patterns under this name\
     --list-action-groups List the saved action groups and exit\
     --only-fill-blanks / --overwrite  Keep an existing tag (default) or replace it\
+    --template NAME      Run a saved rule template of conditional field rules (dry run unless --live)\
+    --preview            With --template, print the file/field/before/after/rule table only\
+    --save-template NAME Save the rules given with --rule under this name and exit\
+    --rule JSON          Rule object for --save-template, repeatable\
+    --list-templates     List the saved rule templates and exit\
+    --delete-template NAME  Delete a saved rule template and exit\
     --end / --no-end     Close the console window when the run finishes (the default), or keep it open until you close it\
 
 `--log-level LEVEL` (DEBUG, INFO, WARNING, ERROR) is an option of the `audiosuite` group, so put it before the command name.\
@@ -234,6 +252,8 @@ Examples:\
     audiosuite tag-update D:\Music --pattern "%artist% - %title%" --live\
     audiosuite tag-update D:\Music --action-group Bandcamp --live\
     audiosuite tag-update D:\Music --list-action-groups
+    audiosuite tag-update D:\Music --template GenreClean --preview
+    audiosuite tag-update D:\Music --template GenreClean --live
 
 ### Module Entry Point
 

@@ -30,6 +30,10 @@ the container work lives in the tag handler that owns it (plan WP-6, C-M2).
 Changed in 3.3.1: scan_directory checks the shared stop signal per file.
 Changed in 3.7.0: WMA/ASF reaches the same field engine with a tag writer
 (plan WP-7).
+
+Changed in 3.8.0: a third source — a saved rule template — runs its
+conditional field rules through ``core/rule_templates.py``; the slash rule and
+filename source are unchanged (plan WP-8).
 """
 
 import logging
@@ -64,6 +68,7 @@ from .mapping_engine import (
     should_update_value,
     update_value,
 )
+from .rule_templates import RuleTemplate, apply_rules
 from .transformation_rules import _SkipFile, process_file
 
 __all__ = [
@@ -114,6 +119,7 @@ class TagProcessor:
         plugins: bool = True,
         patterns: tuple[str, ...] = (),
         only_fill_blanks: bool = True,
+        rule_template: RuleTemplate | None = None,
     ) -> None:
         """Initialize the tag processor with zeroed stats and a clear stop flag.
 
@@ -124,10 +130,15 @@ class TagProcessor:
                 library before it surfaces.
             only_fill_blanks: In filename mode, never overwrite a non-empty
                 field.
+            rule_template: Optional saved rule template; when set, its rules
+                are the run's source and take precedence over the slash and
+                filename sources.
         """
         self.stats = ProcessingStats()
         self.stop_flag = False
         self.plugins = plugins
+        #: Saved rule template, or None for the slash/filename sources.
+        self.rule_template: RuleTemplate | None = rule_template
         #: Validated filename patterns; empty means the slash rule.
         self.patterns: tuple[str, ...] = validate_patterns(patterns)
         #: Whether a parsed field may overwrite an existing one.
@@ -155,6 +166,10 @@ class TagProcessor:
         """
         self.patterns = validate_patterns(tuple(patterns))
         self.only_fill_blanks = only_fill_blanks
+
+    def use_rule_template(self, template: RuleTemplate | None) -> None:
+        """Select a rule template as the run's source, or None to clear it."""
+        self.rule_template = template
 
     def should_update_value(self, value: str) -> bool:
         """Determine if a tag value contains a bare slash and requires updating.
@@ -292,7 +307,9 @@ class TagProcessor:
 
             self.stats.total_files += 1
 
-            if self.patterns:
+            if self.rule_template is not None:
+                result = self._process_rule_template(file_path, dry_run=dry_run)
+            elif self.patterns:
                 result = self._process_filename_source(file_path, dry_run=dry_run)
             else:
                 result = self._dispatch_by_format(file_path, dry_run=dry_run)
@@ -393,6 +410,32 @@ class TagProcessor:
             filename_fields=tuple(parsed.fields.items()),
             filename_pattern=parsed.pattern,
             skipped_fields=outcome.skipped_existing,
+        )
+
+    def _process_rule_template(
+        self, file_path: Path, dry_run: bool = False
+    ) -> ProcessingResult:
+        """Run the active rule template on *file_path*.
+
+        The rules evaluate in order against a working copy of the editable
+        tags; only changed values are written (and none in a dry run).
+
+        Args:
+            file_path: Audio file to evaluate.
+            dry_run: Compute outcomes without writing any tag.
+
+        Returns:
+            A :class:`ProcessingResult` carrying the fired outcomes.
+        """
+        assert self.rule_template is not None
+        outcomes = apply_rules(file_path, self.rule_template.rules, dry_run=dry_run)
+        fired = tuple(outcome for outcome in outcomes if outcome.fired)
+        changed = [outcome for outcome in fired if outcome.changed]
+        return ProcessingResult(
+            file_path=file_path,
+            updated=bool(changed),
+            tags_updated=tuple(dict.fromkeys(outcome.field for outcome in changed)),
+            rule_outcomes=fired,
         )
 
     # ------------------------------------------------------------------
@@ -525,15 +568,24 @@ def _log_line(
     if filename_mode and not result.filename_pattern:
         return f"[NO MATCH] {name}: no pattern matched, left unchanged\n"
 
+    rule_lines = ""
+    for outcome in result.rule_outcomes:
+        state = "changed" if outcome.changed else "unchanged"
+        rule_lines += (
+            f"             rule {outcome.rule_index}: {outcome.field} "
+            f"{outcome.before!r} -> {outcome.after!r} ({state}; "
+            f"{outcome.rule_text})\n"
+        )
+
     if result.updated:
         verb = "WOULD UPDATE" if is_dry_run else "UPDATED"
         fields = ", ".join(result.tags_updated) or "no tag names reported"
-        line = f"[{verb}] {name}{parsed} -> {fields}\n"
+        line = f"[{verb}] {name}{parsed} -> {fields}\n{rule_lines}"
         if result.skipped_fields:
             line += f"             kept existing: {', '.join(result.skipped_fields)}\n"
         return line
 
-    return f"[UNCHANGED] {name}{parsed}\n"
+    return f"[UNCHANGED] {name}{parsed}\n{rule_lines}"
 
 
 def run_scan(
@@ -543,6 +595,7 @@ def run_scan(
     patterns: tuple[str, ...] = (),
     only_fill_blanks: bool = True,
     plugins: bool = True,
+    rule_template: RuleTemplate | None = None,
     on_progress: Callable[..., None],
     on_complete: Callable[..., None],
     on_error: Callable[[str], None],
@@ -563,6 +616,7 @@ def run_scan(
         only_fill_blanks: In filename mode, never overwrite a non-empty field.
         plugins: Whether enabled plugins' tag processors run after the built-in
             rules.
+        rule_template: Optional saved rule template used as the run's source.
         on_progress: Called after each file with ``processed``, ``total``,
             ``skipped``, ``errors``, ``display_text`` and ``updated``.
         on_complete: Called once at the end with ``total``, ``processed``,
@@ -580,8 +634,13 @@ def run_scan(
             typo cannot half-tag a library; the GUI validates first and shows
             a dialog instead of starting a run.
     """
-    engine = processor if processor is not None else TagProcessor(plugins=plugins)
+    if processor is not None:
+        engine = processor
+    else:
+        engine = TagProcessor(plugins=plugins, rule_template=rule_template)
     engine.use_filename_patterns(patterns, only_fill_blanks=only_fill_blanks)
+    if rule_template is not None:
+        engine.use_rule_template(rule_template)
 
     total = count_scanned_files(directory)
     started = time.monotonic()
@@ -616,7 +675,11 @@ def run_scan(
 
     stats = engine.stats
     lines = [
-        _log_line(result, is_dry_run=is_dry_run, filename_mode=bool(engine.patterns))
+        _log_line(
+            result,
+            is_dry_run=is_dry_run,
+            filename_mode=bool(engine.patterns) and engine.rule_template is None,
+        )
         for result in results
     ]
     if engine.stop_flag or stop_requested():

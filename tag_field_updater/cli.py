@@ -21,6 +21,13 @@ Changed in 3.0.0: one run per folder, through the shared ``folder_run_lock``
 from ``cli_base``.  A launcher that starts the command once per selected track
 leaves one run tagging the album and refuses the rest before they read a file,
 and a different tool over the same folder is refused too.
+
+Changed in 3.8.0: rule templates (WP-8).  ``--template NAME`` runs a saved
+ordered list of conditional field rules; ``--preview`` prints the file / field /
+before / after / rule table without writing; ``--save-template NAME`` with
+repeated ``--rule JSON`` stores one; ``--list-templates`` and
+``--delete-template NAME`` manage them.  Existing action groups and the slash
+rule are unchanged.
 """
 
 from __future__ import annotations
@@ -28,7 +35,7 @@ from __future__ import annotations
 import json as _json_mod
 import time
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import click
 from click.core import ParameterSource
@@ -91,6 +98,43 @@ if TYPE_CHECKING:
     default=True,
     help="In filename mode, keep a tag that already has a value (default).",
 )
+@click.option(
+    "--template",
+    "rule_template",
+    default=None,
+    help="Run a saved rule template of conditional field rules.",
+)
+@click.option(
+    "--preview",
+    is_flag=True,
+    default=False,
+    help="With --template, print the file / field / before / after / rule table only.",
+)
+@click.option(
+    "--list-templates",
+    is_flag=True,
+    default=False,
+    help="List the saved rule templates and exit.",
+)
+@click.option(
+    "--delete-template",
+    default=None,
+    help="Delete a saved rule template and exit.",
+)
+@click.option(
+    "--save-template",
+    default=None,
+    help="Save the rules given with --rule under this name and exit.",
+)
+@click.option(
+    "--rule",
+    "rule_specs",
+    multiple=True,
+    help=(
+        "Rule JSON object for --save-template, e.g. "
+        '{"operation":"set","field":"genre","value":"Rock"}.'
+    ),
+)
 @folder_run_lock
 def tag_update_cli(
     directory: str,
@@ -102,6 +146,12 @@ def tag_update_cli(
     save_action_group: str | None,
     list_action_groups: bool,
     only_fill_blanks: bool,
+    rule_template: str | None,
+    preview: bool,
+    list_templates: bool,
+    delete_template: str | None,
+    save_template: str | None,
+    rule_specs: tuple[str, ...],
 ) -> None:
     """Scan and update tag fields from a filename pattern or the slash rule.
 
@@ -128,11 +178,50 @@ def tag_update_cli(
     """
     from tag_field_updater.core.filename_patterns import PatternError
     from tag_field_updater.core.processor import TagProcessor
+    from tag_field_updater.core.rule_templates import (
+        RuleTemplateError,
+        parse_rule_specs,
+    )
     from tag_field_updater.utils import config as action_config
 
     if list_action_groups:
         _echo_action_groups(action_config.load_action_groups())
         return
+
+    if list_templates:
+        _echo_rule_templates(action_config.load_rule_templates())
+        return
+
+    if delete_template is not None:
+        if action_config.delete_rule_template(delete_template):
+            _echo(f"Deleted rule template {delete_template!r}.")
+        else:
+            _echo(f"No saved rule template named {delete_template!r}.", err=True)
+        return
+
+    if save_template is not None:
+        try:
+            rules_to_save = parse_rule_specs(rule_specs)
+            saved_template = action_config.save_rule_template(
+                save_template, rules_to_save
+            )
+        except RuleTemplateError as exc:
+            raise click.UsageError(str(exc)) from exc
+        _echo(
+            f"Saved rule template {saved_template.name!r} "
+            f"({len(saved_template.rules)} rule(s)).",
+            err=True,
+        )
+        return
+    if rule_specs:
+        raise click.UsageError("--rule needs --save-template.")
+
+    if preview and rule_template is None:
+        raise click.UsageError("--preview needs --template.")
+    if rule_template is not None and (patterns or action_group is not None):
+        raise click.UsageError(
+            "--template cannot be combined with --pattern or --action-group."
+        )
 
     ctx = click.get_current_context()
     effective_patterns, effective_fill = _resolve_patterns(
@@ -142,7 +231,26 @@ def tag_update_cli(
         only_fill_blanks=only_fill_blanks,
     )
 
-    filename_mode = bool(effective_patterns)
+    template_obj = None
+    if rule_template is not None:
+        template_obj = action_config.get_rule_template(rule_template)
+        if template_obj is None:
+            saved_names = ", ".join(sorted(action_config.load_rule_templates()))
+            raise click.UsageError(
+                f"unknown rule template {rule_template!r}; saved templates: "
+                f"{saved_names or 'none'}"
+            )
+        if preview:
+            dry_run = True
+        elif ctx.get_parameter_source("dry_run") == ParameterSource.DEFAULT:
+            dry_run = True
+            _echo(
+                "Rule template mode defaults to a dry run; pass --live to "
+                "write the matching rules.",
+                err=True,
+            )
+
+    filename_mode = bool(effective_patterns) and template_obj is None
     if filename_mode and ctx.get_parameter_source("dry_run") == ParameterSource.DEFAULT:
         # The parse is the risky half: a wrong split writes plausible wrong
         # tags and the file looks tagged afterwards.  Writing therefore needs
@@ -175,6 +283,7 @@ def tag_update_cli(
             plugins=not no_plugin_tags,
             patterns=effective_patterns,
             only_fill_blanks=effective_fill,
+            rule_template=template_obj,
         )
     except PatternError as exc:
         # A bad pattern is a usage error, reported before any file is touched:
@@ -209,6 +318,8 @@ def tag_update_cli(
     else:
         if filename_mode:
             _echo_parses(results, dry_run=dry_run)
+        if template_obj is not None and preview:
+            _echo_rule_preview(results)
         updated_label = "would update" if dry_run else "updated"
         _echo(
             f"  Files processed: {stats.processed_files}\n"
@@ -266,6 +377,43 @@ def _resolve_patterns(
             fill = group.only_fill_blanks
 
     return effective, fill
+
+
+def _echo_rule_templates(groups: Mapping[str, Any]) -> None:
+    """Print the saved rule templates and their rules in a readable block.
+
+    Args:
+        groups: Name → :class:`RuleTemplate`, as loaded from the shared config.
+    """
+    if not groups:
+        _echo(
+            "No rule templates saved.  Save one with --save-template NAME --rule JSON."
+        )
+        return
+    _echo(f"Saved rule templates ({len(groups)}):")
+    for name, template in groups.items():
+        _echo(f"  {name}")
+        for index, rule in enumerate(template.rules, start=1):
+            _echo(f"      {index}. {rule.describe()}")
+
+
+def _echo_rule_preview(results: Sequence[ProcessingResult]) -> None:
+    """Print the preview table: file, field, before, after and rule."""
+    from tag_field_updater.core.rule_templates import format_preview_row
+
+    rows = 0
+    _echo("Rule preview (file | field | before -> after | rule):")
+    for result in results:
+        if result.error is not None:
+            _echo(f"  [ERROR] {result.file_path.name}: {result.error}")
+            continue
+        for outcome in result.rule_outcomes:
+            if not outcome.fired:
+                continue
+            _echo(f"  {format_preview_row(outcome)}")
+            rows += 1
+    if rows == 0:
+        _echo("  (no rule condition matched any file)")
 
 
 def _echo_action_groups(groups: Mapping[str, ActionGroup]) -> None:

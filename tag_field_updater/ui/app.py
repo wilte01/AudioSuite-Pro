@@ -66,6 +66,10 @@ so this window supplies only the run's rows (D32).
 Changed in 3.4.0: a Master Driver launch fills the Tag from Filenames block
 from argv — the pattern and the only-fill-blanks choice — so the batch runs
 the source the card shows.
+
+Changed in 3.8.0: a saved rule template is a third source (WP-8).  Selecting
+one clears the filename source, selects Dry Run and runs the template's rules;
+the Edit... button opens the template dialog.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -90,6 +94,7 @@ from ..core.processor import TagProcessor, run_scan
 from ..utils import cli_args
 from ..utils import config as action_config
 from . import setup_tab
+from .rule_template_dialog import RuleTemplateDialog
 
 logger = logging.getLogger(__name__)
 
@@ -175,6 +180,7 @@ class TagFieldUpdaterApp(SuiteApp):
         self.filename_mode: tk.BooleanVar = tk.BooleanVar(value=False)
         self.only_fill_blanks: tk.BooleanVar = tk.BooleanVar(value=True)
         self.action_group: tk.StringVar = tk.StringVar()
+        self.rule_template: tk.StringVar = tk.StringVar()
 
         #: Mirrors of the driver's orchestration strip.  Auto Start/Auto End
         #: are honoured (the handshake and the completion); Clear Logs and
@@ -239,12 +245,17 @@ class TagFieldUpdaterApp(SuiteApp):
             group_names=sorted(action_config.load_action_groups()),
             driver_locked=self._launched_from_driver,
             modes=RUN_MODES,
+            rule_template=self.rule_template,
+            rule_template_names=sorted(action_config.load_rule_templates()),
+            on_rule_template_selected=self._on_rule_template_selected,
+            on_edit_rule_templates=self.edit_rule_templates,
         )
         self._setup_frame = widgets["setup_frame"]
         self.start_btn = widgets["start_btn"]
         self.stop_btn = widgets["stop_btn"]
         self.patterns_text: tk.Text = widgets["patterns_text"]
         self.group_combo: ttk.Combobox = widgets["group_combo"]
+        self.rule_template_combo: ttk.Combobox = widgets["rule_template_combo"]
         self.controls_panel = widgets["controls_panel"]
 
     # ── User actions ──────────────────────────────────────────────────
@@ -281,6 +292,9 @@ class TagFieldUpdaterApp(SuiteApp):
         self.only_fill_blanks.set(parsed.only_fill_blanks)
         if parsed.action_group:
             self.action_group.set(parsed.action_group)
+        if parsed.rule_template:
+            self.rule_template.set(parsed.rule_template)
+            self.filename_mode.set(False)
         if parsed.patterns:
             self.filename_mode.set(True)
             self.patterns_text.delete("1.0", "end")
@@ -311,11 +325,35 @@ class TagFieldUpdaterApp(SuiteApp):
         Live Update.
         """
         if self.filename_mode.get():
+            self.rule_template.set("")
             self.run_mode.set(DRY_RUN)
             self.overall_status.set(
                 "Filename mode: Dry Run selected. Choose Live Update to write "
                 "the parsed values."
             )
+
+    def _on_rule_template_selected(self) -> None:
+        """Make the chosen rule template the source and default to Dry Run."""
+        if not self.rule_template.get().strip():
+            return
+        self.filename_mode.set(False)
+        self.run_mode.set(DRY_RUN)
+        self.overall_status.set(
+            "Rule template: Dry Run selected. Choose Live Update to write the "
+            "matching rules."
+        )
+
+    def _refresh_rule_templates(self) -> None:
+        """Reload the rule-template combobox names after the editor closes."""
+        names = sorted(action_config.load_rule_templates())
+        if hasattr(self, "rule_template_combo"):
+            self.rule_template_combo["values"] = names
+        if self.rule_template.get() and self.rule_template.get() not in names:
+            self.rule_template.set("")
+
+    def edit_rule_templates(self) -> None:
+        """Open the rule-template editor."""
+        RuleTemplateDialog(self.root, on_saved=self._refresh_rule_templates)
 
     def _patterns_from_box(self) -> tuple[str, ...]:
         """Return the non-blank pattern lines in the box, in order.
@@ -419,7 +457,23 @@ class TagFieldUpdaterApp(SuiteApp):
         dry_run = run_mode == DRY_RUN
         only_fill_blanks = self.only_fill_blanks.get()
         patterns: tuple[str, ...] = ()
-        if self.filename_mode.get():
+        template_name = (
+            self.rule_template.get().strip() if hasattr(self, "rule_template") else ""
+        )
+        template = None
+        if template_name:
+            template = action_config.get_rule_template(template_name)
+            if template is None:
+                messagebox.showerror(
+                    "Rule Template",
+                    f"Rule template {template_name!r} is not saved any more.",
+                )
+                self._refresh_rule_templates()
+                return
+            self.filename_mode.set(False)
+            self.processor.use_rule_template(template)
+            self.processor.use_filename_patterns(())
+        elif self.filename_mode.get():
             patterns = self._patterns_from_box()
             if not patterns:
                 messagebox.showwarning(
@@ -428,6 +482,7 @@ class TagFieldUpdaterApp(SuiteApp):
                 )
                 return
             try:
+                self.processor.use_rule_template(None)
                 self.processor.use_filename_patterns(
                     patterns, only_fill_blanks=only_fill_blanks
                 )
@@ -435,6 +490,7 @@ class TagFieldUpdaterApp(SuiteApp):
                 messagebox.showerror("Filename Pattern", str(exc))
                 return
         else:
+            self.processor.use_rule_template(None)
             self.processor.use_filename_patterns(())
 
         # Changed in 3.4.0: ask before a live run writes.
@@ -442,13 +498,19 @@ class TagFieldUpdaterApp(SuiteApp):
             return
 
         fill_mode = "only fill blanks" if only_fill_blanks else "overwrite existing"
-        source_line = (
-            "Source: filenames\n"
-            f"Patterns: {' | '.join(patterns)}\n"
-            f"Write mode: {fill_mode}\n"
-            if patterns
-            else "Source: slash rule (a bare '/' becomes '; ')\n"
-        )
+        if template is not None:
+            source_line = (
+                f"Source: rule template {template.name!r} "
+                f"({len(template.rules)} rule(s))\n"
+            )
+        elif patterns:
+            source_line = (
+                "Source: filenames\n"
+                f"Patterns: {' | '.join(patterns)}\n"
+                f"Write mode: {fill_mode}\n"
+            )
+        else:
+            source_line = "Source: slash rule (a bare '/' becomes '; ')\n"
         header: list[str] = [
             "TAG FIELD UPDATE REPORT\n",
             f"Mode: {'DRY RUN' if dry_run else 'LIVE UPDATE'}\n",
@@ -475,11 +537,18 @@ class TagFieldUpdaterApp(SuiteApp):
         self.file_listbox.delete(0, tk.END)
         self._reset_progress_ui()
         self.overall_status.set("Scanning...")
+        source_kind = (
+            f"template:{template.name}"
+            if template is not None
+            else "filenames"
+            if patterns
+            else "slash-rule"
+        )
         logger.info(
             "start_processing: folder=%s dry_run=%s source=%s",
             folder,
             dry_run,
-            "filenames" if patterns else "slash-rule",
+            source_kind,
         )
 
         self._start_worker(

@@ -56,6 +56,9 @@ so this window supplies only the run's rows (D32).
 # Changed in 3.7.0: the grid shows the extended fields and a Custom Fields
 # summary; templates and Copy Fields carry extended and custom fields, and
 # artwork cells show a short summary instead of the data URI (plan WP-7).
+# Changed in 3.8.0: Lookup... opens the metadata lookup panel and applies the
+# ticked candidate fields through the normal validated dry-run/undo path
+# (plan WP-8).
 # Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
@@ -108,6 +111,7 @@ from ..core.processor import (
 )
 from ..utils import cli_args
 from . import setup_tab
+from .lookup_panel import LookupPanel
 
 logger = logging.getLogger(__name__)
 
@@ -280,6 +284,7 @@ class TagEditorApp(SuiteApp):
             on_export_csv=self.export_csv,
             on_copy_fields=self.copy_fields,
             on_templates=self.templates,
+            on_lookup=self.lookup,
             on_tree_select=self._on_tree_select,
             driver_locked=self._launched_from_driver,
             modes=RUN_MODES,
@@ -633,6 +638,42 @@ class TagEditorApp(SuiteApp):
         return [
             self._rows[iid][0] for iid in self.tree.selection() if iid in self._rows
         ]
+
+    def lookup(self) -> None:
+        """Open the metadata lookup panel for the selected row."""
+        paths = self._selected_paths()
+        if not paths:
+            messagebox.showwarning("Tag Editor", "Select at least one file row.")
+            return
+        self._lookup_panel = LookupPanel(
+            self.root,
+            selected_path=paths[0],
+            on_apply=self._apply_lookup_candidate,
+        )
+
+    def _apply_lookup_candidate(
+        self, fields: dict[str, str], candidate: object
+    ) -> None:
+        """Apply ticked lookup fields to the selected rows.
+
+        Args:
+            fields: Field name → chosen value from the lookup panel.
+            candidate: The chosen metadata candidate, used for the report label.
+        """
+        paths = self._selected_paths()
+        if not paths:
+            messagebox.showwarning("Tag Editor", "Select at least one file row.")
+            return
+        provider = getattr(candidate, "provider", "lookup")
+        provider_id = getattr(candidate, "provider_id", "")
+        edits = [
+            FieldEdit(path=path, field=field, value=value)
+            for path in paths
+            for field, value in fields.items()
+        ]
+        if not edits:
+            return
+        self._start_apply(edits, action=f"Lookup: {provider} {provider_id}".strip())
 
     def copy_fields(self) -> None:
         """Copy chosen fields from a reference file onto the selected rows."""

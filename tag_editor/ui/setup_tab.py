@@ -21,6 +21,9 @@ Apply to Selection (D42).
 Changed in 3.7.0: the Field combobox becomes editable so ``custom:NAME``
 can be typed, the grid gains the extended columns and a Custom Fields
 summary, and bulk selectors stay on the nine core fields (plan WP-7).
+
+Changed in 3.8.0: the Spreadsheet row gains a **Lookup...** button when the
+window supplies the callback, opening the metadata lookup panel (plan WP-8).
 """
 
 from __future__ import annotations
@@ -65,6 +68,7 @@ def build(
     on_tree_select: Callable[[object], None],
     on_copy_fields: Callable[[], None] | None = None,
     on_templates: Callable[[], None] | None = None,
+    on_lookup: Callable[[], None] | None = None,
     driver_locked: bool = False,
     modes: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
@@ -131,6 +135,7 @@ def build(
         on_export_csv=on_export_csv,
         on_copy_fields=on_copy_fields,
         on_templates=on_templates,
+        on_lookup=on_lookup,
         on_tree_select=on_tree_select,
     )
     widgets = frame.get_widgets()
@@ -159,6 +164,7 @@ class _SetupFrame(BaseSetupFrame):
         on_export_csv: Callable[[], None],
         on_copy_fields: Callable[[], None] | None = None,
         on_templates: Callable[[], None] | None = None,
+        on_lookup: Callable[[], None] | None = None,
         on_tree_select: Callable[[object], None],
         **kwargs: Any,
     ) -> None:
@@ -178,6 +184,7 @@ class _SetupFrame(BaseSetupFrame):
         self._on_export_csv = on_export_csv
         self._on_copy_fields = on_copy_fields
         self._on_templates = on_templates
+        self._on_lookup = on_lookup
         self._on_tree_select = on_tree_select
         #: Filled by ``_build_options`` and handed back by ``get_widgets``.
         self.tree: ttk.Treeview | None = None
@@ -355,6 +362,17 @@ class _SetupFrame(BaseSetupFrame):
         ttk.Button(row, text="Export CSV...", command=self._on_export_csv).pack(
             side=tk.LEFT
         )
+        if self._on_lookup is not None:
+            tk.Label(
+                row,
+                text="Metadata:",
+                bg=styles.BG_WHITE,
+                fg=styles.FG_MAIN,
+                font=styles.FONT_BODY,
+            ).pack(side=tk.LEFT, padx=(12, 5))
+            ttk.Button(row, text="Lookup...", command=self._on_lookup).pack(
+                side=tk.LEFT
+            )
 
     def _build_grid(self) -> None:
         """Build the editable grid: the file rows and their tag values."""

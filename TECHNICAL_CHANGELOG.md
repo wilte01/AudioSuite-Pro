@@ -17,6 +17,38 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WP-8: shared Discogs/MusicBrainz provider layer, Tag Editor Lookup and
+  Tag Field Updater conditions/rule templates
+  (PLAN_2026-12-17_feature_roadmap.md).** NEW
+  `audio_suite_shared/metadata_providers.py` adds `DiscogsClient.search` and
+  `fetch_release` (one page, token via `KeyManager`/suite secret store under
+  `discogs_token` with `DISCOGS_TOKEN` override, token only in the
+  `Authorization` header), `MusicBrainzSearchClient.search` (WS/2 release text
+  search), process-wide `musicbrainz_session()` and
+  `musicbrainz_rate_limiter()` shared with `audio_fingerprinter`'s
+  `musicbrainz_client.py` (which reuses `RateLimiter`, re-exported through
+  `acoustid_client.py`), `normalize_match_text`/`match_confidence` with
+  curly-quote folding (also delegated to by `mbid_writer.normalize_title`),
+  and named `ProviderSearchResult`/`ProviderReleaseResult` outcomes. NEW
+  `tag_editor/core/lookup.py`, `tag_editor/ui/lookup_panel.py`,
+  `tag_editor/tests/test_lookup.py` and `test_lookup_panel.py` cover query
+  prefill, candidate proposal (release results never overwrite track title
+  with album name), schema-valid `tag-edit --lookup/--query/--candidate/--fields`
+  JSON, dry-run byte identity and undo restoration through the real tag
+  handlers. NEW `tag_field_updater/core/rule_templates.py` and
+  `ui/rule_template_dialog.py`: ordered `FieldRule` operations
+  (`set|replace|prefix|suffix|case|slash_rule`), `RuleCondition` kinds
+  (`always|field_is_empty|field_is_not_empty|field_equals|field_contains|
+  field_regex|filename_matches`), shared `plan_rules` for preview and live
+  runs, and shared-config persistence
+  under `tag_field_updater_rule_templates` beside the unchanged action groups.
+  `tag_field_updater` processor/CLI/GUI (`--template`, `--preview`,
+  `--save-template`/`--rule`, `--list-templates`, `--delete-template`;
+  template mode defaults to dry run unless `--live`), `utils/cli_args.py`,
+  Master Driver state/card/arg_builder (`--template`) and the pattern/option
+  parity locks are extended; new tests cover rules, CLI, dialog and parity.
+  Guides (Tag Editor, Tag Field Updater, Audio Fingerprinter, CLI reference),
+  CHANGELOG and this file updated; sale-pack figures refreshed.
 - **WP-7 stage 2: extended Tag Editor field list, custom/multi-value editing,
   lyrics/artwork UI and CSV extension (PLAN_2026-12-17_feature_roadmap.md).**
   `tag_helper_base.py` adds capability flags (`supports_plain_lyrics`,

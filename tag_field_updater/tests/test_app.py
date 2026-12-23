@@ -14,7 +14,7 @@ into ``sys.modules`` and silently change
 [Tag_Field_Updater.pyw-tag_field_updater]``, which requires that import to
 fail while its launcher-stub contract is exercised. Keep it lazy.
 
-Changed in 1.0.1: adds the Dry Run checkbox coverage.
+Changed in 1.0.1: Dry Run coverage; Changed in 3.8.0: rule template wiring.
 Changed in 1.2.0: covers the run note a finished scan leaves for the Master
 Driver batch report (the files it skipped and the ones it could not update).
 Changed in 2.2.0: covers the filename source's GUI surface (F-01) - the mode
@@ -96,7 +96,10 @@ def _make_shell_app() -> Any:
     app.only_fill_blanks.get.return_value = True
     app.patterns_text = MagicMock()
     app.action_group = MagicMock()
+    app.rule_template = MagicMock()
+    app.rule_template.get.return_value = ""
     app.group_combo = MagicMock()
+    app.rule_template_combo = MagicMock()
     #: The shared Processing tab's status line.
     app.overall_status = MagicMock()
     # Shared window pieces: the notebook and the two built tabs.

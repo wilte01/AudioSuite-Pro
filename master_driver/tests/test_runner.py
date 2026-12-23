@@ -110,6 +110,7 @@ def _add_tag_field_updater_state(state: Any) -> None:
     state.tag_field_updater_patterns = _str_var("%artist% - %title%")
     state.tag_field_updater_action_group = _str_var("")
     state.tag_field_updater_only_fill_blanks = _bool_var(True)
+    state.tag_field_updater_rule_template = _str_var("")
 
 
 def _add_stem_separator_state(state: Any) -> None:
@@ -1287,6 +1288,19 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
         assert "--pattern" not in args
+
+    def test_tag_field_updater_rule_template_in_args(self):
+        """Changed in 3.8.0: a saved rule template reaches the run as --template."""
+        state = _make_state()
+        state.tag_field_updater_filename_mode = _bool_var(True)
+        state.tag_field_updater_patterns = _str_var("%artist% - %title%")
+        state.tag_field_updater_action_group = _str_var("Bandcamp")
+        state.tag_field_updater_rule_template = _str_var("GenreClean")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
+        assert args[args.index("--template") + 1] == "GenreClean"
+        assert "--pattern" not in args
+        assert "--action-group" not in args
 
     def test_tag_field_updater_overwrite_flag(self):
         state = _make_state()

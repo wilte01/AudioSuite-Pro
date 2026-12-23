@@ -359,13 +359,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Re-baselined to fbb30cd (the tip after the 3.5.1 installer record) with the
 # 3.6.0 marker, so the WP-1 shared modules carry the release that will ship
 # them instead of the released 3.5.1.
-# Changed in 3.7.0: re-baselined to d5d2386 (the commit ``v3.6.0`` points at)
-# with the 3.7.0 marker, so the WP-6 work carries the release that will ship
-# it instead of the released 3.6.0.
-BASE_COMMIT = "d5d2386"
+# Changed in 3.8.0: re-baselined to be34dfb (WP-7 tip) with the 3.8.0 marker
+# so the WP-8 work carries the release that will ship it instead of 3.7.0.
+# The 3.7.0 notes stay as each file's history.
+BASE_COMMIT = "be34dfb"
 
 #: The exact marker D14 requires in each annotated file.
-NOTE_MARKER = "Changed in 3.7.0"
+NOTE_MARKER = "Changed in 3.8.0"
 
 #: First-party code/config formats that carry the note.
 CODE_SUFFIXES: tuple[str, ...] = (

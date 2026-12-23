@@ -11,17 +11,26 @@ releases across 3 release groups) and no MusicBrainz release lookup is permitted
 to choose between them.  :func:`select_mbid_tags` therefore narrows the
 candidates with the agreed criteria and returns an id **only when exactly one
 survives**; otherwise the field is omitted rather than guessed.
+
+Changed in 3.8.0: ``normalize_title`` delegates to the shared
+``metadata_providers.normalize_match_text`` so the AcoustID tie-break and the
+metadata lookup providers fold text the same way (plan WP-8).
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import unicodedata
 
 from audio_suite_shared.exceptions import (
     AudioSuiteError,
     handle_audio_errors,
+)
+from audio_suite_shared.metadata_providers import (
+    RECOVERY_CHARS as RECOVERY_CHARS,
+)
+from audio_suite_shared.metadata_providers import (
+    normalize_match_text as _normalize_match_text,
 )
 from audio_suite_shared.tag_helper_writer import (
     write_musicbrainz_ids as _write_musicbrainz_ids,
@@ -35,8 +44,6 @@ TRACKID_TAG = "MUSICBRAINZ_TRACKID"
 ALBUMID_TAG = "MUSICBRAINZ_ALBUMID"
 ARTISTID_TAG = "MUSICBRAINZ_ARTISTID"
 
-RECOVERY_CHARS = str.maketrans({"’": "'", "‘": "'", "`": "'", "´": "'"})
-
 
 def normalize_title(value: str) -> str:
     """Fold a title for comparison: case, punctuation, accents, whitespace.
@@ -45,14 +52,11 @@ def normalize_title(value: str) -> str:
     ASCII one, and release titles differ from album tags by punctuation far more
     often than by wording.  Comparing the folded forms avoids failing a match
     the user would consider exact.  Shared by the per-file near-tie break
-    (``resolve_best_match``), the release selection (D2-am1) and the
-    album-cluster tie-break so every title comparison in the tool folds the
-    same way.
+    (``resolve_best_match``), the release selection (D2-am1), the album-cluster
+    tie-break and the metadata lookup providers, so every title comparison
+    folds the same way.
     """
-    folded = unicodedata.normalize("NFKD", value.translate(RECOVERY_CHARS))
-    stripped = "".join(ch for ch in folded if not unicodedata.combining(ch))
-    kept = [ch.lower() for ch in stripped if ch.isalnum() or ch.isspace()]
-    return " ".join("".join(kept).split())
+    return _normalize_match_text(value)
 
 
 def _album_disc_count(file_path: str) -> int | None:

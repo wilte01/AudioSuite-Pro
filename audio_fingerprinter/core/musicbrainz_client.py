@@ -30,6 +30,11 @@ a live run would send without contacting the service.
 Changed in 1.2.0: new module — MusicBrainz lookup by MBID, recording ISRCs,
 release-level facts, the MusicBrainz near-tie tie-break, and token-based ISRC
 submission (PLAN_feature_expansion.md D28, D31, D27).
+
+Changed in 3.8.0: the default client uses the process-wide MusicBrainz session
+and rate limiter from ``audio_suite_shared.metadata_providers``, shared with
+the text-search provider (plan WP-8).  A client given a session or a custom
+rate keeps its own limiter for tests.
 """
 
 from __future__ import annotations
@@ -44,9 +49,16 @@ from urllib.parse import quote
 import requests
 from requests.auth import HTTPDigestAuth
 
+from audio_suite_shared.metadata_providers import RateLimiter as RateLimiter
+from audio_suite_shared.metadata_providers import (
+    musicbrainz_rate_limiter as musicbrainz_rate_limiter,
+)
+from audio_suite_shared.metadata_providers import (
+    musicbrainz_session as musicbrainz_session,
+)
 from audio_suite_shared.project_version import declared_version
 
-from .acoustid_client import RateLimiter, tied_candidates
+from .acoustid_client import tied_candidates
 from .models import (
     AcoustidRecording,
     MBArtist,
@@ -725,8 +737,15 @@ class MusicBrainzClient:
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._timeout = timeout
-        self._rate_limiter = RateLimiter(1.0 / max(requests_per_second, 0.01))
-        self._session = session or requests.Session()
+        shared_transport = (
+            session is None and requests_per_second == REQUESTS_PER_SECOND
+        )
+        self._rate_limiter = (
+            musicbrainz_rate_limiter()
+            if shared_transport
+            else RateLimiter(1.0 / max(requests_per_second, 0.01))
+        )
+        self._session = session or musicbrainz_session()
         self._session.headers.update({"User-Agent": user_agent})
         self._submit_url = (
             f"{self._base_url}/{SUBMIT_PATH}"

@@ -7,18 +7,21 @@ limit upstream of the socket send.
 Changed in 1.2.0: exports ``tied_candidates`` so the near-tie rule has one
 definition shared by the file-tag tie-break here and the MusicBrainz tie-break
 in ``musicbrainz_client`` (PLAN_feature_expansion.md D31).
+
+Changed in 3.8.0: ``RateLimiter`` moves to ``audio_suite_shared.metadata_providers``
+so the MusicBrainz text-search provider and this client share one implementation;
+the class is re-exported here for existing callers (plan WP-8).
 """
 
 from __future__ import annotations
 
 import logging
-import threading
-import time
 from collections.abc import Callable, Sequence
 
 import requests
 
 from audio_suite_shared.exceptions import handle_audio_errors
+from audio_suite_shared.metadata_providers import RateLimiter as RateLimiter
 
 from .exceptions import AcoustidApiError, AcoustidAuthError
 from .mbid_writer import normalize_title
@@ -52,30 +55,6 @@ _DURATION_DIFF_RATIO = 0.05
 # within this margin, AcoustID's ranking is not decisive and the file's
 # existing artist/title tags break the tie.
 _AMBIGUITY_SCORE_GAP = 0.10
-
-
-class RateLimiter:
-    """Sliding-rate limiter for a single shared client instance.
-
-    Threads acquire ``_lock`` before requesting; each call waits until
-    ``min_interval`` seconds have elapsed since the previous request in
-    that process, then records its own request time.
-    """
-
-    def __init__(self, min_interval: float) -> None:
-        self._lock = threading.Lock()
-        self._min_interval = max(min_interval, 0.0)
-        self._last_request_time = 0.0
-
-    def wait_for_slot(self) -> None:
-        """Block until this process is allowed to issue its next request."""
-        if self._min_interval <= 0.0:
-            return
-        with self._lock:
-            elapsed = time.monotonic() - self._last_request_time
-            if elapsed < self._min_interval:
-                time.sleep(self._min_interval - elapsed)
-            self._last_request_time = time.monotonic()
 
 
 class AcoustidClient:

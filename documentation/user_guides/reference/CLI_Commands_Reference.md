@@ -800,6 +800,11 @@ audiosuite tag-update <directory> [--no-plugin-tags] [--dry] [--json] [OPTIONS]
 - `--save-action-group NAME` — save this run's patterns under this name
 - `--list-action-groups` — list the saved action groups and exit
 - `--only-fill-blanks` / `--overwrite` — keep a tag that already has a value (default), or replace it
+- `--template NAME` — run a saved rule template of ordered conditional field rules (dry run unless `--live`); cannot be combined with `--pattern` or `--action-group`
+- `--preview` — with `--template`, force a dry run and print the file / field / before / after / rule table
+- `--save-template NAME` with repeatable `--rule JSON` — validate and save a rule template
+- `--list-templates` — list the saved rule templates and exit
+- `--delete-template NAME` — delete a saved rule template and exit
 
 With `--dry` the rewrites are computed and reported but nothing is written: no
 file is saved and no undo record is created. With a filename pattern the run is
@@ -816,6 +821,8 @@ audiosuite tag-update "D:\Music" --pattern "%track%. %artist% - %title%" --dry
 audiosuite tag-update "D:\Music" --pattern "%artist% - %title%" --live
 audiosuite tag-update "D:\Music" --action-group Bandcamp --live
 audiosuite tag-update "D:\Music" --list-action-groups
+audiosuite tag-update "D:\Music" --template GenreClean --preview
+audiosuite tag-update "D:\Music" --template GenreClean --live
 ```
 
 ### Tag Editor
@@ -829,6 +836,7 @@ CSV mode takes a library directory and applies the edits the CSV records.
 audiosuite tag-edit PATH --field FIELD --value TEXT [--dry] [--json]
 audiosuite tag-edit DIRECTORY --csv EDITS.csv [--dry] [--json]
 audiosuite tag-edit TARGET --copy-from REFERENCE --fields FIELD[,FIELD...] [--dry] [--json]
+audiosuite tag-edit PATH --lookup {musicbrainz,discogs,both} [--query TEXT] [--candidate N] [--fields LIST] [--dry] [--json]
 ```
 
 **Options:**
@@ -838,6 +846,10 @@ audiosuite tag-edit TARGET --copy-from REFERENCE --fields FIELD[,FIELD...] [--dr
 - `--value TEXT` — new field value
 - `--clear` — remove the field instead of setting it
 - `--csv PATH` — import a CSV of per-file edits; the command's path argument must then be a library directory
+- `--lookup {musicbrainz,discogs,both}` — search the online metadata providers for one file; lists candidates and their current-to-proposed fields without writing
+- `--query TEXT` — free-text lookup query; defaults to the file's artist, title and album tags
+- `--candidate N` — apply the one-based Nth lookup candidate through the normal edit path; optional `--fields` limits the proposed fields applied
+- `--fields LIST` — comma-separated fields to copy (with `--copy-from`) or apply (with `--lookup --candidate`)
 
 **Examples:**
 
@@ -848,6 +860,8 @@ audiosuite tag-edit /Music/track.mp3 --field "custom:MY_FIELD" --value "value"
 audiosuite tag-edit /Music/track.mp3 --field artwork --value cover.jpg
 audiosuite tag-edit /Music --csv /Music/edits.csv --dry
 audiosuite tag-edit /Music --copy-from /Music/ref.flac --fields title,artist,album --dry
+audiosuite tag-edit /Music/track.mp3 --lookup both
+audiosuite tag-edit /Music/track.mp3 --lookup musicbrainz --candidate 1 --fields artist,album,year --live
 ```
 
 ### Stem Separator

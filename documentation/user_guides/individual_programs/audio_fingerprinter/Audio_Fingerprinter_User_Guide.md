@@ -13,7 +13,7 @@ Audio Fingerprinter generates Chromaprint fingerprints with the external fpcalc 
 
 - **fpcalc: **Install Chromaprint fpcalc, add it to PATH, set FPCALC, or choose its executable in Setup.
 - **AcoustID application key: **Required when lookup is enabled. Get a free application key by registering an application at https://acoustid.org/my-applications. The key shown at acoustid.org/api-key is the per-user key, only for fingerprint submission, not an application key. Keys are stored encrypted in suite configuration; the ACOUSTID_API_KEY environment variable overrides the stored value, and a one-run CLI option can supply a key for that run.
-- **Network access: **Lookup mode contacts AcoustID with a default 30-second timeout and a one-request-per-second rate limit.
+- **Network access: **Lookup mode contacts AcoustID with a default 30-second timeout and a one-request-per-second rate limit. MusicBrainz requests share one HTTP session and one-request-per-second limiter with the Tag Editor's metadata lookup, so both tools honour the same rate limit in one process.
 
 ## Quick Start
 

@@ -18,6 +18,9 @@ Changed in 3.5.1: the description becomes a Guide link to the Overview, and the
 pattern label keeps only its control words (Phase 6).
 Changed in 3.7.0: the Saved group selector precedes the filename switch, pattern
 box and blank-fill choice that it fills (D43).
+
+Changed in 3.8.0: adds the Rule template selector; choosing one sends
+``--template`` instead of the filename source (plan WP-8).
 """
 
 import tkinter as tk
@@ -90,6 +93,35 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
 
+        # Changed in 3.8.0: a saved rule template runs its conditional field
+        # rules in order; choosing one turns the filename source off (WP-8).
+        template_row = tk.Frame(body, bg=styles.BG_WHITE)
+        template_row.pack(fill="x", pady=1)
+        tk.Label(
+            template_row,
+            text="Rule template:",
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=16,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        template_combo = ttk.Combobox(
+            template_row,
+            textvariable=state.tag_field_updater_rule_template,
+            state="readonly",
+            width=20,
+            font=styles.FONT_BODY,
+            values=sorted(action_config.load_rule_templates()),
+        )
+        template_combo.pack(side=tk.LEFT, padx=6)
+
+        def _load_template(_event: object = None) -> None:
+            if state.tag_field_updater_rule_template.get().strip():
+                state.tag_field_updater_filename_mode.set(False)
+
+        template_combo.bind("<<ComboboxSelected>>", _load_template)
+
         # Changed in 3.7.0: the saved group fills the filename switch, pattern
         # box and blank-fill choice below it, so it comes first (D43).
         group_row = tk.Frame(body, bg=styles.BG_WHITE)
@@ -120,6 +152,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
                 return
             state.tag_field_updater_patterns.set("\n".join(group.patterns))
             state.tag_field_updater_only_fill_blanks.set(group.only_fill_blanks)
+            state.tag_field_updater_rule_template.set("")
             state.tag_field_updater_filename_mode.set(True)
 
         combo.bind("<<ComboboxSelected>>", _load_group)

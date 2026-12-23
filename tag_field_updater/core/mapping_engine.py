@@ -21,6 +21,9 @@ C-M2).
 
 Changed in 3.7.0: WMA/ASF is tag-writable through the shared engine, so the
 comment no longer describes it as a matrix refusal (plan WP-7).
+
+Changed in 3.8.0: ``ProcessingResult`` carries the rule-template outcomes so
+the run report and CLI preview can name the rule that fired (plan WP-8).
 """
 
 import logging
@@ -31,6 +34,8 @@ from audio_suite_shared.tag_field_engine import (
     needs_slash_genre_split,
     split_slash_genre,
 )
+
+from .rule_templates import RuleOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +67,7 @@ class ProcessingResult:
     filename_fields: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     filename_pattern: str = ""
     skipped_fields: tuple[str, ...] = field(default_factory=tuple)
+    rule_outcomes: tuple[RuleOutcome, ...] = field(default_factory=tuple)
 
 
 @dataclass

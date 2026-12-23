@@ -151,6 +151,14 @@ Every file value must point inside the loaded library folder. A value that climb
 
 Empty cells mean leave unchanged, so re-importing an exported grid never clears a tag. Unrecognised columns are ignored; the Results tab names them under **Ignored columns**. Rows naming a missing or unsupported file, and cells that fail validation, are reported per row and do not stop the remaining rows from applying. Import reads the strip's Mode and records one undo batch for the whole file.
 
+## Online Metadata Lookup
+
+**Lookup...** on the Setup tab opens the Metadata Lookup panel for the selected row. The panel prefills Artist, Title, Album and Year from the file's tags, lets you edit the query and choose **Both**, **MusicBrainz** or **Discogs**, and lists the release candidates with source, confidence, artist, album, year, track count and formats. MusicBrainz works without an account. Discogs needs a free API token: click **Discogs token...** to store it encrypted in the suite configuration, or set the `DISCOGS_TOKEN` environment variable; the token is never shown again, logged or written to a report.
+
+Select a candidate to see the file's current value beside each proposed field. Title is proposed only when a provider returns a track-level title, so a release search never replaces a track title with the album name. Tick the fields to apply and click **Apply to Selected Rows**. The write goes through the normal apply path: Dry Run reports the comparison without writing, Live Update writes inside one tag_editor undo batch, and **Undo** or Undo_Tag_Edits.pyw restores the original tags. Offline, rate-limited (HTTP 429), bad-token and no-result outcomes are reported by name and never close the window or lose the query.
+
+From the command line, `audiosuite tag-edit PATH --lookup both` lists the candidates and the current-to-proposed fields; add `--candidate N` (with optional `--fields artist,album,year`) to apply one, and `--dry` to preview without writing. `--query TEXT` overrides the tag-based query. Listing only never writes. `--json` reports the run in the standard tag-edit payload.
+
 ## Dry Run and Live Update
 
 **Mode** on the Run Controls strip selects Dry Run or Live Update, and Dry Run is the default. A dry run reads current values and reports the proposed old/new comparison without writing any tag. Choose Live Update to write changes; the strip is the only place that decides, and every apply run reads it when it starts. When launched from the Master Driver, the driver's utility mode selection sets the strip's initial value.
@@ -186,6 +194,8 @@ audiosuite tag-edit PATH --field comment --clear --dry
 audiosuite tag-edit /Music --csv /Music/edits.csv --dry
 
 `--field` accepts any editor field key or label, including `disc`, `artwork`, `lyrics`, `synced_lyrics` and `custom:NAME`; artwork takes a JPEG path or data URI, lyrics take text, and multi-value fields take the ` | ` syntax. With --csv, PATH is the library directory used to resolve relative file values, and it is also the boundary those values may not escape; --field, --value, and --clear cannot be combined with it. Use --json for machine-readable output, including the parsed row count, planned edits, per-row errors, and ignored columns. The command exits with a nonzero status when validation, a row, or a tag write fails.
+
+`--lookup {musicbrainz,discogs,both}` searches the online providers for one file instead of editing a field. Without `--candidate` it only lists candidates and their proposed fields; `--candidate N` applies the Nth candidate (all proposed fields, or the comma-separated `--fields` list), `--query TEXT` replaces the prefilled query, and `--dry` previews without writing. `--lookup` cannot be combined with `--field`, `--value`, `--clear`, `--csv` or `--copy-from`.
 
 ## Master Driver
 

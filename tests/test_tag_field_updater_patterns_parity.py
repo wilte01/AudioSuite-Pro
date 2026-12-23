@@ -1,7 +1,7 @@
 """The Tag Field Updater card's pattern box and saved group reach the run.
 
-Changed in 3.4.0: the card offered one pattern and no saved group, so a batch
-could not try the window's several patterns or reload a named set.  This test
+Changed in 3.4.0: card gained patterns/group; Changed in 3.8.0: --template.
+Could not try several patterns or reload a named set.  This test
 types into the card, loads a saved group into it, and reads the built argv back
 through the tool's own parser, so a value that stops travelling fails here.
 """
@@ -33,6 +33,7 @@ class _State:
         self.tag_field_updater_only_fill_blanks = tk.BooleanVar(
             master=parent, value=True
         )
+        self.tag_field_updater_rule_template = tk.StringVar(master=parent, value="")
         self.util_clear_logs_var = tk.BooleanVar(master=parent, value=False)
         self.parallel_var = tk.BooleanVar(master=parent, value=False)
 
@@ -45,6 +46,14 @@ def _find(widget: tk.Misc, cls: type) -> list[tk.Misc]:
             found.append(child)
         found.extend(_find(child, cls))
     return found
+
+
+def _combo_for(frame: tk.Misc, variable: tk.Variable) -> ttk.Combobox:
+    """Return the combobox bound to *variable*."""
+    for combo in _find(frame, ttk.Combobox):
+        if str(combo.cget("textvariable")) == str(variable):
+            return combo
+    raise AssertionError("no combobox is bound to the expected variable")
 
 
 def test_the_box_and_its_variable_carry_every_pattern(parent: tk.Frame) -> None:
@@ -99,11 +108,13 @@ def test_a_saved_group_fills_the_box(parent: tk.Frame) -> None:
         tag_field_updater_card.action_config, "get_action_group", return_value=group
     ):
         state.tag_field_updater_action_group.set("Bandcamp")
-        (combo,) = _find(frame, ttk.Combobox)
-        combo.event_generate("<<ComboboxSelected>>")
+        _combo_for(frame, state.tag_field_updater_action_group).event_generate(
+            "<<ComboboxSelected>>"
+        )
 
     assert state.tag_field_updater_patterns.get().splitlines() == list(group.patterns)
     assert state.tag_field_updater_only_fill_blanks.get() is False
+    assert state.tag_field_updater_rule_template.get() == ""
 
 
 def test_the_patterns_and_the_group_reach_the_run(parent: tk.Frame, tmp_path) -> None:
@@ -122,3 +133,34 @@ def test_the_patterns_and_the_group_reach_the_run(parent: tk.Frame, tmp_path) ->
     assert parsed.patterns == ("%artist% - %title%", "%artist%_%title%")
     assert parsed.action_group == "Bandcamp"
     assert parsed.only_fill_blanks is False
+
+
+def test_a_rule_template_clears_the_filename_source(parent: tk.Frame) -> None:
+    """Choosing a rule template turns the filename source off on the card."""
+    frame = tk.Frame(parent)
+    frame.pack()
+    state = _State(parent)
+    tag_field_updater_card.build(frame, state)
+
+    state.tag_field_updater_rule_template.set("GenreClean")
+    _combo_for(frame, state.tag_field_updater_rule_template).event_generate(
+        "<<ComboboxSelected>>"
+    )
+
+    assert state.tag_field_updater_filename_mode.get() is False
+
+
+def test_the_template_reaches_the_run(parent: tk.Frame, tmp_path) -> None:
+    """A chosen rule template travels as ``--template`` with no pattern flags."""
+    state = _State(parent)
+    state.tag_field_updater_rule_template.set("GenreClean")
+
+    argv = _build_utility_tool_args(
+        "tag_field_updater", str(tmp_path), "--live", "--start", "--end", state
+    )
+
+    assert "--pattern" not in argv
+    assert "--action-group" not in argv
+    assert argv[argv.index("--template") + 1] == "GenreClean"
+    parsed = tag_cli.parse(["Tag_Field_Updater.pyw", *argv])
+    assert parsed.rule_template == "GenreClean"

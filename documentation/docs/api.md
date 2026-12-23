@@ -104,6 +104,12 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
+## Metadata providers
+
+```{automodule} audio_suite_shared.metadata_providers
+:members:
+```
+
 ## Configuration, theme and release notes
 
 ```{automodule} audio_suite_shared.suite_config

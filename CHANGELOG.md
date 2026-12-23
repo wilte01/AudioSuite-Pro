@@ -23,6 +23,32 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **The Tag Editor looks up release metadata from MusicBrainz and Discogs.**
+  **Lookup...** on the Setup tab opens a panel that prefills Artist, Title,
+  Album and Year from the selected file, searches MusicBrainz, Discogs or
+  both, and lists candidates with source, confidence, year, track count and
+  formats. Each candidate shows the file's current value beside the proposed
+  value for title, artist, album, year and genre; tick the fields and apply
+  them through the normal dry-run-aware path inside one undo batch. A release
+  result never overwrites a track title with the album name. Discogs needs a
+  free API token stored encrypted in the suite config with **Discogs token...**
+  or the `DISCOGS_TOKEN` environment variable; the token is never shown,
+  logged or reported. `audiosuite tag-edit PATH --lookup {musicbrainz,discogs,both}`
+  lists candidates, and `--candidate N` with optional `--fields` applies one;
+  offline, HTTP 429/5xx, bad-token and no-result outcomes are named results.
+- **The Tag Field Updater gains conditions and named rule templates.** A rule
+  template is a named ordered list of conditional field rules saved in the
+  shared config next to the action groups: set, replace, prefix, suffix, change
+  case or the slash rule, each with an optional condition (always, field is
+  empty or not empty, equals, contains, regular expression, or filename matches
+  a pattern). Rules run in order against a working copy, so a later rule sees
+  an earlier rule's value. The Setup tab has a Rule template box and an
+  **Edit...** editor for adding, reordering, saving and deleting templates;
+  selecting one selects Dry Run, and Live Update stays an explicit choice.
+  From the command line use `--template NAME`, `--preview` for the file / field
+  / before / after / rule table, `--save-template NAME --rule JSON`,
+  `--list-templates` and `--delete-template NAME`. Existing action groups and
+  the slash rule are unchanged.
 - **The Tag Editor gains extended fields, custom fields, multi-value cells,
   lyrics and artwork.** The Field list now includes Disc, Artwork, Plain
   Lyrics, Synced Lyrics and any `custom:NAME` freeform field, while the

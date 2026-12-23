@@ -12,6 +12,8 @@ Changed in 3.6.0: the Waveform Editor parser joins the sweep (WP-1).
 Changed in 3.7.0: the Stem Separator map lists guitar and piano and the new
 ``--two-stem``, ``--format``, ``--bit-depth`` and ``--sample-rate`` options
 (WP-6).
+
+Changed in 3.8.0: the Tag Field Updater map lists ``--template`` (WP-8).
 """
 
 from __future__ import annotations
@@ -165,6 +167,8 @@ OPTION_MAP: dict[str, dict[str, Mapping]] = {
         "--action-group": _card("tag_field_updater_action_group"),
         "--only-fill-blanks": _card("tag_field_updater_only_fill_blanks"),
         "--overwrite": _card("tag_field_updater_only_fill_blanks"),
+        # Changed in 3.8.0: the saved rule template selector (WP-8).
+        "--template": _card("tag_field_updater_rule_template"),
     },
     "library_stats": {
         "--incremental": _card("library_stats_incremental"),

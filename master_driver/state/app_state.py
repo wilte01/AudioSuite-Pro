@@ -248,6 +248,7 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "tag_field_updater_patterns",
     "tag_field_updater_action_group",
     "tag_field_updater_only_fill_blanks",
+    "tag_field_updater_rule_template",
     "pitch_time_mode",
     "pitch_time_rate",
     "pitch_time_semitones",
@@ -695,6 +696,8 @@ class AppState:
         )
         self.tag_field_updater_action_group = tk.StringVar(master, value="")
         self.tag_field_updater_only_fill_blanks = tk.BooleanVar(master, value=True)
+        # Changed in 3.8.0: a saved rule template is the third source (WP-8).
+        self.tag_field_updater_rule_template = tk.StringVar(master, value="")
 
         # ── Pitch / Time controls ────────────────────────────────────────────
         # The card emits one mode, never both: the tool's command refuses a

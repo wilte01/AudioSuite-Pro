@@ -1,5 +1,5 @@
-# Changed in 3.2.0: the Channel Tools card's sub-folder switch (REC-2).
-# Changed in 3.2.0: the Restoration card's sub-folder switch (REC-2).
+# Changed in 3.8.0: Tag Field Updater rule template combo (WP-8).
+# Changed in 3.2.0: Channel Tools and Restoration sub-folder switches.
 # Changed in 3.2.0: the Lyrics Manager card's sub-folder switch (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer card's sub-folder switch (REC-2).
 """
@@ -332,6 +332,7 @@ def _add_card_state(state, root_widget) -> None:
     )
     state.tag_field_updater_action_group = tk.StringVar(root_widget, value="")
     state.tag_field_updater_only_fill_blanks = tk.BooleanVar(root_widget, value=True)
+    state.tag_field_updater_rule_template = tk.StringVar(root_widget, value="")
 
     state.audio_joiner_order = tk.StringVar(root_widget, value="")
     state.audio_joiner_output = tk.StringVar(root_widget, value="")
