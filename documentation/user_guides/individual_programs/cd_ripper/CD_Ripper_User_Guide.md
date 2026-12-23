@@ -32,8 +32,9 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 1. Insert an audio CD and open CD_Ripper.pyw.
 1. Click ↻ Refresh and select the optical drive.
 1. Click Read Disc to read the table of contents and query MusicBrainz.
-1. Review or edit album and track metadata.
+1. Review or edit album and track metadata. If MusicBrainz has no right match, use the Discogs Fallback below the album fields.
 1. Choose an output directory, format, quality, and optional CUE sheet.
+1. Choose verification and read options; Twice and Secure are the defaults.
 1. Click PROCEED TO RIP, then START RIPPING.
 1. Monitor each track and review the Results tab when complete.
 
@@ -41,20 +42,22 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup & Lookup tab](images/setup_lookup.png)
 
-The Rip and Results tabs, and PROCEED TO RIP, stay disabled until a disc has been read. The Setup & Lookup tab itself stays open. It contains drive selection, disc reading, C2 diagnostics, MusicBrainz and Discogs candidates, album metadata, editable track rows, read-mode controls, output configuration, and format quality settings.
+The Rip and Results tabs, and PROCEED TO RIP, stay disabled until a disc has been read. The Setup & Lookup tab itself stays open. It follows the order you work in: drive selection and disc reading with the automatic MusicBrainz match, album metadata, the Discogs fallback search and track rows, then the output folder, format, quality and CUE sheet option, then verification and read options.
 
 - **CD Drive: **The ↻ Refresh button reloads the drive list; select the optical drive, and insert the audio CD before reading.
 - **Read Disc: **Reads the TOC in a worker thread, populates track numbers and durations, and attempts MusicBrainz lookup.
 - **Detect Read Offset: **Measures this drive's read offset against the AccurateRip database using the inserted CD and stores it for the drive; every future rip applies the correction automatically. This reads the whole disc twice, so expect a few minutes. Do it once per drive, with a disc that is present in the AccurateRip database and the network reachable. On failure nothing is stored and the status line explains why.
-- **MusicBrainz Matches: **Choose among returned releases and click Apply. If there is no match, enter metadata manually.
-- **Discogs Candidates: **Enter a Barcode/Catalogue # or album artist and album title, click Search Discogs, then choose a candidate and click Use Discogs Release. Candidates are listed but never auto-selected; a candidate only applies when you choose it. CD-TEXT read from the disc seeds empty fields before any network lookup, and a track Title or Artist you edit by hand is never overwritten by later metadata.
-- **Album Metadata: **Edit Album, Album Artist, Year, Genre, and Barcode/Catalogue #, then Apply to all tracks to propagate album-level fields. The read-only Disc line shows the matched release's disc number and total disc count, such as 1 of 2.
+- **MusicBrainz Match: **Read Disc runs MusicBrainz automatically and applies the first match. If it is wrong, choose another returned release and click Apply Match. If there is no match, edit the Album Metadata fields or use the Discogs Fallback below.
+- **Discogs Fallback: **Use this only when MusicBrainz has no right match. Before the first search, click Discogs token... under the row and paste a free Discogs API token from your Discogs account settings; if you click Search Discogs with no token, the shared Discogs token window opens first. The token is stored encrypted and never shown again. The search uses the Barcode/Catalogue # when filled, otherwise Album Artist and Album from the fields above, so correct those fields first if needed. Click Search Discogs, choose a candidate, then click Use Discogs Release. Candidates are listed but never auto-selected; a candidate only applies when you choose it. CD-TEXT read from the disc seeds empty fields before any network lookup, and a track Title or Artist you edit by hand is never overwritten by later metadata.
+- **Album Metadata: **These fields show the applied MusicBrainz or Discogs release. Edit Album, Album Artist, Year, Genre, and Barcode/Catalogue #, then Apply to all tracks to propagate album-level fields. The read-only Disc line shows the matched release's disc number and total disc count, such as 1 of 2.
 - **Track metadata: **Double-click a track Title or Artist to edit it inline. Track number and duration are not inline-editable.
 - **Output Directory: **Required before proceeding; the last configured location is retained by the tool preferences.
-- **Verify Rips: **Choose the per-track verification level before ripping. Twice (the default) re-reads each extracted track and compares the two independent reads. AccurateRip additionally looks up the disc's AccurateRip database records and cross-checks the rip against them over the network, and also queries CTDB for its per-track CRC records. Off disables verification entirely and only encodes the single extraction.
-- **Read Mode: **Burst reads each chunk once; Secure (the default) takes two agreeing reads and re-reads up to three attempts; Paranoid requests the C2 error check on every read, rejects flagged reads, and requires the number of clean agreeing reads set by Read Attempts (default 4, minimum 3).
-- **Read Attempts: **The number of clean agreeing reads Paranoid mode requires. Values below 3 fall back to 4.
-- **Test and Copy: **Rips every track to temporary PCM and verifies it first, then encodes only tracks that passed. A mismatched track is reported and never encoded.
+- **Output Format and Quality: **Choose FLAC, MP3, OGG, M4A, WAV, or Opus, then choose one of that format's own levels with the Quality slider below it. The slider offers only the levels the chosen format supports.
+- **CUE sheet: **Tick Write CUE sheet alongside ripped tracks to write a CUE sheet beside the tracks that pass. It sits with the output settings, after Quality.
+- **Verify Rips: **Choose the per-track verification level before ripping. Twice (the default) re-reads each extracted track and compares the two independent reads. AccurateRip additionally looks up the disc's AccurateRip database records and cross-checks the rip against them over the network, and also queries CTDB for its per-track CRC records. Off disables verification entirely and only encodes the single extraction. Test and Copy needs verification: ticking it while Verify Rips is Off changes Verify Rips to Twice, and choosing Off again clears Test and Copy.
+- **Test and Copy: **Verifies every track to temporary PCM before any track is encoded, then encodes only the tracks that passed. A mismatched track is reported and never encoded. It sits directly to the right of Verify Rips because it depends on verification.
+- **Read Mode: **Burst reads each chunk once; Secure (the default) takes two agreeing reads and re-reads up to three attempts; Paranoid requests the C2 error check on every read, rejects flagged reads, and requires the number of clean agreeing reads set by Read Attempts (default 4, minimum 3). The Guide: Read Mode link beside the control opens this section.
+- **Read Attempts: **The number of clean agreeing reads Paranoid mode requires. Values below 3 fall back to 4. It sits beside Read Mode and is enabled only when Read Mode is Paranoid; Burst and Secure do not use it.
 - **Administrator rights: **Raw CD audio extraction requires administrator rights.
 
 ## Archival Extraction
@@ -74,6 +77,12 @@ When libdiscid is available, the reader calculates a disc ID and queries MusicBr
 For a multi-disc release, MusicBrainz returns every disc in the release. The reader chooses the disc whose disc ID matches the disc in the drive, or the disc whose track count matches when no disc ID is available, so a disc 1 lookup shows only disc 1 tracks. The Album Metadata area also shows the selected disc number and total disc count.
 
 Lookup failure is non-fatal: the track list can remain available, and you can fill in metadata manually.
+
+## Discogs Lookup (Fallback)
+
+MusicBrainz is tried first and runs automatically when you click Read Disc. Use Discogs only when MusicBrainz returns no release, or when its release is wrong for this disc. The Discogs Fallback row sits below Album Metadata because it searches with those fields: the Barcode/Catalogue # when it is filled, otherwise Album Artist and Album. Correct those fields first if the automatic values are wrong, then click Search Discogs.
+
+Results are listed but never selected for you. Choose the release that matches the disc, then click Use Discogs Release. The album fields and the track titles and artists are filled from the Discogs release; a track Title or Artist you edited by hand is kept. The first time, click Discogs token... under the fallback row, or just click Search Discogs: the shared Discogs token window opens so you can paste a free Discogs API token from your Discogs account settings. The token is stored encrypted in the suite configuration and is never shown again. After you save the token, the search starts. The same window opens from the Tag Editor's Lookup panel, so use whichever program needs the token first. You can also set the DISCOGS_TOKEN environment variable; while it is set, it takes priority and the token window says so. A missing token, offline network or no results is reported in the status line under the row and does not stop the rip.
 
 ## C2 Reliability Diagnostic
 
@@ -154,7 +163,7 @@ python -m audio_suite_shared.cli_app cd-rip D: --output-dir <output> --format fl
 python -m audio_suite_shared.cli_app cd-rip D: --output-dir <output> --format flac --verify off\
 python -m audio_suite_shared.cli_app cd-rip D: --detect-read-offset
 
-CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live, --verify off|twice|accuraterip (default twice), --read-mode burst|secure|paranoid (default secure), --read-attempts N (default 4, minimum 3), --test-and-copy, and --json/--text. Dry Run prints the selected settings (including the verification level and read mode) and does not read or write tracks. Track lists are comma-separated; invalid or empty track selections are rejected. --output-dir is required for ripping (and for a dry run) but not for --detect-read-offset.
+CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live, --verify twice|accuraterip|off (default twice), --read-mode burst|secure|paranoid (default secure), --read-attempts N (default 4, minimum 3), --test-and-copy, and --json/--text. Dry Run prints the selected settings (including the verification level and read mode) and does not read or write tracks. Track lists are comma-separated; invalid or empty track selections are rejected. --output-dir is required for ripping (and for a dry run) but not for --detect-read-offset.
 
 --detect-read-offset measures the drive's read offset against the AccurateRip database using the CD currently in the drive: it reads each track once with a margin, sweeps every candidate frame shift against the database checksums, requires the winning candidate to agree across the graded tracks, re-confirms it with the production checksum pipeline on every track, and persists the result for the drive in the shared suite configuration. It needs a multi-track disc present in the AccurateRip database and a working network connection; on failure nothing is persisted and the command exits non-zero.
 
@@ -162,8 +171,8 @@ CLI options include --format, --tracks, --quality, --cue/--no-cue, --dry/--live,
 
 - **No drive detected: **Confirm Windows sees the optical drive, refresh the drive list, and insert an audio CD.
 - **Disc cannot be read: **Check administrator rights, disc condition, drive access, FFmpeg/ffprobe availability, and the CD ripper log.
-- **No MusicBrainz match: **Use the fallback track data and enter album, artist, year, genre, title, and artist values manually; CD-TEXT values are kept when the disc supplies them, and Search Discogs can supply candidates.
-- **No Discogs candidates: **Check the barcode or catalogue number, or enter the album artist and album title, then search again. Discogs needs a token saved under Discogs token; offline or missing-token results are reported without stopping the rip.
+- **No MusicBrainz match: **Edit album, artist, year, genre, title, and artist values manually, or use the Discogs Fallback below the album fields; CD-TEXT values are kept when the disc supplies them.
+- **No Discogs candidates: **Check the Barcode/Catalogue #, or enter Album Artist and Album above, then search again. Discogs needs a free API token: click Discogs token... under the Discogs Fallback row, or click Search Discogs, to open the shared token window and store one; you can also set the DISCOGS_TOKEN environment variable. Offline or missing-token results are reported without stopping the rip.
 - **HTOA unreadable: **The drive refused the relative pregap read. The rip continues without HTOA.wav; this is normal for drives that do not support the command.
 - **A track shows Not in CTDB: **The disc is not in the CUETools Database; the AccurateRip or local verification result still decides the track status. CTDB offline is also non-fatal.
 - **C2 diagnostic is inconclusive: **An all-zero C2 field is not proof of either reliable or unreliable C2 support; test another track or known-problem disc.

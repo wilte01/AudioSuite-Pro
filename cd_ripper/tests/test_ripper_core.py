@@ -1,5 +1,6 @@
 """
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
+Changed in 3.8.0: locks the Twice, AccurateRip, Off verification order.
 Tests for cd_ripper.core.ripper (G-38)
 
 Changed in 1.4.0: locks that an unavailable drive (AudioIOError) and an
@@ -102,9 +103,13 @@ except Exception:
     sys.modules.setdefault("audio_suite_shared.secure_subprocess", _stub_mod)
 
 from cd_ripper.core.metadata_resolver import (  # noqa: E402
+    TEST_AND_COPY_LABEL,
     VERIFY_MODES,
+    copy_enabled_for_verify_mode,
     format_key,
     quality_options_for_format,
+    read_attempts_enabled,
+    verify_mode_for_test_and_copy,
 )
 from cd_ripper.core.ripper import (  # noqa: E402
     C2_FLAG_BYTES_PER_SECTOR,
@@ -468,6 +473,23 @@ class TestVerifyModes:
 
     def test_every_mode_starts_from_the_default_the_cli_uses(self):
         assert VERIFY_MODES[0] == "twice"
+
+    def test_the_list_runs_from_the_default_to_off(self):
+        assert VERIFY_MODES == ("twice", "accuraterip", "off")
+
+
+def test_dependent_control_helpers_keep_window_and_card_in_step() -> None:
+    """D48: one owner for the Test and Copy and Read Attempts rules."""
+    assert TEST_AND_COPY_LABEL == "Test and copy (verify all tracks first)"
+    assert verify_mode_for_test_and_copy(True, "off") == "twice"
+    assert verify_mode_for_test_and_copy(True, "accuraterip") == "accuraterip"
+    assert verify_mode_for_test_and_copy(False, "off") == "off"
+    assert copy_enabled_for_verify_mode("off", True) is False
+    assert copy_enabled_for_verify_mode("twice", True) is True
+    assert copy_enabled_for_verify_mode("off", False) is False
+    assert read_attempts_enabled("paranoid") is True
+    assert read_attempts_enabled("secure") is False
+    assert read_attempts_enabled("burst") is False
 
 
 class TestQualityOptionsForFormat:

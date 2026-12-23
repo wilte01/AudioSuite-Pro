@@ -403,14 +403,46 @@ it as a neural run and offers the model install before it reaches the guard
 under test - the same stand-in that made the output-folder test pass on a
 host with the `ml` extra and fail on CI without it.
 
+## UI Simplicity, Logic and Intuition
+
+Every UI change is measured against one standing order:
+
+- **Standing order: every UI element must be as simple, logical and intuitive
+  as possible.** It covers every surface a user sees or uses: each window, tab,
+  dialog, button, label, field, hint, status line, menu, list, card row, result
+  summary and guide figure. Apply it whenever UI is built, changed or reviewed.
+- **One clear job per control.** Every element does the one job the user needs
+  at that point. Prefer the simplest control that does the job, and remove or
+  hide anything that adds choice or noise without helping the user decide or
+  act.
+- **Plain words and a visible next step.** Use short, everyday British English
+  that a non-technical user understands. Say what a control does, what it
+  affects and what happens next. Do not use jargon, raw codes or abbreviations
+  where a plain phrase fits. Empty, disabled, loading, success and error states
+  say why and what to do next.
+- **Logical flow and consistency.** Controls follow the user's workflow and
+  dependencies: the controlling setting comes first, related controls sit
+  together, and the result of a choice is clear at once (*Field Order Follows
+  Dependencies*). The same setting uses the same label, default and behaviour
+  on every surface: standalone window, Setup tab, dialogs, shared rows, Master
+  Driver card, guide text and figures.
+- **Review, lock and record every UI change.** Before UI work is done, read
+  every changed surface against this standing order and check the guide text and
+  captured figure against the layout. Fix every violation found in touched UI
+  in the same change; a violation in working UI is a defect under *Defects and
+  failing checks*. Add or update tests for the order, labels, wording, enabled
+  states or guide anchors that changed, and record the review outcome in the
+  governing plan or change description. New tools also cover this order in
+  *Registering a New Tool (Checklist)*.
+
 ## Field Order Follows Dependencies
 
-The UI of every program in the suite must be as intuitive as possible. Place
-controls in the order the user needs them: when one setting depends on, enables
-or limits the choices of another, the controlling setting comes first, followed
-by the setting it controls. When an existing window or card is next touched,
-bring its field order into line with this rule; a violation found in that work
-is a defect, fixed in the same change.
+This section applies *UI Simplicity, Logic and Intuition* to control order.
+Place controls in the order the user needs them: when one setting depends on,
+enables or limits the choices of another, the controlling setting comes first,
+followed by the setting it controls. When an existing window or card is next
+touched, bring its field order into line with this rule; a violation found in
+that work is a defect, fixed in the same change.
 
 - **A dependency sets the order.** If field 2 needs the result of field 1, field
   1 is first and field 2 follows it, top to bottom and left to right. Examples:
@@ -1179,9 +1211,11 @@ a broken Help button warns):
     that reads the written file back. Its View Log must open that report, never
     `logs/<program>.log`.
 
-13. **Field order** — order the Setup tab and the card so each controlling
-    setting comes before the fields it decides (*Field Order Follows
-    Dependencies*), and lock the order in a widget test.
+13. **UI quality and field order** — review every control, label, hint and
+    status line against *UI Simplicity, Logic and Intuition*, order the Setup
+    tab and the card so each controlling setting comes before the fields it
+    decides (*Field Order Follows Dependencies*), and lock the order and labels
+    in a widget test.
 
 **Verification:** a per-package `pytest <pkg>/tests` is NOT sufficient proof —
 the integration tests in `master_driver/tests/` and `audio_suite_shared/tests/`

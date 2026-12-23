@@ -110,6 +110,10 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
+```{automodule} audio_suite_shared.discogs_token_window
+:members:
+```
+
 ## Configuration, theme and release notes
 
 ```{automodule} audio_suite_shared.suite_config

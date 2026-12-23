@@ -115,6 +115,17 @@ used once, and every bullet belongs to exactly one of them.
   device report, and the CLI reference lists the new options.
 
 ### Changed
+- **CD Ripper can store the Discogs API token itself, through one shared token
+  window.** The Tag Editor's Lookup panel and the CD Ripper's Discogs Fallback
+  open the same **Discogs API Token** window to add or clear the free token,
+  and the token is still stored encrypted and never shown again. When a
+  Discogs search has no token, the program that needs it opens the window
+  first: the CD Ripper continues the search after you save the token, and the
+  same happens for the Tag Editor's **Both** and **Discogs** searches. The
+  window has Save Token and Cancel buttons, plus Clear Saved Token when a
+  token is saved; a blank save shows a hint and keeps the window open, and
+  Cancel clears the typed text. If `DISCOGS_TOKEN` is set, the window says
+  that token is still active after a save or clear.
 - **Every window and Master Driver card now puts a controlling field before the
   fields it decides.** If one field changes another field's choices or turns it
   on or off, the controlling field now comes first, across the whole suite.
@@ -143,6 +154,21 @@ used once, and every bullet belongs to exactly one of them.
   frequency before the colour range, FFT size and colour map. The Tag Field
   Updater's Action group selector also leads its filename controls. Guides and
   figures are updated to match.
+- **CD Ripper's Setup tab now follows the order you work in, and dependent
+  controls stay in step.** Read Disc leads into release lookup and metadata,
+  then the output folder, format, quality and CUE sheet option, then
+  verification and read options. Verify Rips lists Twice, AccurateRip and Off
+  in that order, and Test and Copy sits beside Verify Rips: ticking Test and
+  Copy while verification is Off changes Verify Rips to Twice, and choosing
+  Off clears Test and Copy. Read Mode comes before Read Attempts on the same
+  row, and Read Attempts is enabled only in Paranoid mode. The Read Mode
+  control has a Guide link of its own, and the Master Driver card keeps the
+  same order. The MusicBrainz row is labelled as the automatic first choice,
+  and the Discogs row is labelled Discogs Fallback with a hint that it uses
+  the album fields above when MusicBrainz has no match. A Discogs token...
+  button under the row stores the free Discogs API token the fallback needs.
+  The guide explains both lookups and when to use each. The Setup figure is
+  updated.
 
 ### Fixed
 - **CD Ripper now verifies AccurateRip v2 submissions correctly and detects

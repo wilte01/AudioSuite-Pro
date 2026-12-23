@@ -17,7 +17,9 @@ Changed in 3.5.1: Phase 4 replaces the verification hint with a Guide link to
 Rip Verification.
 
 Changed in 3.8.0: adds read mode, read attempts and test-and-copy controls
-(WP-9).
+(WP-9), puts output, verification and read controls in the order the user works
+in, and keeps dependent controls in step: Read Attempts is enabled only in
+Paranoid mode and Test and Copy switches verification from Off to Twice.
 """
 
 import os
@@ -32,7 +34,15 @@ from audio_suite_shared.ui_common import (
     update_choice_slider,
 )
 from cd_ripper.core.cd_ripper_config import get_output_dir, set_output_dir
-from cd_ripper.core.metadata_resolver import FORMAT_OPTIONS, READ_MODES
+from cd_ripper.core.metadata_resolver import (
+    FORMAT_OPTIONS,
+    READ_MODES,
+    TEST_AND_COPY_LABEL,
+    VERIFY_MODES,
+    copy_enabled_for_verify_mode,
+    read_attempts_enabled,
+    verify_mode_for_test_and_copy,
+)
 
 
 class FormatConfigPanel:
@@ -52,7 +62,7 @@ class FormatConfigPanel:
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(8, 0))
+        ).pack(anchor="w", pady=(4, 0))
         out_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
         out_row.pack(fill="x", pady=3)
         self.out_var = tk.StringVar(value=get_output_dir())
@@ -78,7 +88,7 @@ class FormatConfigPanel:
 
         # Format + quality
         fmt_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        fmt_row.pack(fill="x", pady=(8, 0))
+        fmt_row.pack(fill="x", pady=(4, 0))
         tk.Label(
             fmt_row,
             text="Output Format:",
@@ -102,14 +112,33 @@ class FormatConfigPanel:
         # from the current format's list.
         self.quality_var = tk.StringVar()
         self._quality_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        self._quality_row.pack(fill="x", pady=(4, 0))
+        self._quality_row.pack(fill="x", pady=(2, 0))
         self.quality_slider: tk.Scale | None = None
         self.update_quality_combo()
         self.fmt_var.trace_add("write", lambda *_args: self.update_quality_combo())
 
-        # Verification mode
+        # Output option: the CUE sheet belongs with the output settings,
+        # after the format and quality it is written alongside.
+        cue_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
+        cue_row.pack(fill="x", pady=(2, 0))
+        self.cue_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            cue_row,
+            text="Write CUE sheet alongside ripped tracks",
+            variable=self.cue_var,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+            anchor="w",
+        ).pack(side="left")
+
+        # Verification precedes Test and Copy, which needs verification.
         verify_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        verify_row.pack(fill="x", pady=(6, 0))
+        verify_row.pack(fill="x", pady=(2, 0))
         tk.Label(
             verify_row,
             text="Verify Rips:",
@@ -121,7 +150,7 @@ class FormatConfigPanel:
         ttk.Combobox(
             verify_row,
             textvariable=self.verify_var,
-            values=["twice", "off", "accuraterip"],
+            values=list(VERIFY_MODES),
             font=styles.FONT_BODY,
             state="readonly",
             width=14,
@@ -132,10 +161,25 @@ class FormatConfigPanel:
             text="Guide: Rip Verification",
             bg=styles.BG_WHITE,
         ).pack(side="left", padx=(8, 0))
+        self.test_copy_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            verify_row,
+            text=TEST_AND_COPY_LABEL,
+            variable=self.test_copy_var,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.FG_MAIN,
+            selectcolor=styles.BG_WHITE,
+            disabledforeground=styles.FG_SUB,
+            anchor="w",
+        ).pack(side="left", padx=(18, 0))
 
-        # Read mode and paranoid attempts
+        # Read Mode controls Read Attempts, which only Paranoid uses; it
+        # comes first and the attempts entry is disabled in the other modes.
         read_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        read_row.pack(fill="x", pady=(4, 0))
+        read_row.pack(fill="x", pady=(2, 0))
         tk.Label(
             read_row,
             text="Read Mode:",
@@ -151,16 +195,22 @@ class FormatConfigPanel:
             font=styles.FONT_BODY,
             state="readonly",
             width=12,
-        ).pack(side="left", padx=(5, 12))
+        ).pack(side="left", padx=(5, 0))
+        GuideLink(
+            read_row,
+            "cd_ripper.setup.read_mode",
+            text="Guide: Read Mode",
+            bg=styles.BG_WHITE,
+        ).pack(side="left", padx=(8, 0))
         tk.Label(
             read_row,
-            text="Read Attempts:",
+            text="Read Attempts (Paranoid only):",
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
             font=styles.FONT_BODY,
-        ).pack(side="left")
+        ).pack(side="left", padx=(18, 0))
         self.read_attempts_var = tk.StringVar(value="4")
-        tk.Entry(
+        self._attempts_entry = tk.Entry(
             read_row,
             textvariable=self.read_attempts_var,
             width=4,
@@ -168,38 +218,37 @@ class FormatConfigPanel:
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
             insertbackground=styles.FG_MAIN,
-        ).pack(side="left", padx=(5, 0))
-
-        self.test_copy_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            read_row,
-            text="Test and copy (verify before encoding)",
-            variable=self.test_copy_var,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
+            disabledbackground=styles.BG_LIGHT,
             disabledforeground=styles.FG_SUB,
-            anchor="w",
-        ).pack(side="left", padx=(18, 0))
+        )
+        self._attempts_entry.pack(side="left", padx=(5, 0))
 
-        # CUE sheet option
-        self.cue_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            read_row,
-            text="Write CUE sheet alongside ripped tracks",
-            variable=self.cue_var,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            disabledforeground=styles.FG_SUB,
-            anchor="w",
-        ).pack(side="left", padx=(12, 0))
+        self.test_copy_var.trace_add("write", lambda *_args: self._sync_test_and_copy())
+        self.verify_var.trace_add("write", lambda *_args: self._sync_verify_mode())
+        self.read_mode_var.trace_add("write", lambda *_args: self._sync_read_attempts())
+        self._sync_test_and_copy()
+        self._sync_read_attempts()
+
+    # ── Dependent-control state ───────────────────────────────────────────────
+
+    def _sync_test_and_copy(self) -> None:
+        """Test and Copy needs verification; tick it as Twice when Off."""
+        mode = self.verify_var.get()
+        wanted = verify_mode_for_test_and_copy(bool(self.test_copy_var.get()), mode)
+        if wanted != mode:
+            self.verify_var.set(wanted)
+
+    def _sync_verify_mode(self) -> None:
+        """Choosing verification Off clears Test and Copy, which needs it."""
+        current = bool(self.test_copy_var.get())
+        wanted = copy_enabled_for_verify_mode(self.verify_var.get(), current)
+        if wanted != current:
+            self.test_copy_var.set(wanted)
+
+    def _sync_read_attempts(self) -> None:
+        """Enable Read Attempts only in Paranoid mode, which uses it."""
+        enabled = read_attempts_enabled(self.read_mode_var.get())
+        self._attempts_entry.configure(state="normal" if enabled else "disabled")
 
     # ── Output / Format ───────────────────────────────────────────────────────
 
@@ -237,11 +286,9 @@ class FormatConfigPanel:
         """Select the verification mode *label* when the ripper accepts it.
 
         Args:
-            label: The mode from ``--verify`` (``twice``, ``off`` or
-                ``accuraterip``).
+            label: The mode from ``--verify`` (``twice``, ``accuraterip`` or
+                ``off``).
         """
-        from cd_ripper.core.metadata_resolver import VERIFY_MODES
-
         if label in VERIFY_MODES:
             self.verify_var.set(label)
 

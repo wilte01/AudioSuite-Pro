@@ -78,7 +78,7 @@ class SetupTab:
         vsb.pack(side="right", fill="y")
         canvas.pack(side="left", fill="both", expand=True)
 
-        outer = tk.Frame(canvas, padx=30, pady=15, bg=styles.BG_WHITE)
+        outer = tk.Frame(canvas, padx=30, pady=10, bg=styles.BG_WHITE)
         win = canvas.create_window((0, 0), window=outer, anchor="nw")
 
         outer.bind(

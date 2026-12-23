@@ -12,7 +12,12 @@ Setup & Lookup > Track metadata.
 
 Changed in 3.8.0: adds Discogs candidate search (shown, never auto-selected)
 and remembers user-edited track fields so later metadata never overrides them
-(WP-9).
+(WP-9); the track table shows five rows so every Setup setting fits the
+shipped window. The Discogs row is labelled as the fallback, its hint says
+to use it when MusicBrainz has no match, and a Discogs token button stores
+the free API token the fallback needs through the shared Discogs token
+window. When a Discogs search has no token, the panel opens that shared
+window first and continues the search after the token is stored.
 """
 
 import threading
@@ -21,6 +26,10 @@ from tkinter import ttk
 from typing import Any
 
 from audio_suite_shared import styles
+from audio_suite_shared.discogs_token_window import (
+    ensure_discogs_token,
+    open_discogs_token_window,
+)
 from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.core.disc import format_duration
 
@@ -131,6 +140,13 @@ class MetadataConfigPanel:
 
         discogs_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
         discogs_row.pack(fill="x", pady=(8, 0))
+        tk.Label(
+            discogs_row,
+            text="Discogs Fallback:",
+            font=styles.FONT_BODY,
+            fg=styles.FG_MAIN,
+            bg=styles.BG_WHITE,
+        ).pack(side="left", padx=(0, 5))
         tk.Button(
             discogs_row,
             text="Search Discogs",
@@ -154,15 +170,36 @@ class MetadataConfigPanel:
             font=styles.FONT_BUTTON,
             command=self.apply_selected_discogs,
         ).pack(side="left")
+        discogs_footer = tk.Frame(self.frame, bg=styles.BG_WHITE)
+        discogs_footer.pack(fill="x", pady=(2, 0))
         self._discogs_status = tk.Label(
-            self.frame,
-            text="",
+            discogs_footer,
+            text="No MusicBrainz match? Uses the album fields above.",
             font=styles.FONT_BODY_I,
             fg=styles.FG_SUB,
             bg=styles.BG_WHITE,
             anchor="w",
         )
-        self._discogs_status.pack(fill="x", pady=(2, 0))
+        self._discogs_status.pack(side="left", fill="x", expand=True)
+        self._discogs_token_btn = tk.Button(
+            discogs_footer,
+            text="Discogs token...",
+            command=self.set_discogs_token,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.LINK,
+            activebackground=styles.BG_WHITE,
+            activeforeground=styles.LINK,
+            relief=tk.FLAT,
+            borderwidth=0,
+            highlightthickness=1,
+            highlightbackground=styles.BG_WHITE,
+            highlightcolor=styles.LINK,
+            padx=0,
+            pady=0,
+            cursor="hand2",
+        )
+        self._discogs_token_btn.pack(side="right")
 
         # Track list
         track_header = tk.Frame(self.frame, bg=styles.BG_WHITE)
@@ -185,7 +222,7 @@ class MetadataConfigPanel:
 
         cols = ("#", "Title", "Artist", "Duration")
         self._tree = ttk.Treeview(
-            tree_frame, columns=cols, show="headings", selectmode="extended", height=6
+            tree_frame, columns=cols, show="headings", selectmode="extended", height=5
         )
         for col, w in zip(cols, [40, 260, 200, 65]):
             self._tree.heading(col, text=col)
@@ -247,6 +284,14 @@ class MetadataConfigPanel:
 
     # ── Discogs candidate search ───────────────────────────────────────────────
 
+    def set_discogs_token(self) -> None:
+        """Open the shared Discogs token window (token is never shown)."""
+        open_discogs_token_window(self.frame, on_change=self._on_discogs_token_changed)
+
+    def _on_discogs_token_changed(self, message: str) -> None:
+        """Show the shared window's stored or cleared result in the status line."""
+        self._discogs_status.configure(text=message)
+
     def build_discogs_query(self) -> str:
         """Return barcode/catalogue number, or album artist and album title."""
         barcode = self._barcode_var.get().strip()
@@ -260,7 +305,16 @@ class MetadataConfigPanel:
         """Search Discogs through the shared WP-8 provider in a worker."""
         query = self.build_discogs_query()
         if not query:
-            self._discogs_status.configure(text="Enter barcode or artist and album.")
+            self._discogs_status.configure(
+                text="Enter Barcode/Catalogue #, or Album Artist and Album above."
+            )
+            return
+        if not ensure_discogs_token(
+            self.frame,
+            on_change=self._on_discogs_token_changed,
+            on_saved=self.search_discogs,
+        ):
+            self._discogs_status.configure(text="Discogs needs an API token first.")
             return
         self._discogs_query = query
         self._discogs_status.configure(text="Searching Discogs…")
@@ -290,7 +344,12 @@ class MetadataConfigPanel:
         self._discogs_combo["values"] = labels
         # Never auto-select a candidate: the user must choose deliberately.
         self._discogs_combo.set("")
-        self._discogs_status.configure(text=f"{len(candidates)} candidates")
+        self._discogs_status.configure(
+            text=(
+                f"{len(candidates)} candidates — choose one, then click "
+                "Use Discogs Release."
+            )
+        )
 
     @staticmethod
     def discogs_candidate_label(candidate: Any) -> str:
@@ -304,7 +363,9 @@ class MetadataConfigPanel:
         """Fetch and apply the deliberately selected Discogs candidate."""
         index = self._discogs_combo.current()
         if index < 0 or index >= len(self._discogs_candidates):
-            self._discogs_status.configure(text="Select a Discogs candidate first.")
+            self._discogs_status.configure(
+                text="Select a Discogs candidate first, then click Use Discogs Release."
+            )
             return
         candidate = self._discogs_candidates[index]
         from audio_suite_shared.metadata_providers import DiscogsClient
@@ -346,7 +407,9 @@ class MetadataConfigPanel:
             if genres and "genre" not in edited:
                 track["genre"] = ", ".join(genres)
         self.populate_tracks(self._tracks)
-        self._discogs_status.configure(text="Discogs release applied")
+        self._discogs_status.configure(
+            text="Discogs release applied to Album Metadata and Tracks."
+        )
 
     def _on_track_double_click(self, event: tk.Event) -> None:
         item = self._tree.identify_row(event.y)

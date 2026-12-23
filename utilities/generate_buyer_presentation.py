@@ -17,8 +17,8 @@ Changed in 3.7.0: refreshes the measured figures for the WP-7 stage 2 tree
 range, 236k test lines on the cover).
 
 Changed in 3.8.0: refreshes the measured figures for the 3.8.0 tree
-(59,152 Markdown lines, 16,444 collected tests, £276k - 806k replacement
-range, 240k test lines on the cover).
+(59,322 Markdown lines, 16,481 collected tests, £277k - 809k replacement
+range, 241k test lines on the cover).
 """
 
 from __future__ import annotations
@@ -50,14 +50,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (59,152 exact at 3.8.0).
-MARKDOWN_LINES = "59,200"
+#: Rounded Markdown line count quoted on slide 7 (59,322 exact at 3.8.0).
+MARKDOWN_LINES = "59,300"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "190k"
-PRODUCTION_ROUND = "190,000"
-TEST_COUNT = "16,444"
-TEST_MODULES = "574"
-REPLACEMENT_RANGE = "£276k - 806k (central ~430k)"
+PRODUCTION_K = "191k"
+PRODUCTION_ROUND = "191,000"
+TEST_COUNT = "16,481"
+TEST_MODULES = "575"
+REPLACEMENT_RANGE = "£277k - 809k (central ~432k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -550,7 +550,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "240k lines of tests alongside",
+            "241k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),

@@ -53,6 +53,9 @@ the launcher lint policy (one E402 exemption, the Ruff file-set lock) was
 recorded in AGENTS.md and is frozen like every other section.
 Changed in 3.7.0: freezes the ``Field Order Follows Dependencies`` section and
 its four rule bullets (D42), so the UI field-order rule cannot vanish.
+Changed in 3.8.0: freezes the ``UI Simplicity, Logic and Intuition`` section and
+its five rule bullets, and checks that ``AGENTS.md``, ``CONTRIBUTING.md`` and
+``README.md`` all state the standing UI order (D49).
 """
 
 from __future__ import annotations
@@ -80,7 +83,7 @@ from tests.external_records import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 AGENTS = REPO_ROOT / "AGENTS.md"
 
-#: Every ``- **lead-in**`` rule bullet, frozen at 39 entries.
+#: Every ``- **lead-in**`` rule bullet, frozen at 44 entries.
 RULE_INVENTORY: tuple[str, ...] = (
     "Legacy `§N` citations.",
     "The `PLAN_*.md` files are the decision record, not instructions.",
@@ -121,9 +124,17 @@ RULE_INVENTORY: tuple[str, ...] = (
     "Apply it on every surface.",
     "Show the dependency, not only its position.",
     "Lock the order and the pictures.",
+    (
+        "Standing order: every UI element must be as simple, logical and "
+        "intuitive as possible."
+    ),
+    "One clear job per control.",
+    "Plain words and a visible next step.",
+    "Logical flow and consistency.",
+    "Review, lock and record every UI change.",
 )
 
-#: Every ``## `` section, frozen at 22 entries.
+#: Every ``## `` section, frozen at 23 entries.
 SECTION_INVENTORY: tuple[str, ...] = (
     "Scope & Authority",
     "The Gate — run before marking anything done",
@@ -133,6 +144,7 @@ SECTION_INVENTORY: tuple[str, ...] = (
     "Test File Naming",
     "Shared Config Pattern",
     "GUI (Tkinter) Testing",
+    "UI Simplicity, Logic and Intuition",
     "Field Order Follows Dependencies",
     "Startup Pre-Flight Guard (Do Not Disable)",
     "Launchers Are Linted",
@@ -308,8 +320,8 @@ class TestRuleInventory:
 
     def test_every_frozen_rule_is_still_present(self) -> None:
         """No rule may be removed or renamed without a deliberate edit here."""
-        text = agents_text()
-        missing = [rule for rule in RULE_INVENTORY if "**" + rule + "**" not in text]
+        flat = " ".join(agents_text().split())
+        missing = [rule for rule in RULE_INVENTORY if "**" + rule + "**" not in flat]
         assert not missing, (
             "rules disappeared from AGENTS.md (update the inventory only if the "
             "removal is deliberate):\n  " + "\n  ".join(missing)
@@ -326,6 +338,53 @@ class TestRuleInventory:
         assert len(RULE_INVENTORY) >= 30, len(RULE_INVENTORY)
         assert len(SECTION_INVENTORY) >= 15, len(SECTION_INVENTORY)
         assert len(set(RULE_INVENTORY)) == len(RULE_INVENTORY), "duplicate rule text"
+
+
+class TestUiStandingOrder:
+    """D49: every contributor-facing rule file states the standing UI order."""
+
+    def test_every_rule_file_states_the_standing_ui_order(self) -> None:
+        wanted = (
+            "every UI element must be as simple, logical and intuitive as possible"
+        ).casefold()
+        missing = []
+        for name in ("AGENTS.md", "CONTRIBUTING.md", "README.md"):
+            flat = " ".join(
+                (REPO_ROOT / name).read_text(encoding="utf-8").split()
+            ).casefold()
+            if wanted not in flat:
+                missing.append(name)
+        assert not missing, (
+            "these rule files no longer state the standing UI order "
+            "(AGENTS.md, UI Simplicity, Logic and Intuition):\n  "
+            + "\n  ".join(missing)
+        )
+
+    def test_new_tool_checklists_keep_the_ui_hooks(self) -> None:
+        """D49: both checklists keep the UI quality and field order item."""
+        agents = " ".join(agents_text().split())
+        contributing = " ".join(
+            (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8").split()
+        )
+        hooks = (
+            (
+                "AGENTS.md",
+                agents,
+                "**UI quality and field order** — review every control, label, "
+                "hint and status line against *UI Simplicity, Logic and "
+                "Intuition*",
+            ),
+            (
+                "CONTRIBUTING.md",
+                contributing,
+                "**UI quality and field order** — meet the UI standing order above",
+            ),
+        )
+        missing = [name for name, text, hook in hooks if hook not in text]
+        assert not missing, (
+            "these new-tool checklists lost the UI quality and field order "
+            "hook (D49):\n  " + "\n  ".join(missing)
+        )
 
 
 class TestCitationsResolve:

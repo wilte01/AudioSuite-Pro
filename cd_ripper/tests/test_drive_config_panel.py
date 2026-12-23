@@ -5,6 +5,9 @@ disc read, release application (offset detection has its own classes).
 Uses the AGENTS.md GUI pattern: ``object.__new__`` + ``MagicMock`` widgets,
 no real Tk display. Function-local worker imports (``read_toc``,
 ``diagnose_c2_reliability``) are patched at their source module.
+
+Changed in 3.8.0: locks the MusicBrainz and Discogs lookup labels and status
+wording.
 """
 
 from __future__ import annotations
@@ -467,7 +470,10 @@ class TestOnDiscRead:
 
         panel._on_disc_read(info)
 
-        assert _status_text(panel) == ("Found 1 track(s). MusicBrainz match found.")
+        assert _status_text(panel) == (
+            "Found 1 track(s). MusicBrainz match found — change it here or "
+            "use the Discogs fallback below."
+        )
         panel._release_combo.__setitem__.assert_called_once()
         values = panel._release_combo.__setitem__.call_args.args[1]
         assert values == ["Queen – Greatest Hits  (1999)  [GB]"]
@@ -481,13 +487,18 @@ class TestOnDiscRead:
         }
         panel._set_proceed_enabled.assert_called_once_with(True)
 
-    def test_no_release_candidates_shows_manual_entry_hint(self) -> None:
+    def test_no_release_candidates_shows_manual_entry_and_discogs_hint(
+        self,
+    ) -> None:
         panel = _full_panel()
         info = self._info(tracks=[{"number": 1}])
         panel._on_disc_read(info)
         values = panel._release_combo.__setitem__.call_args.args[1]
-        assert values == ["(No MusicBrainz match — enter metadata manually)"]
-        assert "No MusicBrainz match." in _status_text(panel)
+        assert values == ["(No MusicBrainz match — edit metadata or use Discogs)"]
+        assert _status_text(panel) == (
+            "Found 1 track(s). No MusicBrainz match — edit Album Metadata "
+            "below, or use the Discogs fallback."
+        )
 
     def test_absent_callbacks_and_proceed_hook_are_skipped(self) -> None:
         panel = _full_panel()

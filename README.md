@@ -351,16 +351,19 @@ with a regression test alongside. Deferral is acceptable for new-feature
 backlog items, never for a defect in working code.
 
 `AGENTS.md` and `CONTRIBUTING.md` are the **normative** sources for these
-rules — this section is a summary, and they win where the two differ.
-`CONTRIBUTING.md` additionally documents the test-file naming convention, the
-checklist for registering a new tool, and the `pytest -m hardware` opt-in for
-the deselected hardware tests.
+rules — this section is a summary, and they win where the two differ. Both also
+state the standing UI order: **every UI element must be as simple, logical and
+intuitive as possible**. Read *UI Simplicity, Logic and Intuition* and *Field
+Order Follows Dependencies* in `AGENTS.md` before changing any screen, dialog or
+Master Driver card. `CONTRIBUTING.md` additionally documents the test-file
+naming convention, the UI standing order, the checklist for registering a new
+tool, and the `pytest -m hardware` opt-in for the deselected hardware tests.
 
 ## Contributing
 
 * `CONTRIBUTING.md` — the mandatory Phase Gate commands, the test-file
-  naming rule, the register-a-new-tool checklist, and the `pytest -m
-  hardware` opt-in for the deselected hardware tests.
+  naming rule, the UI standing order, the register-a-new-tool checklist, and
+  the `pytest -m hardware` opt-in for the deselected hardware tests.
 * `SECURITY.md` — how to report a vulnerability, and what the suite treats
   as untrusted input.
 * `CHANGELOG.md` — notable changes, in what a user can run or observe.

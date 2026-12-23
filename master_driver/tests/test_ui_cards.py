@@ -1,4 +1,5 @@
 # Changed in 3.8.0: Tag Field Updater rule template combo (WP-8).
+# Changed in 3.8.0: CD Ripper card dependency order and dependent-control locks.
 # Changed in 3.2.0: Channel Tools and Restoration sub-folder switches.
 # Changed in 3.2.0: the Lyrics Manager card's sub-folder switch (REC-2).
 # Changed in 3.2.0: the Album Art Normalizer card's sub-folder switch (REC-2).
@@ -66,6 +67,9 @@ piano, two-stem, format, bit-depth and sample-rate controls (WP-6), and
 TestStemSeparatorCard locks the Model and Device rows above Stems (D42).
 Changed in 3.7.0: TestDependencyOrderCards locks each reordered Master Driver
 card so a field another field depends on stays above it (D43).
+Changed in 3.8.0: TestCdRipperCard and TestDependencyOrderCards lock the CD
+Ripper card's dependency order, the disabled Read Attempts state and the
+Verify Rips / Test & Copy sync (D48).
 """
 
 import sys
@@ -1104,6 +1108,45 @@ class TestCdRipperCard:
         )
         assert tuple(verify_combo.cget("values")) == VERIFY_MODES
         assert state.cd_ripper_verify.get() == "twice"
+
+    def test_verify_choices_are_ordered_twice_accuraterip_off(
+        self, parent, root, _import
+    ):
+        from tkinter import ttk
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        combo = next(
+            combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(combo.cget("textvariable")) == str(state.cd_ripper_verify)
+        )
+        assert tuple(combo.cget("values")) == ("twice", "accuraterip", "off")
+
+    def test_read_attempts_is_enabled_only_in_paranoid_mode(
+        self, parent, root, _import
+    ):
+        state = _make_state(root)
+        _import.build(parent, state)
+        entry = next(
+            entry
+            for entry in _find_widgets_by_class(parent, tk.Entry)
+            if str(entry.cget("textvariable")) == str(state.cd_ripper_read_attempts)
+        )
+        assert str(entry.cget("state")) == "disabled"
+        state.cd_ripper_read_mode.set("paranoid")
+        assert str(entry.cget("state")) == "normal"
+        state.cd_ripper_read_mode.set("secure")
+        assert str(entry.cget("state")) == "disabled"
+
+    def test_test_and_copy_keeps_verification_on(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        state.cd_ripper_verify.set("off")
+        state.cd_ripper_test_and_copy.set(True)
+        assert state.cd_ripper_verify.get() == "twice"
+        state.cd_ripper_verify.set("off")
+        assert state.cd_ripper_test_and_copy.get() is False
 
     def test_the_format_list_is_the_ripper_set(self, parent, root, _import):
         """Changed in 3.4.0: the format list is the tool's own."""
@@ -3245,4 +3288,26 @@ class TestDependencyOrderCards:
             "Colour range (dB):",
             "FFT size (samples):",
             "Colour map:",
+        )
+
+    def test_cd_ripper_verification_and_read_dependencies_mirror_window(
+        self, parent, root
+    ):
+        from master_driver.ui.cards import cd_ripper_card
+
+        state = _make_state(root)
+        cd_ripper_card.build(parent, state)
+        texts = self._texts(parent)
+
+        self._assert_order(
+            texts,
+            "Tracks (optional):",
+            "Output Directory:",
+            "Format:",
+            "Quality:",
+            "Generate CUE sheet",
+            "Verify Rips:",
+            "Test and copy (verify all tracks first)",
+            "Read Mode:",
+            "Read Attempts (Paranoid only):",
         )

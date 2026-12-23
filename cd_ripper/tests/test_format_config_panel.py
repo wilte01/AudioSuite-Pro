@@ -1,5 +1,8 @@
 """Tests for cd_ripper.ui.format_config_panel — the quality selector.
-Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts. Locks the Setup
+output, verification and read-control order, the disabled Read Attempts state
+outside Paranoid mode, the Verify Rips / Test and Copy sync and the Read Mode
+guide link.
 
 Changed in 3.3.0: the quality drop-down is now a slider that snaps only to the
 current output format's own options, rebuilt whenever the format changes; its
@@ -17,9 +20,11 @@ Changed in 3.5.1: Phase 4 locks the Rip Verification Guide link.
 from __future__ import annotations
 
 import tkinter as tk
+from tkinter import ttk
 
 from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.ui.format_config_panel import FormatConfigPanel
+from tests.layout_order import layout_texts, layout_widgets
 
 
 def test_quality_is_a_slider_over_the_flac_levels(parent: tk.Frame) -> None:
@@ -155,3 +160,72 @@ def test_verification_hint_is_a_guide_link(parent: tk.Frame) -> None:
     )
     texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
     assert not any("DB cross-check" in text for text in texts)
+
+
+def _combo_for(panel: FormatConfigPanel, variable: tk.Variable) -> ttk.Combobox:
+    for widget in layout_widgets(panel.frame):
+        if isinstance(widget, ttk.Combobox) and str(widget.cget("textvariable")) == str(
+            variable
+        ):
+            return widget
+    raise AssertionError("combobox not found")
+
+
+def test_verify_choices_run_from_twice_to_off(parent: tk.Frame) -> None:
+    """D48: the verification list leads with the default and ends with Off."""
+    panel = FormatConfigPanel(parent)
+    combo = _combo_for(panel, panel.verify_var)
+    assert tuple(combo.cget("values")) == ("twice", "accuraterip", "off")
+
+
+def test_output_verification_and_read_controls_follow_dependency_order(
+    parent: tk.Frame,
+) -> None:
+    panel = FormatConfigPanel(parent)
+    texts = layout_texts(panel.frame)
+    expected = [
+        "Output Directory:",
+        "Output Format:",
+        "Quality:",
+        "Write CUE sheet alongside ripped tracks",
+        "Verify Rips:",
+        "Test and copy (verify all tracks first)",
+        "Read Mode:",
+        "Read Attempts (Paranoid only):",
+    ]
+    positions = [texts.index(label) for label in expected]
+    assert positions == sorted(positions)
+
+
+def test_read_attempts_is_enabled_only_in_paranoid_mode(
+    parent: tk.Frame,
+) -> None:
+    panel = FormatConfigPanel(parent)
+    entry = panel._attempts_entry
+    assert str(entry.cget("state")) == "disabled"
+    panel.apply_read_mode("paranoid")
+    assert str(entry.cget("state")) == "normal"
+    panel.apply_read_mode("secure")
+    assert str(entry.cget("state")) == "disabled"
+    panel.read_mode_var.set("burst")
+    assert str(entry.cget("state")) == "disabled"
+
+
+def test_test_and_copy_switches_verification_off_to_twice(parent: tk.Frame) -> None:
+    panel = FormatConfigPanel(parent)
+    panel.apply_verify("off")
+    panel.apply_test_and_copy(True)
+    assert panel.verify_var.get() == "twice"
+    assert panel.test_copy_var.get() is True
+    panel.apply_verify("off")
+    assert panel.test_copy_var.get() is False
+
+
+def test_read_mode_guide_link_is_present(parent: tk.Frame) -> None:
+    panel = FormatConfigPanel(parent)
+    links = [w for w in layout_widgets(panel.frame) if isinstance(w, GuideLink)]
+    assert any(
+        link.target_key == "cd_ripper.setup.read_mode"
+        and str(link.cget("text")) == "Guide: Read Mode"
+        for link in links
+    )

@@ -15,6 +15,10 @@ disc number and total disc count.
 
 Changed in 3.5.1: Phase 4 locks the Track metadata Guide link and keeps the
 Tracks label.
+
+Changed in 3.8.0: the Discogs token tests now drive the shared Discogs token
+window, and a Discogs search with no token opens that window first, then
+continues after the token is stored.
 """
 
 from __future__ import annotations
@@ -381,6 +385,9 @@ class TestDiscogsCandidates:
         )
         assert panel._discogs_combo.get() == ""
         assert panel._discogs_combo.current() == -1
+        assert panel._discogs_status.cget("text") == (
+            "2 candidates — choose one, then click Use Discogs Release."
+        )
 
     def test_query_prefers_barcode_over_artist_title(self, panel_root) -> None:
         panel = MetadataConfigPanel(panel_root)
@@ -417,6 +424,9 @@ class TestDiscogsCandidates:
         assert tracks[0]["album"] == "Album A"
         assert tracks[1]["title"] == "Release Title Two"
         assert tracks[1]["album_artist"] == "Artist A"
+        assert panel._discogs_status.cget("text") == (
+            "Discogs release applied to Album Metadata and Tracks."
+        )
 
     def test_apply_without_selection_does_not_fetch(self, panel_root) -> None:
         panel = MetadataConfigPanel(panel_root)
@@ -424,3 +434,126 @@ class TestDiscogsCandidates:
             panel.apply_selected_discogs()
         client_cls.assert_not_called()
         assert "Select a Discogs candidate" in panel._discogs_status.cget("text")
+
+    def test_hint_explains_when_discogs_fallback_applies(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        assert panel._discogs_status.cget("text") == (
+            "No MusicBrainz match? Uses the album fields above."
+        )
+
+    def test_empty_query_explains_what_to_enter(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        panel.search_discogs()
+        assert panel._discogs_status.cget("text") == (
+            "Enter Barcode/Catalogue #, or Album Artist and Album above."
+        )
+
+    def _token_dialog(self, panel: MetadataConfigPanel) -> tk.Toplevel:
+        owner = panel.frame.winfo_toplevel()
+        dialogs = [
+            child
+            for child in owner.winfo_children()
+            if isinstance(child, tk.Toplevel) and child.title() == "Discogs API Token"
+        ]
+        assert dialogs, "shared Discogs token window did not open"
+        return dialogs[-1]
+
+    def test_token_button_saves_stripped_token_and_reports_it(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        saved: list[str] = []
+        with patch(
+            "audio_suite_shared.discogs_token_window.save_discogs_token",
+            lambda token: saved.append(token),
+        ):
+            panel.set_discogs_token()
+            dialog = self._token_dialog(panel)
+            try:
+                assert str(dialog.entry.cget("show")) == "*"
+                dialog.entry.insert(0, "  TOKEN-XYZ  ")
+                dialog.save_button.invoke()
+            finally:
+                if dialog.winfo_exists():
+                    dialog.close()
+        assert saved == ["TOKEN-XYZ"]
+        assert panel._discogs_status.cget("text") == (
+            "Discogs token stored (encrypted)."
+        )
+
+    def test_token_cancel_changes_nothing(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        before = panel._discogs_status.cget("text")
+        saved: list[str] = []
+        with patch(
+            "audio_suite_shared.discogs_token_window.save_discogs_token",
+            lambda token: saved.append(token),
+        ):
+            panel.set_discogs_token()
+            dialog = self._token_dialog(panel)
+            try:
+                dialog.entry.insert(0, "TOKEN-XYZ")
+                dialog.cancel_button.invoke()
+            finally:
+                if dialog.winfo_exists():
+                    dialog.close()
+        assert saved == []
+        assert panel._discogs_status.cget("text") == before
+
+    def test_clear_button_clears_and_reports_it(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        cleared: list[bool] = []
+        with (
+            patch(
+                "audio_suite_shared.discogs_token_window.has_stored_discogs_token",
+                lambda: True,
+            ),
+            patch(
+                "audio_suite_shared.discogs_token_window.clear_discogs_token",
+                lambda: cleared.append(True),
+            ),
+        ):
+            panel.set_discogs_token()
+            dialog = self._token_dialog(panel)
+            try:
+                dialog.clear_button.invoke()
+            finally:
+                if dialog.winfo_exists():
+                    dialog.close()
+        assert cleared == [True]
+        assert panel._discogs_status.cget("text") == "Discogs token cleared."
+
+    def test_search_without_token_opens_shared_window_and_retries_after_save(
+        self, panel_root
+    ) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        panel._artist_var.set("Artist")
+        panel._album_var.set("Album")
+        token = {"value": ""}
+        opened: list[Any] = []
+        with (
+            patch(
+                "audio_suite_shared.discogs_token_window.load_discogs_token",
+                lambda: token["value"],
+            ),
+            patch(
+                "audio_suite_shared.discogs_token_window.open_discogs_token_window",
+                lambda _parent, *, on_change=None: opened.append(on_change),
+            ),
+        ):
+            panel.search_discogs()
+            assert panel._discogs_status.cget("text") == (
+                "Discogs needs an API token first."
+            )
+            assert len(opened) == 1 and callable(opened[0])
+            token["value"] = "TOKEN-VALUE"
+            with (
+                patch.object(panel, "_run_discogs_search") as runner,
+                patch(
+                    "cd_ripper.ui.metadata_config_panel.threading.Thread"
+                ) as thread_cls,
+            ):
+                opened[0]("Discogs token stored (encrypted).")
+            thread_cls.assert_called_once_with(
+                target=runner, args=("Artist Album",), daemon=True
+            )
+            thread_cls.return_value.start.assert_called_once()
+            assert panel._discogs_status.cget("text") == "Searching Discogs…"

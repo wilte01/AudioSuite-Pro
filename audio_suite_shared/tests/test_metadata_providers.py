@@ -508,3 +508,28 @@ class TestTokenStore:
 
         providers.clear_discogs_token()
         assert saved[providers.DISCOGS_CONFIG_KEY] == ""
+
+    def test_token_state_distinguishes_environment_and_saved(self, monkeypatch) -> None:
+        monkeypatch.setenv("DISCOGS_TOKEN", "env-token")
+        monkeypatch.setattr(providers.suite_config, "load_value", lambda *_a: "")
+        assert providers.discogs_token_env_active() is True
+        assert providers.has_stored_discogs_token() is False
+        state = providers.describe_discogs_token_state()
+        assert "DISCOGS_TOKEN" in state
+        assert "env-token" not in state
+
+        monkeypatch.delenv("DISCOGS_TOKEN", raising=False)
+        monkeypatch.setattr(
+            providers.suite_config, "load_value", lambda *_a: "ENCRYPTED"
+        )
+        monkeypatch.setattr(providers, "load_discogs_token", lambda: "TOKEN-VALUE")
+        assert providers.discogs_token_env_active() is False
+        assert providers.has_stored_discogs_token() is True
+        state = providers.describe_discogs_token_state()
+        assert "stored" in state
+        assert "TOKEN-VALUE" not in state
+
+        monkeypatch.setattr(providers.suite_config, "load_value", lambda *_a: "")
+        monkeypatch.setattr(providers, "load_discogs_token", lambda: "")
+        assert providers.has_stored_discogs_token() is False
+        assert "No Discogs token" in providers.describe_discogs_token_state()

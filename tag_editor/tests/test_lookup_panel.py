@@ -2,6 +2,8 @@
 
 Changed in 3.8.0: new module — query prefill, candidate table, field ticks and
 the apply callback, using a fake lookup function so no network is touched.
+The token test now drives the shared Discogs token window, which also opens
+first when a Discogs search has no token.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import pytest
 
 from audio_suite_shared.metadata_providers import MetadataCandidate
 from tag_editor.core.lookup import FileLookupResult, LookupQuery
-from tag_editor.ui.lookup_panel import LookupPanel
+from tag_editor.ui.lookup_panel import DISCOGS_FIRST_USE_MESSAGE, LookupPanel
 
 
 def _candidate() -> MetadataCandidate:
@@ -34,7 +36,11 @@ def _candidate() -> MetadataCandidate:
 
 
 @pytest.fixture
-def panel(parent: tk.Frame) -> LookupPanel:
+def panel(parent: tk.Frame, monkeypatch: pytest.MonkeyPatch) -> LookupPanel:
+    monkeypatch.setattr(
+        "audio_suite_shared.discogs_token_window.load_discogs_token",
+        lambda: "TEST-TOKEN",
+    )
     applied: list[tuple[dict[str, str], MetadataCandidate]] = []
     result = FileLookupResult(
         path=Path("track.flac"),
@@ -166,6 +172,7 @@ def test_edited_query_fields_reach_the_lookup_and_update_query(
         token_caption=lambda: "No Discogs token configured.",
     )
     try:
+        panel.provider_var.set("MusicBrainz")
         panel.artist_var.set("Edited Artist")
         panel.album_var.set("Edited Album")
         panel.title_var.set("Track Title")
@@ -205,17 +212,104 @@ def test_token_is_saved_but_never_displayed(
 ) -> None:
     saved: list[str] = []
     monkeypatch.setattr(
-        "tag_editor.ui.lookup_panel.simpledialog.askstring",
-        lambda *_args, **_kwargs: "SECRET-TOKEN",
-    )
-    monkeypatch.setattr(
-        "tag_editor.ui.lookup_panel.save_discogs_token",
+        "audio_suite_shared.discogs_token_window.save_discogs_token",
         lambda token: saved.append(token),
     )
     panel._token_caption_func = lambda: (
         "Discogs token: stored (encrypted) in the suite config."
     )
     panel.set_discogs_token()
+    dialogs = [
+        child for child in panel.winfo_children() if isinstance(child, tk.Toplevel)
+    ]
+    assert dialogs, "shared Discogs token window did not open"
+    dialog = dialogs[-1]
+    try:
+        assert str(dialog.entry.cget("show")) == "*"
+        dialog.entry.insert(0, "  SECRET-TOKEN  ")
+        dialog.save_button.invoke()
+    finally:
+        if dialog.winfo_exists():
+            dialog.close()
     assert saved == ["SECRET-TOKEN"]
     assert "SECRET-TOKEN" not in panel.token_var.get()
     assert "stored" in panel.token_var.get()
+
+
+@pytest.mark.parametrize(
+    ("label", "provider_key"), [("Both", "both"), ("Discogs", "discogs")]
+)
+def test_discogs_search_without_token_opens_window_and_retries_after_save(
+    panel: LookupPanel,
+    monkeypatch: pytest.MonkeyPatch,
+    label: str,
+    provider_key: str,
+) -> None:
+    started: list[dict[str, object]] = []
+
+    def fake_lookup(_path: Path, **kwargs: object) -> FileLookupResult:
+        started.append(dict(kwargs))
+        return FileLookupResult(
+            path=Path("track.flac"),
+            current={},
+            query=LookupQuery(),
+            query_text="Artist Album",
+            candidates=(_candidate(),),
+            status="ok",
+        )
+
+    panel._lookup_func = fake_lookup  # type: ignore[method-assign]
+    panel.provider_var.set(label)
+    token = {"value": ""}
+    opened: list[object] = []
+    monkeypatch.setattr(
+        "audio_suite_shared.discogs_token_window.load_discogs_token",
+        lambda: token["value"],
+    )
+    monkeypatch.setattr(
+        "audio_suite_shared.discogs_token_window.open_discogs_token_window",
+        lambda _parent, *, on_change=None: opened.append(on_change),
+    )
+    panel.start_search()
+    assert len(opened) == 1
+    assert panel.status_var.get() == DISCOGS_FIRST_USE_MESSAGE
+    assert started == []
+    token["value"] = "TOKEN-VALUE"
+    on_change = opened[0]
+    assert callable(on_change)
+    on_change("Discogs token stored (encrypted).")
+    deadline = time.monotonic() + 2.0
+    while not panel.candidate_tree.get_children() and time.monotonic() < deadline:
+        panel.update()
+        time.sleep(0.01)
+    assert started and started[0]["providers"] == (provider_key,)
+    assert panel.candidate_tree.get_children()
+
+
+def test_direct_discogs_search_without_token_opens_shared_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: list[Path] = []
+    panel = LookupPanel(
+        parent,
+        selected_path=Path("track.flac"),
+        on_apply=lambda _fields, _candidate: None,
+        lookup_func=lambda path, **_kwargs: started.append(path),
+        token_caption=lambda: "No Discogs token configured.",
+    )
+    try:
+        panel.provider_var.set("Both")
+        opened: list[object] = []
+        monkeypatch.setattr(
+            "audio_suite_shared.discogs_token_window.load_discogs_token", lambda: ""
+        )
+        monkeypatch.setattr(
+            "audio_suite_shared.discogs_token_window.open_discogs_token_window",
+            lambda _parent, *, on_change=None: opened.append(on_change),
+        )
+        assert panel.search_now() is None
+        assert len(opened) == 1
+        assert panel.status_var.get() == DISCOGS_FIRST_USE_MESSAGE
+        assert started == []
+    finally:
+        panel.destroy()

@@ -1,5 +1,6 @@
 """Tests for cd_ripper.ui.setup_tab — the CLI pre-fill and the rip it configures.
-Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
+Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts; locks the Setup
+workflow and dependency order through visible layout order.
 
 Changed in 3.4.0: a Master Driver launch now carries the card's quality level
 and verification mode into the rip. The test drives the real Setup tab through
@@ -25,6 +26,7 @@ from cd_ripper.core.disc import DiscInfo
 from cd_ripper.core.ripper import get_quality_options
 from cd_ripper.ui import setup_tab as setup_tab_module
 from cd_ripper.ui.setup_tab import SetupTab
+from tests.layout_order import layout_texts
 
 
 def test_the_driver_quality_and_verify_reach_the_rip(
@@ -164,3 +166,44 @@ def test_setup_and_c2_guide_links_are_present(parent: tk.Frame) -> None:
     assert any(link.target_key == "cd_ripper.c2.diagnostic" for link in links)
     texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
     assert not any("Administrator rights are required" in text for text in texts)
+
+
+def test_setup_fields_follow_the_workflow_and_dependency_order(
+    parent: tk.Frame,
+) -> None:
+    """D48: read, review, output, then verification and read options."""
+    tab = SetupTab(parent, {"tracks": []}, ready_cb=lambda: None)
+    texts = layout_texts(tab.frame, (tk.Label, tk.Checkbutton, tk.Button))
+    markers = [
+        "CD Drive:",
+        "MusicBrainz Match (automatic, first choice):",
+        "Album Metadata:",
+        "Barcode/Catalogue #:",
+        "Discogs Fallback:",
+        "Search Discogs",
+        "Use Discogs Release",
+        "Tracks:",
+        "Output Directory:",
+        "Output Format:",
+        "Quality:",
+        "Write CUE sheet alongside ripped tracks",
+        "Verify Rips:",
+        "Test and copy (verify all tracks first)",
+        "Read Mode:",
+        "Read Attempts (Paranoid only):",
+    ]
+    positions = [texts.index(label) for label in markers]
+    assert positions == sorted(positions)
+
+
+def test_lookup_rows_state_when_to_use_each_source(parent: tk.Frame) -> None:
+    """D48: MusicBrainz is the automatic first choice; Discogs is the fallback."""
+    tab = SetupTab(parent, {"tracks": []}, ready_cb=lambda: None)
+    texts = layout_texts(tab.frame, (tk.Label, tk.Button))
+    assert "MusicBrainz Match (automatic, first choice):" in texts
+    assert "Apply Match" in texts
+    assert "Discogs Fallback:" in texts
+    assert "Use Discogs Release" in texts
+    assert "Discogs token..." in texts
+    hint = str(tab._meta_panel._discogs_status.cget("text"))
+    assert hint == "No MusicBrainz match? Uses the album fields above."

@@ -3,6 +3,7 @@
 # targets (WP-4).
 # Changed in 3.7.0: the stem_separator.setup.mix anchor follows the renamed
 # "Also write the mix:" guide bullet (WP-6).
+# Changed in 3.8.0: adds the cd_ripper.setup.read_mode guide target.
 """Stable links from a window control to one section of a user guide.
 
 Every guide link in the suite names a key in :data:`GUIDE_TARGETS`; no window
@@ -742,6 +743,13 @@ def _build_registry() -> None:
         "Rip Verification",
         anchor="When verification is enabled",
         label="Rip Verification",
+    )
+    _add_target(
+        "cd_ripper.setup.read_mode",
+        "cd_ripper",
+        "Setup & Lookup",
+        anchor="Read Mode: Burst reads each chunk once",
+        label="Read Mode",
     )
     _add_target(
         "cd_ripper.setup.tracks",

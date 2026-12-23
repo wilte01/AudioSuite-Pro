@@ -29,7 +29,8 @@ can show what happened and keep working.  No secret appears in ``reason``,
 
 Changed in 3.8.0: new module — the shared lookup layer for WP-8.  The
 :class:`RateLimiter` moved here from the Audio Fingerprinter so one limiter
-serves both MusicBrainz callers.
+serves both MusicBrainz callers.  The no-token and bad-token reasons point to
+the shared Discogs token window instead of only the Tag Editor.
 """
 
 from __future__ import annotations
@@ -412,17 +413,37 @@ def clear_discogs_token() -> None:
     _DISCOGS_STORE.clear(suite_config.save_value)
 
 
-def describe_discogs_token() -> str:
-    """Return a caption naming where the Discogs token resolves from."""
+def discogs_token_env_active() -> bool:
+    """Return True when DISCOGS_TOKEN supplies a token for this run."""
     import os
 
-    if os.environ.get(DISCOGS_ENV_VAR, "").strip():
+    return bool(os.environ.get(DISCOGS_ENV_VAR, "").strip())
+
+
+def has_stored_discogs_token() -> bool:
+    """Return True when an encrypted Discogs token is saved in the config."""
+    stored = suite_config.load_value(DISCOGS_CONFIG_KEY, "")
+    return isinstance(stored, str) and bool(stored.strip())
+
+
+def describe_discogs_token_state() -> str:
+    """Return the current token state for the shared token window."""
+    if discogs_token_env_active():
+        return f"A token is active from the {DISCOGS_ENV_VAR} environment variable."
+    if load_discogs_token():
+        return "A token is stored (encrypted) in the suite config."
+    return "No Discogs token is stored yet."
+
+
+def describe_discogs_token() -> str:
+    """Return a caption naming where the Discogs token resolves from."""
+    if discogs_token_env_active():
         return f"Discogs token: set via the {DISCOGS_ENV_VAR} environment variable."
     if load_discogs_token():
         return "Discogs token: stored (encrypted) in the suite config."
     return (
-        "No Discogs token configured — set DISCOGS_TOKEN or store one in the "
-        "Tag Editor Lookup panel."
+        "No Discogs token configured — set DISCOGS_TOKEN or click "
+        "Discogs token... to store one."
     )
 
 
@@ -476,8 +497,8 @@ class DiscogsClient:
                 provider="discogs",
                 status="no token",
                 reason=(
-                    "No Discogs token is configured. Set DISCOGS_TOKEN or store "
-                    "one in the Tag Editor Lookup panel."
+                    "No Discogs token is configured. Set DISCOGS_TOKEN or click "
+                    "Discogs token... to store one."
                 ),
                 url=url,
             )
@@ -506,7 +527,7 @@ class DiscogsClient:
                 status="bad token",
                 reason=(
                     "Discogs rejected the token (HTTP 401). Check DISCOGS_TOKEN "
-                    "or store a new token in the Tag Editor Lookup panel."
+                    "or click Discogs token... to store a new one."
                 ),
                 url=url,
             )
@@ -1013,6 +1034,9 @@ __all__ = [
     "SearchStatus",
     "clear_discogs_token",
     "describe_discogs_token",
+    "describe_discogs_token_state",
+    "discogs_token_env_active",
+    "has_stored_discogs_token",
     "load_discogs_token",
     "match_confidence",
     "musicbrainz_rate_limiter",

@@ -14,7 +14,9 @@ only the CD ripper's own directory-reference rule on top.
 Changed in 3.4.0: ``CD_RIPPER_FORMATS`` is declared beside ``FORMAT_OPTIONS``,
 so the CLI choice, the window and the Master Driver card read one list.
 Changed in 3.8.0: adds ``READ_MODES``, the single list used by the CLI, GUI
-and Master Driver card for ``--read-mode`` (WP-9).
+and Master Driver card for ``--read-mode`` (WP-9), orders ``VERIFY_MODES``
+from the default Twice to AccurateRip to Off, and owns the shared Test and
+Copy label and dependency helpers used by the window and the card.
 """
 
 import logging as _logging
@@ -47,16 +49,45 @@ FORMAT_OPTIONS = {
 CD_RIPPER_FORMATS: tuple[str, ...] = tuple(name.lower() for name in FORMAT_OPTIONS)
 
 #: The verification modes the ripper accepts, in the order the windows offer
-#: them.  These are ``RipVerificationMode``'s values; the CLI's ``--verify``
+#: them: the default first, the online database check next and no checking
+#: last.  These are ``RipVerificationMode``'s values; the CLI's ``--verify``
 #: choice and the Master Driver card both read this one tuple, so a mode a
 #: window offers is one the ripper understands.
 # Changed in 3.4.0: one list for the CLI choice and the CD Ripper card.
-VERIFY_MODES: tuple[str, ...] = ("twice", "off", "accuraterip")
+VERIFY_MODES: tuple[str, ...] = ("twice", "accuraterip", "off")
 
 #: The low-level CD read modes the ripper accepts.  ``secure`` preserves the
 #: pre-WP-9 verified read; ``paranoid`` adds C2 rejection and extra agreeing
 #: reads; ``burst`` reads each chunk once.
 READ_MODES: tuple[str, ...] = ("burst", "secure", "paranoid")
+
+#: Shared label for the Test and Copy switch in the window and the card.
+TEST_AND_COPY_LABEL = "Test and copy (verify all tracks first)"
+
+
+def verify_mode_for_test_and_copy(test_and_copy: bool, verify_mode: str) -> str:
+    """Return the Verify Rips mode after Test and Copy changes.
+
+    Test and Copy needs verification.  Ticking it while Verify Rips is Off
+    turns Verify Rips to Twice; otherwise the mode stays as it was.
+    """
+    if test_and_copy and verify_mode == "off":
+        return "twice"
+    return verify_mode
+
+
+def copy_enabled_for_verify_mode(verify_mode: str, enabled: bool) -> bool:
+    """Return the Test and Copy setting after Verify Rips changes.
+
+    Choosing verification Off clears Test and Copy, which needs it.
+    """
+    return False if verify_mode == "off" else enabled
+
+
+def read_attempts_enabled(read_mode: str) -> bool:
+    """Return whether Read Attempts applies: only Paranoid reads use it."""
+    return read_mode == "paranoid"
+
 
 MP3_QUALITY_ARGS = {
     "VBR V0 (best)": ["-c:a", "libmp3lame", "-q:a", "0"],

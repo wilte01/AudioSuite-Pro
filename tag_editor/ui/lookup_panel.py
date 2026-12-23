@@ -8,11 +8,14 @@ value beside the file's current value.  The user ticks the fields to apply;
 Apply sends those fields to the window's normal apply path, so the write is
 validated, dry-run aware and one undo batch.
 
-The Discogs token can be stored (encrypted) from the panel.  The token is
-never shown, logged or placed in a report; the caption only names where it
-resolves from.
+The Discogs token can be stored (encrypted) through the shared Discogs token
+window, which this panel opens from its button or when a Discogs-only search
+has no token.  The token is never shown, logged or placed in a report; the
+caption only names where it resolves from.
 
-Changed in 3.8.0: new module — the Tag Editor Lookup panel for WP-8.
+Changed in 3.8.0: new module — the Tag Editor Lookup panel for WP-8.  The
+panel now uses the shared Discogs token window and opens it first when a
+Discogs search has no token.
 """
 
 from __future__ import annotations
@@ -22,16 +25,19 @@ import threading
 import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import messagebox, ttk
 from typing import Any
 
 from audio_suite_shared import styles
+from audio_suite_shared.discogs_token_window import (
+    ensure_discogs_token,
+    open_discogs_token_window,
+)
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioSuiteError, user_message_for
 from audio_suite_shared.metadata_providers import (
     MetadataCandidate,
     describe_discogs_token,
-    save_discogs_token,
 )
 
 from ..core.lookup import (
@@ -51,6 +57,11 @@ PROVIDER_CHOICES: tuple[tuple[str, str], ...] = (
 )
 
 SEARCH_DELAY_MS = 100
+
+#: Status while the Discogs token window waits for a first-use token.
+DISCOGS_FIRST_USE_MESSAGE = (
+    "Discogs needs an API token first. Choose MusicBrainz to search without a token."
+)
 
 
 class LookupPanel(tk.Toplevel):
@@ -297,21 +308,29 @@ class LookupPanel(tk.Toplevel):
     # ── Token handling ────────────────────────────────────────────────────────
 
     def set_discogs_token(self) -> None:
-        """Ask for a Discogs token and store it encrypted (never shown again)."""
-        token = simpledialog.askstring(
-            "Discogs Token",
-            "Discogs API token (stored encrypted in the suite config):",
-            show="*",
-            parent=self,
-        )
-        if token is None:
-            return
-        try:
-            save_discogs_token(token.strip())
-        except AudioSuiteError as exc:
-            messagebox.showerror("Discogs Token", user_message_for(exc), parent=self)
+        """Open the shared Discogs token window (token is never shown again)."""
+        open_discogs_token_window(self, on_change=self._on_discogs_token_changed)
+
+    def _on_discogs_token_changed(self, message: str) -> None:
+        """Refresh the token caption and show the shared window's result."""
+        if not self._active:
             return
         self.token_var.set(self._token_caption_func())
+        self.status_var.set(message)
+
+    def _ensure_token_for_search(self, provider: str) -> bool:
+        """Return True if *provider* can run, else open the shared token window.
+
+        MusicBrainz needs no token.  Both or Discogs needs the key, so the
+        window opens first and a saved token starts the waiting search again.
+        """
+        if provider == "musicbrainz":
+            return True
+        return ensure_discogs_token(
+            self,
+            on_change=self._on_discogs_token_changed,
+            on_saved=self.start_search,
+        )
 
     # ── Search ────────────────────────────────────────────────────────────────
 
@@ -347,11 +366,14 @@ class LookupPanel(tk.Toplevel):
         """Start a background search and poll for its result on the Tk thread."""
         if self._searching:
             return
+        provider = self._provider_name()
+        if not self._ensure_token_for_search(provider):
+            self.status_var.set(DISCOGS_FIRST_USE_MESSAGE)
+            return
         query_text, prefilled = self._query_snapshot()
         self._searching = True
         self.search_button.config(state="disabled")
         self.status_var.set("Searching...")
-        provider = self._provider_name()
         path = self._selected_path
         query_fields = prefilled.to_dict()
 
@@ -411,6 +433,9 @@ class LookupPanel(tk.Toplevel):
         if result is None:
             query_text, prefilled = self._query_snapshot()
             chosen_provider = provider or self._provider_name()
+            if not self._ensure_token_for_search(chosen_provider):
+                self.status_var.set(DISCOGS_FIRST_USE_MESSAGE)
+                return None
             try:
                 result = self._lookup_func(
                     self._selected_path,

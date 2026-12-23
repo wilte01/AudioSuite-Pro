@@ -207,6 +207,49 @@ used once, and every bullet belongs to exactly one of them.
   refreshed (the rest of `cli_schema.json` is unchanged).
 
 ### Changed
+- **Shared Discogs token window (D50).** NEW
+  `audio_suite_shared/discogs_token_window.py` provides one themed modal
+  `DiscogsTokenWindow` (`open_discogs_token_window(parent, on_change=None)`)
+  with a masked entry, free-token help, the current token-resolution caption,
+  Save Token, Clear Saved Token and Cancel, a blank-save hint and inline
+  errors; it calls `save_discogs_token` / `clear_discogs_token`, closes on
+  success and notifies `on_change`. Clear Saved Token appears only when a
+  saved token exists, result messages say when `DISCOGS_TOKEN` still wins,
+  the entry is cleared on every close path, modal grab is deferred and its
+  timer cancelled on destroy, and wrapped error hints refit the window; the
+  static help labels stay under the 59-character prose limit.
+  `metadata_providers` adds `discogs_token_env_active`,
+  `has_stored_discogs_token` and `describe_discogs_token_state` so the window
+  distinguishes environment and saved state, and its no-token and bad-token
+  text now says "click Discogs token... to store one" instead of naming only a
+  lookup panel. `ensure_discogs_token` owns the shared first-use check: when
+  no token resolves it opens the window and calls `on_saved` only after a save
+  makes a token available. The Tag Editor Lookup panel and the CD Ripper
+  Metadata panel replace their private `simpledialog.askstring` prompts with
+  the shared window. A Discogs search with no token opens the shared window
+  first and continues after Save: `LookupPanel.start_search` and `search_now`
+  for providers `both` and `discogs`, and `MetadataConfigPanel.search_discogs`;
+  both panels' `Discogs token...` buttons still open it directly. Tests:
+  `audio_suite_shared/tests/test_discogs_token_window.py`,
+  `audio_suite_shared/tests/test_metadata_providers.py`,
+  `tag_editor/tests/test_lookup_panel.py` and
+  `cd_ripper/tests/test_metadata_config_panel.py`. The CD Ripper and Tag Editor
+  guides are updated and rebuilt. No guide figure changed: the existing CD
+  Ripper and Tag Editor panel figures are still accurate; the new modal is
+  described in prose in both guides and in `documentation/docs/api.md`.
+- **Standing UI order recorded for contributors (D49).** `AGENTS.md` gains
+  *UI Simplicity, Logic and Intuition*: every UI element must be as simple,
+  logical and intuitive as possible, with rules for one clear job per control,
+  plain words and a visible next step, logical flow and consistency, and a
+  review-lock-record step for every UI change. *Field Order Follows
+  Dependencies* now applies that standing order, and new-tool checklist item 13
+  becomes UI quality and field order. `CONTRIBUTING.md` gains the UI quality
+  section and new-tool checklist item 11, and `README.md` names the standing
+  order beside the normative rule files. `tests/test_agents_md.py` freezes the
+  new section and five rule bullets and checks that `AGENTS.md`,
+  `CONTRIBUTING.md` and `README.md` all state the order. No product code or
+  product UI changed; the sale pack and deck figures are refreshed for the
+  documentation and test-file line counts (59,276 Markdown, 16,465 tests).
 - **Per-file change-note lock re-baselined to 3.7.0.**
   `tests/test_release_notes.py` now uses `BASE_COMMIT = "d5d2386"` (the
   v3.6.0 cut) and `NOTE_MARKER = "Changed in 3.7.0"`, so the WP-6 files
@@ -239,6 +282,36 @@ used once, and every bullet belongs to exactly one of them.
   the figures and `build_user_guides.py` rebuilt the guides. No tab-level
   field in the Master Driver tabs (settings, enrich, refinery, undo,
   utilities window) needed reordering; only the cards changed.
+- **CD Ripper Setup dependency order (D48).**
+  `cd_ripper/ui/format_config_panel.py` now lays out Output Directory,
+  Output Format, Quality, the CUE sheet check, Verify Rips, Test and Copy,
+  Read Mode and Read Attempts in workflow order (the WP-9 controls
+  previously shared one row with the CUE sheet in the wrong dependency
+  position). `VERIFY_MODES` is ordered `twice, accuraterip, off`.
+  Traces keep dependent controls truthful: Read Attempts is disabled
+  outside Paranoid mode, ticking Test and Copy while Verify Rips is Off
+  changes Verify Rips to Twice, and choosing Off clears Test and Copy; the
+  ripper's existing force-Twice rule stays as the CLI fallback. The Master
+  Driver `cd_ripper_card.py` mirrors the same rows and state.
+  `guide_links.py` adds `cd_ripper.setup.read_mode` for the new Guide:
+  Read Mode link. Tests: `cd_ripper/tests/test_format_config_panel.py`,
+  `cd_ripper/tests/test_setup_tab.py`, `cd_ripper/tests/test_ripper_core.py`
+  and `master_driver/tests/test_ui_cards.py` lock the visible order, choice
+  order, guide link and enabled states. `metadata_resolver.py` owns
+  `TEST_AND_COPY_LABEL` and the dependency helpers
+  (`verify_mode_for_test_and_copy`, `copy_enabled_for_verify_mode`,
+  `read_attempts_enabled`), so the window and card share one rule and one
+  label. `drive_config_panel.py` labels the MusicBrainz row as the automatic
+  first choice, renames its button to Apply Match and points no-match status
+  text to the Discogs fallback. `metadata_config_panel.py` labels the Discogs
+  row as the fallback, its hint says it uses the album fields above, its
+  candidate status messages name the next step, and its Discogs token button
+  stores the free API token through `save_discogs_token`. The Master Driver
+  card moves Tracks (optional) before the output rows to mirror the window
+  and uses the shared label and helpers. `test_drive_config_panel.py` and
+  `test_metadata_config_panel.py` lock the wording and token dialog. The CD
+  Ripper guide adds a Discogs Lookup (Fallback) section and the CLI reference
+  lists the new order; the Setup figure is recaptured and the guides rebuilt.
 
 ## [3.6.0] - 2026-12-21
 

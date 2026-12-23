@@ -7,7 +7,9 @@ its text is not clipped at the 900 px window width.
 Changed in 3.5.1: Phase 4 shortens the C2 result summaries and adds a Guide
 link to the C2 Reliability Diagnostic section.
 
-Changed in 3.8.0: reports CD-TEXT discovery in the disc-read status (WP-9).
+Changed in 3.8.0: reports CD-TEXT discovery in the disc-read status (WP-9);
+the MusicBrainz row is labelled as the automatic first choice and the status
+points to the Discogs fallback when no match is right.
 """
 
 import threading
@@ -132,10 +134,10 @@ class DriveConfigPanel:
             self.frame, mode="indeterminate", style="Suite.Horizontal.TProgressbar"
         )
 
-        # MusicBrainz release selector
+        # MusicBrainz release selector: first choice, filled by Read Disc.
         tk.Label(
             self.frame,
-            text="MusicBrainz Matches:",
+            text="MusicBrainz Match (automatic, first choice):",
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
@@ -153,7 +155,7 @@ class DriveConfigPanel:
         self._release_combo.pack(side="left", fill="x", expand=True, padx=(0, 5))
         tk.Button(
             mb_row,
-            text="Apply",
+            text="Apply Match",
             bg=styles.get_main(),
             fg="white",
             font=styles.FONT_BUTTON,
@@ -344,9 +346,11 @@ class DriveConfigPanel:
             self.set_status(
                 f"Found {len(info.tracks)} track(s)."
                 + (
-                    " MusicBrainz match found."
+                    " MusicBrainz match found — change it here or use the "
+                    "Discogs fallback below."
                     if info.release_info
-                    else " No MusicBrainz match."
+                    else " No MusicBrainz match — edit Album Metadata below, or "
+                    "use the Discogs fallback."
                 )
                 + (
                     " CD-TEXT read."
@@ -358,7 +362,7 @@ class DriveConfigPanel:
         self._release_combo["values"] = (
             [self._release_label(r) for r in info.mb_releases]
             if info.mb_releases
-            else ["(No MusicBrainz match — enter metadata manually)"]
+            else ["(No MusicBrainz match — edit metadata or use Discogs)"]
         )
         self._release_combo.current(0)
 

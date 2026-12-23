@@ -121,6 +121,21 @@ with their tests in the same change — coverage targets 85%+ on modified
 logic, and audio/correctness-relevant fixes are verified by decoding and
 measuring the result, never by reading back internal state.
 
+## UI quality (standing order)
+
+**Every UI element must be as simple, logical and intuitive as possible.** This
+is the standing order for every window, tab, dialog, button, label, field,
+hint, status line, menu, list, card row, result summary and guide figure.
+`AGENTS.md` owns the rule and its review steps in *UI Simplicity, Logic and
+Intuition*, and *Field Order Follows Dependencies* owns control order.
+
+Before UI work is done, apply the review rules there: give each element one
+clear job in plain British English, show the next step, order controlling
+settings before the controls they decide on every surface, check the guide and
+captured figure, fix any violation found in touched UI in the same change, add
+or update the locking test, and record the review outcome in the governing plan
+or change description.
+
 ## Registering a new tool (checklist)
 
 Every new tool must be wired into ALL of the following; missing one is a
@@ -151,6 +166,9 @@ silent runtime degradation:
    + coverage `source`.
 10. **Tests** — a new `<module>/tests/` suite, and the expected-set tests
     updated in lockstep.
+11. **UI quality and field order** — meet the UI standing order above, order the
+    Setup tab and Master Driver card by dependency, and lock the order and labels
+    in a widget test.
 
 When you are done, regenerate the README tool index — the table is produced
 from the manifest and the full-suite lock tests fail if it drifts:
