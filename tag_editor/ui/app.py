@@ -59,6 +59,12 @@ so this window supplies only the run's rows (D32).
 # Changed in 3.8.0: Lookup... opens the metadata lookup panel and applies the
 # ticked candidate fields through the normal validated dry-run/undo path
 # (plan WP-8).
+# Changed in 3.8.0: the Library Grid fills in place inside Setup.  Opening the
+# window with a folder, or choosing a new folder, starts a quick read that
+# streams rows in pages; LOAD & SCAN LIBRARY still runs the full scan and writes
+# the scan report, but neither run selects a tab.  Runs are serialized so a
+# second request waits for the one in flight, Processing stays a progress strip
+# with Stop, and Results gains a click-only Back to Setup button (D51).
 # Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
@@ -67,10 +73,12 @@ import logging
 import os
 import sys
 import tkinter as tk
+from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
 
+from audio_suite_shared import styles
 from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared.audio_formats import FORMAT_MATRIX
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
@@ -148,6 +156,28 @@ RUN_MODES = (DRY_RUN, LIVE_UPDATE)
 SCAN_LABEL = "Files read"
 APPLY_LABEL = "Files changed"
 
+#: The Library Grid panel's opening status line.
+GRID_EMPTY_TEXT = "No tags loaded yet."
+
+
+def _folder_has_entries(folder: str) -> bool:
+    """Return True when *folder* holds at least one entry.
+
+    The check reads only the first level, so opening the window on a large
+    folder stays fast and the quick read does the full walk in its worker.
+
+    Args:
+        folder: Candidate source directory.
+
+    Returns:
+        True when the directory can be listed and holds an entry.
+    """
+    try:
+        with os.scandir(folder) as entries:
+            return any(True for _ in entries)
+    except OSError:
+        return False
+
 
 class TagEditorApp(SuiteApp):
     """Interactive grid for editing common tag fields across audio files."""
@@ -186,6 +216,18 @@ class TagEditorApp(SuiteApp):
     #: variable.
     _run_mode: str = ""
     _run_folder: str = ""
+    #: What the current/last run is: "scan", "quick" or "apply".
+    _run_kind: str = "apply"
+    #: True while a worker is live; another run clicked meanwhile is queued.
+    _run_in_flight: bool = False
+    #: The launch callable waiting for the in-flight run to end, or None.
+    _queued_worker: Any = None
+    #: The folder whose tags are already read or being read by a quick read.
+    _quick_read_folder: str = ""
+    #: True when the driver's auto-start is scheduled, so open reads wait.
+    _auto_start_scheduled: bool = False
+    #: Bound in ``__init__`` to the Library Grid panel's status line.
+    grid_status: Any = None
 
     def __init__(self, root: tk.Tk, *, apply_argv: bool = True) -> None:
         """Initialise the Tag Editor window.
@@ -223,6 +265,15 @@ class TagEditorApp(SuiteApp):
 
         #: The grid's model: iid (the file path) -> (path, editable values).
         self._rows: dict[str, tuple[Path, dict[str, str | None]]] = {}
+        #: The Library Grid panel's status line.
+        self.grid_status = tk.StringVar(value=GRID_EMPTY_TEXT)
+
+        #: Run coordination: one worker at a time; a new request waits for it.
+        self._run_in_flight = False
+        self._queued_worker = None
+        self._queued_wait_scheduled = False
+        self._quick_read_folder = ""
+        self._auto_start_scheduled = False
 
         #: The processor is kept so Stop can signal the walk it started.
         self.processor = TagEditorProcessor()
@@ -255,6 +306,9 @@ class TagEditorApp(SuiteApp):
             last: str = _suite_config.load_last_directory()
             if last:
                 self.folder_path.set(last)
+        # Changed in 3.8.0: a folder that already holds files fills the grid
+        # with a quick read, without a click and without changing tabs.
+        self._start_quick_read()
 
     # ── Shell tabs ───────────────────────────────────────────────────────
 
@@ -286,6 +340,7 @@ class TagEditorApp(SuiteApp):
             on_templates=self.templates,
             on_lookup=self.lookup,
             on_tree_select=self._on_tree_select,
+            grid_status=self.grid_status,
             driver_locked=self._launched_from_driver,
             modes=RUN_MODES,
         )
@@ -295,16 +350,53 @@ class TagEditorApp(SuiteApp):
         self.tree: ttk.Treeview = widgets["tree"]
         self.value_entry: tk.Entry = widgets["value_entry"]
         self.controls_panel = widgets["controls_panel"]
+        self.grid_panel: tk.LabelFrame = widgets["grid_panel"]
+        self.grid_status_label: tk.Label = widgets["grid_status_label"]
+        source_entry = self.controls_panel.source_entry
+        source_entry.bind("<Return>", self._on_source_entry_committed)
+        source_entry.bind("<FocusOut>", self._on_source_entry_committed)
+
+    def _build_results_tab(self, parent: tk.Frame) -> None:
+        """Build the shared Results tab and add the click-only Back button."""
+        super()._build_results_tab(parent)
+        # Changed in 3.8.0: Results stays the place for the write job.  Back
+        # to Setup moves the user only when it is clicked, never by itself.
+        self.back_to_setup_btn = tk.Button(
+            self.summary_label.master,
+            text="Back to Setup",
+            width=30,
+            pady=4,
+            command=self.back_to_setup,
+            font=styles.FONT_BUTTON,
+        )
+        self.back_to_setup_btn.pack(pady=(6, 0))
+
+    def back_to_setup(self) -> None:
+        """Return to the Setup tab when the user clicks Back to Setup."""
+        self.notebook.select(self.setup_frame)
 
     # ── User actions ──────────────────────────────────────────────────
 
     def _browse_folder(self) -> None:
-        """Browse for a music directory, remembering the choice."""
+        """Browse for a music directory, then quick-read a new choice."""
+        previous = self.folder_path.get().strip()
         self._browse_folder_standard(
             title="Select Music Directory",
             path_variable=self.folder_path,
             save_last_dir=True,
         )
+        chosen = self.folder_path.get().strip()
+        if chosen and chosen != previous:
+            # A folder picked again after another one is a new choice, so the
+            # quick read starts even if this folder was read before.
+            self._quick_read_folder = ""
+            self._start_quick_read()
+
+    def _on_source_entry_committed(self, _event: object = None) -> None:
+        """Quick-read a folder typed into the source entry when it changes."""
+        folder = self.folder_path.get().strip()
+        if folder and folder != self._quick_read_folder:
+            self._start_quick_read()
 
     # ── CLI handling ──────────────────────────────────────────────────────────
 
@@ -335,6 +427,8 @@ class TagEditorApp(SuiteApp):
             auto_start_func=self.start_processing,
         )
         if should_auto_start:
+            # The driver's scheduled scan starts instead of an open quick read.
+            self._auto_start_scheduled = True
             self.root.after(1500, self.start_processing)
 
     # ── Load run ──────────────────────────────────────────────────────────────
@@ -361,51 +455,74 @@ class TagEditorApp(SuiteApp):
             )
             return
 
-        self._pending_extra_entries = ()
-        self._pending_extra_summary = ()
-        self._pending_warnings = ()
-        # Snapshot what the completion renders from, on the Tk thread: the
-        # worker and its handler must not call .get().
-        self._run_mode = self.run_mode.get()
-        self._run_folder = folder
-        self._log_path = os.path.join(folder, RUN_REPORT_SCAN)
+        mode = self.run_mode.get()
         header: list[str] = [
             "TAG EDITOR REPORT\n",
             "Action: load library\n",
             f"Directory: {folder}\n",
             "=" * 60 + "\n",
         ]
+        self._quick_read_folder = folder
 
-        # Changed in 3.5.1: a new walk starts unstopped after an older stop.
-        self.processor.clear_stop()
-        clear_stop()
-        self._prepare_run("Scanning library...")
-        logger.info("start_processing: folder=%s", folder)
-        self._start_worker(self._run_scan, (folder, header))
+        def _launch() -> None:
+            """Snapshot the run and start the full scan (Tk thread)."""
+            self._run_kind = "scan"
+            self._run_mode = mode
+            self._run_folder = folder
+            self._log_path = os.path.join(folder, RUN_REPORT_SCAN)
+            self._pending_extra_entries = ()
+            self._pending_extra_summary = ()
+            self._pending_warnings = ()
+            self._clear_grid()
+            self._set_grid_status("Reading tags...")
+            # Changed in 3.5.1: a new walk starts unstopped after an older stop.
+            processor = TagEditorProcessor()
+            self.processor = processor
+            processor.clear_stop()
+            clear_stop()
+            self._prepare_run("Scanning library...")
+            logger.info("start_processing: folder=%s", folder)
+            self._start_worker(self._run_scan, (folder, header, processor))
+
+        self._launch_or_queue(_launch)
 
     @handle_audio_errors(reraise=False, context="tag_editor_app_scan")
-    def _run_scan(self, folder: str, header: list[str]) -> None:
+    def _run_scan(
+        self,
+        folder: str,
+        header: list[str],
+        processor: TagEditorProcessor | None = None,
+    ) -> None:
         """Background thread: delegate to :func:`processor.run_scan`.
 
         Args:
             folder: Root directory to walk.
             header: Report header lines for this run.
+            processor: The processor this run started with.
         """
         run_scan(
             folder,
             on_progress=self._on_progress,
             on_complete=lambda **kw: self._finish_scan(header=header, **kw),
             on_error=self._on_error,
-            processor=self.processor,
+            processor=processor if processor is not None else self.processor,
+            on_page=self._on_scan_page,
         )
 
     def stop_processing(self) -> None:
         """Request the running walk to stop and update the status line."""
+        # Changed in 3.8.0: Stop also cancels a run queued behind the current
+        # one, so the quick read, the full scan and the progress strip all end.
+        if getattr(self, "_queued_worker", None) is not None:
+            self._queued_worker = None
         # Changed in 3.4.0: signal both the scan's processor and the shared
         # stop flag so an apply run stops from the same button too.
         self.processor.stop()
         request_stop()
         self.overall_status.set("Stopping...")
+        stop_button = getattr(self, "stop_button", None)
+        if stop_button is not None:
+            stop_button.config(state=tk.DISABLED, text="Stopping...")
 
     def _finish_scan(
         self,
@@ -419,14 +536,15 @@ class TagEditorApp(SuiteApp):
         rows: list[TagRow],
         **_extra: Any,
     ) -> None:
-        """Write the walk's report, then queue the grid fill and the Results.
+        """Write the walk's report, then queue the Results summary.
 
         Bound by the wiring lambda rather than overriding a shell handler: the
         payload carries ``rows``, which the shell never learns, and a required
         field an override adds to the supertype's signature is a type error.
 
         Runs on the worker thread: the report is written here, and every widget
-        write is queued for the Tk poller.
+        write is queued for the Tk poller.  The grid rows already arrived in
+        pages through :meth:`_on_scan_page`, so no grid message is queued.
 
         Args:
             header: Report header lines for this run.
@@ -454,10 +572,86 @@ class TagEditorApp(SuiteApp):
             errors=errors,
             duration_secs=duration_secs,
         )
-        self._ui_updates.put(("grid", rows))
         self._ui_updates.put(
             ("complete", total, tagged, skipped, errors, duration_secs, summary_rows)
         )
+
+    # ── Quick read (automatic, no report) ────────────────────────────────────
+
+    def _start_quick_read(self) -> None:
+        """Read the current folder's tags without a click, when it has files."""
+        if getattr(self, "_auto_start_scheduled", False):
+            return
+        folder = self.folder_path.get().strip()
+        if not folder or not os.path.isdir(folder):
+            return
+        if not _folder_has_entries(folder):
+            return
+        if folder == getattr(self, "_quick_read_folder", ""):
+            return
+        self._quick_read_folder = folder
+
+        def _launch() -> None:
+            """Snapshot the quick read and start it (Tk thread)."""
+            self._run_kind = "quick"
+            self._run_folder = folder
+            self._clear_grid()
+            self._set_grid_status("Reading tags...")
+            processor = TagEditorProcessor()
+            self.processor = processor
+            processor.clear_stop()
+            clear_stop()
+            self._prepare_run("Reading tags...", quick=True)
+            logger.info("start_quick_read: folder=%s", folder)
+            self._start_worker(self._run_quick_read, (folder, processor))
+
+        self._launch_or_queue(_launch)
+
+    @handle_audio_errors(reraise=False, context="tag_editor_app_quick_read")
+    def _run_quick_read(self, folder: str, processor: TagEditorProcessor) -> None:
+        """Background thread: quick tag read through :func:`run_scan`.
+
+        Args:
+            folder: Root directory to walk.
+            processor: The processor this run started with.
+        """
+        run_scan(
+            folder,
+            on_progress=self._on_progress,
+            on_complete=lambda **kw: self._finish_quick_read(**kw),
+            on_error=self._on_error,
+            processor=processor,
+            on_page=self._on_scan_page,
+        )
+
+    def _finish_quick_read(
+        self,
+        *,
+        total: int,
+        processed: int,
+        skipped: int,
+        errors: int,
+        duration_secs: float,
+        log_entries: list[str],
+        rows: list[TagRow],
+        **_extra: Any,
+    ) -> None:
+        """Queue the quick read's grid state (no report, no Results update).
+
+        Runs on the worker thread; the poller renders the final status line.
+
+        Args:
+            total: Files the walk visited.
+            processed: Files it finished visiting.
+            skipped: Files left alone (unsupported format).
+            errors: Files whose tags could not be read.
+            duration_secs: Unused; a quick read writes no report or time.
+            log_entries: Unused; a quick read writes no report.
+            rows: Unused; the rows already arrived in pages.
+            **_extra: Any other completion field the processor publishes.
+        """
+        del duration_secs, log_entries, rows
+        self._ui_updates.put(("quick_done", total, processed, skipped, errors))
 
     @staticmethod
     def _grid_cell(field: str, value: str | None) -> str:
@@ -482,16 +676,27 @@ class TagEditorApp(SuiteApp):
         summary = "; ".join(parts)
         return summary if len(summary) <= 200 else summary[:197] + "..."
 
-    def _fill_grid(self, rows: list[TagRow]) -> None:
-        """Replace the grid with *rows* (main thread).
+    def _set_grid_status(self, text: str) -> None:
+        """Write the tag panel's status line when the window has one."""
+        status = getattr(self, "grid_status", None)
+        if status is not None:
+            status.set(text)
 
-        Args:
-            rows: The rows the load walk produced, in walk order.
-        """
+    def _clear_grid(self) -> None:
+        """Remove every row from the Library Grid (main thread)."""
         self.tree.delete(*self.tree.get_children())
         self._rows.clear()
+
+    def _append_grid_rows(self, rows: list[TagRow]) -> None:
+        """Append *rows* to the Library Grid without clearing it (main thread).
+
+        Args:
+            rows: One page of loaded rows, in walk order.
+        """
         for row in rows:
             iid = str(row.path)
+            if iid in self._rows:
+                continue
             values = tuple(
                 self._grid_cell(field, row.values.get(field)) for field in FIELD_LABELS
             )
@@ -506,7 +711,18 @@ class TagEditorApp(SuiteApp):
                 ),
             )
             self._rows[iid] = (row.path, dict(row.values))
-        self.overall_status.set(f"Loaded {len(rows)} audio file(s)")
+
+    def _fill_grid(self, rows: list[TagRow]) -> None:
+        """Replace the grid with *rows* (main thread).
+
+        Args:
+            rows: The rows the load walk produced, in walk order.
+        """
+        self._clear_grid()
+        self._append_grid_rows(rows)
+        status = f"Loaded {len(rows)} audio file(s)"
+        self._set_grid_status(status)
+        self.overall_status.set(status)
 
     # ── Apply runs ────────────────────────────────────────────────────────────
 
@@ -842,16 +1058,6 @@ class TagEditorApp(SuiteApp):
         # Changed in 3.4.0: ask before a live apply run rewrites tags.
         if not self._live_write_confirmed(is_live=not is_dry_run):
             return
-        # Snapshot what the completion renders from, on the Tk thread.
-        self._run_mode = DRY_RUN if is_dry_run else LIVE_UPDATE
-        self._run_folder = folder
-        self._log_path = os.path.join(
-            folder, RUN_REPORT_DRY_RUN if is_dry_run else RUN_REPORT_LIVE
-        )
-        self._pending_extra_entries = extra_entries
-        self._pending_extra_summary = extra_summary
-        self._pending_warnings = warnings
-
         files = len({str(edit.path) for edit in edits})
         header: list[str] = [
             "TAG EDITOR REPORT\n",
@@ -862,18 +1068,31 @@ class TagEditorApp(SuiteApp):
             "=" * 60 + "\n",
         ]
 
-        # Changed in 3.5.1: a new apply run starts unstopped.
-        self.processor.clear_stop()
-        clear_stop()
-        self._prepare_run(f"Applying: {action}")
-        logger.info(
-            "start_apply: action=%s files=%d edits=%d dry_run=%s",
-            action,
-            files,
-            len(edits),
-            is_dry_run,
-        )
-        self._start_worker(self._run_apply, (list(edits), is_dry_run, header))
+        def _launch() -> None:
+            """Snapshot the apply run and start it (Tk thread)."""
+            self._run_kind = "apply"
+            self._run_mode = DRY_RUN if is_dry_run else LIVE_UPDATE
+            self._run_folder = folder
+            self._log_path = os.path.join(
+                folder, RUN_REPORT_DRY_RUN if is_dry_run else RUN_REPORT_LIVE
+            )
+            self._pending_extra_entries = extra_entries
+            self._pending_extra_summary = extra_summary
+            self._pending_warnings = warnings
+            # Changed in 3.5.1: a new apply run starts unstopped.
+            self.processor.clear_stop()
+            clear_stop()
+            self._prepare_run(f"Applying: {action}")
+            logger.info(
+                "start_apply: action=%s files=%d edits=%d dry_run=%s",
+                action,
+                files,
+                len(edits),
+                is_dry_run,
+            )
+            self._start_worker(self._run_apply, (list(edits), is_dry_run, header))
+
+        self._launch_or_queue(_launch)
 
     @handle_audio_errors(reraise=False, context="tag_editor_app_apply")
     def _run_apply(
@@ -984,14 +1203,33 @@ class TagEditorApp(SuiteApp):
             text += f"\n{label}: {value}"
         self.summary_label.config(text=text)
         self.stop_btn.config(state=tk.DISABLED)
-        # This window has always labelled a finished run by its mode; the shell
-        # renders ``completion_text``, so point it at this run's wording first.
-        self.completion_text = (
-            self.DRY_COMPLETE_LABEL
-            if self._run_mode == DRY_RUN
-            else self.LIVE_COMPLETE_LABEL
+        is_scan = getattr(self, "_run_kind", "apply") == "scan"
+        if is_scan:
+            # The full scan fills the grid in place: report its final state on
+            # the Setup panel and never select another tab (D51).
+            loaded = tagged + errors
+            if tagged + skipped + errors < total:
+                status = f"Reading stopped after {loaded} file(s)."
+            else:
+                status = f"Loaded {loaded} audio file(s)"
+            self._set_grid_status(status)
+            self.overall_status.set(status)
+        # This window has always labelled a finished apply run by its mode; the
+        # shell renders ``completion_text``, so point it at this run's wording
+        # first.  A scan shows the Results summary without switching tabs.
+        if is_scan:
+            self.completion_text = "Run Complete!"
+        else:
+            self.completion_text = (
+                self.DRY_COMPLETE_LABEL
+                if self._run_mode == DRY_RUN
+                else self.LIVE_COMPLETE_LABEL
+            )
+        self.render_completion(
+            duration_secs=duration_secs,
+            output_dir=self._run_folder,
+            show_results=not is_scan,
         )
-        self.render_completion(duration_secs=duration_secs, output_dir=self._run_folder)
         if self.auto_end:
             self.root.after(2000, self.root.destroy)
 
@@ -1048,6 +1286,39 @@ class TagEditorApp(SuiteApp):
         """
         self._ui_updates.put(("error", message))
 
+    def _on_scan_page(
+        self, *, rows: list[TagRow], processed: int, total: int, **_extra: Any
+    ) -> None:
+        """Queue one page of loaded rows for the Tk thread's poller.
+
+        Called from the run's own thread; the page is appended by
+        ``_dispatch_ui_message``.
+
+        Args:
+            rows: The rows this page carries.
+            processed: Files visited so far.
+            total: Files the walk will visit.
+            **_extra: Any other page field the processor publishes.
+        """
+        self._ui_updates.put(("page", list(rows), processed, total))
+
+    def _render_quick_finish(
+        self, total: int, processed: int, skipped: int, errors: int
+    ) -> None:
+        """Show the quick read's outcome on the Setup panel (Tk thread)."""
+        del errors
+        loaded = processed - skipped
+        if processed < total:
+            status = f"Reading stopped after {loaded} file(s)."
+        elif loaded == 0:
+            status = "No audio files found in this folder."
+        else:
+            status = f"Loaded {loaded} audio file(s)"
+        self._set_grid_status(status)
+        self.overall_status.set(status)
+        self.stop_btn.config(state=tk.DISABLED)
+        self._end_stop_controls()
+
     def _dispatch_ui_message(self, message: tuple[Any, ...]) -> None:
         """Render one queued message on the Tk thread."""
         kind = message[0]
@@ -1057,10 +1328,18 @@ class TagEditorApp(SuiteApp):
             self.stats_label.config(
                 text=(f"Processed: {processed} | Skipped: {skipped} | Errors: {errors}")
             )
+            if getattr(self, "_run_kind", "apply") in ("quick", "scan"):
+                self._set_grid_status(f"Reading tags... {processed} of {total} files")
         elif kind == "error":
             _, text = message
+            self._run_in_flight = False
             super()._on_error(text)
             self.stop_btn.config(state=tk.DISABLED)
+            if getattr(self, "_run_kind", "apply") in ("quick", "scan"):
+                self._set_grid_status(GRID_EMPTY_TEXT)
+        elif kind == "page":
+            _, rows, _processed, _total = message
+            self._append_grid_rows(rows)
         elif kind == "grid":
             _, rows = message
             self._fill_grid(rows)
@@ -1070,25 +1349,96 @@ class TagEditorApp(SuiteApp):
         elif kind == "warnings":
             _, warnings = message
             self._warn_rows(warnings)
+        elif kind == "quick_done":
+            _, total, processed, skipped, errors = message
+            self._run_in_flight = False
+            self._render_quick_finish(total, processed, skipped, errors)
         elif kind == "complete":
             _, total, tagged, skipped, errors, duration_secs, rows = message
+            self._run_in_flight = False
             self._render_finish(total, tagged, skipped, errors, duration_secs, rows)
+
+    # ── Run serialisation ────────────────────────────────────────────────────
+
+    def _worker_thread_alive(self) -> bool:
+        """Return True while the shell's last worker thread is still running."""
+        thread = getattr(self, "_run_thread", None)
+        if thread is None:
+            return False
+        try:
+            return bool(thread.is_alive())
+        except Exception:  # noqa: BLE001 - a stand-in thread has no real state
+            return False
+
+    def _request_stop_on_active(self) -> None:
+        """Ask the run in flight to stop so a queued run can start next."""
+        processor = getattr(self, "processor", None)
+        if processor is not None:
+            processor.stop()
+        request_stop()
+
+    def _start_run_callable(self, start: Callable[[], None]) -> None:
+        """Run one launch callable with the in-flight marker set."""
+        self._run_in_flight = True
+        try:
+            start()
+        except Exception:
+            self._run_in_flight = False
+            raise
+
+    def _launch_or_queue(self, start: Callable[[], None]) -> None:
+        """Start a run now, or queue it until the run in flight ends.
+
+        The shell's poller owns one queue per worker, so two overlapping
+        workers would fight over it.  A click during a run therefore stops the
+        run in flight and runs the new request when the poller is done with it.
+
+        Args:
+            start: Tk-thread callable that snapshots its context and starts the
+                worker.
+        """
+        if getattr(self, "_run_in_flight", False) or self._worker_thread_alive():
+            self._request_stop_on_active()
+            self._queued_worker = start
+            if not getattr(self, "_queued_wait_scheduled", False):
+                self._queued_wait_scheduled = True
+                self.root.after(50, self._start_queued_when_idle)
+            return
+        self._start_run_callable(start)
+
+    def _start_queued_when_idle(self) -> None:
+        """Start the queued run once the in-flight run and poller are done."""
+        self._queued_wait_scheduled = False
+        start = getattr(self, "_queued_worker", None)
+        if start is None:
+            return
+        if getattr(self, "_run_in_flight", False) or self._worker_thread_alive():
+            if not getattr(self, "_queued_wait_scheduled", False):
+                self._queued_wait_scheduled = True
+                self.root.after(50, self._start_queued_when_idle)
+            return
+        self._queued_worker = None
+        self._start_run_callable(start)
 
     # ── Shared run plumbing ───────────────────────────────────────────────────
 
-    def _prepare_run(self, status_text: str) -> None:
-        """Reset the run UI and move to the Processing tab.
+    def _prepare_run(self, status_text: str, *, quick: bool = False) -> None:
+        """Reset the run UI without moving the user to another tab.
 
         Args:
             status_text: The status line the run starts with.
+            quick: True for a quick read, which leaves the scan button usable
+                so the user can ask for a full scan at any time.
         """
-        self.start_btn.config(state="disabled")
+        if not quick:
+            self.start_btn.config(state="disabled")
         self.stop_btn.config(state=tk.NORMAL)
         # Changed in 3.4.0: the Processing tab's Stop button is active too.
         stop_button = getattr(self, "stop_button", None)
         if stop_button is not None:
             stop_button.config(state=tk.NORMAL, text="Stop")
-        self.notebook.select(self.processing_frame)
+        # Changed in 3.8.0: runs never select a tab (D51).  Setup, Processing
+        # and Results stay clickable at every moment.
         self.file_listbox.delete(0, tk.END)
         self._reset_progress_ui()
         self.overall_status.set(status_text)

@@ -48,6 +48,9 @@ developers photograph different windows:
 Changed in 2.7.0: a tool's setup panel is filled from a declared override table,
 so a regenerated figure shows the defaults the guide documents instead of the
 capturing machine's last saved run.
+Changed in 3.8.0: the Tag Editor setup figure shows the Library Grid filled in
+place inside Setup, through the window's own ``_fill_grid`` and the invented
+sample album's rows (D51).
 
 Changed in 3.2.0: two fillers were left behind by the window that changed
 under them, and both failed the capture instead of shipping a stale figure.
@@ -1325,6 +1328,34 @@ def _populate_library_stats_setup(app: Any) -> None:
         mode.set("Incremental Scan")
 
 
+def _populate_tag_editor_setup(app: Any) -> None:
+    """Fill the Library Grid with the sample album's loaded tag rows.
+
+    The Tag Editor now reads tags into a panel inside Setup, so the Setup
+    figure shows the loaded grid rather than an empty one.
+
+    Args:
+        app: The live Tag Editor application.
+    """
+    _populate_run_setup(app)
+    from tag_editor.core.processor import TagRow
+
+    app._fill_grid(
+        [
+            TagRow(
+                path=Path(SAMPLE_FOLDER) / name,
+                values={
+                    "title": Path(name).stem,
+                    "artist": "Sample Artist",
+                    "album": "Sample Album",
+                    "genre": "Sample Genre",
+                },
+            )
+            for name in _NAMES
+        ]
+    )
+
+
 def _populate_pitch_time_setup(app: Any) -> None:
     """Fill the Setup tab in the live mode its written-file summary reports.
 
@@ -1360,6 +1391,7 @@ _SETUP_OVERRIDES: Mapping[str, Callable[[Any], None]] = {
     "cue_sheet": _populate_cue_sheet_setup,
     "library_stats": _populate_library_stats_setup,
     "pitch_time": _populate_pitch_time_setup,
+    "tag_editor": _populate_tag_editor_setup,
 }
 
 

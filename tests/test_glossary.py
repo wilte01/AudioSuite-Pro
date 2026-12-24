@@ -22,6 +22,8 @@ fifty-eight and now eighty-seven. Later slices raise ``MINIMUM_ENTRIES`` in the
 change that adds the terms.
 Phase 2 added ``POINTER``, the sentence every guide opens with, and the lock
 that keeps it there.
+Changed in 3.8.0: raises ``MINIMUM_ENTRIES`` to 88 for the Tag Editor's
+``quick read`` entry.
 
 Changed in 3.4.0: three locks that keep the list true to the product it
 describes. ``UI_REFERENCES`` holds the product text an entry names (a stage, a
@@ -77,7 +79,7 @@ _NOT_SHIPPED = frozenset(
 #: duplicate, duration, kHz, lyrics, octave, ratio, release and rip. The plan
 #: grows the list by ten per slice, and each slice raises this number in the same
 #: change, so the floor can never lag behind a list that lost entries.
-MINIMUM_ENTRIES = 87
+MINIMUM_ENTRIES = 88
 
 #: The eight seed terms, as Phase 1 ships them. A slice may add entries; it may
 #: not drop one of these.
@@ -88,7 +90,9 @@ MINIMUM_ENTRIES = 87
 #: often without an entry - AIFF, artwork, band, ceiling, dBFS, format, M4A
 #: with MP4, OGG, Opus, pitch, recording, reduction, signal, stage, stream and
 #: trim - so the floor was 85. A final count added `surround` and `Nyquist`, the
-#: last two audio words with one printed sense, so the floor is 87.
+#: last two audio words with one printed sense, so the floor was 87.
+#: Changed in 3.8.0: the Tag Editor's quick read adds one workflow word, so the
+#: floor is 88.
 SEED_TERMS: tuple[str, ...] = (
     "BPM",
     "clipping",

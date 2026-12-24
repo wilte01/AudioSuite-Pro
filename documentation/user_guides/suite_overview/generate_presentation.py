@@ -85,6 +85,9 @@ and the footers are renumbered.
 Changed in 3.6.0: the Spectral Repair card names multiple regions, the
 harmonic heal method and the looped before/after preview (WP-2).
 
+Changed in 3.8.0: the Tag Editor card says a quick read fills the grid in place
+inside Setup when a folder already holds files (D51).
+
 Changed in 3.6.0: the Restoration card names ordered stage chains and measured
 diagnosis (WP-3).
 """
@@ -2431,7 +2434,8 @@ def slide_inspect_edit(prs: Presentation, number: int) -> None:
         [
             Line(
                 "An interactive grid over the common tag fields plus custom "
-                "fields, multi-value lists, lyrics and artwork",
+                "fields, multi-value lists, lyrics and artwork; a quick read "
+                "fills it in place inside Setup when a folder has files",
                 marker="\u2022",
             ),
             Line(

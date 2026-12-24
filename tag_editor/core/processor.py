@@ -11,6 +11,9 @@ Changed in 3.3.1: the field-write loop checks the shared stop signal.
 Changed in 3.5.1: :meth:`TagEditorProcessor.scan_directory` keeps a stop set
 before the scan begins; the window clears both stop signals at the start of a
 run, so a direct caller's stop is no longer erased.
+Changed in 3.8.0: :func:`run_scan` takes an optional ``on_page`` callback and
+``page_size`` so the Tag Editor's quick read and in-place scan can stream
+loaded rows into the Setup grid as pages.  The completion payload is unchanged.
 Changed in 2.4.2: the editor's writes already went through the shared tag layer
 (``read_editable_tags`` / ``write_editable_tag``), so moving the slash rule into
 ``audio_suite_shared.tag_field_engine`` needed one import change here — the
@@ -74,6 +77,9 @@ logger = logging.getLogger(__name__)
 
 TOOL_NAME = "tag_editor"
 MAX_TAG_VALUE_LENGTH = 4096
+#: Rows :func:`run_scan` collects before it hands a page to ``on_page``.  The
+#: first page is small enough to paint almost at once on a large folder.
+SCAN_PAGE_SIZE = 25
 #: The Tag Editor's field list: the nine core fields (including ``disc``) plus
 #: the static extended fields.  Dynamic ``custom:NAME`` fields are accepted by
 #: :func:`normalize_field` alongside this list.
@@ -806,6 +812,8 @@ def run_scan(
     on_complete: Callable[..., None],
     on_error: Callable[[str], None],
     processor: TagEditorProcessor | None = None,
+    on_page: Callable[..., None] | None = None,
+    page_size: int = SCAN_PAGE_SIZE,
 ) -> None:
     """Load *directory* into the grid, driving the shared GUI callbacks.
 
@@ -825,11 +833,24 @@ def run_scan(
         processor: The instance to scan with, so the window that shows a Stop
             button can signal the run it started.  A fresh processor is built
             when omitted.
+        on_page: Optional callback that receives ``rows``, ``processed`` and
+            ``total`` for each collected page of loaded rows before the run
+            completes (and for the last partial page when a stop ends the
+            walk).
+        page_size: Rows per page; values below one are treated as one.
     """
     engine = processor if processor is not None else TagEditorProcessor()
     total = count_visited_files(directory)
     started = time.monotonic()
     counts = {"processed": 0, "skipped": 0, "errors": 0}
+    limit = max(1, page_size)
+    pending: list[TagRow] = []
+
+    def _flush_page() -> None:
+        """Hand the collected rows to ``on_page`` and clear the buffer."""
+        if on_page is not None and pending:
+            on_page(rows=list(pending), processed=counts["processed"], total=total)
+            pending.clear()
 
     def _progress(path: Path, row: TagRow | None, _loaded: int) -> None:
         """Adapt the walk's per-file ping to the shared payload."""
@@ -837,11 +858,15 @@ def run_scan(
         if row is None:
             counts["skipped"] += 1
             text = f"{path.name} (unsupported format)"
-        elif row.error is not None:
-            counts["errors"] += 1
-            text = f"{path.name} (unreadable tags)"
         else:
-            text = path.name
+            pending.append(row)
+            if row.error is not None:
+                counts["errors"] += 1
+                text = f"{path.name} (unreadable tags)"
+            else:
+                text = path.name
+            if len(pending) >= limit:
+                _flush_page()
         on_progress(
             processed=counts["processed"],
             total=total,
@@ -864,6 +889,7 @@ def run_scan(
         on_error(user_message_for(mapped))
         return
 
+    _flush_page()
     on_complete(
         total=total,
         processed=counts["processed"],

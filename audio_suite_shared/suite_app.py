@@ -52,6 +52,9 @@ what this repository forbids.  ``music_format_converter`` is the worked
 example.
 
 Changed in 2.4.3: adds SuiteApp (PLAN_2026-11-03_2.4.3_structure.md, WP-8).
+Changed in 3.8.0: ``render_completion`` takes ``show_results`` (default True),
+so a tool can refresh the Results tab after a run without moving the user away
+from the tab they are on (the Tag Editor's in-place scan).
 Changed in 2.9.0: the progress-tick writes are the shared mixin helper (C1).
 Changed in 2.9.0: the shell publishes the Processing tab's panel as
 ``processing_panel``, so a tool that adds a control of its own beside the
@@ -1355,8 +1358,14 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         """Write one progress tick to the widgets (Tk thread)."""
         self._render_progress_standard(processed, total, display_text)
 
-    def render_completion(self, *, duration_secs: float, output_dir: str) -> None:
-        """Record the run's target and switch the window to its results.
+    def render_completion(
+        self,
+        *,
+        duration_secs: float,
+        output_dir: str,
+        show_results: bool = True,
+    ) -> None:
+        """Record the run's target and optionally switch to its results.
 
         Call this from the tool's ``on_complete`` handler after it has written
         its own report and summary; the widget writes are marshalled to the Tk
@@ -1366,11 +1375,15 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
             duration_secs: Wall-clock seconds the run took.
             output_dir: Directory the run wrote to; the Open Folder button and
                 the Master Driver's report read it from here.
+            show_results: When True (the default), select the Results tab;
+                False refreshes it in place and leaves the current tab alone.
         """
         self._out_dir = output_dir
-        self.root.after(0, self._render_completion, duration_secs)
+        self.root.after(0, self._render_completion, duration_secs, show_results)
 
-    def _render_completion(self, duration_secs: float) -> None:
+    def _render_completion(
+        self, duration_secs: float, show_results: bool = True
+    ) -> None:
         """Write the completion state to the widgets (Tk thread)."""
         minutes = int(duration_secs // 60)
         seconds = int(duration_secs % 60)
@@ -1389,7 +1402,8 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
                     else "No report was written for this run."
                 )
             )
-        self.notebook.select(self.results_frame)
+        if show_results:
+            self.notebook.select(self.results_frame)
         start_btn = getattr(self, "start_btn", None)
         if start_btn is not None:
             start_btn.config(state="normal")

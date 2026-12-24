@@ -10,6 +10,9 @@ the walk at once.
 
 Changed in 3.7.0: the scan mocks target ``read_editor_fields`` because the
 load walk reads the extended Tag Editor field list (plan WP-7 stage 2).
+
+Changed in 3.8.0: covers the optional page stream of ``run_scan`` used by the
+Tag Editor's quick read and in-place scan (D51).
 """
 
 from __future__ import annotations
@@ -749,3 +752,102 @@ class TestSharedStopSignal:
 
         assert complete[0]["processed"] == 0
         assert complete[0]["rows"] == []
+
+
+class TestScanPages:
+    """Changed in 3.8.0: ``run_scan`` streams loaded rows in pages (D51)."""
+
+    def test_pages_stream_before_completion_without_changing_the_payload(
+        self, tmp_path: Path
+    ) -> None:
+        from tag_editor.core.processor import run_scan
+
+        for name in ("a.mp3", "b.mp3", "c.mp3", "notes.txt"):
+            (tmp_path / name).write_bytes(b"x")
+        events: list[str] = []
+        pages: list[dict[str, object]] = []
+        complete: list[dict[str, object]] = []
+
+        def _page(**kwargs: object) -> None:
+            events.append("page")
+            pages.append(kwargs)
+
+        def _complete(**kwargs: object) -> None:
+            events.append("complete")
+            complete.append(kwargs)
+
+        with patch(
+            "tag_editor.core.processor.read_editor_fields",
+            side_effect=lambda path: {"title": Path(path).stem},
+        ):
+            run_scan(
+                str(tmp_path),
+                on_progress=lambda **_kw: None,
+                on_complete=_complete,
+                on_error=lambda message: pytest.fail(message),
+                on_page=_page,
+                page_size=2,
+            )
+
+        assert [len(page["rows"]) for page in pages] == [2, 1]
+        assert [page["processed"] for page in pages] == [2, 4]
+        assert all(page["total"] == 4 for page in pages)
+        assert events == ["page", "page", "complete"]
+        payload = complete[0]
+        assert [row.path.name for row in payload["rows"]] == [
+            "a.mp3",
+            "b.mp3",
+            "c.mp3",
+        ]
+        assert payload["processed"] == 4
+        assert payload["skipped"] == 1
+        assert payload["errors"] == 0
+
+    def test_default_page_size_is_25(self, tmp_path: Path) -> None:
+        from tag_editor.core.processor import SCAN_PAGE_SIZE, run_scan
+
+        assert SCAN_PAGE_SIZE == 25
+        for index in range(26):
+            (tmp_path / f"{index:02d}.mp3").write_bytes(b"x")
+        pages: list[int] = []
+
+        def _page(rows: list[object], **_kw: object) -> None:
+            pages.append(len(rows))
+
+        with patch("tag_editor.core.processor.read_editor_fields", return_value={}):
+            run_scan(
+                str(tmp_path),
+                on_progress=lambda **_kw: None,
+                on_complete=lambda **_kw: None,
+                on_error=lambda message: pytest.fail(message),
+                on_page=_page,
+            )
+
+        assert pages == [25, 1]
+
+    def test_a_stopped_scan_flushes_its_last_partial_page(self, tmp_path: Path) -> None:
+        from tag_editor.core.processor import run_scan
+
+        for name in ("a.mp3", "b.mp3", "c.mp3"):
+            (tmp_path / name).write_bytes(b"x")
+        processor = TagEditorProcessor()
+        pages: list[int] = []
+
+        def _page(rows: list[object], **_kw: object) -> None:
+            pages.append(len(rows))
+
+        def _stop(*_args: object, **_kwargs: object) -> None:
+            processor.stop()
+
+        with patch("tag_editor.core.processor.read_editor_fields", return_value={}):
+            run_scan(
+                str(tmp_path),
+                on_progress=_stop,
+                on_complete=lambda **_kw: None,
+                on_error=lambda message: pytest.fail(message),
+                processor=processor,
+                on_page=_page,
+                page_size=25,
+            )
+
+        assert pages == [1]

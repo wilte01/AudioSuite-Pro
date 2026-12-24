@@ -15,6 +15,9 @@ Changed in 3.7.0: the Markdown-line comment lock names the 3.7.0 figure
 Changed in 3.8.0: the Markdown-line comment lock names the 3.8.0 figure
 (59,138 exact at 3.8.0) after the WP-9 tree refresh, and the superseded
 figures list covers the 3.7.0 sale-pack figures.
+
+Changed in 3.8.0: refreshes the sale-pack figures and the commit card for the
+D51 tree (885 commits in 93 days).
 """
 
 from __future__ import annotations
@@ -1412,7 +1415,7 @@ def test_commit_history_card_matches_head() -> None:
     """The deck's commit count always matches ``git rev-list --count HEAD``."""
     count = _head_commit_count()
     texts = _slide_texts(gen.build_deck())
-    assert f"{count}\ncommits in 92 days" in texts[5]
+    assert f"{count}\ncommits in 93 days" in texts[5]
     if SALE_DIR.is_dir():
         problems = _commit_count_problems(SALE_DIR, count)
         assert not problems, "stale commit count:\n  " + "\n  ".join(problems)

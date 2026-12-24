@@ -7,17 +7,18 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 ## Overview
 
-The Tag Editor is an interactive grid for common audio metadata fields. It recursively loads supported audio files, displays their tag values in an editable table, and applies validated single-field edits, bulk transformations, and CSV imports to the selected files. Beside the nine core fields, the editor lists `disc`, artwork, plain and synced lyrics, custom fields and multi-value cells for the containers that support them. Every live write is recorded as one undoable batch, so an entire apply run can be restored from Undo Tag Edits.
+The Tag Editor is an interactive grid for common audio metadata fields. It recursively loads supported audio files, displays their tag values in an editable table, and applies validated single-field edits, bulk transformations, and CSV imports to the selected files. When the window opens with a Source Music Directory that already holds files, or after you choose a new folder, a quick read fills the Library Grid in place, without a click and without changing tabs. Beside the nine core fields, the editor lists `disc`, artwork, plain and synced lyrics, custom fields and multi-value cells for the containers that support them. Every live write is recorded as one undoable batch, so an entire apply run can be restored from Undo Tag Edits.
 
 ## Quick Start
 
-\1. Launch Tag_Editor.pyw.\
-2. Click Browse & Scan and choose your music library folder.\
-3. Click LOAD & SCAN LIBRARY to fill the grid.\
+\1. Launch Tag_Editor.pyw. If the Source Music Directory already holds files (the folder from your last session, or the folder the Master Driver passed), a quick read starts by itself and fills the Library Grid inside Setup.\
+2. To use another folder, click Browse & Scan and choose it; the quick read starts again for the new folder. You can also type a folder into Source Music Directory and press Enter.\
+3. The first page of tags appears at once and the rest fill the grid in the background. To read the whole folder again and write the scan report, click LOAD & SCAN LIBRARY.\
 4. Select one or more file rows.\
 5. Choose a field, type a value, and click Apply to Selection.\
 6. Keep the Mode at Dry Run to preview changes, or choose Live Update to write tags.\
-7. Use Export CSV... / Import CSV... to work on the grid in a spreadsheet.
+7. Use Export CSV... / Import CSV... to work on the grid in a spreadsheet.\
+8. After an apply run opens Results, click Back to Setup to return to the grid.
 
 ## The Window
 
@@ -27,16 +28,20 @@ The editor is a three-tab window, like the rest of the suite.
 
 | Tab | What it shows |
 | --- | --- |
-| 1. Setup | The Run Controls strip (source folder, Browse & Scan, Mode, Auto Start, Auto End), the single-field and bulk edit controls, the CSV buttons and the Library Grid. |
-| 2. Processing | The progress bar, the per-file line list and the running Processed / Skipped / Errors counters for the run in progress. |
-| 3. Results | The finished run's summary, its total time, the report line, and the View Log, Open Folder, Undo This Run and Report Folder... controls. |
+| 1. Setup | The Run Controls strip (source folder, Browse & Scan, Mode, Auto Start, Auto End), the single-field and bulk edit controls, the CSV buttons, the Library Grid tag panel with its own scroll area and status line, Stop, and LOAD & SCAN LIBRARY. |
+| 2. Processing | The progress strip for the run in progress: progress bar, Processed / Skipped / Errors counters, the per-file line list and Stop. You can click away from this tab at any time. |
+| 3. Results | The latest run's summary and total time, the report line, and the View Log, Open Folder, Undo This Run, Report Folder... and Back to Setup controls. |
+
+All three tabs stay clickable at every moment, even while a scan runs. The window never switches to Setup by itself, and a scan never takes you to Processing or Results: a full scan fills the grid in place and refreshes the Results summary in the background. A finished apply run still opens Results, where **Back to Setup** returns you to the grid when you click it.
 
 The **Run Controls** strip is the suite's standard one:
 
-- **Source Music Directory** is the folder every run reads. Browse & Scan opens the suite's folder dialog at the current folder and remembers the choice for the next launch.
-- **Mode** is Dry Run or Live Update. It applies to every apply run (Apply to Selection, Apply Bulk, Import CSV), never to the load walk.
+- **Source Music Directory** is the folder every run reads. Browse & Scan opens the suite's folder dialog at the current folder and remembers the choice for the next launch. Choosing a new folder starts a quick read at once; typing a folder into the box and pressing Enter, or moving focus away, does the same.
+- **Mode** is Dry Run or Live Update. It applies to every apply run (Apply to Selection, Apply Bulk, Import CSV), never to a read or scan.
 - **Auto Start** and **Auto End** are honoured when the Master Driver passes them; **Clear Logs** and **Parallel** are shown as the driver set them and are executed by the driver.
-- The LOAD & SCAN LIBRARY button at the bottom of the tab starts the load walk. **Stop** ends it after the file being read, so no file is left half-loaded.
+- The quick read fills the Library Grid inside Setup with no click and writes no report. It reads the tags in pages, so the first rows appear at once and a very large folder does not freeze the window. Its status line says `Reading tags... 25 of 200 files`, then `Loaded 200 audio file(s)`, `Reading stopped after 40 file(s).` or `No audio files found in this folder.`
+- **LOAD & SCAN LIBRARY** at the bottom of the tab runs the full scan of the folder in the background. The tag table fills in the Library Grid panel inside Setup, the file list stays where it is, the screen does not move, and the scan report is written. **Stop** ends the quick read or the full scan after the file being read, so no file is left half-read, and it also ends the progress strip.
+- **Stop** sits in Setup beside the start button and at the bottom of the Processing strip. Both Stop buttons stop the quick read, the full scan and an apply run.
 
 ## Supported File Formats
 
@@ -95,11 +100,11 @@ The Field combobox can be typed into: choose one of the listed fields or type `c
 
 ## Using the Grid
 
-The Library Grid sits at the bottom of the Setup tab. The File column shows each filename; the remaining columns show the current values for the nine core fields, plus Artwork, Plain Lyrics, Synced Lyrics and a Custom Fields summary. Rows can be selected individually or with the keyboard and mouse (Ctrl and Shift work as usual). Selecting one row loads its current value into the edit form (for a custom field, type its `custom:NAME` key first).
+The Library Grid is the tag panel at the bottom of the Setup tab. Its status line above the table reports the read state. The table has its own vertical and horizontal scroll bars and a fixed row height, so a large library scrolls inside the panel and the window stays inside the screen rather than growing past it. The File column shows each filename; the remaining columns show the current values for the nine core fields, plus Artwork, Plain Lyrics, Synced Lyrics and a Custom Fields summary. Rows can be selected individually or with the keyboard and mouse (Ctrl and Shift work as usual). Selecting one row loads its current value into the edit form (for a custom field, type its `custom:NAME` key first).
 
 Apply to Selection sends the same field edit to every highlighted file. Files whose current value already matches the requested value are reported as unchanged and are not rewritten.
 
-Every apply run — Apply to Selection, Apply Bulk and Import CSV — moves to the **Processing** tab while it runs, then reports on the **Results** tab: how many files were in the batch, how many changed, how many already matched, and how many failed. The grid keeps the values the run wrote, so the next edit works from the current state.
+Every apply run — Apply to Selection, Apply Bulk and Import CSV — runs in the background. Setup, Processing and Results stay clickable while it runs; when it finishes, the window opens the **Results** tab with the batch totals: how many files were in the batch, how many changed, how many already matched, and how many failed. Click **Back to Setup** there to return to the grid, which keeps the values the run wrote, so the next edit works from the current state.
 
 ## Bulk Operations
 
@@ -165,9 +170,11 @@ From the command line, `audiosuite tag-edit PATH --lookup both` lists the candid
 
 ## Run Reports
 
-![The Results tab after a finished run: totals, elapsed time, the report line, and the View Log, Open Folder, Undo This Run and Report Folder... controls](images/results.png)
+![The Results tab after a finished run: totals, elapsed time, the report line, and the View Log, Open Folder, Undo This Run, Report Folder... and Back to Setup controls](images/results.png)
 
-Each run writes a report into the folder it read, in the same form the suite's other tools use: a header naming the run (and, for an apply run, its mode), one line per file (or per edit), and a SUMMARY block. The report is plain text and View Log on the Results tab opens it.
+Each full scan and each apply run writes a report into the folder it read, in the same form the suite's other tools use: a header naming the run (and, for an apply run, its mode), one line per file (or per edit), and a SUMMARY block. The report is plain text and View Log on the Results tab opens it. A quick read writes no report and leaves the last report line and View Log target alone.
+
+A full scan fills the grid in Setup and leaves you on the tab you are on; its summary and `Run Complete!` heading appear on Results without taking you there. An apply run opens Results with `Apply Complete!` (Dry Run) or `Tags Written!` (Live Update). The Results tab's **Back to Setup** button returns you to the Setup tab only when you click it.
 
 | Run | Report file |
 | --- | --- |
@@ -199,13 +206,19 @@ audiosuite tag-edit /Music --csv /Music/edits.csv --dry
 
 ## Master Driver
 
-The Tag Editor card appears on the Utilities tab. Selecting the card and starting the selected utility opens the editor with the driver's music directory preloaded, and the Run Controls strip is locked to what the driver passed so a batch cannot be rewritten mid-run. The driver's Dry Run / Live Update mode sets the Mode value; if the driver has **Auto Start** on, the load walk starts by itself; with **Auto End** on the window closes when that run finishes. Clear Logs and Parallel remain driver-owned controls.
+The Tag Editor card appears on the Utilities tab. Selecting the card and starting the selected utility opens the editor with the driver's music directory preloaded, and the Run Controls strip is locked to what the driver passed so a batch cannot be rewritten mid-run. The driver's Dry Run / Live Update mode sets the Mode value. If the driver passes a folder without **Auto Start**, a quick read fills the grid as the window opens; with **Auto Start** on, the full scan starts by itself after the window opens instead. With **Auto End** on the window closes when that run finishes. Clear Logs and Parallel remain driver-owned controls.
 
 ## Stop, Help and Reports
 
-- **Stop: **Click Stop on the Processing tab. The file in hand finishes and
-  keeps its result, the run report is written, and the files not yet started
-  are skipped. The report says how many were not started.
+- **Stop: **Click Stop on the Setup tab or the Processing strip. It ends the
+  quick read, the full scan or an apply run after the file in hand, and it
+  also ends the progress strip. The file in hand finishes and keeps its
+  result, the run report is written for a scan or apply run, and the files not
+  yet started are skipped. A stopped quick read says how many rows it loaded
+  in the Library Grid status line; the apply report says how many were not
+  started.
+- **Back to Setup: **The Results tab has this button. Click it to return to
+  the Setup tab; nothing moves you there by itself.
 - **Live Update question: **A Live Update run asks "Write Changes?" before
   it touches the first file. Yes starts the run; No leaves every file as it
   was. Dry Run never asks, and a run started by the Master Driver does not

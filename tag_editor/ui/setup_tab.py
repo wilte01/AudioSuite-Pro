@@ -24,6 +24,11 @@ summary, and bulk selectors stay on the nine core fields (plan WP-7).
 
 Changed in 3.8.0: the Spreadsheet row gains a **Lookup...** button when the
 window supplies the callback, opening the metadata lookup panel (plan WP-8).
+
+Changed in 3.8.0: the Library Grid panel gains a status line bound to the
+window's ``grid_status`` variable and is the panel's own scroll area (a
+height-bounded Treeview with vertical and horizontal scrollbars, expanding
+inside Setup so the window stays inside the screen).
 """
 
 from __future__ import annotations
@@ -69,6 +74,7 @@ def build(
     on_copy_fields: Callable[[], None] | None = None,
     on_templates: Callable[[], None] | None = None,
     on_lookup: Callable[[], None] | None = None,
+    grid_status: tk.StringVar | None = None,
     driver_locked: bool = False,
     modes: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
@@ -98,13 +104,15 @@ def build(
         on_import_csv:       Callback for "Import CSV...".
         on_export_csv:       Callback for "Export CSV...".
         on_tree_select:      Callback for a grid selection change.
+        grid_status:         StringVar showing the Library Grid's read state;
+                             a static "No tags loaded yet." is shown when None.
         driver_locked:       True when launched via the Master Driver; locks
                              the Run Controls panel to inherited values.
         modes:               Mode labels for the strip; the driver's own strings.
 
     Returns:
         Dict with keys: setup_frame, start_btn, controls_panel, stop_btn,
-        tree, value_entry.
+        tree, value_entry, grid_panel, grid_status_label.
     """
     frame = _SetupFrame(
         parent,
@@ -137,6 +145,7 @@ def build(
         on_templates=on_templates,
         on_lookup=on_lookup,
         on_tree_select=on_tree_select,
+        grid_status=grid_status,
     )
     widgets = frame.get_widgets()
     widgets["setup_frame"] = frame
@@ -166,6 +175,7 @@ class _SetupFrame(BaseSetupFrame):
         on_templates: Callable[[], None] | None = None,
         on_lookup: Callable[[], None] | None = None,
         on_tree_select: Callable[[object], None],
+        grid_status: tk.StringVar | None = None,
         **kwargs: Any,
     ) -> None:
         # Option state must be bound before super().__init__, which calls
@@ -186,10 +196,13 @@ class _SetupFrame(BaseSetupFrame):
         self._on_templates = on_templates
         self._on_lookup = on_lookup
         self._on_tree_select = on_tree_select
+        self._grid_status = grid_status
         #: Filled by ``_build_options`` and handed back by ``get_widgets``.
         self.tree: ttk.Treeview | None = None
         self.value_entry: tk.Entry | None = None
         self.stop_btn: tk.Button | None = None
+        self.grid_panel: tk.LabelFrame | None = None
+        self.grid_status_label: tk.Label | None = None
         super().__init__(parent, **kwargs)
 
     def get_widgets(self) -> dict[str, Any]:
@@ -200,6 +213,8 @@ class _SetupFrame(BaseSetupFrame):
                 "stop_btn": self.stop_btn,
                 "tree": self.tree,
                 "value_entry": self.value_entry,
+                "grid_panel": self.grid_panel,
+                "grid_status_label": self.grid_status_label,
             }
         )
         return widgets
@@ -375,7 +390,7 @@ class _SetupFrame(BaseSetupFrame):
             )
 
     def _build_grid(self) -> None:
-        """Build the editable grid: the file rows and their tag values."""
+        """Build the tag panel: the file rows, their tags and its scroll area."""
         frame = tk.LabelFrame(
             self,
             text="Library Grid",
@@ -385,10 +400,40 @@ class _SetupFrame(BaseSetupFrame):
             pady=6,
         )
         frame.pack(fill="both", expand=True)
+        self.grid_panel = frame
+
+        status_var = (
+            self._grid_status
+            if self._grid_status is not None
+            else tk.StringVar(master=frame, value="No tags loaded yet.")
+        )
+        self.grid_status_label = tk.Label(
+            frame,
+            textvariable=status_var,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+            font=styles.FONT_CAPTION,
+            anchor="w",
+        )
+        self.grid_status_label.grid(
+            row=0,
+            column=0,
+            columnspan=2,
+            sticky=(tk.W, tk.E),
+            padx=2,
+            pady=(0, 4),
+        )
 
         columns = ("file", *tuple(FIELD_LABELS), "custom_fields")
+        # The Treeview is the tag panel's own scroll area: the row height is
+        # bounded and both scrollbars move through rows/columns, so a large
+        # library scrolls here and never grows the window past the screen.
         self.tree = ttk.Treeview(
-            frame, columns=columns, show="headings", selectmode="extended"
+            frame,
+            columns=columns,
+            show="headings",
+            selectmode="extended",
+            height=8,
         )
         self.tree.heading("file", text="File")
         self.tree.column("file", width=240, stretch=True)
@@ -397,14 +442,14 @@ class _SetupFrame(BaseSetupFrame):
             self.tree.column(field, width=110, stretch=True)
         self.tree.heading("custom_fields", text="Custom Fields")
         self.tree.column("custom_fields", width=160, stretch=True)
-        self.tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        self.tree.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
         self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
 
         yscroll = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self.tree.yview)
-        yscroll.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        yscroll.grid(row=1, column=1, sticky=(tk.N, tk.S))
         xscroll = ttk.Scrollbar(frame, orient=tk.HORIZONTAL, command=self.tree.xview)
-        xscroll.grid(row=1, column=0, sticky=(tk.W, tk.E))
+        xscroll.grid(row=2, column=0, sticky=(tk.W, tk.E))
         self.tree.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
 
-        frame.rowconfigure(0, weight=1)
+        frame.rowconfigure(1, weight=1)
         frame.columnconfigure(0, weight=1)

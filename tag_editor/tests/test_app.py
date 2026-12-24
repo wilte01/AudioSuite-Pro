@@ -35,6 +35,10 @@ so suite teardown is shorter and nothing a test asserts changes.
 Changed in 3.7.0: locks the single-field edit row's dependency order through
 visible pack/grid layout order - the Clear field switch sits above the Value
 entry it overrides (D42).
+Changed in 3.8.0: covers the in-place Library Grid flow (D51): the automatic
+quick read on open and on folder change, page streaming, the grid panel's own
+scroll area, free tab clicks during a scan, no automatic tab switch, the
+click-only Back to Setup button, and serialized runs.
 """
 
 from __future__ import annotations
@@ -122,10 +126,18 @@ def _make_shell_app() -> Any:
     app.summary_label = MagicMock()
     app.processing_frame = "processing-tab"
     app.results_frame = "results-tab"
+    app.setup_frame = "setup-tab"
+    app.grid_status = MagicMock()
     app._log_path = ""
     app.auto_end = False
     app.start_btn = MagicMock()
     app.stop_btn = MagicMock()
+    app._run_kind = "apply"
+    app._run_in_flight = False
+    app._queued_worker = None
+    app._queued_wait_scheduled = False
+    app._quick_read_folder = ""
+    app._auto_start_scheduled = False
     app.processor = TagEditorProcessor()
     #: A run's messages and its thread: the completion and the poller read them.
     app._ui_updates = SimpleQueue()
@@ -149,9 +161,14 @@ def _neutral_argv(monkeypatch: pytest.MonkeyPatch) -> None:
     test run's -- which would both fail folder validation and look like a
     driven launch, locking the strip in every test.
     """
+    from audio_suite_shared import suite_config
+
     cli = _ui_app_module().cli_args
     monkeypatch.setattr(cli, "parse", lambda: _neutral_args())
     monkeypatch.setattr(cli, "was_launched_from_driver", lambda: False)
+    # Changed in 3.8.0: the window quick-reads a restored folder on open, so a
+    # constructor test must not read the developer's saved last directory.
+    monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
 
 
 @pytest.fixture(autouse=True)
@@ -476,7 +493,12 @@ class TestLoadRun:
         assert fake_thread.args[0] == str(tmp_path)
         app.start_btn.config.assert_called_with(state="disabled")
         app.stop_btn.config.assert_called_with(state=tkinter.NORMAL)
-        app.notebook.select.assert_called_once_with("processing-tab")
+        # Changed in 3.8.0: the scan fills the grid in place and never moves
+        # the user away from Setup (D51).
+        app.notebook.select.assert_not_called()
+        assert app._run_kind == "scan"
+        assert fake_thread.args[2] is app.processor
+        app.grid_status.set.assert_called_with("Reading tags...")
 
     def test_the_walk_fills_the_grid_and_writes_the_report(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1260,5 +1282,366 @@ class TestStopButtons:
             app.start_processing()
             assert app.processor._stop_requested is False
             assert stop_requested() is False
+        finally:
+            clear_stop()
+
+
+class TestInPlaceFlow:
+    """Changed in 3.8.0: the Library Grid fills in place inside Setup (D51)."""
+
+    def test_open_starts_a_quick_read_when_last_folder_has_files(
+        self, tmp_path: Path, app_root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import suite_config
+
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: str(tmp_path))
+        app_module = _ui_app_module()
+        started: list[tuple[Any, tuple[Any, ...]]] = []
+        monkeypatch.setattr(
+            app_module.TagEditorApp,
+            "_start_worker",
+            lambda self, target, args: started.append((target, args)),
+        )
+
+        app = app_module.TagEditorApp(app_root)
+
+        assert len(started) == 1
+        assert started[0][0] == app._run_quick_read
+        assert started[0][1][0] == str(tmp_path)
+        assert app._run_kind == "quick"
+        assert app.notebook.index(app.notebook.select()) == 0
+        assert str(app.start_btn.cget("state")) == "normal"
+        assert str(app.stop_btn.cget("state")) == "normal"
+
+    @pytest.mark.parametrize("kind", ["empty", "missing"])
+    def test_open_skips_the_quick_read_without_files(
+        self, tmp_path: Path, app_root, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        from audio_suite_shared import suite_config
+
+        folder = tmp_path / "empty"
+        if kind == "empty":
+            folder.mkdir()
+        else:
+            folder = tmp_path / "missing"
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: str(folder))
+        app_module = _ui_app_module()
+        started: list[Any] = []
+        monkeypatch.setattr(
+            app_module.TagEditorApp,
+            "_start_worker",
+            lambda self, target, args: started.append(target),
+        )
+
+        app_module.TagEditorApp(app_root)
+
+        assert started == []
+
+    def test_driver_auto_start_suppresses_the_open_quick_read(
+        self, tmp_path: Path, app_root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import suite_config
+
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        app_module = _ui_app_module()
+        args = _neutral_args(folder_path=str(tmp_path), auto_start=True)
+        monkeypatch.setattr(app_module.cli_args, "parse", lambda: args)
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        after = MagicMock()
+        monkeypatch.setattr(app_root, "after", after)
+        started: list[Any] = []
+        monkeypatch.setattr(
+            app_module.TagEditorApp,
+            "_start_worker",
+            lambda self, target, args: started.append(target),
+        )
+
+        built = app_module.TagEditorApp(app_root)
+        # Undo the patched ``after`` before the fixture tears the window down.
+        monkeypatch.undo()
+
+        assert started == []
+        assert built._auto_start_scheduled is True
+        assert any(call.args and call.args[0] == 1500 for call in after.call_args_list)
+
+    def test_browse_starts_a_quick_read_for_a_new_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = _make_shell_app()
+        previous = tmp_path / "old"
+        previous.mkdir()
+        chosen = tmp_path / "new"
+        chosen.mkdir()
+        (chosen / "a.mp3").write_bytes(b"x")
+        app.folder_path.get.return_value = str(previous)
+
+        def _choose(**_kwargs: Any) -> None:
+            app.folder_path.get.return_value = str(chosen)
+
+        monkeypatch.setattr(app, "_browse_folder_standard", _choose)
+        monkeypatch.setattr(app, "_start_quick_read", MagicMock())
+
+        app._browse_folder()
+
+        app._start_quick_read.assert_called_once_with()
+
+    def test_committing_the_entry_quick_reads_only_a_changed_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        monkeypatch.setattr(app, "_start_quick_read", MagicMock())
+
+        app._quick_read_folder = str(tmp_path)
+        app._on_source_entry_committed()
+        app._start_quick_read.assert_not_called()
+
+        app._quick_read_folder = ""
+        app._on_source_entry_committed()
+        app._start_quick_read.assert_called_once_with()
+
+    def test_the_tag_panel_has_its_own_scroll_area_in_setup(
+        self, app_root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import suite_config
+
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        app = _ui_app_module().TagEditorApp(app_root)
+
+        assert app.tree.master is app.grid_panel
+        assert app.grid_panel.master is app._setup_frame
+        assert app._setup_frame.master is app.setup_frame
+        assert str(app.grid_panel.cget("text")) == "Library Grid"
+        assert app.grid_status_label.master is app.grid_panel
+        assert str(app.grid_status_label.cget("textvariable")) == str(app.grid_status)
+        assert app.grid_status.get() == "No tags loaded yet."
+        scrollbars = [
+            child
+            for child in app.grid_panel.winfo_children()
+            if isinstance(child, ttk.Scrollbar)
+        ]
+        assert {str(bar.cget("orient")) for bar in scrollbars} == {
+            "vertical",
+            "horizontal",
+        }
+        assert int(app.grid_panel.pack_info()["expand"]) == 1
+        assert int(app.tree.cget("height")) == 8
+
+    def test_back_to_setup_button_is_click_only(
+        self, app_root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import suite_config
+
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        app = _ui_app_module().TagEditorApp(app_root)
+        app.notebook.select(app.results_frame)
+        buttons = [
+            button
+            for button in _widgets(app_root, tkinter.Button)
+            if button.cget("text") == "Back to Setup"
+        ]
+
+        assert len(buttons) == 1
+        assert buttons[0].master is app.summary_label.master
+        assert app.notebook.select() == str(app.results_frame)
+        # Refreshing the Results tab without showing it moves nothing.
+        app._render_completion(1.0, False)
+        assert app.notebook.select() == str(app.results_frame)
+        buttons[0].invoke()
+        assert app.notebook.select() == str(app.setup_frame)
+
+    def test_tabs_stay_clickable_and_no_auto_switch_during_a_scan(
+        self, tmp_path: Path, app_root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import suite_config
+
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        app = _ui_app_module().TagEditorApp(app_root)
+        monkeypatch.setattr(app, "_start_worker", lambda target, args: None)
+        app.folder_path.set(str(tmp_path))
+
+        app.start_processing()
+
+        assert app._run_in_flight is True
+        assert app.notebook.select() == str(app.setup_frame)
+        for frame in (app.processing_frame, app.results_frame, app.setup_frame):
+            assert str(app.notebook.tab(frame, "state")) == "normal"
+            app.notebook.select(frame)
+            assert app.notebook.select() == str(frame)
+
+    def test_a_quick_read_fills_the_grid_without_touching_results(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = _make_shell_app()
+        for name in ("a.mp3", "b.mp3"):
+            (tmp_path / name).write_bytes(b"x")
+        (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(
+            "tag_editor.core.processor.read_editor_fields",
+            lambda path: {"title": Path(path).stem},
+        )
+        processor = TagEditorProcessor()
+        app._run_kind = "quick"
+
+        app._run_quick_read(str(tmp_path), processor)
+        app._poll_ui_updates()
+
+        assert set(app._rows) == {str(tmp_path / "a.mp3"), str(tmp_path / "b.mp3")}
+        assert app.tree.insert.call_count == 2
+        assert app.grid_status.set.call_args.args[0] == "Loaded 2 audio file(s)"
+        assert app.overall_status.set.call_args.args[0] == "Loaded 2 audio file(s)"
+        app.notebook.select.assert_not_called()
+        app.summary_label.config.assert_not_called()
+        app.stop_btn.config.assert_called_with(state=tkinter.DISABLED)
+
+    def test_a_scan_page_is_appended_without_clearing_the_grid(self) -> None:
+        app = _make_shell_app()
+        row1 = TagRow(path=Path("a.mp3"), values={"title": "A"})
+        row2 = TagRow(path=Path("b.mp3"), values={"title": "B"})
+
+        app._on_scan_page(rows=[row1], processed=1, total=2)
+        app._poll_ui_updates()
+        app._on_scan_page(rows=[row2], processed=2, total=2)
+        app._poll_ui_updates()
+
+        assert set(app._rows) == {"a.mp3", "b.mp3"}
+        assert app.tree.insert.call_count == 2
+        app.tree.delete.assert_not_called()
+
+    def test_stop_ends_a_quick_read_and_reports_the_rows_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = _make_shell_app()
+        for name in ("a.mp3", "b.mp3", "c.mp3"):
+            (tmp_path / name).write_bytes(b"x")
+        processor = TagEditorProcessor()
+        calls: list[str] = []
+
+        def _read(path: Path) -> dict[str, str]:
+            calls.append(str(path))
+            if len(calls) == 1:
+                processor.stop()
+            return {"title": Path(path).stem}
+
+        monkeypatch.setattr("tag_editor.core.processor.read_editor_fields", _read)
+        app._run_kind = "quick"
+
+        app._run_quick_read(str(tmp_path), processor)
+        app._poll_ui_updates()
+
+        assert len(app._rows) == 1
+        assert (
+            app.grid_status.set.call_args.args[0] == "Reading stopped after 1 file(s)."
+        )
+
+    def test_a_full_scan_refreshes_results_without_selecting_the_tab(
+        self, tmp_path: Path
+    ) -> None:
+        app = _make_shell_app()
+        app._run_kind = "scan"
+        app._run_folder = str(tmp_path)
+        app._log_path = str(tmp_path / "tag_editor_scan_log.txt")
+        rows = [TagRow(path=Path("a.mp3"), values={"title": "A"})]
+
+        app._finish_scan(
+            header=["header\n"],
+            total=2,
+            processed=2,
+            skipped=1,
+            errors=0,
+            duration_secs=3.0,
+            log_entries=["[READ] a.mp3\n"],
+            rows=rows,
+        )
+        app._poll_ui_updates()
+        _run_scheduled(app, "_render_completion")
+
+        app.notebook.select.assert_not_called()
+        app.completion_label.config.assert_called_with(text="Run Complete!")
+        assert app.grid_status.set.call_args.args[0] == "Loaded 1 audio file(s)"
+        assert (tmp_path / "tag_editor_scan_log.txt").is_file()
+        app.tree.insert.assert_not_called()
+
+    def test_an_apply_completion_still_selects_results(self, tmp_path: Path) -> None:
+        app = _make_shell_app()
+        app._run_kind = "apply"
+        app._run_mode = "Dry Run"
+        app._run_folder = str(tmp_path)
+        app._log_path = str(tmp_path / "tag_editor_dry_run_log.txt")
+
+        app._finish_apply(
+            header=["header\n"],
+            total=1,
+            processed=1,
+            skipped=0,
+            errors=0,
+            duration_secs=1.0,
+            log_entries=["[WOULD WRITE] a.mp3\n"],
+            results=[],
+            changed=1,
+            written=0,
+        )
+        app._poll_ui_updates()
+        _run_scheduled(app, "_render_completion")
+
+        app.notebook.select.assert_called_once_with("results-tab")
+
+    def test_a_quick_read_leaves_the_scan_button_enabled(self) -> None:
+        app = _make_shell_app()
+
+        app._prepare_run("Reading tags...", quick=True)
+
+        app.start_btn.config.assert_not_called()
+        app.notebook.select.assert_not_called()
+        app.stop_btn.config.assert_called_with(state=tkinter.NORMAL)
+
+    def test_a_second_run_waits_for_the_run_in_flight(self) -> None:
+        from audio_suite_shared.run_stop import clear_stop, stop_requested
+
+        app = _make_shell_app()
+        clear_stop()
+        try:
+            app._run_in_flight = True
+            started: list[str] = []
+
+            def _queued() -> None:
+                started.append("queued")
+
+            app._launch_or_queue(_queued)
+
+            assert app._queued_worker is _queued
+            assert started == []
+            app.root.after.assert_called_with(50, app._start_queued_when_idle)
+            assert app.processor._stop_requested is True
+            assert stop_requested() is True
+
+            # The in-flight run finishes, then the waiter starts the queue.
+            app._run_in_flight = False
+            app._run_thread = None
+            app._start_queued_when_idle()
+
+            assert started == ["queued"]
+            assert app._queued_worker is None
+            assert app._run_in_flight is True
+        finally:
+            clear_stop()
+
+    def test_stop_cancels_a_queued_run(self) -> None:
+        from audio_suite_shared.run_stop import clear_stop
+
+        app = _make_shell_app()
+        clear_stop()
+        try:
+            app._queued_worker = lambda: pytest.fail("the queued run must not start")
+            app._run_in_flight = True
+
+            app.stop_processing()
+
+            assert app._queued_worker is None
+            assert app.processor._stop_requested is True
+            app._run_in_flight = False
+            app._start_queued_when_idle()
         finally:
             clear_stop()

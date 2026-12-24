@@ -17,7 +17,7 @@ Changed in 3.7.0: refreshes the measured figures for the WP-7 stage 2 tree
 range, 236k test lines on the cover).
 
 Changed in 3.8.0: refreshes the measured figures for the 3.8.0 tree
-(59,322 Markdown lines, 16,481 collected tests, £277k - 809k replacement
+(59,376 Markdown lines, 16,501 collected tests, £278k - 811k replacement
 range, 241k test lines on the cover).
 """
 
@@ -50,14 +50,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (59,322 exact at 3.8.0).
-MARKDOWN_LINES = "59,300"
+#: Rounded Markdown line count quoted on slide 7 (59,376 exact at 3.8.0).
+MARKDOWN_LINES = "59,400"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "191k"
 PRODUCTION_ROUND = "191,000"
-TEST_COUNT = "16,481"
+TEST_COUNT = "16,501"
 TEST_MODULES = "575"
-REPLACEMENT_RANGE = "£277k - 809k (central ~432k)"
+REPLACEMENT_RANGE = "£278k - 811k (central ~432k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -858,7 +858,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("883", "commits in 92 days", "one continuous build cycle", NAVY),
+        ("885", "commits in 93 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

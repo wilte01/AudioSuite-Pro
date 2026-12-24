@@ -169,6 +169,20 @@ used once, and every bullet belongs to exactly one of them.
   button under the row stores the free Discogs API token the fallback needs.
   The guide explains both lookups and when to use each. The Setup figure is
   updated.
+- **The Tag Editor fills the Library Grid in place, and a folder reads its tags
+  as soon as it has files.** Opening the window now starts a quick read when
+  the Source Music Directory already holds files, and choosing a new folder
+  starts another; the first page of tags appears at once and the rest fill the
+  grid in the background, so a large folder does not freeze the window.
+  LOAD & SCAN LIBRARY still runs the full scan and writes the scan report, but
+  the tags now fill the grid inside Setup with the file list in view and the
+  window stays where it is. Setup, Processing and Results are clickable at any
+  time, even during a scan; Processing shows the progress strip with Stop, and
+  Stop ends the read, the scan and the progress strip. No run moves you to
+  Setup, and a full scan refreshes the Results summary without taking you
+  there. Results stays the home of the write job and gains a Back to Setup
+  button that works only when clicked. The Glossary now holds 88 definitions,
+  adding quick read.
 
 ### Fixed
 - **CD Ripper now verifies AccurateRip v2 submissions correctly and detects

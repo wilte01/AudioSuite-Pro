@@ -312,6 +312,26 @@ used once, and every bullet belongs to exactly one of them.
   `test_metadata_config_panel.py` lock the wording and token dialog. The CD
   Ripper guide adds a Discogs Lookup (Fallback) section and the CLI reference
   lists the new order; the Setup figure is recaptured and the guides rebuilt.
+- **Tag Editor in-place tag flow (D51).** The three-tab shell keeps its shared
+  Run Controls strip and the shared Processing and Results builders.
+  `tag_editor/core/processor.py` adds `SCAN_PAGE_SIZE = 25` and optional
+  `on_page` / `page_size` to `run_scan`, streaming loaded `TagRow` pages before
+  the unchanged completion payload. `audio_suite_shared/suite_app.py`
+  `render_completion` / `_render_completion` gain `show_results=True`, so a
+  scan refreshes the Results labels without selecting the tab while an apply
+  run still selects Results. `tag_editor/ui/setup_tab.py` makes the Library
+  Grid panel the tag panel: a status label bound to `grid_status`, a
+  height-bounded Treeview and its own vertical/horizontal scroll area.
+  `tag_editor/ui/app.py` starts a quick read on open and on a new folder,
+  streams pages through `_on_scan_page`, serialises runs (`_run_in_flight`,
+  `_queued_worker`, `_launch_or_queue`, `_start_queued_when_idle`), lets Stop
+  cancel a queued run, removes every automatic tab switch from `_prepare_run`,
+  and adds the click-only Back to Setup button on Results. Tests add
+  `TestInPlaceFlow` (no automatic tab switch, tabs clickable during a scan,
+  quick read paging and stop, scroll area, Back to Setup, serialised runs) and
+  `TestScanPages`; the Tag Editor guide, Glossary entry (`quick read`, floor
+  88), figures and `.docx` files are updated, as are the Tag Editor setup
+  figure in `utilities/capture_guide_shots.py` and the CHANGELOG counts.
 
 ## [3.6.0] - 2026-12-21
 

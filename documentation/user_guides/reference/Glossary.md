@@ -150,6 +150,12 @@ says what the word means and when you will meet it.
 | pitch | How high or low a sound is. Pitch / Time moves it up or down, and one octave is a doubling of its frequency. |
 | playlist | A list that names music files in the order they play. Playlist loudness in the Refinery's Normalise stage gives every file the same target. |
 
+## Q
+
+| Word | What it means |
+| --- | --- |
+| quick read | The tag read the Tag Editor starts by itself when the Source Music Directory holds files. It fills the Library Grid in pages without a click. |
+
 ## R
 
 | Word | What it means |
