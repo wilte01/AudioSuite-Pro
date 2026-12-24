@@ -17,7 +17,7 @@ Changed in 3.8.0: the Markdown-line comment lock names the 3.8.0 figure
 figures list covers the 3.7.0 sale-pack figures.
 
 Changed in 3.8.0: refreshes the sale-pack figures and the commit card for the
-D51 tree (885 commits in 93 days).
+D52 tree (886 commits in 93 days).
 """
 
 from __future__ import annotations

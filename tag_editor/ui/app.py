@@ -1,8 +1,9 @@
 """Tkinter UI for the Tag Editor.
 
 The Tag Editor is the suite's interactive grid: the load walk fills a table of
-files and their editable tag values, and the user applies validated single-field
-edits, bulk transformations or a CSV import to the rows they select.
+files and their editable tag values, and the user prepares validated tag
+requests (single-field edit, bulk transformation, Copy fields, saved template,
+CSV import or online Lookup) and runs them together from EXECUTE TAG REQUESTS.
 
 Changed in 2.2.1: the window is built on the suite's shared pieces (maintenance
 item U5) — the palette Help bar, a three-tab notebook, the shared Processing tab
@@ -56,15 +57,20 @@ so this window supplies only the run's rows (D32).
 # Changed in 3.7.0: the grid shows the extended fields and a Custom Fields
 # summary; templates and Copy Fields carry extended and custom fields, and
 # artwork cells show a short summary instead of the data URI (plan WP-7).
-# Changed in 3.8.0: Lookup... opens the metadata lookup panel and applies the
-# ticked candidate fields through the normal validated dry-run/undo path
-# (plan WP-8).
+# Changed in 3.8.0: the Lookup tick box opens the metadata lookup panel and
+# adds the ticked candidate fields as a Lookup tag request; EXECUTE TAG
+# REQUESTS runs it through the normal validated dry-run/undo path (plan WP-8).
 # Changed in 3.8.0: the Library Grid fills in place inside Setup.  Opening the
 # window with a folder, or choosing a new folder, starts a quick read that
-# streams rows in pages; LOAD & SCAN LIBRARY still runs the full scan and writes
-# the scan report, but neither run selects a tab.  Runs are serialized so a
-# second request waits for the one in flight, Processing stays a progress strip
-# with Stop, and Results gains a click-only Back to Setup button (D51).
+# streams rows in pages; the full scan writes the scan report, but neither run
+# selects a tab.  Runs are serialised so a second request waits for the one in
+# flight, Processing stays a progress strip with Stop, and Results gains a
+# click-only Back to Setup button (D51).
+# Changed in 3.8.0: every immediate tag action becomes a tick box and the start
+# button reads EXECUTE TAG REQUESTS.  The tick boxes collect the single-field,
+# bulk, Copy fields, template, CSV and Lookup requests without writing; the
+# button runs all ticked requests in one apply run, or the full scan when none
+# is ticked (D52).
 # Changed in 3.3.1: the Setup tab says what a run does.
 
 from __future__ import annotations
@@ -74,6 +80,8 @@ import os
 import sys
 import tkinter as tk
 from collections.abc import Callable
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
@@ -159,6 +167,9 @@ APPLY_LABEL = "Files changed"
 #: The Library Grid panel's opening status line.
 GRID_EMPTY_TEXT = "No tags loaded yet."
 
+#: The request summary line before any tag-request tick box is ticked.
+REQUEST_SUMMARY_EMPTY = "No tag requests ticked — EXECUTE runs a full scan."
+
 
 def _folder_has_entries(folder: str) -> bool:
     """Return True when *folder* holds at least one entry.
@@ -177,6 +188,26 @@ def _folder_has_entries(folder: str) -> bool:
             return any(True for _ in entries)
     except OSError:
         return False
+
+
+def _short_name(path: Path, limit: int = 18) -> str:
+    """Return a short display name for the request summary line."""
+    name = path.name
+    if len(name) <= limit:
+        return name
+    return name[: limit - 3] + "..."
+
+
+@dataclass
+class _TagRequestBatch:
+    """Edits and report extras collected from the ticked tag requests."""
+
+    edits: list[FieldEdit] = dataclass_field(default_factory=list)
+    actions: list[str] = dataclass_field(default_factory=list)
+    extra_entries: list[str] = dataclass_field(default_factory=list)
+    extra_summary: list[tuple[str, str]] = dataclass_field(default_factory=list)
+    warnings: list[str] = dataclass_field(default_factory=list)
+    notices: list[str] = dataclass_field(default_factory=list)
 
 
 class TagEditorApp(SuiteApp):
@@ -249,6 +280,15 @@ class TagEditorApp(SuiteApp):
         self.bulk_field_var: tk.StringVar = tk.StringVar(value="genre")
         self.second_field_var: tk.StringVar = tk.StringVar(value="album_artist")
         self.case_mode_var: tk.StringVar = tk.StringVar(value="Title Case")
+        #: Tag-request tick boxes: ticked requests wait for the start button.
+        self.single_request_var = tk.BooleanVar(value=False)
+        self.bulk_request_var = tk.BooleanVar(value=False)
+        self.copy_request_var = tk.BooleanVar(value=False)
+        self.template_request_var = tk.BooleanVar(value=False)
+        self.csv_request_var = tk.BooleanVar(value=False)
+        self.lookup_request_var = tk.BooleanVar(value=False)
+        #: Names the ticked requests, or the full-scan fallback when none is.
+        self.request_summary_var = tk.StringVar(value=REQUEST_SUMMARY_EMPTY)
 
         #: Mirrors of the driver's orchestration strip.  Auto Start/Auto End are
         #: honoured; Clear Logs and Parallel are display-only because the
@@ -291,6 +331,13 @@ class TagEditorApp(SuiteApp):
         self._pending_extra_summary: tuple[tuple[str, str], ...] = ()
         self._pending_warnings: tuple[str, ...] = ()
 
+        #: Inputs chosen for the ticked requests, snapshotted before Execute.
+        self._pending_copy: tuple[Path, dict[str, str], tuple[str, ...]] | None = None
+        self._pending_template: TagTemplate | None = None
+        self._pending_csv: Path | None = None
+        self._pending_lookup: tuple[dict[str, str], str, str] | None = None
+        self._lookup_panel: LookupPanel | None = None
+
         super().__init__(root)
         # The shared Processing tab starts at "Waiting..."; this window has
         # always said "Ready" until a run begins.
@@ -329,16 +376,22 @@ class TagEditorApp(SuiteApp):
             bulk_field_var=self.bulk_field_var,
             second_field_var=self.second_field_var,
             case_mode_var=self.case_mode_var,
+            single_request_var=self.single_request_var,
+            bulk_request_var=self.bulk_request_var,
+            copy_request_var=self.copy_request_var,
+            template_request_var=self.template_request_var,
+            csv_request_var=self.csv_request_var,
+            lookup_request_var=self.lookup_request_var,
+            request_summary_var=self.request_summary_var,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             on_stop=self.stop_processing,
-            on_apply_selection=self.apply_selection,
-            on_apply_bulk=self.apply_bulk_selection,
-            on_import_csv=self.import_csv,
+            on_request_changed=self._refresh_request_summary,
+            on_import_csv=self._on_import_csv_toggled,
             on_export_csv=self.export_csv,
-            on_copy_fields=self.copy_fields,
-            on_templates=self.templates,
-            on_lookup=self.lookup,
+            on_copy_fields=self._on_copy_fields_toggled,
+            on_templates=self._on_templates_toggled,
+            on_lookup=self._on_lookup_toggled,
             on_tree_select=self._on_tree_select,
             grid_status=self.grid_status,
             driver_locked=self._launched_from_driver,
@@ -352,6 +405,7 @@ class TagEditorApp(SuiteApp):
         self.controls_panel = widgets["controls_panel"]
         self.grid_panel: tk.LabelFrame = widgets["grid_panel"]
         self.grid_status_label: tk.Label = widgets["grid_status_label"]
+        self.request_summary_label: tk.Label = widgets["request_summary_label"]
         source_entry = self.controls_panel.source_entry
         source_entry.bind("<Return>", self._on_source_entry_committed)
         source_entry.bind("<FocusOut>", self._on_source_entry_committed)
@@ -434,7 +488,13 @@ class TagEditorApp(SuiteApp):
     # ── Load run ──────────────────────────────────────────────────────────────
 
     def start_processing(self) -> None:
-        """Validate the source folder, then launch the load walk."""
+        """Run the ticked tag requests, or a full scan when none is ticked.
+
+        With no request tick box ticked the start button keeps its full-scan
+        job: it reads every file in the folder and writes the scan report.
+        With one or more requests ticked, it collects them into one apply run
+        so the report, the undo batch and the Results summary cover the batch.
+        """
         folder = self.folder_path.get().strip()
         if not folder:
             messagebox.showerror(
@@ -455,10 +515,43 @@ class TagEditorApp(SuiteApp):
             )
             return
 
+        if not self._any_tag_request_ticked():
+            self._start_full_scan(folder)
+            return
+
+        batch = self._collect_tag_requests()
+        if batch is None:
+            return
+        if not batch.edits:
+            if batch.notices:
+                self.overall_status.set(batch.notices[0])
+            elif batch.actions:
+                self.overall_status.set(
+                    f"{'; '.join(batch.actions)}: no edits to apply."
+                )
+            else:
+                self.overall_status.set("No edits to apply.")
+            return
+        for notice in batch.notices:
+            batch.extra_summary.append(("No changes", notice))
+        self._start_apply(
+            batch.edits,
+            action="; ".join(batch.actions),
+            extra_entries=tuple(batch.extra_entries),
+            extra_summary=tuple(batch.extra_summary),
+            warnings=tuple(batch.warnings),
+        )
+
+    def _start_full_scan(self, folder: str) -> None:
+        """Run the full library scan and write its report.
+
+        Args:
+            folder: The validated source directory.
+        """
         mode = self.run_mode.get()
         header: list[str] = [
             "TAG EDITOR REPORT\n",
-            "Action: load library\n",
+            "Action: full library scan\n",
             f"Directory: {folder}\n",
             "=" * 60 + "\n",
         ]
@@ -724,39 +817,132 @@ class TagEditorApp(SuiteApp):
         self._set_grid_status(status)
         self.overall_status.set(status)
 
-    # ── Apply runs ────────────────────────────────────────────────────────────
+    # ── Tag requests ──────────────────────────────────────────────────────────
 
-    def apply_selection(self) -> None:
-        """Apply the selected field edit to every highlighted row."""
+    def _any_tag_request_ticked(self) -> bool:
+        """Return True when at least one tag-request tick box is ticked."""
+        return any(
+            var.get()
+            for var in (
+                self.single_request_var,
+                self.bulk_request_var,
+                self.copy_request_var,
+                self.template_request_var,
+                self.csv_request_var,
+                self.lookup_request_var,
+            )
+        )
+
+    def _refresh_request_summary(self) -> None:
+        """Name the ticked requests in the Setup summary line."""
+        summary = getattr(self, "request_summary_var", None)
+        if summary is None:
+            return
+        parts: list[str] = []
+        if self.single_request_var.get():
+            parts.append("single field edit")
+        if self.bulk_request_var.get():
+            parts.append("bulk operation")
+        if self.copy_request_var.get():
+            if self._pending_copy is None:
+                parts.append("copy fields")
+            else:
+                parts.append(f"copy fields from {_short_name(self._pending_copy[0])}")
+        if self.template_request_var.get():
+            if self._pending_template is None:
+                parts.append("template")
+            else:
+                parts.append(f"template {self._pending_template.name!r}")
+        if self.csv_request_var.get():
+            if self._pending_csv is None:
+                parts.append("import CSV")
+            else:
+                parts.append(f"import {_short_name(self._pending_csv)}")
+        if self.lookup_request_var.get():
+            if self._pending_lookup is None:
+                parts.append("lookup")
+            else:
+                _fields, provider, provider_id = self._pending_lookup
+                label = provider if not provider_id else f"{provider} {provider_id}"
+                parts.append(f"lookup {label}")
+        summary.set(f"Ticked: {'; '.join(parts)}" if parts else REQUEST_SUMMARY_EMPTY)
+
+    def _on_copy_fields_toggled(self) -> None:
+        """Choose the Copy fields reference when its tick box is ticked."""
+        if self.copy_request_var.get():
+            self.copy_fields()
+        else:
+            self._clear_copy_request()
+
+    def _on_templates_toggled(self) -> None:
+        """Choose or save a template when its tick box is ticked."""
+        if self.template_request_var.get():
+            self.templates()
+        else:
+            self._clear_template_request()
+
+    def _on_import_csv_toggled(self) -> None:
+        """Choose the CSV file when its tick box is ticked."""
+        if self.csv_request_var.get():
+            self.import_csv()
+        else:
+            self._clear_csv_request()
+
+    def _on_lookup_toggled(self) -> None:
+        """Open the Lookup panel when its tick box is ticked."""
+        if self.lookup_request_var.get():
+            self.lookup()
+        else:
+            self._clear_lookup_request()
+
+    def _collect_tag_requests(self) -> _TagRequestBatch | None:
+        """Build one apply batch from the ticked requests, or None on error."""
+        batch = _TagRequestBatch()
+        if self.single_request_var.get() and not self._add_single_request(batch):
+            return None
+        if self.bulk_request_var.get() and not self._add_bulk_request(batch):
+            return None
+        if self.copy_request_var.get() and not self._add_copy_request(batch):
+            return None
+        if self.template_request_var.get() and not self._add_template_request(batch):
+            return None
+        if self.csv_request_var.get() and not self._add_csv_request(batch):
+            return None
+        if self.lookup_request_var.get() and not self._add_lookup_request(batch):
+            return None
+        return batch
+
+    def _add_single_request(self, batch: _TagRequestBatch) -> bool:
+        """Add the single-field edit for the highlighted rows to *batch*."""
         selection = self.tree.selection()
         if not selection:
             messagebox.showwarning("Tag Editor", "Select at least one file row.")
-            return
-        path = self._rows.get(selection[0])
-        if path is None:
+            return False
+        if self._rows.get(selection[0]) is None:
             messagebox.showwarning("Tag Editor", "Load the grid before editing.")
-            return
+            return False
         try:
             field = normalize_field(self.field_var.get())
         except AudioSuiteError as exc:
             messagebox.showerror("Tag Editor", str(exc))
-            return
+            return False
 
         value = None if self.clear_var.get() else self.value_var.get()
-        edits = [
+        batch.edits.extend(
             FieldEdit(path=self._rows[iid][0], field=field, value=value)
             for iid in selection
             if iid in self._rows
-        ]
+        )
         label = FIELD_LABELS.get(field, field)
-        self._start_apply(edits, action=f"Single field edit: {label}")
+        batch.actions.append(f"Single field edit: {label}")
+        return True
 
-    def apply_bulk_selection(self) -> None:
-        """Apply the selected bulk operation to every highlighted row."""
+    def _add_bulk_request(self, batch: _TagRequestBatch) -> bool:
+        """Add the bulk operation for the highlighted rows to *batch*."""
         selection = self.tree.selection()
         if not selection:
             messagebox.showwarning("Tag Editor", "Select at least one file row.")
-            return
+            return False
         rows = [
             TagRow(path=self._rows[iid][0], values=dict(self._rows[iid][1]))
             for iid in selection
@@ -764,7 +950,7 @@ class TagEditorApp(SuiteApp):
         ]
         if not rows:
             messagebox.showwarning("Tag Editor", "Load the grid before editing.")
-            return
+            return False
         operation = self.bulk_operation_var.get()
         try:
             edits = build_bulk_edits(
@@ -776,48 +962,71 @@ class TagEditorApp(SuiteApp):
             )
         except AudioSuiteError as exc:
             messagebox.showerror("Tag Editor", str(exc))
-            return
-        if not edits:
-            self.overall_status.set(
+            return False
+        batch.actions.append(f"Bulk operation: {operation}")
+        if edits:
+            batch.edits.extend(edits)
+        else:
+            batch.notices.append(
                 f"{operation}: no changes — every selected row already matches."
             )
-            return
-        self._start_apply(edits, action=f"Bulk operation: {operation}")
+        return True
 
-    def import_csv(self) -> None:
-        """Apply a CSV of per-file field edits to the loaded library."""
+    def import_csv(self) -> bool:
+        """Choose a CSV file for the Import CSV tag request."""
         directory = self.folder_path.get().strip()
         if not directory:
             messagebox.showerror(
                 "Tag Editor", "Select a music library directory first."
             )
-            return
+            self._clear_csv_request()
+            return False
         selected = filedialog.askopenfilename(
             title="Import Tag CSV",
             filetypes=[("CSV files", "*.csv"), ("All files", "*.*")],
         )
         if not selected:
-            return
+            self._clear_csv_request()
+            return False
+        self._pending_csv = Path(selected)
+        self.csv_request_var.set(True)
+        self._refresh_request_summary()
+        return True
+
+    def _clear_csv_request(self) -> None:
+        """Clear the pending CSV request and untick its box."""
+        self._pending_csv = None
+        self.csv_request_var.set(False)
+        self._refresh_request_summary()
+
+    def _add_csv_request(self, batch: _TagRequestBatch) -> bool:
+        """Plan the chosen CSV import and add it to *batch*."""
+        if self._pending_csv is None:
+            messagebox.showerror("Tag Editor", "Choose a CSV file to import.")
+            return False
+        directory = self.folder_path.get().strip()
+        if not directory:
+            messagebox.showerror(
+                "Tag Editor", "Select a music library directory first."
+            )
+            return False
         try:
-            plan = build_import_plan(Path(selected), Path(directory))
+            plan = build_import_plan(self._pending_csv, Path(directory))
         except AudioSuiteError as exc:
             messagebox.showerror("Tag Editor", str(exc))
-            return
-
-        extra_summary: list[tuple[str, str]] = [
-            ("CSV rows read", str(plan.row_count)),
-        ]
-        if plan.ignored_columns:
-            extra_summary.append(("Ignored columns", ", ".join(plan.ignored_columns)))
-        self._start_apply(
-            plan.edits,
-            action=f"CSV import: {Path(selected).name}",
-            extra_entries=tuple(
-                f"[SKIPPED]   CSV row: {row_error}\n" for row_error in plan.row_errors
-            ),
-            extra_summary=tuple(extra_summary),
-            warnings=tuple(plan.row_errors),
+            return False
+        batch.edits.extend(plan.edits)
+        batch.actions.append(f"CSV import: {self._pending_csv.name}")
+        batch.extra_entries.extend(
+            f"[SKIPPED]   CSV row: {row_error}\n" for row_error in plan.row_errors
         )
+        batch.extra_summary.append(("CSV rows read", str(plan.row_count)))
+        if plan.ignored_columns:
+            batch.extra_summary.append(
+                ("Ignored columns", ", ".join(plan.ignored_columns))
+            )
+        batch.warnings.extend(plan.row_errors)
+        return True
 
     def export_csv(self) -> None:
         """Write the loaded grid to a CSV file."""
@@ -855,22 +1064,42 @@ class TagEditorApp(SuiteApp):
             self._rows[iid][0] for iid in self.tree.selection() if iid in self._rows
         ]
 
-    def lookup(self) -> None:
-        """Open the metadata lookup panel for the selected row."""
+    def lookup(self) -> LookupPanel | None:
+        """Open the metadata lookup panel; ticked fields become a request."""
         paths = self._selected_paths()
         if not paths:
             messagebox.showwarning("Tag Editor", "Select at least one file row.")
-            return
-        self._lookup_panel = LookupPanel(
+            self._clear_lookup_request()
+            return None
+        panel = LookupPanel(
             self.root,
             selected_path=paths[0],
-            on_apply=self._apply_lookup_candidate,
+            on_apply=self._queue_lookup_candidate,
         )
+        self._lookup_panel = panel
+        panel.bind("<Destroy>", self._on_lookup_panel_closed, add="+")
+        self._refresh_request_summary()
+        return panel
 
-    def _apply_lookup_candidate(
+    def _clear_lookup_request(self) -> None:
+        """Clear the pending Lookup request and untick its box."""
+        self._pending_lookup = None
+        self.lookup_request_var.set(False)
+        self._refresh_request_summary()
+
+    def _on_lookup_panel_closed(self, event: Any) -> None:
+        """Untick Lookup when its panel closes without adding a request."""
+        panel = getattr(self, "_lookup_panel", None)
+        if panel is None or event.widget is not panel:
+            return
+        self._lookup_panel = None
+        if self._pending_lookup is None:
+            self._clear_lookup_request()
+
+    def _queue_lookup_candidate(
         self, fields: dict[str, str], candidate: object
     ) -> None:
-        """Apply ticked lookup fields to the selected rows.
+        """Store ticked lookup fields as the pending Lookup tag request.
 
         Args:
             fields: Field name → chosen value from the lookup panel.
@@ -880,22 +1109,47 @@ class TagEditorApp(SuiteApp):
         if not paths:
             messagebox.showwarning("Tag Editor", "Select at least one file row.")
             return
+        if not fields:
+            return
         provider = getattr(candidate, "provider", "lookup")
         provider_id = getattr(candidate, "provider_id", "")
+        self._pending_lookup = (dict(fields), str(provider), str(provider_id))
+        self.lookup_request_var.set(True)
+        self._refresh_request_summary()
+        panel = getattr(self, "_lookup_panel", None)
+        if panel is not None:
+            panel.destroy()
+
+    def _add_lookup_request(self, batch: _TagRequestBatch) -> bool:
+        """Add the pending Lookup request for the selected rows to *batch*."""
+        if self._pending_lookup is None:
+            messagebox.showerror(
+                "Tag Editor", "Use Lookup to add fields to the tag requests."
+            )
+            return False
+        paths = self._selected_paths()
+        if not paths:
+            messagebox.showwarning("Tag Editor", "Select at least one file row.")
+            return False
+        fields, provider, provider_id = self._pending_lookup
         edits = [
             FieldEdit(path=path, field=field, value=value)
             for path in paths
             for field, value in fields.items()
         ]
         if not edits:
-            return
-        self._start_apply(edits, action=f"Lookup: {provider} {provider_id}".strip())
+            messagebox.showerror("Tag Editor", "Choose at least one lookup field.")
+            return False
+        batch.edits.extend(edits)
+        batch.actions.append(f"Lookup: {provider} {provider_id}".strip())
+        return True
 
-    def copy_fields(self) -> None:
-        """Copy chosen fields from a reference file onto the selected rows."""
+    def copy_fields(self) -> bool:
+        """Choose a reference and fields for the Copy fields request."""
         if not self._selected_paths():
             messagebox.showwarning("Tag Editor", "Select at least one file row.")
-            return
+            self._clear_copy_request()
+            return False
         reference = filedialog.askopenfilename(
             title="Copy Fields From",
             filetypes=[
@@ -904,49 +1158,107 @@ class TagEditorApp(SuiteApp):
             ],
         )
         if not reference:
-            return
+            self._clear_copy_request()
+            return False
         requested = simpledialog.askstring(
             "Copy Fields",
             "Fields to copy (comma-separated):",
             initialvalue="title,artist,album,album_artist",
         )
         if not requested:
-            return
+            self._clear_copy_request()
+            return False
         try:
             names = parse_fields(requested)
             template = template_from_file(reference, names)
         except AudioSuiteError as exc:
             messagebox.showerror("Tag Editor", str(exc))
-            return
-        absent = [name for name in names if name not in template.fields]
-        edits = [
-            FieldEdit(path=path, field=name, value=value)
-            for path in self._selected_paths()
-            for name, value in template.fields.items()
-        ]  # extended/custom fields copy through the same FieldEdit apply path
-        if absent:
-            self.overall_status.set(
-                "Reference has none of: "
-                f"{', '.join(absent)} - those fields are left alone."
-            )
-        self._start_apply(edits, action=f"Copy fields from {Path(reference).name}")
+            self._clear_copy_request()
+            return False
+        absent = tuple(name for name in names if name not in template.fields)
+        self._pending_copy = (Path(reference), dict(template.fields), absent)
+        self.copy_request_var.set(True)
+        self._refresh_request_summary()
+        return True
 
-    def templates(self) -> None:
-        """Save the selected row's values as a template, or apply a saved one."""
+    def _clear_copy_request(self) -> None:
+        """Clear the pending Copy fields request and untick its box."""
+        self._pending_copy = None
+        self.copy_request_var.set(False)
+        self._refresh_request_summary()
+
+    def _add_copy_request(self, batch: _TagRequestBatch) -> bool:
+        """Add the Copy fields request for the selected rows to *batch*."""
+        if self._pending_copy is None:
+            messagebox.showerror(
+                "Tag Editor", "Choose a reference file for Copy fields."
+            )
+            return False
+        paths = self._selected_paths()
+        if not paths:
+            messagebox.showwarning("Tag Editor", "Select at least one file row.")
+            return False
+        reference, values, absent = self._pending_copy
+        # extended/custom fields copy through the same FieldEdit apply path
+        batch.edits.extend(
+            FieldEdit(path=path, field=name, value=value)
+            for path in paths
+            for name, value in values.items()
+        )
+        batch.actions.append(f"Copy fields from {reference.name}")
+        if absent:
+            batch.extra_summary.append(("Fields not in reference", ", ".join(absent)))
+        return True
+
+    def templates(self) -> bool:
+        """Choose a saved template for the Apply template request, or save one.
+
+        Returns:
+            True when a template is queued for EXECUTE TAG REQUESTS.
+        """
         saved = load_templates()
         listed = ", ".join(sorted(saved)) or "(none saved)"
         choice = simpledialog.askstring(
             "Templates",
-            f"Saved: {listed}\n\nType a name to apply it, or save:<name> "
-            "to save the selected row's values.",
+            f"Saved: {listed}\n\nType a name to add it to the tag requests, or "
+            "save:<name> to save the selected row's values.",
         )
         if not choice:
-            return
+            self._clear_template_request()
+            return False
         name = choice.strip()
         if name.lower().startswith("save:"):
             self.save_selection_as_template(name.split(":", 1)[1].strip())
-        else:
-            self.apply_template_to_selection(name)
+            self._clear_template_request()
+            return False
+        template = saved.get(name)
+        if template is None:
+            messagebox.showerror("Tag Editor", f"No saved template named {name!r}.")
+            self._clear_template_request()
+            return False
+        if not self._selected_paths():
+            messagebox.showwarning("Tag Editor", "Select at least one file row.")
+            self._clear_template_request()
+            return False
+        if not any(
+            field in FIELD_LABELS or is_extended_editor_field(field)
+            for field in template.fields
+        ):
+            messagebox.showerror(
+                "Tag Editor", f"Template {name!r} has no editable grid fields."
+            )
+            self._clear_template_request()
+            return False
+        self._pending_template = template
+        self.template_request_var.set(True)
+        self._refresh_request_summary()
+        return True
+
+    def _clear_template_request(self) -> None:
+        """Clear the pending template request and untick its box."""
+        self._pending_template = None
+        self.template_request_var.set(False)
+        self._refresh_request_summary()
 
     def save_selection_as_template(self, name: str) -> bool:
         """Store the first selected row's editable values under *name*.
@@ -993,23 +1305,16 @@ class TagEditorApp(SuiteApp):
         self.overall_status.set(f"Saved template '{cleaned}' ({len(fields)} field(s))")
         return True
 
-    def apply_template_to_selection(self, name: str) -> bool:
-        """Queue a saved template's editable fields for the selected rows.
-
-        Args:
-            name: Saved template name.
-
-        Returns:
-            True when an apply run was started.
-        """
-        template = load_templates().get(name)
-        if template is None:
-            messagebox.showerror("Tag Editor", f"No saved template named {name!r}.")
+    def _add_template_request(self, batch: _TagRequestBatch) -> bool:
+        """Add the pending template's editable fields to *batch*."""
+        if self._pending_template is None:
+            messagebox.showerror("Tag Editor", "Choose a saved template to apply.")
             return False
         paths = self._selected_paths()
         if not paths:
             messagebox.showwarning("Tag Editor", "Select at least one file row.")
             return False
+        template = self._pending_template
         edits = [
             FieldEdit(path=path, field=field, value=value)
             for path in paths
@@ -1018,10 +1323,11 @@ class TagEditorApp(SuiteApp):
         ]
         if not edits:
             messagebox.showerror(
-                "Tag Editor", f"Template {name!r} has no editable grid fields."
+                "Tag Editor", f"Template {template.name!r} has no editable grid fields."
             )
             return False
-        self._start_apply(edits, action=f"Template: {name}")
+        batch.edits.extend(edits)
+        batch.actions.append(f"Template: {template.name}")
         return True
 
     def _start_apply(

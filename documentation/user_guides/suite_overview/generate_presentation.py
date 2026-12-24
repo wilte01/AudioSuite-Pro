@@ -86,7 +86,8 @@ Changed in 3.6.0: the Spectral Repair card names multiple regions, the
 harmonic heal method and the looped before/after preview (WP-2).
 
 Changed in 3.8.0: the Tag Editor card says a quick read fills the grid in place
-inside Setup when a folder already holds files (D51).
+inside Setup when a folder already holds files (D51), and that every
+tag-changing action is a tick box run by EXECUTE TAG REQUESTS (D52).
 
 Changed in 3.6.0: the Restoration card names ordered stage chains and measured
 diagnosis (WP-3).
@@ -2439,8 +2440,9 @@ def slide_inspect_edit(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Applies validated single-field edits, bulk transformations "
-                "and CSV imports to the selected files",
+                "Every tag-changing action is a tick box; EXECUTE TAG REQUESTS "
+                "runs the ticked single-field, bulk, Copy fields, template, "
+                "CSV and Lookup requests together",
                 marker="\u2022",
             ),
             Line(

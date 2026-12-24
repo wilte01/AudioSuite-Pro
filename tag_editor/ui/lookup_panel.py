@@ -4,9 +4,10 @@ The panel opens on the Tag Editor's selected row.  It prefills artist, title,
 album and year from the file's tags, searches MusicBrainz, Discogs or both
 through ``tag_editor.core.lookup``, lists the candidates with their source,
 confidence and release details, and shows the chosen candidate's proposed
-value beside the file's current value.  The user ticks the fields to apply;
-Apply sends those fields to the window's normal apply path, so the write is
-validated, dry-run aware and one undo batch.
+value beside the file's current value.  The user ticks the fields to use;
+**Add to Tag Requests** sends those fields to the Tag Editor's pending Lookup
+request, and the write happens only when the window's **EXECUTE TAG REQUESTS**
+button runs it through the normal apply path.
 
 The Discogs token can be stored (encrypted) through the shared Discogs token
 window, which this panel opens from its button or when a Discogs-only search
@@ -16,6 +17,10 @@ caption only names where it resolves from.
 Changed in 3.8.0: new module — the Tag Editor Lookup panel for WP-8.  The
 panel now uses the shared Discogs token window and opens it first when a
 Discogs search has no token.
+
+Changed in 3.8.0: the panel no longer starts a tag write itself.  Its button
+reads **Add to Tag Requests**, and the window runs the ticked fields only when
+**EXECUTE TAG REQUESTS** is clicked.
 """
 
 from __future__ import annotations
@@ -70,7 +75,8 @@ class LookupPanel(tk.Toplevel):
     Args:
         parent: Parent window.
         selected_path: The selected grid row's file, used to prefill the query.
-        on_apply: Callback ``(fields, candidate)`` the Apply button calls.
+        on_apply: Callback ``(fields, candidate)`` the Add to Tag Requests
+            button calls.
         lookup_func: Search function (tests inject a fake).
         token_caption: Caption function for the token status line.
     """
@@ -269,7 +275,7 @@ class LookupPanel(tk.Toplevel):
 
         self.fields_frame = tk.LabelFrame(
             outer,
-            text="Fields to apply (tick the ones to write)",
+            text="Fields for the tag request (tick the ones to use)",
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
             padx=8,
@@ -277,7 +283,7 @@ class LookupPanel(tk.Toplevel):
         )
         self.fields_frame.pack(fill="x", pady=(0, 6))
         self.apply_button = ttk.Button(
-            outer, text="Apply to Selected Rows", command=self.apply_selected
+            outer, text="Add to Tag Requests", command=self.apply_selected
         )
         self.apply_button.pack(anchor="e")
 
@@ -545,7 +551,7 @@ class LookupPanel(tk.Toplevel):
         }
 
     def apply_selected(self) -> None:
-        """Send the ticked fields to the window's apply callback."""
+        """Send the ticked fields to the window's tag-request callback."""
         if self._chosen is None:
             messagebox.showwarning(
                 "Metadata Lookup", "Select a candidate first.", parent=self
@@ -554,7 +560,9 @@ class LookupPanel(tk.Toplevel):
         fields = self.selected_fields()
         if not fields:
             messagebox.showwarning(
-                "Metadata Lookup", "Tick at least one field to apply.", parent=self
+                "Metadata Lookup",
+                "Tick at least one field to add to the tag requests.",
+                parent=self,
             )
             return
         self._on_apply(fields, self._chosen)

@@ -44,18 +44,20 @@ used once, and every bullet belongs to exactly one of them.
   `--read-mode`, `--read-attempts` and `--test-and-copy` on `audiosuite cd-rip`.
   CD Ripper remains Windows-only.
 - **The Tag Editor looks up release metadata from MusicBrainz and Discogs.**
-  **Lookup...** on the Setup tab opens a panel that prefills Artist, Title,
+  Tick **Lookup** on the Setup tab to open a panel that prefills Artist, Title,
   Album and Year from the selected file, searches MusicBrainz, Discogs or
   both, and lists candidates with source, confidence, year, track count and
   formats. Each candidate shows the file's current value beside the proposed
-  value for title, artist, album, year and genre; tick the fields and apply
-  them through the normal dry-run-aware path inside one undo batch. A release
-  result never overwrites a track title with the album name. Discogs needs a
-  free API token stored encrypted in the suite config with **Discogs token...**
-  or the `DISCOGS_TOKEN` environment variable; the token is never shown,
-  logged or reported. `audiosuite tag-edit PATH --lookup {musicbrainz,discogs,both}`
-  lists candidates, and `--candidate N` with optional `--fields` applies one;
-  offline, HTTP 429/5xx, bad-token and no-result outcomes are named results.
+  value for title, artist, album, year and genre; tick the fields and click
+  **Add to Tag Requests** to queue them, then click **EXECUTE TAG REQUESTS**
+  to apply every ticked request through the normal dry-run-aware path inside
+  one undo batch. A release result never overwrites a track title with the
+  album name. Discogs needs a free API token stored encrypted in the suite
+  config with **Discogs token...** or the `DISCOGS_TOKEN` environment
+  variable; the token is never shown, logged or reported. `audiosuite tag-edit
+  PATH --lookup {musicbrainz,discogs,both}` lists candidates, and `--candidate
+  N` with optional `--fields` applies one; offline, HTTP 429/5xx, bad-token
+  and no-result outcomes are named results.
 - **The Tag Field Updater gains conditions and named rule templates.** A rule
   template is a named ordered list of conditional field rules saved in the
   shared config next to the action groups: set, replace, prefix, suffix, change
@@ -115,6 +117,18 @@ used once, and every bullet belongs to exactly one of them.
   device report, and the CLI reference lists the new options.
 
 ### Changed
+- **The Tag Editor runs every tag change from tick boxes with EXECUTE TAG
+  REQUESTS.** The start button is now **EXECUTE TAG REQUESTS**, and Apply
+  single field edit, Apply bulk operation, Copy fields, Apply template,
+  Import CSV and Lookup are tick boxes that start unticked. Ticking a box
+  prepares a request: Copy fields, Apply template, Import CSV and Lookup ask
+  for their reference file, template, CSV file or lookup fields, and
+  cancelling unticks the box; no audio tag is written yet. The summary line
+  above the Library Grid names the ticked requests, or says that EXECUTE runs
+  a full scan. Clicking **EXECUTE TAG REQUESTS** runs every ticked request as
+  one apply run, report, undo batch and Results summary; with no request
+  ticked it runs the full library scan. The Lookup panel button now reads
+  **Add to Tag Requests**, and Export CSV... stays an immediate button.
 - **CD Ripper can store the Discogs API token itself, through one shared token
   window.** The Tag Editor's Lookup panel and the CD Ripper's Discogs Fallback
   open the same **Discogs API Token** window to add or clear the free token,
@@ -174,15 +188,15 @@ used once, and every bullet belongs to exactly one of them.
   the Source Music Directory already holds files, and choosing a new folder
   starts another; the first page of tags appears at once and the rest fill the
   grid in the background, so a large folder does not freeze the window.
-  LOAD & SCAN LIBRARY still runs the full scan and writes the scan report, but
-  the tags now fill the grid inside Setup with the file list in view and the
-  window stays where it is. Setup, Processing and Results are clickable at any
-  time, even during a scan; Processing shows the progress strip with Stop, and
-  Stop ends the read, the scan and the progress strip. No run moves you to
-  Setup, and a full scan refreshes the Results summary without taking you
-  there. Results stays the home of the write job and gains a Back to Setup
-  button that works only when clicked. The Glossary now holds 88 definitions,
-  adding quick read.
+  **EXECUTE TAG REQUESTS** with no request ticked still runs the full scan and
+  writes the scan report, but the tags now fill the grid inside Setup with the
+  file list in view and the window stays where it is. Setup, Processing and
+  Results are clickable at any time, even during a scan; Processing shows the
+  progress strip with Stop, and Stop ends the read, the scan and the progress
+  strip. No run moves you to Setup, and a full scan refreshes the Results
+  summary without taking you there. Results stays the home of the write job
+  and gains a Back to Setup button that works only when clicked. The Glossary
+  now holds 88 definitions, adding quick read.
 
 ### Fixed
 - **CD Ripper now verifies AccurateRip v2 submissions correctly and detects

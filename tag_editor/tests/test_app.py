@@ -38,7 +38,13 @@ entry it overrides (D42).
 Changed in 3.8.0: covers the in-place Library Grid flow (D51): the automatic
 quick read on open and on folder change, page streaming, the grid panel's own
 scroll area, free tab clicks during a scan, no automatic tab switch, the
-click-only Back to Setup button, and serialized runs.
+click-only Back to Setup button, and serialised runs.
+
+Changed in 3.8.0: covers the tag-request tick boxes and the EXECUTE TAG
+REQUESTS button (D52): every immediate tag action is a tick box that only
+queues its request, the start button runs all ticked requests in one apply
+run (or the full scan when none is ticked), and Lookup adds its fields to the
+request instead of writing at once.
 """
 
 from __future__ import annotations
@@ -111,6 +117,19 @@ def _make_shell_app() -> Any:
     app.second_field_var.get.return_value = "album"
     app.case_mode_var = MagicMock()
     app.case_mode_var.get.return_value = "Title Case"
+    app.single_request_var = MagicMock()
+    app.single_request_var.get.return_value = False
+    app.bulk_request_var = MagicMock()
+    app.bulk_request_var.get.return_value = False
+    app.copy_request_var = MagicMock()
+    app.copy_request_var.get.return_value = False
+    app.template_request_var = MagicMock()
+    app.template_request_var.get.return_value = False
+    app.csv_request_var = MagicMock()
+    app.csv_request_var.get.return_value = False
+    app.lookup_request_var = MagicMock()
+    app.lookup_request_var.get.return_value = False
+    app.request_summary_var = MagicMock()
     app._rows = {}
     # The shared Processing tab's status line.
     app.overall_status = MagicMock()
@@ -147,6 +166,11 @@ def _make_shell_app() -> Any:
     app._pending_extra_entries = ()
     app._pending_extra_summary = ()
     app._pending_warnings = ()
+    app._pending_copy = None
+    app._pending_template = None
+    app._pending_csv = None
+    app._pending_lookup = None
+    app._lookup_panel = None
     app.error_logger = None
     app._launched_from_driver = False
     return app
@@ -441,6 +465,7 @@ class TestSetupFieldOrder:
                 ]
             )
 
+        request = _labelled(tkinter.Checkbutton, "Apply single field edit")
         field_label = _labelled(tkinter.Label, "Field:")
         field_combo = _only(
             [
@@ -459,9 +484,75 @@ class TestSetupFieldOrder:
                 and not isinstance(child, ttk.Combobox)
             ]
         )
-        apply_button = _labelled(ttk.Button, "Apply to Selection")
-        assert field_label < field_combo < clear
-        assert clear < value_label < value_entry < apply_button
+        assert request < field_label < field_combo < clear
+        assert clear < value_label < value_entry
+        assert not [
+            child
+            for child in children
+            if isinstance(child, ttk.Button)
+            and str(child.cget("text")) == "Apply to Selection"
+        ]
+
+
+class TestTagRequestTickBoxes:
+    """Changed in 3.8.0: every immediate tag action is a tick box (D52)."""
+
+    def test_start_button_reads_execute_tag_requests(self, app_root) -> None:
+        app = _ui_app_module().TagEditorApp(app_root)
+        assert str(app.start_btn.cget("text")) == "EXECUTE TAG REQUESTS"
+
+    def test_every_immediate_tag_action_is_a_tick_box(self, app_root) -> None:
+        app = _ui_app_module().TagEditorApp(app_root)
+        checkbuttons = {
+            str(child.cget("text"))
+            for child in _widgets(app._setup_frame, tkinter.Checkbutton)
+        }
+        buttons = {
+            str(child.cget("text")) for child in _widgets(app._setup_frame, ttk.Button)
+        }
+
+        assert {
+            "Apply single field edit",
+            "Apply bulk operation",
+            "Copy fields",
+            "Apply template",
+            "Import CSV",
+            "Lookup",
+        } <= checkbuttons
+        assert str(app.start_btn.cget("text")) == "EXECUTE TAG REQUESTS"
+        assert "Export CSV..." in buttons
+        for removed in (
+            "Apply to Selection",
+            "Apply Bulk",
+            "Copy Fields...",
+            "Templates...",
+            "Import CSV...",
+            "Lookup...",
+        ):
+            assert removed not in buttons
+
+    def test_default_summary_says_execute_runs_a_full_scan(self, app_root) -> None:
+        app = _ui_app_module().TagEditorApp(app_root)
+
+        assert (
+            app.request_summary_var.get()
+            == "No tag requests ticked — EXECUTE runs a full scan."
+        )
+        assert str(app.request_summary_label.cget("textvariable")) == str(
+            app.request_summary_var
+        )
+
+    def test_ticking_a_request_updates_the_summary(self, app_root) -> None:
+        app = _ui_app_module().TagEditorApp(app_root)
+        checkboxes = {
+            str(child.cget("text")): child
+            for child in _widgets(app._setup_frame, tkinter.Checkbutton)
+        }
+
+        checkboxes["Apply bulk operation"].invoke()
+
+        assert app.bulk_request_var.get() is True
+        assert app.request_summary_var.get() == "Ticked: bulk operation"
 
 
 class TestLoadRun:
@@ -560,19 +651,25 @@ class TestLoadRun:
 
 
 class TestApplySelection:
-    """The single-field edit applies through an apply run."""
+    """Changed in 3.8.0: the single-field tick box runs on Execute (D52)."""
 
     def _select(self, app: Any, path: Path, values: dict[str, str | None]) -> None:
         app.tree.selection.return_value = (str(path),)
         app._rows[str(path)] = (path, values)
+
+    @staticmethod
+    def _tick(app: Any) -> None:
+        app.single_request_var.get.return_value = True
 
     def test_no_selection_warns(
         self, tmp_path: Path, stubbed_dialogs: tuple[MagicMock, MagicMock]
     ) -> None:
         app = _make_shell_app()
         messagebox, _ = stubbed_dialogs
+        app.folder_path.get.return_value = str(tmp_path)
+        self._tick(app)
 
-        app.apply_selection()
+        app.start_processing()
 
         messagebox.showwarning.assert_called_once()
 
@@ -581,9 +678,11 @@ class TestApplySelection:
     ) -> None:
         app = _make_shell_app()
         messagebox, _ = stubbed_dialogs
+        app.folder_path.get.return_value = str(tmp_path)
         app.tree.selection.return_value = ("unknown",)
+        self._tick(app)
 
-        app.apply_selection()
+        app.start_processing()
 
         messagebox.showwarning.assert_called_once()
         assert "Load the grid" in messagebox.showwarning.call_args.args[1]
@@ -595,8 +694,9 @@ class TestApplySelection:
         app.folder_path.get.return_value = str(tmp_path)
         path = tmp_path / "track.mp3"
         self._select(app, path, {"title": "Old"})
+        self._tick(app)
 
-        app.apply_selection()
+        app.start_processing()
 
         edits, is_dry_run, header = fake_thread.args
         assert edits == [FieldEdit(path=path, field="title", value="New")]
@@ -614,8 +714,9 @@ class TestApplySelection:
         app.run_mode.get.return_value = "Dry Run"
         path = tmp_path / "track.mp3"
         self._select(app, path, {"title": "Old"})
+        self._tick(app)
 
-        app.apply_selection()
+        app.start_processing()
 
         edits = fake_thread.args[0]
         assert [edit.value for edit in edits] == [None]
@@ -630,11 +731,13 @@ class TestApplySelection:
     ) -> None:
         app = _make_shell_app()
         messagebox, _ = stubbed_dialogs
+        app.folder_path.get.return_value = str(tmp_path)
         app.field_var.get.return_value = "not_a_field"
         path = tmp_path / "track.mp3"
         self._select(app, path, {})
+        self._tick(app)
 
-        app.apply_selection()
+        app.start_processing()
 
         messagebox.showerror.assert_called_once()
         assert "Unsupported tag field" in messagebox.showerror.call_args.args[1]
@@ -705,6 +808,12 @@ class TestApplySelection:
 
 
 class TestApplyBulk:
+    """Changed in 3.8.0: the bulk tick box runs on Execute (D52)."""
+
+    @staticmethod
+    def _tick(app: Any) -> None:
+        app.bulk_request_var.get.return_value = True
+
     def test_the_bulk_operation_becomes_field_edits(
         self, tmp_path: Path, fake_thread: MagicMock
     ) -> None:
@@ -713,8 +822,9 @@ class TestApplyBulk:
         path = tmp_path / "track.mp3"
         app.tree.selection.return_value = (str(path),)
         app._rows[str(path)] = (path, {"genre": "Rock/Pop"})
+        self._tick(app)
 
-        app.apply_bulk_selection()
+        app.start_processing()
 
         edits = fake_thread.args[0]
         assert [(edit.field, edit.value) for edit in edits] == [("genre", "Rock; Pop")]
@@ -728,8 +838,9 @@ class TestApplyBulk:
         path = tmp_path / "track.mp3"
         app.tree.selection.return_value = (str(path),)
         app._rows[str(path)] = (path, {"genre": "Rock; Pop"})
+        self._tick(app)
 
-        app.apply_bulk_selection()
+        app.start_processing()
 
         assert fake_thread.target is None
         app.overall_status.set.assert_called_with(
@@ -745,27 +856,345 @@ class TestApplyBulk:
     ) -> None:
         app = _make_shell_app()
         messagebox, _ = stubbed_dialogs
+        app.folder_path.get.return_value = str(tmp_path)
         app.bulk_operation_var.get.return_value = "Swap Fields"
         app.bulk_field_var.get.return_value = "title"
         app.second_field_var.get.return_value = "title"
         path = tmp_path / "track.mp3"
         app.tree.selection.return_value = (str(path),)
         app._rows[str(path)] = (path, {})
+        self._tick(app)
 
-        app.apply_bulk_selection()
+        app.start_processing()
 
         messagebox.showerror.assert_called_once()
         assert fake_thread.target is None
 
     def test_no_selection_warns(
-        self, stubbed_dialogs: tuple[MagicMock, MagicMock]
+        self, tmp_path: Path, stubbed_dialogs: tuple[MagicMock, MagicMock]
     ) -> None:
         app = _make_shell_app()
         messagebox, _ = stubbed_dialogs
+        app.folder_path.get.return_value = str(tmp_path)
+        self._tick(app)
 
-        app.apply_bulk_selection()
+        app.start_processing()
 
         messagebox.showwarning.assert_called_once()
+
+
+class TestExecuteTagRequests:
+    """Changed in 3.8.0: ticked requests run together on Execute (D52)."""
+
+    @staticmethod
+    def _select(
+        app: Any, path: Path, values: dict[str, str | None] | None = None
+    ) -> None:
+        app.tree.selection.return_value = (str(path),)
+        app._rows[str(path)] = (path, values or {})
+
+    def test_single_and_bulk_requests_run_in_one_apply_batch(
+        self, tmp_path: Path, fake_thread: MagicMock
+    ) -> None:
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        path = tmp_path / "track.mp3"
+        self._select(app, path, {"title": "Old", "genre": "Rock/Pop"})
+        app.single_request_var.get.return_value = True
+        app.bulk_request_var.get.return_value = True
+
+        app.start_processing()
+
+        edits, _dry, header = fake_thread.args
+        assert [(edit.field, edit.value) for edit in edits] == [
+            ("title", "New"),
+            ("genre", "Rock; Pop"),
+        ]
+        assert (
+            "Action: Single field edit: Title; Bulk operation: Normalize Slashes"
+            in "".join(header)
+        )
+        assert fake_thread.target == app._run_apply
+
+    def test_copy_fields_tick_queues_and_execute_starts_one_run(
+        self,
+        tmp_path: Path,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+        fake_thread: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from audio_suite_shared.tag_templates import TagTemplate
+
+        _, filedialog = stubbed_dialogs
+        app_module = _ui_app_module()
+        filedialog.askopenfilename.return_value = "ref.flac"
+        monkeypatch.setattr(
+            app_module.simpledialog,
+            "askstring",
+            lambda *_args, **_kwargs: "title,artist,comment",
+        )
+        template = TagTemplate(
+            name="ref", fields={"title": "Ref Title", "artist": "Ref Artist"}
+        )
+        monkeypatch.setattr(app_module, "template_from_file", lambda *_args: template)
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        path = tmp_path / "track.mp3"
+        self._select(app, path, {"title": "Old"})
+
+        assert app.copy_fields() is True
+
+        assert fake_thread.target is None
+        assert app._pending_copy is not None
+        assert app._pending_copy[0] == Path("ref.flac")
+        assert app.copy_request_var.set.call_args.args == (True,)
+
+        # Copy fields uses the rows highlighted at Execute time, not at tick time.
+        other = tmp_path / "other.mp3"
+        self._select(app, other, {"title": "Other"})
+        app.copy_request_var.get.return_value = True
+        app.start_processing()
+
+        edits, _dry, header = fake_thread.args
+        assert [(edit.field, edit.value) for edit in edits] == [
+            ("title", "Ref Title"),
+            ("artist", "Ref Artist"),
+        ]
+        assert all(edit.path == other for edit in edits)
+        assert "Copy fields from ref.flac" in "".join(header)
+        assert ("Fields not in reference", "comment") in app._pending_extra_summary
+
+    def test_template_request_queues_and_execute_starts_one_run(
+        self,
+        tmp_path: Path,
+        fake_thread: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from audio_suite_shared.tag_templates import TagTemplate
+
+        app_module = _ui_app_module()
+        saved = TagTemplate(
+            name="Clean", fields={"title": "Clean Title", "custom:MOOD": "Calm"}
+        )
+        monkeypatch.setattr(app_module, "load_templates", lambda: {"Clean": saved})
+        monkeypatch.setattr(
+            app_module.simpledialog,
+            "askstring",
+            lambda *_args, **_kwargs: "Clean",
+        )
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        path = tmp_path / "track.mp3"
+        self._select(app, path, {"title": "Old"})
+
+        assert app.templates() is True
+
+        assert fake_thread.target is None
+        assert app._pending_template is saved
+        assert app.template_request_var.set.call_args.args == (True,)
+
+        other = tmp_path / "other.mp3"
+        self._select(app, other, {"title": "Other"})
+        app.template_request_var.get.return_value = True
+        app.start_processing()
+
+        edits, _dry, header = fake_thread.args
+        assert [(edit.field, edit.value) for edit in edits] == [
+            ("title", "Clean Title"),
+            ("custom:MOOD", "Calm"),
+        ]
+        assert all(edit.path == other for edit in edits)
+        assert "Template: Clean" in "".join(header)
+
+    def test_template_save_does_not_queue_a_request(
+        self,
+        tmp_path: Path,
+        fake_thread: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        app_module = _ui_app_module()
+        saved_names: list[str] = []
+        monkeypatch.setattr(app_module, "load_templates", lambda: {})
+        monkeypatch.setattr(
+            app_module.simpledialog,
+            "askstring",
+            lambda *_args, **_kwargs: "save:My Template",
+        )
+        monkeypatch.setattr(
+            app_module.TagEditorApp,
+            "save_selection_as_template",
+            lambda _self, name: saved_names.append(name) or True,
+        )
+        app = _make_shell_app()
+        path = tmp_path / "track.mp3"
+        self._select(app, path, {"title": "One"})
+
+        assert app.templates() is False
+
+        assert saved_names == ["My Template"]
+        assert app._pending_template is None
+        app.template_request_var.set.assert_called_with(False)
+        assert fake_thread.target is None
+
+    def test_lookup_adds_a_request_instead_of_writing(
+        self, tmp_path: Path, fake_thread: MagicMock
+    ) -> None:
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        path = tmp_path / "track.mp3"
+        self._select(app, path, {"artist": "Old"})
+        candidate = MagicMock()
+        candidate.provider = "musicbrainz"
+        candidate.provider_id = "mbid-1"
+
+        app._queue_lookup_candidate({"artist": "New Artist"}, candidate)
+
+        assert fake_thread.target is None
+        assert app.lookup_request_var.set.call_args.args == (True,)
+        assert app._pending_lookup == (
+            {"artist": "New Artist"},
+            "musicbrainz",
+            "mbid-1",
+        )
+
+        other = tmp_path / "other.mp3"
+        self._select(app, other, {"artist": "Other"})
+        app.lookup_request_var.get.return_value = True
+        app.start_processing()
+
+        edits, _dry, header = fake_thread.args
+        assert edits == [FieldEdit(path=other, field="artist", value="New Artist")]
+        assert "Lookup: musicbrainz mbid-1" in "".join(header)
+
+    def test_a_ticked_request_without_its_choice_is_refused(
+        self,
+        tmp_path: Path,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+        fake_thread: MagicMock,
+    ) -> None:
+        app = _make_shell_app()
+        messagebox, _ = stubbed_dialogs
+        app.folder_path.get.return_value = str(tmp_path)
+        app.copy_request_var.get.return_value = True
+
+        app.start_processing()
+
+        messagebox.showerror.assert_called_once()
+        assert "reference file" in messagebox.showerror.call_args.args[1]
+        assert fake_thread.target is None
+
+    def test_lookup_open_and_close_keep_summary_and_tick_in_step(
+        self,
+        tmp_path: Path,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+        fake_thread: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        app_module = _ui_app_module()
+        panel = MagicMock()
+        monkeypatch.setattr(app_module, "LookupPanel", lambda *_a, **_k: panel)
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        path = tmp_path / "track.mp3"
+        self._select(app, path, {"artist": "Old"})
+        app.lookup_request_var.get.return_value = True
+
+        assert app.lookup() is panel
+
+        panel.bind.assert_called_once_with(
+            "<Destroy>", app._on_lookup_panel_closed, add="+"
+        )
+        app.request_summary_var.set.assert_called_with("Ticked: lookup")
+        assert fake_thread.target is None
+
+        event = MagicMock()
+        event.widget = panel
+        app.lookup_request_var.get.return_value = False
+        app._on_lookup_panel_closed(event)
+
+        assert app._lookup_panel is None
+        app.lookup_request_var.set.assert_called_with(False)
+        app.request_summary_var.set.assert_called_with(
+            "No tag requests ticked — EXECUTE runs a full scan."
+        )
+
+    def test_ticking_choice_boxes_calls_their_choosers(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = _make_shell_app()
+        called: list[str] = []
+        for name in ("copy_fields", "templates", "import_csv", "lookup"):
+            monkeypatch.setattr(
+                app, name, lambda name=name: called.append(name) or True
+            )
+        app.copy_request_var.get.return_value = True
+        app._on_copy_fields_toggled()
+        app.template_request_var.get.return_value = True
+        app._on_templates_toggled()
+        app.csv_request_var.get.return_value = True
+        app._on_import_csv_toggled()
+        app.lookup_request_var.get.return_value = True
+        app._on_lookup_toggled()
+
+        assert called == ["copy_fields", "templates", "import_csv", "lookup"]
+
+    def test_unticking_requests_clears_pending_choices(self) -> None:
+        app = _make_shell_app()
+        app._pending_copy = (Path("ref.flac"), {"title": "Ref"}, ())
+        app.copy_request_var.get.return_value = False
+        app._on_copy_fields_toggled()
+        assert app._pending_copy is None
+        app.copy_request_var.set.assert_called_with(False)
+
+        app._pending_template = MagicMock()
+        app.template_request_var.get.return_value = False
+        app._on_templates_toggled()
+        assert app._pending_template is None
+        app.template_request_var.set.assert_called_with(False)
+
+        app._pending_csv = Path("edits.csv")
+        app.csv_request_var.get.return_value = False
+        app._on_import_csv_toggled()
+        assert app._pending_csv is None
+        app.csv_request_var.set.assert_called_with(False)
+
+        app._pending_lookup = ({"artist": "A"}, "musicbrainz", "mbid-1")
+        app.lookup_request_var.get.return_value = False
+        app._on_lookup_toggled()
+        assert app._pending_lookup is None
+        app.lookup_request_var.set.assert_called_with(False)
+        app.request_summary_var.set.assert_called_with(
+            "No tag requests ticked — EXECUTE runs a full scan."
+        )
+
+    def test_cancelled_choice_prompts_untick_their_box(
+        self,
+        tmp_path: Path,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+        fake_thread: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        app_module = _ui_app_module()
+        _, filedialog = stubbed_dialogs
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        path = tmp_path / "track.mp3"
+        self._select(app, path, {"title": "Old"})
+        monkeypatch.setattr(
+            app_module.simpledialog, "askstring", lambda *_a, **_k: None
+        )
+
+        app.template_request_var.get.return_value = True
+        app._on_templates_toggled()
+        assert app._pending_template is None
+        app.template_request_var.set.assert_called_with(False)
+
+        filedialog.askopenfilename.return_value = "ref.flac"
+        app.copy_request_var.get.return_value = True
+        app._on_copy_fields_toggled()
+        assert app._pending_copy is None
+        app.copy_request_var.set.assert_called_with(False)
+        assert fake_thread.target is None
 
 
 class TestCsvImportExport:
@@ -788,7 +1217,15 @@ class TestCsvImportExport:
         app = _make_shell_app()
         app.folder_path.get.return_value = str(tmp_path)
 
-        app.import_csv()
+        assert app.import_csv() is True
+
+        # Choosing the CSV queues the request; it does not start a write.
+        assert app._pending_csv == Path("edits.csv")
+        assert app.csv_request_var.set.call_args.args == (True,)
+        assert fake_thread.target is None
+
+        app.csv_request_var.get.return_value = True
+        app.start_processing()
 
         edits, _dry, header = fake_thread.args
         assert edits == plan.edits
@@ -829,9 +1266,10 @@ class TestCsvImportExport:
         app = _make_shell_app()
         messagebox, _ = stubbed_dialogs
 
-        app.import_csv()
+        assert app.import_csv() is False
 
         messagebox.showerror.assert_called_once()
+        app.csv_request_var.set.assert_called_with(False)
 
     def test_a_cancelled_import_does_nothing(
         self, stubbed_dialogs: tuple[MagicMock, MagicMock], fake_thread: MagicMock
@@ -841,14 +1279,17 @@ class TestCsvImportExport:
         app = _make_shell_app()
         app.folder_path.get.return_value = "D:/Music"
 
-        app.import_csv()
+        assert app.import_csv() is False
 
         assert fake_thread.target is None
+        assert app._pending_csv is None
+        app.csv_request_var.set.assert_called_with(False)
 
     def test_import_surfaces_a_plan_error(
         self,
         tmp_path: Path,
         stubbed_dialogs: tuple[MagicMock, MagicMock],
+        fake_thread: MagicMock,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         from audio_suite_shared.exceptions import AudioSuiteError
@@ -864,9 +1305,12 @@ class TestCsvImportExport:
         app = _make_shell_app()
         app.folder_path.get.return_value = str(tmp_path)
 
-        app.import_csv()
+        assert app.import_csv() is True
+        app.csv_request_var.get.return_value = True
+        app.start_processing()
 
         messagebox.showerror.assert_called_once()
+        assert fake_thread.target is None
 
     def test_export_writes_the_loaded_rows(
         self,
@@ -972,7 +1416,7 @@ class TestGridInteraction:
         app.tree.selection.return_value = ("a",)
         app._rows = {"a": (Path("a.mp3"), {})}
 
-        app.copy_fields()
+        assert app.copy_fields() is False
 
         filetypes = filedialog.askopenfilename.call_args.kwargs["filetypes"]
         pattern = next(

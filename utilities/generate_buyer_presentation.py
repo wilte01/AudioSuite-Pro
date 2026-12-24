@@ -16,9 +16,9 @@ Changed in 3.7.0: refreshes the measured figures for the WP-7 stage 2 tree
 (58,935 Markdown lines, 16,248 collected tests, £270k - 788k replacement
 range, 236k test lines on the cover).
 
-Changed in 3.8.0: refreshes the measured figures for the 3.8.0 tree
-(59,376 Markdown lines, 16,501 collected tests, £278k - 811k replacement
-range, 241k test lines on the cover).
+Changed in 3.8.0: refreshes the measured figures for the D52 tree
+(59,443 Markdown lines, 16,515 collected tests, £279k - 812k replacement
+range, 242k test lines on the cover).
 """
 
 from __future__ import annotations
@@ -50,14 +50,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (59,376 exact at 3.8.0).
+#: Rounded Markdown line count quoted on slide 7 (59,443 exact at 3.8.0).
 MARKDOWN_LINES = "59,400"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "191k"
-PRODUCTION_ROUND = "191,000"
-TEST_COUNT = "16,501"
+PRODUCTION_K = "192k"
+PRODUCTION_ROUND = "192,000"
+TEST_COUNT = "16,515"
 TEST_MODULES = "575"
-REPLACEMENT_RANGE = "£278k - 811k (central ~432k)"
+REPLACEMENT_RANGE = "£279k - 812k (central ~433k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -550,7 +550,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "241k lines of tests alongside",
+            "242k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
@@ -858,7 +858,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("885", "commits in 93 days", "one continuous build cycle", NAVY),
+        ("886", "commits in 93 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

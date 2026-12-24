@@ -51,6 +51,9 @@ capturing machine's last saved run.
 Changed in 3.8.0: the Tag Editor setup figure shows the Library Grid filled in
 place inside Setup, through the window's own ``_fill_grid`` and the invented
 sample album's rows (D51).
+Changed in 3.8.0: the Tag Editor setup figure shows the six tag-request tick
+boxes unticked, the request summary line and the EXECUTE TAG REQUESTS button
+(D52).
 
 Changed in 3.2.0: two fillers were left behind by the window that changed
 under them, and both failed the capture instead of shipping a stale figure.
@@ -1331,8 +1334,10 @@ def _populate_library_stats_setup(app: Any) -> None:
 def _populate_tag_editor_setup(app: Any) -> None:
     """Fill the Library Grid with the sample album's loaded tag rows.
 
-    The Tag Editor now reads tags into a panel inside Setup, so the Setup
-    figure shows the loaded grid rather than an empty one.
+    The Tag Editor reads tags into a panel inside Setup, so the Setup figure
+    shows the loaded grid rather than an empty one.  The six tag-request tick
+    boxes stay unticked, so the summary line and EXECUTE TAG REQUESTS button
+    show the default state a user sees before preparing a request.
 
     Args:
         app: The live Tag Editor application.

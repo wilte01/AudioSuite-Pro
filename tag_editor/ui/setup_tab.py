@@ -22,13 +22,19 @@ Changed in 3.7.0: the Field combobox becomes editable so ``custom:NAME``
 can be typed, the grid gains the extended columns and a Custom Fields
 summary, and bulk selectors stay on the nine core fields (plan WP-7).
 
-Changed in 3.8.0: the Spreadsheet row gains a **Lookup...** button when the
-window supplies the callback, opening the metadata lookup panel (plan WP-8).
+Changed in 3.8.0: the Spreadsheet row gains a Lookup action that opens the
+metadata lookup panel (plan WP-8); D52 turns it into the Lookup tick box.
 
 Changed in 3.8.0: the Library Grid panel gains a status line bound to the
 window's ``grid_status`` variable and is the panel's own scroll area (a
 height-bounded Treeview with vertical and horizontal scrollbars, expanding
 inside Setup so the window stays inside the screen).
+
+Changed in 3.8.0: the start button is **EXECUTE TAG REQUESTS** and every
+immediate tag action becomes a tick box.  Apply single field edit, Apply bulk
+operation, Copy fields, Apply template, Import CSV and Lookup collect their
+inputs without writing; the summary line names the ticked requests, and the
+start button runs them together in one apply run.
 """
 
 from __future__ import annotations
@@ -63,11 +69,17 @@ def build(
     bulk_field_var: tk.StringVar,
     second_field_var: tk.StringVar,
     case_mode_var: tk.StringVar,
+    single_request_var: tk.BooleanVar,
+    bulk_request_var: tk.BooleanVar,
+    copy_request_var: tk.BooleanVar,
+    template_request_var: tk.BooleanVar,
+    csv_request_var: tk.BooleanVar,
+    lookup_request_var: tk.BooleanVar,
+    request_summary_var: tk.StringVar,
     on_browse: Callable[[], None],
     on_start: Callable[[], None],
     on_stop: Callable[[], None],
-    on_apply_selection: Callable[[], None],
-    on_apply_bulk: Callable[[], None],
+    on_request_changed: Callable[[], None],
     on_import_csv: Callable[[], None],
     on_export_csv: Callable[[], None],
     on_tree_select: Callable[[object], None],
@@ -96,14 +108,26 @@ def build(
         bulk_field_var:      StringVar holding the bulk target field.
         second_field_var:    StringVar holding the swap partner field.
         case_mode_var:       StringVar holding the case-conversion mode label.
+        single_request_var:  BooleanVar ticking the single-field request.
+        bulk_request_var:    BooleanVar ticking the bulk-operation request.
+        copy_request_var:    BooleanVar ticking the Copy fields request.
+        template_request_var: BooleanVar ticking the Apply template request.
+        csv_request_var:     BooleanVar ticking the Import CSV request.
+        lookup_request_var:  BooleanVar ticking the Lookup request.
+        request_summary_var: StringVar naming the ticked requests.
         on_browse:           Callback for the Browse button.
-        on_start:            Callback for the start button.
+        on_start:            Callback for the start button (EXECUTE TAG
+                             REQUESTS).
         on_stop:             Callback for the Stop button.
-        on_apply_selection:  Callback for "Apply to Selection".
-        on_apply_bulk:       Callback for "Apply Bulk".
-        on_import_csv:       Callback for "Import CSV...".
+        on_request_changed:  Callback after a simple request tick changes.
+        on_import_csv:       Callback for the Import CSV tick box (chooses
+                             the file, never starts a write).
         on_export_csv:       Callback for "Export CSV...".
         on_tree_select:      Callback for a grid selection change.
+        on_copy_fields:      Callback for the Copy fields tick box (chooses
+                             the reference, never starts a write).
+        on_templates:        Callback for the Apply template tick box.
+        on_lookup:           Callback for the Lookup tick box.
         grid_status:         StringVar showing the Library Grid's read state;
                              a static "No tags loaded yet." is shown when None.
         driver_locked:       True when launched via the Master Driver; locks
@@ -112,12 +136,12 @@ def build(
 
     Returns:
         Dict with keys: setup_frame, start_btn, controls_panel, stop_btn,
-        tree, value_entry, grid_panel, grid_status_label.
+        tree, value_entry, grid_panel, grid_status_label, request_summary_label.
     """
     frame = _SetupFrame(
         parent,
         title="Tag Editor",
-        start_text="LOAD & SCAN LIBRARY",
+        start_text="EXECUTE TAG REQUESTS",
         on_start=on_start,
         folder_path=folder_path,
         run_mode=run_mode,
@@ -136,9 +160,15 @@ def build(
         bulk_field_var=bulk_field_var,
         second_field_var=second_field_var,
         case_mode_var=case_mode_var,
+        single_request_var=single_request_var,
+        bulk_request_var=bulk_request_var,
+        copy_request_var=copy_request_var,
+        template_request_var=template_request_var,
+        csv_request_var=csv_request_var,
+        lookup_request_var=lookup_request_var,
+        request_summary_var=request_summary_var,
         on_stop=on_stop,
-        on_apply_selection=on_apply_selection,
-        on_apply_bulk=on_apply_bulk,
+        on_request_changed=on_request_changed,
         on_import_csv=on_import_csv,
         on_export_csv=on_export_csv,
         on_copy_fields=on_copy_fields,
@@ -166,9 +196,15 @@ class _SetupFrame(BaseSetupFrame):
         bulk_field_var: tk.StringVar,
         second_field_var: tk.StringVar,
         case_mode_var: tk.StringVar,
+        single_request_var: tk.BooleanVar,
+        bulk_request_var: tk.BooleanVar,
+        copy_request_var: tk.BooleanVar,
+        template_request_var: tk.BooleanVar,
+        csv_request_var: tk.BooleanVar,
+        lookup_request_var: tk.BooleanVar,
+        request_summary_var: tk.StringVar,
         on_stop: Callable[[], None],
-        on_apply_selection: Callable[[], None],
-        on_apply_bulk: Callable[[], None],
+        on_request_changed: Callable[[], None],
         on_import_csv: Callable[[], None],
         on_export_csv: Callable[[], None],
         on_copy_fields: Callable[[], None] | None = None,
@@ -187,9 +223,15 @@ class _SetupFrame(BaseSetupFrame):
         self._bulk_field_var = bulk_field_var
         self._second_field_var = second_field_var
         self._case_mode_var = case_mode_var
+        self._single_request_var = single_request_var
+        self._bulk_request_var = bulk_request_var
+        self._copy_request_var = copy_request_var
+        self._template_request_var = template_request_var
+        self._csv_request_var = csv_request_var
+        self._lookup_request_var = lookup_request_var
+        self._request_summary_var = request_summary_var
         self._on_stop = on_stop
-        self._on_apply_selection = on_apply_selection
-        self._on_apply_bulk = on_apply_bulk
+        self._on_request_changed = on_request_changed
         self._on_import_csv = on_import_csv
         self._on_export_csv = on_export_csv
         self._on_copy_fields = on_copy_fields
@@ -203,6 +245,7 @@ class _SetupFrame(BaseSetupFrame):
         self.stop_btn: tk.Button | None = None
         self.grid_panel: tk.LabelFrame | None = None
         self.grid_status_label: tk.Label | None = None
+        self.request_summary_label: tk.Label | None = None
         super().__init__(parent, **kwargs)
 
     def get_widgets(self) -> dict[str, Any]:
@@ -215,6 +258,7 @@ class _SetupFrame(BaseSetupFrame):
                 "value_entry": self.value_entry,
                 "grid_panel": self.grid_panel,
                 "grid_status_label": self.grid_status_label,
+                "request_summary_label": self.request_summary_label,
             }
         )
         return widgets
@@ -254,6 +298,13 @@ class _SetupFrame(BaseSetupFrame):
             pady=8,
         )
         frame.pack(fill="x", pady=(0, 8))
+
+        self._add_checkbutton(
+            frame,
+            "Apply single field edit",
+            self._single_request_var,
+            self._on_request_changed,
+        ).pack(side=tk.LEFT, padx=(0, 10))
 
         tk.Label(
             frame,
@@ -305,9 +356,27 @@ class _SetupFrame(BaseSetupFrame):
         )
         self.value_entry.pack(side=tk.LEFT, fill="x", expand=True, padx=(5, 10))
 
-        ttk.Button(
-            frame, text="Apply to Selection", command=self._on_apply_selection
-        ).pack(side=tk.LEFT)
+    @staticmethod
+    def _add_checkbutton(
+        parent: tk.Misc,
+        text: str,
+        variable: tk.BooleanVar,
+        command: Callable[[], None],
+    ) -> tk.Checkbutton:
+        """Build one tag-request tick box in the suite's light palette."""
+        return tk.Checkbutton(
+            parent,
+            text=text,
+            variable=variable,
+            command=command,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            activebackground=styles.BG_WHITE,
+            selectcolor=styles.BG_WHITE,
+            font=styles.FONT_BODY,
+            anchor="w",
+            activeforeground=styles.FG_MAIN,
+        )
 
     def _build_bulk_frame(self) -> None:
         """Build the bulk-operation row."""
@@ -320,6 +389,13 @@ class _SetupFrame(BaseSetupFrame):
             pady=8,
         )
         frame.pack(fill="x", pady=(0, 8))
+
+        self._add_checkbutton(
+            frame,
+            "Apply bulk operation",
+            self._bulk_request_var,
+            self._on_request_changed,
+        ).pack(side=tk.LEFT, padx=(0, 8))
 
         rows: tuple[tuple[str, tk.StringVar, list[str], int], ...] = (
             (
@@ -348,17 +424,20 @@ class _SetupFrame(BaseSetupFrame):
                 width=width,
             ).pack(side=tk.LEFT, padx=(0, 10))
 
-        ttk.Button(frame, text="Apply Bulk", command=self._on_apply_bulk).pack(
-            side=tk.LEFT
-        )
         if self._on_copy_fields is not None:
-            ttk.Button(frame, text="Copy Fields...", command=self._on_copy_fields).pack(
-                side=tk.LEFT, padx=(5, 0)
-            )
+            self._add_checkbutton(
+                frame,
+                "Copy fields",
+                self._copy_request_var,
+                self._on_copy_fields,
+            ).pack(side=tk.LEFT, padx=(6, 0))
         if self._on_templates is not None:
-            ttk.Button(frame, text="Templates...", command=self._on_templates).pack(
-                side=tk.LEFT, padx=(5, 0)
-            )
+            self._add_checkbutton(
+                frame,
+                "Apply template",
+                self._template_request_var,
+                self._on_templates,
+            ).pack(side=tk.LEFT, padx=(6, 0))
 
     def _build_csv_row(self) -> None:
         """Build the CSV import/export row."""
@@ -371,9 +450,12 @@ class _SetupFrame(BaseSetupFrame):
             fg=styles.FG_MAIN,
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(row, text="Import CSV...", command=self._on_import_csv).pack(
-            side=tk.LEFT, padx=(0, 5)
-        )
+        self._add_checkbutton(
+            row,
+            "Import CSV",
+            self._csv_request_var,
+            self._on_import_csv,
+        ).pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(row, text="Export CSV...", command=self._on_export_csv).pack(
             side=tk.LEFT
         )
@@ -385,9 +467,21 @@ class _SetupFrame(BaseSetupFrame):
                 fg=styles.FG_MAIN,
                 font=styles.FONT_BODY,
             ).pack(side=tk.LEFT, padx=(12, 5))
-            ttk.Button(row, text="Lookup...", command=self._on_lookup).pack(
-                side=tk.LEFT
-            )
+            self._add_checkbutton(
+                row,
+                "Lookup",
+                self._lookup_request_var,
+                self._on_lookup,
+            ).pack(side=tk.LEFT, padx=(0, 8))
+        self.request_summary_label = tk.Label(
+            row,
+            textvariable=self._request_summary_var,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+            font=styles.FONT_CAPTION,
+            anchor="w",
+        )
+        self.request_summary_label.pack(side=tk.LEFT, fill="x", expand=True)
 
     def _build_grid(self) -> None:
         """Build the tag panel: the file rows, their tags and its scroll area."""

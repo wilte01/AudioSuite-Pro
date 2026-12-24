@@ -4,6 +4,9 @@ Changed in 3.8.0: new module — query prefill, candidate table, field ticks and
 the apply callback, using a fake lookup function so no network is touched.
 The token test now drives the shared Discogs token window, which also opens
 first when a Discogs search has no token.
+
+Changed in 3.8.0: the panel button now reads Add to Tag Requests; the callback
+queues a Lookup request for the window's EXECUTE TAG REQUESTS button (D52).
 """
 
 from __future__ import annotations
@@ -117,6 +120,8 @@ def test_search_renders_candidates_and_apply_passes_ticked_fields(
     rows = panel.candidate_tree.get_children()
     assert len(rows) == 1
     assert panel.candidate_tree.item(rows[0], "values")[1] == "musicbrainz"
+    assert str(panel.apply_button.cget("text")) == "Add to Tag Requests"
+    assert "tag request" in str(panel.fields_frame.cget("text"))
     # First candidate is auto-selected and its fields are ticked by default.
     assert panel.selected_fields() == {
         "artist": "New Artist",

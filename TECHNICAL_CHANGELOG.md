@@ -312,6 +312,32 @@ used once, and every bullet belongs to exactly one of them.
   `test_metadata_config_panel.py` lock the wording and token dialog. The CD
   Ripper guide adds a Discogs Lookup (Fallback) section and the CLI reference
   lists the new order; the Setup figure is recaptured and the guides rebuilt.
+- **Tag Editor tag-request tick boxes and EXECUTE TAG REQUESTS (D52).**
+  `tag_editor/ui/setup_tab.py` replaces the six immediate tag-action buttons
+  with unchecked tick boxes (`Apply single field edit`, `Apply bulk
+  operation`, `Copy fields`, `Apply template`, `Import CSV`, `Lookup`), sets
+  the start button text to `EXECUTE TAG REQUESTS`, adds the `request_summary_var`
+  line above the Library Grid, and removes the Apply to Selection / Apply
+  Bulk / Copy Fields / Templates / Import CSV / Lookup buttons. Each request
+  box appears only when the window supplies its variable and callback.
+  `tag_editor/ui/app.py` adds `_TagRequestBatch`, the six request variables and
+  pending request holders, `_short_name`, `_refresh_request_summary`, the
+  toggle handlers, `_collect_tag_requests` and `_add_*_request` helpers;
+  `start_processing` now runs one combined `_start_apply` batch from the ticked
+  requests or falls back to `_start_full_scan` when none is ticked. Ticking a
+  choice box opens the existing picker, template prompt, CSV chooser or
+  `LookupPanel` and stores only that pending choice (cancel or failure unticks
+  it); Lookup's panel callback `_queue_lookup_candidate` stores provider and
+  field values, ticks Lookup and closes the panel. `_add_copy_request` reports
+  absent reference fields as `Fields not in reference`, `_add_bulk_request`
+  keeps the exact no-change notice, and the combined action label joins
+  request labels with `"; "`. `tag_editor/ui/lookup_panel.py` renames its
+  action button to `Add to Tag Requests` and retitles the fields frame.
+  Tests update `tag_editor/tests/test_app.py` (shell defaults for the request
+  variables, `TestTagRequestTickBoxes`, `TestExecuteTagRequests`, rewritten
+  single/bulk/CSV/copy/template/lookup tests) and
+  `tag_editor/tests/test_lookup_panel.py`; the Tag Editor guide, setup figure,
+  `.docx`, new-user deck, CHANGELOG and this entry are refreshed.
 - **Tag Editor in-place tag flow (D51).** The three-tab shell keeps its shared
   Run Controls strip and the shared Processing and Results builders.
   `tag_editor/core/processor.py` adds `SCAN_PAGE_SIZE = 25` and optional
