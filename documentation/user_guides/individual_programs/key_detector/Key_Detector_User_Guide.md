@@ -7,7 +7,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 ## Overview
 
-Key Detector estimates the musical key of audio files from their signal using librosa chroma analysis and Krumhansl-Schmuckler key profiles. It can report the detected key without changing files or write the result to the standard musical key metadata field.
+Key Detector estimates the musical key of audio files from their signal using librosa chroma analysis and Krumhansl-Schmuckler key profiles. It can report the detected key, its confidence and its Camelot code without changing files, or write the key to the standard musical key metadata field with `CAMELOT` and `KEY_CONFIDENCE` custom fields beside it.
 
 The tool scans supported audio files in a selected directory, analyses a configurable leading duration, and processes files with configurable worker parallelism.
 
@@ -36,7 +36,7 @@ Setup contains the directory picker, run mode, analysis duration, subfolder scop
 - **Parallel Processing: **When enabled, CPU-bound librosa chroma work uses ProcessPoolExecutor to bypass the Python GIL. When disabled, the thread-based path is used.
 - **Workers: **Controls the maximum worker count; the default is one worker per logical CPU, capped at 8.
 - **Presets: **Save and restore directory, mode, duration, subfolder scope, parallel mode, and worker-count settings.
-- **Dry Run / Live Update: **Dry Run detects without writing. Live Update writes the detected key metadata.
+- **Dry Run / Live Update: **Dry Run detects without writing. Live Update writes the detected key metadata, plus the `CAMELOT` code and the two-decimal `KEY_CONFIDENCE` custom field when a key passes the existing gate. An `Unknown` result writes nothing.
 
 ## Detection Algorithm
 
@@ -47,6 +47,8 @@ Setup contains the directory picker, run mode, analysis duration, subfolder scop
 1. Select the strongest major or minor correlation and convert it to conventional display notation.
 
 Major keys are displayed without a suffix, while minor keys end in m. Common flat spellings are used for Eb, Ab, Bb, and their supported minor equivalents; C# and F# remain sharp-spelled in the display conventions.
+
+Each per-file line reports the key's confidence and its Camelot code (for example `C (Camelot 8B, conf 0.87)`). The Camelot mapping is shared with Library Statistics, so the wheel position written to `CAMELOT` is the same code the CSV, HTML and Rekordbox exports show.
 
 ## Silent and Existing-Key Behaviour
 
@@ -62,7 +64,7 @@ Major keys are displayed without a suffix, while minor keys end in m. Common fla
 ## Dry Run and Live Update
 
 - **Dry Run: **Reports detected keys and skips files that already contain a key tag. No metadata is written.
-- **Live Update: **Writes the detected key to the standard key metadata field, including format-appropriate representations through the shared tag helper. Files whose key could not be determined are reported instead of written.
+- **Live Update: **Writes the detected key to the standard key metadata field, including format-appropriate representations through the shared tag helper. A known key also writes `CAMELOT` (for example `8A`) and `KEY_CONFIDENCE` (the confidence to two decimals, for example `0.87`) as custom fields. Files whose key could not be determined are reported instead of written, and no custom field is written for them.
 - **Undo: **Live tag changes participate in the suite's batch undo context.
 
 ## Processing and Results
@@ -79,7 +81,7 @@ Processing shows a worker-slot status per logical CPU (at most eight), a progres
 
 - **Dry Run log: **key_dry_run_log.txt in the selected directory.
 - **Live log: **key_sync_log.txt in the selected directory.
-- **Contents: **Mode, analysis duration, subfolder scope, parallel settings, per-file detected/existing keys, skips, errors, counts, and elapsed time.
+- **Contents: **Mode, analysis duration, subfolder scope, parallel settings, per-file detected/existing keys with confidence and Camelot, skips, errors, counts, and elapsed time.
 
 ## Command Line
 
@@ -91,7 +93,7 @@ python -m audio_suite_shared.cli_app key <folder> --parallel --workers 4\
 python -m audio_suite_shared.cli_app key <folder> --recursive\
 python -m audio_suite_shared.cli_app key <folder> --live --json
 
-The CLI analyses 90 seconds by default, the same window as the GUI and the Master Driver. It accepts --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run/live option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level; the report header states which scope ran. The duration is validated from 10 through 600 seconds.
+The CLI analyses 90 seconds by default, the same window as the GUI and the Master Driver. It accepts --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run/live option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level; the report header states which scope ran. The duration is validated from 10 through 600 seconds. With --json the payload carries `results`, one record per analysed file with `filename`, `key`, `camelot` and `key_confidence`.
 
 ## Master Driver Use
 

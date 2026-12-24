@@ -12,6 +12,9 @@ grid, file list) and the Results tab, and owns the worker hand-off and the run
 report.  This module supplies Mood Analyzer's identity, its settings panel, the
 run itself, and the rendering of the messages the run queues.
 
+Changed in 3.8.0: the run report header names the explicit heuristic signal
+model (``russell-circumplex-heuristic-v1``) (WP-10).
+
 Changed in 1.2.0: records the tracks the run had to skip as a run note, so a
 batch report says so instead of only the tool's own log.
 
@@ -280,8 +283,11 @@ class MoodAnalyzerApp(SuiteApp):
             if is_dry_run
             else f"{self.SETTINGS_PREFIX}_sync_log.txt",
         )
+        from mood_analyzer.core.signal_mood_engine import MOOD_MODEL
+
         header = [
             f"{self.REPORT_HEADER}\n",
+            f"Model: {MOOD_MODEL}\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"Analysis Duration: {self._analysis_seconds} seconds\n",
             f"Sub-folders: {'yes' if self._recursive else 'no'}\n",

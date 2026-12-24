@@ -54,6 +54,7 @@ from bpm_analyzer.core.bpm_detector import (
     _no_tempo_message,
     _onset_periodicity,
     detect_bpm,
+    detect_bpm_with_evidence,
 )
 from tests.corpus_table import pipe_rows
 
@@ -263,6 +264,42 @@ class TestOctaveCorrection:
         ):
             result = detect_bpm("fake.mp3", min_bpm=75, max_bpm=175)
         assert result == 120
+
+    def test_evidence_is_measured_at_the_folded_tempo(self):
+        """Changed in 3.8.0: BPM_CONFIDENCE describes the final tempo.
+
+        A fold moves the grid the tempo describes, so carrying the tracker's
+        pre-fold periodicity would publish a score for 60 BPM beside a 120 BPM
+        result.  The evidence must be re-measured at the 120 BPM grid.
+        """
+        import librosa
+
+        signal = _pulse_with_subdivisions()
+        with (
+            patch(
+                "bpm_analyzer.core.bpm_detector.librosa.load",
+                return_value=(signal, 22050),
+            ),
+            patch(
+                "bpm_analyzer.core.bpm_detector.librosa.beat.beat_track",
+                return_value=(np.array([60.0]), None),
+            ),
+        ):
+            evidence = detect_bpm_with_evidence("fake.mp3", min_bpm=75, max_bpm=175)
+        envelope = librosa.onset.onset_strength(
+            y=signal.astype(np.float64),
+            sr=22050,
+            hop_length=_ONSET_HOP_LENGTH,
+            aggregate=np.median,
+        )
+        at_60 = _onset_periodicity(envelope, 60.0, 22050)
+        at_120 = _onset_periodicity(envelope, 120.0, 22050)
+        assert evidence.bpm == 120
+        assert at_120 > at_60, (
+            "the fixture's folded grid should carry more evidence than the "
+            "pre-fold level, or it does not exercise the re-measurement"
+        )
+        assert evidence.onset_periodicity == pytest.approx(at_120)
 
     def test_halves_when_too_fast(self):
         """200 BPM halves to 100: the slower grid keeps the pulse (ratio 0.91)."""
@@ -1450,6 +1487,19 @@ class TestRealMusicCorpus:
             duration = librosa.get_duration(path=str(path))
             assert 3.0 <= duration <= 20.5, (
                 f"{row.filename}: unexpected duration {duration}"
+            )
+
+    def test_every_accepted_clip_clears_the_success_floor(self) -> None:
+        """Changed in 3.8.0: success evidence clears the same 1.2x promise."""
+        for row in _ACCEPTED_ROWS:
+            evidence = detect_bpm_with_evidence(str(CORPUS_DIR / row.filename))
+            assert evidence.bpm == detect_bpm(str(CORPUS_DIR / row.filename))
+            assert evidence.window in ("head", "middle")
+            assert evidence.onset_periodicity >= (
+                _MUSIC_MARGIN * MIN_ONSET_PERIODICITY
+            ), (
+                f"{row.filename}: successful detection reports periodicity "
+                f"{evidence.onset_periodicity:.3f}, below the success floor"
             )
 
     def test_the_calibration_margins_hold(self) -> None:

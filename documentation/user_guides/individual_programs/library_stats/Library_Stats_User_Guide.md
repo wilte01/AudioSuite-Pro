@@ -9,7 +9,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 Library Statistics Dashboard scans a music library and aggregates metadata that is already present in audio tags. It is read-only: it does not analyse audio, detect new values, or write tags. The dashboard shows summary counts, charts, missing-data lists, and tag completeness results.
 
-The window has eight tabs: Setup holds the folder, the scan mode, the four optional export paths and the actions; Processing shows the scan's progress and status; Results appears when a scan finishes, with the counters, the run report and the scanned folder; and Summary, Charts, Missing Data, Completeness and Artwork Gaps hold the dashboard itself.
+The window has eight tabs: Setup holds the folder, the scan mode, the five optional export paths and the actions; Processing shows the scan's progress and status; Results appears when a scan finishes, with the counters, the run report and the scanned folder; and Summary, Charts, Missing Data, Completeness and Artwork Gaps hold the dashboard itself.
 
 ## Quick Start
 
@@ -20,11 +20,11 @@ The window has eight tabs: Setup holds the folder, the scan mode, the four optio
 1. Open the Results tab to see the counters, then review Summary, Charts, Missing Data, Completeness and Artwork Gaps.
 1. View Log opens this scan's report; Open Folder opens the scanned folder.
 1. Use Export, Save CSV, or Save JSON when you need a report outside the dashboard.
-1. To write a file at the end of every scan, set **Export CSV**, **Export JSON**, **Export M3U** or **Export HTML** on Setup; Browse picks the file, and an empty field writes nothing. The M3U field writes a playlist, and the HTML field writes a self-contained report page; the Camelot column applies to the CSV and the HTML.
+1. To write a file at the end of every scan, set **Export CSV**, **Export JSON**, **Export M3U**, **Export HTML** or **Export Rekordbox XML** on Setup; Browse picks the file, and an empty field writes nothing. The M3U field writes a playlist, the HTML field writes a self-contained report page, and the Rekordbox XML field writes a collection DJ apps can import; the Camelot column applies to the CSV and the HTML.
 
 ## Scanning
 
-![The Setup tab: the folder to scan, the scan mode, the four optional export files, the Camelot column and the action buttons](images/setup.png)
+![The Setup tab: the folder to scan, the scan mode, the five optional export files, the Camelot column and the action buttons](images/setup.png)
 
 ![The Processing tab during a scan: worker slots, the progress bar and a status line per finished file](images/processing.png)
 
@@ -48,7 +48,7 @@ The strip also carries Auto Start and Auto End, which mirror the Master Driver's
 
 ## Export Paths
 
-The Setup tab's **Export (optional)** group has one row for each file: **Export CSV**, **Export JSON**, **Export M3U** and **Export HTML**. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when the scan finishes, and an empty field writes nothing. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. The Master Driver passes the same four paths, so a batch scan can write any of them without opening the window.
+The Setup tab's **Export (optional)** group has one row for each file: **Export CSV**, **Export JSON**, **Export M3U**, **Export HTML** and **Export Rekordbox XML**. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when the scan finishes, and an empty field writes nothing. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. The Master Driver passes the same five paths, so a batch scan can write any of them without opening the window.
 
 ## Results Tab
 
@@ -115,7 +115,7 @@ A finished pass updates the album list and the Artwork Coverage figure by itself
 
 ## Exports
 
-After a scan, Export lets the GUI save the same scan in four shapes, chosen by the file extension you give the dialog. The CSV is intended for spreadsheet use; JSON contains the serialised StatsReport, including distributions, missing-data counts, top lists, and scan details. Completeness has separate CSV and JSON export buttons.
+After a scan, Export lets the GUI save the same scan in five shapes, chosen by the file extension you give the dialog. The CSV is intended for spreadsheet use; JSON contains the serialised StatsReport, including distributions, missing-data counts, top lists, and scan details. Completeness has separate CSV and JSON export buttons.
 
 | Format | What it is |
 | --- | --- |
@@ -123,6 +123,7 @@ After a scan, Export lets the GUI save the same scan in four shapes, chosen by t
 | JSON | The full StatsReport, for a script |
 | M3U | An extended M3U playlist a player opens |
 | HTML | A self-contained table page, with no external assets |
+| Rekordbox XML | A `DJ_PLAYLISTS` collection and playlist tree for Rekordbox and Engine DJ |
 
 The **Camelot column** checkbox sits at the bottom of the **Export (optional)** group, above the action buttons, and adds the harmonic-mixing code for each file's key to the CSV and HTML exports.
 
@@ -132,6 +133,10 @@ embedded picture, not from a sidecar, so the columns tell you which albums still
 need a cover; an unrecognised or absent picture leaves the size columns empty and
 `has_art` as `no`. They are appended after the original columns, so a spreadsheet
 that reads by name keeps working.
+
+### Rekordbox XML
+
+The Rekordbox XML export writes a `DJ_PLAYLISTS` document at version `1.0.0`, with one `COLLECTION`/`TRACK` entry per audio file and a `PLAYLISTS` tree that lists the tracks in the same album-then-track order as the M3U and HTML exports. Each track carries a sequential `TrackID`, `Name`, `Artist`, `Album`, `Genre`, `TotalTime` in seconds, `AverageBpm`, `Tonality` (the Camelot code when available, otherwise the key tag) and `Location` as `file://localhost/` plus the URL-quoted absolute forward-slash path. Every text value is XML-escaped. Engine DJ needs no separate writer: Engine DJ 5.x's Import Assistant reads a Rekordbox XML file (Preferences > Library > Rekordbox Library, then Import > Rekordbox). The other exports are unchanged. The XML has been validated by parsing tests in this suite; a manual import into Rekordbox or Engine DJ has not been recorded on the development host.
 
 ### Playlists and Playlist Order
 
@@ -180,7 +185,7 @@ measuring a gain on your own machine.
 
 ### Choosing Columns
 
-The command line can choose the columns (`--export-columns path,artist,title,camelot,has_art`) and adds the Camelot column with `--camelot`. The CSV export keeps its original columns unless you ask for a set; `--camelot` alone appends one column to that original set rather than replacing it. The M3U export has no columns to choose, and asking for them is an error rather than a silently ignored flag.
+The command line can choose the columns (`--export-columns path,artist,title,camelot,has_art`) and adds the Camelot column with `--camelot`. The CSV export keeps its original columns unless you ask for a set; `--camelot` alone appends one column to that original set rather than replacing it. The M3U and Rekordbox XML exports have no columns to choose, and asking for them, or for `--camelot` or `--qc`, is an error rather than a silently ignored flag.
 
 ## Command Line
 
@@ -195,12 +200,13 @@ python -m audio_suite_shared.cli_app stats <folder> --export-json report.json\
 python -m audio_suite_shared.cli_app stats <folder> --export m3u\
 python -m audio_suite_shared.cli_app stats <folder> --export csv --export-columns path,artist,title,key,camelot\
 python -m audio_suite_shared.cli_app stats <folder> --export html --camelot --export-path report.html\
+python -m audio_suite_shared.cli_app stats <folder> --export rekordbox --export-path collection.xml\
 python -m audio_suite_shared.cli_app stats <folder> --export csv --qc --qc-workers 4\
 python -m audio_suite_shared.cli_app stats <folder> --qc-csv qc.csv --qc-json qc.json
 
-Options include --incremental, --refresh, --export-csv, --export-json, --export m3u|csv|html, --export-path, --export-columns, --camelot, --qc, --qc-csv, --qc-json, --qc-workers, --completeness, --detail title|artist|album|track_number|year|bpm|key|genre|mood|tempo_marking|album_art|replaygain, --trend, --history-limit, --no-history, and --json. The CLI prints aggregate counts, format breakdown, missing-data percentages, optional completeness, and the recorded trend when asked for it.
+Options include --incremental, --refresh, --export-csv, --export-json, --export m3u|csv|html|rekordbox, --export-path, --export-columns, --camelot, --qc, --qc-csv, --qc-json, --qc-workers, --completeness, --detail title|artist|album|track_number|year|bpm|key|genre|mood|tempo_marking|album_art|replaygain, --trend, --history-limit, --no-history, and --json. The CLI prints aggregate counts, format breakdown, missing-data percentages, optional completeness, and the recorded trend when asked for it.
 
---export writes one artefact per run: the M3U playlist, the column-aware CSV, or the HTML page. Without --export-path it is written inside the scanned folder as <folder-name>_library.<ext>, and the written path is reported. The export runs before the --json branch, so --json and --export can be combined.
+--export writes one artefact per run: the M3U playlist, the column-aware CSV, the HTML page, or the Rekordbox XML collection. Without --export-path it is written inside the scanned folder as <folder-name>_library.<ext> (`xml` for Rekordbox), and the written path is reported. The export runs before the --json branch, so --json and --export can be combined.
 
 ## Troubleshooting
 

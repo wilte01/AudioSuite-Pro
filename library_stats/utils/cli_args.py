@@ -13,6 +13,7 @@ Master Driver handshake layout:
     --export-json <path> - export StatsReport as JSON
     --export-m3u <path>  - write the scanned library as an M3U playlist
     --export-html <path> - write the scanned library as an HTML report
+    --export-rekordbox <path> - write the library as a Rekordbox XML collection
     named flags:         --live|--dry, --start|--no-start, --end|--no-end,
     display-only:        --clear-logs|--no-clear-logs,
                          --parallel-run|--no-parallel-run
@@ -30,6 +31,9 @@ the window, the parser and the Master Driver card name one set.
 
 Changed in 3.4.0: ``--export-m3u`` and ``--export-html`` join the two export
 paths, so the card offers every file the window's own Export dialog writes.
+
+Changed in 3.8.0: ``--export-rekordbox`` joins them for the Rekordbox XML
+collection export (WP-10).
 """
 
 from __future__ import annotations
@@ -76,6 +80,7 @@ _VALUE_OPTIONS: dict[str, str] = {
     "--export-json": "export_json",
     "--export-m3u": "export_m3u",
     "--export-html": "export_html",
+    "--export-rekordbox": "export_rekordbox",
 }
 
 
@@ -91,6 +96,7 @@ class LibraryStatsArgs(BaseCLIArgs):
     export_json: str = ""
     export_m3u: str = ""
     export_html: str = ""
+    export_rekordbox: str = ""
     clear_logs: bool = False
     parallel_run: bool = False
 

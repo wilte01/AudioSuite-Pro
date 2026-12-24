@@ -30,6 +30,10 @@ Changed in 2.2.0: new - the export surface and Camelot mapping of F-05/F-06.
 Changed in 2.7.0: the QC columns (F-S7).  Asking for one measures the file,
 because the export re-reads the tree rather than reading the scan's cache - so
 nothing is measured unless a QC column was actually requested.
+
+Changed in 3.8.0: the Camelot mapping comes from
+``audio_suite_shared.music_keys`` so Key Detector and Library Stats share one
+wheel (WP-10).
 """
 
 from __future__ import annotations
@@ -45,145 +49,9 @@ from pathlib import Path
 from typing import Any
 
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
+from audio_suite_shared.music_keys import camelot_for_key
 
 logger = logging.getLogger(__name__)
-
-# ── Camelot wheel ────────────────────────────────────────────────────────────
-# The wheel has twelve positions; a major key is the "B" column, its relative
-# minor the "A" column.  The number is the pitch class counted from B, which is
-# why C major is 8B rather than 1B.
-_CAMELOT_MAJOR: dict[str, str] = {
-    "B": "1B",
-    "F#": "2B",
-    "Db": "3B",
-    "Ab": "4B",
-    "Eb": "5B",
-    "Bb": "6B",
-    "F": "7B",
-    "C": "8B",
-    "G": "9B",
-    "D": "10B",
-    "A": "11B",
-    "E": "12B",
-}
-
-_CAMELOT_MINOR: dict[str, str] = {
-    "Ab": "1A",
-    "Eb": "2A",
-    "Bb": "3A",
-    "F": "4A",
-    "C": "5A",
-    "G": "6A",
-    "D": "7A",
-    "A": "8A",
-    "E": "9A",
-    "B": "10A",
-    "F#": "11A",
-    "C#": "12A",
-}
-
-#: Enharmonic normalisation onto the sharp spelling of each pitch class, plus
-#: the theoretical spellings a hand-typed or imported tag can carry.  The
-#: detector itself emits ``C, C#, D, Eb, E, F, F#, G, Ab, A, Bb, B`` (major)
-#: and ``Cm, C#m, Dm, Ebm, Em, Fm, F#m, Gm, G#m, Am, Bbm, Bm`` (minor); the
-#: table accepts both spellings of every pitch class so an externally tagged
-#: file is not silently unmapped.
-_ROOT_TO_SHARP: dict[str, str] = {
-    "C": "C",
-    "B#": "C",
-    "C#": "C#",
-    "Db": "C#",
-    "D": "D",
-    "D#": "D#",
-    "Eb": "D#",
-    "E": "E",
-    "Fb": "E",
-    "E#": "F",
-    "F": "F",
-    "F#": "F#",
-    "Gb": "F#",
-    "G": "G",
-    "G#": "G#",
-    "Ab": "G#",
-    "A": "A",
-    "A#": "A#",
-    "Bb": "A#",
-    "B": "B",
-    "Cb": "B",
-}
-
-#: Sharp pitch class → Camelot major/minor code.  Major and minor are mapped
-#: separately (not by one chromatic table): a minor key sits on a different
-#: position from its major namesake, and Ebm is 2A while D# major is 5B.
-_CAMELOT_BY_PITCH_CLASS: dict[str, tuple[str, str]] = {
-    "C": ("8B", "5A"),
-    "C#": ("3B", "12A"),
-    "D": ("10B", "7A"),
-    "D#": ("5B", "2A"),
-    "E": ("12B", "9A"),
-    "F": ("7B", "4A"),
-    "F#": ("2B", "11A"),
-    "G": ("9B", "6A"),
-    "G#": ("4B", "1A"),
-    "A": ("11B", "8A"),
-    "A#": ("6B", "3A"),
-    "B": ("1B", "10A"),
-}
-
-
-def camelot_for_key(key: str | None) -> str | None:
-    """Return the Camelot code for a musical key, or None if it has none.
-
-    Accepts every spelling the suite writes and the two text forms
-    ``"C major"``/``"A minor"``::
-
-        camelot_for_key("C")    -> "8B"
-        camelot_for_key("Am")   -> "8A"
-        camelot_for_key("Eb")   -> "5B"
-        camelot_for_key("D#m")  -> "2A"   (enharmonic: D# minor is Eb minor)
-        camelot_for_key("")     -> None
-
-    Args:
-        key: Key string as stored in the file's tag, or None.
-
-    Returns:
-        The Camelot code (e.g. ``"8A"``), or None when the value is absent or
-        not a key this table knows — including ``key_detector``'s
-        ``UNKNOWN_KEY`` sentinel, which is a deliberate "no key" answer and
-        must not become a plausible wheel position.
-    """
-    if not key:
-        return None
-
-    text = key.strip().replace("\u266d", "b").replace("\u266f", "#")
-    if not text:
-        return None
-
-    mode = "major"
-    for suffix in (" major", " minor", " maj", " min"):
-        if text.lower().endswith(suffix):
-            mode = suffix.strip()
-            text = text[: -len(suffix)].strip()
-            break
-    else:
-        # "8A"-style input is already Camelot; leave it alone so an export of
-        # an export does not lose the code.
-        if len(text) >= 2 and text[-1] in "AB" and text[:-1].isdigit():
-            return text
-        if len(text) >= 3 and text[-2] in "AB" and text[:-2].isdigit():
-            return text[-3:]
-        if text.endswith("m") and len(text) > 1:
-            mode = "minor"
-            text = text[:-1].strip()
-        elif text.endswith("M") and len(text) > 1:
-            text = text[:-1].strip()
-
-    root = text[:1].upper() + text[1:]
-    pitch_class = _ROOT_TO_SHARP.get(root)
-    if pitch_class is None:
-        return None
-    major_code, minor_code = _CAMELOT_BY_PITCH_CLASS[pitch_class]
-    return major_code if mode in ("major", "maj") else minor_code
 
 
 # ── Rows ─────────────────────────────────────────────────────────────────────

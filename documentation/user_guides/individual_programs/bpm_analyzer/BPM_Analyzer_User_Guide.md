@@ -7,9 +7,9 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 ## Overview
 
-BPM Analyzer estimates the tempo of audio files with librosa beat tracking and can write the detected BPM into the file's metadata. It scans a selected directory, analyses a configurable leading portion of each file, constrains the estimate to a chosen BPM range, and reports each result in the Processing tab and log.
+BPM Analyzer estimates the tempo of audio files with librosa beat tracking and can write the detected BPM into the file's metadata. It scans a selected directory, analyses a configurable leading portion of each file, constrains the estimate to a chosen BPM range, and reports each result with its onset periodicity in the Processing tab and log.
 
-Dry Run is analysis-only. Live Update writes the BPM tag and participates in the suite's tag-edit undo batch.
+Dry Run is analysis-only. Live Update writes the BPM tag and the `BPM_CONFIDENCE` custom field, and participates in the suite's tag-edit undo batch.
 
 ## Supported Audio
 
@@ -46,11 +46,12 @@ For each file, librosa loads mono audio for the configured maximum duration usin
 - **Opening window with no pulse: **If a track is at least twice the analysis duration long and its opening window shows no pulse, the middle of the track is measured at the same length and the better-evidenced window decides the tempo. A song whose first 30 seconds are an intro, a spoken passage or a free-time opening is therefore tagged from its body instead of being skipped. The 0.10 minimum does not change, so a file with no pulse anywhere is still skipped.
 - **No detectable beat or silence: **A file with no discernible beat, or one that is effectively silent, is reported as [SKIP] and left untagged.
 - **Existing BPM: **In Live Update, the log and on-screen status include the prior BPM when it differs from the new detected value.
+- **Evidence on success: **Every successful detection reports its onset periodicity at the final tempo; the JSON result also names the winning window (`head` or `middle`). In Live Update the periodicity is also written to the `BPM_CONFIDENCE` custom field to two decimals. Files with no pulse are still skipped, and the skips, errors and outside-range records are unchanged.
 
 ## Dry Run and Live Update
 
 - **Dry Run: **Detects BPM and reports [DRY RUN] without changing metadata.
-- **Live Update: **Detects BPM and writes the result with the shared BPM tag writer, reporting [TAGGED].
+- **Live Update: **Detects BPM and writes the result with the shared BPM tag writer plus `BPM_CONFIDENCE` (the onset periodicity to two decimals), reporting [TAGGED].
 - **Undo: **Live tag changes are recorded in the suite's batch undo context.
 - **Failure: **A detection error is reported for that file and counted as an error while other files continue.
 
@@ -72,13 +73,13 @@ When any file lands outside the range, the Results summary and the run log add a
 
 - **Dry Run log: **bpm_dry_run_log.txt in the selected directory.
 - **Live log: **bpm_sync_log.txt in the selected directory.
-- **Contents: **Mode, BPM range, analysis duration, subfolder scope, parallel settings, per-file BPM results, errors, counts, and elapsed time.
+- **Contents: **Mode, BPM range, analysis duration, subfolder scope, parallel settings, per-file BPM results with onset periodicity, errors, counts, and elapsed time.
 
 ## Command Line
 
 The registered command is bpm. Its BPM range defaults to 75-175 and its analysis duration to 30 seconds, the same as the GUI and the Master Driver. Examples:
 
-With --json the payload carries outside_range_files: one record per file whose tempo landed outside the range, each with the filename, the measured BPM and the band that was configured.
+With --json the payload carries `results`, one record per successful detection with the filename, BPM, onset periodicity and winning window (`head` or `middle`), and outside_range_files: one record per file whose tempo landed outside the range, each with the filename, the measured BPM and the band that was configured.
 
 python -m audio_suite_shared.cli_app bpm <folder> --dry\
 python -m audio_suite_shared.cli_app bpm <folder> --bpm-min 75 --bpm-max 175 --duration 90\
@@ -86,7 +87,7 @@ python -m audio_suite_shared.cli_app bpm <folder> --parallel --workers 4\
 python -m audio_suite_shared.cli_app bpm <folder> --recursive\
 python -m audio_suite_shared.cli_app bpm <folder> --json
 
-The command accepts --bpm-min, --bpm-max, --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level; the report header states which scope ran. It reports processed, skipped, errors, and elapsed time in text mode. JSON mode returns the same counts as top-level fields plus skipped_files, one record per refused file with its filename, reason, and onset_periodicity score (null when no tempo estimate existed), and error_files, one record per failed file with its filename, reason, and error_type.
+The command accepts --bpm-min, --bpm-max, --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level; the report header states which scope ran. It reports processed, skipped, errors, and elapsed time in text mode. JSON mode returns the same counts as top-level fields plus `results`, one record per successful file with its filename, BPM, onset_periodicity and window; skipped_files, one record per refused file with its filename, reason, and onset_periodicity score (null when no tempo estimate existed); and error_files, one record per failed file with its filename, reason, and error_type.
 
 ## Master Driver Use
 

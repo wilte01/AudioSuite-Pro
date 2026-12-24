@@ -255,6 +255,7 @@ def _make_state(root_widget):
     state.library_stats_export_json = tk.StringVar(root_widget, value="")
     state.library_stats_export_m3u = tk.StringVar(root_widget, value="")
     state.library_stats_export_html = tk.StringVar(root_widget, value="")
+    state.library_stats_export_rekordbox = tk.StringVar(root_widget, value="")
 
     state.file_reorg_output_dir = tk.StringVar(root_widget, value="")
     state.file_reorg_action = tk.StringVar(root_widget, value="move")
@@ -2686,6 +2687,7 @@ _EXPORT_CARDS: dict[str, tuple[str, ...]] = {
         "library_stats_export_json",
         "library_stats_export_m3u",
         "library_stats_export_html",
+        "library_stats_export_rekordbox",
     ),
 }
 

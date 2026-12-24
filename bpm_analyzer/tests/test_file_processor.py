@@ -46,6 +46,7 @@ from audio_suite_shared.exceptions import failure_reason
 from bpm_analyzer.core.bpm_detector import (
     MIN_ONSET_PERIODICITY,
     BPMDetectionError,
+    BPMEvidence,
     NoTempoDetectedError,
     detect_bpm,
 )
@@ -101,7 +102,10 @@ def slot_vars():
 
 class TestProcessSingleFileDryRun:
     def test_progress_called_once(self, lock, on_progress, progress_calls, slot_vars):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             process_single_file(
                 name="track.mp3",
                 dir_path="/music",
@@ -117,7 +121,10 @@ class TestProcessSingleFileDryRun:
         assert len(progress_calls) == 1
 
     def test_no_skipped_no_errors(self, lock, on_progress, progress_calls, slot_vars):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             process_single_file(
                 name="track.mp3",
                 dir_path="/music",
@@ -137,7 +144,10 @@ class TestProcessSingleFileDryRun:
     def test_display_text_contains_dry_run(
         self, lock, on_progress, progress_calls, slot_vars
     ):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             process_single_file(
                 name="track.mp3",
                 dir_path="/music",
@@ -154,7 +164,8 @@ class TestProcessSingleFileDryRun:
 
     def test_write_bpm_not_called_in_dry_run(self, lock, on_progress, slot_vars):
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm", return_value=128
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
         ) as mock_detect:
             with patch("bpm_analyzer.core.file_processor.write_bpm") as mock_write:
                 process_single_file(
@@ -180,31 +191,46 @@ class TestProcessSingleFileDryRun:
 
 class TestProcessSingleFileLive:
     def test_write_bpm_called(self, lock, on_progress, slot_vars):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             with patch("bpm_analyzer.core.file_processor.read_bpm", return_value=None):
                 with patch("bpm_analyzer.core.file_processor.write_bpm") as mock_write:
-                    process_single_file(
-                        name="track.mp3",
-                        dir_path="/music",
-                        is_dry_run=False,
-                        min_bpm=75,
-                        max_bpm=175,
-                        analysis_duration=90,
-                        slot_idx=0,
-                        lock=lock,
-                        on_progress=on_progress,
-                        slot_vars=slot_vars,
-                    )
+                    with patch(
+                        "bpm_analyzer.core.file_processor.write_custom_field"
+                    ) as mock_conf:
+                        process_single_file(
+                            name="track.mp3",
+                            dir_path="/music",
+                            is_dry_run=False,
+                            min_bpm=75,
+                            max_bpm=175,
+                            analysis_duration=90,
+                            slot_idx=0,
+                            lock=lock,
+                            on_progress=on_progress,
+                            slot_vars=slot_vars,
+                        )
         import os
 
         mock_write.assert_called_once_with(os.path.join("/music", "track.mp3"), 128)
+        mock_conf.assert_called_once_with(
+            os.path.join("/music", "track.mp3"), "BPM_CONFIDENCE", "0.42"
+        )
 
     def test_display_text_contains_tagged(
         self, lock, on_progress, progress_calls, slot_vars
     ):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             with patch("bpm_analyzer.core.file_processor.read_bpm", return_value=None):
-                with patch("bpm_analyzer.core.file_processor.write_bpm"):
+                with (
+                    patch("bpm_analyzer.core.file_processor.write_bpm"),
+                    patch("bpm_analyzer.core.file_processor.write_custom_field"),
+                ):
                     process_single_file(
                         name="track.mp3",
                         dir_path="/music",
@@ -222,9 +248,15 @@ class TestProcessSingleFileLive:
     def test_existing_bpm_shown_in_display(
         self, lock, on_progress, progress_calls, slot_vars
     ):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             with patch("bpm_analyzer.core.file_processor.read_bpm", return_value=100):
-                with patch("bpm_analyzer.core.file_processor.write_bpm"):
+                with (
+                    patch("bpm_analyzer.core.file_processor.write_bpm"),
+                    patch("bpm_analyzer.core.file_processor.write_custom_field"),
+                ):
                     process_single_file(
                         name="track.mp3",
                         dir_path="/music",
@@ -305,7 +337,7 @@ class TestNoTempoIsSkipped:
         self, lock, on_progress, progress_calls, slot_vars
     ):
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
             side_effect=NoTempoDetectedError(
                 "No tempo detected — the audio has no discernible beat."
             ),
@@ -338,7 +370,9 @@ class TestNoTempoIsSkipped:
             context={"tempo_estimate": 129.2, "onset_periodicity": 0.043},
         )
         skipped: list[dict[str, object]] = []
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", side_effect=exc):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence", side_effect=exc
+        ):
             process_single_file(
                 name="noise.wav",
                 dir_path="/music",
@@ -367,7 +401,9 @@ class TestNoTempoIsSkipped:
             context={"tempo_estimate": 0.0},
         )
         skipped: list[dict[str, object]] = []
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", side_effect=exc):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence", side_effect=exc
+        ):
             process_single_file(
                 name="drone.flac",
                 dir_path="/music",
@@ -385,7 +421,7 @@ class TestNoTempoIsSkipped:
 
     def test_cpu_worker_reports_no_tempo(self):
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
             side_effect=NoTempoDetectedError(
                 "No tempo detected — the audio has no discernible beat."
             ),
@@ -407,7 +443,9 @@ class TestNoTempoIsSkipped:
         """Errors are a separate list, with a machine-readable type."""
         exc = BPMDetectionError("The file may be corrupt or unreadable.")
         errors: list[dict[str, object]] = []
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", side_effect=exc):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence", side_effect=exc
+        ):
             process_single_file(
                 name="corrupt.mp3",
                 dir_path="/music",
@@ -431,7 +469,7 @@ class TestNoTempoIsSkipped:
 
     def test_cpu_worker_carries_the_measured_score(self):
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
             side_effect=NoTempoDetectedError(
                 "No tempo detected — the audio has no discernible beat "
                 "(onset periodicity 0.04, minimum 0.10).",
@@ -575,10 +613,73 @@ class TestProcessSingleFileOutOfRangeRegression:
     the range was ignored.
     """
 
+    def test_live_success_writes_bpm_confidence_field(
+        self, tmp_path: Path, lock, slot_vars
+    ) -> None:
+        """Changed in 3.8.0: BPM_CONFIDENCE stores periodicity to two decimals."""
+        from audio_suite_shared.tag_helper import read_bpm, read_custom_field
+        from bpm_analyzer.core.bpm_detector import detect_bpm_with_evidence
+
+        path = _write_click_wav(tmp_path / "pulse.wav", bpm=120.0, seconds=8.0)
+        evidence = detect_bpm_with_evidence(str(path), 8, 75, 175)
+        calls: list[dict[str, Any]] = []
+        process_single_file(
+            name="pulse.wav",
+            dir_path=str(tmp_path),
+            is_dry_run=False,
+            min_bpm=75,
+            max_bpm=175,
+            analysis_duration=8,
+            slot_idx=0,
+            lock=lock,
+            on_progress=lambda **kwargs: calls.append(kwargs),
+            slot_vars=slot_vars,
+        )
+
+        assert read_bpm(str(path)) == evidence.bpm
+        stored = read_custom_field(str(path), "BPM_CONFIDENCE")
+        assert stored == f"{evidence.onset_periodicity:.2f}"
+        assert 0.10 <= float(stored) <= 1.0
+        assert calls[0]["n_errors"] == 0
+
+    def test_success_record_carries_periodicity_and_window(
+        self, lock, on_progress, slot_vars
+    ) -> None:
+        """Changed in 3.8.0: the success record feeds the CLI JSON list."""
+        results: list[dict[str, object]] = []
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.456, window="middle"),
+        ):
+            process_single_file(
+                name="track.mp3",
+                dir_path="/music",
+                is_dry_run=True,
+                min_bpm=75,
+                max_bpm=175,
+                analysis_duration=90,
+                slot_idx=0,
+                lock=lock,
+                on_progress=on_progress,
+                slot_vars=slot_vars,
+                results=results,
+            )
+        assert results == [
+            {
+                "filename": "track.mp3",
+                "bpm": 128,
+                "onset_periodicity": 0.456,
+                "window": "middle",
+            }
+        ]
+
     def test_out_of_range_value_is_not_skipped(
         self, lock, on_progress, progress_calls, slot_vars
     ):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=50):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=50, onset_periodicity=0.33, window="head"),
+        ):
             process_single_file(
                 name="slow.mp3",
                 dir_path="/music",
@@ -600,9 +701,15 @@ class TestProcessSingleFileOutOfRangeRegression:
         self, lock, on_progress, progress_calls, slot_vars
     ) -> None:
         """The display and the run log both carry the band, not just the number."""
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=60):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=60, onset_periodicity=0.31, window="head"),
+        ):
             with patch("bpm_analyzer.core.file_processor.read_bpm", return_value=None):
-                with patch("bpm_analyzer.core.file_processor.write_bpm"):
+                with (
+                    patch("bpm_analyzer.core.file_processor.write_bpm"),
+                    patch("bpm_analyzer.core.file_processor.write_custom_field"),
+                ):
                     process_single_file(
                         name="drone.ogg",
                         dir_path="/music",
@@ -624,7 +731,10 @@ class TestProcessSingleFileOutOfRangeRegression:
     ) -> None:
         """The list the run summary counts: filename, tempo and the band it missed."""
         outside: list[dict[str, object]] = []
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=60):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=60, onset_periodicity=0.31, window="head"),
+        ):
             process_single_file(
                 name="drone.ogg",
                 dir_path="/music",
@@ -647,7 +757,10 @@ class TestProcessSingleFileOutOfRangeRegression:
     ) -> None:
         """A row for every file would make the summary useless."""
         outside: list[dict[str, object]] = []
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             process_single_file(
                 name="house.mp3",
                 dir_path="/music",
@@ -667,7 +780,10 @@ class TestProcessSingleFileOutOfRangeRegression:
         self, lock, on_progress, progress_calls, slot_vars
     ) -> None:
         """The note is evidence of a real exception, not decoration."""
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             process_single_file(
                 name="house.mp3",
                 dir_path="/music",
@@ -687,7 +803,10 @@ class TestProcessSingleFileOutOfRangeRegression:
     def test_out_of_range_value_above_max_is_not_skipped(
         self, lock, on_progress, progress_calls, slot_vars
     ):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=200):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=200, onset_periodicity=0.35, window="head"),
+        ):
             process_single_file(
                 name="fast.mp3",
                 dir_path="/music",
@@ -715,7 +834,7 @@ class TestProcessSingleFileError:
         self, lock, on_progress, progress_calls, slot_vars
     ):
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
             side_effect=BPMDetectionError("librosa failed"),
         ):
             process_single_file(
@@ -738,7 +857,7 @@ class TestProcessSingleFileError:
         """A BPMDetectionError must be caught; process_single_file must not
         propagate it."""
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
             side_effect=BPMDetectionError("librosa failed"),
         ):
             # Should complete without raising
@@ -759,7 +878,7 @@ class TestProcessSingleFileError:
         self, lock, on_progress, progress_calls, slot_vars
     ):
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
             side_effect=BPMDetectionError("bad"),
         ):
             process_single_file(
@@ -907,7 +1026,10 @@ class TestRunAnalysisOutOfBandRecords:
                 "bpm_analyzer.core.file_processor.BPMAnalyzerProcessor",
                 return_value=processor,
             ),
-            patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=60),
+            patch(
+                "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+                return_value=BPMEvidence(bpm=60, onset_periodicity=0.31, window="head"),
+            ),
         ):
             run_analysis(
                 dir_path="/music",
@@ -1058,7 +1180,10 @@ class TestRunAnalysisParallelMode:
 
 class TestDetectBpmCpu:
     def test_returns_ok_on_success(self):
-        with patch("bpm_analyzer.core.file_processor.detect_bpm", return_value=128):
+        with patch(
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=128, onset_periodicity=0.42, window="head"),
+        ):
             result = _detect_bpm_cpu(
                 file_path="/music/track.mp3",
                 analysis_duration=30,
@@ -1072,7 +1197,7 @@ class TestDetectBpmCpu:
         from bpm_analyzer.core.bpm_detector import BPMDetectionError
 
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
             side_effect=BPMDetectionError("bad file"),
         ):
             result = _detect_bpm_cpu(
@@ -1087,7 +1212,7 @@ class TestDetectBpmCpu:
 
     def test_returns_error_on_unexpected_exception(self):
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
             side_effect=ValueError("unexpected"),
         ):
             result = _detect_bpm_cpu(
@@ -1169,7 +1294,10 @@ class TestHandleBpmResult:
         """The process-pool path carries the same note as the thread path."""
         on_progress = MagicMock()
         with patch("bpm_analyzer.core.file_processor.read_bpm", return_value=None):
-            with patch("bpm_analyzer.core.file_processor.write_bpm"):
+            with (
+                patch("bpm_analyzer.core.file_processor.write_bpm"),
+                patch("bpm_analyzer.core.file_processor.write_custom_field"),
+            ):
                 _handle_bpm_result(
                     filename="drone.ogg",
                     dir_path="/music",
@@ -1191,7 +1319,10 @@ class TestHandleBpmResult:
         on_progress = MagicMock()
         outside: list[dict[str, object]] = []
         with patch("bpm_analyzer.core.file_processor.read_bpm", return_value=None):
-            with patch("bpm_analyzer.core.file_processor.write_bpm"):
+            with (
+                patch("bpm_analyzer.core.file_processor.write_bpm"),
+                patch("bpm_analyzer.core.file_processor.write_custom_field"),
+            ):
                 _handle_bpm_result(
                     filename="drone.ogg",
                     dir_path="/music",
@@ -1230,7 +1361,10 @@ class TestHandleBpmResult:
 
         on_progress = MagicMock()
         with patch("bpm_analyzer.core.file_processor.read_bpm", return_value=None):
-            with patch("bpm_analyzer.core.file_processor.write_bpm") as mock_write:
+            with (
+                patch("bpm_analyzer.core.file_processor.write_bpm") as mock_write,
+                patch("bpm_analyzer.core.file_processor.write_custom_field"),
+            ):
                 _handle_bpm_result(
                     filename="track.mp3",
                     dir_path="/music",
@@ -1277,8 +1411,8 @@ class TestUndoBatchRecording:
         shared_factory = MagicMock()
         shared_factory.get_handler.return_value = handler
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
-            return_value=120,
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=120, onset_periodicity=0.45, window="head"),
         ):
             with (
                 patch(
@@ -1312,6 +1446,7 @@ class TestUndoBatchRecording:
         assert len(batches) == 1
         assert batches[0].tool_name == "bpm_analyzer"
         assert batches[0].operation_type == "tag_edit"
+        # Changed in 3.8.0: BPM_CONFIDENCE is a second tag write per file.
         assert batches[0].record_count == 2
 
     def test_dry_run_creates_no_batch_records(self, tmp_path: Path) -> None:
@@ -1322,8 +1457,8 @@ class TestUndoBatchRecording:
         (tmp_path / "track1.mp3").write_bytes(b"")
 
         with patch(
-            "bpm_analyzer.core.file_processor.detect_bpm",
-            return_value=120,
+            "bpm_analyzer.core.file_processor.detect_bpm_with_evidence",
+            return_value=BPMEvidence(bpm=120, onset_periodicity=0.45, window="head"),
         ):
             with active_batch("bpm_analyzer", "tag_edit", db_path=undo_db):
                 run_analysis(
@@ -1364,7 +1499,13 @@ class TestWorkersAboveTheSlotGrid:
         summary: dict[str, object] = {}
 
         with (
-            patch.object(core, "detect_bpm", return_value=120),
+            patch.object(
+                core,
+                "detect_bpm_with_evidence",
+                return_value=BPMEvidence(
+                    bpm=120, onset_periodicity=0.45, window="head"
+                ),
+            ),
             patch("audio_suite_shared.tag_helper_base.TagHandlerFactory", factory),
             patch("audio_suite_shared.tag_helper_reader.TagHandlerFactory", factory),
             patch("audio_suite_shared.tag_helper_writer.TagHandlerFactory", factory),
@@ -1650,7 +1791,12 @@ class TestRecursiveScan:
 
         with (
             patch(f"{cls.MODULE_LOCAL}.warm_analysis_stack"),
-            patch(f"{cls.MODULE_LOCAL}.detect_bpm", return_value=128) as detect,
+            patch(
+                f"{cls.MODULE_LOCAL}.detect_bpm_with_evidence",
+                return_value=BPMEvidence(
+                    bpm=128, onset_periodicity=0.42, window="head"
+                ),
+            ) as detect,
             patch(f"{cls.MODULE_LOCAL}.read_bpm", return_value=None),
             patch(f"{cls.MODULE_LOCAL}.write_bpm") as write_bpm,
         ):

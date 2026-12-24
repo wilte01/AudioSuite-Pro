@@ -183,6 +183,9 @@ number. `--bpm-min` / `--bpm-max` choose between octave readings - they never
 edit a measured tempo, and an out-of-band tempo is reported as measured. A file
 at least twice the analysis duration long whose opening window carries no pulse
 is measured again from its middle, at the same length, before it is skipped.
+Each success reports its onset periodicity at the final tempo; `--json`
+carries the winning window (`head` or `middle`) in `results`. Live Update also
+writes `BPM_CONFIDENCE` (periodicity to two decimals) as a custom field.
 
 ```bash
 audiosuite bpm <directory> [--bpm-min N] [--bpm-max N] [--duration SEC] [--recursive | --no-recursive] [OPTIONS]
@@ -231,7 +234,10 @@ audiosuite tempo "D:\Music\Library" --scheme Italian --live --json
 
 Detect musical key from a chromagram and write it in each format's native tag
 (`TKEY` for MP3/WAV/AIFF, `initialkey` for FLAC/OGG/Opus, the `initialkey`
-atom for M4A/MP4).
+atom for M4A/MP4). A known key also writes the `CAMELOT` code and the
+two-decimal `KEY_CONFIDENCE` custom field through the shared Camelot mapping;
+an `Unknown` result writes nothing. `--json` carries `results` with `camelot`
+and `key_confidence`.
 
 ```bash
 audiosuite key <directory> [--duration SEC] [--recursive | --no-recursive] [OPTIONS]
@@ -253,7 +259,10 @@ audiosuite key "D:\Music\Library" --live --duration 60
 
 Estimate mood from the audio signal itself - valence and arousal - and tag it.
 Nothing is read from other tags, so this runs independently of the rest of the
-chain.
+chain. The model is the deterministic heuristic signal model
+`russell-circumplex-heuristic-v1`, not a trained valence-arousal model; the
+GUI report header and JSON name it and carry the confidence. `--json` also
+carries `results`, one record per analysed file.
 
 ```bash
 audiosuite mood-analyzer <directory> [--duration SEC] [--recursive | --no-recursive] [OPTIONS]
@@ -920,10 +929,10 @@ audiosuite stats <directory> [--incremental/--full] [--refresh] [OPTIONS]
 - `--refresh` — full re-scan that rebuilds the cache from scratch
 - `--export-csv PATH` — write per-file metadata as a CSV spreadsheet
 - `--export-json PATH` — write the full report as a JSON file
-- `--export [m3u|csv|html]` — export the scan as a playlist, a column-aware CSV, or a self-contained HTML page (default: no export)
-- `--export-path PATH` — where `--export` writes; defaults to `<folder>_library.<ext>` beside the scanned folder
-- `--export-columns NAMES` — comma-separated columns for a csv/html export (path, format, artist, title, album, album_artist, track, disc, year, genre, bpm, key, camelot, mood, tempo_marking, duration)
-- `--camelot` — add the Camelot key column to the CSV/HTML export (appends to the original CSV columns; not valid with m3u)
+- `--export [m3u|csv|html|rekordbox]` — export the scan as a playlist, a column-aware CSV, a self-contained HTML page, or a Rekordbox XML `DJ_PLAYLISTS` collection for Rekordbox and Engine DJ (default: no export)
+- `--export-path PATH` — where `--export` writes; defaults to `<folder>_library.<ext>` beside the scanned folder (`<folder>_library.xml` for rekordbox)
+- `--export-columns NAMES` — comma-separated columns for a csv/html export (path, format, artist, title, album, album_artist, track, disc, year, genre, bpm, key, camelot, mood, tempo_marking, duration); refused for m3u and rekordbox
+- `--camelot` — add the Camelot key column to the CSV/HTML export (appends to the original CSV columns; not valid with m3u or rekordbox)
 - `--qc` — add the nine QC columns (loudness, loudness range, true peak, sample peak, crest factor, DC offset, phase, clipped samples, dropouts) and the worst-offender section to a csv/html export; measures every file, so it is off unless given
 - `--qc-csv PATH` — write the per-file QC table as CSV on its own, without an export; each row names its `channel_layout` and BS.1770 `loudness_weighting`
 - `--qc-json PATH` — write the per-file QC table, counts and worst offenders as JSON, with the same layout and weighting fields on every row
@@ -945,7 +954,16 @@ audiosuite stats "D:\Music" --export-csv "D:\Reports\library.csv" --json
 audiosuite stats "D:\Music" --export m3u --export-path "D:\Music\mix.m3u"
 audiosuite stats "D:\Music" --export csv --export-columns path,artist,title,camelot
 audiosuite stats "D:\Music" --export html --camelot
+audiosuite stats "D:\Music" --export rekordbox --export-path "D:\Music\collection.xml"
 ```
+
+`--export rekordbox` writes the Rekordbox XML format version `1.0.0`: a
+`COLLECTION` of `TRACK` elements and a `PLAYLISTS` tree in album-then-track
+order, each `TRACK` carrying `Name`, `Artist`, `Album`, `Genre`, `TotalTime`,
+`AverageBpm`, `Tonality` and a `Location` of `file://localhost/` plus the
+URL-quoted absolute forward-slash path. Columns, `--camelot` and `--qc` are
+refused for this export. The XML has been validated by tests only; a manual
+import into Rekordbox or Engine DJ has not been recorded.
 
 ### Spectral Viewer
 
@@ -1561,7 +1579,8 @@ counters (`total`, `processed`, `succeeded`, `skipped`, `errors`), `duration_sec
       "error_type": "BPMDetectionError"
     }
   ],
-  "outside_range_files": []
+  "outside_range_files": [],
+  "results": []
 }
 ```
 

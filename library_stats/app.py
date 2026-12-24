@@ -52,7 +52,7 @@ Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
 
 Changed in 3.3.0: the action row (Scan Library / Refresh / Export and the
 Camelot tick) packs to the bottom of the Setup tab (``side=tk.BOTTOM``), below
-every setting and the read-only note.  The two optional export paths the Master
+every setting and the read-only note.  The optional export paths the Master
 Driver card passes are fields on the Setup tab with a Browse button, prefilled
 from argv and used at the end of each scan, so the card and the window offer
 the same options.
@@ -67,6 +67,9 @@ to Overview; the missing-matplotlib runtime notice stays.
 Changed in 3.7.0: the Camelot column checkbox moves into the Export (optional)
 group above the action row, so the export option precedes the Export button
 that uses it (D43).
+
+Changed in 3.8.0: adds the Rekordbox XML export to the Export (optional)
+group, the Export dialog and ``--export-rekordbox`` (WP-10).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -117,6 +120,7 @@ from .library_stats import (
     export_html,
     export_json,
     export_m3u,
+    export_rekordbox,
     scan_directory,
 )
 from .utils import cli_args
@@ -182,6 +186,7 @@ class LibraryStatsApp(SuiteApp):
         export_json: str = "",
         export_m3u: str = "",
         export_html: str = "",
+        export_rekordbox: str = "",
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
         self.run_mode = tk.StringVar(value=INCREMENTAL_SCAN)
@@ -215,6 +220,7 @@ class LibraryStatsApp(SuiteApp):
         # already writes, now selectable on the Setup tab and from argv.
         self.export_m3u_var = tk.StringVar(value="")
         self.export_html_var = tk.StringVar(value="")
+        self.export_rekordbox_var = tk.StringVar(value="")
 
         self.controls_panel: DriverControlsPanel | None = None
         self._events: queue.SimpleQueue[tuple[str, Any]] = queue.SimpleQueue()
@@ -235,6 +241,7 @@ class LibraryStatsApp(SuiteApp):
             export_json=export_json,
             export_m3u=export_m3u,
             export_html=export_html,
+            export_rekordbox=export_rekordbox,
         )
 
         # Build the shared shell (Help bar, notebook, Processing, Results).
@@ -265,6 +272,7 @@ class LibraryStatsApp(SuiteApp):
         export_json: str,
         export_m3u: str,
         export_html: str,
+        export_rekordbox: str,
     ) -> None:
         """Pre-fill application state from the Master Driver / CLI arguments.
 
@@ -282,6 +290,7 @@ class LibraryStatsApp(SuiteApp):
             export_json: Path for JSON export.
             export_m3u: Path for M3U playlist export.
             export_html: Path for HTML report export.
+            export_rekordbox: Path for Rekordbox XML collection export.
         """
         if directory:
             self.folder_path.set(directory)
@@ -297,6 +306,7 @@ class LibraryStatsApp(SuiteApp):
         self.export_json_var.set(export_json)
         self.export_m3u_var.set(export_m3u)
         self.export_html_var.set(export_html)
+        self.export_rekordbox_var.set(export_rekordbox)
 
     # ── Shell wiring ──────────────────────────────────────────────────────────
 
@@ -405,11 +415,11 @@ class LibraryStatsApp(SuiteApp):
         ).pack(anchor="w", pady=(10, 0))
 
     def _build_export_options(self, frame: tk.Frame) -> None:
-        """Emit the two optional export paths and their Browse buttons.
+        """Emit the optional export paths and their Browse buttons.
 
-        These are the same two options the Master Driver card passes on every
-        run: an empty field writes nothing, and a set one is written when the
-        scan finishes.  The user can type a path or pick it with Browse.
+        These are the same options the Master Driver card passes on every run:
+        an empty field writes nothing, and a set one is written when the scan
+        finishes.  The user can type a path or pick it with Browse.
         """
         export_frame = tk.LabelFrame(
             frame,
@@ -450,6 +460,13 @@ class LibraryStatsApp(SuiteApp):
                 "Export Library Statistics as HTML",
                 ".html",
                 [("HTML files", "*.html")],
+            ),
+            (
+                "Export Rekordbox XML:",
+                self.export_rekordbox_var,
+                "Export the library as a Rekordbox XML collection",
+                ".xml",
+                [("Rekordbox XML files", "*.xml")],
             ),
         )
         for label, var, title, extension, filetypes in rows:
@@ -1273,9 +1290,9 @@ class LibraryStatsApp(SuiteApp):
         return path
 
     def _write_exports(self, report: StatsReport) -> None:
-        """Write the files the Setup tab's two export fields name.
+        """Write the files the Setup tab's export fields name.
 
-        Either field is optional: an empty one writes nothing. A set one is
+        Each field is optional: an empty one writes nothing. A set one is
         written when the scan finishes, so the next scan replaces that file.
         The successful writes share one status line; a failure shows its own
         dialog. A batch run exports the Camelot column when ``--camelot``
@@ -1307,6 +1324,11 @@ class LibraryStatsApp(SuiteApp):
                     report.scan_path, path, camelot=camelot
                 ),
             ),
+            (
+                self.export_rekordbox_var,
+                ".xml",
+                lambda report, path: export_rekordbox(report.scan_path, path),
+            ),
         )
         for var, extension, export in exports:
             raw = var.get().strip()
@@ -1333,6 +1355,7 @@ class LibraryStatsApp(SuiteApp):
             ("JSON files", "*.json"),
             ("M3U playlist", "*.m3u"),
             ("HTML report", "*.html"),
+            ("Rekordbox XML", "*.xml"),
         ]
         path = filedialog.asksaveasfilename(
             initialdir=suite_config.load_last_directory(),
@@ -1352,6 +1375,8 @@ class LibraryStatsApp(SuiteApp):
                 export_m3u(report.scan_path, path)
             elif lower.endswith((".html", ".htm")):
                 export_html(report.scan_path, path, camelot=camelot)
+            elif lower.endswith(".xml"):
+                export_rekordbox(report.scan_path, path)
             else:
                 export_csv(report, path, camelot=camelot)
             self._status_var.set(f"Exported to {os.path.basename(path)}")
@@ -1694,5 +1719,6 @@ def main() -> None:
         export_json=args.export_json,
         export_m3u=args.export_m3u,
         export_html=args.export_html,
+        export_rekordbox=args.export_rekordbox,
     )
     root.mainloop()

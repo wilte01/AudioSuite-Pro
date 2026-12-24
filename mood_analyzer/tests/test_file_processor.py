@@ -121,6 +121,27 @@ class TestProcessSingleFileBranches:
         call_kwargs = args["on_progress"].call_args[1]
         assert "[TAGGED]" in call_kwargs["display_text"]
 
+    def test_success_record_carries_model_and_confidence(self) -> None:
+        """Changed in 3.8.0: one record with mood, confidence, energy, model."""
+        fake = _fake_signal()
+        args = _make_call_args(is_dry_run=True)
+        results: list[dict[str, object]] = []
+        with (
+            patch(f"{MODULE}.load_analysis_audio", return_value=(fake, _SR)),
+            patch(f"{MODULE}.analyze_mood", return_value=_TEST_ANALYSIS),
+        ):
+            process_single_file(**args, results=results)
+
+        assert results == [
+            {
+                "filename": "track.mp3",
+                "mood": "Energetic;Bright;Confident",
+                "confidence": 0.87,
+                "energy": 5,
+                "model": "russell-circumplex-heuristic-v1",
+            }
+        ]
+
     def test_undecodable_file_reported_as_skip(self) -> None:
         args = _make_call_args()
         with (
@@ -178,6 +199,7 @@ class TestAnalyzeMoodCpu:
         assert result["mood"] == "Energetic;Bright;Confident"
         assert result["confidence"] == pytest.approx(0.87)
         assert result["energy"] == 5
+        assert result["model"] == "russell-circumplex-heuristic-v1"
 
     def test_returns_error_on_exception(self) -> None:
         from mood_analyzer.core.file_processor import _analyze_mood_cpu

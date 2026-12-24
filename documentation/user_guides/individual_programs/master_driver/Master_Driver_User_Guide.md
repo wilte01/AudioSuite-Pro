@@ -129,7 +129,7 @@ Each card header shows its step number in that order and marks the step Ready or
 
 ### Analysis & Inspection
 
-- **Library Statistics Dashboard: **Reads existing tags and presents read-only library statistics. Card options select an Incremental, Full or Direct scan, then the CSV, JSON, M3U or HTML export paths, with the Camelot column tick after the export rows.
+- **Library Statistics Dashboard: **Reads existing tags and presents read-only library statistics. Card options select an Incremental, Full or Direct scan, then the CSV, JSON, M3U, HTML or Rekordbox XML export paths, with the Camelot column tick after the export rows.
 - **Spectral Viewer: **Renders and exports FFT spectrograms of the selected files. The card sets the export folder, time window start and end, maximum frequency, colour range, FFT size and colour map, so a batch renders the same slice a hand run does. A batch with an export folder writes one PNG per file without opening a window, while a batch with no folder keeps the window. The card checks the time window and maximum frequency before launch, and a bad value marks the step Blocked with the viewer's reason.
 
 ### Repair & Processing

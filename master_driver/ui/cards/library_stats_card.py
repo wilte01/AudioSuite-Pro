@@ -98,6 +98,16 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             defaultextension=".html",
             filetypes=[("HTML files", "*.html")],
         )
+        # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
+        add_file_row(
+            body,
+            state,
+            "Export Rekordbox XML (optional):",
+            "library_stats_export_rekordbox",
+            title="Export the library as a Rekordbox XML collection",
+            defaultextension=".xml",
+            filetypes=[("Rekordbox XML files", "*.xml")],
+        )
 
         # Changed in 3.7.0: the Camelot column tick follows the export file
         # rows it belongs to, mirroring the window (D43).

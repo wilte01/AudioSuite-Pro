@@ -45,3 +45,43 @@ class TestRecursiveScanOption:
 
     def test_the_negative_flag_is_forwarded(self, audio_dir) -> None:
         assert _delivered(audio_dir, "--no-recursive")["recursive"] is False
+
+
+def test_json_success_carries_camelot_and_confidence(audio_dir) -> None:
+    """Changed in 3.8.0: the CLI JSON publishes each success record."""
+    import json
+
+    from key_detector.core import file_processor
+
+    def fake_run(**kwargs):
+        kwargs["on_complete"](
+            total=1,
+            processed=1,
+            skipped=0,
+            errors=0,
+            duration_secs=0.1,
+            log_entries=["[DRY RUN] a.wav | Detected: C\n"],
+            results=[
+                {
+                    "filename": "a.wav",
+                    "key": "C",
+                    "camelot": "8B",
+                    "key_confidence": 0.82,
+                }
+            ],
+        )
+
+    with patch.object(file_processor, "run_analysis", side_effect=fake_run):
+        result = CliRunner().invoke(cli, ["key", str(audio_dir), "--dry", "--json"])
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["succeeded"] == 1
+    assert payload["results"] == [
+        {
+            "filename": "a.wav",
+            "key": "C",
+            "camelot": "8B",
+            "key_confidence": 0.82,
+        }
+    ]

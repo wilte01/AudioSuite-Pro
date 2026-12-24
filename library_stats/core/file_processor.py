@@ -48,6 +48,9 @@ Changed in 2.4.1: takes ``TagHandlerFactory`` from
 ``audio_suite_shared.tag_handler_factory``, the leaf module that owns the
 handler table (WP-2).
 
+Changed in 3.8.0: the Camelot column imports the shared mapping from
+``audio_suite_shared.music_keys`` (WP-10).
+
 Changed in 2.6.0: the cached scan caches and reports artwork coverage
 (F-E10).  ``has_art`` is read once per file, stored with the row, and
 aggregated into ``missing_data["no_art"]``, so an incremental scan reports
@@ -850,7 +853,7 @@ def export_csv(
     """
     import csv as csv_mod
 
-    from library_stats.core.playlist_export import camelot_for_key
+    from audio_suite_shared.music_keys import camelot_for_key
 
     if not os.path.isdir(report.scan_path):
         raise AudioFileNotFoundError(f"Scan path does not exist: {report.scan_path}")

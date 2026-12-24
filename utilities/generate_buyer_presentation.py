@@ -20,9 +20,9 @@ Changed in 3.8.0: refreshes the measured figures for the D52 tree
 (59,443 Markdown lines, 16,515 collected tests, £279k - 812k replacement
 range, 242k test lines on the cover).
 
-Changed in 3.8.0: refreshes the measured figures for the D53 tree
-(59,483 Markdown lines, 16,554 collected tests, £279k - 814k replacement
-range, 243k test lines on the cover) and the commit card (887 commits in
+Changed in 3.8.0: refreshes the measured figures for the D54 tree
+(59,571 Markdown lines, 16,595 collected tests, £280k - 817k replacement
+range, 243k test lines on the cover) and the commit card (888 commits in
 93 days).
 """
 
@@ -55,14 +55,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (59,483 exact at 3.8.0).
-MARKDOWN_LINES = "59,500"
+#: Rounded Markdown line count quoted on slide 7 (59,571 exact at 3.8.0).
+MARKDOWN_LINES = "59,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "192k"
 PRODUCTION_ROUND = "192,000"
-TEST_COUNT = "16,554"
-TEST_MODULES = "576"
-REPLACEMENT_RANGE = "£279k - 814k (central ~434k)"
+TEST_COUNT = "16,595"
+TEST_MODULES = "578"
+REPLACEMENT_RANGE = "£280k - 817k (central ~436k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -628,7 +628,7 @@ def _slide_what_it_is(prs: Presentation) -> None:
         _bullets(
             "11 tools that read the audio and write tags: BPM, tempo, key, mood, "
             "genre, artwork, lyrics, ReplayGain, fingerprints.",
-            "Several consume tags an earlier tool wrote - a real dependency graph.",
+            "Key and BPM write confidence tags; Stats exports Rekordbox XML.",
         ),
         ENRICH,
         ENRICH_LIGHT,
@@ -863,7 +863,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("887", "commits in 93 days", "one continuous build cycle", NAVY),
+        ("888", "commits in 93 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

@@ -338,6 +338,10 @@ class TestAppStateAttributeExistence:
     def test_library_stats_export_csv_exists(self, state):
         assert hasattr(state, "library_stats_export_csv")
 
+    def test_library_stats_export_rekordbox_exists(self, state):
+        # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
+        assert hasattr(state, "library_stats_export_rekordbox")
+
     def test_library_stats_export_json_exists(self, state):
         assert hasattr(state, "library_stats_export_json")
 
@@ -591,6 +595,9 @@ class TestAppStateDefaults:
 
     def test_library_stats_export_json_default_empty(self, state):
         assert state.library_stats_export_json.get() == ""
+
+    def test_library_stats_export_rekordbox_default_empty(self, state):
+        assert state.library_stats_export_rekordbox.get() == ""
 
     def test_file_reorg_output_dir_default_empty(self, state):
         assert state.file_reorg_output_dir.get() == ""

@@ -18,6 +18,14 @@ Features are normalised against perceptually anchored scales and blended
 onto the circumplex deterministically.  The resulting valence/arousal point
 selects a mood word from a 4×4 quadrant taxonomy via nearest-neighbour
 lookup, trimmed to the top-3 ranked candidates.
+
+The model is a fixed heuristic signal model (``russell-circumplex-heuristic-v1``),
+not a trained valence-arousal model; its anchors were not fitted to a labelled
+corpus.
+
+Changed in 3.8.0: names the heuristic model explicitly (``MOOD_MODEL`` on
+``MoodAnalysis.model``) so reports and JSON state which model produced the
+rating; tags, thresholds and classification are unchanged (WP-10).
 """
 
 from __future__ import annotations
@@ -31,6 +39,10 @@ import numpy.typing as npt
 from audio_suite_shared.exceptions import AudioAnalysisError
 
 logger = logging.getLogger(__name__)
+
+#: Identifier reported with every mood result.  The engine is a deterministic
+#: heuristic over signal features, not a trained valence-arousal model.
+MOOD_MODEL = "russell-circumplex-heuristic-v1"
 
 # ── Perceptual anchors for feature normalisation ─────────────────────────────
 # Each entry maps a feature value to its contribution to either valence or
@@ -73,6 +85,8 @@ class MoodAnalysis:
         mood_words: Top-3 ranked descriptive mood words (most confident first).
         confidence: Overall confidence in [0, 1] (1 = most confident).
         energy:     Discretised arousal band, 1 (calm) .. 6 (very energetic).
+        model:      Identifier of the heuristic signal model that produced the
+                    result (always :data:`MOOD_MODEL`).
     """
 
     valence: float
@@ -80,6 +94,7 @@ class MoodAnalysis:
     mood_words: tuple[str, str, str]
     confidence: float
     energy: int
+    model: str = MOOD_MODEL
 
     def to_tag_string(self) -> str:
         """Return the semicolon-joined mood string used in the TMOO tag.

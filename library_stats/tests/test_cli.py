@@ -18,11 +18,14 @@ Changed in 2.7.0: the QC switches (``--qc``, ``--qc-csv``, ``--qc-json``,
 ``--qc-workers``) - the columns they add, the default set they start from, the
 refusal of ``--qc`` without a CSV/HTML export, and the two standalone tables
 (F-S7).
+Changed in 3.8.0: covers ``--export rekordbox``, its default path and the
+refusal of column flags for it (WP-10).
 """
 
 from __future__ import annotations
 
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -582,6 +585,51 @@ class TestExportSurface:
         assert result.exit_code == 0, result.output
         assert json.loads(result.stdout)["total_files"] == 2
         assert out.exists()
+
+    def test_rekordbox_export_defaults_beside_the_library(
+        self, runner: CliRunner, library: Path
+    ) -> None:
+        result = self._invoke(runner, library, "--export", "rekordbox")
+
+        assert result.exit_code == 0, result.output
+        out = library / "library_library.xml"
+        assert out.exists(), result.output
+        root = ET.parse(out).getroot()
+        assert root.tag == "DJ_PLAYLISTS"
+        assert root.attrib["Version"] == "1.0.0"
+        assert len(root.findall("COLLECTION/TRACK")) == 2
+        assert "Exported 2 file(s)" in result.output
+
+    def test_rekordbox_export_honours_export_path(
+        self, runner: CliRunner, library: Path, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "collection.xml"
+        result = self._invoke(
+            runner, library, "--export", "rekordbox", "--export-path", str(out)
+        )
+
+        assert result.exit_code == 0, result.output
+        assert out.exists()
+        assert ET.parse(out).getroot().tag == "DJ_PLAYLISTS"
+
+    def test_columns_are_refused_for_rekordbox(
+        self, runner: CliRunner, library: Path, tmp_path: Path
+    ) -> None:
+        out = tmp_path / "collection.xml"
+        result = self._invoke(
+            runner,
+            library,
+            "--export",
+            "rekordbox",
+            "--export-path",
+            str(out),
+            "--export-columns",
+            "bpm",
+        )
+
+        assert result.exit_code != 0
+        assert "not to rekordbox" in result.output
+        assert not out.exists()
 
     def test_columns_are_refused_for_a_playlist(
         self, runner: CliRunner, library: Path, tmp_path: Path

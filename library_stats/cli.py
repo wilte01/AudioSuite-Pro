@@ -30,6 +30,9 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 3.8.0: ``--export rekordbox`` writes the Rekordbox XML collection
+(``<folder>_library.xml`` by default), with ``--export-path`` overriding the
+destination; column, Camelot and QC flags are refused for it (WP-10).
 """
 
 from __future__ import annotations
@@ -129,9 +132,12 @@ from library_stats.library_cache import LibraryCache
 @click.option(
     "--export",
     "export_format",
-    type=click.Choice(["m3u", "csv", "html"]),
+    type=click.Choice(["m3u", "csv", "html", "rekordbox"]),
     default=None,
-    help="Export the scan as a playlist (m3u), a column-aware CSV, or HTML.",
+    help=(
+        "Export the scan as a playlist (m3u), a column-aware CSV, HTML, or a "
+        "Rekordbox XML collection."
+    ),
 )
 @click.option(
     "--export-path",
@@ -211,10 +217,11 @@ def stats(
     Use --export-csv PATH to write per-file metadata as a CSV spreadsheet.
     Use --export-json PATH to write the full StatsReport as a JSON file.
 
-    Use --export {m3u,csv,html} for the playlist/report export surface: an
-    extended M3U a player opens, the same column-aware CSV, or a
-    self-contained HTML page.  --export-columns picks the columns and
-    --camelot adds the harmonic-mixing (Camelot) key column.
+    Use --export {m3u,csv,html,rekordbox} for the playlist/report export
+    surface: an extended M3U a player opens, the same column-aware CSV, a
+    self-contained HTML page, or a Rekordbox XML collection.  --export-columns
+    picks the columns and --camelot adds the harmonic-mixing (Camelot) key
+    column.
 
     Add --qc to that export for the QC columns and its worst-offender section;
     --qc-csv / --qc-json write the per-file QC table on its own, and
@@ -496,7 +503,7 @@ def _default_export_path(directory: str, export_format: str) -> str:
 
     Args:
         directory: The scanned folder.
-        export_format: ``m3u``, ``csv`` or ``html``.
+        export_format: ``m3u``, ``csv``, ``html`` or ``rekordbox``.
 
     Returns:
         ``<folder>/<folder-name>_library<ext>``, so the artefact sits with the
@@ -504,7 +511,8 @@ def _default_export_path(directory: str, export_format: str) -> str:
     """
     root = os.path.normpath(directory)
     name = os.path.basename(root) or "library"
-    return os.path.join(root, f"{name}_library.{export_format}")
+    extension = "xml" if export_format == "rekordbox" else export_format
+    return os.path.join(root, f"{name}_library.{extension}")
 
 
 def _run_export(
@@ -522,7 +530,7 @@ def _run_export(
 
     Args:
         report: The completed scan report.
-        export_format: ``m3u``, ``csv`` or ``html``.
+        export_format: ``m3u``, ``csv``, ``html`` or ``rekordbox``.
         export_path: Destination, or None for the default name.
         directory: The scanned folder (used for the default name).
         columns: Requested CSV/HTML columns, or None for the default set.
@@ -536,17 +544,25 @@ def _run_export(
             caller believing their selection took effect.
     """
     from library_stats.core.playlist_export import export_html, export_m3u
+    from library_stats.core.rekordbox_export import export_rekordbox
     from library_stats.library_stats import export_csv as _export_csv
 
     if export_format == "m3u" and (columns is not None or camelot or qc):
         raise click.UsageError(
             "--export-columns/--camelot/--qc apply to csv and html exports, not to m3u."
         )
+    if export_format == "rekordbox" and (columns is not None or camelot or qc):
+        raise click.UsageError(
+            "--export-columns/--camelot/--qc apply to csv and html exports, not to "
+            "rekordbox."
+        )
 
     destination = export_path or _default_export_path(directory, export_format)
     try:
         if export_format == "m3u":
             count = export_m3u(report.scan_path, destination)
+        elif export_format == "rekordbox":
+            count = export_rekordbox(report.scan_path, destination)
         elif export_format == "html":
             count = export_html(
                 report.scan_path,

@@ -134,6 +134,10 @@ Changed in 2.8.0: the schema drops the retired ``denoise`` command's rules.
 
 Changed in 3.2.0: the mood-analysis-batch payload leaves the schema (REC-5).
 Changed in 3.6.0: declares the Restoration ``diagnosis`` payload list (WP-3).
+Changed in 3.8.0: BPM publishes per-success ``results`` (with
+``onset_periodicity`` and ``window``); Key publishes ``results`` (with
+``camelot`` and ``key_confidence``); Mood Analyzer publishes ``model`` and
+``results`` (WP-10).
 """
 
 from __future__ import annotations
@@ -239,6 +243,20 @@ EXTRA_TYPES: Final[Mapping[str, Mapping[str, Any]]] = {
         # neither skipped nor failed, and published for the same reason the
         # per-file line says "(outside 75-175)" (D108, D109).
         "outside_range_files": list,
+        # Changed in 3.8.0: one record per successful detection with filename,
+        # bpm, onset_periodicity and winning window (WP-10).
+        "results": list,
+    },
+    # Changed in 3.8.0: one record per analysed file with key, Camelot code and
+    # confidence (WP-10).
+    "key": {
+        "results": list,
+    },
+    # Changed in 3.8.0: the explicit heuristic model id and one record per
+    # analysed file with mood, confidence, energy and model (WP-10).
+    "mood-analyzer": {
+        "model": str,
+        "results": list,
     },
     "album-art": {
         "source": str,

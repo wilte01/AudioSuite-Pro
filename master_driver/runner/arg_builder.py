@@ -460,6 +460,12 @@ def _build_utility_tool_args(
                 if state.library_stats_export_html.get()
                 else []
             )
+            # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
+            + (
+                ["--export-rekordbox", state.library_stats_export_rekordbox.get()]
+                if state.library_stats_export_rekordbox.get()
+                else []
+            )
         ),
         "track_splitter": lambda: _build_track_splitter_args(
             path, mode_flag, start_flag, end_flag, state

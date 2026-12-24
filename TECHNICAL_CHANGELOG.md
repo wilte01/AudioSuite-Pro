@@ -17,6 +17,42 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WP-10: shared key notation, confidence tags, BPM evidence and Rekordbox XML
+  export (PLAN_2026-12-17_feature_roadmap.md).** NEW
+  `audio_suite_shared/music_keys.py` owns the Camelot table and
+  `camelot_for_key`; `library_stats/core/playlist_export.py` imports it and
+  its local copy is deleted; Key Detector imports the same mapping.
+  `key_detector/core/file_processor.py` writes `CAMELOT` and the two-decimal
+  `KEY_CONFIDENCE` custom field through `write_custom_field` when a known key
+  is tagged, reports confidence and Camelot per file, and carries `results`
+  records with `filename`, `key`, `camelot` and `key_confidence` in its JSON
+  payload; `Unknown` writes nothing. `bpm_analyzer/core/bpm_detector.py` adds
+  `BPMEvidence` and `detect_bpm_with_evidence` (BPM, onset periodicity and
+  winning window) while `detect_bpm` keeps its int contract and delegates;
+  `bpm_analyzer/core/file_processor.py` writes `BPM_CONFIDENCE` (periodicity to
+  two decimals), reports the evidence and appends `results` records with
+  `filename`, `bpm`, `onset_periodicity` and `window`; `skipped_files` is
+  unchanged and a corpus success-floor test guards `tests/data/bpm_corpus`.
+  `mood_analyzer/core/signal_mood_engine.py` adds `MOOD_MODEL =
+  "russell-circumplex-heuristic-v1"`; the report header and JSON carry
+  `model` and confidence, success records carry mood confidence energy and
+  model, and tags and thresholds are unchanged. NEW
+  `library_stats/core/rekordbox_export.py` emits `DJ_PLAYLISTS` version
+  `1.0.0`, `COLLECTION`/`TRACK` fields, a `PLAYLISTS` tree, escaped text and
+  `Location` as `file://localhost/` plus the URL-quoted absolute forward-slash
+  path; `library_stats` CLI (`--export rekordbox`), GUI export row and Master
+  Driver card/state/argument builder are wired in parity, and columns,
+  `--camelot` and `--qc` are refused for this export. `cli_schema.py` and
+  `tests/data/cli_payloads.json` record the new `results`/`model` payload
+  fields. Tests add `audio_suite_shared/tests/test_music_keys.py`,
+  `test_music_key_custom_fields.py` (MP3, FLAC, OGG, Opus, M4A, WAV, AIFF),
+  `library_stats/tests/test_rekordbox_export.py` and extend the Key, BPM, Mood,
+  Library Stats, Master Driver, CLI parity and option parity suites. Guides
+  (Key Detector, BPM Analyzer, Mood Analyzer, Library Statistics, Master
+  Driver), CLI reference, `documentation/docs/api.md`, CHANGELOG, this file
+  and the sale pack are updated. Manual import into Rekordbox or Engine DJ
+  could not be run because neither app is installed on the host (D15); the XML
+  is validated by parsing tests only.
 - **WP-9: CD Ripper archival (PLAN_2026-12-17_feature_roadmap.md).** NEW
   `cd_ripper/core/toc_parser.py` parses READ TOC format `0x02` descriptors
   (A0/A1/A2 and track POINTs, two-second index-00 pregap for track 1) and

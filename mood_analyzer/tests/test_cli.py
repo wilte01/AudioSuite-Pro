@@ -83,6 +83,43 @@ class TestMoodAnalyzerRun:
         assert payload["errors"] == 1
         assert payload["error"]
 
+    def test_json_success_carries_model_confidence_and_records(
+        self, runner: CliRunner, tmp_path: Path
+    ):
+        """Changed in 3.8.0: model, confidence and per-file results in JSON."""
+        import json as _json
+        import wave
+
+        import numpy as np
+
+        library = tmp_path / "music"
+        library.mkdir()
+        sr = 22050
+        times = np.arange(sr * 3) / sr
+        pcm = (0.4 * np.sin(2 * np.pi * 440.0 * times) * 32767).astype("<i2")
+        with wave.open(str(library / "tone.wav"), "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(sr)
+            handle.writeframes(pcm.tobytes())
+
+        result = runner.invoke(
+            cli,
+            ["mood-analyzer", str(library), "--dry", "--json", "--duration", "3"],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = _json.loads(result.stdout)
+        assert payload["model"] == "russell-circumplex-heuristic-v1"
+        assert payload["succeeded"] == 1
+        records = payload["results"]
+        assert len(records) == 1
+        record = records[0]
+        assert record["filename"] == "tone.wav"
+        assert isinstance(record["confidence"], float)
+        assert record["model"] == "russell-circumplex-heuristic-v1"
+        assert isinstance(record["energy"], int)
+
     def test_duration_option_accepted(self, runner: CliRunner, audio_dir: Path):
         result = runner.invoke(
             cli, ["mood-analyzer", str(audio_dir), "--dry", "--duration", "60"]

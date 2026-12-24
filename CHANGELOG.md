@@ -23,6 +23,21 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Key Detector, BPM Analyzer, Mood Analyzer and Library Statistics share key
+  codes, confidence details and DJ export.** Key Detector writes the `CAMELOT`
+  code and `KEY_CONFIDENCE` custom field (two decimals) beside the key and
+  reports both per file; an `Unknown` result still writes nothing. BPM Analyzer
+  writes `BPM_CONFIDENCE` (the onset periodicity to two decimals) beside the BPM
+  and reports the evidence on every success. Both tools' `--json` output adds a
+  `results` record per analysed file, and Mood Analyzer adds a `model` field and
+  per-file `results` naming its explicit heuristic model
+  `russell-circumplex-heuristic-v1`. Library Statistics gains an `--export
+  rekordbox` option, an **Export Rekordbox XML** field in the window and an
+  export row on the Master Driver card: it writes a Rekordbox XML collection
+  and playlist that Engine DJ's Import Assistant also reads, with Camelot codes
+  in `Tonality`, escaped text and proper file locations. The XML was validated
+  by tests only because neither Rekordbox nor Engine DJ was installed on the
+  development host.
 - **CD Ripper gains archival extraction, verification and logging.** Read TOC
   in full mode and CD-TEXT packs, so disc titles and artists fill empty
   metadata before the online lookup and never overwrite fields you edited. A

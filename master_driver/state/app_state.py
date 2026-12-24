@@ -180,6 +180,8 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "library_stats_export_json",
     "library_stats_export_m3u",
     "library_stats_export_html",
+    # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
+    "library_stats_export_rekordbox",
     "spectral_output_dir",
     "spectral_n_fft",
     "spectral_db_range",
@@ -541,6 +543,7 @@ class AppState:
             self.library_stats_export_json,
             self.library_stats_export_m3u,
             self.library_stats_export_html,
+            self.library_stats_export_rekordbox,
         ) = (
             tk.StringVar(master, value=INCREMENTAL_SCAN),
             tk.BooleanVar(master, value=False),
@@ -549,6 +552,8 @@ class AppState:
             # Changed in 3.4.0: the card's two playlist exports, blank until
             # the user names a file, like the window's own fields.
             tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+            # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
             tk.StringVar(master, value=""),
         )
 

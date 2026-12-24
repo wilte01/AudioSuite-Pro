@@ -1,8 +1,8 @@
-"""Tests for the playlist/HTML/CSV export surface and the Camelot mapping.
+"""Tests for the playlist/HTML/CSV export surface and its Camelot column.
 
-* The Camelot table is a pure-function table test over **every** key
-  ``key_engine`` can emit, both spellings, the three enharmonic pairs, the two
-  text forms, and the two "no key" answers.
+* The shared Camelot table itself is covered by
+  ``audio_suite_shared/tests/test_music_keys.py``; this module checks that
+  Library Stats uses that shared mapping.
 * The M3U, HTML and CSV checks read the artefact the export actually wrote and
   assert its bytes/rows — an export that reports success while writing the
   wrong order, the host's path separator or an unescaped filename is the
@@ -16,6 +16,8 @@ Changed in 2.2.0: new — F-05/F-06.
 Changed in 2.7.0: ``TestQcColumns`` covers the QC column group - rendered
 figures, an unmeasured figure as blank rather than zero, measurement happening
 only when asked for, one pass per file, and the HTML section (F-S7).
+Changed in 3.8.0: the Camelot table tests moved to the shared module's test
+file; Library Stats checks the shared import here (WP-10).
 """
 
 from __future__ import annotations
@@ -36,41 +38,11 @@ from library_stats.core.playlist_export import (
     EXPORT_COLUMNS,
     QC_COLUMNS,
     ExportRow,
-    camelot_for_key,
     collect_export_rows,
     export_html,
     export_m3u,
     resolve_columns,
 )
-
-#: Every key the detector emits: 12 major spellings, then 12 minor.
-DETECTOR_KEYS: list[tuple[str, str]] = [
-    ("C", "8B"),
-    ("C#", "3B"),
-    ("D", "10B"),
-    ("Eb", "5B"),
-    ("E", "12B"),
-    ("F", "7B"),
-    ("F#", "2B"),
-    ("G", "9B"),
-    ("Ab", "4B"),
-    ("A", "11B"),
-    ("Bb", "6B"),
-    ("B", "1B"),
-    ("Cm", "5A"),
-    ("C#m", "12A"),
-    ("Dm", "7A"),
-    ("Ebm", "2A"),
-    ("Em", "9A"),
-    ("Fm", "4A"),
-    ("F#m", "11A"),
-    ("Gm", "6A"),
-    ("G#m", "1A"),
-    ("Am", "8A"),
-    ("Bbm", "3A"),
-    ("Bm", "10A"),
-]
-
 
 #: A minimal JPEG carrying a real frame header: 1080x800.
 _JPEG_BYTES = (
@@ -147,58 +119,14 @@ def library(tmp_path: Path) -> Path:
 # ── Camelot mapping ─────────────────────────────────────────────────────────
 
 
-class TestCamelotMapping:
-    """The wheel is a pure table; every emitted spelling must land on it."""
+def test_library_stats_uses_the_shared_camelot_mapping() -> None:
+    """Changed in 3.8.0: the local copy is deleted; both packages share one."""
+    from audio_suite_shared.music_keys import camelot_for_key as shared
+    from library_stats.library_stats import camelot_for_key
 
-    @pytest.mark.parametrize(("key", "code"), DETECTOR_KEYS)
-    def test_every_detector_key_maps(self, key: str, code: str) -> None:
-        assert camelot_for_key(key) == code
-
-    @pytest.mark.parametrize(
-        ("sharp", "flat"),
-        [
-            ("C#m", "Dbm"),
-            ("D#", "Eb"),
-            ("D#m", "Ebm"),
-            ("F#", "Gb"),
-            ("F#m", "Gbm"),
-            ("G#", "Ab"),
-            ("G#m", "Abm"),
-            ("A#", "Bb"),
-            ("A#m", "Bbm"),
-        ],
-    )
-    def test_enharmonic_spellings_agree(self, sharp: str, flat: str) -> None:
-        assert camelot_for_key(sharp) == camelot_for_key(flat)
-
-    @pytest.mark.parametrize(
-        ("text", "code"),
-        [
-            ("C major", "8B"),
-            ("A minor", "8A"),
-            ("Eb minor", "2A"),
-            ("F# major", "2B"),
-            ("Db major", "3B"),
-        ],
-    )
-    def test_text_forms_map(self, text: str, code: str) -> None:
-        assert camelot_for_key(text) == code
-
-    @pytest.mark.parametrize("value", [None, "", "   ", "Unknown", "N/A", "H"])
-    def test_unmapped_values_are_not_given_a_wheel_position(
-        self, value: str | None
-    ) -> None:
-        """``UNKNOWN_KEY`` is a deliberate "no key" answer, not a wheel slot."""
-        assert camelot_for_key(value) is None
-
-    def test_all_twenty_four_positions_are_reachable(self) -> None:
-        """Guard the guard: a table test over a short table proves nothing."""
-        codes = {camelot_for_key(key) for key, _code in DETECTOR_KEYS}
-        assert len(codes) == 24
-
-    def test_an_already_camelot_value_survives_a_second_pass(self) -> None:
-        assert camelot_for_key("8A") == "8A"
-        assert camelot_for_key("11B") == "11B"
+    assert camelot_for_key is shared
+    assert camelot_for_key("Am") == "8A"
+    assert camelot_for_key("Ebm") == "2A"
 
 
 # ── Rows and columns ────────────────────────────────────────────────────────

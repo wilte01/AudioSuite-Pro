@@ -115,6 +115,21 @@ class TestBpmJsonSkippedFiles:
         assert payload["skipped_files"] == []
         assert payload["error_files"] == []
 
+    def test_success_results_carry_periodicity_and_window(self, tmp_path: Path) -> None:
+        """Changed in 3.8.0: successes publish the same evidence as skips."""
+        _write_clicks(tmp_path / "beat.wav")
+        payload = _invoke_json(tmp_path)
+
+        assert payload["succeeded"] == 1
+        records = payload["results"]
+        assert isinstance(records, list)
+        assert [record["filename"] for record in records] == ["beat.wav"]
+        record = records[0]
+        assert isinstance(record["bpm"], int)
+        assert isinstance(record["onset_periodicity"], float)
+        assert record["onset_periodicity"] >= MIN_ONSET_PERIODICITY
+        assert record["window"] in ("head", "middle")
+
     def test_error_record_is_separate_from_skips(self, tmp_path: Path) -> None:
         """A corrupt file is reported as an error, never as a beatless skip."""
         _write_noise(tmp_path / "noise.wav")

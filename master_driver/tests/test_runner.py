@@ -255,9 +255,11 @@ def _make_state(
         state.library_stats_export_json,
         state.library_stats_export_m3u,
         state.library_stats_export_html,
+        state.library_stats_export_rekordbox,
     ) = (
         _str_var(INCREMENTAL_SCAN),
         _bool_var(False),
+        _str_var(""),
         _str_var(""),
         _str_var(""),
         _str_var(""),
@@ -1330,6 +1332,7 @@ class TestBuildUtilityArgs:
         state.library_stats_export_json = _str_var("/tmp/stats.json")
         state.library_stats_export_m3u = _str_var("/tmp/stats.m3u")
         state.library_stats_export_html = _str_var("/tmp/stats.html")
+        state.library_stats_export_rekordbox = _str_var("/tmp/stats.xml")
         args_list = build_utility_args(state)
         stats_entry = next(e for e in args_list if "Library Statistics" in e[1].name)
         assert "--export-csv" in stats_entry[2]
@@ -1337,6 +1340,8 @@ class TestBuildUtilityArgs:
         # Changed in 3.4.0: the two playlist exports the card now offers.
         assert "--export-m3u" in stats_entry[2]
         assert "--export-html" in stats_entry[2]
+        # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
+        assert "--export-rekordbox" in stats_entry[2]
 
     def test_file_reorganizer_action_in_args(self):
         state = _make_state()

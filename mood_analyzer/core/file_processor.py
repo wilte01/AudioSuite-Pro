@@ -35,6 +35,11 @@ hands it to the shared workflow's discovery, so one run can analyse a whole
 tree; ``None`` keeps the product default (REC-2).  Discovery returns each
 file's path relative to the scanned root, so the per-file line and the tag
 write already name and reach the right file.
+
+Changed in 3.8.0: the completion payload carries ``model`` (the heuristic
+signal model identifier) and ``results`` with one record per analysed file
+including confidence, energy and model; tags and thresholds are unchanged
+(WP-10).
 """
 
 import logging
@@ -71,7 +76,7 @@ from audio_suite_shared.tag_helper import (
     write_mood_confidence,
 )
 
-from .signal_mood_engine import MoodAnalysis, analyze_mood
+from .signal_mood_engine import MOOD_MODEL, MoodAnalysis, analyze_mood
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +144,7 @@ def process_single_file(
     slot_idx: int,
     lock: threading.Lock,
     on_progress: _ProgressCallback,
+    results: list[dict[str, object]] | None = None,
 ) -> None:
     """Process a single audio file: detect mood, optionally write tags.
 
@@ -152,6 +158,8 @@ def process_single_file(
         slot_idx:          Assigned worker slot index.
         lock:              Mutex guarding *on_progress* calls.
         on_progress:       Callback invoked (under lock) after each file outcome.
+        results:           Shared list receiving one structured success record
+            per analysed file; appended under *lock*.
     """
     file_path = os.path.join(dir_path, name)
     safe_name = name.replace(" ", "_").replace("-", "_")
@@ -178,6 +186,16 @@ def process_single_file(
         )
 
         with lock:
+            if results is not None:
+                results.append(
+                    {
+                        "filename": name,
+                        "mood": analysis.to_tag_string(),
+                        "confidence": float(analysis.confidence),
+                        "energy": int(analysis.energy),
+                        "model": analysis.model,
+                    }
+                )
             on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
     try:
@@ -234,6 +252,7 @@ def _analyze_mood_cpu(
             "mood": analysis.to_tag_string(),
             "confidence": float(analysis.confidence),
             "energy": int(analysis.energy),
+            "model": analysis.model,
         }
     # BLE001 boundary: a per-file outcome is reported, not raised
     except Exception as exc:  # noqa: BLE001
@@ -274,6 +293,8 @@ def _handle_mood_result(
     confidence: float = result["confidence"]  # type: ignore[assignment]
     raw_energy = result.get("energy", 0)
     energy: int = int(raw_energy) if isinstance(raw_energy, (int, str)) else 0
+    model = str(result.get("model", MOOD_MODEL))
+    results = kwargs.get("results")
 
     status = "DETECTED"
     if not is_dry_run:
@@ -290,6 +311,16 @@ def _handle_mood_result(
     )
 
     with lock:
+        if isinstance(results, list):
+            results.append(
+                {
+                    "filename": filename,
+                    "mood": mood,
+                    "confidence": confidence,
+                    "energy": energy,
+                    "model": model,
+                }
+            )
         on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
 
@@ -341,13 +372,22 @@ def run_analysis(
         parallel_mode=parallel_mode,
     )
 
+    results: list[dict[str, object]] = []
+
+    def _complete(**cb_kwargs: object) -> None:
+        on_complete(
+            **cb_kwargs,
+            model=MOOD_MODEL,
+            results=sorted(results, key=lambda record: str(record["filename"])),
+        )
+
     run_analysis_workflow(
         processor,
         dir_path,
         slot_vars,
         slot_queue,
         on_progress,
-        on_complete,
+        _complete,
         on_error,
         extensions=SUPPORTED_EXTENSIONS,
         is_dry_run=is_dry_run,
@@ -359,4 +399,5 @@ def run_analysis(
         parallel_mode=parallel_mode,
         max_workers=max_workers,
         recursive=recursive,
+        worker_kwargs={"results": results},
     )

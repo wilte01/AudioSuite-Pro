@@ -454,6 +454,28 @@ class TestOnCompleteReport:
         assert "Mode: DRY RUN" in report
         assert "song.mp3 -> Energetic;Bright" in report
 
+    def test_the_run_header_names_the_explicit_heuristic_model(self, tmp_path):
+        """Changed in 3.8.0: the report names the model it used."""
+        app = _make_batch_app(tmp_path)
+        with patch("mood_analyzer.app.active_batch"):
+            with patch("mood_analyzer.core.file_processor.run_analysis") as mock_run:
+                app._run()
+        on_complete = mock_run.call_args.kwargs["on_complete"]
+        on_complete(
+            total=1,
+            processed=1,
+            skipped=0,
+            errors=0,
+            duration_secs=1.0,
+            log_entries=[],
+            model="russell-circumplex-heuristic-v1",
+            results=[],
+        )
+        app._poll_ui_updates()
+        with open(app._log_path, encoding="utf-8") as handle:
+            report = handle.read()
+        assert "Model: russell-circumplex-heuristic-v1" in report
+
     def test_skipped_count_is_labelled_as_undecodable(self, tmp_path):
         app = self._shell(tmp_path)
         self._complete(app)

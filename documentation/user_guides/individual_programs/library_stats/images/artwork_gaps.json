@@ -1,10 +1,10 @@
 {
   "captured_by": "utilities/capture_guide_shots.py",
   "dpi": 120,
-  "height": 533,
+  "height": 590,
   "palette": "Purple",
-  "png_bytes": 70094,
-  "png_sha256": "2dca44c40f693d9387443e3a8b528e7298a24476f8393d7d0e2e70239f3d9e44",
+  "png_bytes": 70250,
+  "png_sha256": "1847080207a3b17778c9b7ac16d6aeb8e880dbdb655980f8a9359822b2440c31",
   "shot": "artwork_gaps",
   "tab": "artwork_gaps",
   "theme": "Light",

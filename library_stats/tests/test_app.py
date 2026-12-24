@@ -1279,6 +1279,7 @@ class TestSetupExportOptions:
         # Changed in 3.4.0: the two playlist exports the card now offers.
         assert "Export M3U:" in texts
         assert "Export HTML:" in texts
+        assert "Export Rekordbox XML:" in texts
 
     def test_camelot_column_precedes_the_export_button(
         self, app: app_module.LibraryStatsApp
@@ -1328,6 +1329,7 @@ class TestSetupExportOptions:
                 "Export JSON:",
                 "Export M3U:",
                 "Export HTML:",
+                "Export Rekordbox XML:",
             )
         ]
         assert export_rows == sorted(export_rows)
@@ -1360,12 +1362,14 @@ class TestSetupExportOptions:
             export_json="C:/exports/library.json",
             export_m3u="C:/exports/library.m3u",
             export_html="C:/exports/library.html",
+            export_rekordbox="C:/exports/library.xml",
         )
 
         assert made.export_csv_var.get() == "C:/exports/library.csv"
         assert made.export_json_var.get() == "C:/exports/library.json"
         assert made.export_m3u_var.get() == "C:/exports/library.m3u"
         assert made.export_html_var.get() == "C:/exports/library.html"
+        assert made.export_rekordbox_var.get() == "C:/exports/library.xml"
 
     def test_browse_writes_the_chosen_path(
         self,
@@ -1475,3 +1479,41 @@ class TestSetupExportOptions:
         assert playlist.exists()
         assert summary.exists()
         assert playlist.read_text(encoding="utf-8").startswith("#EXTM3U")
+
+    def test_the_batch_writes_the_rekordbox_export(
+        self,
+        app: app_module.LibraryStatsApp,
+        engine_report: StatsReport,
+        export_reads: None,
+        tmp_path: Path,
+    ) -> None:
+        """Changed in 3.8.0: the XML field writes a parseable collection."""
+        app.export_rekordbox_var.set("collection")
+        app._write_exports(engine_report)
+
+        out = tmp_path / "collection.xml"
+        assert out.exists()
+        assert out.read_text(encoding="utf-8").startswith("<?xml")
+        import xml.etree.ElementTree as ET
+
+        assert ET.parse(out).getroot().tag == "DJ_PLAYLISTS"
+
+    def test_the_export_dialog_dispatches_rekordbox_xml(
+        self,
+        app: app_module.LibraryStatsApp,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+        engine_report: StatsReport,
+        export_reads: None,
+        tmp_path: Path,
+    ) -> None:
+        """Changed in 3.8.0: a .xml target writes the collection."""
+        filedialog = stubbed_dialogs[1]
+        app._report = engine_report
+        out = tmp_path / "dialog.xml"
+        filedialog.asksaveasfilename.return_value = str(out)
+
+        app._export()
+
+        assert out.exists()
+        assert "DJ_PLAYLISTS" in out.read_text(encoding="utf-8")
+        assert app._status_var.get() == "Exported to dialog.xml"

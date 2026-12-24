@@ -8,6 +8,7 @@ Changed in 1.0.1: adds parser tests for the driver handshake.
 
 Changed in 3.4.0: covers ``--direct`` and ``--camelot``, the two flags the
 Master Driver card now sends.
+Changed in 3.8.0: covers ``--export-rekordbox`` (WP-10).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ class TestLibraryStatsArgs:
         assert args.refresh is False
         assert args.export_csv == ""
         assert args.export_json == ""
+        assert args.export_rekordbox == ""
         assert args.live_mode is False
         assert args.auto_start is False
         assert args.auto_end is False
@@ -89,6 +91,13 @@ class TestParse:
         assert args.live_mode is False
         assert args.auto_start is True
         assert args.auto_end is True
+
+    def test_export_rekordbox_is_parsed(self, tmp_path: Path) -> None:
+        target = tmp_path / "collection.xml"
+        args = parse(
+            ["library_stats", str(tmp_path), "--export-rekordbox", str(target)]
+        )
+        assert args.export_rekordbox == str(target)
 
     def test_unknown_flags_are_ignored(self, tmp_path: Path) -> None:
         args = parse(["library_stats", str(tmp_path), "--future-flag", "x"])

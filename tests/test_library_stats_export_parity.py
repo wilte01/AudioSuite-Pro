@@ -31,6 +31,8 @@ class _State:
         self.library_stats_export_json = tk.StringVar(master=parent, value="")
         self.library_stats_export_m3u = tk.StringVar(master=parent, value="")
         self.library_stats_export_html = tk.StringVar(master=parent, value="")
+        # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
+        self.library_stats_export_rekordbox = tk.StringVar(master=parent, value="")
         self.util_clear_logs_var = tk.BooleanVar(master=parent, value=False)
         self.parallel_var = tk.BooleanVar(master=parent, value=False)
 
@@ -55,6 +57,7 @@ def test_the_card_offers_both_playlist_exports(parent: tk.Frame) -> None:
     bound = {str(entry.cget("textvariable")) for entry in _find(frame, tk.Entry)}
     assert str(state.library_stats_export_m3u) in bound
     assert str(state.library_stats_export_html) in bound
+    assert str(state.library_stats_export_rekordbox) in bound
 
 
 def test_the_m3u_and_html_paths_reach_the_run(parent: tk.Frame, tmp_path) -> None:
@@ -72,3 +75,17 @@ def test_the_m3u_and_html_paths_reach_the_run(parent: tk.Frame, tmp_path) -> Non
     parsed = stats_cli.parse(["Library_Stats.pyw", *argv])
     assert parsed.export_m3u == str(m3u)
     assert parsed.export_html == str(html)
+
+
+def test_the_rekordbox_path_reaches_the_run(parent: tk.Frame, tmp_path) -> None:
+    """The XML path travels as its own flag and survives the tool's parser."""
+    state = _State(parent)
+    target = tmp_path / "collection.xml"
+    state.library_stats_export_rekordbox.set(str(target))
+
+    argv = _build_utility_tool_args(
+        "library_stats", str(tmp_path), "--dry", "--no-start", "--no-end", state
+    )
+
+    parsed = stats_cli.parse(["Library_Stats.pyw", *argv])
+    assert parsed.export_rekordbox == str(target)

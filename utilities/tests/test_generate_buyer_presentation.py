@@ -20,7 +20,7 @@ Changed in 3.8.0: refreshes the sale-pack figures and the commit card for the
 D52 tree (886 commits in 93 days).
 
 Changed in 3.8.0: refreshes the sale-pack figures and the commit card for the
-D53 tree (887 commits in 93 days) and adds the D52 figures to the superseded
+D54 tree (888 commits in 93 days) and adds the D53 figures to the superseded
 list.
 """
 

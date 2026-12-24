@@ -55,6 +55,11 @@ Changed in 3.8.0: the Tag Editor setup figure shows the six tag-request tick
 boxes unticked, the request summary line and the EXECUTE TAG REQUESTS button
 (D52).
 
+Changed in 3.8.0: the Key Detector and BPM Analyzer sample lines carry the
+confidence, Camelot code, periodicity and window their processors now publish
+(WP-10), and the Library Statistics setup plan is taller to show the fifth
+export row and the guide link.
+
 Changed in 3.2.0: two fillers were left behind by the window that changed
 under them, and both failed the capture instead of shipping a stale figure.
 ASX Playlist Extractor's Processing tab became the shared shell's progress bar
@@ -509,12 +514,12 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
     "key_detector": SampleRun(
         status="Detecting keys...",
         lines=(
-            "[DETECTED] 01 - Alpha Intro.flac \u2192 8A",
-            "[DETECTED] 02 - Beta Motion.flac \u2192 9A",
-            "[DETECTED] 03 - Gamma Drift.mp3 \u2192 5B",
-            "[DETECTED] 04 - Delta Line.flac \u2192 10A",
-            "[DETECTED] 05 - Epsilon Down.mp3 \u2192 4B",
-            "[DETECTED] 06 - Zeta Pull.flac \u2192 7A",
+            "[DETECTED] 01 - Alpha Intro.flac -> Am (Camelot 8A, conf 0.86)",
+            "[DETECTED] 02 - Beta Motion.flac -> Em (Camelot 9A, conf 0.78)",
+            "[DETECTED] 03 - Gamma Drift.mp3 -> Eb (Camelot 5B, conf 0.83)",
+            "[DETECTED] 04 - Delta Line.flac -> Bm (Camelot 10A, conf 0.72)",
+            "[DETECTED] 05 - Epsilon Down.mp3 -> Ab (Camelot 4B, conf 0.81)",
+            "[DETECTED] 06 - Zeta Pull.flac -> Gm (Camelot 6A, conf 0.75)",
         ),
         slots=_busy_slots("Analyzing"),
         completion="Analysis Complete!",
@@ -545,12 +550,12 @@ SAMPLE_RUNS: Mapping[str, SampleRun] = {
     "mood_analyzer": SampleRun(
         status="Analyzing mood...",
         lines=(
-            "[DETECTED] 01 - Alpha Intro.flac \u2192 Calm (conf 0.82)",
-            "[DETECTED] 02 - Beta Motion.flac \u2192 Energetic (conf 0.76)",
-            "[DETECTED] 03 - Gamma Drift.mp3 \u2192 Melancholic (conf 0.71)",
-            "[DETECTED] 04 - Delta Line.flac \u2192 Bright (conf 0.88)",
-            "[DETECTED] 05 - Epsilon Down.mp3 \u2192 Calm (conf 0.69)",
-            "[DETECTED] 06 - Zeta Pull.flac \u2192 Dark (conf 0.74)",
+            "[DETECTED] 01 - Alpha Intro.flac -> Calm (conf 0.82)",
+            "[DETECTED] 02 - Beta Motion.flac -> Energetic (conf 0.76)",
+            "[DETECTED] 03 - Gamma Drift.mp3 -> Melancholic (conf 0.71)",
+            "[DETECTED] 04 - Delta Line.flac -> Bright (conf 0.88)",
+            "[DETECTED] 05 - Epsilon Down.mp3 -> Calm (conf 0.69)",
+            "[DETECTED] 06 - Zeta Pull.flac -> Dark (conf 0.74)",
         ),
         slots=_busy_slots("Analyzing"),
         completion="Analysis Complete!",
@@ -753,13 +758,20 @@ def _sample_lines() -> list[str]:
     """
     skip_name, skip_reason = SAMPLE_SKIP
     lines: list[str] = []
-    for name, bpm in SAMPLE_TRACKS:
+    for index, (name, bpm) in enumerate(SAMPLE_TRACKS):
         if name == skip_name:
             lines.append(f"[SKIP] {name}: {skip_reason}")
         elif name == SAMPLE_OUTSIDE:
-            lines.append(f"[DRY RUN] {name} {_ARROW} {bpm} BPM (outside 75-175)")
+            periodicity = 0.64 - index * 0.01
+            lines.append(
+                f"[DRY RUN] {name} -> BPM {bpm} (outside 75-175) "
+                f"(periodicity {periodicity:.2f})"
+            )
         else:
-            lines.append(f"[DRY RUN] {name} {_ARROW} {bpm} BPM")
+            periodicity = 0.88 - index * 0.02
+            lines.append(
+                f"[DRY RUN] {name} -> BPM {bpm} (periodicity {periodicity:.2f})"
+            )
     return lines
 
 
@@ -1929,7 +1941,7 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         "library_stats",
         "library_stats.app",
         "LibraryStatsApp",
-        window=(1334, 533),
+        window=(1334, 590),
         # Changed in 2.7.0: the five dashboard tabs used to be skipped because
         # they are empty until a scan runs.  They are filled from one invented
         # scan through the tool's own ``_on_scan_complete`` path instead, so the

@@ -40,7 +40,9 @@ Setup contains the directory picker, run mode, analysis duration, scope switch, 
 
 ## Mood Model
 
-The signal mood engine scores two axes. Arousal represents energy versus calm and uses tempo, spectral flux, zero-crossing rate, and RMS energy. Valence represents positive versus dark character and uses musical mode, key-detection strength, spectral brightness, and low-band energy. The resulting point is mapped to three descriptive words.
+The signal mood engine scores two axes. It is a deterministic heuristic signal model, identified as `russell-circumplex-heuristic-v1`. It is not a trained valence-arousal model and was not fitted to a labelled mood corpus. The GUI report header and the JSON payload carry this model identifier and the computed confidence beside the result.
+
+Arousal represents energy versus calm and uses tempo, spectral flux, zero-crossing rate, and RMS energy. Valence represents positive versus dark character and uses musical mode, key-detection strength, spectral brightness, and low-band energy. The resulting point is mapped to three descriptive words. Tags and thresholds are unchanged.
 
 - **Mood words: **Stored as a semicolon-separated string such as Energetic;Bright;Confident.
 - **Confidence: **A decimal from 0 to 1 describing how strongly the analysis matched.
@@ -75,7 +77,7 @@ Processing shows one worker slot per logical CPU (at most eight), progress, proc
 
 - **Dry Run log: **mood_dry_run_log.txt in the selected directory.
 - **Live log: **mood_sync_log.txt in the selected directory.
-- **Contents: **Mode, analysis duration, subfolder scope, parallel settings, per-file mood results, skips, errors, counts, and elapsed time.
+- **Contents: **Model (`russell-circumplex-heuristic-v1`), mode, analysis duration, subfolder scope, parallel settings, per-file mood results with confidence, skips, errors, counts, and elapsed time.
 
 ## Command Line
 
@@ -87,7 +89,7 @@ python -m audio_suite_shared.cli_app mood-analyzer <folder> --parallel --workers
 python -m audio_suite_shared.cli_app mood-analyzer <folder> --recursive\
 python -m audio_suite_shared.cli_app mood-analyzer <folder> --live --json
 
-The CLI accepts --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run/live option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level. Its text summary reports processed, skipped, errors, and elapsed time.
+The CLI accepts --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run/live option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level. Its text summary reports processed, skipped, errors, and elapsed time. With --json the payload carries `model` (`russell-circumplex-heuristic-v1`) and `results`, one record per analysed file with mood, confidence, energy and model; the confidence is the same value written to `MOOD_CONFIDENCE`.
 
 ## Master Driver Use
 

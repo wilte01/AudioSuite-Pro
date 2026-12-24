@@ -32,6 +32,12 @@ Changed in 3.2.0: the parallel branch's combined keyword dict is `dict[str, Any]
 rather than `dict[str, object]`, because `run_cpu_bound_processing` now carries a
 typed keyword-only `recursive` and mypy refuses to let an `object` dict fill it
 (REC-1). This tool gains the real parameter in REC-2.
+
+Changed in 3.8.0: a tagged file also writes ``BPM_CONFIDENCE`` (the winning
+window's onset periodicity, two decimals), each success reports its
+periodicity, and the completion payload carries ``results`` with one record
+per successful file (WP-10).  The skipped, error and outside-band records are
+unchanged.
 """
 # Changed in 2.1.7: ASCII-only status output (R-14) - typography stays in
 # comments and docs; a cp1252 console cannot encode these glyphs.
@@ -55,9 +61,13 @@ from audio_suite_shared.exceptions import (
     log_handled_failure,
 )
 from audio_suite_shared.file_processor_base import BaseFileProcessor
-from audio_suite_shared.tag_helper import read_bpm, write_bpm
+from audio_suite_shared.tag_helper import read_bpm, write_bpm, write_custom_field
 
-from .bpm_detector import BPMDetectionError, NoTempoDetectedError, detect_bpm
+from .bpm_detector import (
+    BPMDetectionError,
+    NoTempoDetectedError,
+    detect_bpm_with_evidence,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +197,7 @@ def process_single_file(
     skipped_files: list[dict[str, object]] | None = None,
     error_files: list[dict[str, object]] | None = None,
     outside_range_files: list[dict[str, object]] | None = None,
+    results: list[dict[str, object]] | None = None,
     **kwargs: Any,
 ) -> None:
     """
@@ -211,6 +222,9 @@ def process_single_file(
         outside_range_files: Optional shared list that receives one record per
                            file whose measured tempo fell outside the band;
                            appended under *lock*.
+        results:           Optional shared list that receives one record per
+                           successful detection (including dry runs), appended
+                           under *lock*.
         **kwargs:          Extra keyword arguments forwarded by the base class
                            (e.g. slot_vars).
     """
@@ -221,7 +235,12 @@ def process_single_file(
     full_path: str = os.path.join(dir_path, name)
 
     try:
-        bpm: int = detect_bpm(full_path, analysis_duration, min_bpm, max_bpm)
+        evidence = detect_bpm_with_evidence(
+            full_path, analysis_duration, min_bpm, max_bpm
+        )
+        bpm: int = evidence.bpm
+        periodicity: float = float(evidence.onset_periodicity)
+        window: str = evidence.window
     except NoTempoDetectedError as exc:
         # Beatless audio is not a failure: there is simply nothing to tag. The
         # old behaviour clamped the tracker's zero estimate to min_bpm and
@@ -269,6 +288,7 @@ def process_single_file(
 
         existing_bpm: Optional[int] = read_bpm(full_path)
         write_bpm(full_path, bpm)
+        write_custom_field(full_path, "BPM_CONFIDENCE", f"{periodicity:.2f}")
         status = ProcessingStatus.TAGGED
         logger.info("[TAGGED] %s - BPM %d%s (was %s)", name, bpm, note, existing_bpm)
 
@@ -279,13 +299,25 @@ def process_single_file(
         action += note
         logger.info("[DRY RUN] %s - BPM %d%s", name, bpm, note)
 
+    action += f" (periodicity {periodicity:.2f})"
     status_label: str = status.name.replace("_", " ")  # DRY_RUN → DRY RUN
     display = f"[{status_label}] {name} -> {action}"
-    log = f"[{status_label}] {name} | BPM {bpm}{note}\n"
+    log = (
+        f"[{status_label}] {name} | BPM {bpm}{note} | Periodicity: {periodicity:.2f}\n"
+    )
 
     with lock:
         if note and outside_range_files is not None:
             outside_range_files.append(_outside_record(name, bpm, min_bpm, max_bpm))
+        if results is not None:
+            results.append(
+                {
+                    "filename": name,
+                    "bpm": bpm,
+                    "onset_periodicity": periodicity,
+                    "window": window,
+                }
+            )
         on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
 
@@ -307,8 +339,15 @@ def _detect_bpm_cpu(
         ``{"status": "error", "error": <str>}`` on failure.
     """
     try:
-        bpm = detect_bpm(file_path, analysis_duration, min_bpm, max_bpm)
-        return {"status": "ok", "bpm": bpm}
+        evidence = detect_bpm_with_evidence(
+            file_path, analysis_duration, min_bpm, max_bpm
+        )
+        return {
+            "status": "ok",
+            "bpm": evidence.bpm,
+            "onset_periodicity": float(evidence.onset_periodicity),
+            "window": evidence.window,
+        }
     except NoTempoDetectedError as exc:
         record = _skip_record(os.path.basename(file_path), failure_reason(exc), exc)
         return {
@@ -362,6 +401,7 @@ def _handle_bpm_result(
     skipped_files = kwargs.get("skipped_files")
     error_files = kwargs.get("error_files")
     outside_range_files = kwargs.get("outside_range_files")
+    results = kwargs.get("results")
     if slot_vars is not None:
         slot_vars[slot_idx].set(f"Processing: {filename[:25]}...")
 
@@ -404,6 +444,9 @@ def _handle_bpm_result(
         return
 
     bpm: int = result["bpm"]  # type: ignore[assignment]
+    raw_score = result.get("onset_periodicity")
+    periodicity = float(raw_score) if isinstance(raw_score, (int, float)) else 0.0
+    window = str(result.get("window", "head"))
     note = _range_note(bpm, kwargs.get("min_bpm"), kwargs.get("max_bpm"))
 
     if not is_dry_run:
@@ -412,19 +455,27 @@ def _handle_bpm_result(
 
         existing_bpm: int | None = read_bpm(full_path)
         write_bpm(full_path, bpm)
+        write_custom_field(full_path, "BPM_CONFIDENCE", f"{periodicity:.2f}")
 
         action = f"BPM {bpm}"
         if existing_bpm and existing_bpm != bpm:
             action += f" (was {existing_bpm})"
         action += note
+        action += f" (periodicity {periodicity:.2f})"
         display = f"[TAGGED] {filename} -> {action}"
-        log = f"[TAGGED] {filename} | BPM {bpm}{note}\n"
+        log = (
+            f"[TAGGED] {filename} | BPM {bpm}{note} | Periodicity: {periodicity:.2f}\n"
+        )
         logger.info(
             "[TAGGED] %s - BPM %d%s (was %s)", filename, bpm, note, existing_bpm
         )
     else:
-        display = f"[DRY RUN] {filename} -> BPM {bpm}{note}"
-        log = f"[DRY RUN] {filename} | BPM {bpm}{note}\n"
+        display = (
+            f"[DRY RUN] {filename} -> BPM {bpm}{note} (periodicity {periodicity:.2f})"
+        )
+        log = (
+            f"[DRY RUN] {filename} | BPM {bpm}{note} | Periodicity: {periodicity:.2f}\n"
+        )
         logger.info("[DRY RUN] %s - BPM %d%s", filename, bpm, note)
 
     with lock:
@@ -433,6 +484,15 @@ def _handle_bpm_result(
             top = kwargs.get("max_bpm")
             if isinstance(band, int) and isinstance(top, int):
                 outside_range_files.append(_outside_record(filename, bpm, band, top))
+        if isinstance(results, list):
+            results.append(
+                {
+                    "filename": filename,
+                    "bpm": bpm,
+                    "onset_periodicity": periodicity,
+                    "window": window,
+                }
+            )
         on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
 
@@ -519,6 +579,7 @@ def run_analysis(
     # neither skipped nor failed - they were tagged as measured - so they get
     # their own list and the completion summary counts them (D109).
     outside_range_files: list[dict[str, object]] = []
+    results: list[dict[str, object]] = []
 
     def _complete(**cb_kwargs: object) -> None:
         on_complete(
@@ -530,6 +591,7 @@ def run_analysis(
             outside_range_files=sorted(
                 outside_range_files, key=lambda record: str(record["filename"])
             ),
+            results=sorted(results, key=lambda record: str(record["filename"])),
         )
 
     # Join an active undo batch if the caller opened one.  Worker threads
@@ -548,6 +610,7 @@ def run_analysis(
             "skipped_files": skipped_files,
             "error_files": error_files,
             "outside_range_files": outside_range_files,
+            "results": results,
         }
         combined_kwargs: dict[str, Any] = {**cpu_kwargs, **handler_kwargs}
 
@@ -588,6 +651,7 @@ def run_analysis(
                     skipped_files=skipped_files,
                     error_files=error_files,
                     outside_range_files=outside_range_files,
+                    results=results,
                     **kwargs,
                 )
 

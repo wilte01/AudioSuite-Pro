@@ -24,6 +24,11 @@ and forwards it to discovery (thread mode) or to the CPU-bound pool loop
 (parallel mode), which reaches the same scan; the per-file worker's keyword
 arguments are unchanged (REC-1).
 
+Changed in 3.8.0: ``run_analysis_workflow`` takes optional ``worker_kwargs``
+forwarded to the thread worker and the parallel result handler, so analysis
+tools can collect per-file success records for their completion payload
+(WP-10).
+
 Changed in 2.4.3: split into ``file_discovery`` (discovery), ``parallel_pool``
 (the two pool loops and their per-file recovery), ``inplace_workflow`` (the
 in-place DSP batch and its result type) and ``reporting`` (progress tracker,
@@ -36,7 +41,7 @@ is re-exported here (PLAN_2026-11-03_2.4.3_structure.md WP-9).
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from typing import Any, TypeVar
@@ -212,6 +217,7 @@ def run_analysis_workflow(
     parallel_mode: bool,
     max_workers: int | None = None,
     recursive: bool | None = None,
+    worker_kwargs: Mapping[str, Any] | None = None,
 ) -> None:
     """Run the shared analyse-and-tag batch workflow end-to-end.
 
@@ -250,14 +256,19 @@ def run_analysis_workflow(
         max_workers: Parallel-pool size (parallel mode only).
         recursive: Whether discovery walks sub-folders.  It reaches the scan
             only and is never added to a worker's keyword arguments.
+        worker_kwargs: Optional extra keyword arguments for the runner's result
+            handler (parallel mode) or per-file worker (thread mode), such as
+            a shared success-record list.
     """
     get_resource_manager()
+    extra_kwargs: dict[str, Any] = dict(worker_kwargs or {})
 
     if parallel_mode:
         cpu_kwargs: dict[str, object] = {"analysis_duration": analysis_duration}
         handler_kwargs: dict[str, object] = {
             "is_dry_run": is_dry_run,
             "slot_vars": slot_vars,
+            **extra_kwargs,
         }
         processor.run_cpu_bound_processing(
             dir_path=dir_path,
@@ -316,6 +327,7 @@ def run_analysis_workflow(
                     slot_idx=slot_idx,
                     lock=lock,
                     on_progress=_on_progress,
+                    **extra_kwargs,
                 )
         finally:
             slot_vars[slot_idx].set("IDLE")

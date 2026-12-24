@@ -182,6 +182,8 @@ OPTION_MAP: dict[str, dict[str, Mapping]] = {
         "--export-json": _card("library_stats_export_json"),
         "--export-m3u": _card("library_stats_export_m3u"),
         "--export-html": _card("library_stats_export_html"),
+        # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
+        "--export-rekordbox": _card("library_stats_export_rekordbox"),
     },
     "spectral_viewer": {
         "--output-dir": _card("spectral_output_dir"),

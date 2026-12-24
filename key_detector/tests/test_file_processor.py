@@ -44,6 +44,7 @@ import numpy as np
 import pytest
 
 from key_detector.core.file_processor import _detect_key_cpu, process_single_file
+from key_detector.core.key_engine import KeyAnalysis
 
 MODULE = "key_detector.core.file_processor"
 
@@ -104,9 +105,10 @@ class TestSampleRatePassedToDetectKey:
         with (
             patch(f"{MODULE}.read_key", return_value=None),
             patch(f"{MODULE}.write_key"),
+            patch(f"{MODULE}.write_custom_field"),
             patch("librosa.load", return_value=(fake_audio, loaded_sr)) as mock_load,
             patch("librosa.get_samplerate", return_value=native_sr),
-            patch(f"{MODULE}.detect_key", return_value="C") as mock_detect_key,
+            patch(f"{MODULE}.analyze_key", return_value="C") as mock_detect_key,
         ):
             process_single_file(**args)
 
@@ -140,9 +142,10 @@ class TestSampleRatePassedToDetectKey:
         with (
             patch(f"{MODULE}.read_key", return_value=None),
             patch(f"{MODULE}.write_key"),
+            patch(f"{MODULE}.write_custom_field"),
             patch("librosa.load", return_value=(fake_audio, 22050)),
             patch("librosa.get_samplerate", return_value=22050),
-            patch(f"{MODULE}.detect_key", return_value="C") as mock_detect_key,
+            patch(f"{MODULE}.analyze_key", return_value="C") as mock_detect_key,
         ):
             process_single_file(**args)
 
@@ -161,9 +164,10 @@ class TestSampleRatePassedToDetectKey:
         with (
             patch(f"{MODULE}.read_key", return_value=None),
             patch(f"{MODULE}.write_key"),
+            patch(f"{MODULE}.write_custom_field"),
             patch("librosa.load", return_value=(fake_audio, 22050)),
             patch("librosa.get_samplerate") as mock_native_sr,
-            patch(f"{MODULE}.detect_key", return_value="C") as mock_detect_key,
+            patch(f"{MODULE}.analyze_key", return_value="C") as mock_detect_key,
         ):
             process_single_file(**args)
 
@@ -253,7 +257,7 @@ class TestDetectKeyCpu:
         fake_audio = _audible()
         with (
             patch("librosa.load", return_value=(fake_audio, 22050)),
-            patch(f"{MODULE}.detect_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value="C"),
         ):
             result = _detect_key_cpu(
                 file_path="/music/track.mp3",
@@ -284,7 +288,7 @@ class TestDetectKeyCpu:
         short = _audible(seconds=0.2)
         with (
             patch("librosa.load", return_value=(short, 22050)),
-            patch(f"{MODULE}.detect_key") as mock_detect_key,
+            patch(f"{MODULE}.analyze_key") as mock_detect_key,
         ):
             result = _detect_key_cpu(
                 file_path="/music/blip.mp3",
@@ -306,7 +310,7 @@ class TestDetectKeyCpu:
 
         with (
             patch("librosa.load", return_value=(np.zeros(22050, np.float32), 22050)),
-            patch(f"{MODULE}.detect_key") as mock_detect_key,
+            patch(f"{MODULE}.analyze_key") as mock_detect_key,
         ):
             result = _detect_key_cpu(
                 file_path="/music/silence.mp3",
@@ -324,7 +328,7 @@ class TestDetectKeyCpu:
         quiet = (_audible() * 0.02).astype(np.float32)
         with (
             patch("librosa.load", return_value=(quiet, 22050)),
-            patch(f"{MODULE}.detect_key", return_value="C") as mock_detect_key,
+            patch(f"{MODULE}.analyze_key", return_value="C") as mock_detect_key,
         ):
             result = _detect_key_cpu(
                 file_path="/music/quiet.mp3",
@@ -372,6 +376,7 @@ class TestHandleKeyResult:
         with (
             patch(f"{MODULE}.read_key", return_value=None),
             patch(f"{MODULE}.write_key") as mock_write,
+            patch(f"{MODULE}.write_custom_field"),
         ):
             _handle_key_result(
                 filename="track.mp3",
@@ -420,6 +425,7 @@ class TestHandleKeyResult:
         with (
             patch(f"{MODULE}.read_key", return_value="Am"),
             patch(f"{MODULE}.write_key"),
+            patch(f"{MODULE}.write_custom_field"),
         ):
             _handle_key_result(
                 filename="track.mp3",
@@ -460,8 +466,9 @@ class TestProcessSingleFileBranches:
         with (
             patch(f"{MODULE}.read_key", return_value=None),
             patch("librosa.load", return_value=(fake_audio, 22050)),
-            patch(f"{MODULE}.detect_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value="C"),
             patch(f"{MODULE}.write_key") as mock_write,
+            patch(f"{MODULE}.write_custom_field"),
         ):
             process_single_file(**args)
         assert mock_write.called
@@ -477,8 +484,9 @@ class TestProcessSingleFileBranches:
         with (
             patch(f"{MODULE}.read_key", return_value="Am"),
             patch("librosa.load", return_value=(fake_audio, 22050)),
-            patch(f"{MODULE}.detect_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value="C"),
             patch(f"{MODULE}.write_key"),
+            patch(f"{MODULE}.write_custom_field"),
         ):
             process_single_file(**args)
         call_kwargs = args["on_progress"].call_args[1]
@@ -662,7 +670,7 @@ class TestUndoBatchRecording:
         shared_factory.get_handler.return_value = handler
 
         with (
-            patch(f"{MODULE}.detect_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value="C"),
             patch("librosa.load", return_value=(fake_audio, 22050)),
             patch("audio_suite_shared.file_processor_base.get_resource_manager"),
             patch("audio_suite_shared.file_processor_base.track_thread"),
@@ -791,11 +799,16 @@ class TestUnknownKeyIsNeverTagged:
         args = _make_call_args(
             name="untuned.wav", dir_path=str(tmp_path), is_dry_run=False
         )
-        with patch(f"{MODULE}.detect_key", return_value="Unknown"):
+        with patch(f"{MODULE}.analyze_key", return_value="Unknown"):
             process_single_file(**args)
 
-        # The real tag surface is unchanged -- no KEY="Unknown" written.
+        # The real tag surface is unchanged -- no KEY="Unknown" written and
+        # no Camelot or confidence fields either (Changed in 3.8.0).
+        from audio_suite_shared.tag_helper import read_custom_field
+
         assert read_key(str(path)) is None
+        assert read_custom_field(str(path), "CAMELOT") is None
+        assert read_custom_field(str(path), "KEY_CONFIDENCE") is None
         shown = args["on_progress"].call_args[1]["display_text"]
         assert "Unknown" in shown
         assert "not tagged" in shown
@@ -813,7 +826,7 @@ class TestUnknownKeyIsNeverTagged:
         args = _make_call_args(
             name="tagged.wav", dir_path=str(tmp_path), is_dry_run=False
         )
-        with patch(f"{MODULE}.detect_key", return_value="Unknown"):
+        with patch(f"{MODULE}.analyze_key", return_value="Unknown"):
             process_single_file(**args)
 
         assert read_key(str(path)) == "Am"
@@ -855,11 +868,65 @@ class TestUnknownKeyIsNeverTagged:
         args = _make_call_args(
             name="tuned.wav", dir_path=str(tmp_path), is_dry_run=False
         )
-        with patch(f"{MODULE}.detect_key", return_value="C"):
+        with patch(f"{MODULE}.analyze_key", return_value="C"):
             process_single_file(**args)
 
         assert read_key(str(path)) == "C"
         assert "[TAGGED]" in args["on_progress"].call_args[1]["display_text"]
+
+    def test_known_key_writes_camelot_and_confidence_fields(self, tmp_path):
+        """Changed in 3.8.0: CAMELOT and two-decimal KEY_CONFIDENCE land."""
+        from audio_suite_shared.tag_helper import read_custom_field
+
+        path = _make_real_wav(tmp_path / "camelot.wav")
+        analysis = KeyAnalysis(
+            key="Am",
+            confidence=0.8764,
+            winner_correlation=0.9,
+            runner_up_correlation=0.1,
+            clarity=0.2,
+            is_low_confidence=False,
+        )
+        args = _make_call_args(
+            name="camelot.wav", dir_path=str(tmp_path), is_dry_run=False
+        )
+        with patch(f"{MODULE}.analyze_key", return_value=analysis):
+            process_single_file(**args)
+
+        assert read_custom_field(str(path), "CAMELOT") == "8A"
+        assert read_custom_field(str(path), "KEY_CONFIDENCE") == "0.88"
+        shown = args["on_progress"].call_args[1]["display_text"]
+        assert "Camelot 8A" in shown
+        assert "0.88" in shown
+
+    def test_result_record_carries_key_camelot_and_confidence(self):
+        """Changed in 3.8.0: the success record feeds the CLI JSON list."""
+        fake_audio = _audible()
+        args = _make_call_args(is_dry_run=True)
+        results: list[dict[str, object]] = []
+        analysis = KeyAnalysis(
+            key="C",
+            confidence=0.75,
+            winner_correlation=0.9,
+            runner_up_correlation=0.15,
+            clarity=0.2,
+            is_low_confidence=False,
+        )
+        with (
+            patch(f"{MODULE}.read_key", return_value=None),
+            patch("librosa.load", return_value=(fake_audio, 22050)),
+            patch(f"{MODULE}.analyze_key", return_value=analysis),
+        ):
+            process_single_file(**args, results=results)
+
+        assert results == [
+            {
+                "filename": "track.mp3",
+                "key": "C",
+                "camelot": "8B",
+                "key_confidence": 0.75,
+            }
+        ]
 
     def test_dry_run_reports_unknown_without_a_write_attempt(self, tmp_path):
         """Dry run never writes, and its status stays the plain DETECTED one."""
@@ -867,7 +934,7 @@ class TestUnknownKeyIsNeverTagged:
 
         path = _make_real_wav(tmp_path / "dry.wav")
         args = _make_call_args(name="dry.wav", dir_path=str(tmp_path), is_dry_run=True)
-        with patch(f"{MODULE}.detect_key", return_value="Unknown"):
+        with patch(f"{MODULE}.analyze_key", return_value="Unknown"):
             process_single_file(**args)
 
         assert read_key(str(path)) is None
@@ -890,7 +957,7 @@ class TestSilentFileIsNeverTagged:
         args = _make_call_args(
             name="silence.wav", dir_path=str(tmp_path), is_dry_run=False
         )
-        with patch(f"{MODULE}.detect_key") as mock_detect_key:
+        with patch(f"{MODULE}.analyze_key") as mock_detect_key:
             process_single_file(**args)
 
         mock_detect_key.assert_not_called()
@@ -927,7 +994,7 @@ class TestRealFileUndoRoundTrip:
             name="key_undo.wav", dir_path=str(tmp_path), is_dry_run=False
         )
         with (
-            patch(f"{MODULE}.detect_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value="C"),
             patch(
                 "librosa.load",
                 return_value=(_audible(_SR), _SR),
@@ -1013,7 +1080,12 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
     def test_the_process_worker_honours_the_same_retry(self, tmp_path) -> None:
         """Both workers share one seam, so the retry cannot exist on one path."""
         path = self._intro_then_music(tmp_path)
-        assert _detect_key_cpu(str(path), 20) == {"status": "ok", "key": "C"}
+        result = _detect_key_cpu(str(path), 20)
+        assert result["status"] == "ok"
+        assert result["key"] == "C"
+        # Changed in 3.8.0: the CPU worker also carries confidence and Camelot.
+        assert result["camelot"] == "8B"
+        assert isinstance(result["key_confidence"], float)
 
     def test_a_named_head_window_is_never_measured_twice(self, tmp_path) -> None:
         args = _make_call_args()
@@ -1024,7 +1096,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 return_value=(_audible(_SR), _SR),
             ) as load,
-            patch(f"{MODULE}.detect_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value="C"),
         ):
             process_single_file(**args)
 
@@ -1039,7 +1111,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 return_value=(_audible(_SR), _SR),
             ) as load,
-            patch(f"{MODULE}.detect_key", side_effect=["Unknown", "Am"]),
+            patch(f"{MODULE}.analyze_key", side_effect=["Unknown", "Am"]),
             patch(f"{MODULE}.file_duration_seconds", return_value=270.0),
         ):
             process_single_file(**args)
@@ -1056,7 +1128,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 return_value=(_audible(_SR), _SR),
             ) as load,
-            patch(f"{MODULE}.detect_key", return_value="Unknown"),
+            patch(f"{MODULE}.analyze_key", return_value="Unknown"),
             patch(f"{MODULE}.file_duration_seconds", return_value=100.0),
         ):
             process_single_file(**args)
@@ -1072,7 +1144,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 return_value=(_audible(_SR), _SR),
             ) as load,
-            patch(f"{MODULE}.detect_key", return_value="Unknown"),
+            patch(f"{MODULE}.analyze_key", return_value="Unknown"),
             patch(f"{MODULE}.file_duration_seconds", return_value=270.0),
         ):
             process_single_file(**args)
@@ -1091,7 +1163,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 side_effect=[(_audible(_SR), _SR), OSError("decode failed")],
             ),
-            patch(f"{MODULE}.detect_key", return_value="Unknown") as detect,
+            patch(f"{MODULE}.analyze_key", return_value="Unknown") as detect,
             patch(f"{MODULE}.file_duration_seconds", return_value=270.0),
         ):
             process_single_file(**args)
@@ -1142,6 +1214,7 @@ class TestRecursiveScan:
             ) as detect,
             patch(f"{cls.MODULE_LOCAL}.read_key", return_value=None),
             patch(f"{cls.MODULE_LOCAL}.write_key") as write_key,
+            patch(f"{cls.MODULE_LOCAL}.write_custom_field"),
         ):
             run_analysis(
                 dir_path=str(root),

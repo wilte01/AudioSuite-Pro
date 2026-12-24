@@ -41,13 +41,17 @@ length.  The head window is often an intro that has not settled into the
 groove: three of 37 tracks on one album scored 0.063-0.098 there while the
 body of each scored 0.47-0.56, and all three were skipped as beatless
 (PLAN_feature_expansion.md D144).
+
+Changed in 3.8.0: adds ``BPMEvidence`` and ``detect_bpm_with_evidence`` so a
+successful detection reports its onset periodicity and winning window;
+``detect_bpm`` keeps returning the integer BPM and delegates (WP-10).
 """
 
 from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+from typing import Any, NamedTuple
 
 import librosa
 import numpy as np
@@ -346,6 +350,18 @@ def _no_tempo_message(periodicity: float | None = None) -> str:
     )
 
 
+class BPMEvidence(NamedTuple):
+    """The measured tempo, its onset periodicity and the window that won.
+
+    ``window`` is ``"head"`` when the opening window decided the tempo and
+    ``"middle"`` when the middle-of-track retry had the stronger evidence.
+    """
+
+    bpm: int
+    onset_periodicity: float
+    window: str
+
+
 class NoTempoDetectedError(BPMDetectionError):
     """Raised when the audio carries no discernible beat.
 
@@ -362,14 +378,14 @@ class NoTempoDetectedError(BPMDetectionError):
     """
 
 
-def detect_bpm(
+def detect_bpm_with_evidence(
     file_path: str,
     max_duration: int = DEFAULT_BPM_ANALYSIS_SECONDS,
     min_bpm: int = 75,
     max_bpm: int = 175,
-) -> int:
+) -> BPMEvidence:
     """
-    Detect the BPM of an audio file using librosa beat tracking.
+    Detect a file's BPM and return the evidence that decided it.
 
     Audio is decoded at ``ANALYSIS_SAMPLE_RATE`` and upcast to 64-bit float
     (np.float64) for internal processing to prevent quantization noise
@@ -388,11 +404,12 @@ def detect_bpm(
         max_bpm:      Upper bound of that band.
 
     Returns:
-        Detected BPM rounded to the nearest integer.  It lands inside
-        ``[min_bpm, max_bpm]`` whenever the onsets support an in-band reading;
-        when they do not, the measured level is returned as measured, which may
-        fall outside the band.  The band is a prior about which octave you
-        want, never a value that overwrites the measurement.
+        A :class:`BPMEvidence` carrying the detected BPM rounded to the nearest
+        integer, the onset periodicity of the winning window measured at that
+        final tempo and which window won (``"head"`` or ``"middle"``).  The BPM
+        lands inside ``[min_bpm, max_bpm]`` whenever the onsets support an
+        in-band reading; when they do not, the measured level is returned as
+        measured, which may fall outside the band.
 
     Raises:
         NoTempoDetectedError: The beat tracker found no tempo (beatless audio).
@@ -432,6 +449,7 @@ def detect_bpm(
         # by the tracker and the periodicity check, so the two always describe
         # the same frames.
         onset_env, tempo, periodicity = _measure_window(y, sr, file_path, 0.0)
+        winning_window = "head"
 
         # A pulse this window cannot see is not proof the track has none.  The
         # first 30 s of a recording is often an intro that has not settled into
@@ -465,6 +483,7 @@ def detect_bpm(
                             second_tempo,
                             second_periodicity,
                         )
+                        winning_window = "middle"
 
         # A non-positive (or non-finite) estimate means the beat tracker found
         # no beat at all — a sustained tone, a drone, or a pad with no rhythmic
@@ -530,6 +549,12 @@ def detect_bpm(
         # caller reports the measured value and, when it lies outside the
         # configured band, says so (per-file line, tag and run log).
         result: int = round(tempo)
+        # An octave fold changes the grid the tempo describes, so the evidence
+        # must be re-measured at the final tempo rather than carried over from
+        # the pre-fold level.  The refusal gate above still judges the
+        # tracker's own window; this score is what the report and
+        # BPM_CONFIDENCE publish.
+        periodicity = _onset_periodicity(onset_env, float(result), sr)
 
         if not min_bpm <= result <= max_bpm:
             logger.info(
@@ -541,7 +566,11 @@ def detect_bpm(
             )
         else:
             logger.info("BPM detected for '%s': %d", file_path, result)
-        return result
+        return BPMEvidence(
+            bpm=result,
+            onset_periodicity=float(periodicity),
+            window=winning_window,
+        )
 
     except NoTempoDetectedError:
         # Absence of a beat is an outcome, not a failure: re-raise the subclass
@@ -565,3 +594,18 @@ def detect_bpm(
             exc_info=exc,
         )
         raise BPMDetectionError(reason) from exc
+
+
+def detect_bpm(
+    file_path: str,
+    max_duration: int = DEFAULT_BPM_ANALYSIS_SECONDS,
+    min_bpm: int = 75,
+    max_bpm: int = 175,
+) -> int:
+    """Return the detected BPM as an integer; see ``detect_bpm_with_evidence``."""
+    return detect_bpm_with_evidence(
+        file_path,
+        max_duration=max_duration,
+        min_bpm=min_bpm,
+        max_bpm=max_bpm,
+    ).bpm

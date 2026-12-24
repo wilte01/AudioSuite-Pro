@@ -809,7 +809,8 @@ ENRICH_ROWS: list[list[str]] = [
     [
         "6",
         "BPM Analyzer",
-        "Writes the native BPM tag - a prerequisite for Tempo Analyzer",
+        "Writes the native BPM tag and BPM_CONFIDENCE - a prerequisite for "
+        "Tempo Analyzer",
     ],
     [
         "7",
@@ -817,8 +818,16 @@ ENRICH_ROWS: list[list[str]] = [
         "Reads the BPM tag (must run after BPM Analyzer) and writes a marking "
         "to each format's native tag",
     ],
-    ["8", "Key Detector", "Writes TKEY - the standard musical key tag"],
-    ["9", "Mood Analyzer", "Signal-based mood tagging - independent of the tag chains"],
+    [
+        "8",
+        "Key Detector",
+        "Writes TKEY with CAMELOT and KEY_CONFIDENCE beside it",
+    ],
+    [
+        "9",
+        "Mood Analyzer",
+        "Signal-based heuristic mood tagging - independent of the tag chains",
+    ],
     [
         "10",
         "Album Art Sync",
@@ -1936,8 +1945,8 @@ def slide_maintenance(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Summary counts, charts, missing-data lists, and tag "
-                "completeness results",
+                "Summary counts, charts, missing-data lists, completeness, and "
+                "CSV, JSON, M3U, HTML and Rekordbox XML exports",
                 marker="\u2022",
             ),
         ],
