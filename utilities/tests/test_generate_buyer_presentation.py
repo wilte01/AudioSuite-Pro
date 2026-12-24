@@ -18,6 +18,10 @@ figures list covers the 3.7.0 sale-pack figures.
 
 Changed in 3.8.0: refreshes the sale-pack figures and the commit card for the
 D52 tree (886 commits in 93 days).
+
+Changed in 3.8.0: refreshes the sale-pack figures and the commit card for the
+D53 tree (887 commits in 93 days) and adds the D52 figures to the superseded
+list.
 """
 
 from __future__ import annotations
@@ -182,6 +186,22 @@ SUPERSEDED_FIGURES = (
     "806,000",
     "276k",
     "806k",
+    "191,538",
+    "241,789",
+    "13,199",
+    "16,515",
+    "59,443",
+    "433,327",
+    "6,190",
+    "7,879",
+    "10,833",
+    "278,567",
+    "812,488",
+    "812,000",
+    "£812k",
+    "£433k",
+    "£64k–£108k",
+    "886 commits",
 )
 
 #: Sale sources that must each quote the live commit count.

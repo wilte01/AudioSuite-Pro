@@ -210,6 +210,12 @@ used once, and every bullet belongs to exactly one of them.
 - **M4A and MP4 files now accept the `disc` field.** A shared editable-tag
   guard rejected `disc` before the existing `disk` atom branch could run. Tag
   Editor, Copy Fields, CSV import and filename patterns can write it now.
+- **CD Ripper background actions now finish safely.** Reading a disc, the C2
+  and read-offset tests, Discogs search, ripping and CUE splitting now pass
+  their progress and results back to the window instead of a background worker
+  updating it directly. A finished action shows its result or error message
+  and leaves the window ready for the next action. Search is disabled while a
+  lookup runs, and a second start during a rip is ignored.
 
 ## [3.6.0] - 2026-12-21
 

@@ -18,11 +18,15 @@ Tracks label.
 
 Changed in 3.8.0: the Discogs token tests now drive the shared Discogs token
 window, and a Discogs search with no token opens that window first, then
-continues after the token is stored.
+continues after the token is stored. Changed in 3.8.0: the Discogs search
+worker posts its result through the shared event pump, so the tests drive the
+worker and its dispatch instead of frame.after (D53).
 """
 
 from __future__ import annotations
 
+import threading
+import time
 import tkinter as tk
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -448,6 +452,107 @@ class TestDiscogsCandidates:
             "Enter Barcode/Catalogue #, or Album Artist and Album above."
         )
 
+    def test_worker_search_returns_the_result_without_touching_the_widget(
+        self, panel_root
+    ) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        result = self._search_result([])
+        with (
+            patch("audio_suite_shared.metadata_providers.DiscogsClient") as client_cls,
+            patch.object(panel.frame, "after") as after,
+        ):
+            client_cls.return_value.search.return_value = result
+            assert panel._run_discogs_search("Artist Album") is result
+        client_cls.return_value.search.assert_called_once_with("Artist Album")
+        after.assert_not_called()
+
+    def test_dispatch_ok_renders_the_search_result(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        candidates = [self._candidate("r-1", "Artist A", "Album A", "1999")]
+        panel._worker.post(("ok", self._search_result(candidates)))
+        panel._worker._poll()
+        assert panel._discogs_combo["values"] == ("Artist A \u2013 Album A (1999)",)
+        assert panel._discogs_candidates == candidates
+
+    def test_dispatch_error_is_shown_in_the_row(self, panel_root) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        panel._worker.post(("error", "Discogs is unreachable"))
+        panel._worker._poll()
+        assert panel._discogs_candidates == []
+        assert panel._discogs_combo["values"] == ("Discogs is unreachable",)
+        assert panel._discogs_status.cget("text") == "Discogs is unreachable"
+
+    def test_background_search_renders_through_the_shared_pump(
+        self, panel_root
+    ) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        panel.frame.pack(fill="both", expand=True)
+        panel._artist_var.set("Artist")
+        panel._album_var.set("Album")
+        candidates = [self._candidate("r-1", "Artist A", "Album A", "1999")]
+        result = self._search_result(candidates)
+        with (
+            patch(
+                "audio_suite_shared.discogs_token_window.load_discogs_token",
+                lambda: "TEST-TOKEN",
+            ),
+            patch("audio_suite_shared.metadata_providers.DiscogsClient") as client_cls,
+        ):
+            client_cls.return_value.search.return_value = result
+            panel.search_discogs()
+            deadline = time.monotonic() + 2.0
+            while not panel._discogs_combo["values"] and time.monotonic() < deadline:
+                panel_root.update()
+                time.sleep(0.01)
+        assert panel._discogs_combo["values"] == ("Artist A \u2013 Album A (1999)",)
+        assert panel._discogs_candidates == candidates
+        assert str(panel._discogs_search_btn.cget("state")) == "normal"
+
+    def test_search_while_busy_is_ignored_and_first_result_wins(
+        self, panel_root
+    ) -> None:
+        panel = MetadataConfigPanel(panel_root)
+        panel.frame.pack(fill="both", expand=True)
+        panel._artist_var.set("Artist")
+        panel._album_var.set("Album 1")
+        candidates = [self._candidate("r-1", "Artist A", "Album A", "1999")]
+        result = self._search_result(candidates)
+        started = threading.Event()
+        release = threading.Event()
+        queries: list[str] = []
+
+        def slow_search(query: str) -> Any:
+            queries.append(query)
+            started.set()
+            release.wait(2.0)
+            return result
+
+        with (
+            patch(
+                "audio_suite_shared.discogs_token_window.load_discogs_token",
+                lambda: "TEST-TOKEN",
+            ),
+            patch("audio_suite_shared.metadata_providers.DiscogsClient") as client_cls,
+        ):
+            client_cls.return_value.search.side_effect = slow_search
+            panel.search_discogs()
+            assert started.wait(2.0)
+            assert str(panel._discogs_search_btn.cget("state")) == "disabled"
+            panel._album_var.set("Album 2")
+            panel.search_discogs()
+            assert panel._discogs_query == "Artist Album 1"
+            assert panel._discogs_status.cget("text") == "Searching Discogs…"
+            assert queries == ["Artist Album 1"]
+            release.set()
+            deadline = time.monotonic() + 2.0
+            while not panel._discogs_combo["values"] and time.monotonic() < deadline:
+                panel_root.update()
+                time.sleep(0.01)
+        assert queries == ["Artist Album 1"]
+        assert panel._discogs_candidates == candidates
+        assert panel._discogs_combo["values"] == ("Artist A \u2013 Album A (1999)",)
+        assert str(panel._discogs_search_btn.cget("state")) == "normal"
+
     def _token_dialog(self, panel: MetadataConfigPanel) -> tk.Toplevel:
         owner = panel.frame.winfo_toplevel()
         dialogs = [
@@ -545,15 +650,7 @@ class TestDiscogsCandidates:
             )
             assert len(opened) == 1 and callable(opened[0])
             token["value"] = "TOKEN-VALUE"
-            with (
-                patch.object(panel, "_run_discogs_search") as runner,
-                patch(
-                    "cd_ripper.ui.metadata_config_panel.threading.Thread"
-                ) as thread_cls,
-            ):
+            with patch.object(panel._worker, "run") as runner:
                 opened[0]("Discogs token stored (encrypted).")
-            thread_cls.assert_called_once_with(
-                target=runner, args=("Artist Album",), daemon=True
-            )
-            thread_cls.return_value.start.assert_called_once()
+            runner.assert_called_once_with(panel._run_discogs_search, "Artist Album")
             assert panel._discogs_status.cget("text") == "Searching Discogs…"

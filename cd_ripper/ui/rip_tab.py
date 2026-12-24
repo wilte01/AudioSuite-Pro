@@ -14,10 +14,12 @@ overall progress row instead of above them.
 
 Changed in 3.8.0: passes read mode, read attempts and test-and-copy into the
 rip session (WP-9).
+Changed in 3.8.0: the rip-session callbacks and the CUE split worker post to
+the Tk thread through the shared event pump instead of calling frame.after
+from worker threads (D53).
 """
 
 import os
-import threading
 import tkinter as tk
 from collections.abc import Callable
 from tkinter import filedialog, messagebox, ttk
@@ -27,6 +29,8 @@ from audio_suite_shared import styles
 from audio_suite_shared.cue_split import split_cue_file
 from cd_ripper.core.rip_log import write_log_line
 from cd_ripper.core.ripper import RipSession
+
+from .worker import PanelWorker
 
 
 class _TrackRow:
@@ -106,6 +110,8 @@ class RipTab:
         self._completed = 0
         self._total = 0
         self._running = False
+        self._session_worker = PanelWorker(self.frame, self._dispatch_session_message)
+        self._split_worker = PanelWorker(self.frame, self._dispatch_split_message)
         self._build()
 
     def _build(self) -> None:
@@ -212,6 +218,10 @@ class RipTab:
     # ── Prepare ───────────────────────────────────────────────────────────────
 
     def prepare(self) -> None:
+        # A live session owns the rows and buttons: re-entering the Rip tab
+        # from Setup must not rebuild the rows or re-enable START RIPPING.
+        if self._running:
+            return
         for w in self._scroll_frame.winfo_children():
             w.destroy()
         self._rows.clear()
@@ -255,7 +265,7 @@ class RipTab:
 
     def _start(self) -> None:
         tracks = self.state.get("tracks", [])
-        if not tracks:
+        if not tracks or self._running:
             return
 
         self.state["rip_results"] = []
@@ -291,6 +301,8 @@ class RipTab:
 
     def _run_session(self, tracks: list[dict[str, Any]]) -> None:
         """Start one rip session over ``tracks`` and wire its callbacks."""
+        if self._running:
+            return
         self._start_btn.configure(state="disabled")
         self._cancel_btn.configure(state="normal")
         self._split_btn.configure(state="disabled")
@@ -316,12 +328,53 @@ class RipTab:
             test_and_copy=bool(self.state.get("test_and_copy", False)),
             cdtext_summary=str(self.state.get("cdtext_summary", "none")),
         )
-        assert self._session is not None
-        self._session.start()
+        session = self._session
+        assert session is not None
         self._overall_lbl.configure(
             text=f"0 / {self._total} tracks (verification: "
             f"{self.state.get('verify_mode', 'twice')})"
         )
+        self._session_worker.watch(session.start, lambda: session.is_running)
+
+    def _dispatch_session_message(self, item: tuple[Any, ...]) -> None:
+        """Render one rip-session message on the Tk thread."""
+        kind = item[0]
+        if kind == "progress":
+            _, track_num, pct, msg = item
+            row = self._rows.get(track_num)
+            if row:
+                row.set_progress(pct, msg)
+            return
+        if kind == "track_done":
+            _, track_num, success, out_path, error = item
+            row = self._rows.get(track_num)
+            if row:
+                row.set_done(success, error)
+            self._completed += 1
+            pct = int(self._completed / self._total * 100) if self._total else 0
+            self._overall_prog["value"] = pct
+            self._overall_lbl.configure(
+                text=f"{self._completed} / {self._total} tracks"
+            )
+            self._record_result(track_num, success, out_path, error)
+            return
+        if kind == "error":
+            self._running = False
+            self._session = None
+            self._start_btn.configure(state="normal")
+            self._cancel_btn.configure(state="disabled")
+            self._split_btn.configure(state="normal")
+            self._overall_lbl.configure(text="Could not start the rip session.")
+            messagebox.showerror("Rip Failed", str(item[1]), parent=self.frame)
+            return
+        if kind != "session_done":
+            return
+        self._running = False
+        self._cancel_btn.configure(state="disabled")
+        self._start_btn.configure(state="disabled")
+        self._split_btn.configure(state="normal")
+        self._overall_lbl.configure(text="Complete!")
+        self.done_cb()
 
     def _cancel(self) -> None:
         if self._session:
@@ -346,27 +399,26 @@ class RipTab:
             )
             return
         self._split_btn.configure(state="disabled")
+        self._split_worker.run(self._run_split, filename, out_dir)
 
-        def _run() -> None:
-            try:
-                written = split_cue_file(
-                    filename, out_dir, progress_cb=self._on_split_progress
-                )
-            # Changed in 2.4.1: BLE001 triage (WP-7 of
-            # PLAN_2026-11-03_2.4.1_stop_the_drift.md, D-31).
-            # BLE001 boundary: a split failure is routed to the dialog
-            except Exception as exc:  # noqa: BLE001
-                self.frame.after(0, self._on_split_error, exc)
-            else:
-                self.frame.after(0, self._on_split_done, written)
+    def _run_split(self, filename: str, out_dir: str) -> list[str]:
+        """Split the CUE image on the worker; failures reach the pump."""
+        return split_cue_file(filename, out_dir, progress_cb=self._on_split_progress)
 
-        threading.Thread(target=_run, daemon=True).start()
+    def _dispatch_split_message(self, item: tuple[Any, ...]) -> None:
+        """Render a CUE split message on the Tk thread."""
+        kind, payload = item
+        if kind == "split_progress":
+            self._overall_lbl.configure(text=str(payload))
+            return
+        if kind == "ok":
+            self._on_split_done(payload)
+            return
+        self._on_split_error(str(payload))
 
     def _on_split_progress(self, msg: str) -> None:
-        def _ui() -> None:
-            self._overall_lbl.configure(text=msg)
-
-        self.frame.after(0, _ui)
+        """Queue one split progress line (called on the split worker)."""
+        self._split_worker.post(("split_progress", msg))
 
     def _on_split_done(self, written: list[str]) -> None:
         self._split_btn.configure(state="normal")
@@ -377,37 +429,22 @@ class RipTab:
             parent=self.frame,
         )
 
-    def _on_split_error(self, exc: Exception) -> None:
+    def _on_split_error(self, error: str) -> None:
         self._split_btn.configure(state="normal")
         self._overall_lbl.configure(text="")
-        messagebox.showerror("Split Failed", str(exc), parent=self.frame)
+        messagebox.showerror("Split Failed", error, parent=self.frame)
 
     # ── Callbacks ─────────────────────────────────────────────────────────────
 
     def _on_progress(self, track_num: int, pct: int, msg: str) -> None:
-        def _ui() -> None:
-            row = self._rows.get(track_num)
-            if row:
-                row.set_progress(pct, msg)
-
-        self.frame.after(0, _ui)
+        """Queue one progress tick (called on the rip-session worker)."""
+        self._session_worker.post(("progress", track_num, pct, msg))
 
     def _on_track_done(
         self, track_num: int, success: bool, out_path: str, error: str
     ) -> None:
-        def _ui() -> None:
-            row = self._rows.get(track_num)
-            if row:
-                row.set_done(success, error)
-            self._completed += 1
-            pct = int(self._completed / self._total * 100) if self._total else 0
-            self._overall_prog["value"] = pct
-            self._overall_lbl.configure(
-                text=f"{self._completed} / {self._total} tracks"
-            )
-            self._record_result(track_num, success, out_path, error)
-
-        self.frame.after(0, _ui)
+        """Queue one track outcome (called on the rip-session worker)."""
+        self._session_worker.post(("track_done", track_num, success, out_path, error))
 
     def _record_result(
         self, track_num: int, success: bool, out_path: str, error: str
@@ -432,12 +469,5 @@ class RipTab:
         results.append(entry)
 
     def _on_session_done(self) -> None:
-        def _ui() -> None:
-            self._running = False
-            self._cancel_btn.configure(state="disabled")
-            self._start_btn.configure(state="disabled")
-            self._split_btn.configure(state="normal")
-            self._overall_lbl.configure(text="Complete!")
-            self.done_cb()
-
-        self.frame.after(0, _ui)
+        """Queue the session completion (called on the rip-session worker)."""
+        self._session_worker.post(("session_done",))

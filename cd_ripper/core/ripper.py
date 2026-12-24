@@ -23,7 +23,8 @@ fatal TOC/drive error for the caller, and treats a failed spin-down as
 non-fatal.
 Changed in 3.3.1: the track loop honours the shared stop signal.
 Changed in 3.8.0: adds read modes, CTDB lookup, HTOA archival, test-and-copy
-staging and the EAC-style rip log (WP-9).
+staging and the EAC-style rip log (WP-9), and ``is_running`` for the Rip tab's
+event-pump poller (D53).
 """
 
 import dataclasses
@@ -377,6 +378,11 @@ class RipSession:
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
+
+    @property
+    def is_running(self) -> bool:
+        """Whether the session's worker thread is still running."""
+        return self._thread is not None and self._thread.is_alive()
 
     def cancel(self) -> None:
         self._cancelled = True

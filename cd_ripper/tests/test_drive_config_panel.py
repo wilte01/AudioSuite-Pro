@@ -7,7 +7,9 @@ no real Tk display. Function-local worker imports (``read_toc``,
 ``diagnose_c2_reliability``) are patched at their source module.
 
 Changed in 3.8.0: locks the MusicBrainz and Discogs lookup labels and status
-wording.
+wording. The disc-read, C2 and read-offset workers now hand results to the
+window through the shared event pump, so the tests drive the worker and its
+dispatch instead of frame.after (D53).
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from cd_ripper.core.drive_handler import SECTORS_PER_SEC
 from cd_ripper.core.offset_detect import ReadOffsetDetectionError
 from cd_ripper.core.track_processor import C2DiagnosticResult
 from cd_ripper.ui.drive_config_panel import DriveConfigPanel
+from cd_ripper.ui.worker import PanelWorker
 
 
 def _panel(drive: str = "E:") -> DriveConfigPanel:
@@ -31,6 +34,9 @@ def _panel(drive: str = "E:") -> DriveConfigPanel:
     panel._drive_var = MagicMock()
     panel._drive_var.get.return_value = drive
     panel._status_lbl = MagicMock()
+    panel._c2_worker = PanelWorker(panel.frame, panel._dispatch_c2_result)
+    panel._offset_worker = PanelWorker(panel.frame, panel._dispatch_offset_result)
+    panel._disc_worker = PanelWorker(panel.frame, panel._dispatch_disc_read)
     return panel
 
 
@@ -69,95 +75,81 @@ def _c2_result(
 
 
 class TestDetectOffsetThreaded:
-    def test_no_drive_selected_shows_warning_and_starts_no_thread(self) -> None:
+    def test_no_drive_selected_shows_warning_and_starts_no_worker(self) -> None:
         panel = _panel(drive="")
         with (
             patch("cd_ripper.ui.drive_config_panel.messagebox") as mb,
-            patch("cd_ripper.ui.drive_config_panel.threading") as threading_mod,
+            patch.object(panel._offset_worker, "run") as run,
         ):
             panel._detect_offset_threaded()
         mb.showwarning.assert_called_once()
-        threading_mod.Thread.assert_not_called()
+        run.assert_not_called()
         panel._offset_btn.configure.assert_not_called()
 
-    def test_disables_button_and_starts_worker_thread(self) -> None:
+    def test_disables_button_and_starts_worker(self) -> None:
         panel = _panel(drive="E:")
         with (
             patch("cd_ripper.ui.drive_config_panel.messagebox"),
-            patch("cd_ripper.ui.drive_config_panel.threading") as threading_mod,
+            patch.object(panel._offset_worker, "run") as run,
         ):
             panel._detect_offset_threaded()
         panel._offset_btn.configure.assert_called_once_with(state="disabled")
-        threading_mod.Thread.assert_called_once()
         # Bound methods are recreated on each attribute access, so compare
         # by value (== checks __func__ and __self__), not identity.
-        assert (
-            threading_mod.Thread.call_args.kwargs["target"]
-            == panel._run_offset_detection
-        )
-        threading_mod.Thread.return_value.start.assert_called_once()
+        run.assert_called_once_with(panel._run_offset_detection, "E:")
 
 
 class TestRunOffsetDetectionWorker:
-    def _captured_done_callback(self, panel: DriveConfigPanel) -> MagicMock:
-        panel.frame.after = MagicMock()
-        return panel.frame.after
-
-    def test_success_schedules_done_with_offset(self) -> None:
+    def test_success_returns_offset_without_touching_the_widget(self) -> None:
         panel = _panel()
-        after = self._captured_done_callback(panel)
         with patch(
             "cd_ripper.core.offset_detect.run_read_offset_detection",
             return_value=6,
         ):
-            panel._run_offset_detection("E:")
-        after.assert_called_once()
-        delay, callback = after.call_args.args
-        assert delay == 0
+            assert panel._run_offset_detection("E:") == 6
+        panel.frame.after.assert_not_called()
 
-        with patch("cd_ripper.ui.drive_config_panel.messagebox") as mb:
-            callback()
-        panel._offset_btn.configure.assert_called_once_with(state="normal")
-        status_text = panel._status_lbl.configure.call_args.kwargs["text"]
-        assert "offset +6 frames stored" in status_text
-        mb.showinfo.assert_called_once()
-
-    def test_pipeline_failure_schedules_done_with_error(self) -> None:
+    def test_pipeline_failure_raises_for_the_pump(self) -> None:
         panel = _panel()
-        after = self._captured_done_callback(panel)
         with patch(
             "cd_ripper.core.offset_detect.run_read_offset_detection",
             side_effect=ReadOffsetDetectionError("no database record"),
         ):
-            panel._run_offset_detection("E:")
-        after.assert_called_once()
-        callback = after.call_args.args[1]
+            with pytest.raises(ReadOffsetDetectionError, match="no database record"):
+                panel._run_offset_detection("E:")
+        panel.frame.after.assert_not_called()
 
-        with patch("cd_ripper.ui.drive_config_panel.messagebox") as mb:
-            callback()
-        panel._offset_btn.configure.assert_called_once_with(state="normal")
-        status_text = panel._status_lbl.configure.call_args.kwargs["text"]
-        assert "failed" in status_text
-        assert "no database record" in status_text
-        mb.showerror.assert_called_once()
-
-    def test_device_error_schedules_done_with_error(self) -> None:
+    def test_device_error_raises_for_the_pump(self) -> None:
         from audio_suite_shared.exceptions import AudioIOError
 
         panel = _panel()
-        after = self._captured_done_callback(panel)
         with patch(
             "cd_ripper.core.offset_detect.run_read_offset_detection",
             side_effect=AudioIOError("Cannot open CD device"),
         ):
-            panel._run_offset_detection("E:")
-        callback = after.call_args.args[1]
+            with pytest.raises(AudioIOError, match="Cannot open CD device"):
+                panel._run_offset_detection("E:")
+        panel.frame.after.assert_not_called()
 
-        with patch("cd_ripper.ui.drive_config_panel.messagebox") as mb:
-            callback()
-        status_text = panel._status_lbl.configure.call_args.kwargs["text"]
-        assert "Cannot open CD device" in status_text
-        mb.showerror.assert_called_once()
+
+class TestDispatchOffsetResult:
+    def test_ok_renders_offset_on_the_tk_thread(self) -> None:
+        panel = _panel()
+        panel._on_offset_detection_done = MagicMock()
+        panel._offset_worker.post(("ok", 6))
+        panel._offset_worker._poll()
+        panel._on_offset_detection_done.assert_called_once_with(6, None)
+        panel.frame.after.assert_not_called()
+
+    def test_error_renders_message_on_the_tk_thread(self) -> None:
+        panel = _panel()
+        panel._on_offset_detection_done = MagicMock()
+        panel._offset_worker.post(("error", "no database record"))
+        panel._offset_worker._poll()
+        panel._on_offset_detection_done.assert_called_once_with(
+            None, "no database record"
+        )
+        panel.frame.after.assert_not_called()
 
 
 class TestOnOffsetDetectionDone:
@@ -243,76 +235,57 @@ class TestRefreshDrives:
 
 
 class TestC2Threaded:
-    def test_no_drive_selected_shows_warning_and_starts_no_thread(self) -> None:
+    def test_no_drive_selected_shows_warning_and_starts_no_worker(self) -> None:
         panel = _full_panel(drive="")
         with (
             patch("cd_ripper.ui.drive_config_panel.messagebox") as mb,
-            patch("cd_ripper.ui.drive_config_panel.threading") as threading_mod,
+            patch.object(panel._c2_worker, "run") as run,
         ):
             panel._test_c2_threaded()
         mb.showwarning.assert_called_once()
-        threading_mod.Thread.assert_not_called()
+        run.assert_not_called()
         panel._c2_btn.configure.assert_not_called()
 
-    def test_disables_button_and_starts_worker_thread(self) -> None:
+    def test_disables_button_and_starts_worker(self) -> None:
         panel = _full_panel(drive="E:")
         with (
             patch("cd_ripper.ui.drive_config_panel.messagebox"),
-            patch("cd_ripper.ui.drive_config_panel.threading") as threading_mod,
+            patch.object(panel._c2_worker, "run") as run,
         ):
             panel._test_c2_threaded()
         panel._c2_btn.configure.assert_called_once_with(state="disabled")
-        assert threading_mod.Thread.call_args.kwargs["target"] == (
-            panel._run_c2_diagnostic
-        )
-        threading_mod.Thread.return_value.start.assert_called_once()
+        run.assert_called_once_with(panel._run_c2_diagnostic, "E:")
 
 
 class TestRunC2DiagnosticWorker:
-    def _after(self, panel: DriveConfigPanel) -> MagicMock:
-        panel.frame.after = MagicMock()
-        return panel.frame.after
+    def test_empty_toc_raises_insert_disc_error_for_the_pump(self) -> None:
+        """Regression: AudioIOError (empty TOC) reaches the pump as an error.
 
-    def test_empty_toc_schedules_done_with_insert_disc_error(self) -> None:
-        """Regression: AudioIOError (empty TOC) must be caught like OSError.
-
-        It escaped the worker's except tuple, so no done-callback was
-        scheduled: the C2 button stayed disabled and no dialog appeared.
+        It used to escape the worker's except tuple and schedule no
+        done-callback, leaving the C2 button disabled and no dialog.
         """
+        from audio_suite_shared.exceptions import AudioIOError
+
         panel = _full_panel()
-        after = self._after(panel)
         with patch("cd_ripper.core.ripper.read_toc", return_value=[]):
-            panel._run_c2_diagnostic("E:")
-        after.assert_called_once()
-        delay, callback = after.call_args.args
-        assert delay == 0
+            with pytest.raises(AudioIOError, match="insert a disc"):
+                panel._run_c2_diagnostic("E:")
+        panel.frame.after.assert_not_called()
 
-        with patch("cd_ripper.ui.drive_config_panel.messagebox") as mb:
-            callback()
-        panel._c2_btn.configure.assert_called_once_with(state="normal")
-        assert "insert a disc" in _status_text(panel)
-        mb.showerror.assert_called_once()
-
-    def test_read_toc_oserror_schedules_done_with_error(self) -> None:
+    def test_read_toc_oserror_raises_for_the_pump(self) -> None:
         panel = _full_panel()
-        after = self._after(panel)
         with patch(
             "cd_ripper.core.ripper.read_toc",
             side_effect=OSError("device not ready"),
         ):
-            panel._run_c2_diagnostic("E:")
-        delay, callback = after.call_args.args
-        assert delay == 0
-        with patch("cd_ripper.ui.drive_config_panel.messagebox") as mb:
-            callback()
-        assert "device not ready" in _status_text(panel)
-        mb.showerror.assert_called_once()
+            with pytest.raises(OSError, match="device not ready"):
+                panel._run_c2_diagnostic("E:")
+        panel.frame.after.assert_not_called()
 
     def test_success_runs_diagnostic_at_toc_start_plus_two_seconds(self) -> None:
         from cd_ripper.ui import drive_config_panel as dcp
 
         panel = _full_panel()
-        after = self._after(panel)
         expected = _c2_result()
         with (
             patch(
@@ -324,18 +297,33 @@ class TestRunC2DiagnosticWorker:
                 return_value=expected,
             ) as diagnose,
         ):
-            panel._run_c2_diagnostic("E:")
+            result = panel._run_c2_diagnostic("E:")
+        assert result is expected
         args = diagnose.call_args
         assert args.args[0] == "E"
         assert args.args[1] == 150 + SECTORS_PER_SEC * 2
         assert args.args[2] is dcp.write_log_line
         assert args.kwargs["sectors"] == 8
-        delay, callback = after.call_args.args
-        assert delay == 0
-        with patch("cd_ripper.ui.drive_config_panel.messagebox"):
-            callback()
-        panel._c2_btn.configure.assert_called_once_with(state="normal")
-        assert "populate C2 error flags" in _status_text(panel)
+        panel.frame.after.assert_not_called()
+
+
+class TestDispatchC2Result:
+    def test_ok_renders_result_on_the_tk_thread(self) -> None:
+        panel = _full_panel()
+        expected = _c2_result()
+        panel._on_c2_diagnostic_done = MagicMock()
+        panel._c2_worker.post(("ok", expected))
+        panel._c2_worker._poll()
+        panel._on_c2_diagnostic_done.assert_called_once_with(expected, None)
+        panel.frame.after.assert_not_called()
+
+    def test_error_renders_message_on_the_tk_thread(self) -> None:
+        panel = _full_panel()
+        panel._on_c2_diagnostic_done = MagicMock()
+        panel._c2_worker.post(("error", "boom"))
+        panel._c2_worker._poll()
+        panel._on_c2_diagnostic_done.assert_called_once_with(None, "boom")
+        panel.frame.after.assert_not_called()
 
 
 class TestOnC2DiagnosticDone:
@@ -374,22 +362,22 @@ class TestOnC2DiagnosticDone:
 
 
 class TestReadDiscThreaded:
-    def test_no_drive_selected_shows_warning_and_starts_no_thread(self) -> None:
+    def test_no_drive_selected_shows_warning_and_starts_no_worker(self) -> None:
         panel = _full_panel(drive="")
         with (
             patch("cd_ripper.ui.drive_config_panel.messagebox") as mb,
-            patch("cd_ripper.ui.drive_config_panel.threading") as threading_mod,
+            patch.object(panel._disc_worker, "run") as run,
         ):
             panel._read_disc_threaded()
         mb.showwarning.assert_called_once()
-        threading_mod.Thread.assert_not_called()
+        run.assert_not_called()
         panel._read_btn.configure.assert_not_called()
 
-    def test_disables_button_packs_progress_and_starts_thread(self) -> None:
+    def test_disables_button_packs_progress_and_starts_worker(self) -> None:
         panel = _full_panel(drive="E:")
         with (
             patch("cd_ripper.ui.drive_config_panel.messagebox"),
-            patch("cd_ripper.ui.drive_config_panel.threading") as threading_mod,
+            patch.object(panel._disc_worker, "run") as run,
         ):
             panel._read_disc_threaded()
         panel._read_btn.configure.assert_called_once_with(state="disabled")
@@ -397,19 +385,51 @@ class TestReadDiscThreaded:
         panel._read_progress.pack.assert_called_once()
         panel._read_progress.start.assert_called_once_with(12)
         assert _status_text(panel) == "Reading disc…"
-        threading_mod.Thread.assert_called_once()
-        assert threading_mod.Thread.call_args.kwargs["daemon"] is True
-        threading_mod.Thread.return_value.start.assert_called_once()
+        run.assert_called_once_with(panel._run_disc_read, "E:")
+
+    def test_worker_reads_the_captured_drive_not_the_var(self) -> None:
+        panel = _full_panel(drive="E:")
+        info = DiscInfo()
+        with patch(
+            "cd_ripper.ui.drive_config_panel.read_disc", return_value=info
+        ) as read_disc_mock:
+            assert panel._run_disc_read("E:") is info
+        read_disc_mock.assert_called_once_with("E:")
+        panel._drive_var.get.assert_not_called()
+        panel.frame.after.assert_not_called()
 
     def test_thread_without_proceed_hook_still_reads(self) -> None:
         panel = _full_panel(drive="E:")
         panel._set_proceed_enabled = None
         with (
             patch("cd_ripper.ui.drive_config_panel.messagebox"),
-            patch("cd_ripper.ui.drive_config_panel.threading") as threading_mod,
+            patch.object(panel._disc_worker, "run") as run,
         ):
             panel._read_disc_threaded()
-        assert threading_mod.Thread.call_count == 1
+        run.assert_called_once_with(panel._run_disc_read, "E:")
+
+
+class TestDispatchDiscRead:
+    def test_ok_passes_disc_info_to_the_window(self) -> None:
+        panel = _full_panel()
+        panel._on_disc_read = MagicMock()
+        info = DiscInfo()
+        info.drive = "E:"
+        info.tracks = [{"number": 1, "title": "One"}]
+        panel._disc_worker.post(("ok", info))
+        panel._disc_worker._poll()
+        panel._on_disc_read.assert_called_once_with(info)
+        panel.frame.after.assert_not_called()
+
+    def test_worker_error_becomes_a_disc_read_error_in_the_window(self) -> None:
+        panel = _full_panel()
+        with patch("cd_ripper.ui.drive_config_panel.messagebox") as mb:
+            panel._disc_worker.post(("error", "drive vanished"))
+            panel._disc_worker._poll()
+        panel._read_btn.configure.assert_called_once_with(state="normal")
+        assert _status_text(panel) == "drive vanished"
+        mb.showerror.assert_called_once_with("Disc Read Error", "drive vanished")
+        panel.frame.after.assert_not_called()
 
 
 class TestOnDiscRead:
@@ -507,6 +527,52 @@ class TestOnDiscRead:
         panel._on_disc_read(self._info(tracks=[{"number": 1}]))
         assert panel.state["disc_id"] == "abc123"
         assert panel.state["tracks"] == [{"number": 1}]
+
+
+class TestDrivePumpHandOff:
+    def test_background_disc_read_renders_through_the_real_tk_pump(self, root) -> None:
+        import threading
+        import time
+        import tkinter as tk
+
+        from tests.tk_cleanup import destroy_tk_tree
+
+        outer = tk.Frame(root)
+        outer.pack(fill="both", expand=True)
+        panel = DriveConfigPanel(outer, {})
+        panel.frame.pack(fill="x")
+        panel._drive_var.set("E:")
+        started = threading.Event()
+        release = threading.Event()
+        info = DiscInfo()
+        info.drive = "E:"
+        info.tracks = [{"number": 1, "title": "One", "duration": 120}]
+
+        def slow_read(_drive: str) -> DiscInfo:
+            started.set()
+            release.wait(2.0)
+            return info
+
+        try:
+            with patch(
+                "cd_ripper.ui.drive_config_panel.read_disc", side_effect=slow_read
+            ):
+                panel._read_disc_threaded()
+                assert started.wait(2.0)
+                release.set()
+                deadline = time.monotonic() + 3.0
+                while (
+                    panel.state.get("tracks") != info.tracks
+                    or panel._disc_worker._poll_id
+                ) and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(0.01)
+            assert panel.state["tracks"] == info.tracks
+            assert panel._disc_info is info
+            assert str(panel._read_btn.cget("state")) == "normal"
+            assert panel._status_lbl.cget("text").startswith("Found 1 track(s).")
+        finally:
+            destroy_tk_tree(outer)
 
 
 class TestReleaseLabel:

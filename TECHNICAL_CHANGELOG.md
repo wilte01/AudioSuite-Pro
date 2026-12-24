@@ -359,6 +359,39 @@ used once, and every bullet belongs to exactly one of them.
   88), figures and `.docx` files are updated, as are the Tag Editor setup
   figure in `utilities/capture_guide_shots.py` and the CHANGELOG counts.
 
+### Fixed
+- **CD Ripper panels hand worker results through the shared event pump (D53).**
+  NEW `cd_ripper/ui/worker.py` adds `PanelWorker`: one `queue.SimpleQueue`,
+  daemon thread and `event_pump.pump_events` drain for a panel, with
+  `run(target, *args)` posting `("ok", result)` or `("error", message)` and
+  `watch(start, is_running)` for a thread the panel starts itself; both stop
+  when the panel widget is gone. `cd_ripper/ui/drive_config_panel.py` moves
+  the disc-read, C2 and read-offset workers off `frame.after` (the worker
+  reads the captured drive, not `_drive_var`, and a raised read error reaches
+  `_on_disc_read` as a `DiscInfo` error); `cd_ripper/ui/metadata_config_panel.py`
+  moves `_run_discogs_search` onto `PanelWorker.run` and routes candidate and
+  error text through `_show_discogs_message`; `cd_ripper/ui/rip_tab.py` queues
+  session progress, track-done and session-done messages and runs the CUE
+  split through `PanelWorker.run`, with `RipSession.is_running` in
+  `cd_ripper/core/ripper.py` as the poller's liveness predicate. The overall
+  label is set before the session starts so a fast session cannot be
+  overwritten. `run` catches a `thread.start()` failure and posts
+  `("error", message)` through the same pump; `watch` ignores a second start
+  while active and turns a raised `start()` into `("error", message)` with the
+  predicate cleared, so every panel restores its controls on a failed start.
+  `MetadataConfigPanel.search_discogs` ignores a click while busy and disables
+  Search Discogs until `_dispatch_discogs_message` re-enables it. `RipTab`
+  guards `_start`/`_run_session` with `_running`, makes `prepare()` leave a live
+  session's rows and disabled buttons alone, binds the watch predicate to the
+  session object, and its `("error", ...)` dispatch resets the buttons and
+  shows `Rip Failed`. `cd_ripper/tests/test_worker.py` covers the hand-off,
+  error messages, thread-start failure, the single-flight `run` and `watch`
+  guards, external-thread watching and a destroyed widget, and asserts dispatch
+  runs on the calling thread id; real-Tk `root.update()` pump tests cover the
+  drive disc read, Discogs search, rip session and CUE split. The drive,
+  metadata, rip-tab and ripper-core suites otherwise drive the worker and
+  dispatch instead of `frame.after`.
+
 ## [3.6.0] - 2026-12-21
 
 ### Added

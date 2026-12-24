@@ -1,6 +1,7 @@
 """
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Changed in 3.8.0: locks the Twice, AccurateRip, Off verification order.
+Changed in 3.8.0: locks RipSession.is_running, the Rip tab poller predicate (D53).
 Tests for cd_ripper.core.ripper (G-38)
 
 Changed in 1.4.0: locks that an unavailable drive (AudioIOError) and an
@@ -1325,6 +1326,7 @@ class TestRipSession:
             session_done_cb=session_done.set,
             ffmpeg_path="ffmpeg",
         )
+        assert session.is_running is False
 
         with (
             patch("cd_ripper.core.ripper.probe_ffmpeg", return_value={"version": "0"}),
@@ -1336,6 +1338,39 @@ class TestRipSession:
 
         assert session._thread is not None
         assert session._thread.daemon
+        assert session.is_running is False
+
+    def test_is_running_follows_the_session_thread(self, tmp_path) -> None:
+        """The Rip tab's event-pump poller reads is_running (D53)."""
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocking(_session: object) -> None:
+            started.set()
+            release.wait(2.0)
+
+        session = RipSession(
+            drive="D:",
+            tracks=[],
+            out_dir=str(tmp_path),
+            fmt="FLAC",
+            quality_args=None,
+            progress_cb=_noop,
+            track_done_cb=_noop,
+            session_done_cb=_noop,
+            ffmpeg_path="ffmpeg",
+        )
+        assert session.is_running is False
+        with patch.object(RipSession, "_run", blocking):
+            session.start()
+            try:
+                assert started.wait(2.0)
+                assert session.is_running is True
+            finally:
+                release.set()
+                assert session._thread is not None
+                session._thread.join(timeout=2.0)
+        assert session.is_running is False
 
     def test_toc_read_exception_is_handled_gracefully(self, tmp_path):
         """

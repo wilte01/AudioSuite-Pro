@@ -18,9 +18,12 @@ to use it when MusicBrainz has no match, and a Discogs token button stores
 the free API token the fallback needs through the shared Discogs token
 window. When a Discogs search has no token, the panel opens that shared
 window first and continues the search after the token is stored.
+Changed in 3.8.0: the Discogs search runs on a daemon thread that posts its
+result to the Tk thread through the shared event pump instead of calling
+frame.after from the worker (D53); Search Discogs is disabled while a search
+runs and a second search while busy is ignored.
 """
 
-import threading
 import tkinter as tk
 from tkinter import ttk
 from typing import Any
@@ -33,6 +36,8 @@ from audio_suite_shared.discogs_token_window import (
 from audio_suite_shared.ui_common import GuideLink
 from cd_ripper.core.disc import format_duration
 
+from .worker import PanelWorker
+
 
 class MetadataConfigPanel:
     """Album metadata and track list sub-panel."""
@@ -40,6 +45,7 @@ class MetadataConfigPanel:
     def __init__(self, parent: tk.Widget) -> None:
         self._tracks: list[dict[str, Any]] = []
         self.frame = tk.Frame(parent, bg=styles.BG_WHITE)
+        self._worker = PanelWorker(self.frame, self._dispatch_discogs_message)
         self._build()
 
     # ── Build ─────────────────────────────────────────────────────────────────
@@ -147,14 +153,15 @@ class MetadataConfigPanel:
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
         ).pack(side="left", padx=(0, 5))
-        tk.Button(
+        self._discogs_search_btn = tk.Button(
             discogs_row,
             text="Search Discogs",
             bg=styles.get_main(),
             fg="white",
             font=styles.FONT_BUTTON,
             command=self.search_discogs,
-        ).pack(side="left")
+        )
+        self._discogs_search_btn.pack(side="left")
         self._discogs_combo = ttk.Combobox(
             discogs_row,
             state="readonly",
@@ -303,6 +310,8 @@ class MetadataConfigPanel:
 
     def search_discogs(self) -> None:
         """Search Discogs through the shared WP-8 provider in a worker."""
+        if self._worker.is_running:
+            return
         query = self.build_discogs_query()
         if not query:
             self._discogs_status.configure(
@@ -321,24 +330,36 @@ class MetadataConfigPanel:
         self._discogs_candidates = []
         self._discogs_combo["values"] = []
         self._discogs_combo.set("")
-        threading.Thread(
-            target=self._run_discogs_search, args=(query,), daemon=True
-        ).start()
+        self._discogs_search_btn.configure(state="disabled")
+        self._worker.run(self._run_discogs_search, query)
 
-    def _run_discogs_search(self, query: str) -> None:
+    def _run_discogs_search(self, query: str) -> Any:
         from audio_suite_shared.metadata_providers import DiscogsClient
 
-        result = DiscogsClient().search(query)
-        self.frame.after(0, lambda: self._on_discogs_result(result))
+        return DiscogsClient().search(query)
+
+    def _dispatch_discogs_message(self, item: tuple[Any, ...]) -> None:
+        """Render the Discogs search outcome on the Tk thread."""
+        kind, payload = item
+        self._discogs_search_btn.configure(state="normal")
+        if kind == "ok":
+            self._on_discogs_result(payload)
+            return
+        self._show_discogs_message(str(payload))
+
+    def _show_discogs_message(self, reason: str) -> None:
+        """Show a search outcome that has no candidates in the row."""
+        self._discogs_candidates = []
+        self._discogs_combo["values"] = [reason]
+        self._discogs_combo.set("")
+        self._discogs_status.configure(text=reason)
 
     def _on_discogs_result(self, result: Any) -> None:
         candidates = list(result.candidates) if getattr(result, "ok", False) else []
         self._discogs_candidates = candidates
         if not candidates:
             reason = getattr(result, "reason", "") or "No Discogs candidates."
-            self._discogs_combo["values"] = [reason]
-            self._discogs_combo.set("")
-            self._discogs_status.configure(text=reason)
+            self._show_discogs_message(reason)
             return
         labels = [self.discogs_candidate_label(c) for c in candidates]
         self._discogs_combo["values"] = labels

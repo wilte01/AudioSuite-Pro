@@ -10,15 +10,17 @@ link to the C2 Reliability Diagnostic section.
 Changed in 3.8.0: reports CD-TEXT discovery in the disc-read status (WP-9);
 the MusicBrainz row is labelled as the automatic first choice and the status
 points to the Discogs fallback when no match is right.
+Changed in 3.8.0: the disc-read, C2 and read-offset workers hand their
+results to the window through the shared event pump instead of calling
+frame.after from a worker thread (D53).
 """
 
-import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Any
 
 from audio_suite_shared import styles, ui_common
-from audio_suite_shared.exceptions import AudioIOError, AudioSuiteError
+from audio_suite_shared.exceptions import AudioIOError
 from cd_ripper.core.cd_ripper_config import get_log_path
 from cd_ripper.core.disc import (
     DiscInfo,
@@ -29,6 +31,8 @@ from cd_ripper.core.disc import (
 )
 from cd_ripper.core.rip_log import write_log_line
 from cd_ripper.core.track_processor import C2DiagnosticResult
+
+from .worker import PanelWorker
 
 
 class DriveConfigPanel:
@@ -50,6 +54,9 @@ class DriveConfigPanel:
         self._disc_info: DiscInfo | None = None
         self.frame = tk.Frame(parent, bg=styles.BG_WHITE)
         self._build()
+        self._c2_worker = PanelWorker(self.frame, self._dispatch_c2_result)
+        self._offset_worker = PanelWorker(self.frame, self._dispatch_offset_result)
+        self._disc_worker = PanelWorker(self.frame, self._dispatch_disc_read)
 
     # ── Build ─────────────────────────────────────────────────────────────────
 
@@ -192,37 +199,36 @@ class DriveConfigPanel:
             return
         self._c2_btn.configure(state="disabled")
         self.set_status("Testing C2 reliability… (reads a track twice)")
-        threading.Thread(
-            target=self._run_c2_diagnostic, args=(drive,), daemon=True
-        ).start()
+        self._c2_worker.run(self._run_c2_diagnostic, drive)
 
-    def _run_c2_diagnostic(self, drive: str) -> None:
+    def _run_c2_diagnostic(self, drive: str) -> C2DiagnosticResult:
+        """Run the C2 diagnostic on the worker; failures reach the pump."""
         from cd_ripper.core.drive_handler import SECTORS_PER_SEC
         from cd_ripper.core.ripper import (
             diagnose_c2_reliability,
             read_toc,
         )
 
-        try:
-            drive_letter = drive.rstrip("/\\").rstrip(":")
-            toc = read_toc(drive_letter, write_log_line)
-            if not toc:
-                raise AudioIOError(
-                    "Could not read the disc TOC -- insert a disc and click "
-                    "Read Disc first."
-                )
-            first_track = toc[0]
-            test_lba = first_track["start_lba"] + (SECTORS_PER_SEC * 2)
-            result = diagnose_c2_reliability(
-                drive_letter, test_lba, write_log_line, sectors=8
+        drive_letter = drive.rstrip("/\\").rstrip(":")
+        toc = read_toc(drive_letter, write_log_line)
+        if not toc:
+            raise AudioIOError(
+                "Could not read the disc TOC -- insert a disc and click "
+                "Read Disc first."
             )
-        except (AudioSuiteError, OSError, RuntimeError) as e:
-            error_message = str(e)
-            self.frame.after(
-                0, lambda: self._on_c2_diagnostic_done(None, error_message)
-            )
-            return
-        self.frame.after(0, lambda: self._on_c2_diagnostic_done(result, None))
+        first_track = toc[0]
+        test_lba = first_track["start_lba"] + (SECTORS_PER_SEC * 2)
+        return diagnose_c2_reliability(
+            drive_letter, test_lba, write_log_line, sectors=8
+        )
+
+    def _dispatch_c2_result(self, item: tuple[Any, ...]) -> None:
+        """Render the C2 worker's outcome on the Tk thread."""
+        kind, payload = item
+        if kind == "ok":
+            self._on_c2_diagnostic_done(payload, None)
+        else:
+            self._on_c2_diagnostic_done(None, str(payload))
 
     def _on_c2_diagnostic_done(
         self, result: C2DiagnosticResult | None, error: str | None
@@ -270,23 +276,21 @@ class DriveConfigPanel:
         self.set_status(
             "Measuring read offset… (reads the disc twice — takes a few minutes)"
         )
-        threading.Thread(
-            target=self._run_offset_detection, args=(drive,), daemon=True
-        ).start()
+        self._offset_worker.run(self._run_offset_detection, drive)
 
-    def _run_offset_detection(self, drive: str) -> None:
-        from audio_suite_shared.exceptions import AudioSuiteError
+    def _run_offset_detection(self, drive: str) -> int:
+        """Measure the read offset on the worker; failures reach the pump."""
         from cd_ripper.core.offset_detect import run_read_offset_detection
 
-        try:
-            offset = run_read_offset_detection(drive, write_log_line)
-        except (AudioSuiteError, OSError, RuntimeError, ValueError) as e:
-            error_message = str(e)
-            self.frame.after(
-                0, lambda: self._on_offset_detection_done(None, error_message)
-            )
-            return
-        self.frame.after(0, lambda: self._on_offset_detection_done(offset, None))
+        return run_read_offset_detection(drive, write_log_line)
+
+    def _dispatch_offset_result(self, item: tuple[Any, ...]) -> None:
+        """Render the read-offset worker's outcome on the Tk thread."""
+        kind, payload = item
+        if kind == "ok":
+            self._on_offset_detection_done(payload, None)
+        else:
+            self._on_offset_detection_done(None, str(payload))
 
     def _on_offset_detection_done(self, offset: int | None, error: str | None) -> None:
         self._offset_btn.configure(state="normal")
@@ -322,12 +326,22 @@ class DriveConfigPanel:
         self._read_progress.pack(fill="x", pady=2)
         self._read_progress.start(12)
         self.set_status("Reading disc…")
-        threading.Thread(
-            target=lambda: self.frame.after(
-                0, lambda: self._on_disc_read(read_disc(self._drive_var.get()))
-            ),
-            daemon=True,
-        ).start()
+        self._disc_worker.run(self._run_disc_read, drive)
+
+    def _run_disc_read(self, drive: str) -> DiscInfo:
+        """Read the disc on the worker; failures reach the pump."""
+        return read_disc(drive)
+
+    def _dispatch_disc_read(self, item: tuple[Any, ...]) -> None:
+        """Render the disc-read outcome on the Tk thread."""
+        kind, payload = item
+        if kind == "ok":
+            self._on_disc_read(payload)
+            return
+        info = DiscInfo()
+        info.drive = self._drive_var.get()
+        info.error = str(payload)
+        self._on_disc_read(info)
 
     def _on_disc_read(self, info: DiscInfo) -> None:
         self._read_progress.stop()
