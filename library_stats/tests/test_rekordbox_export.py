@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import pytest
 from mutagen.flac import FLAC
@@ -16,10 +17,17 @@ from pydub import AudioSegment
 
 from library_stats.core.rekordbox_export import export_rekordbox
 
+#: Rekordbox's ``Location`` prefix for a local file URL.
+_LOCATION_PREFIX = "file://localhost/"
 
-def _make_flac(path: Path, **tags: str) -> Path:
+
+def _build(path: Path, **tags: str) -> Path:
+    """Write a silent FLAC with the given Vorbis-comment tags."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    AudioSegment.silent(duration=2000).export(str(path), format="flac")
+    try:
+        AudioSegment.silent(duration=2000).export(str(path), format="flac")
+    except Exception as exc:  # pragma: no cover - host without encoder
+        pytest.skip(f"this host cannot encode FLAC ({type(exc).__name__})")
     audio = FLAC(str(path))
     if audio.tags is None:
         audio.add_tags()
@@ -27,13 +35,6 @@ def _make_flac(path: Path, **tags: str) -> Path:
         audio[key] = [value]
     audio.save()
     return path
-
-
-def _build(path: Path, **tags: str) -> Path:
-    try:
-        return _make_flac(path, **tags)
-    except Exception as exc:  # pragma: no cover - host without encoder
-        pytest.skip(f"this host cannot encode FLAC ({type(exc).__name__})")
 
 
 @pytest.fixture
@@ -120,13 +121,16 @@ def test_location_is_url_quoted_absolute_forward_slash_path(
     tracks = ET.parse(out).getroot().findall("COLLECTION/TRACK")
     for track in tracks:
         location = track.attrib["Location"]
-        assert location.startswith("file://localhost/")
+        assert location.startswith(_LOCATION_PREFIX)
         assert "\\" not in location
-        decoded = unquote(location[len("file://localhost/") :])
+        decoded = url2pathname(urlparse(location).path)
         on_disk = Path(decoded)
         assert on_disk.is_absolute()
         assert on_disk.exists()
-    names = {Path(unquote(t.attrib["Location"][17:])).name for t in tracks}
+    names = {
+        Path(url2pathname(urlparse(track.attrib["Location"]).path)).name
+        for track in tracks
+    }
     assert names == {"01 first.flac", "02 second.flac", "03 third.flac"}
 
 
@@ -183,9 +187,9 @@ def test_location_percent_encodes_spaces_and_unicode(tmp_path: Path) -> None:
     out = tmp_path / "encoded.xml"
     export_rekordbox(str(root_dir), str(out))
 
-    location = (
-        ET.parse(out).getroot().find("COLLECTION/TRACK").attrib["Location"]  # type: ignore[union-attr]
-    )
+    tracks = ET.parse(out).getroot().findall("COLLECTION/TRACK")
+    assert len(tracks) == 1
+    location = tracks[0].attrib["Location"]
     assert "my%20music" in location
     assert "caf%C3%A9%20song.flac" in location
-    assert "file://localhost/" in location
+    assert location.startswith(_LOCATION_PREFIX)

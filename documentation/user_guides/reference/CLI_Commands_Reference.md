@@ -261,8 +261,9 @@ Estimate mood from the audio signal itself - valence and arousal - and tag it.
 Nothing is read from other tags, so this runs independently of the rest of the
 chain. The model is the deterministic heuristic signal model
 `russell-circumplex-heuristic-v1`, not a trained valence-arousal model; the
-GUI report header and JSON name it and carry the confidence. `--json` also
-carries `results`, one record per analysed file.
+GUI report header names it, the per-file report lines record the confidence,
+and the JSON carries both. `--json` also carries `results`, one record per
+analysed file.
 
 ```bash
 audiosuite mood-analyzer <directory> [--duration SEC] [--recursive | --no-recursive] [OPTIONS]

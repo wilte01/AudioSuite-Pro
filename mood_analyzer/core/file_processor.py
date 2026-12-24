@@ -134,6 +134,55 @@ def _analyse_file(file_path: str, analysis_duration: int) -> MoodAnalysis:
     return analyze_mood(y, int(sr))
 
 
+def _finish_mood_success(
+    *,
+    file_path: str,
+    filename: str,
+    mood: str,
+    confidence: float,
+    energy: int,
+    model: str,
+    is_dry_run: bool,
+    slot_vars: list[Any] | None,
+    slot_idx: int,
+    lock: threading.Lock,
+    on_progress: _ProgressCallback,
+    results: list[dict[str, object]] | None,
+) -> None:
+    """Tag the mood when live, report the result and record it.
+
+    Shared by the thread worker and the process-pool result handler so both
+    paths write the same tags and publish the same report and record.
+    """
+    status = "DETECTED"
+    if not is_dry_run:
+        if slot_vars is not None:
+            slot_vars[slot_idx].set(f"Tagging: {filename[:25]}...")
+        write_mood(file_path, mood)
+        write_mood_confidence(file_path, f"{confidence:.2f}")
+        write_energy(file_path, str(energy))
+        status = "TAGGED"
+
+    display = f"[{status}] {filename} -> {mood} (conf {confidence:.2f})"
+    log = (
+        f"[{status}] {filename} | Mood: {mood} | Confidence: {confidence:.2f} "
+        f"| Energy: {energy}\n"
+    )
+
+    with lock:
+        if isinstance(results, list):
+            results.append(
+                {
+                    "filename": filename,
+                    "mood": mood,
+                    "confidence": confidence,
+                    "energy": energy,
+                    "model": model,
+                }
+            )
+        on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
+
+
 def process_single_file(
     processor: MoodAnalyzerProcessor,
     name: str,
@@ -167,36 +216,20 @@ def process_single_file(
     def _process_file() -> None:
         slot_vars[slot_idx].set(f"Analyzing: {name[:25]}...")
         analysis = _analyse_file(file_path, analysis_duration)
-
-        status = "DETECTED"
-        if not is_dry_run:
-            slot_vars[slot_idx].set(f"Tagging: {name[:25]}...")
-            write_mood(file_path, analysis.to_tag_string())
-            write_mood_confidence(file_path, f"{analysis.confidence:.2f}")
-            write_energy(file_path, str(analysis.energy))
-            status = "TAGGED"
-
-        display = (
-            f"[{status}] {name} -> {analysis.to_tag_string()} "
-            f"(conf {analysis.confidence:.2f})"
+        _finish_mood_success(
+            file_path=file_path,
+            filename=name,
+            mood=analysis.to_tag_string(),
+            confidence=float(analysis.confidence),
+            energy=int(analysis.energy),
+            model=analysis.model,
+            is_dry_run=is_dry_run,
+            slot_vars=slot_vars,
+            slot_idx=slot_idx,
+            lock=lock,
+            on_progress=on_progress,
+            results=results,
         )
-        log = (
-            f"[{status}] {name} | Mood: {analysis.to_tag_string()} "
-            f"| Confidence: {analysis.confidence:.2f} | Energy: {analysis.energy}\n"
-        )
-
-        with lock:
-            if results is not None:
-                results.append(
-                    {
-                        "filename": name,
-                        "mood": analysis.to_tag_string(),
-                        "confidence": float(analysis.confidence),
-                        "energy": int(analysis.energy),
-                        "model": analysis.model,
-                    }
-                )
-            on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
     try:
         processor.run_with_retry(_process_file, label=f"mood_{safe_name}")
@@ -295,33 +328,20 @@ def _handle_mood_result(
     energy: int = int(raw_energy) if isinstance(raw_energy, (int, str)) else 0
     model = str(result.get("model", MOOD_MODEL))
     results = kwargs.get("results")
-
-    status = "DETECTED"
-    if not is_dry_run:
-        slot_vars[slot_idx].set(f"Tagging: {filename[:25]}...")
-        write_mood(file_path, mood)
-        write_mood_confidence(file_path, f"{confidence:.2f}")
-        write_energy(file_path, str(energy))
-        status = "TAGGED"
-
-    display = f"[{status}] {filename} -> {mood} (conf {confidence:.2f})"
-    log = (
-        f"[{status}] {filename} | Mood: {mood} | Confidence: {confidence:.2f} "
-        f"| Energy: {energy}\n"
+    _finish_mood_success(
+        file_path=file_path,
+        filename=filename,
+        mood=mood,
+        confidence=confidence,
+        energy=energy,
+        model=model,
+        is_dry_run=is_dry_run,
+        slot_vars=slot_vars,
+        slot_idx=slot_idx,
+        lock=lock,
+        on_progress=on_progress,
+        results=results,
     )
-
-    with lock:
-        if isinstance(results, list):
-            results.append(
-                {
-                    "filename": filename,
-                    "mood": mood,
-                    "confidence": confidence,
-                    "energy": energy,
-                    "model": model,
-                }
-            )
-        on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
 
 @handle_audio_errors(reraise=False, context="mood_analyzer_run_analysis")
@@ -372,14 +392,8 @@ def run_analysis(
         parallel_mode=parallel_mode,
     )
 
-    results: list[dict[str, object]] = []
-
     def _complete(**cb_kwargs: object) -> None:
-        on_complete(
-            **cb_kwargs,
-            model=MOOD_MODEL,
-            results=sorted(results, key=lambda record: str(record["filename"])),
-        )
+        on_complete(**cb_kwargs, model=MOOD_MODEL)
 
     run_analysis_workflow(
         processor,
@@ -399,5 +413,5 @@ def run_analysis(
         parallel_mode=parallel_mode,
         max_workers=max_workers,
         recursive=recursive,
-        worker_kwargs={"results": results},
+        collect_results=True,
     )

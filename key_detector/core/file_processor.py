@@ -114,24 +114,6 @@ def _should_tag_key(detected_key: str) -> bool:
     return detected_key != UNKNOWN_KEY
 
 
-def _coerce_analysis(value: KeyAnalysis | str) -> KeyAnalysis:
-    """Return a KeyAnalysis from an analysis or a legacy key string.
-
-    Test doubles and older callers can still stand in with a bare key string;
-    normalising here keeps the tag path one shape.
-    """
-    if isinstance(value, KeyAnalysis):
-        return value
-    return KeyAnalysis(
-        key=str(value),
-        confidence=0.0,
-        winner_correlation=0.0,
-        runner_up_correlation=0.0,
-        clarity=0.0,
-        is_low_confidence=str(value) == UNKNOWN_KEY,
-    )
-
-
 def detect_key_for_file(file_path: str, analysis_duration: int) -> KeyAnalysis:
     """Detect a file's key and confidence, retrying a refused file from the middle.
 
@@ -169,7 +151,7 @@ def detect_key_for_file(file_path: str, analysis_duration: int) -> KeyAnalysis:
     # too-short decode and an effectively silent one, which chroma correlation
     # would otherwise turn into a confident-looking key.
     check_analysable(y, loaded_sr)
-    analysis = _coerce_analysis(analyze_key(y, loaded_sr))
+    analysis = analyze_key(y, loaded_sr)
     if analysis.key != UNKNOWN_KEY:
         return analysis
 
@@ -201,7 +183,7 @@ def detect_key_for_file(file_path: str, analysis_duration: int) -> KeyAnalysis:
             "Second analysis window at %.1f s failed for '%s'", offset, file_path
         )
         return analysis
-    return _coerce_analysis(analyze_key(second, int(second_rate)))
+    return analyze_key(second, int(second_rate))
 
 
 def _write_key_fields(
@@ -215,7 +197,12 @@ def _write_key_fields(
 
 
 def _detection_report(
-    status: str, name: str, key: str, confidence: float, camelot: str | None
+    status: str,
+    name: str,
+    key: str,
+    confidence: float,
+    camelot: str | None,
+    previous: str | None = None,
 ) -> tuple[str, str]:
     """Return the per-file display and log lines for one detection."""
     detail = (
@@ -224,11 +211,14 @@ def _detection_report(
         else f"conf {confidence:.2f}"
     )
     display = f"[{status}] {name} -> {key} ({detail})"
+    if previous and previous != key:
+        display += f" (was {previous})"
     log = f"[{status}] {name} | Detected: {key} | Confidence: {confidence:.2f}"
     if camelot is not None:
         log += f" | Camelot: {camelot}"
-    log += "\n"
-    return display, log
+    if previous:
+        log += f" | Previous: {previous}"
+    return display, log + "\n"
 
 
 # ── Type aliases ──────────────────────────────────────────────────────────────
@@ -246,6 +236,50 @@ _CompleteCallback = Callable[..., None]
 
 # Signature of the on_error callback accepted by run_analysis.
 _ErrorCallback = Callable[[str], None]
+
+
+def _finish_detection(
+    *,
+    file_path: str,
+    name: str,
+    detected_key: str,
+    confidence: float,
+    camelot: str | None,
+    existing_key: str | None,
+    is_dry_run: bool,
+    slot_vars: list[Any],
+    slot_idx: int,
+    lock: threading.Lock,
+    on_progress: _ProgressCallback,
+    results: list[dict[str, object]] | None,
+) -> None:
+    """Tag a known key when live, report the outcome and record it.
+
+    Shared by the thread worker and the process-pool result handler so both
+    paths write the same fields and publish the same report and record.
+    """
+    status = "DETECTED"
+    if not is_dry_run and _should_tag_key(detected_key):
+        slot_vars[slot_idx].set(f"Tagging: {name[:25]}...")
+        _write_key_fields(file_path, detected_key, confidence, camelot)
+        status = "TAGGED"
+    elif not is_dry_run:
+        status = _TAG_STATUS_UNKNOWN
+
+    display, log = _detection_report(
+        status, name, detected_key, confidence, camelot, previous=existing_key
+    )
+    with lock:
+        if isinstance(results, list):
+            results.append(
+                {
+                    "filename": name,
+                    "key": detected_key,
+                    "camelot": camelot,
+                    "key_confidence": confidence,
+                }
+            )
+        on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
 
 class KeyDetectorProcessor(BaseFileProcessor):
@@ -304,38 +338,21 @@ def process_single_file(
         slot_vars[slot_idx].set(f"Analyzing: {name[:25]}...")
         # One seam for both the thread and the process worker, so the retry
         # cannot exist on one path and not the other.
-        analysis = _coerce_analysis(detect_key_for_file(file_path, analysis_duration))
-        detected_key = analysis.key
-        confidence = float(analysis.confidence)
-        camelot = camelot_for_key(detected_key)
-        record: dict[str, object] = {
-            "filename": name,
-            "key": detected_key,
-            "camelot": camelot,
-            "key_confidence": confidence,
-        }
-
-        status = "DETECTED"
-
-        if not is_dry_run and _should_tag_key(detected_key):
-            slot_vars[slot_idx].set(f"Tagging: {name[:25]}...")
-            _write_key_fields(file_path, detected_key, confidence, camelot)
-            status = "TAGGED"
-        elif not is_dry_run:
-            status = _TAG_STATUS_UNKNOWN
-
-        display, log = _detection_report(
-            status, name, detected_key, confidence, camelot
+        analysis = detect_key_for_file(file_path, analysis_duration)
+        _finish_detection(
+            file_path=file_path,
+            name=name,
+            detected_key=analysis.key,
+            confidence=float(analysis.confidence),
+            camelot=camelot_for_key(analysis.key),
+            existing_key=existing_key,
+            is_dry_run=is_dry_run,
+            slot_vars=slot_vars,
+            slot_idx=slot_idx,
+            lock=lock,
+            on_progress=on_progress,
+            results=results,
         )
-        if existing_key and existing_key != detected_key:
-            display += f" (was {existing_key})"
-        if existing_key:
-            log = log[:-1] + f" | Previous: {existing_key}\n"
-
-        with lock:
-            if results is not None:
-                results.append(record)
-            on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
     try:
         processor.run_with_retry(_detect_file, label=f"detector_{safe_name}")
@@ -379,11 +396,12 @@ def _detect_key_cpu(
     lock, or UI references.
 
     Returns:
-        ``{"status": "ok", "key": <str>}`` on success, or
+        ``{"status": "ok", "key": <str>, "key_confidence": <float>,
+        "camelot": <str | None>}`` on success, or
         ``{"status": "error", "error": <str>}`` on failure.
     """
     try:
-        analysis = _coerce_analysis(detect_key_for_file(file_path, analysis_duration))
+        analysis = detect_key_for_file(file_path, analysis_duration)
         return {
             "status": "ok",
             "key": analysis.key,
@@ -445,33 +463,20 @@ def _handle_key_result(
             on_progress(n_skipped=1, n_errors=0, display_text=display, log_text=log)
         return
 
-    status = "DETECTED"
-    if not is_dry_run and _should_tag_key(detected_key):
-        slot_vars[slot_idx].set(f"Tagging: {filename[:25]}...")
-        _write_key_fields(file_path, detected_key, confidence, camelot)
-        status = "TAGGED"
-    elif not is_dry_run:
-        status = _TAG_STATUS_UNKNOWN
-
-    display, log = _detection_report(
-        status, filename, detected_key, confidence, camelot
+    _finish_detection(
+        file_path=file_path,
+        name=filename,
+        detected_key=detected_key,
+        confidence=confidence,
+        camelot=camelot,
+        existing_key=existing_key,
+        is_dry_run=is_dry_run,
+        slot_vars=slot_vars,
+        slot_idx=slot_idx,
+        lock=lock,
+        on_progress=on_progress,
+        results=results,
     )
-    if existing_key and existing_key != detected_key:
-        display += f" (was {existing_key})"
-    if existing_key:
-        log = log[:-1] + f" | Previous: {existing_key}\n"
-
-    with lock:
-        if isinstance(results, list):
-            results.append(
-                {
-                    "filename": filename,
-                    "key": detected_key,
-                    "camelot": camelot,
-                    "key_confidence": confidence,
-                }
-            )
-        on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
 
 @handle_audio_errors(reraise=False, context="key_detector_run_analysis")
@@ -520,21 +525,13 @@ def run_analysis(
         max_workers=max_workers or default_max_workers(),
         parallel_mode=parallel_mode,
     )
-    results: list[dict[str, object]] = []
-
-    def _complete(**cb_kwargs: object) -> None:
-        on_complete(
-            **cb_kwargs,
-            results=sorted(results, key=lambda record: str(record["filename"])),
-        )
-
     run_analysis_workflow(
         processor,
         dir_path,
         slot_vars,
         slot_queue,
         on_progress,
-        _complete,
+        on_complete,
         on_error,
         extensions=SUPPORTED_EXTENSIONS,
         is_dry_run=is_dry_run,
@@ -546,5 +543,5 @@ def run_analysis(
         parallel_mode=parallel_mode,
         max_workers=max_workers,
         recursive=recursive,
-        worker_kwargs={"results": results},
+        collect_results=True,
     )

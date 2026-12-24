@@ -2,7 +2,7 @@
 
 Writes the ``DJ_PLAYLISTS`` document Rekordbox 6/7 and Engine DJ's Import
 Assistant read: one ``COLLECTION`` entry per audio file, in the same
-album-first order as the M3U/CSV/HTML exports, and a ``PLAYLISTS`` tree that
+album-first order as the M3U and HTML exports, and a ``PLAYLISTS`` tree that
 lists those tracks in that order.  Every text value is XML-escaped and every
 ``Location`` is a URL-quoted absolute path with forward slashes.
 
@@ -36,25 +36,24 @@ def _location(path: str) -> str:
 
 def _track_element(track_id: int, row: ExportRow) -> ET.Element:
     """Build one ``COLLECTION`` track element from an ExportRow."""
-    title = row.title or Path(row.path).stem
-    tonality = row.camelot if row.camelot is not None else (row.key or "")
-    duration = row.duration_secs
-    bpm = row.bpm
-    element = ET.Element(
+    return ET.Element(
         "TRACK",
         {
             "TrackID": str(track_id),
-            "Name": str(title),
+            "Name": str(row.title or Path(row.path).stem),
             "Artist": str(row.artist or ""),
             "Album": str(row.album or ""),
             "Genre": str(row.genre or ""),
-            "TotalTime": str(int(round(duration))) if duration is not None else "0",
-            "AverageBpm": (f"{bpm:.2f}" if isinstance(bpm, (int, float)) else ""),
-            "Tonality": str(tonality),
+            "TotalTime": (
+                str(int(round(row.duration_secs)))
+                if row.duration_secs is not None
+                else "0"
+            ),
+            "AverageBpm": f"{row.bpm:.2f}" if row.bpm is not None else "",
+            "Tonality": str(row.camelot or row.key or ""),
             "Location": _location(row.path),
         },
     )
-    return element
 
 
 def export_rekordbox(scan_path: str, output_path: str) -> int:
@@ -72,31 +71,29 @@ def export_rekordbox(scan_path: str, output_path: str) -> int:
         OSError: If the XML file cannot be written.
     """
     rows = collect_export_rows(scan_path)
-    header = ET.Element("DJ_PLAYLISTS", {"Version": REKORDBOX_XML_VERSION})
+    count = len(rows)
+    dj_playlists = ET.Element("DJ_PLAYLISTS", {"Version": REKORDBOX_XML_VERSION})
 
-    collection = ET.SubElement(header, "COLLECTION", {"Entries": str(len(rows))})
-    track_ids: list[int] = []
+    collection = ET.SubElement(dj_playlists, "COLLECTION", {"Entries": str(count)})
     for track_id, row in enumerate(rows, start=1):
-        track_ids.append(track_id)
         collection.append(_track_element(track_id, row))
 
-    playlists = ET.SubElement(header, "PLAYLISTS")
+    playlists = ET.SubElement(dj_playlists, "PLAYLISTS")
     root = ET.SubElement(playlists, "NODE", {"Type": "0", "Name": "ROOT", "Count": "1"})
-    playlist_name = Path(os.path.normpath(scan_path)).name or "Library"
     playlist = ET.SubElement(
         root,
         "NODE",
         {
-            "Name": playlist_name,
+            "Name": Path(os.path.normpath(scan_path)).name or "Library",
             "Type": "1",
             "KeyType": "0",
-            "Entries": str(len(track_ids)),
+            "Entries": str(count),
         },
     )
-    for track_id in track_ids:
+    for track_id in range(1, count + 1):
         ET.SubElement(playlist, "TRACK", {"TrackID": str(track_id)})
 
-    tree = ET.ElementTree(header)
+    tree = ET.ElementTree(dj_playlists)
     ET.indent(tree, space="  ")
     tree.write(output_path, encoding="UTF-8", xml_declaration=True)
-    return len(rows)
+    return count

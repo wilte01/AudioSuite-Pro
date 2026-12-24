@@ -20,9 +20,9 @@ Changed in 3.8.0: refreshes the measured figures for the D52 tree
 (59,443 Markdown lines, 16,515 collected tests, £279k - 812k replacement
 range, 242k test lines on the cover).
 
-Changed in 3.8.0: refreshes the measured figures for the D54 tree
-(59,571 Markdown lines, 16,595 collected tests, £280k - 817k replacement
-range, 243k test lines on the cover) and the commit card (888 commits in
+Changed in 3.8.0: refreshes the measured figures after the WP-10 cleanup
+(59,573 Markdown lines, 16,600 collected tests, £280k - 817k replacement
+range, 244k test lines on the cover) and the commit card (889 commits in
 93 days).
 """
 
@@ -55,12 +55,12 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (59,571 exact at 3.8.0).
+#: Rounded Markdown line count quoted on slide 7 (59,573 exact at 3.8.0).
 MARKDOWN_LINES = "59,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "192k"
 PRODUCTION_ROUND = "192,000"
-TEST_COUNT = "16,595"
+TEST_COUNT = "16,600"
 TEST_MODULES = "578"
 REPLACEMENT_RANGE = "£280k - 817k (central ~436k)"
 
@@ -555,7 +555,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "243k lines of tests alongside",
+            "244k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
@@ -863,7 +863,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("888", "commits in 93 days", "one continuous build cycle", NAVY),
+        ("889", "commits in 93 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

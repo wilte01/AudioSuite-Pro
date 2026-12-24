@@ -96,6 +96,8 @@ class TestCamelotMapping:
             "8C",
             "8a",
             "08A",
+            "8AA",
+            "123B",
         ],
     )
     def test_unmapped_values_are_not_given_a_wheel_position(

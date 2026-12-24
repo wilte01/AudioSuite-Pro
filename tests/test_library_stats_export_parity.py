@@ -47,8 +47,8 @@ def _find(widget: tk.Misc, cls: type) -> list[tk.Misc]:
     return found
 
 
-def test_the_card_offers_both_playlist_exports(parent: tk.Frame) -> None:
-    """Each new path has its own field, wired to its own variable."""
+def test_the_card_offers_every_export_path(parent: tk.Frame) -> None:
+    """Each export path has its own field, wired to its own variable."""
     frame = tk.Frame(parent)
     frame.pack()
     state = _State(parent)

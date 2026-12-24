@@ -56,9 +56,10 @@ boxes unticked, the request summary line and the EXECUTE TAG REQUESTS button
 (D52).
 
 Changed in 3.8.0: the Key Detector and BPM Analyzer sample lines carry the
-confidence, Camelot code, periodicity and window their processors now publish
-(WP-10), and the Library Statistics setup plan is taller to show the fifth
-export row and the guide link.
+confidence, Camelot code and periodicity their processors now publish (WP-10),
+the Mood Analyzer sample lines use the ASCII arrow the real output prints, and
+the Library Statistics setup plan is taller to show the fifth export row and
+the guide link.
 
 Changed in 3.2.0: two fillers were left behind by the window that changed
 under them, and both failed the capture instead of shipping a stale figure.

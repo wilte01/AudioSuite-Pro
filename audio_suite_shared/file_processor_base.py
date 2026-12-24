@@ -24,9 +24,9 @@ and forwards it to discovery (thread mode) or to the CPU-bound pool loop
 (parallel mode), which reaches the same scan; the per-file worker's keyword
 arguments are unchanged (REC-1).
 
-Changed in 3.8.0: ``run_analysis_workflow`` takes optional ``worker_kwargs``
-forwarded to the thread worker and the parallel result handler, so analysis
-tools can collect per-file success records for their completion payload
+Changed in 3.8.0: ``run_analysis_workflow`` takes optional ``collect_results``
+to gather the per-file success records into a sorted ``results`` list in the
+completion payload, so analysis tools publish the same structured records
 (WP-10).
 
 Changed in 2.4.3: split into ``file_discovery`` (discovery), ``parallel_pool``
@@ -41,7 +41,7 @@ is re-exported here (PLAN_2026-11-03_2.4.3_structure.md WP-9).
 import logging
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from typing import Any, TypeVar
@@ -217,7 +217,7 @@ def run_analysis_workflow(
     parallel_mode: bool,
     max_workers: int | None = None,
     recursive: bool | None = None,
-    worker_kwargs: Mapping[str, Any] | None = None,
+    collect_results: bool = False,
 ) -> None:
     """Run the shared analyse-and-tag batch workflow end-to-end.
 
@@ -256,19 +256,30 @@ def run_analysis_workflow(
         max_workers: Parallel-pool size (parallel mode only).
         recursive: Whether discovery walks sub-folders.  It reaches the scan
             only and is never added to a worker's keyword arguments.
-        worker_kwargs: Optional extra keyword arguments for the runner's result
-            handler (parallel mode) or per-file worker (thread mode), such as
-            a shared success-record list.
+        collect_results: When True, the workflow passes a shared ``results``
+            list to the worker and says ``on_complete(results=...)`` with the
+            records sorted by filename.
     """
     get_resource_manager()
-    extra_kwargs: dict[str, Any] = dict(worker_kwargs or {})
+    results: list[dict[str, object]] = []
+    if collect_results:
+        complete_callback = on_complete
+
+        def _complete_with_results(**cb_kwargs: object) -> None:
+            complete_callback(
+                **cb_kwargs,
+                results=sorted(results, key=lambda record: str(record["filename"])),
+            )
+
+        on_complete = _complete_with_results
+    result_kwargs: dict[str, Any] = {"results": results} if collect_results else {}
 
     if parallel_mode:
         cpu_kwargs: dict[str, object] = {"analysis_duration": analysis_duration}
         handler_kwargs: dict[str, object] = {
             "is_dry_run": is_dry_run,
             "slot_vars": slot_vars,
-            **extra_kwargs,
+            **result_kwargs,
         }
         processor.run_cpu_bound_processing(
             dir_path=dir_path,
@@ -327,7 +338,7 @@ def run_analysis_workflow(
                     slot_idx=slot_idx,
                     lock=lock,
                     on_progress=_on_progress,
-                    **extra_kwargs,
+                    **result_kwargs,
                 )
         finally:
             slot_vars[slot_idx].set("IDLE")

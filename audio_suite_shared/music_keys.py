@@ -98,25 +98,21 @@ def camelot_for_key(key: str | None) -> str | None:
     if not text:
         return None
 
-    mode = "major"
-    for suffix in (" major", " minor", " maj", " min"):
-        if text.lower().endswith(suffix):
-            mode = suffix.strip()
-            text = text[: -len(suffix)].strip()
-            break
+    is_minor = False
+    lowered = text.lower()
+    if lowered.endswith((" major", " maj")):
+        text = text.rsplit(" ", 1)[0].strip()
+    elif lowered.endswith((" minor", " min")):
+        is_minor = True
+        text = text.rsplit(" ", 1)[0].strip()
     else:
         # "8A"-style input is already Camelot; keep a valid code so an export
         # of an export does not lose it, but reject malformed or out-of-range
         # values instead of passing them through as a wheel position.
         if len(text) >= 2 and text[-1] in "AB" and text[:-1].isdigit():
             return text if text in _VALID_CAMELOT_CODES else None
-        if len(text) >= 3 and text[-2] in "AB" and text[:-2].isdigit():
-            candidate = text[-3:]
-            return candidate if candidate in _VALID_CAMELOT_CODES else None
-        if text.endswith("m") and len(text) > 1:
-            mode = "minor"
-            text = text[:-1].strip()
-        elif text.endswith("M") and len(text) > 1:
+        if len(text) > 1 and text[-1] in ("m", "M"):
+            is_minor = text[-1] == "m"
             text = text[:-1].strip()
 
     root = text[:1].upper() + text[1:]
@@ -124,4 +120,4 @@ def camelot_for_key(key: str | None) -> str | None:
     if pitch_class is None:
         return None
     major_code, minor_code = _CAMELOT_BY_PITCH_CLASS[pitch_class]
-    return major_code if mode in ("major", "maj") else minor_code
+    return minor_code if is_minor else major_code

@@ -78,6 +78,7 @@ from typing import Any
 
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.exceptions import AudioFileNotFoundError
+from audio_suite_shared.music_keys import camelot_for_key
 from audio_suite_shared.plugin_system import (
     ContributionSpec,
     PluginError,
@@ -852,8 +853,6 @@ def export_csv(
         ValueError: If a requested column is unknown.
     """
     import csv as csv_mod
-
-    from audio_suite_shared.music_keys import camelot_for_key
 
     if not os.path.isdir(report.scan_path):
         raise AudioFileNotFoundError(f"Scan path does not exist: {report.scan_path}")

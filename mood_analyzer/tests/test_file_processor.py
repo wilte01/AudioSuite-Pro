@@ -294,6 +294,38 @@ class TestHandleMoodResult:
         assert call_kwargs["n_errors"] == 0
         assert "[DETECTED]" in call_kwargs["display_text"]
 
+    def test_ok_records_result_for_json(self) -> None:
+        from mood_analyzer.core.file_processor import _handle_mood_result
+
+        results: list[dict[str, object]] = []
+        _handle_mood_result(
+            filename="track.mp3",
+            dir_path="/music",
+            result={
+                "status": "ok",
+                "mood": "Energetic;Bright;Confident",
+                "confidence": 0.87,
+                "energy": 5,
+                "model": "russell-circumplex-heuristic-v1",
+            },
+            slot_idx=0,
+            lock=threading.Lock(),
+            on_progress=MagicMock(),
+            is_dry_run=True,
+            slot_vars=[MagicMock()],
+            results=results,
+        )
+
+        assert results == [
+            {
+                "filename": "track.mp3",
+                "mood": "Energetic;Bright;Confident",
+                "confidence": 0.87,
+                "energy": 5,
+                "model": "russell-circumplex-heuristic-v1",
+            }
+        ]
+
     def test_error_reported(self) -> None:
         from mood_analyzer.core.file_processor import _handle_mood_result
 

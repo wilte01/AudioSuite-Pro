@@ -5,14 +5,15 @@ The statistics dashboard already reads every tag a playlist needs; what was
 missing was a way to hand that scan to something that *plays* the files.  This
 module adds the export surface (functional backlog F-05/F-06):
 
-* :func:`camelot_for_key` maps the key spellings ``key_detector`` writes
-  ("C", "Am", "Eb", "G#m") onto the Camelot wheel ("8B", "8A", "5B", "1A"), so a
-  DJ can read harmonic-mixing codes without a second tool.
+* The Camelot mapping lives in :mod:`audio_suite_shared.music_keys` and maps
+  the key spellings ``key_detector`` writes ("C", "Am", "Eb", "G#m") onto the
+  Camelot wheel ("8B", "8A", "5B", "1A"), so a DJ can read harmonic-mixing
+  codes without a second tool.
 * :func:`export_m3u` writes a playlist a player opens: an ``#EXTM3U`` header,
   one ``#EXTINF`` line and one absolute path per file, in playlist order.
 * :func:`export_html` writes a self-contained report page (no external assets).
-* :func:`collect_export_rows` is the single reader all three share, so a column
-  added in one export cannot drift from another.
+* :func:`collect_export_rows` is the single reader every export shares, so a
+  column added in one export cannot drift from another.
 
 **Playlist order** is album-first: ``(album artist or artist, album, track
 number, filename)``.  A directory walk's order is filesystem-dependent, and a

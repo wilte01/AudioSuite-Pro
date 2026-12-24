@@ -49,7 +49,7 @@ import os
 import threading
 from enum import Enum, auto
 from queue import Queue
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from audio_suite_shared.analysis_loader import warm_analysis_stack
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
@@ -184,6 +184,80 @@ def _outside_record(
     }
 
 
+def _result_record(
+    filename: str, bpm: int, periodicity: float, window: str
+) -> dict[str, object]:
+    """Build the structured success record for one detection."""
+    return {
+        "filename": filename,
+        "bpm": bpm,
+        "onset_periodicity": periodicity,
+        "window": window,
+    }
+
+
+def _finish_bpm_success(
+    *,
+    file_path: str,
+    filename: str,
+    bpm: int,
+    periodicity: float,
+    window: str,
+    is_dry_run: bool,
+    min_bpm: int | None,
+    max_bpm: int | None,
+    slot_vars: list[Any] | None,
+    slot_idx: int,
+    lock: threading.Lock,
+    on_progress: Callable[..., None],
+    outside_range_files: list[dict[str, object]] | None,
+    results: list[dict[str, object]] | None,
+) -> None:
+    """Tag the BPM when live, report the result with its evidence and record it.
+
+    Shared by the thread worker and the process-pool result handler so both
+    paths write the same tags and publish the same report and record.
+    """
+    note = _range_note(bpm, min_bpm, max_bpm)
+    status = ProcessingStatus.DRY_RUN
+    existing_bpm: int | None = None
+    if not is_dry_run:
+        if slot_vars is not None:
+            slot_vars[slot_idx].set(f"Tagging: {filename[:25]}...")
+        existing_bpm = read_bpm(file_path)
+        write_bpm(file_path, bpm)
+        write_custom_field(file_path, "BPM_CONFIDENCE", f"{periodicity:.2f}")
+        status = ProcessingStatus.TAGGED
+        logger.info(
+            "[TAGGED] %s - BPM %d%s (was %s)", filename, bpm, note, existing_bpm
+        )
+    else:
+        logger.info("[DRY RUN] %s - BPM %d%s", filename, bpm, note)
+
+    action = f"BPM {bpm}"
+    if existing_bpm and existing_bpm != bpm:
+        action += f" (was {existing_bpm})"
+    action += f"{note} (periodicity {periodicity:.2f})"
+    status_label = status.name.replace("_", " ")  # DRY_RUN -> DRY RUN
+    display = f"[{status_label}] {filename} -> {action}"
+    log = (
+        f"[{status_label}] {filename} | BPM {bpm}{note} "
+        f"| Periodicity: {periodicity:.2f}\n"
+    )
+
+    with lock:
+        if (
+            note
+            and isinstance(outside_range_files, list)
+            and min_bpm is not None
+            and max_bpm is not None
+        ):
+            outside_range_files.append(_outside_record(filename, bpm, min_bpm, max_bpm))
+        if isinstance(results, list):
+            results.append(_result_record(filename, bpm, periodicity, window))
+        on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
+
+
 def process_single_file(
     name: str,
     dir_path: str,
@@ -278,47 +352,22 @@ def process_single_file(
     # range check that skips it — a real tempo outside the band is still a
     # real tempo, and the user chose that band as a prior, not as a filter.
 
-    note: str = _range_note(bpm, min_bpm, max_bpm)
-    status: ProcessingStatus = ProcessingStatus.DRY_RUN
-    action: str = f"BPM {bpm}"
-
-    if not is_dry_run:
-        if slot_vars is not None:
-            slot_vars[slot_idx].set(f"Tagging: {name[:25]}...")
-
-        existing_bpm: Optional[int] = read_bpm(full_path)
-        write_bpm(full_path, bpm)
-        write_custom_field(full_path, "BPM_CONFIDENCE", f"{periodicity:.2f}")
-        status = ProcessingStatus.TAGGED
-        logger.info("[TAGGED] %s - BPM %d%s (was %s)", name, bpm, note, existing_bpm)
-
-        if existing_bpm and existing_bpm != bpm:
-            action += f" (was {existing_bpm})"
-        action += note
-    else:
-        action += note
-        logger.info("[DRY RUN] %s - BPM %d%s", name, bpm, note)
-
-    action += f" (periodicity {periodicity:.2f})"
-    status_label: str = status.name.replace("_", " ")  # DRY_RUN → DRY RUN
-    display = f"[{status_label}] {name} -> {action}"
-    log = (
-        f"[{status_label}] {name} | BPM {bpm}{note} | Periodicity: {periodicity:.2f}\n"
+    _finish_bpm_success(
+        file_path=full_path,
+        filename=name,
+        bpm=bpm,
+        periodicity=periodicity,
+        window=window,
+        is_dry_run=is_dry_run,
+        min_bpm=min_bpm,
+        max_bpm=max_bpm,
+        slot_vars=slot_vars,
+        slot_idx=slot_idx,
+        lock=lock,
+        on_progress=on_progress,
+        outside_range_files=outside_range_files,
+        results=results,
     )
-
-    with lock:
-        if note and outside_range_files is not None:
-            outside_range_files.append(_outside_record(name, bpm, min_bpm, max_bpm))
-        if results is not None:
-            results.append(
-                {
-                    "filename": name,
-                    "bpm": bpm,
-                    "onset_periodicity": periodicity,
-                    "window": window,
-                }
-            )
-        on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
 
 
 def _detect_bpm_cpu(
@@ -447,53 +496,24 @@ def _handle_bpm_result(
     raw_score = result.get("onset_periodicity")
     periodicity = float(raw_score) if isinstance(raw_score, (int, float)) else 0.0
     window = str(result.get("window", "head"))
-    note = _range_note(bpm, kwargs.get("min_bpm"), kwargs.get("max_bpm"))
-
-    if not is_dry_run:
-        if slot_vars is not None:
-            slot_vars[slot_idx].set(f"Tagging: {filename[:25]}...")
-
-        existing_bpm: int | None = read_bpm(full_path)
-        write_bpm(full_path, bpm)
-        write_custom_field(full_path, "BPM_CONFIDENCE", f"{periodicity:.2f}")
-
-        action = f"BPM {bpm}"
-        if existing_bpm and existing_bpm != bpm:
-            action += f" (was {existing_bpm})"
-        action += note
-        action += f" (periodicity {periodicity:.2f})"
-        display = f"[TAGGED] {filename} -> {action}"
-        log = (
-            f"[TAGGED] {filename} | BPM {bpm}{note} | Periodicity: {periodicity:.2f}\n"
-        )
-        logger.info(
-            "[TAGGED] %s - BPM %d%s (was %s)", filename, bpm, note, existing_bpm
-        )
-    else:
-        display = (
-            f"[DRY RUN] {filename} -> BPM {bpm}{note} (periodicity {periodicity:.2f})"
-        )
-        log = (
-            f"[DRY RUN] {filename} | BPM {bpm}{note} | Periodicity: {periodicity:.2f}\n"
-        )
-        logger.info("[DRY RUN] %s - BPM %d%s", filename, bpm, note)
-
-    with lock:
-        if note and isinstance(outside_range_files, list):
-            band = kwargs.get("min_bpm")
-            top = kwargs.get("max_bpm")
-            if isinstance(band, int) and isinstance(top, int):
-                outside_range_files.append(_outside_record(filename, bpm, band, top))
-        if isinstance(results, list):
-            results.append(
-                {
-                    "filename": filename,
-                    "bpm": bpm,
-                    "onset_periodicity": periodicity,
-                    "window": window,
-                }
-            )
-        on_progress(n_skipped=0, n_errors=0, display_text=display, log_text=log)
+    band = kwargs.get("min_bpm")
+    top = kwargs.get("max_bpm")
+    _finish_bpm_success(
+        file_path=full_path,
+        filename=filename,
+        bpm=bpm,
+        periodicity=periodicity,
+        window=window,
+        is_dry_run=is_dry_run,
+        min_bpm=band if isinstance(band, int) else None,
+        max_bpm=top if isinstance(top, int) else None,
+        slot_vars=slot_vars,
+        slot_idx=slot_idx,
+        lock=lock,
+        on_progress=on_progress,
+        outside_range_files=outside_range_files,
+        results=results,
+    )
 
 
 @handle_audio_errors(reraise=False, context="bpm_analyzer_run_analysis")

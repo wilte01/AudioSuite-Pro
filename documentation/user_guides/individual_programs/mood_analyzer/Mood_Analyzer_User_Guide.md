@@ -40,7 +40,7 @@ Setup contains the directory picker, run mode, analysis duration, scope switch, 
 
 ## Mood Model
 
-The signal mood engine scores two axes. It is a deterministic heuristic signal model, identified as `russell-circumplex-heuristic-v1`. It is not a trained valence-arousal model and was not fitted to a labelled mood corpus. The GUI report header and the JSON payload carry this model identifier and the computed confidence beside the result.
+The signal mood engine scores two axes. It is a deterministic heuristic signal model, identified as `russell-circumplex-heuristic-v1`. It is not a trained valence-arousal model and was not fitted to a labelled mood corpus. The GUI report header names this model identifier, each per-file report line shows the computed confidence, and the JSON payload carries the model and confidence for every result.
 
 Arousal represents energy versus calm and uses tempo, spectral flux, zero-crossing rate, and RMS energy. Valence represents positive versus dark character and uses musical mode, key-detection strength, spectral brightness, and low-band energy. The resulting point is mapped to three descriptive words. Tags and thresholds are unchanged.
 

@@ -85,6 +85,18 @@ def _audible(sr: int = 22050, seconds: float = 1.0) -> np.ndarray:
     return (0.4 * np.sin(2 * np.pi * 440.0 * t)).astype(np.float32)
 
 
+def _analysis(key: str, confidence: float = 0.0) -> KeyAnalysis:
+    """Return the KeyAnalysis a test double stands in for ``analyze_key``."""
+    return KeyAnalysis(
+        key=key,
+        confidence=confidence,
+        winner_correlation=0.0,
+        runner_up_correlation=0.0,
+        clarity=0.0,
+        is_low_confidence=key == "Unknown",
+    )
+
+
 class TestSampleRatePassedToDetectKey:
     """detect_key must receive the sr that librosa.load() actually returned."""
 
@@ -108,7 +120,9 @@ class TestSampleRatePassedToDetectKey:
             patch(f"{MODULE}.write_custom_field"),
             patch("librosa.load", return_value=(fake_audio, loaded_sr)) as mock_load,
             patch("librosa.get_samplerate", return_value=native_sr),
-            patch(f"{MODULE}.analyze_key", return_value="C") as mock_detect_key,
+            patch(
+                f"{MODULE}.analyze_key", return_value=_analysis("C")
+            ) as mock_detect_key,
         ):
             process_single_file(**args)
 
@@ -145,7 +159,9 @@ class TestSampleRatePassedToDetectKey:
             patch(f"{MODULE}.write_custom_field"),
             patch("librosa.load", return_value=(fake_audio, 22050)),
             patch("librosa.get_samplerate", return_value=22050),
-            patch(f"{MODULE}.analyze_key", return_value="C") as mock_detect_key,
+            patch(
+                f"{MODULE}.analyze_key", return_value=_analysis("C")
+            ) as mock_detect_key,
         ):
             process_single_file(**args)
 
@@ -167,7 +183,9 @@ class TestSampleRatePassedToDetectKey:
             patch(f"{MODULE}.write_custom_field"),
             patch("librosa.load", return_value=(fake_audio, 22050)),
             patch("librosa.get_samplerate") as mock_native_sr,
-            patch(f"{MODULE}.analyze_key", return_value="C") as mock_detect_key,
+            patch(
+                f"{MODULE}.analyze_key", return_value=_analysis("C")
+            ) as mock_detect_key,
         ):
             process_single_file(**args)
 
@@ -257,7 +275,7 @@ class TestDetectKeyCpu:
         fake_audio = _audible()
         with (
             patch("librosa.load", return_value=(fake_audio, 22050)),
-            patch(f"{MODULE}.analyze_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("C")),
         ):
             result = _detect_key_cpu(
                 file_path="/music/track.mp3",
@@ -328,7 +346,9 @@ class TestDetectKeyCpu:
         quiet = (_audible() * 0.02).astype(np.float32)
         with (
             patch("librosa.load", return_value=(quiet, 22050)),
-            patch(f"{MODULE}.analyze_key", return_value="C") as mock_detect_key,
+            patch(
+                f"{MODULE}.analyze_key", return_value=_analysis("C")
+            ) as mock_detect_key,
         ):
             result = _detect_key_cpu(
                 file_path="/music/quiet.mp3",
@@ -390,6 +410,41 @@ class TestHandleKeyResult:
             )
 
         mock_write.assert_called_once_with(_os.path.join("/music", "track.mp3"), "C")
+
+    def test_ok_records_result_for_json(self):
+        from key_detector.core.file_processor import _handle_key_result
+
+        results: list[dict[str, object]] = []
+        with (
+            patch(f"{MODULE}.read_key", return_value=None),
+            patch(f"{MODULE}.write_key"),
+            patch(f"{MODULE}.write_custom_field"),
+        ):
+            _handle_key_result(
+                filename="track.mp3",
+                dir_path="/music",
+                result={
+                    "status": "ok",
+                    "key": "C",
+                    "key_confidence": 0.82,
+                    "camelot": "8B",
+                },
+                slot_idx=0,
+                lock=threading.Lock(),
+                on_progress=MagicMock(),
+                is_dry_run=False,
+                slot_vars=[MagicMock()],
+                results=results,
+            )
+
+        assert results == [
+            {
+                "filename": "track.mp3",
+                "key": "C",
+                "camelot": "8B",
+                "key_confidence": 0.82,
+            }
+        ]
 
     def test_error_reported(self):
         from key_detector.core.file_processor import _handle_key_result
@@ -466,7 +521,7 @@ class TestProcessSingleFileBranches:
         with (
             patch(f"{MODULE}.read_key", return_value=None),
             patch("librosa.load", return_value=(fake_audio, 22050)),
-            patch(f"{MODULE}.analyze_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("C")),
             patch(f"{MODULE}.write_key") as mock_write,
             patch(f"{MODULE}.write_custom_field"),
         ):
@@ -484,7 +539,7 @@ class TestProcessSingleFileBranches:
         with (
             patch(f"{MODULE}.read_key", return_value="Am"),
             patch("librosa.load", return_value=(fake_audio, 22050)),
-            patch(f"{MODULE}.analyze_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("C")),
             patch(f"{MODULE}.write_key"),
             patch(f"{MODULE}.write_custom_field"),
         ):
@@ -670,7 +725,7 @@ class TestUndoBatchRecording:
         shared_factory.get_handler.return_value = handler
 
         with (
-            patch(f"{MODULE}.analyze_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("C")),
             patch("librosa.load", return_value=(fake_audio, 22050)),
             patch("audio_suite_shared.file_processor_base.get_resource_manager"),
             patch("audio_suite_shared.file_processor_base.track_thread"),
@@ -799,7 +854,7 @@ class TestUnknownKeyIsNeverTagged:
         args = _make_call_args(
             name="untuned.wav", dir_path=str(tmp_path), is_dry_run=False
         )
-        with patch(f"{MODULE}.analyze_key", return_value="Unknown"):
+        with patch(f"{MODULE}.analyze_key", return_value=_analysis("Unknown")):
             process_single_file(**args)
 
         # The real tag surface is unchanged -- no KEY="Unknown" written and
@@ -826,7 +881,7 @@ class TestUnknownKeyIsNeverTagged:
         args = _make_call_args(
             name="tagged.wav", dir_path=str(tmp_path), is_dry_run=False
         )
-        with patch(f"{MODULE}.analyze_key", return_value="Unknown"):
+        with patch(f"{MODULE}.analyze_key", return_value=_analysis("Unknown")):
             process_single_file(**args)
 
         assert read_key(str(path)) == "Am"
@@ -868,7 +923,7 @@ class TestUnknownKeyIsNeverTagged:
         args = _make_call_args(
             name="tuned.wav", dir_path=str(tmp_path), is_dry_run=False
         )
-        with patch(f"{MODULE}.analyze_key", return_value="C"):
+        with patch(f"{MODULE}.analyze_key", return_value=_analysis("C")):
             process_single_file(**args)
 
         assert read_key(str(path)) == "C"
@@ -934,7 +989,7 @@ class TestUnknownKeyIsNeverTagged:
 
         path = _make_real_wav(tmp_path / "dry.wav")
         args = _make_call_args(name="dry.wav", dir_path=str(tmp_path), is_dry_run=True)
-        with patch(f"{MODULE}.analyze_key", return_value="Unknown"):
+        with patch(f"{MODULE}.analyze_key", return_value=_analysis("Unknown")):
             process_single_file(**args)
 
         assert read_key(str(path)) is None
@@ -994,7 +1049,7 @@ class TestRealFileUndoRoundTrip:
             name="key_undo.wav", dir_path=str(tmp_path), is_dry_run=False
         )
         with (
-            patch(f"{MODULE}.analyze_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("C")),
             patch(
                 "librosa.load",
                 return_value=(_audible(_SR), _SR),
@@ -1096,7 +1151,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 return_value=(_audible(_SR), _SR),
             ) as load,
-            patch(f"{MODULE}.analyze_key", return_value="C"),
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("C")),
         ):
             process_single_file(**args)
 
@@ -1111,7 +1166,10 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 return_value=(_audible(_SR), _SR),
             ) as load,
-            patch(f"{MODULE}.analyze_key", side_effect=["Unknown", "Am"]),
+            patch(
+                f"{MODULE}.analyze_key",
+                side_effect=[_analysis("Unknown"), _analysis("Am")],
+            ),
             patch(f"{MODULE}.file_duration_seconds", return_value=270.0),
         ):
             process_single_file(**args)
@@ -1128,7 +1186,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 return_value=(_audible(_SR), _SR),
             ) as load,
-            patch(f"{MODULE}.analyze_key", return_value="Unknown"),
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("Unknown")),
             patch(f"{MODULE}.file_duration_seconds", return_value=100.0),
         ):
             process_single_file(**args)
@@ -1144,7 +1202,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 return_value=(_audible(_SR), _SR),
             ) as load,
-            patch(f"{MODULE}.analyze_key", return_value="Unknown"),
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("Unknown")),
             patch(f"{MODULE}.file_duration_seconds", return_value=270.0),
         ):
             process_single_file(**args)
@@ -1163,7 +1221,7 @@ class TestRefusedHeadIsMeasuredFromTheMiddle:
                 f"{MODULE}.librosa_load_with_fallback",
                 side_effect=[(_audible(_SR), _SR), OSError("decode failed")],
             ),
-            patch(f"{MODULE}.analyze_key", return_value="Unknown") as detect,
+            patch(f"{MODULE}.analyze_key", return_value=_analysis("Unknown")) as detect,
             patch(f"{MODULE}.file_duration_seconds", return_value=270.0),
         ):
             process_single_file(**args)
@@ -1210,7 +1268,8 @@ class TestRecursiveScan:
         with (
             patch(f"{cls.MODULE_LOCAL}.warm_analysis_stack"),
             patch(
-                f"{cls.MODULE_LOCAL}.detect_key_for_file", return_value="C"
+                f"{cls.MODULE_LOCAL}.detect_key_for_file",
+                return_value=_analysis("C"),
             ) as detect,
             patch(f"{cls.MODULE_LOCAL}.read_key", return_value=None),
             patch(f"{cls.MODULE_LOCAL}.write_key") as write_key,

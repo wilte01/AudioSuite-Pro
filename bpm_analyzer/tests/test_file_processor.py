@@ -1340,6 +1340,36 @@ class TestHandleBpmResult:
             {"filename": "drone.ogg", "bpm": 60, "min_bpm": 75, "max_bpm": 175}
         ]
 
+    def test_handler_records_success_evidence(
+        self, lock, on_progress, slot_vars
+    ) -> None:
+        """The process-pool path publishes the same success record as the thread."""
+        results: list[dict[str, object]] = []
+        _handle_bpm_result(
+            filename="track.mp3",
+            dir_path="/music",
+            result={
+                "status": "ok",
+                "bpm": 128,
+                "onset_periodicity": 0.42,
+                "window": "middle",
+            },
+            slot_idx=0,
+            lock=lock,
+            on_progress=on_progress,
+            is_dry_run=True,
+            slot_vars=slot_vars,
+            results=results,
+        )
+        assert results == [
+            {
+                "filename": "track.mp3",
+                "bpm": 128,
+                "onset_periodicity": 0.42,
+                "window": "middle",
+            }
+        ]
+
     def test_handler_without_a_band_adds_no_note(self, lock, slot_vars) -> None:
         """A caller that passed no band gets no claim about one."""
         on_progress = MagicMock()

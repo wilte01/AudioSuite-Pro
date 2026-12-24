@@ -547,14 +547,10 @@ def _run_export(
     from library_stats.core.rekordbox_export import export_rekordbox
     from library_stats.library_stats import export_csv as _export_csv
 
-    if export_format == "m3u" and (columns is not None or camelot or qc):
+    if export_format in ("m3u", "rekordbox") and (columns is not None or camelot or qc):
         raise click.UsageError(
-            "--export-columns/--camelot/--qc apply to csv and html exports, not to m3u."
-        )
-    if export_format == "rekordbox" and (columns is not None or camelot or qc):
-        raise click.UsageError(
-            "--export-columns/--camelot/--qc apply to csv and html exports, not to "
-            "rekordbox."
+            "--export-columns/--camelot/--qc apply to csv and html exports, "
+            f"not to {export_format}."
         )
 
     destination = export_path or _default_export_path(directory, export_format)
