@@ -161,6 +161,9 @@ Nothing yet.
   device above Stems, and the mix switch is named for both formats. The guide
   adds a note on installing a CUDA build of PyTorch and confirming it in the
   device report, and the CLI reference lists the new options.
+- **The Windows installer now installs version 4.0.0.** The new file is
+  `AudioSuite-Pro-Setup-4.0.0.exe`, and Help > About in a copy installed from
+  it reads `Version 4.0.0`. It carries the 4.0.0 source and tools.
 
 ### Changed
 - **Duplicate Finder removals, ASX playlist removal and the Audio

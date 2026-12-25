@@ -348,6 +348,23 @@ Nothing yet.
   deselected `real_ml` six-stem FLAC run; the recorded `stems` payload and
   `cli_schema.json` example headers and `--stems` default phrase are
   refreshed (the rest of `cli_schema.json` is unchanged).
+- **The 4.0.0 installer is built from the release-cut tree.** No source line
+  changed for the build: `pyproject.toml` already carried `version = "4.0.0"`
+  from `b0832ac` (`release: cut 4.0.0`), and it stays the single source.
+  `pwsh -File packaging/build_installer.ps1`, run from the repository root
+  with its defaults, read that value, staged 39 packages and 35 user guides
+  from the requirement allowlist, copied the uv-managed
+  python-build-standalone runtime, installed the 21 runtime dependencies into
+  it, and compiled `packaging/dist/AudioSuite-Pro-Setup-4.0.0.exe` with Inno
+  Setup 6. The staged copy reports its own version -
+  `runtime/python.exe -m audio_suite_shared.cli_app --version` prints
+  `audiosuite, version 4.0.0` - which is the line Help > About shows, because
+  both read `project_version.declared_version()`. Every lock that walks the
+  repository already skips `packaging/build`, so `test_auto_end.py`,
+  `test_filename_safety.py`, `test_guide_resolution.py`,
+  `test_shared_code_reuse.py`, `test_tooling_targets.py` and
+  `test_test_file_naming.py` pass with the staging tree present (56 passed).
+  The staging tree is then removed, because it is gitignored build output.
 
 ### Changed
 - **Shared Discogs token window (D50).** NEW
