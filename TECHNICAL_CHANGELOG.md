@@ -17,6 +17,66 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WP-12: CLI preference flag and strict snapshot-or-refuse undo safety;
+  watch folder deferred (PLAN_2026-12-17_feature_roadmap.md, D56).** NEW
+  `tests/test_cli_preference_lock.py` scans CLI modules by import for
+  saved-preference readers (`utils.config`, `utils.prefs`, `utils.api_key`,
+  `utils.tag_prefs`, `suite_config`) and maps each accessor to the required
+  explicit flag groups in `PREFERENCE_FLAGS`; unmapped readers fail,
+  `save_*`/`delete_*` are ignored, shared `_opt_recursive` counts as
+  `--recursive`/`--no-recursive`, and `KNOWN_READERS` pins all 17 known
+  readers so the lock cannot pass vacuously. Pre-fix it failed with
+  `metadata_scrubber/cli.py: reads saved preference 'load_kept_tags' but
+  declares no --keep-tags option`; `metadata_scrubber/cli.py` gains
+  `--keep-tags` (empty keeps none; overrides the saved set for that call),
+  `audio_suite_shared/cli_app.py` updates the scrub usage line, and
+  `metadata_scrubber/tests/test_cli.py::TestKeepTagsOption` covers override,
+  empty value and unchanged saved preferences. NEW in
+  `audio_suite_shared/batch_undo.py`: `NO_ACTIVE_BATCH_REASON`,
+  `UndoSnapshotError`, `require_active_batch()`,
+  `record_file_delete_snapshot_strict`, `record_file_reorg_snapshot_strict`
+  and `record_audio_overwrite_snapshot_strict` (strict helpers read the bytes
+  through one reader and wrap a record failure; the overwrite helper verifies
+  the record via `get_batch_records()` and reports whether this call inserted
+  it); best-effort helpers stay unchanged.
+  `discard_file_snapshot()` / `UndoRecordsMixin.discard_file_record()` roll
+  back a strict record when the guarded action then fails without changing
+  the file (Trash/unlink failure, stub second-snapshot failure, or a failed
+  normalise encode/tag/replace).
+
+  `duplicate_finder/core/file_processor.py` adds
+  `STATUS_REFUSED = "[REFUSED]"`, records a strict delete for `delete` and
+  strict delete plus strict stub `copy` for `asx-stub` before
+  `move_to_trash`; `UndoSnapshotError` logs `[REFUSED] path | reason` and
+  counts an action error.
+  `asx_extractor/core/file_ops.py::remove_asx_file` returns `(ok, reason)`
+  and snapshots the `.asx` strictly before trashing or unlinking;
+  `discover_asx_files` and `extract_live_successes` are shared by the GUI and
+  CLI; the latter runs copy and removal in one
+  `active_batch("asx_extractor", "file_reorg")` and reports `AUDIO COPIED
+  BUT ASX REMOVAL FAILED: <reason>`. The Audio Normaliser's `apply`
+  (`audio_normalizer/core`) replaces its tag-only snapshot with the strict
+  byte overwrite snapshot (`write_normalise`) whenever `record_snapshot=True`,
+  even with `skip_tag_handling`; `record_snapshot=False` (Refinery pipeline)
+  bypasses it and the album-gain tag snapshot stays. New real-temp-file tests
+  use `revert_batch_by_id` and assert equal bytes/SHA-256, stub removal on
+  undo, refusal with no active batch and unchanged files after a snapshot
+  failure in `audio_suite_shared/tests/test_batch_undo.py`,
+  `duplicate_finder/tests/test_file_processor.py`,
+  `asx_extractor/tests/test_file_ops.py`/`test_asx_core.py`/`test_cli.py`/
+  `test_app.py`, `audio_normalizer/tests/test_normalizer_core.py`, plus
+  `tests/test_audio_writer_format.py` (`record_snapshot=False`). Part C spike
+  (D56): every tool CLI takes a folder
+  (`BaseFileProcessor.discover_audio_files` ->
+  `file_discovery.find_audio_files(dir_path, ...)`; the Master Driver launches
+  per-tool folder commands), so per-file dispatch would need every tool's
+  discovery changed; a shared `suite_config` ledger and
+  `audio_suite_shared/run_lock.py` (`FolderRunLock`/`single_instance`) exist,
+  but the dispatch gap remains, so no `audiosuite watch` is shipped and the
+  watcher is deferred in section 3. Docs: CLI reference, Duplicate Finder,
+  ASX Playlist Extractor, Undo Tag Edits, Metadata Scrubber, Audio Refinery
+  and Master Driver guides (rebuilt `.docx`), `CHANGELOG.md`, this file;
+  README/platform matrix platform limits re-checked and unchanged.
 - **WP-11: Opus R128 gain tags and one shared loudness measurement
   (PLAN_2026-12-17_feature_roadmap.md).** NEW
   `audio_suite_shared/replaygain_tags.py` owns the ASCII Q7.8 conversion

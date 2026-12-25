@@ -6,25 +6,36 @@ because it is the only pointer back to the kept audio.
 
 Changed in 2.4.0: new tests for the ASX-stub restore path
 (PLAN_duplicate_disposition_2026-11-02.md DD-4).
+
+Changed in 3.8.0: locks the undo batch for playlist removal: a revert restores
+the removed playlist's bytes, and no batch or a snapshot failure refuses the
+removal and leaves the playlist in place (WP-12).
 """
 
 from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from pydub import AudioSegment
 
 from asx_extractor.core import file_ops
 from asx_extractor.core.asx_parser import process_asx_file
-from asx_extractor.core.file_ops import recreate_from_stub
+from asx_extractor.core.file_ops import discover_asx_files, recreate_from_stub
 from audio_suite_shared.asx_stub import (
     StubMetadata,
     build_stub,
     snapshot_tags,
     with_keeper,
     write_stub,
+)
+from audio_suite_shared.batch_undo import (
+    BatchUndoLog,
+    active_batch,
+    list_recent_batches,
+    revert_batch_by_id,
 )
 from audio_suite_shared.tag_helper_reader import (
     read_editable_tags,
@@ -219,6 +230,85 @@ class TestRestore:
         assert "99" in result["reason"]
 
 
+class TestAsxRemovalUndo:
+    """Changed in 3.8.0: a removed playlist is restorable from its batch."""
+
+    def test_removal_then_revert_restores_the_playlist_bytes(self, tmp_path):
+        playlist = tmp_path / "mix.asx"
+        original = b'<ASX><Entry><ref href="song.mp3"/></Entry></ASX>'
+        playlist.write_bytes(original)
+        before = _sha256(playlist)
+        db = tmp_path / "undo.db"
+
+        with active_batch("asx_extractor", "file_reorg", db_path=db) as batch_id:
+            with patch.object(file_ops, "SEND2TRASH_AVAILABLE", False):
+                removed, reason = file_ops.remove_asx_file(playlist)
+            assert removed is True
+            assert reason == ""
+            assert not playlist.exists()
+
+        result = revert_batch_by_id(batch_id, db_path=db)
+
+        assert result.reverted == 1
+        assert result.failed == 0
+        assert playlist.read_bytes() == original
+        assert _sha256(playlist) == before
+
+    def test_no_active_batch_refuses_and_keeps_the_playlist(self, tmp_path):
+        playlist = tmp_path / "mix.asx"
+        original = b"<ASX/>"
+        playlist.write_bytes(original)
+
+        with patch.object(file_ops, "SEND2TRASH_AVAILABLE", False):
+            removed, reason = file_ops.remove_asx_file(playlist)
+
+        assert removed is False
+        assert "No undo batch is active" in reason
+        assert playlist.read_bytes() == original
+
+    def test_snapshot_failure_refuses_and_keeps_the_playlist(self, tmp_path):
+        playlist = tmp_path / "mix.asx"
+        original = b"<ASX/>"
+        playlist.write_bytes(original)
+        db = tmp_path / "undo.db"
+
+        with active_batch("asx_extractor", "file_reorg", db_path=db):
+            with patch.object(
+                BatchUndoLog,
+                "record_file_delete",
+                side_effect=RuntimeError("disk full"),
+            ):
+                with patch.object(file_ops, "SEND2TRASH_AVAILABLE", False):
+                    removed, reason = file_ops.remove_asx_file(playlist)
+
+        assert removed is False
+        assert "disk full" in reason
+        assert playlist.read_bytes() == original
+        assert list_recent_batches(db_path=db) == []
+
+    def test_trash_failure_discards_the_snapshot_and_keeps_the_playlist(self, tmp_path):
+        playlist = tmp_path / "mix.asx"
+        original = b"<ASX/>"
+        playlist.write_bytes(original)
+        db = tmp_path / "undo.db"
+
+        with active_batch("asx_extractor", "file_reorg", db_path=db) as batch_id:
+            with (
+                patch.object(file_ops, "SEND2TRASH_AVAILABLE", True),
+                patch.object(
+                    file_ops, "send2trash", side_effect=OSError("trash denied")
+                ),
+            ):
+                removed, reason = file_ops.remove_asx_file(playlist)
+            assert removed is False
+            assert reason
+            assert playlist.read_bytes() == original
+            with BatchUndoLog(db_path=db) as check:
+                assert check.get_batch_records(batch_id) == []
+
+        assert list_recent_batches(db_path=db) == []
+
+
 class TestRecursiveDiscovery:
     """The default stays top-level; recursion is an explicit choice."""
 
@@ -227,9 +317,7 @@ class TestRecursiveDiscovery:
         nested.mkdir()
         (nested / "a.asx").write_text("<ASX/>", encoding="utf-8")
 
-        from asx_extractor.cli import _discover_asx_files
-
-        assert _discover_asx_files(tmp_path, False) == []
+        assert discover_asx_files(tmp_path, False) == []
 
     def test_recursive_finds_the_nested_playlist(self, tmp_path: Path) -> None:
         nested = tmp_path / "album"
@@ -237,6 +325,4 @@ class TestRecursiveDiscovery:
         playlist = nested / "a.asx"
         playlist.write_text("<ASX/>", encoding="utf-8")
 
-        from asx_extractor.cli import _discover_asx_files
-
-        assert _discover_asx_files(tmp_path, True) == [playlist]
+        assert discover_asx_files(tmp_path, True) == [playlist]

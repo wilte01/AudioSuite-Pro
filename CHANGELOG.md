@@ -23,6 +23,24 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **CLI parity and undo safety: `audiosuite scrub --keep-tags`, undo for
+  duplicates and playlists, and strict snapshots for those removals and the
+  Audio Normaliser.** `audiosuite scrub` adds `--keep-tags TAGS`
+  (comma-separated custom tags; an empty value keeps none), overriding the
+  saved `metadata_scrubber_kept_tags` checklist for that run only; without
+  the flag the saved selection is used as before. Duplicate Finder's Delete
+  and ASX stub handlings, the ASX Playlist Extractor's playlist removal and
+  the Audio Normaliser's own rewrite now record a strict undo snapshot
+  before they touch the file: undo restores the duplicate's original bytes
+  and removes the stub, puts a removed ASX playlist back and removes its
+  extraction copies, and restores normalised audio byte for byte. When no
+  undo batch is active or the snapshot cannot be recorded, the action is
+  refused with the reason and no further change is made: Duplicate Finder
+  reports `[REFUSED]` and keeps the duplicate, the ASX extractor reports
+  `AUDIO COPIED BUT ASX REMOVAL FAILED: <reason>` and keeps the playlist, and
+  the Audio Normaliser leaves the file as it was. Existing best-effort
+  snapshots in other tools, including the Audio Refinery pipeline, are
+  unchanged.
 - **Opus files get R128 loudness tags, and ReplayGain Analyzer has a Tag format
   choice.** **Tag format** offers Auto (the default), ReplayGain and R128. Auto
   writes `R128_TRACK_GAIN` and `R128_ALBUM_GAIN` on Opus files, removes the old
@@ -141,6 +159,16 @@ used once, and every bullet belongs to exactly one of them.
   device report, and the CLI reference lists the new options.
 
 ### Changed
+- **Duplicate Finder removals, ASX playlist removal and the Audio
+  Normaliser's own rewrite now refuse to change a file when no undo
+  snapshot can be recorded.** Previously Duplicate Finder Delete and ASX
+  stub and ASX playlist removal had no undo snapshot, and the Audio
+  Normaliser's snapshot covered only tags. Each action now checks for an
+  active undo batch and records a byte-level snapshot before touching the
+  file; if either fails, the file is left in place and the action is
+  reported refused with the reason. The Audio Refinery keeps its own
+  pipeline-scope snapshot as it was, so its undo behaviour is unchanged,
+  and the album-gain writer keeps its tag snapshot.
 - **Opus loudness gains read back again, and the loudness tools agree.**
   Reading Opus tags, Library Statistics completeness and the Tag Editor show
   the gain of an R128-tagged Opus file by converting it to the ReplayGain

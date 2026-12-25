@@ -468,7 +468,7 @@ An album run adds the album report table under the counters: one row per track w
 
 The pipeline writes refinery_log.txt in the resolved output directory. It includes per-file stage output - including the EQ stage's band message - and a final total, processed, succeeded, skipped, error, and time summary. This is the run report **View Log** opens. The diagnostic log that configure_logging writes in logs/ is separate, and is for troubleshooting rather than for reviewing a run.
 
-Live writes are recorded in the suite batch undo system: an in-place rewrite stores the file's bytes before the write, so undo restores its audio and tags alike. Keep independent backups before in-place processing even though failures are protected by temporary output and atomic replacement.
+Live writes are recorded in the suite batch undo system: the Refinery stores each file's bytes before an in-place rewrite, so undo restores its audio and tags alike. That pipeline snapshot is best-effort: an unbatched run writes without an undo entry, and a failed snapshot does not block the write. The Normalise stage runs inside the pipeline with that same best-effort snapshot; the normaliser's strict refusal and album-gain tag snapshot apply only when the normaliser's own path is called directly with snapshot recording on. Keep independent backups before in-place processing even though failures are protected by temporary output and atomic replacement.
 
 ## Command Line
 

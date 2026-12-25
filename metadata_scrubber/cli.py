@@ -21,6 +21,10 @@ tag the GUI would have kept was cleared by ``audiosuite scrub``.
 
 Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
 pair, so one run can scrub a whole tree (REC-4).
+
+Changed in 3.8.0: adds ``--keep-tags`` (comma-separated custom tags; an empty
+value keeps none), which overrides the saved ``metadata_scrubber_kept_tags``
+preference for that run only.  Omitting the flag still uses the saved set.
 """
 
 from __future__ import annotations
@@ -51,6 +55,14 @@ from audio_suite_shared.cli_base import (
 @click.option("--preserve-lyrics/--no-preserve-lyrics", default=True)
 @click.option("--preserve-album-artist/--no-preserve-album-artist", default=True)
 @click.option("--preserve-embedded-art/--no-preserve-embedded-art", default=True)
+@click.option(
+    "--keep-tags",
+    default=None,
+    help=(
+        "Comma-separated custom tags to keep; an empty value keeps none. "
+        "Overrides the saved checklist for this run only."
+    ),
+)
 @folder_run_lock
 def scrub(
     directory: str,
@@ -60,16 +72,21 @@ def scrub(
     preserve_lyrics: bool,
     preserve_album_artist: bool,
     preserve_embedded_art: bool,
+    keep_tags: str | None,
 ) -> None:
     # Changed in 3.4.0: the help names every supported audio and video format.
     """Scrub metadata from the supported audio and video files."""
     from metadata_scrubber.core.scrubber import run_scrubbing
     from metadata_scrubber.utils import tag_prefs
 
-    # A custom tag the window's checklist kept is a saved preference, not a
-    # per-run flag.  Building this list from the three booleans alone cleared
-    # every TXXX/Vorbis custom tag a GUI run would have preserved.
-    preserve_list: list[str] = sorted(tag_prefs.load_kept_tags())
+    # A custom tag the window's checklist kept is a saved preference; the
+    # explicit --keep-tags flag overrides it for this run.  Omitting the flag
+    # uses the saved set, the same set a GUI run would have preserved.
+    if keep_tags is not None:
+        kept_tags = {tag.strip() for tag in keep_tags.split(",") if tag.strip()}
+    else:
+        kept_tags = tag_prefs.load_kept_tags()
+    preserve_list: list[str] = sorted(kept_tags)
     if preserve_lyrics:
         preserve_list.append("USLT")
     if preserve_album_artist:

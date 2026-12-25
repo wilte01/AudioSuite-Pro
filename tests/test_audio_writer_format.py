@@ -1,3 +1,5 @@
+# Changed in 3.8.0: the normalise calls pass record_snapshot=False (the
+# normaliser's default snapshot is now a strict active-batch requirement, WP-12).
 """F-10 — no audio writer may leave the output format to a default.
 
 Every writer in the suite that re-encodes audio is listed in ``WRITER_ROWS``
@@ -225,7 +227,7 @@ class TestAudioNormalizerFormat:
 
         loudness = measure(str(source), -16.0)
         assert loudness is not None
-        apply(str(source), -16.0, loudness)
+        apply(str(source), -16.0, loudness, record_snapshot=False)
 
         assert _format_of(source) == (FIXTURE_RATE, 1, 24)
 
@@ -250,7 +252,7 @@ class TestAudioNormalizerFormat:
 
         loudness = measure(str(source), -16.0)
         assert loudness is not None
-        normalizer.apply(str(source), -16.0, loudness)
+        normalizer.apply(str(source), -16.0, loudness, record_snapshot=False)
 
         rate, channels, bits = _format_of(source)
         assert rate == 192000, "the fixture no longer exercises the rate pin"

@@ -4,6 +4,9 @@ Tests for batch_undo.py — SQLite-backed batch undo / revert log.
 Covers: schema creation, batch lifecycle, tag snapshot round-trip, file
 reorg recording, revert logic, cleanup/pruning, thread safety, and the
 auto-snapshot thread-local integration.
+
+Changed in 3.8.0: covers the strict snapshot-or-refuse helpers added for
+WP-12 (require_active_batch, UndoSnapshotError and the *_strict records).
 """
 
 from __future__ import annotations
@@ -24,18 +27,25 @@ from audio_suite_shared.batch_undo import (
     _BATCH_DB_PATHS,
     _DEFAULT_MAX_ENTRIES,
     _SCHEMA_SQL,
+    NO_ACTIVE_BATCH_REASON,
     BatchUndoLog,
     RevertResult,
+    UndoSnapshotError,
     _thread_local,
     active_batch,
     clear_active_batch,
+    discard_file_snapshot,
     get_active_batch_id,
     is_undo_enabled,
     list_recent_batches,
     record_audio_overwrite_snapshot,
+    record_audio_overwrite_snapshot_strict,
     record_file_delete_snapshot,
+    record_file_delete_snapshot_strict,
     record_file_reorg_snapshot,
+    record_file_reorg_snapshot_strict,
     record_tag_edit_snapshot,
+    require_active_batch,
     revert_batch_by_id,
     set_active_batch,
     use_batch,
@@ -1328,3 +1338,144 @@ class TestRevertResult:
         assert r.failed == 0
         assert r.skipped == 0
         assert r.errors == []
+
+
+# ---------------------------------------------------------------------------
+# Strict snapshot-or-refuse helpers (WP-12)
+# ---------------------------------------------------------------------------
+
+
+class TestStrictSnapshots:
+    """Changed in 3.8.0: every strict helper refuses without a batch."""
+
+    def test_require_active_batch_returns_the_id(self, undo_db: Path) -> None:
+        with active_batch("tool_strict", "file_reorg", db_path=undo_db) as batch_id:
+            assert require_active_batch() == batch_id
+
+    def test_require_active_batch_raises_without_a_batch(self) -> None:
+        with pytest.raises(UndoSnapshotError) as excinfo:
+            require_active_batch()
+        assert str(excinfo.value) == NO_ACTIVE_BATCH_REASON
+
+    def test_strict_delete_snapshot_raises_without_a_batch(self) -> None:
+        with pytest.raises(UndoSnapshotError, match="No undo batch is active"):
+            record_file_delete_snapshot_strict("/song.flac")
+
+    def test_strict_reorg_snapshot_raises_without_a_batch(self) -> None:
+        with pytest.raises(UndoSnapshotError, match="No undo batch is active"):
+            record_file_reorg_snapshot_strict("/src.mp3", "/dst.mp3", "copy")
+
+    def test_strict_overwrite_snapshot_raises_without_a_batch(
+        self, tmp_path: Path
+    ) -> None:
+        target = tmp_path / "song.flac"
+        target.write_bytes(b"ORIGINAL")
+        with pytest.raises(UndoSnapshotError, match="No undo batch is active"):
+            record_audio_overwrite_snapshot_strict(str(target), "write_normalise")
+        assert target.read_bytes() == b"ORIGINAL"
+
+    def test_strict_delete_snapshot_is_restored_by_revert(
+        self, undo_db: Path, tmp_path: Path
+    ) -> None:
+        target = tmp_path / "song.flac"
+        original = b"ORIGINAL-DELETED-BYTES" * 8
+        target.write_bytes(original)
+        with active_batch("tool_x", "file_reorg", db_path=undo_db) as batch_id:
+            record_file_delete_snapshot_strict(str(target))
+            target.unlink()
+        result = revert_batch_by_id(batch_id, db_path=undo_db)
+        assert result.reverted == 1
+        assert result.failed == 0
+        assert target.read_bytes() == original
+
+    def test_strict_overwrite_snapshot_is_restored_by_revert(
+        self, undo_db: Path, tmp_path: Path
+    ) -> None:
+        target = tmp_path / "song.flac"
+        original = b"ORIGINAL-BYTES" * 8
+        target.write_bytes(original)
+        with active_batch("tool_x", "audio_overwrite", db_path=undo_db) as batch_id:
+            assert (
+                record_audio_overwrite_snapshot_strict(str(target), "write_normalise")
+                is True
+            )
+            assert (
+                record_audio_overwrite_snapshot_strict(str(target), "write_normalise")
+                is False
+            )
+            target.write_bytes(b"PROCESSED-BYTES" * 8)
+        result = revert_batch_by_id(batch_id, db_path=undo_db)
+        assert result.reverted == 1
+        assert target.read_bytes() == original
+
+    def test_strict_reorg_copy_is_removed_by_revert(
+        self, undo_db: Path, tmp_path: Path
+    ) -> None:
+        source = tmp_path / "song.flac"
+        stub = tmp_path / "song.asx"
+        source.write_bytes(b"audio")
+        stub.write_bytes(b"stub")
+        with active_batch("tool_x", "file_reorg", db_path=undo_db) as batch_id:
+            record_file_reorg_snapshot_strict(str(source), str(stub), "copy")
+        result = revert_batch_by_id(batch_id, db_path=undo_db)
+        assert result.reverted == 1
+        assert not stub.exists()
+        assert source.exists()
+
+    def test_a_database_error_is_reported_as_a_refusal(
+        self, undo_db: Path, tmp_path: Path
+    ) -> None:
+        target = tmp_path / "song.flac"
+        target.write_bytes(b"ORIGINAL")
+        with active_batch("tool_x", "file_reorg", db_path=undo_db):
+            with patch.object(
+                BatchUndoLog,
+                "record_file_delete",
+                side_effect=RuntimeError("db down"),
+            ):
+                with pytest.raises(UndoSnapshotError, match="db down"):
+                    record_file_delete_snapshot_strict(str(target))
+            with patch.object(
+                BatchUndoLog,
+                "record_file_reorg",
+                side_effect=RuntimeError("db down"),
+            ):
+                with pytest.raises(UndoSnapshotError, match="db down"):
+                    record_file_reorg_snapshot_strict("/src", "/dst", "copy")
+            with patch.object(
+                BatchUndoLog,
+                "record_file_overwrite",
+                side_effect=RuntimeError("db down"),
+            ):
+                with pytest.raises(UndoSnapshotError, match="db down"):
+                    record_audio_overwrite_snapshot_strict(str(target), "op")
+        assert target.read_bytes() == b"ORIGINAL"
+
+    def test_an_unreadable_file_is_reported_as_a_refusal(
+        self, undo_db: Path, tmp_path: Path
+    ) -> None:
+        missing = tmp_path / "gone.flac"
+        with active_batch("tool_x", "audio_overwrite", db_path=undo_db):
+            with pytest.raises(UndoSnapshotError, match="Could not read"):
+                record_audio_overwrite_snapshot_strict(str(missing), "op")
+            with pytest.raises(UndoSnapshotError, match="Could not read"):
+                record_file_delete_snapshot_strict(str(missing))
+
+    def test_discard_file_snapshot_removes_records_for_a_failed_action(
+        self, undo_db: Path, tmp_path: Path
+    ) -> None:
+        target = tmp_path / "song.flac"
+        target.write_bytes(b"ORIGINAL")
+        stub = tmp_path / "song.asx"
+        stub.write_bytes(b"STUB")
+        with active_batch("tool_x", "file_reorg", db_path=undo_db) as batch_id:
+            record_file_delete_snapshot_strict(str(target))
+            record_file_reorg_snapshot_strict(str(target), str(stub), "copy")
+            discard_file_snapshot(str(target), "delete")
+            discard_file_snapshot(str(target), "copy", dest_path=str(stub))
+            with BatchUndoLog(db_path=undo_db) as check:
+                assert check.get_batch_records(batch_id) == []
+        assert list_recent_batches(db_path=undo_db) == []
+
+    def test_discard_file_snapshot_without_a_batch_is_a_noop(self) -> None:
+        discard_file_snapshot("/song.flac", "delete")

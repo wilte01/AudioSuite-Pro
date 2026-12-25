@@ -1,8 +1,10 @@
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
+# Changed in 3.8.0: remove_asx_file records a strict delete snapshot for undo
+# and returns a (ok, reason) pair instead of a bare bool (WP-12).
 """
 file_ops.py
-File operations for ASX Extractor: copy audio, remove ASX playlists,
-write the extraction log.
+File operations for ASX Extractor: discover playlists, copy audio, remove ASX
+playlists, run the live copy/remove batch and write the extraction log.
 
 All functions are free of tkinter and self — callers pass in every
 value they need.
@@ -10,11 +12,14 @@ value they need.
 The send2trash import guard is preserved: if the library is absent,
 removal falls back to Path.unlink().
 
-copy_audio_file() and remove_asx_file() report outcome via a bool
-return value rather than swallowing exceptions: every failure is both
-logged (via the shared AudioSuiteError mapping, full traceback) and
-surfaced to the caller, so app.py can route failed items into the
-failure log instead of mis-reporting them as successful extractions.
+copy_audio_file() and remove_asx_file() report outcome rather than
+swallowing exceptions: every failure is both logged (via the shared
+AudioSuiteError mapping, full traceback) and surfaced to the caller, so
+callers (GUI and CLI) can route failed items into the failure log instead of
+mis-reporting them as successful extractions.  remove_asx_file() also
+records the playlist's bytes in the active undo batch before it is
+trashed or unlinked, and refuses to remove it when that snapshot cannot
+be recorded.
 """
 
 import datetime
@@ -22,11 +27,18 @@ import hashlib
 import logging
 import os
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from audio_suite_shared.asx_stub import StubMetadata, apply_tags, derive_restore_name
-from audio_suite_shared.batch_undo import record_file_reorg_snapshot
+from audio_suite_shared.batch_undo import (
+    UndoSnapshotError,
+    active_batch,
+    discard_file_snapshot,
+    record_file_delete_snapshot_strict,
+    record_file_reorg_snapshot,
+)
 from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
 
 try:
@@ -37,6 +49,26 @@ except ImportError:
     SEND2TRASH_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+
+def discover_asx_files(source_dir: Path, recursive: bool) -> list[Path]:
+    """Return the ASX playlists under *source_dir*, sorted.
+
+    Args:
+        source_dir: The selected directory.
+        recursive: Whether to include sub-folders.
+
+    Returns:
+        Playlist paths; the default is the top level only.
+    """
+    candidates = source_dir.rglob("*") if recursive else source_dir.iterdir()
+    return sorted(
+        {
+            path
+            for path in candidates
+            if path.is_file() and path.suffix.lower() == ".asx"
+        }
+    )
 
 
 def _sha256(path: Path) -> str:
@@ -141,10 +173,15 @@ def copy_audio_file(audio_path: Path, destination_dir: Path) -> bool:
         return False
 
 
-def remove_asx_file(asx_path: Path) -> bool:
+def remove_asx_file(asx_path: Path) -> tuple[bool, str]:
     """
     Send asx_path to the system Trash (send2trash) or delete it
     permanently if send2trash is not installed.
+
+    The playlist's bytes are recorded as a delete snapshot in the active
+    undo batch before anything is removed, so Undo restores the playlist.
+    When no undo batch is active, or the snapshot cannot be recorded, the
+    playlist is left untouched and the removal is refused with a reason.
 
     Failures are logged with full context (never silent) and reported
     via the return value so the caller can record the item as a
@@ -154,24 +191,106 @@ def remove_asx_file(asx_path: Path) -> bool:
         asx_path: Path to the .asx playlist file to remove.
 
     Returns:
-        True if the file was removed/trashed successfully, False otherwise.
+        ``(True, "")`` if the file was removed/trashed successfully, or
+        ``(False, reason)`` when it was refused or the removal failed.
     """
+    try:
+        record_file_delete_snapshot_strict(str(asx_path))
+    except UndoSnapshotError as exc:
+        logger.error("remove_asx_file refused for %s: %s", asx_path, exc, exc_info=True)
+        return False, str(exc)
     try:
         if SEND2TRASH_AVAILABLE:
             send2trash(str(asx_path.resolve()))
         else:
             asx_path.unlink()
-        return True
+        return True, ""
     except (OSError, ValueError) as exc:
+        discard_file_snapshot(str(asx_path), "delete")
         mapped = map_to_audio_error(exc, context={"asx_path": str(asx_path)})
+        reason = user_message_for(mapped)
         logger.error(
             "[%s] remove_asx_file failed for %s: %s",
             type(mapped).__name__,
             asx_path,
-            user_message_for(mapped),
+            reason,
             exc_info=True,
         )
-        return False
+        return False, reason
+
+
+def _failure_item(item: dict[str, Any], reason: str) -> dict[str, Any]:
+    """Return the failure record for a parsed playlist *item*."""
+    return {
+        "asx_fn": item["asx_fn"],
+        "audio_path": str(item["audio_path"]),
+        "reason": reason,
+    }
+
+
+def extract_live_successes(
+    successes: list[dict[str, Any]],
+    source_dir: Path,
+    *,
+    log: Callable[[str], None] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Copy audio then remove playlists for *successes* in one undo batch.
+
+    A playlist is removed only when its audio copy (or stub recreation)
+    succeeded.  A refused or failed removal leaves the playlist in place and
+    classifies the item as a failure with the reason.
+
+    Args:
+        successes: Parsed playlist result dicts.
+        source_dir: Directory that receives copied audio.
+        log: Optional progress logger, e.g. the CLI ``_log`` callback.
+
+    Returns:
+        ``(remaining_successes, new_failures, recreated)`` where
+        *remaining_successes* are the playlists whose audio was copied and
+        playlist removed.
+    """
+
+    def _log(message: str) -> None:
+        if log is not None:
+            log(message)
+
+    new_failures: list[dict[str, Any]] = []
+    remaining: list[dict[str, Any]] = []
+    copy_failed: dict[Path, str] = {}
+    recreated = 0
+    _log("Copying audio files...")
+    with active_batch("asx_extractor", "file_reorg"):
+        for item in successes:
+            if item.get("stub") is not None:
+                ok, reason = recreate_from_stub(
+                    item["asx_path"], item["audio_path"], item["stub"]
+                )
+                if not ok:
+                    copy_failed[item["asx_path"]] = f"RECREATE FAILED: {reason}"
+                    _log(f"  [RECREATE FAIL] {item['asx_fn']}: {reason}")
+                else:
+                    recreated += 1
+            elif not copy_audio_file(item["audio_path"], source_dir):
+                copy_failed[item["asx_path"]] = "COPY FAILED"
+                _log(f"  [COPY FAIL] {item['audio_path'].name}")
+
+        _log("Removing ASX files...")
+        for item in successes:
+            if item["asx_path"] in copy_failed:
+                new_failures.append(_failure_item(item, copy_failed[item["asx_path"]]))
+                continue
+            removed, remove_reason = remove_asx_file(item["asx_path"])
+            if not removed:
+                reason = (
+                    f"AUDIO COPIED BUT ASX REMOVAL FAILED: {remove_reason}"
+                    if remove_reason
+                    else "AUDIO COPIED BUT ASX REMOVAL FAILED"
+                )
+                new_failures.append(_failure_item(item, reason))
+                continue
+            remaining.append(item)
+    return remaining, new_failures, recreated
 
 
 def write_extraction_log(

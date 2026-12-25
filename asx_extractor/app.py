@@ -22,6 +22,9 @@ rather than a literal (REC-6).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 # Changed in 3.3.1: the playlist loop checks the shared stop signal.
+# Changed in 3.8.0: copy and playlist removal share the core file_ops helper
+# and one undo batch; a refused removal leaves the playlist in place with its
+# reason logged (WP-12).
 
 import logging
 import threading
@@ -32,7 +35,6 @@ from tkinter import messagebox
 from typing import Any
 
 from audio_suite_shared import suite_config
-from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import handle_audio_errors
 from audio_suite_shared.run_stop import stop_requested, stopped_note
@@ -207,10 +209,7 @@ class ASXExtractorTool(SuiteApp):
         self._log_path = str(source_dir / "Extraction_Log.txt")
 
         # Set prevents duplicates on case-insensitive filesystems (Windows)
-        candidates = source_dir.rglob("*") if recursive else source_dir.iterdir()
-        asx_files = sorted(
-            {f for f in candidates if f.is_file() and f.suffix.lower() == ".asx"}
-        )
+        asx_files = file_ops.discover_asx_files(source_dir, recursive)
         total = len(asx_files)
 
         successes: list[dict[str, Any]] = []
@@ -247,53 +246,15 @@ class ASXExtractorTool(SuiteApp):
                 f"[{'OK' if result['success'] else 'FAILED'}] {result['asx_fn']}",
             )
 
-        # ── Step 4: Copy audio ───────────────────────────────────────────────
-        copy_failed_paths: dict[Path, str] = {}
+        # ── Steps 4 & 5: Copy audio, then remove ASX files ───────────────────
         # A stop during the parse leaves steps 4 and 5 undone on purpose: a
         # playlist parsed before the stop is not work the user still wants.
         parse_stopped = stop_requested()
         if not is_dry_run and not parse_stopped:
-            with active_batch(TOOL_ID, "file_reorg"):
-                for item in successes:
-                    if item.get("stub") is not None:
-                        ok, reason = file_ops.recreate_from_stub(
-                            item["asx_path"], item["audio_path"], item["stub"]
-                        )
-                        if not ok:
-                            copy_failed_paths[item["asx_path"]] = (
-                                f"RECREATE FAILED: {reason}"
-                            )
-                    elif not file_ops.copy_audio_file(item["audio_path"], source_dir):
-                        copy_failed_paths[item["asx_path"]] = "COPY FAILED"
-
-        # ── Step 5: Remove ASX files ─────────────────────────────────────────
-        # Only remove an ASX playlist if its audio copy actually succeeded;
-        # otherwise the user would lose the playlist pointer with nothing
-        # copied to show for it. Items whose copy failed are reclassified
-        # as failures so the log accurately reflects what happened.
-        remaining_successes: list[dict[str, Any]] = []
-        if not is_dry_run and not parse_stopped:
-            for item in successes:
-                if item["asx_path"] in copy_failed_paths:
-                    failures.append(
-                        {
-                            "asx_fn": item["asx_fn"],
-                            "audio_path": str(item["audio_path"]),
-                            "reason": copy_failed_paths[item["asx_path"]],
-                        }
-                    )
-                    continue
-                if not file_ops.remove_asx_file(item["asx_path"]):
-                    failures.append(
-                        {
-                            "asx_fn": item["asx_fn"],
-                            "audio_path": str(item["audio_path"]),
-                            "reason": "AUDIO COPIED BUT ASX REMOVAL FAILED",
-                        }
-                    )
-                    continue
-                remaining_successes.append(item)
-            successes = remaining_successes
+            successes, live_failures, _recreated = file_ops.extract_live_successes(
+                successes, source_dir
+            )
+            failures.extend(live_failures)
 
         # ── Step 6: Write log ────────────────────────────────────────────────
         written = file_ops.write_extraction_log(

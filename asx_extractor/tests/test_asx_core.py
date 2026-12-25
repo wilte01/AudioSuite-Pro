@@ -1,4 +1,6 @@
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
+# Changed in 3.8.0: removal is refused without an active undo batch, so the
+# removal tests run inside one and cover the refusal paths (WP-12).
 """
 Tests for asx_extractor.core.asx_parser and asx_extractor.core.file_ops
 Gap G-09: process_asx_file(), get_fallback_audio_path()
@@ -19,6 +21,7 @@ from asx_extractor.core.file_ops import (
     remove_asx_file,
     write_extraction_log,
 )
+from audio_suite_shared.batch_undo import active_batch
 
 # ─────────────────────────────────────────────────────────────────────────────
 # G-09 — asx_parser
@@ -352,23 +355,21 @@ class TestRemoveAsxFile:
     def test_removes_file_when_send2trash_unavailable(self, tmp_path):
         asx = tmp_path / "playlist.asx"
         asx.write_text("content")
-        with patch("asx_extractor.core.file_ops.SEND2TRASH_AVAILABLE", False):
-            remove_asx_file(asx)
+        with (
+            active_batch("asx_extractor", "file_reorg"),
+            patch("asx_extractor.core.file_ops.SEND2TRASH_AVAILABLE", False),
+        ):
+            removed, reason = remove_asx_file(asx)
+        assert removed is True
+        assert reason == ""
         assert not asx.exists()
 
-    def test_returns_true_on_success(self, tmp_path):
-        asx = tmp_path / "playlist.asx"
-        asx.write_text("content")
-        with patch("asx_extractor.core.file_ops.SEND2TRASH_AVAILABLE", False):
-            assert remove_asx_file(asx) is True
-
-    def test_nonexistent_file_does_not_raise(self, tmp_path):
-        remove_asx_file(tmp_path / "ghost.asx")  # must not raise
-
-    def test_nonexistent_file_returns_false(self, tmp_path):
+    def test_nonexistent_file_returns_false_with_a_reason(self, tmp_path):
         """Failures must be reported, not swallowed."""
-        with patch("asx_extractor.core.file_ops.SEND2TRASH_AVAILABLE", False):
-            assert remove_asx_file(tmp_path / "ghost.asx") is False
+        with active_batch("asx_extractor", "file_reorg"):
+            removed, reason = remove_asx_file(tmp_path / "ghost.asx")
+        assert removed is False
+        assert reason
 
     def test_calls_send2trash_when_available(self, tmp_path):
         """When send2trash is available, remove_asx_file delegates to it."""
@@ -379,12 +380,13 @@ class TestRemoveAsxFile:
         mock_trash = MagicMock()
         # Use create=True because send2trash may not be installed in this env
         with (
+            active_batch("asx_extractor", "file_reorg"),
             patch.object(file_ops_mod, "SEND2TRASH_AVAILABLE", True),
             patch.object(file_ops_mod, "send2trash", mock_trash, create=True),
         ):
             result = file_ops_mod.remove_asx_file(asx)
             mock_trash.assert_called_once_with(str(asx.resolve()))
-            assert result is True
+            assert result == (True, "")
 
 
 class TestWriteExtractionLog:

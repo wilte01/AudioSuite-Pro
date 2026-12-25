@@ -64,6 +64,13 @@ and keeps connection management; every moved name is re-exported here
 Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
+Changed in 3.8.0: adds the strict snapshot-or-refuse helpers for WP-12
+(``UndoSnapshotError``, ``require_active_batch`` and the ``*_strict`` record
+functions), so a destructive or in-place change refuses to touch a file when
+it cannot be recorded for undo.  ``discard_file_snapshot`` rolls back a strict
+record when the guarded action then fails without changing the file.  The
+best-effort helpers stay unchanged for non-destructive tag writers.
+
 """
 
 from __future__ import annotations
@@ -72,7 +79,7 @@ import logging
 import os
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -151,6 +158,49 @@ def is_undo_enabled() -> bool:
     return getattr(_thread_local, "enabled", False)
 
 
+#: Reason given when a change is refused because no undo batch is active.
+NO_ACTIVE_BATCH_REASON = (
+    "No undo batch is active, so the change was refused to keep it reversible."
+)
+
+
+class UndoSnapshotError(RuntimeError):
+    """A change was refused because it could not be recorded for undo."""
+
+
+def _optional_batch() -> tuple[str, BatchUndoLog] | None:
+    """Return the active batch id and log, or ``None`` when no batch is open."""
+    batch_id = get_active_batch_id()
+    log: BatchUndoLog | None = getattr(_thread_local, "log", None)
+    if batch_id is None or log is None:
+        return None
+    return batch_id, log
+
+
+def _active_batch_and_log() -> tuple[str, BatchUndoLog]:
+    """Return the active batch id and log, or raise ``UndoSnapshotError``."""
+    batch = _optional_batch()
+    if batch is None:
+        raise UndoSnapshotError(NO_ACTIVE_BATCH_REASON)
+    return batch
+
+
+def require_active_batch() -> str:
+    """Return the active batch id, or raise when no batch is open.
+
+    Destructive and in-place actions call this before they touch a file, so a
+    run without an undo batch leaves the file unchanged instead of making an
+    irreversible change.
+
+    Returns:
+        The current thread's active batch id.
+
+    Raises:
+        UndoSnapshotError: No undo batch is active, or it has no open log.
+    """
+    return _active_batch_and_log()[0]
+
+
 def record_tag_edit_snapshot(file_path: str, operation: str) -> bool:
     """Snapshot the current tags of *file_path* into the active batch.
 
@@ -167,23 +217,37 @@ def record_tag_edit_snapshot(file_path: str, operation: str) -> bool:
         True when this call inserted the snapshot, False when no batch is
         active, the file already had one, or the snapshot itself failed.
     """
-    batch_id = get_active_batch_id()
-    if batch_id is None:
+    batch = _optional_batch()
+    if batch is None:
         return False
+    batch_id, log = batch
 
     try:
         from .tag_helper_base import TagHandlerFactory
 
         handler = TagHandlerFactory.get_handler(file_path)
         old_tags = handler.get_raw_tags()
-        log: BatchUndoLog | None = getattr(_thread_local, "log", None)
-        if log is None:
-            return False
         return log.record_tag_edit(batch_id, file_path, operation, old_tags)
     except Exception:  # noqa: BLE001 - snapshot never blocks the write
         # Snapshot failure must never block the actual write operation.
         logger.debug("Failed to snapshot tags for %s", file_path, exc_info=True)
         return False
+
+
+def _discard_snapshot(
+    what: str,
+    file_path: str,
+    discard: Callable[[str, BatchUndoLog], None],
+) -> None:
+    """Run a best-effort snapshot discard for the active batch, if any."""
+    batch = _optional_batch()
+    if batch is None:
+        return
+    batch_id, log = batch
+    try:
+        discard(batch_id, log)
+    except Exception:  # noqa: BLE001 - discard is best-effort
+        logger.debug("Failed to discard the %s for %s", what, file_path, exc_info=True)
 
 
 def discard_tag_edit_snapshot(file_path: str) -> None:
@@ -200,18 +264,11 @@ def discard_tag_edit_snapshot(file_path: str) -> None:
     Args:
         file_path: Path to the audio file whose write failed.
     """
-    batch_id = get_active_batch_id()
-    if batch_id is None:
-        return
-    log: BatchUndoLog | None = getattr(_thread_local, "log", None)
-    if log is None:
-        return
-    try:
-        log.discard_tag_edit(batch_id, file_path)
-    except Exception:  # noqa: BLE001 - discard is best-effort
-        logger.debug(
-            "Failed to discard the tag snapshot for %s", file_path, exc_info=True
-        )
+    _discard_snapshot(
+        "tag snapshot",
+        file_path,
+        lambda batch_id, log: log.discard_tag_edit(batch_id, file_path),
+    )
 
 
 def record_audio_overwrite_snapshot(file_path: str, operation: str) -> None:
@@ -231,13 +288,10 @@ def record_audio_overwrite_snapshot(file_path: str, operation: str) -> None:
         file_path: Path to the audio file that is about to be rewritten.
         operation: Name of the write operation, kept on the undo record.
     """
-    batch_id = get_active_batch_id()
-    if batch_id is None:
+    batch = _optional_batch()
+    if batch is None:
         return
-
-    log: BatchUndoLog | None = getattr(_thread_local, "log", None)
-    if log is None:
-        return
+    batch_id, log = batch
 
     try:
         # Read outside the module lock: a 40 MB FLAC must not serialise every
@@ -272,13 +326,11 @@ def record_file_reorg_snapshot(
         dest_path:   Target file location.
         file_action: ``"copy"`` or ``"move"``.
     """
-    batch_id = get_active_batch_id()
-    if batch_id is None:
+    batch = _optional_batch()
+    if batch is None:
         return
-
-    log: BatchUndoLog | None = getattr(_thread_local, "log", None)
-    if log is not None:
-        log.record_file_reorg(batch_id, source_path, dest_path, file_action)
+    batch_id, log = batch
+    log.record_file_reorg(batch_id, source_path, dest_path, file_action)
 
 
 def record_file_delete_snapshot(file_path: str, file_bytes: bytes) -> None:
@@ -290,13 +342,143 @@ def record_file_delete_snapshot(file_path: str, file_bytes: bytes) -> None:
         file_path:   Path of the file that is being (or was) deleted.
         file_bytes:  The raw content of the file before deletion.
     """
-    batch_id = get_active_batch_id()
-    if batch_id is None:
+    batch = _optional_batch()
+    if batch is None:
         return
+    batch_id, log = batch
+    log.record_file_delete(batch_id, file_path, file_bytes)
 
-    log: BatchUndoLog | None = getattr(_thread_local, "log", None)
-    if log is not None:
-        log.record_file_delete(batch_id, file_path, file_bytes)
+
+def _strict_read(file_path: str, what: str) -> bytes:
+    """Read *file_path* for a strict snapshot, or raise ``UndoSnapshotError``."""
+    try:
+        with open(file_path, "rb") as fh:
+            return fh.read()
+    except OSError as exc:
+        raise UndoSnapshotError(
+            f"Could not read {file_path} for the {what}: {exc}"
+        ) from exc
+
+
+def _strict_record(what: str, path: str, record: Callable[[], None]) -> None:
+    """Run *record*, raising ``UndoSnapshotError`` when it fails."""
+    try:
+        record()
+    except Exception as exc:  # noqa: BLE001 - wrapped as a named refusal
+        raise UndoSnapshotError(
+            f"Could not record the {what} for {path}: {exc}"
+        ) from exc
+
+
+def record_file_delete_snapshot_strict(file_path: str) -> None:
+    """Record a deletion for undo, raising if it cannot be recorded.
+
+    Reads the file's current bytes and stores them as a delete record.
+    Unlike :func:`record_file_delete_snapshot` this never silently does
+    nothing: a missing batch, an unreadable file or a failed database write
+    raises :class:`UndoSnapshotError`, so the caller refuses the deletion and
+    leaves the file untouched.
+
+    Args:
+        file_path: Path of the file about to be deleted.
+
+    Raises:
+        UndoSnapshotError: No batch is active, the file cannot be read, or
+            the record could not be saved.
+    """
+    batch_id, log = _active_batch_and_log()
+    original = _strict_read(file_path, "delete snapshot")
+    _strict_record(
+        "delete snapshot",
+        file_path,
+        lambda: log.record_file_delete(batch_id, file_path, original),
+    )
+
+
+def record_file_reorg_snapshot_strict(
+    source_path: str, dest_path: str, file_action: str
+) -> None:
+    """Record a file copy or move for undo, raising on failure.
+
+    Args:
+        source_path: Original file location.
+        dest_path:   Target file location.
+        file_action: ``"copy"`` or ``"move"``.
+
+    Raises:
+        UndoSnapshotError: No batch is active or the record could not be saved.
+    """
+    batch_id, log = _active_batch_and_log()
+    _strict_record(
+        f"{file_action} snapshot",
+        dest_path,
+        lambda: log.record_file_reorg(batch_id, source_path, dest_path, file_action),
+    )
+
+
+def record_audio_overwrite_snapshot_strict(file_path: str, operation: str) -> bool:
+    """Record a file's pre-run bytes for undo, raising on any failure.
+
+    Reads the whole file and stores it as an ``overwrite`` record so a revert
+    puts the audio and its tags back byte for byte.  Unlike
+    :func:`record_audio_overwrite_snapshot` there is no tag-only fallback and
+    no swallowed error: the caller must leave the file untouched when this
+    raises.
+
+    Args:
+        file_path: Path to the audio file that is about to be rewritten.
+        operation: Name of the write operation, kept on the undo record.
+
+    Returns:
+        True when this call stored a new overwrite record, False when the
+        batch already held one for the file.
+
+    Raises:
+        UndoSnapshotError: No batch is active, the file cannot be read, or the
+            record could not be saved.
+    """
+    batch_id, log = _active_batch_and_log()
+    original = _strict_read(file_path, "undo snapshot")
+    inserted = False
+
+    def _record_and_verify() -> None:
+        nonlocal inserted
+        inserted = log.record_file_overwrite(batch_id, file_path, operation, original)
+        recorded = any(
+            record.file_action == "overwrite" and record.file_path == file_path
+            for record in log.get_batch_records(batch_id)
+        )
+        if not recorded:
+            raise RuntimeError("no overwrite record was stored")
+
+    _strict_record("overwrite snapshot", file_path, _record_and_verify)
+    return inserted
+
+
+def discard_file_snapshot(
+    file_path: str, file_action: str, *, dest_path: str | None = None
+) -> None:
+    """Remove a snapshot record when the guarded action did not complete.
+
+    Strict snapshot calls read the file before the destructive or in-place
+    action.  If the action then fails without changing the file, the caller
+    discards the record it just added so the run does not offer an undo entry
+    for an unchanged file.  Best-effort: a discard failure is logged and
+    never masks the original error.
+
+    Args:
+        file_path: The path the record was filed under (the source path for a
+            copy or move record, or the audio file for a delete or overwrite).
+        file_action: ``"delete"``, ``"overwrite"``, ``"copy"`` or ``"move"``.
+        dest_path: The copy/move destination, when *file_action* is a reorg.
+    """
+    _discard_snapshot(
+        f"{file_action} snapshot",
+        file_path,
+        lambda batch_id, log: log.discard_file_record(
+            batch_id, file_path, file_action, dest_path=dest_path
+        ),
+    )
 
 
 def clear_active_batch() -> None:

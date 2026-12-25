@@ -29,6 +29,10 @@ the WP-10 figures to the superseded list.
 Changed in 3.8.0: refreshes the figures again after the WP-11 audit
 (16,679 collected tests, 437,417 total lines) and supersedes the earlier
 WP-11 values.
+
+Changed in 3.8.0: refreshes the sale-pack figures for the WP-12 tree
+(16,729 collected tests, 439,178 total lines) and adds the WP-11 figures to
+the superseded list.
 """
 
 from __future__ import annotations
@@ -244,6 +248,29 @@ SUPERSEDED_FIGURES = (
     "10,931",
     "281,076",
     "819,806",
+    "192,740",
+    "244,677",
+    "13,328",
+    "16,679",
+    "59,657",
+    "580",
+    "437,417",
+    "6,249",
+    "7,953",
+    "10,935",
+    "281,197",
+    "820,157",
+    "£281k",
+    "£820k",
+    "£437k",
+    "£281,000",
+    "£820,000",
+    "£437,000",
+    "~£437,000",
+    "£28k–£246k",
+    "£281k–£820k",
+    "245k",
+    "1,731",
 )
 
 #: Sale sources that must each quote the live commit count.

@@ -23,8 +23,15 @@ Changed in 2.4.2: ``measure`` and ``parse_output_true_peak`` run through
 this module's ``run_secure_subprocess`` patch the probe's instead, and
 ``TestMeasureEquality``/``TestParseOutputTruePeakEquality`` hold the adapter to
 the frozen 2.4.2 implementation on real files.
+
+Changed in 3.8.0: ``apply(record_snapshot=True)`` is strict and byte-level
+(WP-12).  The format tests pass ``record_snapshot=False``; ``TestUndoSnapshot``
+uses a real temp file, undo database and ``revert_batch_by_id`` to lock the
+restored SHA-256, the refusal without a batch and the refusal on a failed
+snapshot.
 """
 
+import hashlib
 import math
 import wave
 from pathlib import Path
@@ -50,6 +57,13 @@ from audio_normalizer.core.normalizer import (
 )
 from audio_normalizer.tests import _legacy_loudness as legacy
 from audio_suite_shared.audio_formats import source_bit_depth
+from audio_suite_shared.batch_undo import (
+    BatchUndoLog,
+    UndoSnapshotError,
+    active_batch,
+    list_recent_batches,
+    revert_batch_by_id,
+)
 from audio_suite_shared.exceptions import AudioFormatError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -353,7 +367,7 @@ class TestApply:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
             patch("audio_normalizer.core.normalizer.write_tags_raw"),
         ):
-            apply(f, -16.0, MOCK_LOUDNESS)
+            apply(f, -16.0, MOCK_LOUDNESS, record_snapshot=False)
         assert len(calls) == 1
         assert "ffmpeg" in calls[0][0].lower() or "ffmpeg" in calls[0]
 
@@ -377,7 +391,7 @@ class TestApply:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
             patch("audio_normalizer.core.normalizer.write_tags_raw"),
         ):
-            apply(str(f), -16.0, MOCK_LOUDNESS)
+            apply(str(f), -16.0, MOCK_LOUDNESS, record_snapshot=False)
 
         assert f.read_bytes() == encoded_content
 
@@ -399,7 +413,7 @@ class TestApply:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
             patch("audio_normalizer.core.normalizer.write_tags_raw"),
         ):
-            apply(f, -16.0, MOCK_LOUDNESS)
+            apply(f, -16.0, MOCK_LOUDNESS, record_snapshot=False)
 
         cmd_str = " ".join(calls[0])
         assert "measured_I=-18.0" in cmd_str or "measured_I" in cmd_str
@@ -416,7 +430,7 @@ class TestApply:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
         ):
             with pytest.raises(subprocess.CalledProcessError):
-                apply(f, -16.0, MOCK_LOUDNESS)
+                apply(f, -16.0, MOCK_LOUDNESS, record_snapshot=False)
 
     def test_temp_file_cleaned_up_on_error(self, tmp_path):
         f = _make_audio(tmp_path, "t.mp3")
@@ -430,7 +444,7 @@ class TestApply:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
         ):
             try:
-                apply(f, -16.0, MOCK_LOUDNESS)
+                apply(f, -16.0, MOCK_LOUDNESS, record_snapshot=False)
             except subprocess.CalledProcessError:
                 pass
 
@@ -466,7 +480,7 @@ class TestApply:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
             patch("audio_normalizer.core.normalizer.write_tags_raw"),
         ):
-            apply(f, -16.0, MOCK_LOUDNESS)
+            apply(f, -16.0, MOCK_LOUDNESS, record_snapshot=False)
 
         cmd = calls[0]
         assert cmd[cmd.index("-ar") + 1] == "44100"
@@ -523,7 +537,7 @@ class TestApply:
             ),
         ):
             with pytest.raises(OSError, match="write permission denied"):
-                apply(str(f), -16.0, MOCK_LOUDNESS)
+                apply(str(f), -16.0, MOCK_LOUDNESS, record_snapshot=False)
 
         # Original file must be untouched
         assert f.read_bytes() == original_content
@@ -540,7 +554,7 @@ class TestApply:
             ),
         ):
             with pytest.raises(RuntimeError, match="tag read error"):
-                apply(f, -16.0, MOCK_LOUDNESS)
+                apply(f, -16.0, MOCK_LOUDNESS, record_snapshot=False)
 
         # FFmpeg should never have been called
         mock_run.assert_not_called()
@@ -555,7 +569,7 @@ class TestApply:
             patch("audio_normalizer.core.normalizer.read_tags_raw") as mock_tags,
         ):
             with pytest.raises(AudioFormatError, match=r"\.mp4"):
-                apply(str(f), -16.0, MOCK_LOUDNESS)
+                apply(str(f), -16.0, MOCK_LOUDNESS, record_snapshot=False)
 
         mock_run.assert_not_called()
         mock_tags.assert_not_called()
@@ -581,10 +595,220 @@ class TestApply:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
             patch("audio_normalizer.core.normalizer.write_tags_raw"),
         ):
-            apply(f, -16.0, loudness_with_offset)
+            apply(f, -16.0, loudness_with_offset, record_snapshot=False)
 
         cmd_str = " ".join(calls[0])
         assert "offset=-0.5" in cmd_str
+
+
+class TestUndoSnapshot:
+    """Changed in 3.8.0: apply() records the pre-run bytes strictly."""
+
+    @staticmethod
+    def _fake_encode(payload: bytes):
+        def fake_run(exe, args, **kw):
+            cmd = [exe, *args]
+            Path(cmd[-1]).write_bytes(payload)
+            result = MagicMock()
+            result.returncode = 0
+            result.stderr = ""
+            return result
+
+        return fake_run
+
+    def test_the_pre_run_bytes_are_restored_by_revert(self, tmp_path):
+        original = b"ORIGINAL-AUDIO-BYTES" * 32
+        encoded = b"ENCODED-AUDIO-BYTES" * 32
+        f = tmp_path / "t.mp3"
+        f.write_bytes(original)
+        before = hashlib.sha256(original).hexdigest()
+        db = tmp_path / "undo.db"
+
+        with active_batch(
+            "audio_normalizer", "audio_overwrite", db_path=db
+        ) as batch_id:
+            with (
+                patch(
+                    "audio_normalizer.core.normalizer.run_secure_subprocess",
+                    self._fake_encode(encoded),
+                ),
+                patch(
+                    "audio_normalizer.core.normalizer.read_tags_raw",
+                    return_value=None,
+                ),
+                patch("audio_normalizer.core.normalizer.write_tags_raw"),
+            ):
+                apply(str(f), -16.0, MOCK_LOUDNESS)
+            assert f.read_bytes() == encoded
+
+        result = revert_batch_by_id(batch_id, db_path=db)
+
+        assert result.reverted == 1
+        assert result.failed == 0
+        assert f.read_bytes() == original
+        assert hashlib.sha256(f.read_bytes()).hexdigest() == before
+
+    def test_no_active_batch_refuses_and_leaves_the_file_untouched(self, tmp_path):
+        original = b"ORIGINAL-AUDIO-BYTES" * 32
+        f = tmp_path / "t.mp3"
+        f.write_bytes(original)
+
+        with (
+            patch("audio_normalizer.core.normalizer.run_secure_subprocess") as run,
+            patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
+            patch("audio_normalizer.core.normalizer.write_tags_raw"),
+        ):
+            with pytest.raises(UndoSnapshotError, match="No undo batch is active"):
+                apply(str(f), -16.0, MOCK_LOUDNESS)
+
+        run.assert_not_called()
+        assert f.read_bytes() == original
+        assert list(tmp_path.glob("*.tmp*")) == []
+
+    def test_snapshot_failure_leaves_the_file_intact(self, tmp_path):
+        original = b"ORIGINAL-AUDIO-BYTES" * 32
+        f = tmp_path / "t.mp3"
+        f.write_bytes(original)
+        db = tmp_path / "undo.db"
+
+        with active_batch("audio_normalizer", "audio_overwrite", db_path=db):
+            with (
+                patch.object(
+                    BatchUndoLog,
+                    "record_file_overwrite",
+                    side_effect=RuntimeError("db down"),
+                ),
+                patch("audio_normalizer.core.normalizer.run_secure_subprocess") as run,
+                patch(
+                    "audio_normalizer.core.normalizer.read_tags_raw",
+                    return_value=None,
+                ),
+                patch("audio_normalizer.core.normalizer.write_tags_raw"),
+            ):
+                with pytest.raises(UndoSnapshotError, match="db down"):
+                    apply(str(f), -16.0, MOCK_LOUDNESS)
+
+        run.assert_not_called()
+        assert f.read_bytes() == original
+
+    def test_skip_tag_handling_still_snapshots_the_bytes(self, tmp_path):
+        original = b"ORIGINAL-AUDIO-BYTES" * 32
+        encoded = b"ENCODED-AUDIO-BYTES" * 32
+        f = tmp_path / "t.mp3"
+        f.write_bytes(original)
+        db = tmp_path / "undo.db"
+
+        with active_batch(
+            "audio_normalizer", "audio_overwrite", db_path=db
+        ) as batch_id:
+            with (
+                patch(
+                    "audio_normalizer.core.normalizer.run_secure_subprocess",
+                    self._fake_encode(encoded),
+                ),
+                patch("audio_normalizer.core.normalizer.read_tags_raw") as read_tags,
+                patch("audio_normalizer.core.normalizer.write_tags_raw") as write_tags,
+            ):
+                apply(str(f), -16.0, MOCK_LOUDNESS, skip_tag_handling=True)
+            read_tags.assert_not_called()
+            write_tags.assert_not_called()
+            assert f.read_bytes() == encoded
+
+        result = revert_batch_by_id(batch_id, db_path=db)
+
+        assert result.reverted == 1
+        assert f.read_bytes() == original
+
+    def test_a_failed_encode_discards_the_snapshot(self, tmp_path):
+        original = b"ORIGINAL-AUDIO-BYTES" * 32
+        f = tmp_path / "t.mp3"
+        f.write_bytes(original)
+        db = tmp_path / "undo.db"
+
+        with active_batch(
+            "audio_normalizer", "audio_overwrite", db_path=db
+        ) as batch_id:
+            with (
+                patch(
+                    "audio_normalizer.core.normalizer.run_secure_subprocess",
+                    side_effect=RuntimeError("encode failed"),
+                ),
+                patch(
+                    "audio_normalizer.core.normalizer.read_tags_raw",
+                    return_value=None,
+                ),
+            ):
+                with pytest.raises(RuntimeError, match="encode failed"):
+                    apply(str(f), -16.0, MOCK_LOUDNESS)
+            with BatchUndoLog(db_path=db) as check:
+                assert check.get_batch_records(batch_id) == []
+
+        assert f.read_bytes() == original
+        assert list_recent_batches(db_path=db) == []
+
+    def test_a_failed_second_encode_keeps_the_first_snapshot(self, tmp_path):
+        original = b"ORIGINAL-AUDIO-BYTES" * 32
+        encoded = b"ENCODED-AUDIO-BYTES" * 32
+        f = tmp_path / "t.mp3"
+        f.write_bytes(original)
+        db = tmp_path / "undo.db"
+
+        with active_batch(
+            "audio_normalizer", "audio_overwrite", db_path=db
+        ) as batch_id:
+            with (
+                patch(
+                    "audio_normalizer.core.normalizer.run_secure_subprocess",
+                    self._fake_encode(encoded),
+                ),
+                patch(
+                    "audio_normalizer.core.normalizer.read_tags_raw",
+                    return_value=None,
+                ),
+                patch("audio_normalizer.core.normalizer.write_tags_raw"),
+            ):
+                apply(str(f), -16.0, MOCK_LOUDNESS)
+            assert f.read_bytes() == encoded
+            with (
+                patch(
+                    "audio_normalizer.core.normalizer.run_secure_subprocess",
+                    side_effect=RuntimeError("encode failed"),
+                ),
+                patch(
+                    "audio_normalizer.core.normalizer.read_tags_raw",
+                    return_value=None,
+                ),
+            ):
+                with pytest.raises(RuntimeError, match="encode failed"):
+                    apply(str(f), -16.0, MOCK_LOUDNESS)
+            assert f.read_bytes() == encoded
+            with BatchUndoLog(db_path=db) as check:
+                records = check.get_batch_records(batch_id)
+            assert len(records) == 1
+            assert records[0].file_action == "overwrite"
+
+        result = revert_batch_by_id(batch_id, db_path=db)
+
+        assert result.reverted == 1
+        assert f.read_bytes() == original
+
+    def test_record_snapshot_false_does_not_require_a_batch(self, tmp_path):
+        original = b"ORIGINAL-AUDIO-BYTES" * 32
+        encoded = b"ENCODED-AUDIO-BYTES" * 32
+        f = tmp_path / "t.mp3"
+        f.write_bytes(original)
+
+        with (
+            patch(
+                "audio_normalizer.core.normalizer.run_secure_subprocess",
+                self._fake_encode(encoded),
+            ),
+            patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
+            patch("audio_normalizer.core.normalizer.write_tags_raw"),
+        ):
+            apply(str(f), -16.0, MOCK_LOUDNESS, record_snapshot=False)
+
+        assert f.read_bytes() == encoded
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -652,7 +876,14 @@ class TestDeliveryTargets:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
             patch("audio_normalizer.core.normalizer.write_tags_raw"),
         ):
-            achieved = apply(f, -16.0, MOCK_LOUDNESS, true_peak=-1.0, lra=7)
+            achieved = apply(
+                f,
+                -16.0,
+                MOCK_LOUDNESS,
+                record_snapshot=False,
+                true_peak=-1.0,
+                lra=7,
+            )
 
         filters = calls[0][calls[0].index("-af") + 1]
         assert "TP=-1.0" in filters
@@ -675,7 +906,7 @@ class TestDeliveryTargets:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
             patch("audio_normalizer.core.normalizer.write_tags_raw"),
         ):
-            assert apply(f, -16.0, MOCK_LOUDNESS) is None
+            assert apply(f, -16.0, MOCK_LOUDNESS, record_snapshot=False) is None
 
 
 class TestParseOutputTruePeak:
@@ -755,7 +986,7 @@ class TestPcmContainers:
         loudness = measure(source, target)
         assert loudness is not None
 
-        apply(source, target, loudness)
+        apply(source, target, loudness, record_snapshot=False)
 
         after = AudioSegment.from_file(source)
         assert source_bit_depth(source) == bits, "the re-encode changed the depth"
@@ -797,7 +1028,7 @@ class TestPcmContainers:
             patch("audio_normalizer.core.normalizer.read_tags_raw", return_value=None),
             patch("audio_normalizer.core.normalizer.write_tags_raw"),
         ):
-            apply(source, -16.0, MOCK_LOUDNESS)
+            apply(source, -16.0, MOCK_LOUDNESS, record_snapshot=False)
 
         cmd = calls[0]
         codecs = [cmd[index + 1] for index, arg in enumerate(cmd) if arg == "-c:a"]

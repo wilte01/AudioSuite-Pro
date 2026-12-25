@@ -1,3 +1,6 @@
+# Changed in 3.8.0: delete and asx-stub actions need an active undo batch, so
+# live tests open one and the new tests cover undo, refusal and snapshot failure
+# (WP-12).
 # Changed in 2.6.0: exact matching (F-E9) and the exact/perceptual merge rule.
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
 """Tests for the duplicate scan: walk, cache reuse, and the quarantine move.
@@ -19,10 +22,17 @@ import os
 import shutil
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
 from audio_suite_shared.asx_stub import read_stub
+from audio_suite_shared.batch_undo import (
+    BatchUndoLog,
+    active_batch,
+    list_recent_batches,
+    revert_batch_by_id,
+)
 from audio_suite_shared.optional_deps import InstallOutcome
 from audio_suite_shared.run_stop import clear_stop, request_stop
 from audio_suite_shared.tag_helper_reader import (
@@ -50,6 +60,7 @@ from duplicate_finder.core.file_processor import (
     STATUS_KEEP,
     STATUS_MOVED,
     STATUS_NO_FINGERPRINT,
+    STATUS_REFUSED,
     STATUS_STUBBED,
     UNDO_OPERATION,
     default_quarantine_dir,
@@ -896,13 +907,14 @@ class TestDeleteDisposition:
         before = sha256(keeper)
         recorder = Recorder()
 
-        run_duplicate_scan(
-            str(library),
-            False,
-            ScanSettings(disposition="delete"),
-            on_complete=recorder.on_complete,
-            on_error=recorder.on_error,
-        )
+        with active_batch("duplicate_finder", UNDO_OPERATION):
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="delete"),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
 
         assert recorder.errors == []
         payload = recorder.completion
@@ -967,13 +979,14 @@ class TestDeleteDisposition:
         )
         recorder = Recorder()
 
-        run_duplicate_scan(
-            str(library),
-            False,
-            ScanSettings(disposition="delete"),
-            on_complete=recorder.on_complete,
-            on_error=recorder.on_error,
-        )
+        with active_batch("duplicate_finder", UNDO_OPERATION):
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="delete"),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
 
         assert len(recorder.errors) == 1
         assert "could not be prepared automatically" in recorder.errors[0]
@@ -1003,13 +1016,14 @@ class TestDeleteDisposition:
         monkeypatch.setattr(file_processor, "ensure_trash_available", _install)
         recorder = Recorder()
 
-        run_duplicate_scan(
-            str(library),
-            False,
-            ScanSettings(disposition="delete"),
-            on_complete=recorder.on_complete,
-            on_error=recorder.on_error,
-        )
+        with active_batch("duplicate_finder", UNDO_OPERATION):
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="delete"),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
 
         assert installs == [True]
         assert recorder.completion["deleted"] == 3
@@ -1044,13 +1058,14 @@ class TestStubDisposition:
         before = sha256(keeper)
         recorder = Recorder()
 
-        run_duplicate_scan(
-            str(library),
-            False,
-            ScanSettings(disposition="asx-stub"),
-            on_complete=recorder.on_complete,
-            on_error=recorder.on_error,
-        )
+        with active_batch("duplicate_finder", UNDO_OPERATION):
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="asx-stub"),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
 
         assert recorder.errors == []
         payload = recorder.completion
@@ -1102,13 +1117,14 @@ class TestStubDisposition:
         monkeypatch.setattr(file_processor, "write_stub", _fail)
         recorder = Recorder()
 
-        run_duplicate_scan(
-            str(library),
-            False,
-            ScanSettings(disposition="asx-stub"),
-            on_complete=recorder.on_complete,
-            on_error=recorder.on_error,
-        )
+        with active_batch("duplicate_finder", UNDO_OPERATION):
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="asx-stub"),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
 
         assert recorder.errors == []
         assert trashed.paths == []
@@ -1136,12 +1152,13 @@ class TestStubDisposition:
         existing.write_text("keep me", encoding="utf-8")
         recorder = Recorder()
 
-        run_duplicate_scan(
-            str(library),
-            False,
-            ScanSettings(disposition="asx-stub"),
-            on_complete=recorder.on_complete,
-        )
+        with active_batch("duplicate_finder", UNDO_OPERATION):
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="asx-stub"),
+                on_complete=recorder.on_complete,
+            )
 
         assert existing.read_text(encoding="utf-8") == "keep me"
         assert (library / "song_96 (2).asx").exists()
@@ -1176,12 +1193,13 @@ class TestStubDisposition:
         self, library: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _install_trash(monkeypatch)
-        run_duplicate_scan(
-            str(library),
-            False,
-            ScanSettings(disposition="asx-stub"),
-            on_complete=Recorder().on_complete,
-        )
+        with active_batch("duplicate_finder", UNDO_OPERATION):
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="asx-stub"),
+                on_complete=Recorder().on_complete,
+            )
         recorder = Recorder()
 
         run_duplicate_scan(
@@ -1193,3 +1211,269 @@ class TestStubDisposition:
 
         assert recorder.completion["groups"] == 0
         assert recorder.completion["duplicates"] == 0
+
+
+class TestUndoAndRefusal:
+    """Changed in 3.8.0 (WP-12): Trash actions are snapshot-or-refuse."""
+
+    DUPLICATES = ("song_96.mp3", "song_128.mp3", "song_320.mp3")
+
+    @pytest.mark.integration
+    def test_delete_then_revert_restores_the_duplicate_bytes(
+        self, library: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        trashed = _install_trash(monkeypatch)
+        before = {name: sha256(library / name) for name in self.DUPLICATES}
+        keeper_before = sha256(library / "song.flac")
+        db = tmp_path / "undo.db"
+        recorder = Recorder()
+
+        with active_batch("duplicate_finder", UNDO_OPERATION, db_path=db) as batch_id:
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="delete"),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
+        assert recorder.completion["deleted"] == 3
+        for name in self.DUPLICATES:
+            assert not (library / name).exists()
+
+        result = revert_batch_by_id(batch_id, db_path=db)
+
+        assert result.reverted == 3
+        assert result.failed == 0
+        for name in self.DUPLICATES:
+            restored = library / name
+            assert restored.exists()
+            assert sha256(restored) == before[name]
+        assert sha256(library / "song.flac") == keeper_before
+        assert len(trashed.paths) == 3
+
+    @pytest.mark.integration
+    def test_stub_then_revert_restores_the_audio_and_removes_the_stubs(
+        self, library: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        _install_trash(monkeypatch)
+        before = {name: sha256(library / name) for name in self.DUPLICATES}
+        db = tmp_path / "undo.db"
+        recorder = Recorder()
+
+        with active_batch("duplicate_finder", UNDO_OPERATION, db_path=db) as batch_id:
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="asx-stub"),
+                on_complete=recorder.on_complete,
+                on_error=recorder.on_error,
+            )
+        assert recorder.completion["stubbed"] == 3
+        stubs = sorted(library.glob("song_*.asx"))
+        assert [stub.name for stub in stubs] == [
+            "song_128.asx",
+            "song_320.asx",
+            "song_96.asx",
+        ]
+
+        result = revert_batch_by_id(batch_id, db_path=db)
+
+        assert result.failed == 0
+        for name in self.DUPLICATES:
+            assert sha256(library / name) == before[name]
+        assert list(library.glob("*.asx")) == []
+
+    @pytest.mark.integration
+    def test_delete_without_an_active_batch_refuses_and_keeps_every_file(
+        self, library: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        trashed = _install_trash(monkeypatch)
+        before = {path.name: sha256(path) for path in library.iterdir()}
+        recorder = Recorder()
+
+        run_duplicate_scan(
+            str(library),
+            False,
+            ScanSettings(disposition="delete"),
+            on_complete=recorder.on_complete,
+        )
+
+        payload = recorder.completion
+        assert payload["deleted"] == 0
+        assert payload["errors"] == 3
+        assert trashed.paths == []
+        assert {path.name: sha256(path) for path in library.iterdir()} == before
+        refused = [
+            line for line in payload["log_entries"] if line.startswith(STATUS_REFUSED)
+        ]
+        assert len(refused) == 3
+        assert all("No undo batch is active" in line for line in refused)
+
+    @pytest.mark.integration
+    def test_stub_without_an_active_batch_refuses_and_writes_no_stub(
+        self, library: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        trashed = _install_trash(monkeypatch)
+        before = {path.name: sha256(path) for path in library.iterdir()}
+        recorder = Recorder()
+
+        run_duplicate_scan(
+            str(library),
+            False,
+            ScanSettings(disposition="asx-stub"),
+            on_complete=recorder.on_complete,
+        )
+
+        payload = recorder.completion
+        assert payload["stubbed"] == 0
+        assert payload["errors"] == 3
+        assert trashed.paths == []
+        assert list(library.glob("*.asx")) == []
+        assert {path.name: sha256(path) for path in library.iterdir()} == before
+
+    @pytest.mark.integration
+    def test_delete_snapshot_failure_refuses_and_leaves_the_file_intact(
+        self, library: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        trashed = _install_trash(monkeypatch)
+        before = {name: sha256(library / name) for name in self.DUPLICATES}
+        db = tmp_path / "undo.db"
+        recorder = Recorder()
+
+        with active_batch("duplicate_finder", UNDO_OPERATION, db_path=db):
+            with patch.object(
+                BatchUndoLog,
+                "record_file_delete",
+                side_effect=RuntimeError("db down"),
+            ):
+                run_duplicate_scan(
+                    str(library),
+                    False,
+                    ScanSettings(disposition="delete"),
+                    on_complete=recorder.on_complete,
+                )
+
+        payload = recorder.completion
+        assert payload["deleted"] == 0
+        assert payload["errors"] == 3
+        assert trashed.paths == []
+        for name in self.DUPLICATES:
+            assert sha256(library / name) == before[name]
+        refused = [
+            line for line in payload["log_entries"] if line.startswith(STATUS_REFUSED)
+        ]
+        assert len(refused) == 3
+        assert all("db down" in line for line in refused)
+
+    @pytest.mark.integration
+    def test_stub_snapshot_failure_removes_the_stub_and_keeps_the_audio(
+        self, library: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        trashed = _install_trash(monkeypatch)
+        before = {name: sha256(library / name) for name in self.DUPLICATES}
+        db = tmp_path / "undo.db"
+        recorder = Recorder()
+
+        with active_batch("duplicate_finder", UNDO_OPERATION, db_path=db) as batch_id:
+            with patch.object(
+                BatchUndoLog,
+                "record_file_reorg",
+                side_effect=RuntimeError("db down"),
+            ):
+                run_duplicate_scan(
+                    str(library),
+                    False,
+                    ScanSettings(disposition="asx-stub"),
+                    on_complete=recorder.on_complete,
+                )
+            with BatchUndoLog(db_path=db) as check:
+                assert check.get_batch_records(batch_id) == []
+
+        payload = recorder.completion
+        assert payload["stubbed"] == 0
+        assert payload["errors"] == 3
+        assert trashed.paths == []
+        assert list(library.glob("*.asx")) == []
+        for name in self.DUPLICATES:
+            assert sha256(library / name) == before[name]
+        refused = [
+            line for line in payload["log_entries"] if line.startswith(STATUS_REFUSED)
+        ]
+        assert len(refused) == 3
+        assert all("db down" in line for line in refused)
+        assert list_recent_batches(db_path=db) == []
+
+    @pytest.mark.integration
+    def test_delete_trash_failure_discards_the_snapshot(
+        self, library: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        def _fail_trash(_path: str) -> None:
+            raise OSError("trash denied")
+
+        monkeypatch.setattr(file_processor, "trash_available", lambda: True)
+        monkeypatch.setattr(file_processor, "move_to_trash", _fail_trash)
+        before = {name: sha256(library / name) for name in self.DUPLICATES}
+        db = tmp_path / "undo.db"
+        recorder = Recorder()
+
+        with active_batch("duplicate_finder", UNDO_OPERATION, db_path=db) as batch_id:
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="delete"),
+                on_complete=recorder.on_complete,
+            )
+            with BatchUndoLog(db_path=db) as check:
+                assert check.get_batch_records(batch_id) == []
+
+        payload = recorder.completion
+        assert payload["deleted"] == 0
+        assert payload["errors"] == 3
+        for name in self.DUPLICATES:
+            assert sha256(library / name) == before[name]
+        assert list_recent_batches(db_path=db) == []
+
+    @pytest.mark.integration
+    def test_stub_trash_failure_discards_the_delete_snapshot_and_keeps_the_stub(
+        self, library: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        def _fail_trash(_path: str) -> None:
+            raise OSError("trash denied")
+
+        monkeypatch.setattr(file_processor, "trash_available", lambda: True)
+        monkeypatch.setattr(file_processor, "move_to_trash", _fail_trash)
+        before = {name: sha256(library / name) for name in self.DUPLICATES}
+        db = tmp_path / "undo.db"
+        recorder = Recorder()
+
+        with active_batch("duplicate_finder", UNDO_OPERATION, db_path=db) as batch_id:
+            run_duplicate_scan(
+                str(library),
+                False,
+                ScanSettings(disposition="asx-stub"),
+                on_complete=recorder.on_complete,
+            )
+            with BatchUndoLog(db_path=db) as check:
+                records = check.get_batch_records(batch_id)
+
+        payload = recorder.completion
+        assert payload["stubbed"] == 0
+        assert payload["errors"] == 3
+        for name in self.DUPLICATES:
+            assert sha256(library / name) == before[name]
+        stubs = sorted(library.glob("song_*.asx"))
+        assert len(stubs) == 3
+        assert len(records) == 3
+        assert {record.file_action for record in records} == {"copy"}
+        assert {record.dest_path for record in records} == {str(stub) for stub in stubs}
+        assert any(
+            line.startswith(STATUS_ERROR) and "stub written" in line
+            for line in payload["log_entries"]
+        )
+
+        result = revert_batch_by_id(batch_id, db_path=db)
+
+        assert result.failed == 0
+        assert list(library.glob("song_*.asx")) == []
+        for name in self.DUPLICATES:
+            assert sha256(library / name) == before[name]

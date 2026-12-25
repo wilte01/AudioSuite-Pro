@@ -4,6 +4,8 @@
 # keeper, so a byte copy beside a retagged one keeps its stronger claim (D-22).
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
 # Changed in 3.3.1: the scan phases and the action loop check the stop signal.
+# Changed in 3.8.0: delete and asx-stub record undo snapshots before the Trash
+# move and refuse the action when no snapshot can be recorded (WP-12).
 """The duplicate scan: fingerprinter, reporter and quarantine mover.
 
 One entry point, :func:`run_duplicate_scan`, drives the whole run and publishes
@@ -57,8 +59,13 @@ from audio_suite_shared.asx_stub import (
 )
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.batch_undo import (
+    UndoSnapshotError,
+    discard_file_snapshot,
     get_active_batch_id,
+    record_file_delete_snapshot_strict,
     record_file_reorg_snapshot,
+    record_file_reorg_snapshot_strict,
+    require_active_batch,
 )
 from audio_suite_shared.exceptions import map_to_audio_error, user_message_for
 from audio_suite_shared.run_stop import stop_requested, stopped_note
@@ -97,6 +104,7 @@ STATUS_DUPLICATE = "[DUPLICATE]"
 STATUS_MOVED = "[MOVED]"
 STATUS_DELETED = "[DELETED]"
 STATUS_STUBBED = "[STUBBED]"
+STATUS_REFUSED = "[REFUSED]"
 
 #: How the report names each exact-matching choice, once, so the header and the
 #: guide read the same words.
@@ -577,6 +585,100 @@ def _scan_was_stopped(outcome: ScanOutcome) -> bool:
     return True
 
 
+def _quarantine_duplicate(path: str, quarantine_dir: str, outcome: ScanOutcome) -> bool:
+    """Move one duplicate to quarantine; return True on error."""
+    try:
+        destination = quarantine_file(path, quarantine_dir)
+    except OSError as exc:
+        outcome.log_entries.append(f"{STATUS_ERROR} {path} | move failed: {exc}\n")
+        return True
+    outcome.quarantined += 1
+    outcome.log_entries.append(f"{STATUS_MOVED} {path} -> {destination}\n")
+    return False
+
+
+def _delete_duplicate(path: str, outcome: ScanOutcome) -> bool:
+    """Delete one duplicate after a strict snapshot; return True on error."""
+    try:
+        record_file_delete_snapshot_strict(path)
+    except UndoSnapshotError as exc:
+        outcome.log_entries.append(f"{STATUS_REFUSED} {path} | {exc}\n")
+        return True
+    try:
+        move_to_trash(path)
+    except (OSError, TrashUnavailableError) as exc:
+        discard_file_snapshot(path, "delete")
+        outcome.log_entries.append(f"{STATUS_ERROR} {path} | Trash failed: {exc}\n")
+        return True
+    outcome.deleted += 1
+    outcome.log_entries.append(f"{STATUS_DELETED} {path} -> Recycle Bin\n")
+    return False
+
+
+def _stub_duplicate(path: str, keeper_path: str, outcome: ScanOutcome) -> bool:
+    """Replace one duplicate with a verified stub; return True on error.
+
+    The duplicate's bytes are recorded strictly before Trash, and the stub is
+    recorded as a reorg ``"copy"`` so a revert removes the stub too.
+    """
+    try:
+        require_active_batch()
+    except UndoSnapshotError as exc:
+        outcome.log_entries.append(f"{STATUS_REFUSED} {path} | {exc}\n")
+        return True
+    stub_path = stub_path_for(path)
+    try:
+        metadata = with_keeper(snapshot_tags(path), keeper_path)
+        write_stub(stub_path, metadata)
+        _verify_stub(stub_path, keeper_path)
+    except Exception as exc:  # noqa: BLE001 - stub failure is logged per file
+        stub_path.unlink(missing_ok=True)
+        outcome.log_entries.append(f"{STATUS_ERROR} {path} | stub not written: {exc}\n")
+        return True
+    # Record the duplicate's bytes for undo and the stub as a copy.  A
+    # snapshot failure takes the stub back out and leaves the duplicate alone.
+    try:
+        record_file_delete_snapshot_strict(path)
+        record_file_reorg_snapshot_strict(path, str(stub_path), "copy")
+    except UndoSnapshotError as exc:
+        stub_path.unlink(missing_ok=True)
+        discard_file_snapshot(path, "delete")
+        discard_file_snapshot(path, "copy", dest_path=str(stub_path))
+        outcome.log_entries.append(f"{STATUS_REFUSED} {path} | {exc}\n")
+        return True
+    try:
+        move_to_trash(path)
+    except (OSError, TrashUnavailableError) as exc:
+        # The duplicate stays put, so drop its delete record; the copy record
+        # stays because the stub remains on disk.
+        discard_file_snapshot(path, "delete")
+        outcome.log_entries.append(
+            f"{STATUS_ERROR} {path} | stub written but the duplicate "
+            f"was not removed: {exc}\n"
+        )
+        return True
+    outcome.stubbed += 1
+    outcome.log_entries.append(
+        f"{STATUS_STUBBED} {path} -> {stub_path} (keeper: {keeper_path})\n"
+    )
+    return False
+
+
+def _action_live_duplicate(
+    path: str,
+    keeper_path: str,
+    disposition: str,
+    quarantine_dir: str,
+    outcome: ScanOutcome,
+) -> bool:
+    """Apply *disposition* to one live duplicate; return True on error."""
+    if disposition == Disposition.QUARANTINE.value:
+        return _quarantine_duplicate(path, quarantine_dir, outcome)
+    if disposition == Disposition.DELETE.value:
+        return _delete_duplicate(path, outcome)
+    return _stub_duplicate(path, keeper_path, outcome)
+
+
 def run_duplicate_scan(
     dir_path: str,
     is_dry_run: bool,
@@ -729,58 +831,10 @@ def run_duplicate_scan(
                 continue
 
             path = member.record.path
-            if disposition == Disposition.QUARANTINE.value:
-                try:
-                    destination = quarantine_file(path, quarantine_dir)
-                except OSError as exc:
-                    action_errors += 1
-                    outcome.log_entries.append(
-                        f"{STATUS_ERROR} {path} | move failed: {exc}\n"
-                    )
-                    continue
-                outcome.quarantined += 1
-                outcome.log_entries.append(f"{STATUS_MOVED} {path} -> {destination}\n")
-                continue
-
-            if disposition == Disposition.DELETE.value:
-                try:
-                    move_to_trash(path)
-                except (OSError, TrashUnavailableError) as exc:
-                    action_errors += 1
-                    outcome.log_entries.append(
-                        f"{STATUS_ERROR} {path} | Trash failed: {exc}\n"
-                    )
-                    continue
-                outcome.deleted += 1
-                outcome.log_entries.append(f"{STATUS_DELETED} {path} -> Recycle Bin\n")
-                continue
-
-            stub_path = stub_path_for(path)
-            try:
-                metadata = with_keeper(snapshot_tags(path), group.keeper.path)
-                write_stub(stub_path, metadata)
-                _verify_stub(stub_path, group.keeper.path)
-            except Exception as exc:  # noqa: BLE001 - stub failure is logged per file
-                stub_path.unlink(missing_ok=True)
+            if _action_live_duplicate(
+                path, group.keeper.path, disposition, quarantine_dir, outcome
+            ):
                 action_errors += 1
-                outcome.log_entries.append(
-                    f"{STATUS_ERROR} {path} | stub not written: {exc}\n"
-                )
-                continue
-            try:
-                move_to_trash(path)
-            except (OSError, TrashUnavailableError) as exc:
-                action_errors += 1
-                outcome.log_entries.append(
-                    f"{STATUS_ERROR} {path} | stub written but the duplicate "
-                    f"was not removed: {exc}\n"
-                )
-                continue
-            outcome.stubbed += 1
-            outcome.log_entries.append(
-                f"{STATUS_STUBBED} {path} -> {stub_path} "
-                f"(keeper: {group.keeper.path})\n"
-            )
 
     if not groups:
         outcome.log_entries.append("No duplicate recordings found.\n")

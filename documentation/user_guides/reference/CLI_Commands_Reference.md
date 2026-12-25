@@ -37,27 +37,32 @@ refuses, because it has no tag handler for it. Every other supported container
 is scrubbed.
 
 ```bash
-audiosuite scrub <directory> [--preserve-lyrics/--no-preserve-lyrics]
+audiosuite scrub <directory> [--keep-tags TAGS]
+    [--preserve-lyrics/--no-preserve-lyrics]
     [--recursive/--no-recursive] [OPTIONS]
 ```
 
 **Options:**
 
+- `--keep-tags TAGS` — comma-separated custom tags to keep; an empty value keeps none. Overrides the saved checklist for this run only; omit it to use the saved `metadata_scrubber_kept_tags` selection
 - `--preserve-lyrics` / `--no-preserve-lyrics` — Keep the lyrics frames (default: preserve)
 - `--preserve-album-artist` / `--no-preserve-album-artist` — Keep the album-artist frame (default: preserve)
 - `--preserve-embedded-art` / `--no-preserve-embedded-art` — Keep embedded artwork (default: preserve)
 - `--recursive` / `--no-recursive` — Scan sub-folders; the report names each file by its path inside the scanned folder (default: off)
 
-The three flags do not cover custom fields. The command also preserves every
-custom tag the Metadata Scrubber window kept on its last live run (the saved
-`metadata_scrubber_kept_tags` selection in `audio_suite_config.json`), so a
-headless run keeps the same custom tags the window's checklist would.
+The three flags do not cover custom fields. By default the command preserves
+every custom tag the Metadata Scrubber window kept on its last live run (the
+saved `metadata_scrubber_kept_tags` selection in `audio_suite_config.json`), so
+a headless run keeps the same custom tags the window's checklist would. Pass
+`--keep-tags` to override that selection for one run without changing what the
+window saved.
 
 **Examples:**
 
 ```bash
 audiosuite scrub "D:\Music\Downloads" --dry
 audiosuite scrub "D:\Music\Downloads" --no-preserve-embedded-art
+audiosuite scrub "D:\Music\Downloads" --live --keep-tags "ARTISTGENRE,TITLEGENRE"
 ```
 
 ### Audio Fingerprinter
@@ -524,7 +529,11 @@ A plain playlist copies its referenced audio and removes the playlist as
 before. A playlist carrying the `AudioSuite:stub-version` marker is restored:
 the kept audio is copied under the stub's stem and the keeper's extension, the
 stub's tag snapshot is applied, and the stub is removed only after the final
-file exists. A failed restore leaves the stub in place.
+file exists. A failed restore leaves the stub in place. A plain playlist's
+removal is recorded in the suite's undo history before the playlist is sent to
+the Trash or unlinked, so undo restores it; when that snapshot cannot be
+recorded the playlist is left in place and the item fails as `AUDIO COPIED BUT
+ASX REMOVAL FAILED: <reason>`.
 
 **Examples:**
 
@@ -783,7 +792,13 @@ audiosuite duplicates <directory> [--on-duplicate MODE] [--threshold F] [--exact
 Quarantine moves the non-keepers and records each move in the suite's undo
 history. Delete and `asx-stub` send them to the Recycle Bin instead; neither
 calls a permanent delete, and the stub can be restored later with `asx-extract`.
-The first Delete or `asx-stub` run installs Recycle Bin support automatically.
+Every removal is recorded in the undo history before the file is touched (the
+duplicate's bytes for delete; the duplicate's bytes and the stub for
+`asx-stub`), so Undo Tag Edits brings the audio back and removes the stub.
+When no undo batch is active or the snapshot cannot be recorded, the action is
+refused: the report shows `[REFUSED]` with the reason and the file is left
+untouched. The first Delete or `asx-stub` run installs Recycle Bin support
+automatically.
 The JSON payload adds `groups`, `duplicates`, `exact_groups`, `exact_duplicates`,
 `hashed`, `quarantined`, `deleted` and `stubbed` to the shared counters. The
 report labels a byte-identical copy `[EXACT]` and one that only matches after
@@ -1643,10 +1658,17 @@ GUI and CLI differ only in what starts them:
 
 List, inspect, and revert the undo batches written by the suite's batch tools
 (for example BPM Analyzer, Tempo Analyzer, ReplayGain Analyzer, Genre Sync,
-Metadata Scrubber, Tag Field Updater, Tag Editor and File Reorganizer). A
-batch collects every file a single run touched; `undo` restores the pre-run
-tags, restores the original audio bytes for an in-place audio tool, or
-reverses file copies and moves.
+Metadata Scrubber, Tag Field Updater, Tag Editor, File Reorganizer, Duplicate
+Finder, ASX Playlist Extractor and the Audio Refinery). A batch collects every
+file a single run touched; `undo` restores the pre-run tags, restores the
+original audio bytes for an in-place audio tool (including a normalise
+rewrite), reverses file copies and moves, puts back deleted files and removed
+playlists, and removes stubs a run wrote. Duplicate Finder's delete and
+`asx-stub` handlings, ASX Playlist Extractor playlist removal and the Audio
+Normaliser's own rewrite snapshot strictly first: when no batch is active or
+the snapshot cannot be recorded, the action is refused and the file is left
+untouched. Other in-place tools keep a best-effort snapshot: an unbatched run
+still writes without an undo entry.
 
 ```bash
 python utilities/undo.py list [--limit N] [--db PATH]

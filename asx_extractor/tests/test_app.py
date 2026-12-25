@@ -14,6 +14,10 @@ Changed in 2.9.0: the window composes ``SuiteApp``, so the shell's widget
 names and its completion replace the six-stage checklist and the hand-enabled
 log button, and ``_run`` takes the folder, mode and subfolder choice as
 arguments (C1 stage 2).
+
+Changed in 3.8.0: the live-run tests open a real undo batch and remove mocks
+return an (ok, reason) pair, because a playlist removal is now refused unless
+its delete snapshot is recorded (WP-12).
 """
 
 from __future__ import annotations
@@ -262,8 +266,7 @@ class TestRunAutoEnd:
     def test_auto_end_schedules_destroy(self, tmp_path: Path) -> None:
         tool = _make_tool(folder=str(tmp_path), auto_end=True)
 
-        with patch("asx_extractor.app.active_batch", MagicMock()):
-            _run(tool)
+        _run(tool)
 
         # root.after must have been called with (2000, root.destroy)
         destroy_calls = [c for c in tool.root.after.call_args_list if c.args[0] == 2000]
@@ -273,8 +276,7 @@ class TestRunAutoEnd:
     def test_no_auto_end_does_not_schedule_destroy(self, tmp_path: Path) -> None:
         tool = _make_tool(folder=str(tmp_path), auto_end=False)
 
-        with patch("asx_extractor.app.active_batch", MagicMock()):
-            _run(tool)
+        _run(tool)
 
         destroy_calls = [c for c in tool.root.after.call_args_list if c.args[0] == 2000]
         assert len(destroy_calls) == 0
@@ -293,7 +295,6 @@ class TestRunLogWriteSuccess:
         tool = _make_tool(folder=str(tmp_path))
 
         with (
-            patch("asx_extractor.app.active_batch", MagicMock()),
             patch(
                 "asx_extractor.app.file_ops.write_extraction_log",
                 return_value=True,
@@ -321,7 +322,6 @@ class TestRunLogWriteFailureEndToEnd:
         tool = _make_tool(folder=str(tmp_path))
 
         with (
-            patch("asx_extractor.app.active_batch", MagicMock()),
             patch(
                 "asx_extractor.app.file_ops.write_extraction_log",
                 return_value=False,
@@ -399,7 +399,6 @@ class TestRunCopyFailureHandling:
 
         with (
             patch("asx_extractor.core.file_ops.SEND2TRASH_AVAILABLE", False),
-            patch("asx_extractor.app.active_batch", MagicMock()),
         ):
             _run(tool)
 
@@ -430,7 +429,6 @@ class TestRunCopyFailureHandling:
 
         with (
             patch("asx_extractor.core.file_ops.SEND2TRASH_AVAILABLE", False),
-            patch("asx_extractor.app.active_batch", MagicMock()),
         ):
             _run(tool)
 
@@ -459,7 +457,6 @@ class TestRunCopyFailureHandling:
         with (
             patch("asx_extractor.app.file_ops.copy_audio_file", return_value=False),
             patch("asx_extractor.app.file_ops.remove_asx_file") as mock_remove,
-            patch("asx_extractor.app.active_batch", MagicMock()),
         ):
             _run(tool)
             mock_remove.assert_not_called()
@@ -487,8 +484,10 @@ class TestRunCopyFailureHandling:
 
         with (
             patch("asx_extractor.app.file_ops.copy_audio_file", return_value=True),
-            patch("asx_extractor.app.file_ops.remove_asx_file", return_value=False),
-            patch("asx_extractor.app.active_batch", MagicMock()),
+            patch(
+                "asx_extractor.app.file_ops.remove_asx_file",
+                return_value=(False, "trash denied"),
+            ),
         ):
             _run(tool)
 

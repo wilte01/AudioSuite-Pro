@@ -14,6 +14,9 @@ Changed in 2.9.1: a folder with no playlist is reported through
 ``on_error`` instead of finishing a zero-file run, so `asx-extract`
 exits 1 and its ``--json`` document carries the reason.
 Changed in 3.3.1: the playlist loop checks the shared stop signal.
+Changed in 3.8.0: discovery and the live copy/remove step use the shared
+``core.file_ops`` helpers, so removal failures carry the reason from
+``remove_asx_file``, including an undo-snapshot refusal (WP-12).
 """
 
 from __future__ import annotations
@@ -27,7 +30,6 @@ from typing import Any
 
 import click
 
-from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_base import (
     _echo,
     _opt_dir,
@@ -41,27 +43,6 @@ from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.run_stop import stop_requested, stopped_note
 
 logger = logging.getLogger(__name__)
-
-
-def _discover_asx_files(source_dir: Path, recursive: bool) -> list[Path]:
-    """Return the ASX playlists to process, sorted.
-
-    Args:
-        source_dir: The selected directory.
-        recursive: Whether to include sub-folders.
-
-    Returns:
-        Playlist paths; the default is the top level only, preserving the
-        extractor's existing behaviour.
-    """
-    candidates = source_dir.rglob("*") if recursive else source_dir.iterdir()
-    return sorted(
-        {
-            path
-            for path in candidates
-            if path.is_file() and path.suffix.lower() == ".asx"
-        }
-    )
 
 
 def _no_op(**kwargs: Any) -> None:
@@ -84,9 +65,8 @@ def run_cli_extraction(
     """Run ASX extraction with CLI progress callbacks."""
     from asx_extractor.core.asx_parser import process_asx_file
     from asx_extractor.core.file_ops import (
-        copy_audio_file,
-        recreate_from_stub,
-        remove_asx_file,
+        discover_asx_files,
+        extract_live_successes,
         write_extraction_log,
     )
 
@@ -106,7 +86,7 @@ def run_cli_extraction(
         on_progress(display_text=msg)
 
     try:
-        asx_files = _discover_asx_files(source_dir, recursive)
+        asx_files = discover_asx_files(source_dir, recursive)
         total = len(asx_files)
         _log(f"Found {total} ASX file(s) in {source_dir}")
         on_progress(processed=0, total=total, display_text="Scanning ASX files...")
@@ -143,47 +123,10 @@ def run_cli_extraction(
             recreated = 0
             _log("STOPPED: no audio was copied and no ASX file was removed")
         elif not is_dry_run:
-            with active_batch("asx_extractor", "file_reorg"):
-                copy_failed: dict[Path, str] = {}
-                recreated = 0
-                _log("Copying audio files...")
-                for item in successes:
-                    if item.get("stub") is not None:
-                        ok, reason = recreate_from_stub(
-                            item["asx_path"], item["audio_path"], item["stub"]
-                        )
-                        if not ok:
-                            copy_failed[item["asx_path"]] = f"RECREATE FAILED: {reason}"
-                            _log(f"  [RECREATE FAIL] {item['asx_fn']}: {reason}")
-                        else:
-                            recreated += 1
-                    elif not copy_audio_file(item["audio_path"], source_dir):
-                        copy_failed[item["asx_path"]] = "COPY FAILED"
-                        _log(f"  [COPY FAIL] {item['audio_path'].name}")
-
-                remaining_successes = []
-                _log("Removing ASX files...")
-                for item in successes:
-                    if item["asx_path"] in copy_failed:
-                        failures.append(
-                            {
-                                "asx_fn": item["asx_fn"],
-                                "audio_path": str(item["audio_path"]),
-                                "reason": copy_failed[item["asx_path"]],
-                            }
-                        )
-                        continue
-                    if not remove_asx_file(item["asx_path"]):
-                        failures.append(
-                            {
-                                "asx_fn": item["asx_fn"],
-                                "audio_path": str(item["audio_path"]),
-                                "reason": "AUDIO COPIED BUT ASX REMOVAL FAILED",
-                            }
-                        )
-                        continue
-                    remaining_successes.append(item)
-                successes = remaining_successes
+            successes, live_failures, recreated = extract_live_successes(
+                successes, source_dir, log=_log
+            )
+            failures.extend(live_failures)
         else:
             recreated = 0
             _log("[Dry Run] Would copy audio and remove ASX files")

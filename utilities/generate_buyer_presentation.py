@@ -29,6 +29,11 @@ Changed in 3.8.0: refreshes the measured figures after WP-11
 (59,657 Markdown lines, 16,679 collected tests, 437,417 total Python lines,
 £281k - 820k replacement range, 245k test lines on the cover) and keeps the
 commit card (889 commits in 93 days).
+
+Changed in 3.8.0: refreshes the measured figures after WP-12
+(59,775 Markdown lines, 16,729 collected tests, 439,178 total Python lines,
+£282k - 823k replacement range, 246k test lines on the cover) and the commit
+card (890 commits in 93 days).
 """
 
 from __future__ import annotations
@@ -60,14 +65,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (59,657 exact at 3.8.0).
-MARKDOWN_LINES = "59,700"
+#: Rounded Markdown line count quoted on slide 7 (59,775 exact at 3.8.0).
+MARKDOWN_LINES = "59,800"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "193k"
 PRODUCTION_ROUND = "193,000"
-TEST_COUNT = "16,679"
-TEST_MODULES = "580"
-REPLACEMENT_RANGE = "£281k - 820k (central ~437k)"
+TEST_COUNT = "16,729"
+TEST_MODULES = "581"
+REPLACEMENT_RANGE = "£282k - 823k (central ~439k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -560,7 +565,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "245k lines of tests alongside",
+            "246k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
@@ -868,7 +873,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("889", "commits in 93 days", "one continuous build cycle", NAVY),
+        ("890", "commits in 93 days", "one continuous build cycle", NAVY),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(

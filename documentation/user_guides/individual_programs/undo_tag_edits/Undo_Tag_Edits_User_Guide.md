@@ -27,13 +27,14 @@ You can also launch Undo Tag Edits directly by double-clicking Undo_Tag_Edits.py
 
 Every time you run a tag-editing tool, Audio Suite saves a copy of the tags exactly as they were before that run. Tools that rewrite audio in place (for example Audio Refinery, Channel Tools, Restoration and Spectral Repair) save the whole file instead, so undoing one of those runs brings back the original audio byte for byte. Choose a run below and restore your files to the way they were before it happened.
 
-Undo history is recorded automatically by the tools that change tag metadata, by the tools that repair audio in place, and by the Tag-Based File Reorganizer. Typical examples:
+Undo history is recorded automatically by the tools that change tag metadata, by the tools that repair audio in place, by the File Reorganizer, and by the tools that remove duplicates or playlists. Typical examples:
 
 - **Tag edits: **anything written by a batch tag run, such as BPM, tempo, key, mood, genre, ReplayGain tags or embedded album artwork — the original tags (or cover image) are restored.
-- **In-place audio writes: **files rewritten in place by Audio Refinery, Channel Tools, Restoration or Spectral Repair are put back exactly as they were before the run — the original audio, byte for byte, along with the tags that were in the file at the time. The preview line for these runs reads 'Restore original audio' rather than 'Restore tags'.
-- **File moves: **files that a reorganiser run moved are moved back to their original folder.
-- **File copies: **copies created by a reorganiser run are removed from the destination folder.
-- **Deletions: **files removed by a Music Format Converter run with delete-originals ticked are brought back with their original content.
+- **In-place audio writes: **files rewritten in place by Audio Refinery (including the Normalise stage and its lossless or album modes), Channel Tools, Restoration or Spectral Repair are put back exactly as they were before the run — the original audio, byte for byte, along with the tags that were in the file at the time. The preview line for these runs reads 'Restore original audio' rather than 'Restore tags'.
+- **File moves: **files that a reorganiser run moved, and duplicates a Duplicate Finder run quarantined, are moved back to their original folder.
+- **File copies: **copies created by a reorganiser run or an ASX Playlist Extractor run are removed from the destination folder, and ASX stubs that a Duplicate Finder `asx-stub` run wrote are removed so the restored copy is the only file left.
+- **Deletions: **files removed by a Music Format Converter run with delete-originals ticked, duplicates removed by Duplicate Finder with Delete or ASX stub, and playlists removed by a permanent ASX Playlist Extractor run are brought back with their original content; a removed playlist's extraction copies are removed at the same time.
+- **Album-gain tag edits: **the Audio Normaliser's album-gain writer keeps its tag snapshot when it is called with snapshot recording on.
 
 No extra setup is needed. The snapshots are created automatically in the background while a tool runs — you never have to remember to turn anything on.
 
@@ -80,6 +81,8 @@ When the undo finishes, a summary tells you how many files were restored, how ma
 ### Snapshots Come First
 
 Undo works because every file is snapshotted before it is changed. If a tool was run before undo history was available, there is nothing to restore for that run — it simply will not appear in the list.
+
+Duplicate Finder's Delete and ASX stub handlings, the ASX Playlist Extractor's playlist removal and the Audio Normaliser's own rewrite snapshot strictly: if no undo batch is active or the snapshot cannot be recorded, the action is refused before it changes its target. A Duplicate Finder delete or stub reports `[REFUSED]` with the reason and keeps the duplicate, an ASX Playlist Extractor removal reports AUDIO COPIED BUT ASX REMOVAL FAILED with the reason and keeps the playlist (the audio copy may already exist), and the Audio Normaliser reports the failure without replacing the file. Other in-place tools (Audio Refinery's pipeline, Channel Tools, Restoration, Spectral Repair and Waveform Editor) keep their best-effort snapshot: an unbatched run still writes without an undo entry, and a failed snapshot does not block the write.
 
 ### How Much History Is Kept
 

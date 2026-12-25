@@ -7,6 +7,9 @@ note below records what changed.
 Changed in 2.9.1: the empty-folder cases expect status 1 and the reason,
 and ``run_cli_extraction`` reports the abort instead of completing with
 zeroes.
+
+Changed in 3.8.0: remove_asx_file mocks return an (ok, reason) pair, and a
+refusal reason reaches the failure log (WP-12).
 """
 # Changed in 3.3.1: the stop test for this tool's own loop.
 
@@ -22,6 +25,7 @@ from click.testing import CliRunner
 import asx_extractor.cli  # noqa: F401
 from asx_extractor import cli as asx_cli
 from asx_extractor.core import asx_parser, file_ops
+from audio_suite_shared.batch_undo import list_recent_batches, revert_batch_by_id
 from audio_suite_shared.cli_base import cli
 from audio_suite_shared.run_stop import clear_stop, request_stop
 
@@ -184,7 +188,7 @@ class TestRunCliExtraction:
         with (
             patch.object(asx_parser, "process_asx_file", return_value=_SUCCESS),
             patch.object(file_ops, "copy_audio_file", return_value=True),
-            patch.object(file_ops, "remove_asx_file", return_value=True),
+            patch.object(file_ops, "remove_asx_file", return_value=(True, "")),
             patch.object(file_ops, "write_extraction_log"),
         ):
             asx_cli.run_cli_extraction(str(tmp_path))  # no callbacks -> must not raise
@@ -201,7 +205,9 @@ class TestRunCliExtraction:
                 return_value=_fill(dict(_SUCCESS), asx_path=asx_path),
             ),
             patch.object(file_ops, "copy_audio_file", return_value=True) as copy,
-            patch.object(file_ops, "remove_asx_file", return_value=True) as remove,
+            patch.object(
+                file_ops, "remove_asx_file", return_value=(True, "")
+            ) as remove,
             patch.object(file_ops, "write_extraction_log") as write_log,
         ):
             asx_cli.run_cli_extraction(
@@ -250,8 +256,10 @@ class TestRunCliExtraction:
                 return_value=_fill(dict(_SUCCESS), asx_path=asx_path),
             ),
             patch.object(file_ops, "copy_audio_file", return_value=True),
-            patch.object(file_ops, "remove_asx_file", return_value=False),
-            patch.object(file_ops, "write_extraction_log"),
+            patch.object(
+                file_ops, "remove_asx_file", return_value=(False, "trash denied")
+            ),
+            patch.object(file_ops, "write_extraction_log") as write_log,
         ):
             asx_cli.run_cli_extraction(
                 str(tmp_path), on_complete=lambda **kw: calls.update(kw)
@@ -259,6 +267,10 @@ class TestRunCliExtraction:
         assert calls["processed"] == 0
         assert calls["errors"] == 1
         assert calls["failures"] == 1
+        failure = write_log.call_args.kwargs["failures"][0]
+        assert failure["reason"] == (
+            "AUDIO COPIED BUT ASX REMOVAL FAILED: trash denied"
+        )
 
     def test_parse_failure_is_logged_as_fail(self, tmp_path: Path) -> None:
         self._make_asx(tmp_path, "bad.asx")
@@ -313,3 +325,43 @@ class TestRunCliExtraction:
             )
         assert calls["errors"] == 1
         assert calls["total"] == 0
+
+    def test_permanent_run_and_undo_restores_the_playlist_and_removes_the_copy(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        library = tmp_path / "Library"
+        library.mkdir()
+        audio = library / "song.mp3"
+        audio.write_bytes(b"audio-bytes")
+        source = tmp_path / "Playlists"
+        source.mkdir()
+        playlist = source / "mix.asx"
+        original = (
+            f'<ASX><Entry><ref href="{audio.resolve()}"/></Entry></ASX>'
+        ).encode()
+        playlist.write_bytes(original)
+        db = tmp_path / "undo.db"
+        monkeypatch.setenv("AUDIOSUITE_UNDO_DB", str(db))
+        calls: dict = {}
+        errors: list[str] = []
+
+        with patch.object(file_ops, "SEND2TRASH_AVAILABLE", False):
+            asx_cli.run_cli_extraction(
+                str(source),
+                on_complete=lambda **kw: calls.update(kw),
+                on_error=errors.append,
+            )
+
+        copied = source / "song.mp3"
+        assert errors == []
+        assert calls["successes"] == 1
+        assert copied.read_bytes() == b"audio-bytes"
+        assert not playlist.exists()
+
+        batches = list_recent_batches(db_path=db)
+        assert len(batches) == 1
+        result = revert_batch_by_id(batches[0].batch_id, db_path=db)
+
+        assert result.failed == 0
+        assert playlist.read_bytes() == original
+        assert not copied.exists()

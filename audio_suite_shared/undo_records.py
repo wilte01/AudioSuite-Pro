@@ -7,6 +7,9 @@ re-exports every public name.
 
 Changed in 2.4.3: split out of ``audio_suite_shared.batch_undo``
 (PLAN_2026-11-03_2.4.3_structure.md WP-9).
+
+Changed in 3.8.0: adds ``discard_file_record`` so a strict snapshot taken
+before an action that then fails can be rolled back (WP-12).
 """
 
 from __future__ import annotations
@@ -220,6 +223,42 @@ class UndoRecordsMixin:
             )
             conn.commit()
 
+    def discard_file_record(
+        self,
+        batch_id: str,
+        file_path: str,
+        file_action: str,
+        *,
+        dest_path: str | None = None,
+    ) -> None:
+        """Remove a file-level record written for an action that then failed.
+
+        A strict snapshot is taken before the guarded action.  When that
+        action fails without changing the file, the caller discards the
+        record so the batch does not offer an undo entry for an unchanged
+        file.  Tag-edit rows (``file_action IS NULL``) are removed by
+        :meth:`discard_tag_edit` instead.
+
+        Args:
+            batch_id:    The batch holding the record.
+            file_path:   The path the record was filed under.
+            file_action: ``"delete"``, ``"overwrite"``, ``"copy"`` or
+                ``"move"``.
+            dest_path:   Reorg destination to match, when given.
+        """
+        conn = self._connect()
+        sql = (
+            "DELETE FROM undo_records "
+            "WHERE batch_id = ? AND file_path = ? AND file_action = ?"
+        )
+        params: list[object] = [batch_id, file_path, file_action]
+        if dest_path is not None:
+            sql += " AND dest_path = ?"
+            params.append(dest_path)
+        with self._lock:
+            conn.execute(sql, params)
+            conn.commit()
+
     def record_file_reorg(
         self,
         batch_id: str,
@@ -258,7 +297,7 @@ class UndoRecordsMixin:
         file_path: str,
         operation: str,
         file_bytes: bytes,
-    ) -> None:
+    ) -> bool:
         """Record an in-place rewrite with the file's complete original bytes.
 
         Used by the audio tools that replace the source file (noise
@@ -280,6 +319,10 @@ class UndoRecordsMixin:
             operation:   Name of the write operation (e.g.
                 ``"noise_reduce_edit"``), kept for the undo list.
             file_bytes:  The raw content of the file before the rewrite.
+
+        Returns:
+            True when this call inserted the record, False when the batch
+            already held a record for the file.
         """
         conn = self._connect()
         with self._lock:
@@ -293,7 +336,7 @@ class UndoRecordsMixin:
                     file_path,
                     batch_id,
                 )
-                return
+                return False
             conn.execute(
                 "INSERT INTO undo_records "
                 "(batch_id, file_path, operation, old_tags_snapshot, file_action) "
@@ -301,6 +344,7 @@ class UndoRecordsMixin:
                 [batch_id, file_path, operation, file_bytes, "overwrite"],
             )
             conn.commit()
+        return True
 
     def record_file_delete(
         self,

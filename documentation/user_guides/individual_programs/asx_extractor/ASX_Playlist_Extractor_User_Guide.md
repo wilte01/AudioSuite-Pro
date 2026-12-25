@@ -17,7 +17,7 @@ It also restores a file that Duplicate Finder replaced with a suite stub: the ke
 - **Playlist reference: **The first <ref> XML element with a non-empty href attribute.
 - **Audio result: **The referenced audio file is copied into the selected directory with metadata preserved by copy2.
 - **Stub restore: **A playlist carrying the `AudioSuite:stub-version` marker is restored instead of merely copied: the kept audio is copied under the stub's stem and the keeper's extension, then the duplicate's tag snapshot is applied. The stub is removed only after the final file exists.
-- **Playlist cleanup: **In permanent mode, the ASX file is sent to the system Trash when send2trash is available; otherwise it is deleted permanently.
+- **Playlist cleanup: **In permanent mode, the ASX file is recorded in the suite's undo history first, then sent to the system Trash when send2trash is available; otherwise it is unlinked. If the undo snapshot cannot be recorded, the playlist is left in place and the item fails as AUDIO COPIED BUT ASX REMOVAL FAILED.
 - **Log: **Extraction_Log.txt is written in the selected directory with failures, successful extractions, mode, date, and summary counts.
 
 ## Quick Start
@@ -74,11 +74,11 @@ The parser reads playlist text as XML using ElementTree. An XML declaration is r
 ## Dry Run and Permanent Extraction
 
 - **Dry Run: **Runs scan, parse, and verification, records what was found, writes the report, and leaves both source audio and ASX playlists unchanged.
-- **Permanent mode: **Copies each verified audio file with metadata preserved, then removes the corresponding ASX only after the copy succeeds.
+- **Permanent mode: **Copies each verified audio file with metadata preserved, then removes the corresponding ASX only after the copy succeeds. Before the playlist is trashed or unlinked, its bytes are recorded in the undo history; the whole run shares one undo batch, so Undo Tag Edits removes the copies and restores the playlists together.
 - **Copy failure: **The ASX is retained and the item is recorded as COPY FAILED.
-- **Removal failure: **The audio copy remains, but the item is recorded as AUDIO COPIED BUT ASX REMOVAL FAILED.
+- **Removal failure: **The audio copy remains, but the item is recorded as AUDIO COPIED BUT ASX REMOVAL FAILED; the reason follows the label. When the cause is a missing undo batch or a snapshot that could not be recorded, the playlist is left in place.
 - **Stub restore: **The keeper is copied to a temporary file in the destination folder, the stub's tags are written there, the decoded audio is checked against the keeper, and only then is the file renamed into place. A tag-write failure leaves no final file and keeps the stub. The recreated name is the stub's stem plus the keeper's extension (a FLAC payload never gets an `.mp3` name). Tags that were absent on the duplicate are cleared rather than inherited from the keeper; ReplayGain, custom frames, chapters and PNG cover art are not restored.
-- **Undo support: **Successful copies are recorded in the suite file-reorganization undo context. Keep independent backups when permanently changing a library.
+- **Undo support: **Successful copies and each removed playlist are recorded in the suite file-reorganization undo context. Undo removes the copies a run made and restores each playlist's original bytes, so a permanent run can be reversed while the batch is in its history. When no undo batch is active or a playlist snapshot cannot be recorded, the playlist is not removed and the copy is reported as failed. Keep independent backups when permanently changing a library.
 
 ## Extraction Log
 
@@ -109,7 +109,7 @@ From the Master Driver, open UTIL and select ASX Playlist Extractor. The driver 
 
 ## Safety Recommendations
 
-Always run Dry Run first and inspect the log. Permanent mode changes the directory by copying audio and removing ASX playlists. A stub restore depends on the kept file: if it has been moved or deleted, the stub is reported FILE NOT FOUND and left in place. Although send2trash normally provides a recovery path for removed playlists, do not rely on Trash or undo records as a substitute for a backup.
+Always run Dry Run first and inspect the log. Permanent mode changes the directory by copying audio and removing ASX playlists. A stub restore depends on the kept file: if it has been moved or deleted, the stub is reported FILE NOT FOUND and left in place. A playlist whose undo snapshot cannot be recorded is not removed: the copy is reported AUDIO COPIED BUT ASX REMOVAL FAILED and the playlist stays in place. Although send2trash normally provides a recovery path for removed playlists, do not rely on Trash or undo records as a substitute for a backup.
 
 ## Stop, Help and Reports
 
@@ -122,9 +122,10 @@ Always run Dry Run first and inspect the log. Permanent mode changes the directo
   ask, because nobody is at the window to answer.
 - **Quick Help: **The button opens a short help page inside the window, so it
   works without a word processor. Help still opens this guide.
-- **Undo This Run: **The Results tab has this button. It puts back the tags
-  this run wrote, asks before it changes anything, and is greyed out when the
-  run wrote nothing to undo.
+- **Undo This Run: **The Results tab has this button. It reverses what this
+  run changed (copies it made are removed and playlists it removed are restored),
+  asks before it changes anything, and is greyed out when the run wrote nothing
+  to undo.
 - **Closing during a run: **Closing the window asks first. Yes stops the run,
   writes its report and closes the window; No returns to the run.
 - **Report Folder...: **The Results tab has this button. It picks one folder

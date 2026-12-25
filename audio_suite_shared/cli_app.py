@@ -23,7 +23,8 @@ Usage::
     audiosuite fingerprint /path/to/dir [--write-tags] [--threshold 0.5]
                            [--max-length 120] [--album-mode] [--musicbrainz]
                            [--write-isrc] [--dry] [--json]
-    audiosuite scrub /path/to/dir [--preserve-lyrics] [--preserve-album-artist]
+    audiosuite scrub /path/to/dir [--keep-tags TAGS] [--preserve-lyrics]
+                           [--preserve-album-artist]
                            [--preserve-embedded-art] [--dry] [--json]
     audiosuite tag-edit /path/to/track.mp3 --field comment --clear [--dry] [--json]
     audiosuite tag-update /path/to/dir [--no-plugin-tags] [--dry] [--json]
@@ -166,6 +167,7 @@ Changed in 3.0.0: registers and documents the spectral repair command
 (F-M2 order #5).
 
 Changed in 3.2.0: the mood-analysis-batch command leaves the group (REC-5).
+Changed in 3.8.0: documents ``--keep-tags`` on ``audiosuite scrub`` (WP-12).
 """
 
 from __future__ import annotations

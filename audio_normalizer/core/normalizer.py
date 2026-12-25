@@ -16,12 +16,16 @@ loudnorm's 192 kHz or fails on FFmpeg builds newer than 8.0. See
 ``_preserve_args``.
 
 Changed in 2.6.0: WAV/AIFF join the encoder set, closing the follow-on the album
-
 mode plan recorded (D-8).  They are lossless, so their encoder comes from the
 shared format matrix rather than a tuned entry, and the source's depth is
 re-pinned before the encode: FFmpeg's WAV/AIFF muxers write 16-bit PCM whatever
 came in, so an unpinned 24-bit master would be truncated by the pass meant to
 preserve it.
+
+Changed in 3.8.0: ``apply(record_snapshot=True)`` records the complete pre-run
+bytes with ``record_audio_overwrite_snapshot_strict`` instead of a tag-only
+snapshot, and refuses to rewrite the file when no undo batch is active or the
+snapshot cannot be recorded (WP-12).
 """
 
 import os
@@ -31,7 +35,10 @@ from mutagen import File as MutagenFile
 from mutagen import MutagenError
 
 from audio_suite_shared import audio_formats
-from audio_suite_shared.batch_undo import record_tag_edit_snapshot
+from audio_suite_shared.batch_undo import (
+    discard_file_snapshot,
+    record_audio_overwrite_snapshot_strict,
+)
 from audio_suite_shared.exceptions import AudioFormatError
 
 # Changed in 2.5.0: the resolver moved to audio_suite_shared.ffmpeg (D-38).
@@ -305,10 +312,12 @@ def apply(
         loudness_data:      Measurements from loudness.measure() for this file.
         skip_tag_handling:  If True, skip reading and writing tags (the caller
                             manages tags externally).
-        record_snapshot:    Whether to record an undo snapshot against the real
-                            output file before re-encoding.  Set to False when
-                            the caller (e.g. the Audio Refinery pipeline)
-                            records the snapshot itself.
+        record_snapshot:    Whether to record a byte-level undo snapshot against
+                            the real output file before re-encoding.  Set to
+                            False when the caller (e.g. the Audio Refinery
+                            pipeline) records the snapshot itself.  When True
+                            the rewrite is refused if no undo batch is active
+                            or the snapshot cannot be recorded.
         true_peak:          True-peak ceiling in dBTP (default -1.5).
         lra:                Target loudness range in LU (default 11).
 
@@ -328,8 +337,6 @@ def apply(
     # Preserve original tags before re-encoding strips them
     if not skip_tag_handling:
         original_tags = read_tags_raw(file_path)
-        if record_snapshot:
-            record_tag_edit_snapshot(file_path, "write_normalise")
 
     required_keys = (
         "input_i",
@@ -344,6 +351,15 @@ def apply(
                 f"loudness_data missing required key '{key}'; "
                 "ensure loudness measurement completed successfully."
             )
+
+    # The whole file is snapshotted before the rewrite so undo restores the
+    # audio as well as the tags.  Strict: when no batch is active or the
+    # snapshot fails, the rewrite is refused and the file is untouched.
+    snapshot_recorded = False
+    if record_snapshot:
+        snapshot_recorded = record_audio_overwrite_snapshot_strict(
+            file_path, "write_normalise"
+        )
 
     cmd = [
         FFMPEG_PATH,
@@ -363,22 +379,18 @@ def apply(
 
     try:
         encode = run_secure_subprocess(cmd[0], cmd[1:], capture_output=True, check=True)
-    except Exception:
-        if os.path.exists(temp_out):
-            os.remove(temp_out)
-        raise
-
-    achieved_peak = parse_output_true_peak(getattr(encode, "stderr", "") or "")
-
-    try:
+        achieved_peak = parse_output_true_peak(getattr(encode, "stderr", "") or "")
         # Restore original tags to the freshly encoded file
         if not skip_tag_handling:
             write_tags_raw(temp_out, original_tags, record_snapshot=False)
-
         # Atomic replace — only reached if encoding succeeded
         os.replace(temp_out, file_path)
     except Exception:
         if os.path.exists(temp_out):
             os.remove(temp_out)
+        if snapshot_recorded:
+            # The file is unchanged, so drop the record this call added.  A
+            # record kept from an earlier rewrite stays.
+            discard_file_snapshot(file_path, "overwrite")
         raise
     return achieved_peak

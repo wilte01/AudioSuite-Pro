@@ -56,7 +56,7 @@ Setup opens with the shared Run Controls strip — the source folder, **Browse**
 ## Dry Run and Live Update
 
 - **Dry Run:** fingerprints, groups and reports. Nothing is moved, no stub is written and the quarantine folder is not even created. The report says what the live run would do.
-- **Live Update:** applies the chosen handling. Quarantine records every move in the suite's undo history; Delete and ASX stub use the Recycle Bin and are not added to that journal, so recovery is the Recycle Bin (or the ASX Playlist Extractor for a stub). An interactive run asks once before it removes anything. The kept copy is left byte-identical.
+- **Live Update:** applies the chosen handling. Quarantine records every move in the suite's undo history; Delete and ASX stub record the removed duplicate's bytes (and the stub, for `asx-stub`) in that journal before the file goes to the Recycle Bin, so Undo Tag Edits puts the audio back and removes the stub. Recovery is also available from the Recycle Bin, or from the ASX Playlist Extractor for a stub. When no undo batch is active or the snapshot cannot be recorded, the action is refused, the report shows `[REFUSED]` with the reason, and the file stays where it is. An interactive run asks once before it removes anything. The kept copy is left byte-identical.
 - **Report:** each run writes `duplicate_finder_dry_run_log.txt` (or `duplicate_finder_sync_log.txt` for a live run) into the folder it scanned. The Results tab's **View Log** opens it.
 
 ## The Fingerprint Cache
@@ -71,7 +71,7 @@ Fingerprinting is the slow part of a scan, so each file's fingerprint is stored 
 
 
 
-Processing shows one worker slot per logical CPU (at most eight), a progress bar, the shared processed / skipped / error count and one line per file: `[FINGERPRINT]` or `[CACHED]` while scanning, `[EXACT]` when an exact-only run hashes a file, `[SKIP]` for a file without a readable fingerprint, and `[ERROR]` for a file that could not be hashed.
+Processing shows one worker slot per logical CPU (at most eight), a progress bar, the shared processed / skipped / error count and one line per file: `[FINGERPRINT]` or `[CACHED]` while scanning, `[EXACT]` when an exact-only run hashes a file, `[SKIP]` for a file without a readable fingerprint, `[REFUSED]` when a delete or stub is refused because no undo snapshot could be recorded, and `[ERROR]` for a file that could not be hashed.
 
 Results shows the completion summary with the group count, how many of those are exact groups, the duplicate count, how many files were quarantined, deleted or stubbed (or would be, in a dry run) and how many had no fingerprint, beside **View Log**, **Open Folder**, **Undo This Run** and **Report Folder...**, with the report path shown beneath them.
 
@@ -101,13 +101,13 @@ Duplicate Finder appears as a utility tool with its own card. The driver passes 
 - **Something grouped that should not have:** lower the threshold. Two arrangements that share an intro can share fingerprints at a loose setting.
 - **A file shows [SKIP]:** fpcalc could not fingerprint it — usually corrupt or truncated. The rest of the run continues.
 - **A duplicate was not moved:** check the report for an `[ERROR]` line naming the move; a read-only quarantine folder is the usual cause.
-- **Delete or ASX stub did nothing:** check the report for an `[ERROR]` line. If Recycle Bin support could not be installed automatically, the run refuses before it starts and leaves every file in place; a failed stub write also leaves the duplicate in place by design.
+- **Delete or ASX stub did nothing:** check the report for an `[ERROR]` or `[REFUSED]` line. A `[REFUSED]` line means no undo batch was active or the snapshot could not be recorded, so the action was refused and the duplicate left untouched. If Recycle Bin support could not be installed automatically, the run refuses before it starts and leaves every file in place; a failed stub write also leaves the duplicate in place by design.
 - **A stub will not restore:** the kept file is the stub's only content source. If it was moved or deleted, the ASX Playlist Extractor reports `FILE NOT FOUND` and leaves the stub alone.
 - **The quarantine is gone from the next scan:** that is deliberate. The quarantine folder is skipped by the walk, so a second run cannot re-find what the first one moved.
 
 ## Safety and Recovery
 
-A dry run changes nothing at all. Quarantine moves files and records every move in the suite's undo history, so Undo Tag Edits can put them back while the batch is still in its history. Delete and ASX stub remove the duplicate to the Recycle Bin and are not recorded in that journal; recover a deleted file from the Recycle Bin, or rebuild a stubbed one with the ASX Playlist Extractor. The kept copy is never written. Keep your own backups of masters you care about.
+A dry run changes nothing at all. Quarantine moves files and records every move in the suite's undo history, so Undo Tag Edits can put them back while the batch is still in its history. Delete and ASX stub record the duplicate's bytes (and the stub, for `asx-stub`) before the Recycle Bin call, so Undo Tag Edits restores the audio and removes the stub; the Recycle Bin and the ASX Playlist Extractor remain extra recovery paths. If no undo batch is active or the snapshot cannot be recorded, the action is refused (`[REFUSED]` in the report) and the file is left untouched. The kept copy is never written. Keep your own backups of masters you care about.
 
 ## Stop, Help and Reports
 
@@ -120,9 +120,10 @@ A dry run changes nothing at all. Quarantine moves files and records every move 
   ask, because nobody is at the window to answer.
 - **Quick Help: **The button opens a short help page inside the window, so it
   works without a word processor. Help still opens this guide.
-- **Undo This Run: **The Results tab has this button. It puts back the tags
-  this run wrote, asks before it changes anything, and is greyed out when the
-  run wrote nothing to undo.
+- **Undo This Run: **The Results tab has this button. It reverses what this
+  run changed (quarantined files return, deleted duplicates and stubs are put
+  back, and stubs the run wrote are removed), asks before it changes anything,
+  and is greyed out when the run wrote nothing to undo.
 - **Closing during a run: **Closing the window asks first. Yes stops the run,
   writes its report and closes the window; No returns to the run.
 - **Report Folder...: **The Results tab has this button. It picks one folder

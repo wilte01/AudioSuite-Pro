@@ -201,7 +201,7 @@ While a batch runs, the control strip shows one line per step (for example, `[2/
 - Confirm the directory path before launching. The driver validates that required directories exist.
 - For conversion, review the detected input format, output format, quality, output directory, and delete-originals setting.
 - Do not close the application while a batch is running unless you accept that child processes may be interrupted.
-- Open Undo Tag Edits from the UNDO tab to restore batch changes; it restores tag edits, in-place audio writes byte for byte, moved files, copies that a run made, and files a run deleted.
+- Open Undo Tag Edits from the UNDO tab to restore batch changes; it restores tag edits, in-place audio writes byte for byte (including Audio Refinery's Normalise stage), moved files, copies that a run made, files a run deleted (including Duplicate Finder delete and ASX stub removals), removed playlists, and stubs a run created.
 
 ## Troubleshooting
 

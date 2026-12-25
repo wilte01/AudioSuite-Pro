@@ -1,5 +1,8 @@
 """Tests for metadata_scrubber.cli.
 
+Changed in 3.8.0: ``--keep-tags`` overrides the saved kept-tag preference for
+one run (empty keeps none) without changing the stored checklist (WP-12).
+
 Changed in 3.2.0: the sub-folder pair reaches ``run_scrubbing`` (REC-4).
 
 Changed in 3.1.0: new file.  ``audiosuite scrub`` built its preserve list from
@@ -107,6 +110,69 @@ class TestScrubKeepsSavedCustomTags:
 
         assert result.exit_code == 0, result.output
         assert track.read_bytes() == before
+
+
+class TestKeepTagsOption:
+    """--keep-tags states the kept custom tags for one run."""
+
+    def test_the_flag_overrides_the_saved_preferences(self, tmp_path, isolated_config):
+        isolated_config.write_text(
+            json.dumps({_KEY: ["ARTISTGENRE", "TITLEGENRE"]}), encoding="utf-8"
+        )
+        suite_config._invalidate_cache()
+        track = tmp_path / "track.mp3"
+        _make_mp3(track)
+
+        result = CliRunner().invoke(
+            cli,
+            ["scrub", str(tmp_path), "--live", "--keep-tags", "TITLEGENRE,JUNK"],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert _custom_descriptions(track) == {"TITLEGENRE", "JUNK"}
+
+    def test_an_empty_value_keeps_no_custom_tags(self, tmp_path, isolated_config):
+        isolated_config.write_text(
+            json.dumps({_KEY: ["ARTISTGENRE", "TITLEGENRE"]}), encoding="utf-8"
+        )
+        suite_config._invalidate_cache()
+        track = tmp_path / "track.mp3"
+        _make_mp3(track)
+
+        result = CliRunner().invoke(
+            cli, ["scrub", str(tmp_path), "--live", "--keep-tags", ""]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert _custom_descriptions(track) == set()
+
+    def test_spaces_and_empty_entries_are_ignored(self, tmp_path, isolated_config):
+        isolated_config.write_text(json.dumps({_KEY: []}), encoding="utf-8")
+        suite_config._invalidate_cache()
+        track = tmp_path / "track.mp3"
+        _make_mp3(track)
+
+        result = CliRunner().invoke(
+            cli,
+            ["scrub", str(tmp_path), "--live", "--keep-tags", " ARTISTGENRE , , "],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert _custom_descriptions(track) == {"ARTISTGENRE"}
+
+    def test_the_saved_preference_is_not_changed(self, tmp_path, isolated_config):
+        saved = ["ARTISTGENRE", "TITLEGENRE"]
+        isolated_config.write_text(json.dumps({_KEY: saved}), encoding="utf-8")
+        suite_config._invalidate_cache()
+        track = tmp_path / "track.mp3"
+        _make_mp3(track)
+
+        result = CliRunner().invoke(
+            cli, ["scrub", str(tmp_path), "--live", "--keep-tags", "JUNK"]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(isolated_config.read_text(encoding="utf-8"))[_KEY] == saved
 
 
 class TestRecursiveScopeOption:
