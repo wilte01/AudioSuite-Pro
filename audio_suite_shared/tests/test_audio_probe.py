@@ -20,6 +20,9 @@ Changed in 3.1.0: TestBs1770ChannelWeighting measures the per-role weights on
 written 5.1 signals - front 1.0, surround 1.41 as an energy weight (1.49 dB),
 LFE 0 - and locks the declared-layout contract and the unchanged stereo figure
 (F-M3 phase 1).
+
+Changed in 3.8.0: TestLoudnormInputsOnRealAudio pins threshold_lufs to the
+loudnorm input_thresh value (WP-11).
 """
 
 from __future__ import annotations
@@ -417,6 +420,9 @@ class TestLoudnormInputsOnRealAudio:
         )
         assert figures["input_lra"] == pytest.approx(
             metrics.loudness_range_lu or 0.0, abs=0.01
+        )
+        assert metrics.threshold_lufs == pytest.approx(
+            figures["input_thresh"] or 0.0, abs=0.01
         )
 
 

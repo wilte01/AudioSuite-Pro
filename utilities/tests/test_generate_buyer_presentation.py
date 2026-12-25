@@ -22,6 +22,13 @@ D52 tree (886 commits in 93 days).
 Changed in 3.8.0: refreshes the sale-pack figures and the commit card for the
 D54 tree (888 commits in 93 days) and adds the D53 figures to the superseded
 list.
+
+Changed in 3.8.0: refreshes the sale-pack figures for the WP-11 tree and adds
+the WP-10 figures to the superseded list.
+
+Changed in 3.8.0: refreshes the figures again after the WP-11 audit
+(16,679 collected tests, 437,417 total lines) and supersedes the earlier
+WP-11 values.
 """
 
 from __future__ import annotations
@@ -202,6 +209,41 @@ SUPERSEDED_FIGURES = (
     "£433k",
     "£64k–£108k",
     "886 commits",
+    "192,275",
+    "243,543",
+    "13,268",
+    "16,600",
+    "59,573",
+    "578",
+    "192k",
+    "192,000",
+    "244k",
+    "1,728",
+    "435,818",
+    "6,226",
+    "7,924",
+    "10,895",
+    "280,169",
+    "817,159",
+    "£280k",
+    "£436k",
+    "£817k",
+    "£280,000",
+    "£817,000",
+    "£436,000",
+    "~£436,000",
+    "£28k–£245k",
+    "£65k–£108k",
+    "192,656",
+    "244,574",
+    "13,323",
+    "16,674",
+    "437,230",
+    "6,246",
+    "7,950",
+    "10,931",
+    "281,076",
+    "819,806",
 )
 
 #: Sale sources that must each quote the live commit count.

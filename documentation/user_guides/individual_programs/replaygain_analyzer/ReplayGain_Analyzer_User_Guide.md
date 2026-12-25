@@ -11,6 +11,8 @@ ReplayGain Analyzer measures integrated loudness and true peak for supported aud
 
 The tool can optionally apply the measured track gain losslessly to MP3 files after writing the tags. This changes MP3 frame gain without re-encoding the audio.
 
+For Opus files, the default **Tag format** (Auto) writes the RFC 7845 R128 gain tags `R128_TRACK_GAIN` and `R128_ALBUM_GAIN` instead of the older ReplayGain gain tags, and keeps the peak tags. Choose **ReplayGain** in the window or `--tag-mode replaygain` on the command line to keep the older Opus comments for compatibility. Choose **R128** to require R128 tags: non-Opus files are refused with a named message.
+
 ## Supported Files
 
 The analyser uses the shared Audio Suite supported formats, including MP3, FLAC, OGG, M4A, MP4, Opus, WAV, and AIFF variants. The selected directory is scanned and folders are processed independently; tick **Include subfolders** to walk its sub-folders as well. It is off by default, so a run measures only the folder you chose unless sub-folders are asked for, and each folder still receives its own album gain.
@@ -28,6 +30,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 1. Open ReplayGain_Analyzer.pyw.
 1. Set **Source Music Directory** to the music folder.
 1. Choose a **Target LUFS Level** with the slider (the window opens on -16.0 LUFS). Tick **Include subfolders** when the albums live in sub-folders of the selected folder; off by default, only that folder is measured.
+1. Leave **Tag format** on **Auto** unless you need the older Opus ReplayGain comments (**ReplayGain**) or Opus-only R128 enforcement (**R128**).
 1. Leave **Mode** on Dry Run for the first pass.
 1. Tick **Apply track gain losslessly to MP3 files (MP3Gain-style)** only when you explicitly want MP3 audio gain adjusted.
 1. Click **BEGIN REPLAYGAIN ANALYSIS** and review the folder/file results.
@@ -37,7 +40,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in the order a run needs it: the Run Controls strip, the Include subfolders switch, the Presets row, the loudness target, the optional MP3 gain switch, then BEGIN REPLAYGAIN ANALYSIS. The application validates the directory and target before starting.
+The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in the order a run needs it: the Run Controls strip, the Include subfolders switch, the Presets row, the loudness target, the Tag format choice, the optional MP3 gain switch, then BEGIN REPLAYGAIN ANALYSIS. The application validates the directory and target before starting.
 
 - **Source Music Directory: **The folder to scan, in the Run Controls strip; **Browse** opens the folder dialog.
 - **Mode: **Dry Run measures and previews values without tag writes; Live Update writes ReplayGain tags.
@@ -45,6 +48,7 @@ The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in th
 - **Clear Logs / Parallel: **Marked **"(driver only)"** and greyed out; they mirror the driver's orchestration state and do nothing in a standalone run.
 - **Presets: **The combobox lists saved presets, **Save** stores the current settings under a name, and **Delete** removes the selected one. A preset stores the target LUFS and the run mode.
 - **Target LUFS Level: **A slider with five stops: -12, -14, -16, -18 and -23 LUFS; the window opens on -16.0. The values mean -23.0 LUFS = broadcast standard and -14.0 LUFS = streaming loudness. Track gain is target LUFS minus measured LUFS. Album gain uses the integrated loudness of the folder's tracks measured as one continuous signal, which is the standard ReplayGain album definition.
+- **Tag format: **Auto (the default) writes R128 gain tags for Opus files and the four ReplayGain tags for every other format. ReplayGain writes the four ReplayGain tags for every format, including Opus, for compatibility with older files. R128 writes R128 gain tags for Opus and refuses non-Opus files with a named message.
 - **Apply track gain losslessly to MP3 files (MP3Gain-style): **Off by default. After tagging, bakes track gain into MP3 files losslessly; it applies only to MP3 files and is not a re-encode.
 - **Include subfolders: **Off by default. When ticked, the run also scans sub-folders and gives each one its own album gain; when unticked, only the selected folder is measured.
 - **BEGIN REPLAYGAIN ANALYSIS: **Starts the run with the target and options currently shown.
@@ -58,7 +62,7 @@ The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in th
 1. For each folder, measure its tracks as one continuous signal in a second FFmpeg pass, then calculate album gain as target LUFS minus that combined loudness. This is what a player's album mode expects: passages that fall below the album's relative gate are left out, which a per-file weighted average cannot reproduce. The second pass costs one extra decode of the folder's total length, and the folder's log header names the route that produced the value.
 1. Calculate album peak as the maximum true peak among files in that folder.
 1. In Dry Run, report the track and album values without writing.
-1. In Live Update, write track gain, album gain, track peak, and album peak tags.
+1. In Live Update, write the track gain, album gain, track peak, and album peak tags using the selected Tag format. For Opus in Auto or R128 mode, the gains are written as R128 Q7.8 integer comments and the peaks stay as ReplayGain comments.
 1. Optionally apply lossless MP3 gain after successful tagging.
 
 ## ReplayGain Values and Tags
@@ -68,13 +72,18 @@ The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in th
 - **Track Peak: **The measured true-peak value for the file, converted from dBFS to the linear amplitude (0.0–1.0) ReplayGain peak tags use.
 - **Album Peak: **The highest true peak measured among files in the folder (the loudest linear amplitude, not the largest dBFS), in the same linear form.
 
-The shared tag writer stores REPLAYGAIN_TRACK_GAIN, REPLAYGAIN_ALBUM_GAIN, REPLAYGAIN_TRACK_PEAK, and REPLAYGAIN_ALBUM_PEAK using format-appropriate metadata representations. Live writes participate in the suite's tag-edit undo batch.
+For formats other than Opus, the shared tag writer stores REPLAYGAIN_TRACK_GAIN, REPLAYGAIN_ALBUM_GAIN, REPLAYGAIN_TRACK_PEAK, and REPLAYGAIN_ALBUM_PEAK using format-appropriate metadata representations.
+
+For Opus, the default Auto mode stores the two gains as ASCII Q7.8 integers named R128_TRACK_GAIN and R128_ALBUM_GAIN, rounded with `round((gain_dB - 5.0) * 256)` and clamped to the signed 16-bit range, because R128 is relative to -23 LUFS while ReplayGain is relative to -18 LUFS. The old REPLAYGAIN_TRACK_GAIN and REPLAYGAIN_ALBUM_GAIN comments are removed. R128 has no peak tags, so REPLAYGAIN_TRACK_PEAK and REPLAYGAIN_ALBUM_PEAK stay in place, and the OpusHead output gain is left untouched. No R128 loudness-range or true-peak tags are invented. The compatibility mode ReplayGain writes the four REPLAYGAIN comments and removes stale R128 gain comments so one scheme is authoritative.
+
+When ReplayGain Analyzer reads an Opus file back, or Library Statistics checks ReplayGain completeness for it, the R128 integer is converted to the -18 LUFS ReplayGain equivalent (`value / 256 + 5.0` dB). Files that carry only the older REPLAYGAIN gain comments still read through the fallback. Live writes participate in the suite's tag-edit undo batch.
 
 ## Dry Run and Live Update
 
 - **Dry Run: **Measures values and displays folder/file results but never writes tags or applies MP3 gain.
-- **Live Update: **Writes all four ReplayGain fields for each measured file, then optionally applies MP3 lossless gain.
+- **Live Update: **Writes the four ReplayGain fields for non-Opus files, or the R128 gain comments and ReplayGain peak comments for Opus in Auto/R128 mode, then optionally applies MP3 lossless gain. In R128 mode a non-Opus file gets an error row and a named “R128 tag mode applies to Opus files only” message.
 - **Measurement failure: **A file with unavailable LUFS metrics is reported as an error and excluded from the folder calculation.
+- **Tag write failure: **The file stays in the report with an error status and the reason is written to the log; a refused or failed tag write counts as an error in the summary.
 - **Lossless gain failure: **Tagging may succeed while the optional post-tag gain reports an error status; review the per-file result and log.
 
 ## Processing and Results
@@ -87,7 +96,7 @@ Processing shows the overall status line, the progress bar, the **Processed:** a
 
 - **Dry Run log: **replaygain_dry_run_log.txt in the selected directory.
 - **Live log: **replaygain_sync_log.txt in the selected directory.
-- **Contents: **Mode, target LUFS, folder album statistics, track LUFS/gain/peak values, statuses, errors, and summary.
+- **Contents: **Mode, target LUFS, Tag format, folder album statistics, track LUFS/gain/peak values, statuses, errors, and summary.
 
 ## Command Line
 
@@ -96,14 +105,15 @@ The registered command is replaygain. Examples:
 python -m audio_suite_shared.cli_app replaygain <folder> --dry\
 python -m audio_suite_shared.cli_app replaygain <folder> --target-lufs -16 --live\
 python -m audio_suite_shared.cli_app replaygain <folder> --apply-gain --live\
+python -m audio_suite_shared.cli_app replaygain <folder> --tag-mode r128 --live\
 python -m audio_suite_shared.cli_app replaygain <folder> --recursive --dry\
 python -m audio_suite_shared.cli_app replaygain <folder> --target-lufs -14 --json
 
-The CLI accepts --recursive/--no-recursive (walk sub-folders; off by default), --target-lufs, --apply-gain/--no-apply-gain, the shared dry-run/live option, and --json. Target LUFS is validated by the shared suite rules. In text mode each folder prints its album gain and peak, followed by one line per file, in filename order, giving the file's name, its loudness, and the track gain, track peak and status that were written; a file that could not be measured prints an error line with its name and the reason. JSON contains the structured result.
+The CLI accepts --recursive/--no-recursive (walk sub-folders; off by default), --target-lufs, --apply-gain/--no-apply-gain, --tag-mode auto|replaygain|r128 (default auto; Auto writes R128 for Opus and ReplayGain elsewhere, ReplayGain keeps the older Opus comments, and R128 refuses non-Opus files with a named message), the shared dry-run/live option, and --json. Target LUFS is validated by the shared suite rules. In text mode each folder prints its album gain and peak, followed by one line per file, in filename order, giving the file's name, its loudness, and the track gain, track peak and status that were written; a file that could not be measured or whose tag write was refused prints an error line with its name and the reason. JSON contains the structured result.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select ReplayGain Analyzer. The driver passes the directory, target LUFS, run mode, the card's **Include subfolders** switch, start/end behaviour, and inherited orchestration controls.
+From the Master Driver, open ENRICH and select ReplayGain Analyzer. The driver passes the directory, target LUFS, Tag format, run mode, the card's **Include subfolders** switch, start/end behaviour, and inherited orchestration controls.
 
 ## Troubleshooting
 
@@ -113,6 +123,8 @@ From the Master Driver, open ENRICH and select ReplayGain Analyzer. The driver p
 - **MP3 loudness changed unexpectedly: **Apply track gain losslessly to MP3 files (MP3Gain-style) is the switch that changes MP3 frame gain after tagging; untick it to write tags only.
 - **A file errors: **Review the per-file status and replaygain log for FFmpeg measurement, tag-writing, or gain-application details.
 - **Target rejected: **Use one of the suite's permitted target LUFS values.
+- **R128 mode refuses a file: **R128 gain tags exist only for Opus. Choose Auto or ReplayGain for FLAC, MP3, M4A and the other formats, or limit an R128 run to Opus files.
+- **An Opus file reports an unexpected gain in another player: **Check the player's ReplayGain/R128 setting and whether the file was tagged by an earlier version with REPLAYGAIN gain comments. Auto writes R128 and removes the old gain comments; older files with only ReplayGain comments still read through the fallback.
 
 ## Safety and Recovery
 

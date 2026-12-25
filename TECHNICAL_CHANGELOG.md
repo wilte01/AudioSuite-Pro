@@ -17,6 +17,48 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **WP-11: Opus R128 gain tags and one shared loudness measurement
+  (PLAN_2026-12-17_feature_roadmap.md).** NEW
+  `audio_suite_shared/replaygain_tags.py` owns the ASCII Q7.8 conversion
+  `round((gain_dB - 5.0) * 256)` with int16 clamp, the reverse
+  `value / 256 + 5.0` read-back, `TAG_MODES`, Opus extension routing, the
+  named `R128 tag mode applies to Opus files only: <name>` refusal and the
+  Opus tag-field rules. `audio_suite_shared/tag_helper_writer.py::write_replaygain`
+  takes `tag_mode="auto"`; Auto writes `R128_TRACK_GAIN`/`R128_ALBUM_GAIN`
+  for Opus and removes stale `REPLAYGAIN_TRACK_GAIN`/`REPLAYGAIN_ALBUM_GAIN`,
+  keeps the two `REPLAYGAIN_*_PEAK` fields and leaves OpusHead gain untouched;
+  ReplayGain mode writes the four ReplayGain fields and removes stale R128
+  gains; non-Opus writing is unchanged. `write_replaygain_tags` takes
+  `tag_mode` and pre-checks the R128 refusal so callers get the named message.
+  `audio_suite_shared/tag_helper_vorbis.py::read_replaygain` reads Opus R128
+  gains first, converts them to the -18 LUFS equivalent and falls back to
+  `REPLAYGAIN_*` for old files, so Library Stats completeness and the Tag
+  Editor show gains for R128-tagged Opus.
+  `audio_refinery/core/measure.py::measure_loudness_metrics` replaces its
+  private FFmpeg `loudnorm` call with
+  `audio_suite_shared.audio_probe.measure_loudness` and maps the result to the
+  existing `input_i`/`input_tp`/`input_lra`/`input_thresh` keys;
+  `LoudnessMetrics.threshold_lufs` already carries `input_thresh` and is pinned
+  by test. `replaygain_analyzer` adds `--tag-mode` in `utils/cli_args.py`,
+  Click `cli.py`, the standalone GUI **Tag format** combobox in
+  `ui/setup_tab.py`/`app.py`, `_WriteJob.tag_mode` and per-row refusal in
+  `core/file_processor.py`, which counts refused/failed tag writes as errors;
+  the Master Driver adds `rg_tag_mode` to `state/app_state.py`, `--tag-mode`
+  to `runner/arg_builder.py` and the card combobox in
+  `ui/cards/replaygain_card.py`; presets are unchanged. NEW
+  `audio_suite_shared/tests/test_replaygain_tags.py` (formula, clamp, field
+  routing, real FFmpeg libopus encode/tag/read round trips, legacy fallback,
+  stale-tag replacement, FLAC refusal and a patched non-zero OpusHead output
+  gain pinned test) and `replaygain_analyzer/tests/test_tag_writer.py`; updated
+  shared tag helper/completeness/audio-probe tests, ReplayGain writer, file
+  processor, CLI/parser, setup/app tests, Audio Refinery measure tests, Master
+  Driver state/card/runner tests and `tests/test_loudness_agreement.py`, which
+  now compares ReplayGain, the Audio Refinery adapter, Library Statistics QC
+  and the shared probe within 0.1 dB for LUFS, LRA and true peak on steady and
+  dynamic fixtures. `documentation/docs/api.md` documents the new shared
+  module; ReplayGain Analyzer, Audio Refinery, Library Statistics, Master Driver
+  guides, CLI reference, `CHANGELOG.md`, this file and the sale pack are
+  updated.
 - **WP-10: shared key notation, confidence tags, BPM evidence and Rekordbox XML
   export (PLAN_2026-12-17_feature_roadmap.md).** NEW
   `audio_suite_shared/music_keys.py` owns the Camelot table and

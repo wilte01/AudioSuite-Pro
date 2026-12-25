@@ -23,6 +23,15 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Opus files get R128 loudness tags, and ReplayGain Analyzer has a Tag format
+  choice.** **Tag format** offers Auto (the default), ReplayGain and R128. Auto
+  writes `R128_TRACK_GAIN` and `R128_ALBUM_GAIN` on Opus files, removes the old
+  ReplayGain gain comments there, keeps the ReplayGain peak comments and leaves
+  the Opus header output gain alone; other formats keep the four ReplayGain
+  tags. ReplayGain keeps the older Opus comments for compatibility, and R128
+  refuses non-Opus files with a named message. The same choice appears on the
+  Master Driver card, and `audiosuite replaygain` adds
+  `--tag-mode auto|replaygain|r128` (default: auto).
 - **Key Detector, BPM Analyzer, Mood Analyzer and Library Statistics share key
   codes, confidence details and DJ export.** Key Detector writes the `CAMELOT`
   code and `KEY_CONFIDENCE` custom field (two decimals) beside the key and
@@ -132,6 +141,15 @@ used once, and every bullet belongs to exactly one of them.
   device report, and the CLI reference lists the new options.
 
 ### Changed
+- **Opus loudness gains read back again, and the loudness tools agree.**
+  Reading Opus tags, Library Statistics completeness and the Tag Editor show
+  the gain of an R128-tagged Opus file by converting it to the ReplayGain
+  equivalent; older Opus files with only ReplayGain gain comments still read.
+  Audio Refinery now measures loudness through the same shared probe as
+  ReplayGain Analyzer and Library Statistics QC, so the three tools agree
+  within 0.1 dB on integrated loudness, loudness range and true peak for the
+  same file. Audio Refinery dry runs, live normalisation and album figures use
+  the same measurement as before, only from the shared path.
 - **The Tag Editor runs every tag change from tick boxes with EXECUTE TAG
   REQUESTS.** The start button is now **EXECUTE TAG REQUESTS**, and Apply
   single field edit, Apply bulk operation, Copy fields, Apply template,

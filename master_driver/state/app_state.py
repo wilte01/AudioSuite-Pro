@@ -11,6 +11,8 @@ keys.
 Changed in 1.2.0: adds the fingerprinter MusicBrainz / ISRC toggles.
 Changed in 3.2.0: adds ``fingerprinter_recursive`` and ``rg_recursive``, the
 ENRICH cards' *Include subfolders* switches, both off by default (REC-2).
+Changed in 3.8.0: adds ``rg_tag_mode``, the ReplayGain card's tag format
+(``auto``, ``replaygain`` or ``r128``, plan WP-11).
 Changed in 1.3.0: adds the Spectral Viewer option variables (PLAN D42).
 Changed in 1.4.0: the five worker-count variables default to
 ``default_max_workers()`` instead of a literal "4" (PLAN D56).
@@ -114,6 +116,7 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "album_genre_recursive",
     "rg_lufs",
     "rg_recursive",
+    "rg_tag_mode",
     "bpm_range_min",
     "bpm_range_max",
     "bpm_duration",
@@ -415,6 +418,7 @@ class AppState:
 
         self.rg_lufs = tk.StringVar(master, value="-16.0")
         self.rg_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        self.rg_tag_mode = tk.StringVar(master, value="auto")
 
         self.bpm_range_min = tk.StringVar(master, value="75")
         self.bpm_range_max = tk.StringVar(master, value="175")

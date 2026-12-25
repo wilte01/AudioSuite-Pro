@@ -51,6 +51,9 @@ window supplies only ``_dispatch_ui_message`` (D31).
 
 Changed in 2.9.0: the run report is the shell's ``_write_run_report_standard``,
 so this window supplies only the run's rows (D32).
+
+Changed in 3.8.0: the Library Grid shows the read-only ReplayGain summary in
+its own column between Synced Lyrics and Custom Fields (plan WP-11).
 """
 # Changed in 3.7.0: Copy Fields uses the shared taggable format list, so WMA
 # and every other writable tag container is selectable (plan WP-7).
@@ -116,6 +119,7 @@ from audio_suite_shared.tag_templates import (
 from ..core.csv_io import build_import_plan, export_csv
 from ..core.processor import (
     FIELD_LABELS,
+    REPLAYGAIN_FIELD,
     EditResult,
     FieldEdit,
     TagEditorProcessor,
@@ -800,6 +804,7 @@ class TagEditorApp(SuiteApp):
                 values=(
                     row.path.name,
                     *values,
+                    self._grid_cell(REPLAYGAIN_FIELD, row.values.get(REPLAYGAIN_FIELD)),
                     self._custom_summary(row.values),
                 ),
             )

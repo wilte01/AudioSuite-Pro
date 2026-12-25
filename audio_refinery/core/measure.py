@@ -12,6 +12,10 @@ path it resolved is the one it now passes to the wrapper (plan D-38).
 Changed in 2.7.0: the blind-``except`` boundary is named for the BLE001 triage
 (WP-7 of ``PLAN_2026-11-03_2.4.1_stop_the_drift.md``, section 10).
 
+Changed in 3.8.0: ``measure_loudness_metrics`` uses the shared
+``audio_suite_shared.audio_probe.measure_loudness`` loudnorm pass instead of
+running and parsing its own FFmpeg command (plan WP-11).
+
 """
 
 from __future__ import annotations
@@ -24,10 +28,10 @@ from typing import Any
 import numpy as np
 from pydub import AudioSegment
 
+from audio_suite_shared import audio_probe
 from audio_suite_shared.audio_conversion import segment_to_numpy
 from audio_suite_shared.exceptions import map_to_audio_error
 from audio_suite_shared.ffmpeg import FFMPEG_PATH
-from audio_suite_shared.secure_subprocess import run_secure_subprocess
 
 logger = logging.getLogger(__name__)
 
@@ -339,80 +343,41 @@ def measure_loudness_metrics(
     file_path: Path, target_lufs: float = -16.0
 ) -> dict[str, Any]:
     """
-    Measure loudness metrics using ffmpeg for normalization analysis.
+    Measure loudness metrics through the shared audio probe.
+
+    The probe's loudnorm mode runs the one FFmpeg pass the Audio Normalizer
+    uses; the result is mapped back onto the dictionary keys this module has
+    always published, so callers do not change.
 
     Args:
-        file_path: Path to audio file
-        target_lufs: Target loudness in LUFS (default -16.0)
+        file_path: Path to audio file.
+        target_lufs: Target loudness in LUFS (default -16.0).
 
     Returns:
-        Dictionary with loudness measurements
+        Dictionary with ``input_i``, ``input_tp``, ``input_lra`` and
+        ``input_thresh``, or zeroed values plus ``error`` on failure.
     """
     try:
-        cmd = [
-            "-i",
-            str(file_path),
-            "-af",
-            f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11:print_format=json",
-            "-f",
-            "null",
-            "-",
-        ]
-
-        result = run_secure_subprocess(
-            FFMPEG_PATH,
-            cmd,
-            capture_output=True,
-            timeout=30,
-            check=False,
+        metrics = audio_probe.measure_loudness(
+            str(file_path), target=target_lufs, ffmpeg=FFMPEG_PATH
         )
-
-        if result.returncode != 0:
-            return {
-                "input_i": 0.0,
-                "input_tp": 0.0,
-                "input_lra": 0.0,
-                "input_thresh": 0.0,
-                "error": "ffmpeg failed",
-            }
-
-        # Parse JSON output from ffmpeg.
-        # loudnorm emits a multi-line JSON block to stderr.  Collect every line
-        # that could be part of that block, join them, and parse as a unit.
-        # This is more robust than grabbing only the first '{' line, which can
-        # silently fail if ffmpeg logs an unrelated '{'-prefixed message first.
-        import json
-
-        stderr_text = result.stderr
-        # Find the JSON block delimited by the outermost { … }
-        brace_start = stderr_text.find("{")
-        brace_end = stderr_text.rfind("}")
-        if brace_start != -1 and brace_end != -1 and brace_end > brace_start:
-            json_block = stderr_text[brace_start : brace_end + 1]
-            try:
-                data = json.loads(json_block)
-                return {
-                    "input_i": float(data.get("input_i", 0.0)),
-                    "input_tp": float(data.get("input_tp", 0.0)),
-                    "input_lra": float(data.get("input_lra", 0.0)),
-                    "input_thresh": float(data.get("input_thresh", 0.0)),
-                }
-            except json.JSONDecodeError as json_exc:
-                logger.warning(
-                    "measure_loudness_metrics: JSON parse failed: %s", json_exc
-                )
-
         return {
-            "input_i": 0.0,
-            "input_tp": 0.0,
-            "input_lra": 0.0,
-            "input_thresh": 0.0,
-            "error": "Could not parse ffmpeg output",
+            "input_i": metrics.integrated_lufs,
+            "input_tp": (
+                metrics.true_peak_dbtp if metrics.true_peak_dbtp is not None else 0.0
+            ),
+            "input_lra": (
+                metrics.loudness_range_lu
+                if metrics.loudness_range_lu is not None
+                else 0.0
+            ),
+            "input_thresh": (
+                metrics.threshold_lufs if metrics.threshold_lufs is not None else 0.0
+            ),
         }
-
     except Exception as e:
         # Broad net is intentional: loudness measurement wraps an external
-        # ffmpeg call (launch, timeout, parse) — report rather than crash.
+        # probe (launch, timeout, parse) — report rather than crash.
         logger.error("measure_loudness_metrics failed: %s", e, exc_info=True)
         return {
             "input_i": 0.0,

@@ -43,6 +43,10 @@ Changed in 3.2.0: the Setup tab carries the batch's *Include subfolders*
 switch, off by default and remembered in the suite config.  The pre-flight
 "has audio" check honours it, so a tree whose audio lives in its sub-folders
 is no longer refused as empty; the run report names the scan scope (REC-2).
+
+Changed in 3.8.0: the Setup tab's Tag format choice is snapshotted for the
+run, named in the report header and passed to the processor; a refused or
+failed tag row prints its message (plan WP-11).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -103,6 +107,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self.folder_path = tk.StringVar()
         self.target_lufs = tk.StringVar(value="-16.0")
         self.run_mode = tk.StringVar(value="Dry Run")
+        self.tag_mode = tk.StringVar(value="Auto")
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
@@ -127,6 +132,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self._run_target_lufs: float = 0.0
         self._run_apply_lossless_gain: bool = False
         self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
+        self._run_tag_mode: str = "auto"
 
         # ── Worker slot pool ──────────────────────────────────────────────────
         # Built before super().__init__: the shell renders the grid from it.
@@ -164,6 +170,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
             parallel_var=self.parallel_var,
             apply_lossless_gain_var=self.apply_lossless_gain_var,
             recursive=self.recursive,
+            tag_mode=self.tag_mode,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             driver_locked=self._launched_from_driver,
@@ -191,6 +198,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self.parallel_var.set(parsed.parallel_run)
         self.apply_lossless_gain_var.set(parsed.apply_lossless_gain)
         self.recursive.set(bool(parsed.recursive))
+        self.tag_mode.set(setup_tab.tag_mode_label(parsed.tag_mode))
 
         if not parsed.folder_path:
             return
@@ -293,6 +301,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
             self._run_target_lufs = lufs_val
             self._run_apply_lossless_gain = self.apply_lossless_gain_var.get()
             self._run_recursive = recursive
+            self._run_tag_mode = setup_tab.tag_mode_argument(self.tag_mode.get())
             suite_config.save_value("replaygain_recursive", recursive)
 
             threading.Thread(target=self._run, daemon=True).start()
@@ -330,6 +339,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
             "REPLAYGAIN ANALYSIS REPORT\n",
             f"Mode: {'DRY RUN' if is_dry_run else 'LIVE UPDATE'}\n",
             f"Target LUFS Level: {target}\n",
+            f"Tag mode: {self._run_tag_mode}\n",
             f"Sub-folders: {'yes' if self._run_recursive else 'no'}\n",
             "=" * 60 + "\n",
         ]
@@ -347,6 +357,7 @@ class ReplayGainAnalyzerApp(SuiteApp):
                 on_error=self._on_error,
                 apply_lossless_gain=(not is_dry_run and self._run_apply_lossless_gain),
                 recursive=self._run_recursive,
+                tag_mode=self._run_tag_mode,
             )
 
     # ── Callbacks (called from background threads — all UI via root.after) ────
@@ -377,10 +388,13 @@ class ReplayGainAnalyzerApp(SuiteApp):
     ) -> None:
         """Report one folder's per-file measurements (called off the Tk thread)."""
         for file_data, status, tg_str, tp_str in tag_results:
-            line = (
-                f"{file_data['name']} | LUFS {file_data['lufs']:.2f}"
-                f" | Track {tg_str} | Album {album_gain_str} | {status}"
-            )
+            if tp_str:
+                line = (
+                    f"{file_data['name']} | LUFS {file_data['lufs']:.2f}"
+                    f" | Track {tg_str} | Album {album_gain_str} | {status}"
+                )
+            else:
+                line = f"{file_data['name']} | {tg_str} | {status}"
             self.root.after(0, self._append_progress_line, line)
 
     def _on_complete(

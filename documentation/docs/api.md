@@ -327,6 +327,10 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
+```{automodule} audio_suite_shared.replaygain_tags
+:members:
+```
+
 ```{automodule} audio_suite_shared.tag_copy
 :members:
 ```

@@ -22,6 +22,10 @@ attributes to WMA/ASF files without calling ``add_tags`` (plan WP-7).
 
 Changed in 3.7.0: adds ``write_custom_field`` and allows ``None`` to clear
 lyrics in ``write_synced_lyrics`` / ``write_plain_lyrics`` (plan WP-7).
+
+Changed in 3.8.0: ``write_replaygain`` writes Opus gains as RFC 7845 R128
+comments by default, supports the ``auto``/``replaygain``/``r128`` tag modes
+and refuses R128 mode for non-Opus files (plan WP-11).
 """
 
 import os
@@ -31,6 +35,10 @@ from typing import Any
 from audio_suite_shared.exceptions import AudioTagError, handle_audio_errors
 
 from .batch_undo import discard_tag_edit_snapshot, record_tag_edit_snapshot
+from .replaygain_tags import (
+    opus_replaygain_fields,
+    tag_mode_error,
+)
 from .tag_handler_factory import TagHandlerFactory
 
 _ID3_BACKED_EXTENSIONS: tuple[str, ...] = (".mp3", ".wav", ".aiff", ".aif", ".dsf")
@@ -294,7 +302,9 @@ def write_tags_raw(path: str, tags: Any, record_snapshot: bool = True) -> None:
 
 
 @handle_audio_errors(reraise=True, context="tag_write")
-def write_replaygain(path: str, rg_tags: dict[str, str]) -> None:
+def write_replaygain(
+    path: str, rg_tags: dict[str, str], tag_mode: str = "auto"
+) -> None:
     """Write ReplayGain tags to an audio file in its native convention.
 
     The canonical ReplayGain fields are stored as ``TXXX`` frames for
@@ -302,15 +312,30 @@ def write_replaygain(path: str, rg_tags: dict[str, str]) -> None:
     atoms for M4A/MP4, native VorbisComment fields for FLAC/OGG/Opus, and
     ASF attributes for WMA.
 
+    Opus files use RFC 7845 R128 gain comments instead of ReplayGain gains:
+    ``R128_TRACK_GAIN`` and ``R128_ALBUM_GAIN`` are ASCII Q7.8 integers
+    relative to -23 LUFS, while ``REPLAYGAIN_TRACK_PEAK`` and
+    ``REPLAYGAIN_ALBUM_PEAK`` stay as comments because R128 has no peak tags.
+    The OpusHead output gain is left untouched.
+
     Args:
-        path:    Path to the audio file.
-        rg_tags: Mapping of canonical ReplayGain field names (e.g.
+        path:     Path to the audio file.
+        rg_tags:  Mapping of canonical ReplayGain field names (e.g.
             ``REPLAYGAIN_TRACK_GAIN``) to their formatted string values.
+        tag_mode: ``auto`` (default) writes R128 for Opus and ReplayGain
+            elsewhere, ``replaygain`` writes the old Opus ReplayGain comments
+            for compatibility, and ``r128`` is Opus-only.
 
     Raises:
-        AudioTagError: If the file cannot be opened for tagging or the write
+        AudioTagError: If the file cannot be opened for tagging, the tag mode
+            is unknown, R128 mode is asked for a non-Opus file, or the write
             fails.
     """
+    error = tag_mode_error(path, tag_mode)
+    if error:
+        raise AudioTagError(error)
+    ext = os.path.splitext(path)[1].lower()
+
     record_tag_edit_snapshot(path, "write_replaygain")
     import mutagen
     from mutagen.id3 import TXXX
@@ -319,7 +344,6 @@ def write_replaygain(path: str, rg_tags: dict[str, str]) -> None:
     audio = mutagen.File(path)
     if audio is None:
         raise AudioTagError(f"mutagen could not open file for tagging: {path}")
-    ext = os.path.splitext(path)[1].lower()
     if ext in _ID3_BACKED_EXTENSIONS:
         if audio.tags is None:
             audio.add_tags()
@@ -342,8 +366,16 @@ def write_replaygain(path: str, rg_tags: dict[str, str]) -> None:
     else:
         if audio.tags is None:
             audio.add_tags()
-        for desc, value in rg_tags.items():
-            audio.tags[desc] = value
+        if ext == ".opus":
+            fields, removals = opus_replaygain_fields(rg_tags, tag_mode)
+            for desc in removals:
+                if desc in audio.tags:
+                    del audio.tags[desc]
+            for desc, value in fields.items():
+                audio.tags[desc] = value
+        else:
+            for desc, value in rg_tags.items():
+                audio.tags[desc] = value
     audio.save()
 
 

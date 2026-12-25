@@ -70,6 +70,9 @@ card so a field another field depends on stays above it (D43).
 Changed in 3.8.0: TestCdRipperCard and TestDependencyOrderCards lock the CD
 Ripper card's dependency order, the disabled Read Attempts state and the
 Verify Rips / Test & Copy sync (D48).
+Changed in 3.8.0: the ReplayGain card's Tag format combobox shows the shared
+Auto, ReplayGain and R128 labels while the state keeps the lowercase CLI
+values (WP-11).
 """
 
 import sys
@@ -180,6 +183,7 @@ def _make_state(root_widget):
     state.album_genre_recursive = tk.BooleanVar(root_widget)
     state.rg_lufs = tk.StringVar(root_widget, value="-16.0")
     state.rg_recursive = tk.BooleanVar(root_widget)
+    state.rg_tag_mode = tk.StringVar(root_widget, value="auto")
     state.bpm_range_min = tk.StringVar(root_widget, value="75")
     state.bpm_range_max = tk.StringVar(root_widget, value="175")
     state.bpm_duration = tk.StringVar(root_widget, value="90")
@@ -685,6 +689,27 @@ class TestReplayGainCard:
             and str(state.rg_recursive) == str(b.cget("variable"))
             for b in btns
         )
+
+    def test_tag_format_combobox_bound(self, parent, root, _import):
+        from tkinter import ttk
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        combos = _find_widgets_by_class(parent, ttk.Combobox)
+        assert len(combos) == 1
+        combo = combos[0]
+        assert tuple(combo["values"]) == ("Auto", "ReplayGain", "R128")
+        assert str(combo.cget("state")) == "readonly"
+        assert state.rg_tag_mode.get() == "auto"
+        assert combo.get() == "Auto"
+
+        combo.set("R128")
+        combo.event_generate("<<ComboboxSelected>>")
+        assert state.rg_tag_mode.get() == "r128"
+
+        state.rg_tag_mode.set("replaygain")
+        root.update()
+        assert combo.get() == "ReplayGain"
 
 
 # ---------------------------------------------------------------------------

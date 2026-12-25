@@ -35,6 +35,10 @@ Changed in 3.7.0: adds custom-field writes and discovery, artwork removal,
 lyrics removal, and native multi-value list writes for the extended Tag
 Editor field list (plan WP-7).
 
+Changed in 3.8.0: ``read_replaygain`` reads Opus R128 gain comments and
+converts them to the -18 LUFS ReplayGain equivalent, falling back to old
+``REPLAYGAIN_*`` comments (plan WP-11).
+
 """
 
 import logging
@@ -43,6 +47,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from .exceptions import AudioTagError
+from .replaygain_tags import replaygain_gain_from_r128
 from .tag_helper_base import _MULTI_VALUE_FIELDS as MULTI_VALUE_FIELDS
 from .tag_helper_base import BaseTagHandler, LyricsTags
 
@@ -587,22 +592,35 @@ class VorbisHandler(BaseTagHandler):
     def read_replaygain(self) -> tuple[str | None, str | None]:
         """Read ReplayGain gains from Vorbis comment fields.
 
+        For Opus files, RFC 7845 R128 gain comments are read first and
+        converted to the -18 LUFS ReplayGain equivalent; files without R128
+        comments fall back to the older ``replaygain_*`` gain comments.
+
         Returns:
             Two-tuple ``(track_gain, album_gain)`` from the
-            ``replaygain_track_gain`` and ``replaygain_album_gain`` fields,
-            or None for each absent field.
+            ``replaygain_track_gain`` and ``replaygain_album_gain`` fields
+            (or the Opus R128 equivalents), or None for each absent field.
         """
-        track_gain = (
-            str(self._audio["replaygain_track_gain"][0])
-            if self._audio and "replaygain_track_gain" in self._audio
-            else None
-        )
-        album_gain = (
-            str(self._audio["replaygain_album_gain"][0])
-            if self._audio and "replaygain_album_gain" in self._audio
-            else None
-        )
+        track_gain = self._read_gain_comment("replaygain_track_gain")
+        album_gain = self._read_gain_comment("replaygain_album_gain")
+        if os.path.splitext(self.path)[1].lower() == ".opus":
+            r128_track = replaygain_gain_from_r128(
+                self._read_gain_comment("r128_track_gain")
+            )
+            r128_album = replaygain_gain_from_r128(
+                self._read_gain_comment("r128_album_gain")
+            )
+            if r128_track is not None:
+                track_gain = r128_track
+            if r128_album is not None:
+                album_gain = r128_album
         return track_gain, album_gain
+
+    def _read_gain_comment(self, name: str) -> str | None:
+        """Return one first Vorbis comment value, or None when absent."""
+        if self._audio and name in self._audio:
+            return str(self._audio[name][0])
+        return None
 
     def write_synced_lyrics(self, lrc_text: str | None) -> None:
         """Write LRC text to the ``SYNCEDLYRICS`` Vorbis comment and save.

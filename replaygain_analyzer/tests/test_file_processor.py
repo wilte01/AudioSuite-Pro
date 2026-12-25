@@ -11,12 +11,18 @@ approximation cannot quietly come back as the primary route.
 
 Changed in 3.2.0: ``TestScanScope`` pins the shared discovery's flat
 default and the per-folder grouping a recursive run reports (REC-2).
+
+Changed in 3.8.0: ``TestTagMode`` pins the tag mode reaching the writer, the
+named R128 refusal for non-Opus files and tag errors in the run total (plan
+WP-11).
 """
 
 from __future__ import annotations
 
 import math
+import threading
 from pathlib import Path
+from queue import Queue
 from unittest.mock import patch
 
 import numpy as np
@@ -221,3 +227,123 @@ class TestScanScope:
         seen, _errors = self._run(tmp_path, monkeypatch, recursive=True)
 
         assert seen["recursive"] is True
+
+
+class TestTagMode:
+    """The tag mode reaches Phase 2 and R128 refuses non-Opus files."""
+
+    @staticmethod
+    def _files(tmp_path: Path, name: str = "t.flac") -> list[dict[str, object]]:
+        path = _write_tone(tmp_path / name, 0.5, -10.0)
+        return [
+            {
+                "name": name,
+                "path": path,
+                "lufs": -18.0,
+                "peak": -0.5,
+                "duration_s": 0.5,
+                "track_gain": 2.0,
+            }
+        ]
+
+    @staticmethod
+    def _write(tmp_path: Path, files_data, **kwargs) -> dict[str, object]:
+        captured: dict[str, object] = {}
+
+        def _capture(**payload: object) -> None:
+            captured.update(payload)
+
+        job_kwargs = {
+            "folder_path": str(tmp_path),
+            "files_data": files_data,
+            "target_lufs": TARGET_LUFS,
+            "is_dry_run": False,
+            "apply_lossless_gain": False,
+            "on_folder_complete": _capture,
+            "lock": threading.Lock(),
+            "undo_batch": None,
+        }
+        job_kwargs.update(kwargs)
+        with patch(
+            "replaygain_analyzer.core.file_processor.measure_album_loudness",
+            return_value=-18.0,
+        ):
+            _write_worker(_WriteJob(**job_kwargs))
+        return captured
+
+    def test_tag_mode_reaches_the_writer(self, tmp_path):
+        files_data = self._files(tmp_path)
+        with patch(
+            "replaygain_analyzer.core.file_processor.write_replaygain_tags",
+            return_value=(True, "TAGGED"),
+        ) as write:
+            captured = self._write(tmp_path, files_data, tag_mode="replaygain")
+
+        assert write.call_args.kwargs["tag_mode"] == "replaygain"
+        assert captured["tag_results"][0][1] == "TAGGED"
+
+    def test_r128_refuses_non_opus_with_a_named_message(self, tmp_path):
+        files_data = self._files(tmp_path)
+        with patch(
+            "replaygain_analyzer.core.file_processor.measure_album_loudness",
+            return_value=-18.0,
+        ):
+            captured = self._write(tmp_path, files_data, tag_mode="r128")
+
+        _file_data, status, message, peak = captured["tag_results"][0]
+        assert status == "ERROR"
+        assert message == "R128 tag mode applies to Opus files only: t.flac"
+        assert peak == ""
+
+    def test_run_analysis_refuses_unknown_tag_mode(self, tmp_path):
+        from replaygain_analyzer.core.file_processor import run_analysis
+
+        errors: list[str] = []
+        run_analysis(
+            dir_path=str(tmp_path),
+            target_lufs=-16.0,
+            is_dry_run=False,
+            slot_vars=[],
+            slot_queue=Queue(),
+            on_progress=lambda **payload: None,
+            on_folder_complete=lambda **payload: None,
+            on_complete=lambda **payload: None,
+            on_error=errors.append,
+            tag_mode="bogus",
+        )
+        assert errors
+        assert "Unknown tag mode" in errors[0]
+
+    def test_run_analysis_counts_a_refused_tag_write_as_an_error(self, tmp_path):
+        from replaygain_analyzer.core.file_processor import run_analysis
+
+        self._files(tmp_path)
+        slot_queue: Queue[int] = Queue()
+        slot_queue.put(0)
+        completions: list[dict[str, object]] = []
+        folders: list[dict[str, object]] = []
+        with (
+            patch(
+                "replaygain_analyzer.core.file_processor.get_metrics",
+                return_value=(-18.0, -0.5, 0.5),
+            ),
+            patch(
+                "replaygain_analyzer.core.file_processor.measure_album_loudness",
+                return_value=-18.0,
+            ),
+        ):
+            run_analysis(
+                dir_path=str(tmp_path),
+                target_lufs=-16.0,
+                is_dry_run=False,
+                slot_vars=[],
+                slot_queue=slot_queue,
+                on_progress=lambda **payload: None,
+                on_folder_complete=lambda **payload: folders.append(payload),
+                on_complete=lambda **payload: completions.append(payload),
+                on_error=lambda message: None,
+                tag_mode="r128",
+            )
+        assert folders[0]["tag_results"][0][1] == "ERROR"
+        assert "Opus files only" in folders[0]["tag_results"][0][2]
+        assert completions[0]["errors"] == 1

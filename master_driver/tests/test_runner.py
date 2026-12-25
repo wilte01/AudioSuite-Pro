@@ -201,6 +201,7 @@ def _make_state(
     ):
         setattr(state, name, _bool_var(value))
     state.rg_lufs = _str_var("-16.0")
+    state.rg_tag_mode = _str_var("auto")
     state.album_genre_coverage = _str_var("50")
     state.album_genre_recursive = _bool_var(False)
     state.bpm_range_min = _str_var("40")
@@ -3195,3 +3196,17 @@ class TestEnrichRecursiveScope:
         args = self._args(state, "replaygain")
         assert "--recursive" in args
         assert "--no-recursive" not in args
+
+    def test_replaygain_tag_mode_is_passed(self):
+        state = _make_state()
+        state.rg_tag_mode = _str_var("r128")
+
+        args = self._args(state, "replaygain")
+        assert args[args.index("--tag-mode") + 1] == "r128"
+
+    def test_replaygain_tag_mode_defaults_to_auto(self):
+        state = _make_state()
+        state.rg_tag_mode = _str_var("auto")
+
+        args = self._args(state, "replaygain")
+        assert args[args.index("--tag-mode") + 1] == "auto"

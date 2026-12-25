@@ -26,6 +26,10 @@ lyrics, synced lyrics and ``custom:NAME`` fields, plus ``" | "`` multi-value
 syntax for the container list fields.  The core nine-field ``EDITABLE_FIELDS``
 tuple is unchanged; extended reads and writes go through
 ``TagFieldEngine.read_editor_fields`` / ``write_editor_field`` (plan WP-7).
+
+Changed in 3.8.0: ``read_editor_fields`` adds the read-only ``replaygain``
+summary from the loaded handler's ``read_replaygain`` so the grid shows a
+readable gain for Opus R128 files as well as ReplayGain files (plan WP-11).
 """
 
 from __future__ import annotations
@@ -84,6 +88,8 @@ SCAN_PAGE_SIZE = 25
 #: the static extended fields.  Dynamic ``custom:NAME`` fields are accepted by
 #: :func:`normalize_field` alongside this list.
 FIELD_LABELS: dict[str, str] = dict(EDITOR_FIELD_LABELS)
+#: Read-only grid key for the track/album ReplayGain summary.
+REPLAYGAIN_FIELD = "replaygain"
 #: The nine core fields in the shared order; bulk operations stay on these.
 CORE_FIELD_LABELS: dict[str, str] = {
     field: FIELD_LABELS[field] for field in EDITABLE_FIELDS
@@ -170,6 +176,16 @@ def normalize_field(field: str) -> str:
     return canonical
 
 
+def _replaygain_summary(track_gain: str | None, album_gain: str | None) -> str | None:
+    """Return the read-only ReplayGain grid summary for one row."""
+    parts: list[str] = []
+    if track_gain:
+        parts.append(f"Track {track_gain}")
+    if album_gain:
+        parts.append(f"Album {album_gain}")
+    return "; ".join(parts) if parts else None
+
+
 def read_editor_fields(path: str) -> dict[str, str | None]:
     """Read every Tag Editor field for one file through the shared engine.
 
@@ -178,9 +194,14 @@ def read_editor_fields(path: str) -> dict[str, str | None]:
 
     Returns:
         Editor field name -> value, including multi-value cells, artwork data
-        URI, lyrics and discovered ``custom:NAME`` fields.
+        URI, lyrics, discovered ``custom:NAME`` fields and the read-only
+        ``replaygain`` summary.
     """
-    return TagFieldEngine(path, snapshot_operation="tag_edit").read_editor_fields()
+    engine = TagFieldEngine(path, snapshot_operation="tag_edit")
+    values = engine.read_editor_fields()
+    track_gain, album_gain = engine.read_replaygain()
+    values[REPLAYGAIN_FIELD] = _replaygain_summary(track_gain, album_gain)
+    return values
 
 
 def write_editor_field(path: str, field: str, value: str | None) -> None:

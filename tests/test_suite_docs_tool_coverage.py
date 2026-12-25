@@ -59,6 +59,9 @@ tab row.
 
 Changed in 3.7.0: the format-matrix lock checks that the Genre Sync and Album
 Art Synchronizer rows advertise WMA, the two rows WMA support reached in WP-7.
+
+Changed in 3.8.0: the ReplayGain card lock checks Opus R128 gain tags and the
+Auto/ReplayGain/R128 Tag format choice (plan WP-11).
 """
 
 from __future__ import annotations
@@ -519,6 +522,19 @@ class TestDeckCoversEveryTool:
             assert "WMA" in matrix[index + 6], (
                 f"{tool}'s format-matrix notes omit WMA: {matrix[index + 6]!r}"
             )
+
+    def test_replaygain_card_names_opus_r128_and_tag_format(self) -> None:
+        """The built ReplayGain card advertises Opus R128 gains and Tag format."""
+        slides = _deck_slides()
+        card = next(
+            paragraphs
+            for _title, paragraphs, headings, _cells in slides
+            if "ReplayGain Analyzer" in headings
+            and any("Perceived loudness" in paragraph for paragraph in paragraphs)
+        )
+        text = "\n".join(card)
+        assert "Opus R128 gain tags" in text
+        assert "Tag format Auto, ReplayGain or R128" in text
 
     def test_no_retired_tool_is_still_advertised(self) -> None:
         """A retired tool's name must be gone from the deck, not just its row.

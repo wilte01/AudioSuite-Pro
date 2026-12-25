@@ -12,6 +12,9 @@ Artwork and ReplayGain reads are exercised via direct mutagen ID3 objects
 (no file I/O) and mocked handler facades, so no ffmpeg is required.
 
 Changed in 3.7.0: adds the ASF/WMA handler to the registry coverage (plan WP-7).
+
+Changed in 3.8.0: covers Opus R128 read-back, fallback and per-field preference
+(WP-11).
 """
 
 from __future__ import annotations
@@ -198,6 +201,48 @@ class TestVorbisCompleteness:
 
     def test_replaygain_absent_returns_none_tuple(self) -> None:
         assert _bare_vorbis("track.flac", {}).read_replaygain() == (None, None)
+
+    def test_replaygain_opus_reads_r128_gains(self) -> None:
+        handler = _bare_vorbis(
+            "track.opus",
+            {"r128_track_gain": ["-681"], "r128_album_gain": ["-1664"]},
+        )
+        assert handler.read_replaygain() == ("+2.34 dB", "-1.50 dB")
+
+    def test_replaygain_opus_falls_back_to_legacy_gains(self) -> None:
+        handler = _bare_vorbis(
+            "track.opus",
+            {
+                "replaygain_track_gain": ["+0.50 dB"],
+                "replaygain_album_gain": ["-1.20 dB"],
+            },
+        )
+        assert handler.read_replaygain() == ("+0.50 dB", "-1.20 dB")
+
+    def test_replaygain_opus_prefers_r128_per_field(self) -> None:
+        handler = _bare_vorbis(
+            "track.opus",
+            {
+                "r128_track_gain": ["-681"],
+                "replaygain_track_gain": ["+9.99 dB"],
+                "replaygain_album_gain": ["-1.20 dB"],
+            },
+        )
+        assert handler.read_replaygain() == ("+2.34 dB", "-1.20 dB")
+
+    def test_replaygain_opus_malformed_r128_falls_back(self) -> None:
+        handler = _bare_vorbis(
+            "track.opus",
+            {
+                "r128_track_gain": ["not-an-int"],
+                "replaygain_track_gain": ["+0.50 dB"],
+            },
+        )
+        assert handler.read_replaygain() == ("+0.50 dB", None)
+
+    def test_replaygain_flac_ignores_r128(self) -> None:
+        handler = _bare_vorbis("track.flac", {"r128_track_gain": ["-681"]})
+        assert handler.read_replaygain() == (None, None)
 
     def test_extract_artwork_flac_pictures(self) -> None:
         handler = _bare_vorbis(

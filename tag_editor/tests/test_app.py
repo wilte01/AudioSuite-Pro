@@ -45,6 +45,9 @@ REQUESTS button (D52): every immediate tag action is a tick box that only
 queues its request, the start button runs all ticked requests in one apply
 run (or the full scan when none is ticked), and Lookup adds its fields to the
 request instead of writing at once.
+
+Changed in 3.8.0: the filled grid row carries the read-only ReplayGain summary
+before Custom Fields (plan WP-11).
 """
 
 from __future__ import annotations
@@ -1392,6 +1395,7 @@ class TestGridInteraction:
                         "title": "One",
                         "disc": "2/3",
                         "artwork": "data:image/jpeg;base64,AAAA",
+                        "replaygain": "Track +2.34 dB; Album -1.50 dB",
                         "custom:MY_FIELD": "custom value",
                     },
                 )
@@ -1403,6 +1407,7 @@ class TestGridInteraction:
         assert values[0] == "track.flac"
         assert values[1 + order.index("disc")] == "2/3"
         assert values[1 + order.index("artwork")] == "Embedded (image/jpeg)"
+        assert values[-2] == "Track +2.34 dB; Album -1.50 dB"
         assert values[-1] == "MY_FIELD=custom value"
         assert app._rows[str(path)][1]["custom:MY_FIELD"] == "custom value"
 

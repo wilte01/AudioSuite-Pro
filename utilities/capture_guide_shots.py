@@ -53,7 +53,8 @@ place inside Setup, through the window's own ``_fill_grid`` and the invented
 sample album's rows (D51).
 Changed in 3.8.0: the Tag Editor setup figure shows the six tag-request tick
 boxes unticked, the request summary line and the EXECUTE TAG REQUESTS button
-(D52).
+(D52), and the filled sample rows carry the read-only ReplayGain summary in
+its column (WP-11).
 
 Changed in 3.8.0: the Key Detector and BPM Analyzer sample lines carry the
 confidence, Camelot code and periodicity their processors now publish (WP-10),
@@ -1367,6 +1368,7 @@ def _populate_tag_editor_setup(app: Any) -> None:
                     "artist": "Sample Artist",
                     "album": "Sample Album",
                     "genre": "Sample Genre",
+                    "replaygain": "Track -1.25 dB; Album -0.75 dB",
                 },
             )
             for name in _NAMES

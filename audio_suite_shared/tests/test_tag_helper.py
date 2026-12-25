@@ -12,6 +12,8 @@ Monkey's Audio and Musepack were writable but only incidentally exercised.
 Changed in 3.7.0: adds ``TestASFHandler`` and a real wmav2 WMA fixture,
 including the all-nine-fields plus custom-attribute round trip with decoded
 PCM compared before and after (plan WP-7).
+
+Changed in 3.8.0: adds the Opus R128 default write and read test (WP-11).
 """
 
 import hashlib
@@ -1616,6 +1618,29 @@ class TestWriteReplaygain:
         audio = mutagen.File(ogg_file)
         assert audio["REPLAYGAIN_TRACK_GAIN"][0] == "+0.50 dB"
         assert audio["REPLAYGAIN_TRACK_PEAK"][0] == "0.800000"
+
+    def test_opus_persisted_as_r128_gains_by_default(self, opus_file):
+        from audio_suite_shared.tag_helper import read_replaygain, write_replaygain
+
+        write_replaygain(
+            opus_file,
+            {
+                "REPLAYGAIN_TRACK_GAIN": "+2.34 dB",
+                "REPLAYGAIN_ALBUM_GAIN": "-3.50 dB",
+                "REPLAYGAIN_TRACK_PEAK": "0.912345",
+                "REPLAYGAIN_ALBUM_PEAK": "0.956789",
+            },
+        )
+        import mutagen
+
+        audio = mutagen.File(opus_file)
+        assert audio["R128_TRACK_GAIN"][0] == "-681"
+        assert audio["R128_ALBUM_GAIN"][0] == "-2176"
+        assert audio["REPLAYGAIN_TRACK_PEAK"][0] == "0.912345"
+        assert audio["REPLAYGAIN_ALBUM_PEAK"][0] == "0.956789"
+        assert "REPLAYGAIN_TRACK_GAIN" not in audio
+        assert "REPLAYGAIN_ALBUM_GAIN" not in audio
+        assert read_replaygain(opus_file) == ("+2.34 dB", "-3.50 dB")
 
     def test_wma_persisted_as_asf_attributes(self, wma_file):
         from audio_suite_shared.tag_helper import read_replaygain, write_replaygain

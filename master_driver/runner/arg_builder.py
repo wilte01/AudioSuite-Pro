@@ -228,6 +228,8 @@ def _build_enrich_tool_args(
             start_flag,
             end_flag,
             "--recursive" if state.rg_recursive.get() else "--no-recursive",
+            "--tag-mode",
+            state.rg_tag_mode.get(),
         ],
         "album_genre": lambda: [
             path,

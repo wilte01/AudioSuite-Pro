@@ -80,7 +80,7 @@ Missing Data reports counts and percentages for files without BPM, key, genre, m
 
 ![The Completeness tab after a scan: a coloured bar per tag field and, beneath it, the per-album heatmap of missing tags](images/completeness.png)
 
-Completeness separately checks whether each supported field is present: Title, Artist, Album, Track Number, Year, BPM, Key, Genre, Mood, Tempo Marking, Album Art, and ReplayGain. It shows total, present, missing, and percentage-complete values for each field, plus an overall percentage across all fields.
+Completeness separately checks whether each supported field is present: Title, Artist, Album, Track Number, Year, BPM, Key, Genre, Mood, Tempo Marking, Album Art, and ReplayGain. For Opus files, the ReplayGain completeness check reads the R128_TRACK_GAIN and R128_ALBUM_GAIN comments and converts them to the ReplayGain equivalent; an older Opus file carrying only REPLAYGAIN gain comments still counts. It shows total, present, missing, and percentage-complete values for each field, plus an overall percentage across all fields.
 
 - **Green: **More than 80 percent complete.
 - **Amber: **50 through 80 percent complete.
@@ -159,7 +159,7 @@ Both spellings of an enharmonic pair map to the same code (G#/Ab, D#/Eb, A#/Bb),
 
 ### Quality Control
 
-The export can also measure each file's audio and add nine QC columns: integrated loudness, loudness range, true peak, sample peak, crest factor, DC offset, phase correlation, clipped samples and dropouts. Ask for them with `--qc`; asking costs a real measurement per file, so nothing is measured unless you ask.
+The export can also measure each file's audio and add nine QC columns: integrated loudness, loudness range, true peak, sample peak, crest factor, DC offset, phase correlation, clipped samples and dropouts. Ask for them with `--qc`; asking costs a real measurement per file, so nothing is measured unless you ask. The loudness, loudness range and true-peak figures come from the shared Audio Suite probe, the same measurement path as ReplayGain Analyzer and Audio Refinery, so the three tools agree within 0.1 dB for the same file.
 
 The `--qc-json` payload goes one step further and lists each channel's own peak and RMS, in channel order: a 5.1 file whose centre channel is 6 dB quiet shows that per channel instead of as one file-wide figure.
 

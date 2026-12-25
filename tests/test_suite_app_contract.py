@@ -39,6 +39,7 @@ constructor, the reorganiser receives it as keyword arguments and reads its
 persisted settings on construction.  Those stubs are named in ``_stub_edges``
 and nowhere else, so a tool cannot opt out of an assertion by stubbing it.
 
+Changed in 3.8.0: the ReplayGain launcher stub carries the tag mode (WP-11).
 Changed in 2.4.3: initial version (WP-8); WP-8 order #2 adds the reorganiser.
 Changed in 2.4.3: adds the run-report lock — the View Log defect fix's lesson is
 that the pointer, not the file, is what a test usually asserts (D-16).
@@ -377,6 +378,7 @@ def _stub_replaygain_analyzer_edges(monkeypatch: pytest.MonkeyPatch) -> None:
             target_lufs=-16.0,
             apply_lossless_gain=False,
             recursive=False,
+            tag_mode="auto",
         ),
     )
 

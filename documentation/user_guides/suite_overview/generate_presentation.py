@@ -91,6 +91,9 @@ tag-changing action is a tick box run by EXECUTE TAG REQUESTS (D52).
 
 Changed in 3.6.0: the Restoration card names ordered stage chains and measured
 diagnosis (WP-3).
+
+Changed in 3.8.0: the ReplayGain Analyzer card names Opus R128 gain tags and
+the Auto/ReplayGain/R128 Tag format choice (plan WP-11).
 """
 
 from __future__ import annotations
@@ -1435,8 +1438,12 @@ def slide_analysers(prs: Presentation, number: int) -> None:
                 lead="Measures:",
             ),
             Line(
-                "Four standard ReplayGain v2 tags - track gain and album gain.",
+                "ReplayGain v2 tags, or Opus R128 gain tags in Auto mode.",
                 lead="Writes:",
+            ),
+            Line(
+                "Tag format Auto, ReplayGain or R128; peaks stay ReplayGain.",
+                marker="\u2022",
             ),
             Line(
                 "Metadata-only and reversible by deleting tags.",

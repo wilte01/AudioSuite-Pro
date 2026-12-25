@@ -32,6 +32,7 @@ This file holds the contract:
    reach window construction.
 
 Changed in 2.4.1: new contract over the shared driver grammar (plan WP-4).
+Changed in 3.8.0: the handshake state carries rg_tag_mode (WP-11).
 Changed in 2.5.0: the handshake table gains the Track Splitter (F-E4).
 Changed in 2.6.0: the table gains the CUE Sheet Generator as a driven tool.
 Its window fronts the shared `cue generate` builder, and its arg-builder entry
@@ -110,6 +111,7 @@ class _DriverState:
         "art_min_dim": "500",
         "art_match_threshold": "0.85",
         "rg_lufs": "-16.0",
+        "rg_tag_mode": "auto",
         "tempo_scheme": "Italian",
         "duplicate_threshold": "0.9",
         "duplicate_exact_mode": "off",

@@ -97,7 +97,7 @@ These controls appear on REFINE, ENRICH and UTIL. The UNDO tab has none of them.
 
 - **Metadata Scrubber: **Removes metadata while offering preservation choices for lyrics, Album Artist, and embedded artwork.
 - **Audio Fingerprinter: **Generates fingerprints and identifies tracks through AcoustID. New card options cover AcoustID lookup, writing matched tags, the minimum match threshold, the fpcalc analysis window, an explicit fpcalc binary path, and a one-off API key.
-- **ReplayGain Analyzer: **Measures and writes ReplayGain tags using a reference LUFS value.
+- **ReplayGain Analyzer: **Measures and writes loudness tags using a reference LUFS value and a **Tag format** choice: Auto writes R128 for Opus and ReplayGain elsewhere, ReplayGain keeps the older Opus comments, and R128 tags Opus files only.
 - **Album Genre Tagger: **Builds album-level genre metadata with a minimum coverage percentage.
 - **Genre Sync: **Copies genre information from the configured custom-field hierarchy.
 - **BPM Analyzer: **Detects BPM within a configured range and analysis duration, with optional worker parallelism.

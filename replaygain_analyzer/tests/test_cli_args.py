@@ -11,6 +11,8 @@ Covers:
 
 Changed in 3.2.0: the scan-scope cases pin last-wins parsing of
 --recursive/--no-recursive (REC-2).
+Changed in 3.8.0: covers the --tag-mode choice and its named validation error
+(plan WP-11).
 """
 
 import pytest
@@ -237,3 +239,54 @@ class TestRecursiveArgs:
         args = parse(["prog", str(tmp_path), "--recursive", "--no-recursive"])
 
         assert args.recursive is False
+
+
+class TestTagModeArgs:
+    """The --tag-mode choice reaches the app parser (plan WP-11)."""
+
+    def test_default_is_auto(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+
+        assert args.tag_mode == "auto"
+
+    @pytest.mark.parametrize("mode", ["auto", "replaygain", "r128"])
+    def test_flag_parses_each_mode(self, tmp_path, mode):
+        args = parse(["prog", str(tmp_path), "--tag-mode", mode])
+
+        assert args.tag_mode == mode
+
+    def test_equals_spelling_parses(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--tag-mode=r128"])
+
+        assert args.tag_mode == "r128"
+
+    def test_case_is_normalised(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--tag-mode", "RePlayGain"])
+
+        assert args.tag_mode == "replaygain"
+
+    def test_last_occurrence_wins(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--tag-mode",
+                "r128",
+                "--tag-mode",
+                "replaygain",
+            ]
+        )
+
+        assert args.tag_mode == "replaygain"
+
+    def test_invalid_mode_exits_with_named_error(self, tmp_path, capsys):
+        with pytest.raises(SystemExit):
+            parse(["prog", str(tmp_path), "--tag-mode", "bogus"])
+
+        captured = capsys.readouterr()
+        assert "ReplayGain Analyzer:" in captured.err
+        assert "Tag mode must be auto, replaygain or r128" in captured.err
+
+    def test_missing_value_exits(self, tmp_path):
+        with pytest.raises(SystemExit):
+            parse(["prog", str(tmp_path), "--tag-mode"])

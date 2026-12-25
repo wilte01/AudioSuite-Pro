@@ -51,6 +51,10 @@ lyrics, synced lyrics and ``custom:NAME`` fields), multi-value edit syntax
 and ``write_editor_field`` with the ``diff_template`` / ``write_template``
 paths for Copy Fields and templates (plan WP-7).  ``EDITABLE_FIELDS`` and
 ``FIELD_RULES`` stay the nine-field core used by the other tools.
+
+Changed in 3.8.0: adds ``TagFieldEngine.read_replaygain`` so the Tag Editor
+grid can show the read-back ReplayGain/R128 gain without reopening the file
+(plan WP-11).
 """
 
 from __future__ import annotations
@@ -663,6 +667,18 @@ class TagFieldEngine:
             for custom_name, custom_value in self._handler.read_custom_fields().items():
                 values[f"{CUSTOM_FIELD_PREFIX}{custom_name.upper()}"] = custom_value
         return values
+
+    def read_replaygain(self) -> tuple[str | None, str | None]:
+        """Read track and album gains through the handler loaded for this file.
+
+        Opus files read RFC 7845 R128 gains and convert them to ReplayGain dB
+        values, falling back to older ``REPLAYGAIN_*`` comments.
+
+        Returns:
+            Two-tuple ``(track_gain, album_gain)``, or ``None`` for each
+            absent gain.
+        """
+        return self._handler.read_replaygain()
 
     def _write_editor_value(self, field: str, value: str | None) -> None:
         """Apply one canonical editor write through the handler, no snapshot.

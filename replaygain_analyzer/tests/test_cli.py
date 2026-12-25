@@ -17,6 +17,8 @@ reads - each folder's album gain and peak, then one line per file, in filename
 order, with its name, loudness, track gain, track peak and status. A run used
 to print ``[n/total]`` and ``Folder done: <path>`` and nothing else.
 Changed in 3.2.0: covers the shared ``--recursive`` / ``--no-recursive`` pair.
+Changed in 3.8.0: covers ``--tag-mode`` defaults, forwarding and the named
+R128 refusal on a non-Opus file (plan WP-11).
 """
 
 from __future__ import annotations
@@ -263,3 +265,72 @@ class TestRecursiveFlag:
 
         assert result.exit_code == 0, result.output
         assert run.call_args.kwargs["recursive"] is False
+
+
+class TestTagModeOption:
+    """``--tag-mode`` chooses the Opus/R128 comment set (plan WP-11)."""
+
+    @staticmethod
+    def _invoke(tmp_path, *flags):
+        runner = CliRunner()
+        tool_result = MagicMock(
+            processed=0,
+            errors=0,
+            duration_secs=0.0,
+            extra={},
+            fatal=False,
+        )
+        with (
+            patch("replaygain_analyzer.cli._run_tool", return_value=tool_result) as run,
+            patch("replaygain_analyzer.cli.active_batch"),
+        ):
+            result = runner.invoke(replaygain, [str(tmp_path), *flags])
+        return result, run
+
+    def test_option_is_a_three_choice_with_auto_default(self) -> None:
+        param = next(p for p in replaygain.params if "--tag-mode" in p.opts)
+        assert param.default == "auto"
+        assert set(param.type.choices) == {"auto", "replaygain", "r128"}
+
+    def test_default_mode_is_auto(self, tmp_path):
+        result, run = self._invoke(tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert run.call_args.kwargs["tag_mode"] == "auto"
+
+    @pytest.mark.parametrize("mode", ["auto", "replaygain", "r128"])
+    def test_mode_reaches_the_run(self, tmp_path, mode):
+        result, run = self._invoke(tmp_path, "--tag-mode", mode)
+
+        assert result.exit_code == 0, result.output
+        assert run.call_args.kwargs["tag_mode"] == mode
+
+    def test_invalid_mode_is_a_usage_error(self, tmp_path):
+        runner = CliRunner()
+        result = runner.invoke(replaygain, [str(tmp_path), "--tag-mode", "bogus"])
+
+        assert result.exit_code == 2, result.output
+        assert "Invalid value" in result.output
+
+    def test_r128_refuses_mp3_with_a_named_message(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        _write_track(tmp_path, "01 - Track.mp3")
+        with (
+            patch(
+                "replaygain_analyzer.core.file_processor.get_metrics",
+                return_value=(-18.0, -0.5, 10.0),
+            ),
+            patch(
+                "replaygain_analyzer.core.file_processor.measure_album_loudness",
+                return_value=-18.0,
+            ),
+        ):
+            result = runner.invoke(
+                replaygain,
+                [str(tmp_path), "--live", "--tag-mode", "r128", "--text"],
+            )
+        assert result.exit_code == 1, result.stderr
+        assert (
+            "R128 tag mode applies to Opus files only: 01 - Track.mp3" in result.stderr
+        )

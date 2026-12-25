@@ -6,6 +6,9 @@ Gap G-31: measure_audio_metrics, measure_click_characteristics,
 
 All tests use synthetic AudioSegments built with numpy + pydub.
 measure_loudness_metrics (ffmpeg-backed) is marked integration.
+
+Changed in 3.8.0: measure_loudness_metrics tests mock and exercise the shared
+probe adapter (WP-11).
 """
 
 import math
@@ -323,46 +326,66 @@ class TestMeasureEnhancementMetrics:
 
 
 class TestMeasureLoudnessMetrics:
-    """These tests mock run_secure_subprocess so ffmpeg is not required."""
+    """The adapter delegates to the shared probe and keeps its dict keys."""
 
-    PATCH_TARGET = "audio_refinery.core.measure.run_secure_subprocess"
+    PATCH_TARGET = "audio_refinery.core.measure.audio_probe.measure_loudness"
 
-    MOCK_STDERR = (
-        "ffmpeg banner\n"
-        '{"input_i": "-18.23", "input_tp": "-1.45", '
-        '"input_lra": "7.20", "input_thresh": "-28.35"}\n'
-    )
+    @staticmethod
+    def _metrics(**overrides):
+        from audio_suite_shared.audio_probe import LoudnessMetrics
 
-    def test_returns_dict(self, tmp_path):
+        values = {
+            "integrated_lufs": -18.23,
+            "loudness_range_lu": 7.20,
+            "true_peak_dbtp": -1.45,
+            "threshold_lufs": -28.35,
+            "duration_sec": 10.0,
+        }
+        values.update(overrides)
+        return LoudnessMetrics(**values)
+
+    def test_maps_probe_figures_to_existing_keys(self, tmp_path):
         f = tmp_path / "track.mp3"
         f.write_bytes(b"x")
-        mock_result = type("R", (), {"returncode": 0, "stderr": self.MOCK_STDERR})()
-        with patch(self.PATCH_TARGET, return_value=mock_result):
+        with patch(self.PATCH_TARGET, return_value=self._metrics()) as measure:
             result = measure_loudness_metrics(f)
-        assert isinstance(result, dict)
+        assert result == {
+            "input_i": -18.23,
+            "input_tp": -1.45,
+            "input_lra": 7.20,
+            "input_thresh": -28.35,
+        }
+        assert "error" not in result
+        assert measure.call_args.kwargs["target"] == -16.0
+        assert measure.call_args.args[0] == str(f)
 
-    def test_required_keys_present(self, tmp_path):
+    def test_missing_optional_figures_become_zero(self, tmp_path):
         f = tmp_path / "track.mp3"
         f.write_bytes(b"x")
-        mock_result = type("R", (), {"returncode": 0, "stderr": self.MOCK_STDERR})()
-        with patch(self.PATCH_TARGET, return_value=mock_result):
+        metrics = self._metrics(
+            loudness_range_lu=None, true_peak_dbtp=None, threshold_lufs=None
+        )
+        with patch(self.PATCH_TARGET, return_value=metrics):
             result = measure_loudness_metrics(f)
-        for key in ("input_i", "input_tp", "input_lra", "input_thresh"):
-            assert key in result
+        assert result["input_tp"] == 0.0
+        assert result["input_lra"] == 0.0
+        assert result["input_thresh"] == 0.0
 
-    def test_parses_lufs_value(self, tmp_path):
+    def test_target_reaches_the_probe(self, tmp_path):
         f = tmp_path / "track.mp3"
         f.write_bytes(b"x")
-        mock_result = type("R", (), {"returncode": 0, "stderr": self.MOCK_STDERR})()
-        with patch(self.PATCH_TARGET, return_value=mock_result):
-            result = measure_loudness_metrics(f)
-        assert abs(result["input_i"] - (-18.23)) < 0.01
+        with patch(self.PATCH_TARGET, return_value=self._metrics()) as measure:
+            measure_loudness_metrics(f, target_lufs=-14.0)
+        assert measure.call_args.kwargs["target"] == -14.0
 
-    def test_ffmpeg_failure_returns_fallback(self, tmp_path):
+    def test_probe_failure_returns_fallback(self, tmp_path):
+        from audio_suite_shared.exceptions import AudioFormatError
+
         f = tmp_path / "track.mp3"
         f.write_bytes(b"x")
-        mock_result = type("R", (), {"returncode": 1, "stderr": ""})()
-        with patch(self.PATCH_TARGET, return_value=mock_result):
+        with patch(
+            self.PATCH_TARGET, side_effect=AudioFormatError("no loudnorm analysis")
+        ):
             result = measure_loudness_metrics(f)
         assert result["input_i"] == 0.0
         assert "error" in result
@@ -375,23 +398,24 @@ class TestMeasureLoudnessMetrics:
         assert "error" in result
         assert result["input_i"] == 0.0
 
-    def test_unparseable_output_returns_fallback(self, tmp_path):
-        f = tmp_path / "track.mp3"
-        f.write_bytes(b"x")
-        mock_result = type("R", (), {"returncode": 0, "stderr": "no json here"})()
-        with patch(self.PATCH_TARGET, return_value=mock_result):
-            result = measure_loudness_metrics(f)
-        assert "error" in result or result["input_i"] == 0.0
+    def test_adapter_agrees_with_the_shared_probe_on_real_audio(self, tmp_path):
+        from audio_suite_shared.audio_probe import measure_loudness
 
-    def test_subprocess_timeout_returns_fallback(self, tmp_path):
-        import subprocess
+        wav = tmp_path / "tone.wav"
+        _sine_duration = _sine(duration_ms=2000, amplitude=0.4)
+        _sine_duration.export(str(wav), format="wav")
 
-        f = tmp_path / "track.mp3"
-        f.write_bytes(b"x")
-        with patch(
-            self.PATCH_TARGET,
-            side_effect=subprocess.TimeoutExpired(cmd="ffmpeg", timeout=30),
-        ):
-            result = measure_loudness_metrics(f)
-        assert "error" in result
-        assert result["input_i"] == 0.0
+        result = measure_loudness_metrics(wav, target_lufs=-16.0)
+        probe = measure_loudness(str(wav), target=-16.0)
+
+        assert "error" not in result
+        assert result["input_i"] == pytest.approx(probe.integrated_lufs, abs=0.01)
+        assert result["input_tp"] == pytest.approx(
+            probe.true_peak_dbtp or 0.0, abs=0.01
+        )
+        assert result["input_lra"] == pytest.approx(
+            probe.loudness_range_lu or 0.0, abs=0.01
+        )
+        assert result["input_thresh"] == pytest.approx(
+            probe.threshold_lufs or 0.0, abs=0.01
+        )

@@ -24,6 +24,10 @@ done: <path>``, so a finished album referenced no track, gain or peak.
 Changed in 3.2.0: offers the shared ``--recursive/--no-recursive`` pair, off by
 default, so the run scans the selected folder unless sub-folders are asked for
 (REC-2).
+
+Changed in 3.8.0: offers ``--tag-mode auto|replaygain|r128``, defaulting to
+``auto`` (R128 for Opus, ReplayGain elsewhere), and passes it to the run (plan
+WP-11).
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ from audio_suite_shared.cli_base import (
     folder_run_lock,
 )
 from audio_suite_shared.cli_dataclasses import validate_lufs_callback
+from audio_suite_shared.replaygain_tags import TAG_MODES
 
 
 def _format_tag_result(result: Any) -> str:
@@ -91,6 +96,16 @@ def _format_tag_result(result: Any) -> str:
     default=False,
     help="Bake the track gain into MP3 files losslessly after tagging.",
 )
+@click.option(
+    "--tag-mode",
+    type=click.Choice(list(TAG_MODES), case_sensitive=False),
+    default="auto",
+    help=(
+        "Tag format: auto writes R128 for Opus and ReplayGain elsewhere; "
+        "replaygain keeps old Opus ReplayGain comments; r128 is Opus-only "
+        "(default: auto)."
+    ),
+)
 @folder_run_lock
 def replaygain(
     directory: str,
@@ -99,6 +114,7 @@ def replaygain(
     recursive: bool,
     target_lufs: float,
     apply_gain: bool,
+    tag_mode: str,
 ) -> None:
     """Measure and write ReplayGain tags."""
     from replaygain_analyzer.core.file_processor import run_analysis
@@ -139,6 +155,7 @@ def replaygain(
             is_dry_run=dry_run,
             apply_lossless_gain=apply_gain,
             recursive=recursive,
+            tag_mode=tag_mode,
             on_folder_complete=on_folder_complete,
         )
     if json:

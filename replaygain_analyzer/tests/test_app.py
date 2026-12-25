@@ -26,6 +26,8 @@ the status sentence it shows, and a checkbox-only launch (D60).
 Changed in 3.0.0: the input-validation cases answer the folder claim.  A
 stubbed worker never reaches the release, so a real claim would hold the
 case's literal folder and refuse the next case in this process.
+Changed in 3.8.0: the shell carries the Tag format variable and snapshots it
+(plan WP-11).
 """
 
 from __future__ import annotations
@@ -394,6 +396,7 @@ def _make_shell_app() -> ReplayGainAnalyzerApp:
     app.parallel_var = MagicMock()
     app.apply_lossless_gain_var = MagicMock()
     app.recursive = MagicMock()
+    app.tag_mode = MagicMock()
     return app
 
 
@@ -440,6 +443,14 @@ class TestApplyCliArgsDriven:
         app.parallel_var.set.assert_called_once_with(True)
         app.apply_lossless_gain_var.set.assert_called_once_with(True)
         app.recursive.set.assert_called_once_with(False)
+        app.tag_mode.set.assert_called_once_with("Auto")
+
+    def test_inherited_tag_mode_is_shown_as_a_label(self):
+        from replaygain_analyzer.utils.cli_args import ReplayGainArgs
+
+        app, _ = self._run(ReplayGainArgs(folder_path="D:/Music", tag_mode="r128"))
+
+        app.tag_mode.set.assert_called_once_with("R128")
 
     def test_handler_invoked_with_folder(self):
         from replaygain_analyzer.utils.cli_args import ReplayGainArgs
@@ -503,6 +514,7 @@ class TestApplyCliArgsStandalone:
         app.clear_logs_var.set.assert_called_once_with(False)
         app.parallel_var.set.assert_called_once_with(False)
         app.apply_lossless_gain_var.set.assert_called_once_with(False)
+        app.tag_mode.set.assert_called_once_with("Auto")
 
     def test_no_handler_or_scheduling_without_folder(self):
         from replaygain_analyzer.utils.cli_args import ReplayGainArgs
@@ -550,6 +562,8 @@ def _make_processing_app() -> ReplayGainAnalyzerApp:
     app.apply_lossless_gain_var.get.return_value = False
     app.recursive = MagicMock()
     app.recursive.get.return_value = False
+    app.tag_mode = MagicMock()
+    app.tag_mode.get.return_value = "Auto"
     return app
 
 
@@ -650,6 +664,22 @@ class TestStartProcessingValidation:
         assert app._run_target_lufs == -14.0
         assert app._run_apply_lossless_gain is True
         assert app._run_recursive is False
+        assert app._run_tag_mode == "auto"
+
+    def test_success_snapshots_the_r128_tag_mode(self) -> None:
+        app = _make_processing_app()
+        app.folder_path.get.return_value = "/music"
+        app.tag_mode.get.return_value = "R128"
+        with (
+            patch("replaygain_analyzer.app.os.path.exists", return_value=True),
+            patch("replaygain_analyzer.app.os.path.isdir", return_value=True),
+            patch("replaygain_analyzer.app.find_audio_files", return_value=["a.opus"]),
+            patch("replaygain_analyzer.app.suite_config.save_value"),
+            patch("replaygain_analyzer.app.threading.Thread"),
+        ):
+            app.start_processing()
+
+        assert app._run_tag_mode == "r128"
 
     def test_success_resets_the_processing_tab(self) -> None:
         app = _make_processing_app()

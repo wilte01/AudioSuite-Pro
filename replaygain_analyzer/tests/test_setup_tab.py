@@ -12,6 +12,7 @@ Changed in 2.9.0: ``parent`` is the test's own container on the shared root
 and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
 Changed in 3.2.0: covers the shared *Include subfolders* switch.
+Changed in 3.8.0: covers the Tag format choice and its label mapping (WP-11).
 """
 
 import tkinter as tk
@@ -41,6 +42,7 @@ def _make_vars(parent):
         "parallel_var": tk.BooleanVar(master=parent, value=False),
         "apply_lossless_gain_var": tk.BooleanVar(master=parent, value=False),
         "recursive": tk.BooleanVar(master=parent, value=False),
+        "tag_mode": tk.StringVar(master=parent, value="Auto"),
     }
 
 
@@ -61,6 +63,7 @@ def _build(parent, **overrides):
         parallel_var=kwargs["parallel_var"],
         apply_lossless_gain_var=kwargs["apply_lossless_gain_var"],
         recursive=kwargs["recursive"],
+        tag_mode=kwargs["tag_mode"],
         on_browse=lambda: callbacks["on_browse_calls"].append(True),
         on_start=lambda: callbacks["on_start_calls"].append(True),
         **overrides,
@@ -232,6 +235,46 @@ class TestDriverOnlyMirrorState:
         assert parent.tk.eval(str(panel.parallel_btn) + " cget -variable") == str(
             kwargs["parallel_var"]
         )
+
+
+class TestTagModeChoice:
+    """The Tag format combobox selects auto, ReplayGain or R128 (WP-11)."""
+
+    def test_combobox_is_shown_and_bound(self, parent) -> None:
+        from tkinter import ttk
+
+        kwargs, controls, _callbacks = _build(parent)
+        frame = controls["controls_panel"].master
+        combos = [child for child in _walk(frame) if isinstance(child, ttk.Combobox)]
+        tag_combos = [
+            combo
+            for combo in combos
+            if str(combo.cget("textvariable")) == str(kwargs["tag_mode"])
+        ]
+        assert len(tag_combos) == 1
+        combo = tag_combos[0]
+        assert tuple(combo["values"]) == ("Auto", "ReplayGain", "R128")
+        assert str(combo.cget("state")) == "readonly"
+        assert kwargs["tag_mode"].get() == "Auto"
+
+    def test_tag_format_sits_between_target_and_mp3_gain(self, parent) -> None:
+        container = _container(parent)
+        _build(container)
+        texts = _descendant_texts(container)
+        assert texts.index("Target LUFS Level:") < texts.index("Tag format:")
+        assert texts.index("Tag format:") < texts.index(
+            "Apply track gain losslessly to MP3 files"
+        )
+
+    @pytest.mark.parametrize(
+        ("mode", "label"),
+        [("auto", "Auto"), ("replaygain", "ReplayGain"), ("r128", "R128")],
+    )
+    def test_label_and_argument_mapping(self, mode, label) -> None:
+        assert setup_tab.tag_mode_label(mode) == label
+        assert setup_tab.tag_mode_argument(label) == mode
+        assert setup_tab.tag_mode_argument("unknown") == "auto"
+        assert setup_tab.tag_mode_label("unknown") == "Auto"
 
 
 class TestRecursiveSwitch:

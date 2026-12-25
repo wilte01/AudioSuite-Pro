@@ -107,18 +107,20 @@ audiosuite fingerprint "D:\Music\Ripped-CD" --musicbrainz --submit-isrc --live
 
 ### ReplayGain Analyzer
 
-Measure perceived loudness and write the standard ReplayGain tags. The
-measurement is metadata only and reversible by deleting the tags; `--apply-gain`
-is the one mode that changes the audio, and only for MP3.
+Measure perceived loudness and write the standard ReplayGain tags, or the
+RFC 7845 R128 gain tags for Opus. The measurement is metadata only and
+reversible by deleting the tags; `--apply-gain` is the one mode that changes the
+audio, and only for MP3.
 
 ```bash
-audiosuite replaygain <directory> [--target-lufs LUFS] [--apply-gain/--no-apply-gain] [--recursive | --no-recursive] [OPTIONS]
+audiosuite replaygain <directory> [--target-lufs LUFS] [--apply-gain/--no-apply-gain] [--tag-mode auto|replaygain|r128] [--recursive | --no-recursive] [OPTIONS]
 ```
 
 **Options:**
 
 - `--target-lufs LUFS` — reference loudness the gain is measured against; one of `-12`, `-14`, `-16`, `-18`, `-23` (default: -16)
 - `--apply-gain` / `--no-apply-gain` — after tagging, bake the track gain into MP3 files losslessly by adjusting the global-gain header (default: off)
+- `--tag-mode {auto,replaygain,r128}` — tag format: `auto` writes R128 gain tags for Opus and ReplayGain tags for other formats, `replaygain` keeps the older Opus ReplayGain gain comments for compatibility, and `r128` refuses non-Opus files with a named message (default: auto)
 - `--recursive` / `--no-recursive` — also scan sub-folders, keeping each folder's album gain separate (default: off)
 
 **Examples:**
@@ -126,6 +128,7 @@ audiosuite replaygain <directory> [--target-lufs LUFS] [--apply-gain/--no-apply-
 ```bash
 audiosuite replaygain "D:\Music\Album" --dry
 audiosuite replaygain "D:\Music\Album" --apply-gain --json
+audiosuite replaygain "D:\Music\Opus" --tag-mode r128 --live
 ```
 
 ### Album Genre Tagger

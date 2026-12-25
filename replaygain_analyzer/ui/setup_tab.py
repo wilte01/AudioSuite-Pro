@@ -15,16 +15,25 @@ default (REC-2).
 
 Changed in 3.3.0: the switch packs above the LUFS target, in the shared
 global-options stage every Setup tab opens with.
+
+Changed in 3.8.0: adds the Tag format choice (Auto, ReplayGain, R128) under
+the LUFS target so the Opus R128 mode is a visible option (plan WP-11).
 """
 
 import tkinter as tk
+from tkinter import ttk
 from typing import Any, Callable
 
+from audio_suite_shared import replaygain_tags as _replaygain_tags
 from audio_suite_shared import styles
+from audio_suite_shared.replaygain_tags import TAG_MODE_LABELS
 from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, discrete_slider_row
 from audio_suite_shared.ui_driver_controls import (
     DriverControlsPanel as DriverControlsPanel,
 )
+
+tag_mode_argument = _replaygain_tags.tag_mode_argument
+tag_mode_label = _replaygain_tags.tag_mode_label
 
 _LUFS_VALUES: list[float] = [-12.0, -14.0, -16.0, -18.0, -23.0]
 
@@ -42,6 +51,7 @@ def build(
     on_start: Callable[[], None],
     apply_lossless_gain_var: tk.BooleanVar | None = None,
     recursive: tk.BooleanVar | None = None,
+    tag_mode: tk.StringVar | None = None,
     driver_locked: bool = False,
     presets: list[str] | None = None,
     on_preset_selected: Callable[[str], None] | None = None,
@@ -68,6 +78,8 @@ def build(
                            gain losslessly" toggle shown under the LUFS target.
         recursive:         Optional Tk variable bound to the *Include
                            subfolders* switch (``None`` renders none).
+        tag_mode:          Optional Tk variable bound to the Tag format
+                           combobox (``None`` renders no choice).
         driver_locked:     True when launched via the Master Driver; locks
                            the Run Controls panel to inherited values.
         presets:           List of saved preset names.
@@ -101,6 +113,7 @@ def build(
         target_lufs=target_lufs,
         apply_lossless_gain_var=apply_lossless_gain_var,
         recursive=recursive,
+        tag_mode=tag_mode,
     )
     frame.refresh_preset_list(presets)
     return frame.get_widgets()
@@ -115,10 +128,12 @@ class _SetupFrame(BaseSetupFrame):
         target_lufs: tk.StringVar,
         apply_lossless_gain_var: tk.BooleanVar | None = None,
         recursive: tk.BooleanVar | None = None,
+        tag_mode: tk.StringVar | None = None,
         **kwargs: Any,
     ) -> None:
         self._target_lufs = target_lufs
         self._apply_lossless_gain_var = apply_lossless_gain_var
+        self._tag_mode = tag_mode
         super().__init__(
             parent,
             recursive_var=recursive,
@@ -156,6 +171,25 @@ class _SetupFrame(BaseSetupFrame):
             text="Guide: Target levels",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
+
+        if self._tag_mode is not None:
+            tag_row = tk.Frame(self, bg=styles.BG_WHITE)
+            tag_row.pack(fill="x", pady=(10, 0))
+            tk.Label(
+                tag_row,
+                text="Tag format:",
+                font=styles.FONT_BODY,
+                fg=styles.FG_MAIN,
+                bg=styles.BG_WHITE,
+            ).pack(side=tk.LEFT)
+            ttk.Combobox(
+                tag_row,
+                textvariable=self._tag_mode,
+                values=TAG_MODE_LABELS,
+                state="readonly",
+                width=12,
+                font=styles.FONT_BODY,
+            ).pack(side=tk.LEFT, padx=(6, 0))
 
         if self._apply_lossless_gain_var is not None:
             mp3_row = tk.Frame(self, bg=styles.BG_WHITE)

@@ -10,6 +10,11 @@ snapshots the file's previous tag state into the active undo batch before
 writing.  This module keeps the MUTAGEN_AVAILABLE graceful-degradation
 pattern and maps any write failure into a ``(ok, message)`` result for the
 pipeline.
+
+Changed in 3.8.0: accepts a tag mode; ``auto`` writes R128 gain tags for
+Opus files and ReplayGain elsewhere, ``replaygain`` keeps the old Opus
+comments, and ``r128`` refuses non-Opus files with a named message (plan
+WP-11).
 """
 
 import logging
@@ -19,6 +24,7 @@ from audio_suite_shared.exceptions import (
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.replaygain_tags import tag_mode_error
 from audio_suite_shared.tag_helper_writer import write_replaygain
 
 logger = logging.getLogger(__name__)
@@ -49,6 +55,7 @@ def write_replaygain_tags(
     track_peak_str: str,
     album_gain_str: str,
     album_peak_str: str,
+    tag_mode: str = "auto",
 ) -> tuple[bool, str]:
     """
     Write the four ReplayGain tags to a single audio file.
@@ -59,11 +66,15 @@ def write_replaygain_tags(
         track_peak_str:  Formatted peak string, e.g. '0.912345'.
         album_gain_str:  Formatted album gain string, e.g. '+1.80 dB'.
         album_peak_str:  Formatted album peak string, e.g. '0.956789'.
+        tag_mode:        ``auto`` (default), ``replaygain`` or ``r128``.
 
     Returns:
         (True, 'TAGGED')   on success or when mutagen is unavailable.
-        (False, message)   on error.
+        (False, message)   on error, including a named R128 refusal.
     """
+    error = tag_mode_error(file_path, tag_mode)
+    if error:
+        return False, error
     if not MUTAGEN_AVAILABLE:
         return True, "TAGGED"  # mutagen absent — treat as no-op success
 
@@ -75,7 +86,7 @@ def write_replaygain_tags(
     }
 
     try:
-        write_replaygain(file_path, values)
+        write_replaygain(file_path, values, tag_mode=tag_mode)
         return True, "TAGGED"
     except (AudioSuiteError, mutagen.MutagenError, OSError, ValueError) as exc:
         mapped = map_to_audio_error(exc, context={"operation": "write_replaygain_tags"})

@@ -22,6 +22,10 @@ instead of being dropped, so a file that could not be measured is named with
 its reason instead of vanishing behind a bare counter.  A successful measure
 publishes no line of its own: the folder's completion reports the file once
 with all of its values, so text mode prints one line per file, not two.
+
+Changed in 3.8.0: the run carries the tag mode into Phase 2; R128 mode refuses
+non-Opus files with a named message and tag-write errors count towards the
+run's error total (plan WP-11).
 """
 
 from __future__ import annotations
@@ -48,6 +52,7 @@ from audio_suite_shared.exceptions import (
 from audio_suite_shared.file_discovery import discover_by_folder
 from audio_suite_shared.file_processor_base import BaseFileProcessor
 from audio_suite_shared.lossless_gain import apply_track_gain, is_mp3_file
+from audio_suite_shared.replaygain_tags import TAG_MODES, tag_mode_error
 
 try:
     from mutagen import MutagenError
@@ -93,6 +98,7 @@ class _WriteJob:
     on_folder_complete: Callable[..., None]
     lock: threading.Lock
     undo_batch: str | None
+    tag_mode: str = "auto"
 
 
 # ── Per-file measurement worker ────────────────────────────────────────────────
@@ -218,12 +224,21 @@ def _write_worker(job: _WriteJob) -> None:
                     )
                     continue
 
+                tag_error = tag_mode_error(file_data["path"], job.tag_mode)
+                if tag_error:
+                    logger.error(
+                        "ReplayGain tag write refused for %s: %s", safe_name, tag_error
+                    )
+                    tag_results.append((file_data, "ERROR", tag_error, ""))
+                    continue
+
                 success, msg = write_replaygain_tags(
                     file_data["path"],
                     track_gain_str,
                     track_peak_str,
                     album_gain_str,
                     album_peak_str,
+                    tag_mode=job.tag_mode,
                 )
 
                 status = "TAGGED" if success else "ERROR"
@@ -306,6 +321,7 @@ def run_analysis(
     on_slot_update: Callable[[int, str], None] | None = None,
     apply_lossless_gain: bool = False,
     recursive: bool | None = None,
+    tag_mode: str = "auto",
 ) -> None:
     """
     Scan the selected folder (or its tree), process files with a parallel
@@ -329,7 +345,13 @@ def run_analysis(
         recursive:          Whether sub-folders join the scan, each kept as its
                             own album for album gain.  ``None`` follows
                             :data:`DEFAULT_RECURSIVE_SCAN`.
+        tag_mode:           ``auto`` (default), ``replaygain`` or ``r128``.
+                            ``auto`` writes R128 gain tags for Opus and
+                            ReplayGain elsewhere; ``r128`` refuses non-Opus.
     """
+    if tag_mode not in TAG_MODES:
+        on_error(f"Unknown tag mode '{tag_mode}'; use auto, replaygain or r128.")
+        return
     processor = ReplayGainProcessor()
 
     try:
@@ -410,12 +432,26 @@ def run_analysis(
 
     def _on_folder_complete(**kwargs: Any) -> None:
         log_entries.append(kwargs["log_header"])
+        tag_errors = 0
         for file_data, status, tg_str, tp_str in kwargs["tag_results"]:
-            entry = (
-                f"[{status}] {file_data['name']}\n"
-                f"    Track Gain: {tg_str} | Track Peak: {tp_str}\n"
-            )
+            if status == "ERROR":
+                tag_errors += 1
+            if tp_str:
+                entry = (
+                    f"[{status}] {file_data['name']}\n"
+                    f"    Track Gain: {tg_str} | Track Peak: {tp_str}\n"
+                )
+            else:
+                entry = f"[{status}] {file_data['name']}\n    {tg_str}\n"
             log_entries.append(entry)
+        if tag_errors:
+            errors[0] += tag_errors
+            on_progress(
+                processed=processed[0],
+                total=total,
+                errors=errors[0],
+                display_text="",
+            )
         on_folder_complete(**kwargs)
 
     write_jobs = [
@@ -428,6 +464,7 @@ def run_analysis(
             on_folder_complete=_on_folder_complete,
             lock=lock,
             undo_batch=undo_batch,
+            tag_mode=tag_mode,
         )
         for fp, files_data in sorted(album_data.items())
     ]
@@ -485,6 +522,7 @@ def apply_replaygain_tags(
     on_folder_complete: Callable[..., Any],
     lock: threading.Lock,
     apply_lossless_gain: bool = False,
+    tag_mode: str = "auto",
 ) -> None:
     """Backward-compatible wrapper — builds _WriteJob and delegates."""
     job = _WriteJob(
@@ -496,5 +534,6 @@ def apply_replaygain_tags(
         on_folder_complete=on_folder_complete,
         lock=lock,
         undo_batch=None,
+        tag_mode=tag_mode,
     )
     _write_worker(job)

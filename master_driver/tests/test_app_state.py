@@ -157,6 +157,9 @@ class TestAppStateAttributeExistence:
     def test_rg_lufs_exists(self, state):
         assert hasattr(state, "rg_lufs")
 
+    def test_rg_tag_mode_exists(self, state):
+        assert hasattr(state, "rg_tag_mode")
+
     def test_bpm_range_min_exists(self, state):
         assert hasattr(state, "bpm_range_min")
 
@@ -428,6 +431,9 @@ class TestAppStateDefaults:
 
     def test_rg_lufs_default(self, state):
         assert state.rg_lufs.get() == "-16.0"
+
+    def test_rg_tag_mode_default(self, state):
+        assert state.rg_tag_mode.get() == "auto"
 
     def test_bpm_range_min_default(self, state):
         assert state.bpm_range_min.get() == "75"

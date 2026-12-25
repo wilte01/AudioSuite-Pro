@@ -35,6 +35,9 @@ immediate tag action becomes a tick box.  Apply single field edit, Apply bulk
 operation, Copy fields, Apply template, Import CSV and Lookup collect their
 inputs without writing; the summary line names the ticked requests, and the
 start button runs them together in one apply run.
+
+Changed in 3.8.0: the Library Grid adds a read-only ReplayGain column between
+Synced Lyrics and Custom Fields (plan WP-11).
 """
 
 from __future__ import annotations
@@ -51,6 +54,7 @@ from ..core.processor import (
     CASE_MODE_LABELS,
     CORE_FIELD_LABELS,
     FIELD_LABELS,
+    REPLAYGAIN_FIELD,
 )
 
 
@@ -518,7 +522,7 @@ class _SetupFrame(BaseSetupFrame):
             pady=(0, 4),
         )
 
-        columns = ("file", *tuple(FIELD_LABELS), "custom_fields")
+        columns = ("file", *tuple(FIELD_LABELS), REPLAYGAIN_FIELD, "custom_fields")
         # The Treeview is the tag panel's own scroll area: the row height is
         # bounded and both scrollbars move through rows/columns, so a large
         # library scrolls here and never grows the window past the screen.
@@ -534,6 +538,8 @@ class _SetupFrame(BaseSetupFrame):
         for field, label in FIELD_LABELS.items():
             self.tree.heading(field, text=label)
             self.tree.column(field, width=110, stretch=True)
+        self.tree.heading(REPLAYGAIN_FIELD, text="ReplayGain")
+        self.tree.column(REPLAYGAIN_FIELD, width=180, stretch=True)
         self.tree.heading("custom_fields", text="Custom Fields")
         self.tree.column("custom_fields", width=160, stretch=True)
         self.tree.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))

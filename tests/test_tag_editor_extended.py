@@ -3,6 +3,10 @@
 Changed in 3.7.0: new — real-file round trips for disc, artwork, plain and
 synced lyrics, custom fields and multi-value lists across MP3, FLAC, OGG,
 Opus, M4A, WMA and APEv2; CSV, Copy Fields, CLI and frozen nine-field locks.
+
+Changed in 3.8.0: adds real libopus tests for the read-only ReplayGain grid
+summary converting R128 gains and falling back to legacy ReplayGain comments
+(plan WP-11).
 """
 
 from __future__ import annotations
@@ -504,3 +508,41 @@ class TestCopyFieldsExtended:
         TagHandlerFactory.get_handler(str(reference)).write_plain_lyrics("M4A lyrics")
         with pytest.raises(AudioTagError, match="not available"):
             tag_templates.template_from_file(reference, ["synced_lyrics"])
+
+
+class TestReplayGainGridSummary:
+    """The Tag Editor grid shows ReplayGain/R128 gains for Opus files (WP-11)."""
+
+    @staticmethod
+    def _write_gain(path: Path, *, tag_mode: str = "auto") -> None:
+        from audio_suite_shared.tag_helper import write_replaygain
+
+        write_replaygain(
+            str(path),
+            {
+                "REPLAYGAIN_TRACK_GAIN": "+2.34 dB",
+                "REPLAYGAIN_ALBUM_GAIN": "-1.50 dB",
+                "REPLAYGAIN_TRACK_PEAK": "0.500000",
+                "REPLAYGAIN_ALBUM_PEAK": "0.500000",
+            },
+            tag_mode=tag_mode,
+        )
+
+    def test_opus_r128_gain_is_shown_as_replaygain(self, tmp_path: Path) -> None:
+        path = _make_audio(tmp_path, "opus", "opus", False)
+        self._write_gain(path)
+
+        row = TagEditorProcessor().refresh_file(path)
+        assert row.values["replaygain"] == "Track +2.34 dB; Album -1.50 dB"
+        assert row.values["custom:R128_TRACK_GAIN"] == "-681"
+        assert row.values["custom:R128_ALBUM_GAIN"] == "-1664"
+
+    def test_opus_legacy_replaygain_comments_fallback_in_grid(
+        self, tmp_path: Path
+    ) -> None:
+        path = _make_audio(tmp_path, "opus", "opus", False)
+        self._write_gain(path, tag_mode="replaygain")
+
+        row = TagEditorProcessor().refresh_file(path)
+        assert row.values["replaygain"] == "Track +2.34 dB; Album -1.50 dB"
+        assert row.values["custom:REPLAYGAIN_TRACK_GAIN"] == "+2.34 dB"

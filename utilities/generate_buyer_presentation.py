@@ -24,6 +24,11 @@ Changed in 3.8.0: refreshes the measured figures after the WP-10 cleanup
 (59,573 Markdown lines, 16,600 collected tests, £280k - 817k replacement
 range, 244k test lines on the cover) and the commit card (889 commits in
 93 days).
+
+Changed in 3.8.0: refreshes the measured figures after WP-11
+(59,657 Markdown lines, 16,679 collected tests, 437,417 total Python lines,
+£281k - 820k replacement range, 245k test lines on the cover) and keeps the
+commit card (889 commits in 93 days).
 """
 
 from __future__ import annotations
@@ -55,14 +60,14 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (59,573 exact at 3.8.0).
-MARKDOWN_LINES = "59,600"
+#: Rounded Markdown line count quoted on slide 7 (59,657 exact at 3.8.0).
+MARKDOWN_LINES = "59,700"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "192k"
-PRODUCTION_ROUND = "192,000"
-TEST_COUNT = "16,600"
-TEST_MODULES = "578"
-REPLACEMENT_RANGE = "£280k - 817k (central ~436k)"
+PRODUCTION_K = "193k"
+PRODUCTION_ROUND = "193,000"
+TEST_COUNT = "16,679"
+TEST_MODULES = "580"
+REPLACEMENT_RANGE = "£281k - 820k (central ~437k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -555,7 +560,7 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "244k lines of tests alongside",
+            "245k lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
