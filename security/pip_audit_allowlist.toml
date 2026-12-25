@@ -1,3 +1,4 @@
+# Changed in 3.8.0: accepts three unpatched advisories until 2027-03-31 (D57).
 # Dependency-audit allowlist (R-11, PLAN_audit_2026-10-24_deferred_p2p3.md).
 #
 # Changed in 2.1.6: initial version, empty, with the schema stated below - the
@@ -29,3 +30,21 @@
 # different package than the finding. Both are deliberate: an allowlist that
 # never shrinks is a permanent blind spot, and one that stays green past its
 # date is not a date.
+
+[[advisory]]
+id = "CVE-2026-144963"
+package = "docutils"
+reason = "Sphinx 9.0.4 (the newest Sphinx that supports the Python 3.11 floor) and 9.1.1 (Python 3.12) cap docutils at <0.23, so the 0.23.1 fix cannot resolve; the finding is in the LaTeX writer, which the shipped app never calls. Unblocks when a Sphinx release for Python 3.11/3.12 allows docutils>=0.23, or the Python floor rises to 3.13."
+expires = "2027-03-31"
+
+[[advisory]]
+id = "CVE-2026-144966"
+package = "docutils"
+reason = "Sphinx 9.0.4 (the newest Sphinx that supports the Python 3.11 floor) and 9.1.1 (Python 3.12) cap docutils at <0.23, so the 0.23.1 fix cannot resolve; the finding is in the HTML writers, which the shipped app never calls. Unblocks when a Sphinx release for Python 3.11/3.12 allows docutils>=0.23, or the Python floor rises to 3.13."
+expires = "2027-03-31"
+
+[[advisory]]
+id = "CVE-2026-137940"
+package = "pillow"
+reason = "No fixed Pillow release exists yet: 13.0.0 is the latest on PyPI (checked 2026-12-25). The issue affects ImageMath divide and modulo on a crafted mode-I image, which the suite does not call on untrusted input. Unblocks when Pillow publishes a fix and the lock upgrades."
+expires = "2027-03-31"
