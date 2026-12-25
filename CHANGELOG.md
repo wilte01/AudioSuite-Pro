@@ -22,6 +22,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [4.0.0] - 2026-12-25
+
 ### Added
 - **CLI parity and undo safety: `audiosuite scrub --keep-tags`, undo for
   duplicates and playlists, and strict snapshots for those removals and the

@@ -16,6 +16,10 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [4.0.0] - 2026-12-25
+
 ### Added
 - **WP-12: CLI preference flag and strict snapshot-or-refuse undo safety;
   watch folder deferred (PLAN_2026-12-17_feature_roadmap.md, D56).** NEW
@@ -530,6 +534,15 @@ used once, and every bullet belongs to exactly one of them.
   drive disc read, Discogs search, rip session and CUE split. The drive,
   metadata, rip-tab and ripper-core suites otherwise drive the worker and
   dispatch instead of `frame.after`.
+
+### Security
+- **Three unpatched advisories are accepted in the dependency audit until
+  2027-03-31.** docutils 0.22.4 has CVE-2026-144963 and CVE-2026-144966, and
+  Sphinx 9.0.4/9.1.1 caps docutils below 0.23 on Python 3.11 and 3.12, so the
+  0.23.1 fix cannot resolve; pillow 13.0.0 has CVE-2026-137940 with no fixed
+  release on PyPI. Each entry in `security/pip_audit_allowlist.toml` records
+  the reason and the unblock condition, and the audit passes with three
+  allowlisted findings.
 
 ## [3.6.0] - 2026-12-21
 
