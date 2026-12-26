@@ -41,6 +41,9 @@ class TestParameterDefinitions:
             "track_splitter_naming",
             "track_splitter_cue",
         ]
+        assert parameters.STATE_VARIABLES == {
+            spec.key: spec.saved_key for spec in parameters.PARAMETERS
+        }
         assert parameters.EXTERNAL_CARD_SETTINGS == tuple(
             spec.saved_key for spec in parameters.PARAMETERS
         )

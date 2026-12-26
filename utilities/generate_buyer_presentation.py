@@ -76,7 +76,7 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "61,612"
+MARKDOWN_LINES_EXACT = "61,616"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "61,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.

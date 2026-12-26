@@ -387,15 +387,9 @@ class TrackSplitterApp(SuiteApp):
         if not self._live_write_confirmed(is_live=self.run_mode.get() != DRY_MODE):
             return
         config.save_output_dir(self.output_path.get().strip())
-        config.save_min_silence(
-            self.min_silence.get().strip() or f"{parameters.MIN_SILENCE.default:g}"
-        )
-        config.save_silence_db(
-            self.silence_db.get().strip() or f"{parameters.SILENCE_DB.default:g}"
-        )
-        config.save_min_track(
-            self.min_track.get().strip() or f"{parameters.MIN_TRACK.default:g}"
-        )
+        config.save_min_silence(self.min_silence.get())
+        config.save_silence_db(self.silence_db.get())
+        config.save_min_track(self.min_track.get())
         config.save_boundary(settings.boundary)
         config.save_naming(settings.naming_pattern)
         config.save_cue(settings.write_cue)

@@ -152,7 +152,7 @@ audiosuite split "D:\Music\Live" --no-cue --json
 
 The Master Driver's card shows the same seven rows as this window, with the same
 labels, choice order, steps and bounds. The window and the card save those
-settings in one shared store, so either surface opens on the value last saved by
+settings in the same place, so either surface opens on the value last saved by
 the other. The card passes the folder, the mode, the detection settings, the
 output folder, the boundary, the naming pattern and the CUE sheet choice to the
 window, so a driver batch run and a standalone launch split the same way. A

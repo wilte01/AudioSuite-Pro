@@ -13,24 +13,11 @@ An old nested ``card_settings`` copy is read through
 from __future__ import annotations
 
 from audio_suite_shared import suite_config
+from audio_suite_shared.parameter_spec import ParameterSpec
 
 from ..core import parameters
 from ..core.models import BOUNDARY_RULES
 from ..core.naming import pattern_error
-
-#: Shared-config keys holding the seven preferences.
-OUTPUT_DIR_KEY = parameters.OUTPUT_DIR.saved_key
-MIN_SILENCE_KEY = parameters.MIN_SILENCE.saved_key
-SILENCE_DB_KEY = parameters.SILENCE_DB.saved_key
-MIN_TRACK_KEY = parameters.MIN_TRACK.saved_key
-BOUNDARY_KEY = parameters.BOUNDARY.saved_key
-NAMING_KEY = parameters.NAMING.saved_key
-CUE_KEY = parameters.CUE.saved_key
-
-#: Default slider texts, matching the window and card values.
-_DEFAULT_MIN_SILENCE_TEXT = f"{parameters.MIN_SILENCE.default:g}"
-_DEFAULT_SILENCE_DB_TEXT = f"{parameters.SILENCE_DB.default:g}"
-_DEFAULT_MIN_TRACK_TEXT = f"{parameters.MIN_TRACK.default:g}"
 
 
 def load_output_dir() -> str:
@@ -40,7 +27,7 @@ def load_output_dir() -> str:
         The stored folder path as text, or ``""`` for a missing or non-text
         value.
     """
-    stored = suite_config.load_shared_preference(OUTPUT_DIR_KEY, "")
+    stored = suite_config.load_shared_preference(parameters.OUTPUT_DIR.saved_key, "")
     if isinstance(stored, str):
         return stored
     return ""
@@ -52,17 +39,13 @@ def save_output_dir(output_dir: str) -> None:
     Args:
         output_dir: The folder text the surface shows; empty is allowed.
     """
-    suite_config.save_value(OUTPUT_DIR_KEY, str(output_dir))
+    suite_config.save_value(parameters.OUTPUT_DIR.saved_key, str(output_dir))
 
 
-def _load_slider_text(
-    key: str,
-    default_text: str,
-    minimum: float,
-    maximum: float,
-) -> str:
-    """Return a saved slider value as text, or *default_text* when unusable."""
-    stored = suite_config.load_shared_preference(key, default_text)
+def _load_slider(spec: ParameterSpec) -> str:
+    """Return a saved slider value as text, or the spec's default text."""
+    default_text = f"{spec.default:g}"
+    stored = suite_config.load_shared_preference(spec.saved_key, default_text)
     if isinstance(stored, bool) or stored is None:
         return default_text
     text = str(stored).strip()
@@ -72,9 +55,17 @@ def _load_slider_text(
         number = float(text)
     except ValueError:
         return default_text
-    if not (minimum <= number <= maximum):
+    minimum = float(spec.minimum or 0)
+    maximum = float(spec.maximum or 0)
+    if not minimum <= number <= maximum:
         return default_text
     return text
+
+
+def _save_slider(spec: ParameterSpec, value: str | int | float) -> None:
+    """Persist a slider value as trimmed text, falling back to its default."""
+    text = str(value).strip() or f"{spec.default:g}"
+    suite_config.save_value(spec.saved_key, text)
 
 
 def load_min_silence() -> str:
@@ -83,18 +74,12 @@ def load_min_silence() -> str:
     Returns:
         A value in the spec bounds as text, or ``"700"`` when unusable.
     """
-    return _load_slider_text(
-        MIN_SILENCE_KEY,
-        _DEFAULT_MIN_SILENCE_TEXT,
-        float(parameters.MIN_SILENCE.minimum or 0),
-        float(parameters.MIN_SILENCE.maximum or 0),
-    )
+    return _load_slider(parameters.MIN_SILENCE)
 
 
 def save_min_silence(min_silence: str | int | float) -> None:
     """Persist the minimum-silence length as text."""
-    text = str(min_silence).strip() or _DEFAULT_MIN_SILENCE_TEXT
-    suite_config.save_value(MIN_SILENCE_KEY, text)
+    _save_slider(parameters.MIN_SILENCE, min_silence)
 
 
 def load_silence_db() -> str:
@@ -103,18 +88,12 @@ def load_silence_db() -> str:
     Returns:
         A value in the spec bounds as text, or ``"-45"`` when unusable.
     """
-    return _load_slider_text(
-        SILENCE_DB_KEY,
-        _DEFAULT_SILENCE_DB_TEXT,
-        float(parameters.SILENCE_DB.minimum or 0),
-        float(parameters.SILENCE_DB.maximum or 0),
-    )
+    return _load_slider(parameters.SILENCE_DB)
 
 
 def save_silence_db(silence_db: str | int | float) -> None:
     """Persist the silence threshold as text."""
-    text = str(silence_db).strip() or _DEFAULT_SILENCE_DB_TEXT
-    suite_config.save_value(SILENCE_DB_KEY, text)
+    _save_slider(parameters.SILENCE_DB, silence_db)
 
 
 def load_min_track() -> str:
@@ -123,18 +102,12 @@ def load_min_track() -> str:
     Returns:
         A value in the spec bounds as text, or ``"5000"`` when unusable.
     """
-    return _load_slider_text(
-        MIN_TRACK_KEY,
-        _DEFAULT_MIN_TRACK_TEXT,
-        float(parameters.MIN_TRACK.minimum or 0),
-        float(parameters.MIN_TRACK.maximum or 0),
-    )
+    return _load_slider(parameters.MIN_TRACK)
 
 
 def save_min_track(min_track: str | int | float) -> None:
     """Persist the minimum-track length as text."""
-    text = str(min_track).strip() or _DEFAULT_MIN_TRACK_TEXT
-    suite_config.save_value(MIN_TRACK_KEY, text)
+    _save_slider(parameters.MIN_TRACK, min_track)
 
 
 def load_boundary() -> str:
@@ -144,7 +117,7 @@ def load_boundary() -> str:
         One of ``BOUNDARY_RULES``, or the default ``midpoint`` when unknown.
     """
     stored = suite_config.load_shared_preference(
-        BOUNDARY_KEY, parameters.BOUNDARY.default
+        parameters.BOUNDARY.saved_key, parameters.BOUNDARY.default
     )
     if isinstance(stored, str) and stored in BOUNDARY_RULES:
         return stored
@@ -153,7 +126,7 @@ def load_boundary() -> str:
 
 def save_boundary(boundary: str) -> None:
     """Persist the stored boundary rule id."""
-    suite_config.save_value(BOUNDARY_KEY, str(boundary))
+    suite_config.save_value(parameters.BOUNDARY.saved_key, str(boundary))
 
 
 def load_naming() -> str:
@@ -162,7 +135,9 @@ def load_naming() -> str:
     Returns:
         A valid pattern, or the default when missing or unusable.
     """
-    stored = suite_config.load_shared_preference(NAMING_KEY, parameters.NAMING.default)
+    stored = suite_config.load_shared_preference(
+        parameters.NAMING.saved_key, parameters.NAMING.default
+    )
     if isinstance(stored, str) and stored.strip() and not pattern_error(stored):
         return stored
     return str(parameters.NAMING.default)
@@ -170,7 +145,7 @@ def load_naming() -> str:
 
 def save_naming(naming: str) -> None:
     """Persist the naming pattern."""
-    suite_config.save_value(NAMING_KEY, str(naming))
+    suite_config.save_value(parameters.NAMING.saved_key, str(naming))
 
 
 def load_cue() -> bool:
@@ -179,7 +154,9 @@ def load_cue() -> bool:
     Returns:
         The saved boolean, or the default ``True`` when unusable.
     """
-    stored = suite_config.load_shared_preference(CUE_KEY, parameters.CUE.default)
+    stored = suite_config.load_shared_preference(
+        parameters.CUE.saved_key, parameters.CUE.default
+    )
     if isinstance(stored, bool):
         return stored
     return bool(parameters.CUE.default)
@@ -187,4 +164,4 @@ def load_cue() -> bool:
 
 def save_cue(cue: bool) -> None:
     """Persist whether the run writes a CUE sheet."""
-    suite_config.save_value(CUE_KEY, bool(cue))
+    suite_config.save_value(parameters.CUE.saved_key, bool(cue))

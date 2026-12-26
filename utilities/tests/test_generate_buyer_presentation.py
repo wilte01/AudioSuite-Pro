@@ -367,6 +367,13 @@ SUPERSEDED_FIGURES = (
     "829,783",
     "284k",
     "1,743",
+    "194,447",
+    "248,323",
+    "442,770",
+    "11,069",
+    "284,638",
+    "830,194",
+    "61,612",
 )
 
 #: Sale sources that must each quote the live commit count.

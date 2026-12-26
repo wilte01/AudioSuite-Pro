@@ -22,6 +22,8 @@ and putting the destination before the options it belongs to (D43).
 """
 
 import tkinter as tk
+from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -40,6 +42,28 @@ from master_driver.ui.cards._card_base import (
 from track_splitter.core import parameters
 from track_splitter.utils import config as track_preferences
 
+_PREFERENCE_SAVERS: dict[str, Callable[[str], None]] = {
+    "track_splitter_output_dir": track_preferences.save_output_dir,
+    "track_splitter_min_silence": track_preferences.save_min_silence,
+    "track_splitter_silence_db": track_preferences.save_silence_db,
+    "track_splitter_min_track": track_preferences.save_min_track,
+    "track_splitter_boundary": track_preferences.save_boundary,
+    "track_splitter_naming": track_preferences.save_naming,
+}
+
+
+def _save_preference(name: str, value: object) -> None:
+    """Save one changed card value in Track Splitter's shared store."""
+    if name == parameters.CUE.saved_key:
+        track_preferences.save_cue(bool(value))
+    else:
+        _PREFERENCE_SAVERS[name](str(value))
+
+
+def _watch_preference(name: str, variable: tk.Variable, *_args: object) -> None:
+    """Save one card variable when its write trace fires."""
+    _save_preference(name, variable.get())
+
 
 def _persist_preferences(state: "AppState") -> None:
     """Save each shared value when the card changes it (D3).
@@ -51,46 +75,9 @@ def _persist_preferences(state: "AppState") -> None:
     Args:
         state: The Master Driver state holding the card variables.
     """
-    state.track_splitter_output_dir.trace_add(
-        "write",
-        lambda *_: track_preferences.save_output_dir(
-            str(state.track_splitter_output_dir.get())
-        ),
-    )
-    state.track_splitter_min_silence.trace_add(
-        "write",
-        lambda *_: track_preferences.save_min_silence(
-            str(state.track_splitter_min_silence.get())
-        ),
-    )
-    state.track_splitter_silence_db.trace_add(
-        "write",
-        lambda *_: track_preferences.save_silence_db(
-            str(state.track_splitter_silence_db.get())
-        ),
-    )
-    state.track_splitter_min_track.trace_add(
-        "write",
-        lambda *_: track_preferences.save_min_track(
-            str(state.track_splitter_min_track.get())
-        ),
-    )
-    state.track_splitter_boundary.trace_add(
-        "write",
-        lambda *_: track_preferences.save_boundary(
-            str(state.track_splitter_boundary.get())
-        ),
-    )
-    state.track_splitter_naming.trace_add(
-        "write",
-        lambda *_: track_preferences.save_naming(
-            str(state.track_splitter_naming.get())
-        ),
-    )
-    state.track_splitter_cue.trace_add(
-        "write",
-        lambda *_: track_preferences.save_cue(bool(state.track_splitter_cue.get())),
-    )
+    for spec in parameters.PARAMETERS:
+        name, variable = spec.saved_key, getattr(state, spec.saved_key)
+        variable.trace_add("write", partial(_watch_preference, name, variable))
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:

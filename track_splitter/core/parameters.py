@@ -116,26 +116,11 @@ BOUNDARY_LABELS: dict[str, str] = {
     choice.label: choice.stored for choice in BOUNDARY.choices
 }
 
-#: Stored id -> display label map.
-BOUNDARY_DISPLAY: dict[str, str] = {
-    choice.stored: choice.label for choice in BOUNDARY.choices
-}
-
 #: Parameter key -> Master Driver card state variable name.
-STATE_VARIABLES: dict[str, str] = {
-    "output_dir": "track_splitter_output_dir",
-    "min_silence": "track_splitter_min_silence",
-    "silence_db": "track_splitter_silence_db",
-    "min_track": "track_splitter_min_track",
-    "boundary": "track_splitter_boundary",
-    "naming": "track_splitter_naming",
-    "cue": "track_splitter_cue",
-}
+STATE_VARIABLES: dict[str, str] = {spec.key: spec.saved_key for spec in PARAMETERS}
 
 #: Card state variables saved in the shared tool store, not card_settings.
-EXTERNAL_CARD_SETTINGS: tuple[str, ...] = tuple(
-    STATE_VARIABLES[spec.key] for spec in PARAMETERS
-)
+EXTERNAL_CARD_SETTINGS: tuple[str, ...] = tuple(spec.saved_key for spec in PARAMETERS)
 
 
 def boundary_label(rule: str) -> str:
