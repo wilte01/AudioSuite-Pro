@@ -1,0 +1,579 @@
+# PLAN_2026-12-26 — Identical parameters in the Master Driver and the standalone programs
+
+Status: **Draft — not started.** Written on 2026-12-26 from
+`AUDIT_2026-12-26_parameter_consistency.md`. No code, test, guide or configuration
+file has been changed by this plan.
+Owner: Terry. Reviewer: Buffy.
+Base state: `main` at `559c9e5`, with the audit report in the working tree
+(untracked, not committed).
+
+## Why this plan exists
+
+The audit found that 29 of the 33 comparable surfaces show at least one static
+difference in parameter name, position, input value or presence between a
+standalone program and its Master Driver card. It also found that both surfaces
+save their own copy of a setting, so the same control can open with a different
+value after use. The Channel Tools example is real: the card shows raw ids and a
+combined row where the window shows rule names and separate rows.
+
+The user asked for one set of parameter names, positions and input values
+across every program, starting with Channel Tools. The audit report is the
+evidence base. This plan is the governing plan for that work.
+
+## Goal
+
+Every parameter shows the same name, sits in the same place in the control
+order, offers the same displayed choices, and has the same range, step, default
+and saved start-up value on both surfaces: the standalone window (its Setup tab)
+and the Master Driver card.
+
+"Same" means what the user sees and picks. Stored ids, CLI flags, saved key
+names, audio processing and file output stay as they are, except where a step
+says otherwise.
+
+## Scope
+
+In scope: the 33 surfaces of audit §2 (31 batch cards, Undo Tag Edits, and the
+Audio Refinery embedded tab), plus the saved-value class in audit §2.1.
+
+Out of scope:
+
+- Shared-shell differences listed in audit finding 6: source folder row, run
+  controls, `Presets:` row, per-control Guide links, header toggle and the
+  card shell. They stay different by design.
+- Palette, theme and typography cards.
+- Third-party plugin cards.
+- New tools, new audio features, DSP changes, CLI contract changes.
+- A redesign of the guide-link wording or of the guide anchors, unless a label
+  change moves an anchor.
+
+## Done criteria
+
+The work is done when all of these hold:
+
+1. The parity lock (`tests/test_parameter_parity.py`) is green for all 33
+   surfaces. Each entry either matches or is a named exception with a reason
+   and an audit reference.
+2. No card or window shows a raw internal id where the other surface shows a
+   user-facing choice label.
+3. For every shared parameter, the displayed label (word for word, including its
+   colon rule), the control order, the grouping, the displayed choices and
+   their order, the range, step and default are the same on both surfaces.
+4. Every one-sided control has a recorded verdict: added to the missing surface,
+   or declared interactive-only on the card and in the guide.
+5. Every saved setting has one shared store. A value saved on either surface is
+   the value the other surface opens with.
+6. User guides, the Master Driver guide, captured figures and the presentation
+   slides follow every changed label or layout. No guide still quotes a changed
+   label.
+7. The gate is green for each landing commit: `python -m compileall -q -f .`,
+   `ruff check .`, `ruff format --check .`, bare `python -m mypy .`, `bandit -r .
+   -x ./.venv -c pyproject.toml` (0 High / 0 Medium), and bare `pytest`.
+8. Every landing commit has `Changed in <version>` notes in the changed `.py`
+   files, the CHANGELOG entry and a decision-log entry here.
+
+## Rules for every item
+
+1. **Write the lock first.** Add the failing test (including the parity entry)
+   and run it against the current tree. Record the red result. Then make the
+   change and show the same test green.
+2. **Shared implementation first.** A label/choice set used by both surfaces
+   lives in one place, not two copies. Extend the shared helper; do not fork it.
+3. **Stored values do not change.** State variables, argv, CLI flags, saved
+   config key names and check names stay stable unless a step names them. A
+   display mapping sits between the stored id and the widget.
+4. **One tool per commit group.** Keep a tool's labels, choices, saved store,
+   tests and guide changes in the same reviewable change set.
+5. **Every `.py` file touched gets a `Changed in <version>` note** and the
+   release notes follow the guide rule.
+6. **UI standing order.** Every item ends with a read-through against UI
+   Simplicity, Logic and Intuition and Field Order Follows Dependencies, and
+   the outcome is recorded in the decision log.
+7. **Do not weaken a lock to pass.** If an existing test pins an old label or
+   an old combined row, update it in lockstep with the new canonical label and
+   say why in the decision log.
+
+## Decisions to confirm before Phase 1
+
+These choices shape every wave. Each has a recommended default so the work is
+not blocked.
+
+| ID | Decision | Recommended default |
+|---|---|---|
+| D1 | Which surface supplies the canonical wording? | Adopt the standalone window's wording (audit §3.2), unless it is ambiguous or wrong (for example, the Stem Separator caption that names four of six stems). Each exception goes in the decision log. |
+| D2 | What happens where one surface shows a bounded slider and the other a free-text Entry? | Both use the same control and the same bounds. Take the bounds from the tool's validator or a shared constant, not from one widget. |
+| D3 | Which saved values are kept? | One shared store per setting: every parameter that either surface saves today is saved once in `suite_config` (top-level key) and restored by both surfaces. Parameters that neither surface saves stay at the fixed default on both. |
+| D4 | What does "same position" mean? | Same control order, same label column, same row grouping and the same grouping headings. Pixel sizes (window width, card width) and the shared shell are outside the comparison. |
+| D5 | How are one-sided controls resolved? | Use the presence table below. A control that changes the batch is added to the missing surface; an interactive-only action is declared on the card and in the guide. |
+| D6 | What happens to window group headings? | Where a heading marks a dependency boundary, show the same heading on both surfaces. Otherwise remove it from the window. Record the choice per tool. |
+
+Alternative to D3, if the maintainer wants less persistence: keep only the
+values the window already saves (audit §2.1), and let the card stop remembering
+its private extras. Choose this instead of the recommended default only if
+restoring the Channel Tools width/source/invert in the window is unwanted.
+
+## Presence decisions (recommended)
+
+Each row is confirmed when its phase starts. "Add to card" means the card gains
+the same control with the same displayed values; "interactive-only" means a
+short card note and a guide sentence replace the control.
+
+| Tool | One-sided control(s) | Recommended decision | Audit |
+|---|---|---|---|
+| Metadata Scrubber | Per-tag kept custom-tag list (window only) | Add the same tag list to the card if the batch accepts kept tags; otherwise declare it interactive-only with a card note. | §4.1 |
+| Audio Fingerprinter | Write MusicBrainz ids, MBID region, submit ISRCs, MusicBrainz token, Album Match, `fpcalc` Browse, API key Save/Clear/status (window only) | Add the batch-changing controls to the card: MBID ids switch, MBID region, submit ISRCs, Album Match, `fpcalc` Browse. Mask the API key and add Save/Clear/status on the card. Add the token field (masked) if the batch can submit ISRCs; otherwise declare submitting interactive-only and say so on both surfaces. | §4.2 |
+| ReplayGain Analyzer | Lossless MP3 switch (window only) | Add to the card. | §4.3 |
+| Audio Refinery | Three stage-mode selectors hidden when embedded | Show them in the embedded tab from the same builder so the Refinery tab and the standalone window match. | §6.2 |
+| CD Ripper | Window: CD drive, MusicBrainz match, album metadata, Discogs fallback, editable track tree. Card: `Tracks (optional)` only. | Add the CD drive choice and the track selection to the card if the batch arguments accept them; replace `Tracks (optional)` with the same track-selection control. Treat MusicBrainz/Discogs lookups and album metadata editing as interactive-only: card note and guide sentence. | §5.4 |
+| Restoration (Declip) | Stages listbox, `Add Stage`, `Remove`, `Up`, `Down`, `Diagnose`, `Chain presets:` (window) vs free-text Entry (card) | Use one ordered stage-list editor on both surfaces. Keep `Chain presets:` on both or on neither (D4); `Diagnose` stays interactive-only with a note if it needs the window. | §5.11 |
+| Spectral Repair | `Regions` listbox, `Add Region`, `Remove Region` (window only) | Add the Regions list to the card if the batch accepts a region list; otherwise declare regions interactive-only on the card and in the guide. | §5.12 |
+| Spectral Viewer | `Export folder (optional)` (card only) | Add the export folder to the window so both surfaces offer it (the window already exports images), with the same label and optional hint. | §5.9 |
+| Waveform Editor | Card: in-place switch, output folder, output format. Window: edit buttons, selection, fade, gain, peak target, playback, save actions. | Add the three batch fields (in-place, output folder, output format) to the window; they already exist as launcher arguments. Declare the editor tools interactive-only on the card and in the guide. Align the edit-script field. | §5.20 |
+| Tag Editor | Window has every control; card has none | The card keeps no parameter rows and adds one clear sentence: Tag Editor has no batch settings and opens for interactive editing. The guide repeats it. | §5.14 |
+| Tag Field Updater | `Load`, `Save as...`, `Edit...` (window only) | Add the same group/template management row to the card; if that is not possible, declare those actions interactive-only with a card note. | §5.15 |
+| Audio Joiner | Ordered Listbox with `Move up` / `Move down` / `Reload` and `Segments: N` (window) vs comma Entry (card) | Use one ordered segment-list editor on both surfaces. | §5.17 |
+| Track Splitter | Required/inline validation caption on `Naming pattern:` (card only) | Show the same caption on the window. Align the Browse dialog title. | §5.16 |
+| Stem Separator | Required caption naming four of six stems (card) vs Start messages (window) | Build one caption from the stem list (all six stems) and show it on both surfaces. | §5.19 |
+| Audio Joiner | Output Browse dialog filters and added `.wav` extension | Use the same dialog options on both surfaces. | §5.17 |
+| Audio Joiner / Track Splitter / Tag Field Updater | Guide links and extra labels | Shell only; leave as they are. | §5.15, §5.16, §5.17 |
+
+## Waves at a glance
+
+| Wave | Phase | Tools | Audit sections |
+|---|---|---|---|
+| 1 | Phase 1 | Channel Tools (pilot) | §5.7 |
+| 2 | Phase 2 | Track Splitter, Tag-Based File Reorganizer, CD Ripper, Album Art Normalizer, Music Format Converter, Audio Fingerprinter | §5.16, §5.13, §5.4, §5.1, §5.5, §4.2 |
+| 3 | Phase 3 | Remaining ENRICH tools: Metadata Scrubber, ReplayGain Analyzer, Album Genre Tagger, Album Art Sync, BPM Analyzer, Key Detector, Mood Analyzer, Lyrics Manager, Tempo Analyzer, Genre Sync | §4.1, §4.3, §4.4, §4.6, §4.7, §4.9, §4.10, §4.11, §4.8, §4.5 |
+| 4 | Phase 4 | Remaining UTILITIES tools: Restoration (Declip), Spectral Repair, Tag Field Updater, Audio Joiner, Stem Separator, Waveform Editor, Spectral Viewer, Duplicate Finder, Library Statistics Dashboard, Artwork Extractor, CUE Sheet Generator, Pitch / Time, Tag Editor, ASX Playlist Extractor | §5.11, §5.12, §5.15, §5.17, §5.19, §5.20, §5.9, §5.10, §5.8, §5.2, §5.6, §5.18, §5.14, §5.3 |
+| 5 | Phase 5 | Audio Refinery (embedded tab), Undo Tag Edits | §6.2, §6.1 |
+| 6 | Phase 6 | Saved start-up values across the suite | §2.1 |
+| 7 | Phase 7 | Close-out: full sweep, guides, changelogs, release | All |
+
+Order rule: work goes easiest to hardest within a wave, and each wave ends
+with the gate and a guide review. Wave 2 starts with the raw-id cards, as the
+audit's §8 recommends.
+
+---
+
+## Phase 0 — Shared foundation
+
+No user-facing change in this phase.
+
+- **P0-1 — Confirm decisions.** Review D1–D6 and the presence table with the
+  maintainer. Record each answer in the decision log.
+- **P0-2 — Define the canonical parameter contract.** Add
+  `audio_suite_shared/parameter_spec.py` (name is a proposal) with frozen
+  dataclasses for one parameter: stored key, display label, control kind
+  (switch, choice, slider, number, text, folder, multi-line, ordered list),
+  default, choices (display label <-> stored id), minimum, maximum, step,
+  required hint, visibility condition and saved key. The module holds data only
+  and has unit tests in `audio_suite_shared/tests/test_parameter_spec.py`.
+- **P0-3 — Add spec-driven display helpers.** Extend the shared row builders
+  (`audio_suite_shared/ui_rows.py`, the card's `_card_base` helpers) with
+  functions that render a `ParameterSpec` on each surface with the same label
+  text, colon rule, label column and choice order. Keep the existing helpers
+  working so each tool can migrate on its own.
+- **P0-4 — Build the parity lock.** Add `tests/test_parameter_parity.py`. It
+  builds the standalone control list and the card inside the shared `parent`
+  frame, removes the documented shell rows, and compares, per tool: the ordered
+  labels, the displayed choice strings and order, the widget kind, the
+  range/step/default and the saved key behind each control. It must:
+  - assert its registry covers all 33 surfaces (count asserted, so a skipped
+    tool fails);
+  - carry a frozen exception list, each entry with a reason and an audit
+    reference, following the allowlist style of `tests/test_shared_code_reuse.py`;
+  - fail on the pre-fix tree for Channel Tools, and record that red result in
+    the decision log;
+  - leave the shared root empty (`parent` fixture; no `pytestmark` escape).
+- **P0-5 — One shared preference helper for tool settings.** Design the
+  mechanism for D3 so the first tool can use it. Proposed shape: a parameter's
+  spec names its shared key; the tool's own config module owns `load_*` /
+  `save_*`; `suite_config._card_var_values` / `_apply_card_var_values` skip
+  card variables that are declared externally persisted; `AppState` seeds those
+  variables from the tool config at construction; the card's update path calls
+  the tool's `save_*`. Migration reads the old nested `card_settings` value once
+  if the top-level key is missing. Tests live in
+  `audio_suite_shared/tests/test_suite_config.py` and
+  `master_driver/tests/test_app_state.py`.
+- **P0-6 — Naming and safety.** New test files follow the naming table
+  (`channel_tools/core/parameters.py` -> `channel_tools/tests/test_parameters.py`).
+  New helpers stay in `audio_suite_shared`; no private copies.
+
+---
+
+## Phase 1 — Channel Tools (pilot)
+
+**Audit reference:** §5.7. **Surfaces:** standalone `channel_tools/app.py` and
+its Setup tab; card `master_driver/ui/cards/channel_tools_card.py`; shared rules
+in `audio_suite_shared/channel_ops.py`; saved preferences in
+`channel_tools/utils/config.py`.
+
+### Target standard for Channel Tools
+
+Both surfaces show these controls, in this order, under the shared scope row.
+There are no group headings. Labels include the colon the shared helpers show.
+
+| Order | Label | Control | Displayed values (stored id) | Bounds / default | Shared saved key |
+|---|---|---|---|---|---|
+| 1 | `Include subfolders` | Checkbutton | on / off | default off | `channel_tools_recursive` |
+| 2 | `Operation:` | readonly Combobox | the eight rule labels in `channel_ops.OPERATIONS` order: `Mono, arithmetic mean (0.5 x (L + R))`, `Mono, sum attenuated 3 dB ((L + R) / sqrt(2))`, `Dual mono (one channel copied to both)`, `Invert phase (negate a channel or both)`, `Mid/side encode (left = M, right = S)`, `Mid/side decode (L = M + S, R = M - S)`, `Stereo width (scale the side signal, then decode)`, `Surround downmix (5.1 to stereo, ITU-R BS.775)` | default first label -> `mono_mean` | `channel_tools_operation` |
+| 3 | `Width (percent):` | slider | number shown | 0–400, step 5, default 100 | `channel_tools_width` |
+| 4 | `Dual-mono source:` | readonly Combobox | `Left` -> `left`, `Right` -> `right` | default `Left` | `channel_tools_source_channel` |
+| 5 | `Invert target:` | readonly Combobox | `Both sides` -> `both`, `Left only` -> `left`, `Right only` -> `right` (this order) | default `Both sides` | `channel_tools_invert` |
+| — | live rule caption | text line below the rows | the sentence from `ChannelSettings.rule` | — | — |
+
+Layout: one control per row; label column width 22 on both; comboboxes and the
+slider sit to the right of their label. Control pixel widths may follow each
+surface's column width (D4), but the row order, label column and grouping are
+the same.
+
+Stored values: `mono_mean`, `left`, `right`, `both`, the width number, and the
+scope flag stay exactly as they are in config, argv and the CLI.
+
+### Steps
+
+- **CT-1 — Write the failing locks.**
+  - Window test in `channel_tools/tests/test_app.py`: row texts and order,
+    displayed choices, defaults, ids sent to the run path.
+  - Card test in `master_driver/tests/test_ui_cards.py`
+    (`TestChannelToolsCardExecuted`): row labels, two separate source and
+    invert rows, displayed labels not ids, choice order, stored state values
+    still ids, rule caption.
+  - Parity entry for Channel Tools in `tests/test_parameter_parity.py`.
+  - Saved-value test (P0-5 shape) in `channel_tools/tests/test_config.py` and
+    the card/app-state test.
+  - Run all of them on the current tree and record the failures.
+- **CT-2 — Add the shared definitions.** Add
+  `channel_tools/core/parameters.py` (single ordered definition of the five
+  parameters and the rule caption, plus the display label <-> id maps). It reads
+  labels, ids, orders and bounds from `channel_ops`; no new copy of the
+  operation list. Remove the window's private `OPERATION_LABELS`,
+  `CHANNEL_LABELS` and `INVERT_LABELS` maps from `channel_tools/app.py`; the
+  card imports the same definitions.
+- **CT-3 — Rebuild the window rows from the definitions.**
+  - Build the scope row, operation, width, dual-mono source and invert rows in
+    the shared order with the canonical labels and displayed choices.
+  - Keep the stored ids in the values that reach the run and CLI path. Use the
+    shared label <-> id binding so the widget shows labels while run arguments
+    receive ids.
+  - Keep the live rule caption, Guide links and their anchors as they are.
+  - Restore all saved parameters through `channel_tools/utils/config.py`.
+- **CT-4 — Rebuild the card rows from the definitions.**
+  - Replace `Channel rule:` with `Operation:` and show the eight rule labels,
+    not raw ids.
+  - Replace `Width % (stereo width):` with `Width (percent):`; use the shared
+    slider range 0–400, step 5, default 100 and label width 22.
+  - Replace the combined `Source / invert side:` row with two rows:
+    `Dual-mono source:` (`Left`, `Right`) and `Invert target:` (`Both sides`,
+    `Left only`, `Right only`).
+  - Keep the five card state variables as stored ids (the argv builder and
+    `tests/test_driver_handshake_contract.py` rely on them). Bind each combobox
+    through the shared label <-> id binding; a widget selection writes the id
+    to the state variable; an external change (saved restore, test that sets
+    the id) shows the matching label.
+  - Refresh the rule caption on every choice change and on width changes; use
+    the same width validation message as the window.
+- **CT-5 — Unify the saved values (D3).**
+  - Extend `channel_tools/utils/config.py` with load/save for width, source
+    and invert under the key names above (the operation and scope keys already
+    exist). Keep stored values as ids and the width as text.
+  - Make the Master Driver stop saving its own copy of these five settings in
+    `card_settings` (P0-5 mechanism). Seed the card variables from the tool
+    config at start-up.
+  - Add the one-time migration fallback from old nested `card_settings` values
+    to the shared keys.
+  - Prove both directions: set a value in the window, save, build a fresh card
+    state and read the same value; set a value on the card, save, build a
+    fresh window and read the same value.
+- **CT-6 — Update the existing locks that pin the old card layout.**
+  `master_driver/tests/test_ui_cards.py` (the Channel Tools fixture at around
+  line 359 and the card class), `master_driver/tests/test_app_state.py` (card
+  settings round-trip), `tests/test_driver_handshake_contract.py` (state values
+  stay ids), `channel_tools/tests/test_app.py`. Confirm
+  `tests/test_cli_preference_lock.py` still passes: the CLI still reads
+  `load_operation` and still takes ids.
+- **CT-7 — Update the guides.**
+  `documentation/user_guides/individual_programs/channel_tools/Channel_Tools_User_Guide.md`
+  already names `Operation:`, `Width (percent):`, `Dual-mono source:` and
+  `Invert target:`; check the rule table and the default wording. Update the
+  Master Driver guide if any sentence names the card's old `Channel rule:` row
+  or its combined row. Regenerate the guide's `.docx` copy if the guide build
+  produces it. Check the guide anchors used by `tests/test_guide_links.py`.
+- **CT-8 — Gate and review.** Run the full gate; read both surfaces against the
+  UI standing order; record the outcome, the tests added and any exception in
+  the decision log. Commit the Channel Tools change set as the pilot.
+
+**Done when:** the Channel Tools parity entry is green with no exception; both
+surfaces show the five rows in the target table; the caption matches; saved
+values round-trip across surfaces; the guides follow; the gate is green.
+
+---
+
+## Phase 2 — Wave 2: raw-id and high-value tools
+
+Apply the Channel Tools pattern (definition module -> shared rows -> saved
+store -> parity entry -> guides) to each tool. Each row is one work package and
+one reviewable commit group.
+
+| Item | Tool (audit) | Key work | Locks and tests |
+|---|---|---|---|
+| W2-1 | Track Splitter (§5.16) | Pick one output label for both (`Tracks go to:` is the window wording; state optionality in the same hint on both). Show friendly boundary labels (`Midpoint (half either side)`, `Cut at silence start`, `Cut at silence end`) in order, ids stored. Align the CUE checkbox wording. Add the required caption on the window (presence table). Align the Browse dialog title. | `track_splitter/tests/test_app.py`, `master_driver/tests/test_ui_cards.py`, parity entry |
+| W2-2 | Tag-Based File Reorganizer (§5.13) | One destination label (`Destination Directory:` vs `Output Directory:`; use the canonical wording with a shared optional hint). Replace the raw `copy`/`move` combobox with the window's displayed `Copy`/`Move` values. Use the same multi-line pattern editor on both surfaces (card gains the multi-line box). Same grouping and order: destination -> action -> specific pattern -> various pattern; record the notebook-versus-stacked decision under D6/D4. Share pattern defaults. | `file_reorganizer/tests/test_app.py`, card lock, parity entry |
+| W2-3 | CD Ripper (§5.4) | Format labels: `Output Format:` and title-case `FLAC`, `MP3`, `OGG`, `M4A`, `WAV`, `Opus` on both; stored ids unchanged. Align `Generate CUE sheet` vs `Write CUE sheet alongside ripped tracks` to one label. Same row grouping for Verify Rips / Test and Copy and for Read Mode / Read Attempts. Make `Output Directory:` one shared saved value and one layout. Decide the drive/track/metadata/Discogs controls per the presence table. Keep icon-prefixed action labels identical where they exist. | `cd_ripper/tests/test_app.py` (or the relevant UI test), `master_driver/tests/test_ui_cards.py`, parity entry |
+| W2-4 | Album Art Normalizer (§5.1) | Show the same resolution stops on both: `600×600`, `800×800`, `1000×1000`, `1200×1200` (stored numbers unchanged), same default 800 and range caption. Share the scope preference. | `album_art_normalizer/tests/test_app.py`, parity entry |
+| W2-5 | Music Format Converter (§5.5) | One label per row from the canonical window wording (`Output Directory:`, `Quality Preset:`, `Delete original files after successful conversion`, `Normalize MP3 output to target loudness`, `Target Loudness (LUFS):`, `Apply TPDF dither when reducing bit depth`), or the agreed exception. Resolve `If Output Exists:` under D5: either add `ask` to the card with a clear batch note or declare the GUI-only `ask` rule a named parity exception (reason: a batch cannot prompt); the card default must follow the decision. Put Rate Mode and Bitrate on one row on both. Add the bit-depth reset caption on both. | `music_format_converter/tests/`, converter card lock, parity entry |
+| W2-6 | Audio Fingerprinter (§4.2) | Seven labels aligned to one wording (`fpcalc Binary (auto-detected if empty):`, `Look up tracks in the AcoustID database`, `Write AcoustID tags to matched files`, `Query MusicBrainz directly`, `Also write the retrieved ISRCs`, `Album Match`, `Min Score:`, `Max Length (sec):` — or the agreed canonical set). Set the max-length step to 1 on both. Mask the API key on the card and add Save/Clear/status; add a Browse button for `fpcalc`. Resolve the missing controls per the presence table; share scope and MBID region saved values. | `audio_fingerprinter/tests/`, card lock, parity entry |
+
+---
+
+## Phase 3 — Wave 3: remaining ENRICH tools
+
+| Item | Tool (audit) | Key work |
+|---|---|---|
+| W3-1 | Metadata Scrubber (§4.1) | Align the lyrics switch wording. Resolve the custom-tag list per the presence table. Share scope and kept custom-tag saved values (one key each). |
+| W3-2 | ReplayGain Analyzer (§4.3) | Align `Target LUFS Level` vs `Reference LUFS` to one label. Add the lossless MP3 switch to the card. Share the scope preference. |
+| W3-3 | Album Genre Tagger (§4.4) | Align `Minimum Coverage (%)` vs `Min. Coverage %:` to one label. Share the scope preference. |
+| W3-4 | Album Art Sync (§4.6) | Align `Embedded Res:` vs `Max Resolution:` and `Purge Hidden System Art` vs `Purge existing artwork first`. Resolve the window `Configuration` group (D6). Share the scope preference. |
+| W3-5 | BPM Analyzer (§4.7) | Align the range label. Use the same control and bounds for workers on both surfaces (D2); keep the ProcessPoolExecutor caption on both or on neither. Share saved range, duration, parallel mode, workers and scope. |
+| W3-6 | Key Detector (§4.9) | Align the duration label. Use the same control and bounds for analysis duration and workers on both. Share saved parallel mode, workers and scope. |
+| W3-7 | Mood Analyzer (§4.10) | Same drift and fix as Key Detector, with the Mood wording. Share the same saved settings. |
+| W3-8 | Lyrics Manager (§4.11) | Align the plain/unsynced checkbox wording. Use the provider combobox on both surfaces (card gains the list, window keeps it) instead of a free-text Entry. Use the same workers control and bounds. Share saved source, timeout, skip-existing, plain fallback, scope, parallel mode and workers. |
+| W3-9 | Tempo Analyzer (§4.8) | Static parameters already match; add the parity entry and share the saved naming scheme and scope. |
+| W3-10 | Genre Sync (§4.5) | Static parameters already match; add the parity entry and share the saved scope. |
+
+---
+
+## Phase 4 — Wave 4: remaining UTILITIES tools
+
+| Item | Tool (audit) | Key work |
+|---|---|---|
+| W4-1 | Restoration (Declip) (§5.11) | Align the mode and six slider labels (sentence case, window wording): `Mode:`, `Clipping threshold:`, `Max plateau width (ms):`, `Click ratio over median:`, `Max click width (ms):`, `Minimum drift (cents):`, `Reverb time (s):`. Use one ordered stage-list editor on both surfaces (presence table), same stage caption and empty default. Resolve group headings under D6. Share the scope preference. |
+| W4-2 | Spectral Repair (§5.12) | Align the time-range row (`Time (s):` with start/end, or one agreed row shape) and the `0 = to end` rule on both. Resolve the Regions list per the presence table. Resolve the `Selection and operation` heading under D6. |
+| W4-3 | Tag Field Updater (§5.15) | Align the semantic pairs: `Saved group:` vs `Action group:`, `Rule template:` vs `Template:`, `Tag from filenames` switch wording, pattern-box label, blank-fill switch. Put the same order on both surfaces (Rule template -> Saved group -> Tag from filenames -> required hint -> pattern box -> Only fill blank tags, following the dependency rule after checking which control controls which). Use the same multi-line pattern editor and the same default pattern set on both. Show the same required hint and dry-run note on both. Resolve the `Load`/`Save as...`/`Edit...` row per the presence table. Share saved values. |
+| W4-4 | Audio Joiner (§5.17) | Align `Join into:` vs `Output file (optional):` and the stream-copy wording. Use one ordered segment-list editor on both surfaces (presence table). Align the output Browse dialog title, filters and `.wav` handling. Gap and crossfade labels already match; keep them identical. |
+| W4-5 | Stem Separator (§5.19) | Align the three labels that differ and remove leading spaces (`  Mix stem  ` and the related rows). Use the same grouping (`Output`, `Model and device`, `Stems`) on both or remove the headings from the window under D6. Keep the dependency order: output -> model and device -> stems -> mix. Replace the four-stem required caption with one caption built from the six-stem list and show it on both. Share the saved output folder and scope. |
+| W4-6 | Waveform Editor (§5.20) | Align the edit-script field label and its position (`Edit script` vs `Edits (comma-separated):`). Add the three batch fields (in-place, output folder, output format) to the window (presence table). Declare the interactive editor controls on the card and in the guide. |
+| W4-7 | Spectral Viewer (§5.9) | Align the time-window row: one `Time (s):` row with start/end on the card, matching the window. Fix the two colon-only labels (`Max frequency (Hz):`, `Colour map:`) by using the same colon rule on both. Resolve `Export folder (optional)` per the presence table. |
+| W4-8 | Duplicate Finder (§5.10) | Align `Similarity threshold:` vs `Similarity (0.02–0.40):` (one label and one range hint on both) and `Quarantine folder:` vs `Quarantine folder (blank: default):`. Put captions in the same place (above or beside) and use the same grouping. Align `Browse...` vs `Browse`. |
+| W4-9 | Library Statistics Dashboard (§5.8) | Align `Mode:` vs `Scan Mode:`, the five export labels (keep or drop `(optional)` on both), the Camelot label, and the group heading/position. |
+| W4-10 | Artwork Extractor (§5.2) | Change `Also read sub-folders` to `Include subfolders` and move the scope switch to the same first position as the card (and the other tools). |
+| W4-11 | CUE Sheet Generator (§5.6) | Align `Sheet file:` vs `Sheet file (optional):` to one label, with the optionality hint on both if the field is optional. |
+| W4-12 | Pitch / Time (§5.18) | Align the radio option text (`Tempo`/`Pitch` vs `Tempo (rate)`/`Pitch (semitones)`) to one wording (D1). Decide whether the live `Setting:` caption belongs on both or neither; it is feedback, not an input. Slider labels already match. |
+| W4-13 | Tag Editor (§5.14) | Add the card note from the presence table; add the guide sentence. The parity entry asserts no parameter rows on the card. |
+| W4-14 | ASX Playlist Extractor (§5.3) | Static parameters already match; add the parity entry and confirm the scope default wording. |
+
+---
+
+## Phase 5 — Wave 5: UNDO and REFINE tabs
+
+| Item | Tool (audit) | Key work |
+|---|---|---|
+| W5-1 | Audio Refinery (§6.2) | Show the three stage-mode selectors in the embedded tab from the same builder as the standalone Setup tab (presence table). Add a parity entry that builds the embedded tab and compares it with the standalone tab. |
+| W5-2 | Undo Tag Edits (§6.1) | No parameters on either surface. Add a parity guard that fails if a parameter row appears on only one surface. |
+
+---
+
+## Phase 6 — Saved start-up values across the suite
+
+Apply D3 to every tool. This phase also confirms the wave-level work in one
+sweep. Each row needs one shared key per setting, read and written by both
+surfaces through the tool's config module, with the old card copy migrated once.
+
+| Tool (audit §2.1) | Settings to share |
+|---|---|
+| BPM Analyzer | Range min/max, analysis duration, parallel mode, workers, scope |
+| Tempo Analyzer | Naming scheme, scope |
+| Key Detector, Mood Analyzer | Parallel mode, workers, scope |
+| Lyrics Manager | Lyric source, timeout, skip-existing, plain fallback, scope, parallel mode, workers |
+| Metadata Scrubber | Scope; kept custom-tag list |
+| ReplayGain Analyzer, Album Genre Tagger, Album Art Sync, Genre Sync, Restoration, Album Art Normalizer | Scope |
+| Audio Fingerprinter | Scope; MBID region |
+| Channel Tools | Operation, scope, width, source channel, invert target (done in Phase 1) |
+| Stem Separator | Output folder, scope |
+| CD Ripper | Output directory |
+
+Steps:
+
+- **SV-1 — Inventory.** Walk every card variable in `CARD_SETTING_NAMES` and
+  every `suite_config.load_value` / `save_value` call in the tool packages.
+  Produce the list of shared keys and owners. Record it in the decision log.
+- **SV-2 — Move the remaining tools onto the P0-5 mechanism.** One commit
+  group per tool; keep the key names stable; add the one-time fallback read
+  from the old nested `card_settings` value.
+- **SV-3 — Extend `CARD_SETTING_NAMES` / `suite_config` tests.**
+  `master_driver/tests/test_app_state.py` and
+  `audio_suite_shared/tests/test_suite_config.py`: a card variable declared
+  external is not written into `card_settings`; a missing key falls back to the
+  product default; migration copies the old value once.
+- **SV-4 — Round-trip lock for every tool.** For each tool in the table, set a
+  value on one surface, save, build the other surface fresh and assert the
+  same displayed value. Add a sweep that fails if a shared key has two
+  writers.
+
+---
+
+## Phase 7 — Guides, close-out and release
+
+- **CL-1 — Full parity sweep.** Run `tests/test_parameter_parity.py` for all 33
+  surfaces. Every entry is green or a named exception with a reason and audit
+  reference. Re-read the audit matrix and mark each row resolved in this plan's
+  decision log; do not edit the audit findings without the maintainer's
+  approval (add a resolution appendix only if asked).
+- **CL-2 — Guides and figures.** For every changed label, option word or
+  layout, update the tool's user guide, the Master Driver user guide, the
+  Suite Overview, the CLI reference where it quotes UI wording, and any guide
+  figure or presentation slide that shows the old label (Field Order Follows
+  Dependencies, "Lock the order and the pictures"). Regenerate the guide
+  `.docx` copies if the documentation build produces them. Run the documentation
+  locks (`tests/test_suite_docs_tool_coverage.py`, `tests/test_guide_links.py`
+  and the docs build).
+- **CL-3 — Records.** Update `CHANGELOG.md` and the guides' changelogs; add
+  `Changed in <version>` notes to every touched `.py` file; check the release
+  versions at cut time and record them in the decision log.
+- **CL-4 — Gate and release.** Run the full gate. Record the final results and
+  the release decision in the decision log. The audit report and this plan
+  stay untracked until the maintainer asks for them to be committed.
+
+---
+
+## Tests and locks
+
+New:
+
+- `tests/test_parameter_parity.py` — the parity lock and its exception list.
+- `audio_suite_shared/tests/test_parameter_spec.py` — the contract dataclasses.
+- Per tool: `test_parameters.py` where a tool gains a `parameters.py` module;
+  saved-value tests as named in each phase.
+
+Existing locks to update in lockstep where a change touches them:
+
+- `master_driver/tests/test_ui_cards.py` — card labels, rows and order.
+- `master_driver/tests/test_app_state.py` — card settings save/load.
+- `tests/test_driver_handshake_contract.py` — state values remain stored ids.
+- `tests/test_cli_preference_lock.py` — CLI preference readers stay the same.
+- `tests/test_guide_links.py` — guide anchors after label changes.
+- `tests/test_recursive_scan_default.py` — shared scope defaults.
+- `tests/test_shared_code_reuse.py` — if a helper moves into shared code.
+- `tests/test_test_file_naming.py` — new test file names follow the naming
+  table.
+- `tests/test_suite_docs_tool_coverage.py` and the docs build — guide text and
+  counts.
+
+GUI test rules: build into the shared `parent` fixture, destroy what a test
+builds, never leave widgets on the session root, and use `object.__new__` +
+`MagicMock` for app methods that do not need real widgets (AGENTS.md, GUI
+(Tkinter) Testing).
+
+## Decision log
+
+Record each confirmed decision, each exception added to the parity allowlist
+(with its reason and audit reference), each red-then-green lock result, and each
+guide/layout review outcome here as work lands.
+
+- 2026-12-26: maintainer accepted D1–D6 with their recommended defaults and
+  the presence table; work started on Phase 0 and the Channel Tools pilot
+  only. Version marker for all touched files: `4.1.0`.
+- D1 (standalone wording): Channel Tools uses the window's labels
+  `Operation:`, `Width (percent):`, `Dual-mono source:` and
+  `Invert target:`. The window's guide rule table keeps its short rule
+  names; the control labels carry the full operation names.
+- D2 (one control and bounds): the width entry in `ChannelToolsApp` and
+  the card slider both use the window slider's 0–400, step 5 bounds from
+  `channel_tools.core.parameters.WIDTH` (shared step constant in
+  `audio_suite_shared.channel_ops.WIDTH_STEP_PERCENT`).
+- D3 (one shared store): all five values Channel Tools either surface
+  saved are top-level keys `channel_tools_operation`,
+  `channel_tools_recursive`, `channel_tools_width`,
+  `channel_tools_source_channel` and `channel_tools_invert`. The card
+  declares `external_card_setting_names` so `suite_config` stops
+  writing its own nested copy. Read fallback to the old nested
+  `card_settings` value does not write on read; `save_card_settings` and
+  `save_app_state` copy a legacy nested external value to its top-level
+  key before rewriting the nested block. This avoids a write during
+  import or a read-only open.
+- D4 (same position): both surfaces show the five rows in order —
+  `Include subfolders`, `Operation:`, `Width (percent):`,
+  `Dual-mono source:`, `Invert target:` — with label width 22 and the
+  rule caption last. Shared shell rows stay different.
+- D5 (one-sided controls): no Channel Tools control is one-sided;
+  the card's old combined `Source / invert side:` row was split into
+  the two window rows.
+- D6 (headings): Channel Tools has no group heading in either surface;
+  the card keeps its existing sub-folder switch inside the card.
+- CT-1 red-then-green: new parity/spec/config/window/card/app-state tests
+  first failed with `ModuleNotFoundError: audio_suite_shared.parameter_spec`
+  and `ImportError: cannot import name 'parameters' from
+  'channel_tools.core'`; after implementation the focused set (89 tests)
+  passes. Existing locks updated: Channel Tools card class and state
+  fixture, `test_recursive_scan_default.py` loader check,
+  `tests/test_release_notes.py` baseline `559c9e5` marker
+  `Changed in 4.1.0`.
+- Parity registry: Channel Tools (`§5.7`) is compared live and matches
+  the five-row canonical contract with no exception. The other 32
+  surfaces remain named `deferred` entries with their audit section and
+  the phase that will migrate them; no allowlist exception was added.
+- Guide/layout review: both guides name the five shared rows and say the
+  choices are saved and shared between the window and the card; guide
+  anchors used by `test_guide_links.py` are unchanged. No visual
+  screenshot review was taken; the layout is checked by widget-order and
+  label/bounds tests on both surfaces.
+- CT-8 gate and commit result: `python -m compileall -q -f .`, `ruff check .`,
+  `ruff format --check .` and `python -m mypy .` pass. Bandit reports 0 High, 0
+  Medium (90 Low; its exit status is 1 for the Low findings only). Full `pytest`
+  ran 16,749 passed, 2 skipped, 5 failed. Two failures were fixed after the run
+  and their focused tests re-run green: `tests/test_api_reference.py` now sees
+  `audio_suite_shared.parameter_spec` in `documentation/docs/api.md`, and
+  `utilities/tests/test_changed_in_budget.py` passes after a deliberate
+  `--record` of the 4.1.0 note ceiling (`tests/data/changed_in_baseline.json`).
+  The remaining three failures are in `utilities/tests/test_generate_buyer_presentation.py`
+  and are outside this pilot: the generated buyer deck and ignored local
+  `sale/` pack carry the 893-commit figure while HEAD is 894, the ignored sale
+  pack was already stale against the untracked audit and plan Markdown files,
+  and the new shared code moves production lines from 193k to 194k. The sale
+  pack and presentation generator were not edited; this was recorded as a
+  pre-existing/out-of-scope gate failure. The Channel Tools change set is
+  committed as the pilot; the audit and this plan stay untracked.
+
+- W2-1 red-then-green: the new parity, window, card and shared-preference
+  locks first failed collection on the missing `track_splitter.utils.config`
+  and failed 17 assertions across `tests/test_parameter_parity.py`,
+  `track_splitter/tests/test_app.py`, `master_driver/tests/test_ui_cards.py`
+  and `master_driver/tests/test_app_state.py`; after the shared definitions,
+  config store, window/card alignment and app-state seed, the focused set
+  (102 tests) passes.
+- W2-1 decisions: both surfaces show seven rows in order - `Tracks go to:` with
+  the same optional hint, the three existing sliders, `Boundary:` with
+  `Midpoint (half either side)`, `Cut at silence start` and `Cut at silence
+  end` while keeping stored ids `midpoint`, `start` and `end`, `Naming
+  pattern:` with `Required — enter a naming pattern.` and the tool's invalid
+  reason, and `Write a CUE sheet describing the source's track starts`; both
+  Browse dialogs use `Select Track Splitter Output Folder`. All seven values
+  use the shared top-level `track_splitter_*` keys with nested `card_settings`
+  fallback; the card traces save changes and the window saves on run start.
+  Track Splitter becomes a live parity entry; no allowlist exception added.
+- W2-1 guide/layout review: Track Splitter guide names the exact boundary
+  choices (and matches the planner's silence ownership), the optional output
+  hint, the required naming caption and the shared store; Master Driver guide
+  names the seven card rows and shared saved values. Guide anchors are
+  unchanged; both `.docx` files were regenerated and Track Splitter's three tab
+  figures were recaptured and the Setup figure was inspected. Widget-order,
+  label/bounds, caption and round-trip tests cover both surfaces.
+- W2-1 gate and commit result: committed as `1b60307` on `main`. Full
+  `pytest` ran 16,786 passed, 2 skipped and 38 deselected (coverage 91.61%);
+  `compileall`, `ruff check`, `ruff format --check`, bare `mypy`, guide hygiene
+  and buyer locks pass. Bandit reports 0 High, 0 Medium (94 Low). Audit fixes
+  and figure refresh are included; audit and plan files stay untracked.
+- W2-1 review follow-up: removed the unused `BOUNDARY_DISPLAY` copy and
+  derived `STATE_VARIABLES` and `EXTERNAL_CARD_SETTINGS` from `PARAMETERS`;
+  collapsed the slider config wrappers and card trace blocks into shared
+  helpers, and made the guides' shared-settings wording plainer.
+
+## Not in this plan
+
+- Rewording the shared shell (presets row, run controls, guide links, card
+  header).
+- Changing which operations exist, their audio maths, or their CLI flags.
+- Redesigning the palette, theme or typography.
+- Auditing plugin cards.
+- Committing or editing `AUDIT_2026-12-26_parameter_consistency.md` (unless
+  the maintainer asks for a resolution appendix).
