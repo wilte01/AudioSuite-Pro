@@ -33,6 +33,11 @@ WP-11 values.
 Changed in 3.8.0: refreshes the sale-pack figures for the WP-12 tree
 (16,729 collected tests, 439,178 total lines) and adds the WP-11 figures to
 the superseded list.
+
+Changed in 4.1.0: refreshes the superseded figure list for the Channel Tools
+parameter-consistency tree, replaces the Markdown source-comment lock with a
+figure constant and checks the deck's constants and commit span against the
+live tree.
 """
 
 from __future__ import annotations
@@ -271,6 +276,34 @@ SUPERSEDED_FIGURES = (
     "£281k–£820k",
     "245k",
     "1,731",
+    "193,084",
+    "193,000",
+    "193k",
+    "246,099",
+    "13,378",
+    "16,729",
+    "581",
+    "59,795",
+    "439,183",
+    "282,332",
+    "823,468",
+    "282k",
+    "823k",
+    "439k",
+    "282,000",
+    "823,000",
+    "439,000",
+    "6,274",
+    "7,985",
+    "10,980",
+    "£28k–£247k",
+    "£65k–£109k",
+    "1,732",
+    "1.27 : 1",
+    "893 commits",
+    "49 PLAN",
+    "5 AUDIT",
+    "54 decision records",
 )
 
 #: Sale sources that must each quote the live commit count.
@@ -310,7 +343,7 @@ def test_build_deck_has_fifteen_slides_and_cover_metrics() -> None:
         f"{gen.TEST_COUNT}\nautomated tests\nacross {gen.TEST_MODULES} test modules"
         in texts[1]
     )
-    assert "36\nuser guides" in texts[1]
+    assert f"{gen.GUIDES}\nuser guides" in texts[1]
     assert "What is inside - 33 tools by family" in texts[3]
 
 
@@ -332,9 +365,9 @@ def test_undo_callouts_are_preserved() -> None:
 
 def test_documentation_counts_and_markdown_figure() -> None:
     texts = _slide_texts(gen.build_deck())
-    assert "36 user guides" in texts[6]
-    assert "Two changelogs and 54 decision records" in texts[6]
-    assert "49 PLAN records and 5 audits" in texts[6]
+    assert f"{gen.GUIDES} user guides" in texts[6]
+    assert f"Two changelogs and {gen.DECISION_RECORDS} decision records" in texts[6]
+    assert f"{gen.PLAN_RECORDS} PLAN records and {gen.AUDIT_RECORDS} audits" in texts[6]
     assert f"{gen.MARKDOWN_LINES} lines of Markdown across the tree." in texts[6]
 
 
@@ -1464,11 +1497,21 @@ def test_generator_measured_figures_match_the_tree(figures: TreeFigures) -> None
     assert gen.TEST_COUNT == f"{figures.collected_tests:,}"
     assert gen.TEST_MODULES == f"{figures.test_modules:,}"
     assert gen.MARKDOWN_LINES == f"{round(figures.markdown_lines, -2):,}"
+    assert gen.MARKDOWN_LINES_EXACT == f"{figures.markdown_lines:,}"
+    assert gen.TEST_K == _k(figures.test_lines)
     assert gen.REPLACEMENT_RANGE == _expected_replacement_range(figures)
-    source = Path(gen.__file__).read_text(encoding="utf-8")
-    assert f"({figures.markdown_lines:,} exact at 3.8.0)" in source
+    facts = _repo_facts()
+    assert gen.GUIDES == facts.guides
+    assert gen.PACKAGES == facts.packages
+    assert gen.LOCKED_PACKAGES == facts.locked_packages
+    assert gen.PLAN_RECORDS == facts.plans
+    assert gen.AUDIT_RECORDS == facts.audits
+    assert gen.DECISION_RECORDS == facts.plans + facts.audits
     texts = _slide_texts(gen.build_deck())
-    assert f"{_k(figures.test_lines)} lines of tests alongside" in texts[1]
+    assert f"{gen.TEST_K} lines of tests alongside" in texts[1]
+    deck_text = "\n".join(texts)
+    stale = [figure for figure in SUPERSEDED_FIGURES if figure in deck_text]
+    assert not stale, f"superseded figures in deck: {stale}"
 
 
 def _head_commit_count() -> int:
@@ -1501,10 +1544,15 @@ def _commit_count_problems(sale_dir: Path, commit_count: int) -> list[str]:
 
 
 def test_commit_history_card_matches_head() -> None:
-    """The deck's commit count always matches ``git rev-list --count HEAD``."""
+    """The deck's commit count and day span always match git HEAD."""
     count = _head_commit_count()
+    facts = _repo_facts()
+    days = (
+        date.fromisoformat(facts.head_date) - date.fromisoformat(facts.start_date)
+    ).days
+    assert gen.COMMIT_DAYS == days
     texts = _slide_texts(gen.build_deck())
-    assert f"{count}\ncommits in 93 days" in texts[5]
+    assert f"{count}\ncommits in {days} days" in texts[5]
     if SALE_DIR.is_dir():
         problems = _commit_count_problems(SALE_DIR, count)
         assert not problems, "stale commit count:\n  " + "\n  ".join(problems)

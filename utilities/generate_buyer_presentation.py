@@ -39,6 +39,10 @@ Changed in 3.8.0: refreshes the measured figures after the 4.0.0 release cut
 (59,795 Markdown lines, 16,729 collected tests, 439,183 total Python lines,
 £282k - 823k replacement range, 246k test lines on the cover) and the commit
 card (893 commits in 93 days).
+
+Changed in 4.1.0: refreshes the measured figures for the Channel Tools
+parameter-consistency tree, keys the repeated deck figures to constants and
+updates the commit-history card.
 """
 
 from __future__ import annotations
@@ -70,14 +74,26 @@ DECK_PATH = (
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
-#: Rounded Markdown line count quoted on slide 7 (59,795 exact at 3.8.0).
-MARKDOWN_LINES = "59,800"
+#: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
+#: value below.
+MARKDOWN_LINES_EXACT = "61,563"
+#: Rounded Markdown line count quoted on slide 7.
+MARKDOWN_LINES = "61,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "193k"
-PRODUCTION_ROUND = "193,000"
-TEST_COUNT = "16,729"
-TEST_MODULES = "581"
-REPLACEMENT_RANGE = "£282k - 823k (central ~439k)"
+PRODUCTION_K = "194k"
+PRODUCTION_ROUND = "194,000"
+TEST_K = "247k"
+TEST_COUNT = "16,794"
+TEST_MODULES = "584"
+GUIDES = 36
+PACKAGES = 40
+LOCKED_PACKAGES = 170
+PLAN_RECORDS = 50
+AUDIT_RECORDS = 6
+DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
+COMMITS = 896
+COMMIT_DAYS = 95
+REPLACEMENT_RANGE = "£284k - 827k (central ~441k)"
 
 
 def _rgb(value: int) -> RGBColor:
@@ -570,12 +586,22 @@ def _slide_at_a_glance(prs: Presentation) -> None:
         (
             PRODUCTION_K,
             "lines of production Python",
-            "246k lines of tests alongside",
+            f"{TEST_K} lines of tests alongside",
             ENRICH,
         ),
         (TEST_COUNT, "automated tests", f"across {TEST_MODULES} test modules", UTIL),
-        ("170", "locked dependencies", "one reproducible uv.lock", REFINE),
-        ("36", "user guides", "33 tools, driver, CLI reference, Glossary", ENRICH),
+        (
+            str(LOCKED_PACKAGES),
+            "locked dependencies",
+            "one reproducible uv.lock",
+            REFINE,
+        ),
+        (
+            str(GUIDES),
+            "user guides",
+            "33 tools, driver, CLI reference, Glossary",
+            ENRICH,
+        ),
         ("4.0.0", "current release", "plan complete; dual changelog", UTIL),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
@@ -878,7 +904,12 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
-        ("893", "commits in 93 days", "one continuous build cycle", NAVY),
+        (
+            str(COMMITS),
+            f"commits in {COMMIT_DAYS} days",
+            "one continuous build cycle",
+            NAVY,
+        ),
     )
     for idx, (value, label, note, accent) in enumerate(cards):
         _add_stat_card(
@@ -967,7 +998,7 @@ def _slide_documentation(prs: Presentation) -> None:
         1.3,
         6.0,
         2.15,
-        "36 user guides",
+        f"{GUIDES} user guides",
         _bullets(
             "One .docx per tool, including Undo Tag Edits, generated from "
             "Markdown, with screenshots captured from the real windows - not "
@@ -1019,12 +1050,13 @@ def _slide_documentation(prs: Presentation) -> None:
         3.6,
         6.0,
         2.15,
-        "Two changelogs and 54 decision records",
+        f"Two changelogs and {DECISION_RECORDS} decision records",
         _bullets(
             "User-visible history and developer-facing history kept apart, per "
             "release.",
-            "49 PLAN records and 5 audits carry the reasoning, including the "
-            "defects and why each fix took the shape it did.",
+            f"{PLAN_RECORDS} PLAN records and {AUDIT_RECORDS} audits carry the "
+            "reasoning, including the defects and why each fix took the shape "
+            "it did.",
         ),
         NAVY,
         CARD_GREY,
@@ -1168,9 +1200,9 @@ def _slide_distribution(prs: Presentation) -> None:
                 space_after=10,
             ),
             Line(
-                "Reproducible environment: uv.lock pins 170 packages, with CI "
-                "resolving and auditing that exact graph rather than whatever a "
-                "laptop happened to install.",
+                f"Reproducible environment: uv.lock pins {LOCKED_PACKAGES} "
+                "packages, with CI resolving and auditing that exact graph "
+                "rather than whatever a laptop happened to install.",
                 size=12.5,
                 marker=MARKER,
                 space_after=10,
@@ -1431,10 +1463,10 @@ def _slide_licensing(prs: Presentation) -> None:
         "Transfers cleanly",
         _bullets(
             "Copyright in all first-party code - "
-            f"{PRODUCTION_ROUND} lines across 40 packages.",
+            f"{PRODUCTION_ROUND} lines across {PACKAGES} packages.",
             "All documentation, guides, screenshots and the docs site sources.",
-            "Build, CI, installer and release tooling, plus uv.lock and 54 "
-            "decision records.",
+            "Build, CI, installer and release tooling, plus uv.lock and "
+            f"{DECISION_RECORDS} decision records.",
             "The name and goodwill, subject to a trademark check.",
         ),
         ENRICH,
@@ -1631,8 +1663,8 @@ def _slide_process(prs: Presentation) -> None:
             "Full repository with history, build and release tooling.",
             "Metrics pack: LOC, tests, coverage table, dependency audit, licence "
             "inventory.",
-            "Documentation: 36 guides, docs site, CLI schema, both changelogs, 54 "
-            "decision records.",
+            f"Documentation: {GUIDES} guides, docs site, CLI schema, both "
+            f"changelogs, {DECISION_RECORDS} decision records.",
             "Three demo libraries with before/after audio and the run reports that "
             "produced them.",
             "IP declaration, third-party licence statement, secret-scan result.",
