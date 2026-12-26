@@ -36,8 +36,8 @@ the superseded list.
 
 Changed in 4.1.0: refreshes the superseded figure list for the Channel Tools
 parameter-consistency tree, replaces the Markdown source-comment lock with a
-figure constant and checks the deck's constants and commit span against the
-live tree.
+figure constant, checks the deck's constants against the live tree and derives
+the commit day span from git history instead of a constant.
 """
 
 from __future__ import annotations
@@ -327,6 +327,14 @@ SUPERSEDED_FIGURES = (
     "11,034",
     "283,735",
     "827,559",
+    "193,985",
+    "247,414",
+    "13,439",
+    "16,797",
+    "441,399",
+    "8,025",
+    "283,756",
+    "827,623",
     "1,739",
 )
 
@@ -1574,12 +1582,17 @@ def test_commit_history_card_matches_head() -> None:
     days = (
         date.fromisoformat(facts.head_date) - date.fromisoformat(facts.start_date)
     ).days
-    assert gen.COMMIT_DAYS == days
     texts = _slide_texts(gen.build_deck())
     assert f"{count}\ncommits in {days} days" in texts[5]
     if SALE_DIR.is_dir():
         problems = _commit_count_problems(SALE_DIR, count)
         assert not problems, "stale commit count:\n  " + "\n  ".join(problems)
+
+
+def test_commit_days_follows_git_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A later commit date moves the day span without a code edit."""
+    monkeypatch.setattr(gen, "_git_output", lambda *args: "2026-12-01\n2026-12-31\n")
+    assert gen._commit_days() == 30
 
 
 def test_sale_pack_figures_match_the_tree(figures: TreeFigures) -> None:

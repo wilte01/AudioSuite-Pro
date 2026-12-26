@@ -19,10 +19,11 @@ used once, and every bullet belongs to exactly one of them.
 ### Added
 - **Buyer-deck and sale-pack commit counts stay current after every commit.**
   `utilities/generate_buyer_presentation.py` reads the commit count from
-  `git rev-list --count HEAD`; `utilities/rebuild_sale_pdfs.py` rewrites every
-  `<n> commits` mention in the sale Markdown sources before rebuilding the deck
-  and PDFs; and `utilities/install_git_hooks.py` also installs an opt-in
-  `post-commit` hook that runs that refresh when `sale/` exists. New
+  `git rev-list --count HEAD` and the day span from the first/HEAD commit dates;
+  `utilities/rebuild_sale_pdfs.py` rewrites every `<n> commits` mention in the
+  sale Markdown sources before rebuilding the deck and PDFs; and
+  `utilities/install_git_hooks.py` also installs an opt-in `post-commit` hook
+  that runs that refresh when `sale/` exists. New
   `utilities/tests/test_rebuild_sale_pdfs.py` covers the sync, and
   `tests/test_git_hooks.py` covers the post-commit hook.
 - **Parameter consistency foundation and the Channel Tools pilot

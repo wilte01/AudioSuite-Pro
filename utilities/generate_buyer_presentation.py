@@ -42,7 +42,7 @@ card (893 commits in 93 days).
 
 Changed in 4.1.0: refreshes the measured figures for the Channel Tools
 parameter-consistency tree, keys the repeated deck figures to constants and
-derives the commit-history card from git HEAD.
+derives the commit count and day span from git history.
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -82,7 +83,7 @@ MARKDOWN_LINES = "61,600"
 PRODUCTION_K = "194k"
 PRODUCTION_ROUND = "194,000"
 TEST_K = "247k"
-TEST_COUNT = "16,797"
+TEST_COUNT = "16,798"
 TEST_MODULES = "585"
 GUIDES = 36
 PACKAGES = 40
@@ -90,21 +91,33 @@ LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-COMMIT_DAYS = 95
 REPLACEMENT_RANGE = "£284k - 828k (central ~441k)"
 
 
-def _head_commit_count() -> int:
-    """Return git's commit count for HEAD."""
+def _git_output(*args: str) -> str:
+    """Return one git query's standard output."""
     result = subprocess.run(
-        ["git", "rev-list", "--count", "HEAD"],
+        ["git", *args],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         encoding="utf-8",
         check=True,
     )
-    return int(result.stdout.strip())
+    return result.stdout
+
+
+def _head_commit_count() -> int:
+    """Return git's commit count for HEAD."""
+    return int(_git_output("rev-list", "--count", "HEAD").strip())
+
+
+def _commit_days() -> int:
+    """Return the day span from the first commit to HEAD."""
+    dates = _git_output("log", "--reverse", "--format=%cs", "HEAD").splitlines()
+    if not dates:
+        raise ValueError("git history is empty")
+    return (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[0])).days
 
 
 def _rgb(value: int) -> RGBColor:
@@ -917,7 +930,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
         (
             str(_head_commit_count()),
-            f"commits in {COMMIT_DAYS} days",
+            f"commits in {_commit_days()} days",
             "one continuous build cycle",
             NAVY,
         ),
