@@ -15,8 +15,9 @@ Usage (from anywhere, under the project .venv):
 Both converters are located automatically on Windows and can be overridden with
 --chrome / --soffice or the CHROME_PATH / SOFFICE_PATH environment variables.
 Every ``<n> commits`` mention in the sale Markdown sources is rewritten to
-``git rev-list --count HEAD`` before anything is rendered, so the pack cannot
-keep a stale commit count after a new commit.
+``git rev-list --count HEAD`` before anything is rendered, and the buyer deck
+PPTX is regenerated before either converter is located, so a missing Chrome or
+LibreOffice cannot leave the deck with a stale commit count.
 
 Exit status is 0 only if every requested PDF was rebuilt and passed its check:
 the metrics sheet must come out as exactly one page (a longer sheet means the
@@ -27,7 +28,7 @@ page per slide.
 # Changed in 2.8.0: added as the reproducible builder for the two sale-pack
 # PDFs, which were previously rendered by hand at a shell prompt.
 # Changed in 3.6.0: `--only deck` regenerates the buyer deck from code first.
-# Changed in 4.1.0: syncs every sale-source commit count to HEAD before a build.
+# Changed in 4.1.0: syncs sale-source commit counts and regenerates the deck first.
 
 from __future__ import annotations
 
@@ -270,7 +271,6 @@ def _regenerate_deck() -> None:
 def _build_deck(soffice: Path, workdir: Path) -> None:
     from pptx import Presentation
 
-    _regenerate_deck()
     if not DECK_PPTX.is_file():
         raise SystemExit(f"[ERROR] missing source: {DECK_PPTX}")
     slides = len(Presentation(str(DECK_PPTX)).slides)
@@ -319,6 +319,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     with tempfile.TemporaryDirectory(prefix="sale_pdfs_") as tmp:
         workdir = Path(tmp)
+        if args.only in ("deck", "all"):
+            _regenerate_deck()
         if args.only in ("sheet", "all"):
             chrome = _locate(
                 args.chrome,

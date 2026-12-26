@@ -137,6 +137,7 @@ class TestInstall:
                 assert target.stat().st_mode & stat.S_IXUSR, (
                     "the hook is not executable, so git would ignore it"
                 )
+        assert "utilities/rebuild_sale_pdfs.py --only all" in installer.POST_COMMIT
 
     def test_it_is_idempotent(self, installer: ModuleType, repo: Path) -> None:
         """A second install reports the existing hook and changes nothing."""
