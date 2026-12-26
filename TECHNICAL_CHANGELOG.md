@@ -19,13 +19,12 @@ used once, and every bullet belongs to exactly one of them.
 ### Added
 - **Buyer-deck and sale-pack commit counts stay current after every commit.**
   `utilities/generate_buyer_presentation.py` reads the commit count from
-  `git rev-list --count HEAD` and the day span from the first/HEAD commit dates;
+  `git rev-list --count HEAD` and the day span from git history;
   `utilities/rebuild_sale_pdfs.py` rewrites every `<n> commits` mention in the
-  sale Markdown sources before rebuilding the deck and PDFs; and
-  `utilities/install_git_hooks.py` also installs an opt-in `post-commit` hook
-  that runs that refresh when `sale/` exists. New
-  `utilities/tests/test_rebuild_sale_pdfs.py` covers the sync, and
-  `tests/test_git_hooks.py` covers the post-commit hook.
+  sale sources before rebuilding the deck and PDFs; and
+  `utilities/install_git_hooks.py` installs an opt-in `post-commit` hook that
+  runs that refresh when `sale/` exists. New test coverage:
+  `utilities/tests/test_rebuild_sale_pdfs.py` and `tests/test_git_hooks.py`.
 - **Parameter consistency foundation and the Channel Tools pilot
   (PLAN_2026-12-26_parameter_consistency.md P0, CT).** New
   `audio_suite_shared/parameter_spec.py` adds frozen `Choice` and
