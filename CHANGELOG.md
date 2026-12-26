@@ -22,7 +22,19 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+- **Channel Tools card and window now show the same parameters with the
+  same names, order, choices and saved values.** The card's `Channel rule:`
+  row is now `Operation:` and lists the eight rule names; `Width % (stereo
+  width):` is `Width (percent):`; and the combined `Source / invert side:`
+  row becomes the window's separate `Dual-mono source:` (`Left`, `Right`)
+  and `Invert target:` (`Both sides`, `Left only`, `Right only`) rows. The
+  card now prints friendly choices instead of raw stored ids, and both
+  surfaces show the five rows in the same order. The operation, width,
+  dual-mono source, invert target and sub-folder choice are saved once and
+  shared between the standalone window and the card, so a choice changed
+  on one surface opens on the other as well; an old saved card value is
+  read once and moved to the shared setting on the next card save.
 
 ## [4.0.0] - 2026-12-25
 

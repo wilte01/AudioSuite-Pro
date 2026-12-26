@@ -1885,6 +1885,20 @@ class TestPaletteCard:
 
 
 class TestChannelToolsCardExecuted:
+    @pytest.fixture(autouse=True)
+    def _isolated_preferences(self, tmp_path, monkeypatch):
+        """Keep the card's live preference saves away from the real config."""
+        import audio_suite_shared.suite_config as suite_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        yield
+        suite_config._invalidate_cache()
+
     @staticmethod
     @pytest.fixture()
     def _import():
@@ -1902,6 +1916,40 @@ class TestChannelToolsCardExecuted:
         state.channel_tools_invert = tk.StringVar(root, value="both")
         state.channel_tools_recursive = tk.BooleanVar(root)
         return state
+
+    @staticmethod
+    def _body(parent):
+        outer = parent.winfo_children()[0]
+        frames = [
+            child for child in outer.winfo_children() if isinstance(child, tk.Frame)
+        ]
+        return frames[1]
+
+    @staticmethod
+    def _row_label(widget, levels=1):
+        node = widget
+        for _ in range(levels):
+            parent = node.master
+            if parent is None:
+                return ""
+            node = parent
+        for sibling in node.winfo_children():
+            if isinstance(sibling, tk.Label):
+                text = str(sibling.cget("text"))
+                if text:
+                    return text
+        return ""
+
+    def _combos_by_label(self, parent):
+        from tkinter import ttk
+
+        return {
+            self._row_label(combo): combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+        }
+
+    def _labels_in_body(self, parent):
+        return [str(label.cget("text")) for label in _find_labels(self._body(parent))]
 
     def test_build_does_not_raise(self, parent, root, _import):
         _import.build(parent, self._state(root))
@@ -1937,10 +1985,101 @@ class TestChannelToolsCardExecuted:
             "the card's own frame does not carry the sub-folder switch"
         )
 
-    def test_the_rule_sentence_follows_the_operation(self, parent, root, _import):
-        """Changed in 3.4.0: the card says what the chosen rule does."""
-        from tkinter import ttk
+    def test_the_rows_use_the_canonical_labels_in_order(self, parent, root, _import):
+        _import.build(parent, self._state(root))
+        labels = self._labels_in_body(parent)
+        expected = [
+            "Operation:",
+            "Width (percent):",
+            "Dual-mono source:",
+            "Invert target:",
+        ]
+        positions = [labels.index(label) for label in expected]
+        assert positions == sorted(positions)
+        for old in (
+            "Channel rule:",
+            "Width % (stereo width):",
+            "Source / invert side:",
+        ):
+            assert old not in labels
 
+    def test_the_operation_lists_rule_labels_not_raw_ids(self, parent, root, _import):
+        from audio_suite_shared import channel_ops
+
+        state = self._state(root)
+        _import.build(parent, state)
+        combos = self._combos_by_label(parent)
+        operation = combos["Operation:"]
+        assert tuple(operation.cget("values")) == tuple(
+            channel_ops.OPERATIONS[op].label for op in channel_ops.OPERATION_IDS
+        )
+        assert operation.get() == channel_ops.OPERATIONS["mono_mean"].label
+        assert "mono_mean" not in tuple(operation.cget("values"))
+
+    def test_source_and_invert_are_separate_friendly_rows(self, parent, root, _import):
+        state = self._state(root)
+        _import.build(parent, state)
+        combos = self._combos_by_label(parent)
+        assert tuple(combos["Dual-mono source:"].cget("values")) == (
+            "Left",
+            "Right",
+        )
+        assert tuple(combos["Invert target:"].cget("values")) == (
+            "Both sides",
+            "Left only",
+            "Right only",
+        )
+        assert combos["Dual-mono source:"].get() == "Left"
+        assert combos["Invert target:"].get() == "Both sides"
+
+    def test_the_width_slider_has_the_canonical_bounds(self, parent, root, _import):
+        state = self._state(root)
+        _import.build(parent, state)
+        body = self._body(parent)
+        (slider,) = _find_widgets_by_class(body, tk.Scale)
+        assert float(slider.cget("from")) == 0.0
+        assert float(slider.cget("to")) == 400.0
+        assert float(slider.cget("resolution")) == 5.0
+        assert self._row_label(slider, levels=3) == "Width (percent):"
+
+    def test_a_choice_selection_writes_the_stored_id(self, parent, root, _import):
+        state = self._state(root)
+        _import.build(parent, state)
+        combos = self._combos_by_label(parent)
+
+        combos["Operation:"].set("Stereo width (scale the side signal, then decode)")
+        combos["Operation:"].event_generate("<<ComboboxSelected>>")
+        combos["Dual-mono source:"].set("Right")
+        combos["Dual-mono source:"].event_generate("<<ComboboxSelected>>")
+        combos["Invert target:"].set("Left only")
+        combos["Invert target:"].event_generate("<<ComboboxSelected>>")
+        parent.update()
+
+        assert state.channel_tools_operation.get() == "width"
+        assert state.channel_tools_source_channel.get() == "right"
+        assert state.channel_tools_invert.get() == "left"
+
+    def test_a_stored_id_shows_its_label(self, parent, root, _import):
+        from audio_suite_shared import channel_ops
+
+        state = self._state(root)
+        _import.build(parent, state)
+        state.channel_tools_operation.set("dual_mono")
+        state.channel_tools_source_channel.set("right")
+        state.channel_tools_invert.set("left")
+        parent.update()
+
+        combos = self._combos_by_label(parent)
+        assert combos["Operation:"].get() == channel_ops.OPERATIONS["dual_mono"].label
+        assert combos["Dual-mono source:"].get() == "Right"
+        assert combos["Invert target:"].get() == "Left only"
+
+    def test_the_rule_sentence_follows_the_operation(self, parent, root, _import):
+        """Changed in 3.4.0: the card says what the chosen rule does.
+
+        Changed in 4.1.0: the state variable still holds the stored id, and the
+        caption refreshes on every change of that id or of the width.
+        """
         from audio_suite_shared import channel_ops
         from channel_tools.core.models import ChannelSettings
 
@@ -1951,15 +2090,14 @@ class TestChannelToolsCardExecuted:
         ]
 
         state.channel_tools_operation.set("width")
-        operation_combo = next(
-            combo
-            for combo in _find_widgets_by_class(parent, ttk.Combobox)
-            if str(combo.cget("textvariable")) == str(state.channel_tools_operation)
-        )
-        operation_combo.event_generate("<<ComboboxSelected>>")
         parent.update()
-
         assert channel_ops.rule_for("width", width_percent=100.0) in [
+            str(label.cget("text")) for label in _find_labels(parent)
+        ]
+
+        state.channel_tools_width.set("150")
+        parent.update()
+        assert channel_ops.rule_for("width", width_percent=150.0) in [
             str(label.cget("text")) for label in _find_labels(parent)
         ]
 

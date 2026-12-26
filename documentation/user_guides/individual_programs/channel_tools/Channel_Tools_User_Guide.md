@@ -38,12 +38,17 @@ A Dry Run reports every file the way a live run would and writes no audio, so it
 - **Source Music Directory: **The folder to scan. The last folder used is restored on the next launch, and **Browse...** picks a new one.
 - **Mode: **Dry Run reports what would change and writes nothing; Live Update writes the audio back. The tool opens in Live Update and remembers nothing about the mode between launches.
 - **Operation: **One of the eight rules listed under **The Rules**. The tool starts on the operation the last run used.
-- **Width (percent): **A slider from 0 to 400 in steps of 5, showing the chosen width above its track and the span at its right. Read by the *Stereo width* operation only. `100` leaves the image alone, `0` collapses it to mono, `200` doubles the side signal.
-- **Dual-mono source: **Read by the *Dual mono* operation only: which channel is copied to both sides.
-- **Invert target: **Read by the *Phase inversion* operation only: which side is negated.
+- **Width (percent): **A slider from 0 to 400 in steps of 5, showing the chosen width above its track and the span at its right. Read by the *Stereo width* operation only. `100` leaves the image alone, `0` collapses it to mono, `200` doubles the side signal. The width is saved and restored on the next launch.
+- **Dual-mono source: **Read by the *Dual mono* operation only: which channel is copied to both sides. The choice is saved and restored on the next launch.
+- **Invert target: **Read by the *Phase inversion* operation only: which side is negated. The choice is saved and restored on the next launch.
 - **Include subfolders: **Also reads the selected folder's sub-folders. Off (the
   default) scans the selected folder only. The choice is saved for the next run,
   and the run report states `Sub-folders: yes` or `Sub-folders: no`.
+
+The tool saves the operation, width, dual-mono source, invert target and
+sub-folder choice once, and the Master Driver's Channel Tools card reads the
+same saved values. A choice changed in this window opens the same way on the
+card, and a choice changed on the card opens the same way here.
 - **Auto Start, Auto End, Clear Logs, Parallel: **Shown for a Master Driver launch and labelled *(driver only)*. A standalone launch leaves them unused.
 - **Apply Channels: **Starts the run. It reads the folder, the operation and its parameter, then hands the batch to a worker so the window stays responsive.
 - **The rule line: **Under the controls, the line restates the rule the current widgets describe, or says what is wrong with them. It is the sentence the run report and every per-file line will carry.

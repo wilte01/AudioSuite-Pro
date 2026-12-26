@@ -16,7 +16,36 @@ used once, and every bullet belongs to exactly one of them.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- **Parameter consistency foundation and the Channel Tools pilot
+  (PLAN_2026-12-26_parameter_consistency.md P0, CT).** New
+  `audio_suite_shared/parameter_spec.py` adds frozen `Choice` and
+  `ParameterSpec` records with validation and label/id conversion helpers.
+  `audio_suite_shared/ui_rows.py` adds `spec_choice_row`,
+  `spec_slider_row` and `bind_spec_choice`;
+  `master_driver/ui/cards/_card_base.py` adds `add_spec_choice_row` and
+  `add_spec_slider_row`. New `channel_tools/core/parameters.py` holds the
+  ordered Channel Tools specs, label maps and `EXTERNAL_CARD_SETTINGS`;
+  `channel_tools/utils/config.py` reads and writes the shared keys
+  `channel_tools_operation`, `channel_tools_recursive`,
+  `channel_tools_width`, `channel_tools_source_channel` and
+  `channel_tools_invert`, with legacy nested-card fallback through
+  `suite_config.load_shared_preference`. `suite_config` skips
+  `external_card_setting_names` in card load/save, copies legacy nested
+  external values to top-level keys on save, and `AppState` seeds the five
+  Channel Tools variables from the tool config. Both surfaces use the
+  shared specs; the window saves all five keys before a run and the card
+  saves on change. New tests: `audio_suite_shared/tests/test_parameter_spec.py`,
+  `channel_tools/tests/test_config.py`, `tests/test_parameter_parity.py`
+  (33-surface registry; Channel Tools compared live, 32 deferred entries
+  name their wave), plus Channel Tools card/window/app-state/suite-config
+  coverage. `tests/test_recursive_scan_default.py` now checks
+  `load_recursive` instead of the removed AppState literal, and
+  `tests/test_release_notes.py` is re-baselined to `559c9e5` with
+  `Changed in 4.1.0`. `documentation/docs/api.md` documents
+  `parameter_spec`, `tests/data/changed_in_baseline.json` records the 4.1.0
+  note ceiling (23 lines), and both guides and their `.docx` copies are
+  updated.
 
 ## [4.0.0] - 2026-12-25
 

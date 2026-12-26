@@ -25,6 +25,11 @@ Changed in 3.4.0: the Master Driver's card settings and module toggles are
 saved and restored through ``save_card_settings`` / ``load_card_settings``,
 and inside ``save_app_state`` / ``load_app_state``; a missing key keeps the
 card's default.
+Changed in 4.1.0: ``load_shared_preference`` reads a tool's shared key with a
+one-time fallback to its old nested ``card_settings`` copy; card variables a
+state declares in ``external_card_setting_names`` are skipped by card-settings
+save and load, and a card-settings save copies their legacy nested values to
+the shared keys before rewriting the nested block (parameter consistency P0-5).
 Changed in 2.1.6: ``_save``'s promise to swallow write failures is restored on
 a host where the config directory is unreadable. Two sites escaped it:
 ``_cleanup_stale_tmps`` globbed the directory outside any handler, and the
@@ -358,6 +363,31 @@ def save_value(key: str, value: object) -> None:
         _save(data)
 
 
+def load_shared_preference(key: str, default: object = None) -> object:
+    """Return a tool's shared preference, or its legacy card copy, or default.
+
+    The top-level *key* is the one shared store.  When it is missing, an old
+    copy left in the nested ``card_settings`` block is returned instead, so a
+    profile written before the move keeps its value.  Nothing is written on a
+    read; a later :func:`save_card_settings` copies the legacy value to the
+    shared key before it rewrites the nested block.
+
+    Args:
+        key: Shared top-level config key.
+        default: Value returned when neither location holds one.
+
+    Returns:
+        The shared value, the legacy nested value, or *default*.
+    """
+    data = _load()
+    if key in data:
+        return data[key]
+    cards = data.get("card_settings")
+    if isinstance(cards, dict) and key in cards:
+        return cards[key]
+    return default
+
+
 # ── Presets ──────────────────────────────────────────────────────────────────
 # Config structure:
 #   "presets": {
@@ -455,11 +485,36 @@ def save_batch_durations(durations: dict[str, float]) -> None:
         save_tool_duration(tool_id, secs)
 
 
+def _external_card_setting_names(state: object) -> frozenset[str]:
+    """Return the card variables a tool saves in its own shared store."""
+    names = getattr(state, "external_card_setting_names", ())
+    if not isinstance(names, (tuple, list, set, frozenset)):
+        return frozenset()
+    return frozenset(str(name) for name in names)
+
+
+def _copy_legacy_external_settings(data: dict[str, Any], state: object) -> None:
+    """Copy legacy nested card copies of shared settings to the top level."""
+    cards = data.get("card_settings")
+    if not isinstance(cards, dict):
+        return
+    for name in _external_card_setting_names(state):
+        if name not in data and name in cards:
+            data[name] = cards[name]
+
+
 def _card_var_values(state: object) -> dict[str, Any]:
-    """Return the current value of every card variable the state exposes."""
+    """Return the current value of every card variable the state exposes.
+
+    A variable the state declares externally persisted is skipped: its tool's
+    own config module owns that setting's shared key.
+    """
     names = getattr(state, "card_setting_names", ())
+    external = _external_card_setting_names(state)
     values: dict[str, Any] = {}
     for name in names:
+        if name in external:
+            continue
         var = getattr(state, name, None)
         if var is None or not hasattr(var, "get"):
             continue
@@ -477,8 +532,9 @@ def _apply_card_var_values(state: object, saved: object) -> None:
     if not isinstance(saved, dict):
         return
     names = getattr(state, "card_setting_names", ())
+    external = _external_card_setting_names(state)
     for name in names:
-        if name not in saved:
+        if name in external or name not in saved:
             continue
         var = getattr(state, name, None)
         value = saved[name]
@@ -510,9 +566,14 @@ def _apply_card_var_values(state: object, saved: object) -> None:
 
 
 def save_card_settings(state: object) -> None:
-    """Persist every Master Driver card setting and module toggle."""
+    """Persist every Master Driver card setting and module toggle.
+
+    Legacy nested copies of externally persisted settings move to their shared
+    top-level keys before the nested block is rewritten.
+    """
     with _file_lock():
         data = _load()
+        _copy_legacy_external_settings(data, state)
         data["card_settings"] = _card_var_values(state)
         _save(data)
 
@@ -587,5 +648,6 @@ def save_app_state(state: AppState) -> None:
             data["font_sizes"] = saved_sizes
         except AttributeError as exc:
             _logger.debug("save_app_state: font_sizes_vars not available: %s", exc)
+        _copy_legacy_external_settings(data, state)
         data["card_settings"] = _card_var_values(state)
         _save(data)

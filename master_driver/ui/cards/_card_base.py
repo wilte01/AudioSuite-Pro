@@ -59,6 +59,9 @@ Changed in 3.5.1: ``CardGuideLink`` renders the shared GuideLink in a simple
 card body so a moved card caption keeps its route to the guide section
 (Phase 2 of PLAN_2026-12-16_ui_explanations_to_guides.md). Phase 6 removes the
 per-card run-order note hook because the Master Driver guide holds the table.
+Changed in 4.1.0: ``add_spec_choice_row`` and ``add_spec_slider_row`` render a
+shared parameter specification with the same label text, colon rule, choice
+order and bounds as the standalone window (parameter consistency P0-3).
 """
 
 from __future__ import annotations
@@ -71,8 +74,10 @@ from tkinter import filedialog, ttk
 from typing import TYPE_CHECKING, Any
 
 from audio_suite_shared import styles
+from audio_suite_shared.parameter_spec import ParameterSpec
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_rows import (
+    bind_spec_choice,
     choice_slider_row,
     discrete_slider_row,
     level_label,
@@ -686,6 +691,100 @@ def add_slider_row(
     tk.Label(row, **label_kwargs).pack(side=tk.LEFT, anchor="n")
     return slider_block(
         row, getattr(state, var_attr), from_, to, resolution, length=length
+    )
+
+
+def add_spec_choice_row(
+    body: tk.Frame,
+    state: "AppState",
+    spec: ParameterSpec,
+    var_attr: str,
+    *,
+    label_width: int = 22,
+    combo_width: int = 16,
+    pady: int | tuple[int, int] = 1,
+) -> ttk.Combobox:
+    """Pack a labelled read-only combobox from a shared parameter spec.
+
+    The state variable keeps its stored id; the combobox shows the spec's
+    friendly label and writes the id back when the user picks one.
+
+    Args:
+        body: The card's body frame.
+        state: The Master Driver state holding the card variables.
+        spec: The parameter description.
+        var_attr: Name of the stored-id state variable.
+        label_width: Character width reserved for the label column.
+        combo_width: Character width of the combobox.
+        pady: Pack padding for the row.
+
+    Returns:
+        The read-only Combobox.
+    """
+    row = tk.Frame(body, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=pady)
+    tk.Label(
+        row,
+        text=spec.label,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=label_width,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    stored_var: tk.StringVar = getattr(state, var_attr)
+    combo = ttk.Combobox(
+        row,
+        state="readonly",
+        width=combo_width,
+        font=styles.FONT_BODY,
+    )
+    combo.pack(side=tk.LEFT, padx=6)
+    bind_spec_choice(combo, stored_var, spec)
+    return combo
+
+
+def add_spec_slider_row(
+    body: tk.Frame,
+    state: "AppState",
+    spec: ParameterSpec,
+    var_attr: str,
+    *,
+    label_width: int = 22,
+    length: int = _SLIDER_LENGTH,
+    pady: int | tuple[int, int] = 1,
+) -> tk.Scale:
+    """Pack a labelled slider from a shared parameter spec.
+
+    Args:
+        body: The card's body frame.
+        state: The Master Driver state holding the card variables.
+        spec: The parameter description; it must hold slider bounds.
+        var_attr: Name of the numeric state variable.
+        label_width: Character width reserved for the label column.
+        length: Track length in pixels.
+        pady: Pack padding for the row.
+
+    Returns:
+        The Scale.
+
+    Raises:
+        ValueError: If *spec* does not declare both bounds.
+    """
+    if spec.minimum is None or spec.maximum is None:
+        raise ValueError(f"{spec.key}: a slider spec needs minimum and maximum")
+    step = 1.0 if spec.step is None else float(spec.step)
+    return add_slider_row(
+        body,
+        state,
+        spec.label,
+        var_attr,
+        from_=float(spec.minimum),
+        to=float(spec.maximum),
+        resolution=step,
+        label_width=label_width,
+        length=length,
+        pady=pady,
     )
 
 

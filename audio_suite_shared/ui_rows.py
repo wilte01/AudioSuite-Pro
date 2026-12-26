@@ -26,13 +26,18 @@ two-ended range from the same pieces as the standalone tools.
 # instead of rebuilding its widgets on every format change.
 # Changed in 3.6.0: slider tracks use ``styles.BG_TROUGH`` so they stay visible
 # in both themes.
+# Changed in 4.1.0: rows can be built from a shared ``ParameterSpec``, and a
+# card combobox can bind its displayed labels to a stored-id variable
+# (PLAN_2026-12-26_parameter_consistency.md P0-3, CT-3).
 
 import tkinter as tk
 from collections.abc import Sequence
+from tkinter import ttk
 from typing import Any, Callable, cast
 
 from . import styles
 from .exceptions import AudioConfigurationError
+from .parameter_spec import ParameterSpec
 
 
 def path_row(
@@ -67,6 +72,154 @@ def path_row(
         font=styles.FONT_BUTTON,
         command=on_browse,
     ).pack(side=tk.RIGHT)
+
+
+def spec_choice_row(
+    parent: tk.Misc,
+    spec: ParameterSpec,
+    var: tk.StringVar,
+    *,
+    label_width: int = 22,
+    combo_width: int = 16,
+) -> ttk.Combobox:
+    """Pack a labelled read-only combobox from a shared parameter spec.
+
+    The label text, colon and choice order come straight from *spec*, so the
+    standalone window and the card cannot word or order them differently.
+
+    Args:
+        parent: Container frame.
+        spec: The parameter description.
+        var: String variable holding the displayed choice label.
+        label_width: Character width reserved for the label column.
+        combo_width: Character width of the combobox.
+
+    Returns:
+        The read-only Combobox.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=2)
+    tk.Label(
+        row,
+        text=spec.label,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=label_width,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    box = ttk.Combobox(
+        row,
+        textvariable=var,
+        state="readonly",
+        width=combo_width,
+        font=styles.FONT_BODY,
+        values=spec.display_values(),
+    )
+    box.pack(side=tk.LEFT, padx=6)
+    return box
+
+
+def spec_slider_row(
+    parent: tk.Misc,
+    spec: ParameterSpec,
+    var: tk.Variable,
+    *,
+    label_width: int = 22,
+    length: int = 220,
+) -> tk.Scale:
+    """Pack a labelled slider from a shared parameter spec.
+
+    Args:
+        parent: Container frame.
+        spec: The parameter description; it must hold slider bounds.
+        var: Numeric variable the scale writes and the value label reads.
+        label_width: Character width reserved for the label column.
+        length: Track length in pixels.
+
+    Returns:
+        The Scale.
+
+    Raises:
+        ValueError: If *spec* does not declare both bounds.
+    """
+    if spec.minimum is None or spec.maximum is None:
+        raise ValueError(f"{spec.key}: a slider spec needs minimum and maximum")
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=1)
+    tk.Label(
+        row,
+        text=spec.label,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=label_width,
+        anchor="w",
+    ).pack(side=tk.LEFT, anchor="n")
+    step = 1.0 if spec.step is None else float(spec.step)
+    return slider_block(
+        row,
+        var,
+        float(spec.minimum),
+        float(spec.maximum),
+        step,
+        length=length,
+    )
+
+
+def bind_spec_choice(
+    combo: ttk.Combobox,
+    stored_var: tk.Variable,
+    spec: ParameterSpec,
+) -> tk.StringVar:
+    """Bind a combobox's display labels to a stored-id variable.
+
+    The variable keeps the stable stored id; the combobox shows the friendly
+    label.  Selecting a label writes its id, and an external change of the
+    variable (a saved restore, a test or the driver) updates the label.
+
+    Args:
+        combo: A read-only Combobox without a text variable yet.
+        stored_var: Variable holding the stored id.
+        spec: The choice parameter description.
+
+    Returns:
+        The display ``StringVar`` bound to the combobox.
+    """
+    display = tk.StringVar(
+        master=combo,
+        value=spec.display_for_stored(str(stored_var.get())),
+    )
+    combo.configure(textvariable=display, values=spec.display_values())
+    updating = [False]
+
+    def _from_stored(*_args: object) -> None:
+        """Show the label for a stored id written from elsewhere."""
+        if updating[0]:
+            return
+        shown = spec.display_for_stored(str(stored_var.get()))
+        if display.get() != shown:
+            updating[0] = True
+            try:
+                display.set(shown)
+            finally:
+                updating[0] = False
+
+    def _from_display(_event: object = None) -> None:
+        """Write the stored id for the label the user picked."""
+        if updating[0]:
+            return
+        stored = spec.to_stored(display.get())
+        if stored is not None and str(stored_var.get()) != stored:
+            updating[0] = True
+            try:
+                stored_var.set(stored)
+            finally:
+                updating[0] = False
+
+    stored_var.trace_add("write", _from_stored)
+    combo.bind("<<ComboboxSelected>>", _from_display, add="+")
+    return display
 
 
 def _range_text(low: float, high: float) -> str:

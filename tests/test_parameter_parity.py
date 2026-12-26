@@ -1,0 +1,303 @@
+"""Parity lock: each tool's window and Master Driver card show the same parameters.
+
+Changed in 4.1.0: new file (PLAN_2026-12-26_parameter_consistency.md P0-4,
+CT-1).  The registry covers all 33 surfaces of AUDIT_2026-12-26.  Channel Tools
+is the pilot and is compared live; every later wave names its audit section and
+the reason the entry is still deferred, so the set cannot silently shrink.
+"""
+
+from __future__ import annotations
+
+import sys
+import tkinter as tk
+from dataclasses import dataclass
+from tkinter import ttk
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+import audio_suite_shared.suite_config as suite_config
+from audio_suite_shared import channel_ops
+from audio_suite_shared.ui_driver_controls import DriverControlsPanel
+from channel_tools.app import ChannelToolsApp
+from channel_tools.core import parameters
+from master_driver.ui.cards import channel_tools_card
+from tests.tk_cleanup import destroy_tk_tree
+
+
+@dataclass(frozen=True)
+class Control:
+    """One parameter control read from a built surface."""
+
+    kind: str
+    label: str
+    choices: tuple[str, ...] = ()
+    bounds: tuple[float, float] | None = None
+    step: float | None = None
+    default: Any = None
+
+
+@dataclass(frozen=True)
+class Surface:
+    """One comparable surface in the parity registry."""
+
+    name: str
+    audit: str
+    status: str
+    reason: str = ""
+
+
+#: Every surface in audit §2: 11 ENRICH, 20 UTILITIES and 2 REFINE/UNDO tabs.
+SURFACES: tuple[Surface, ...] = (
+    Surface("Metadata Scrubber", "§4.1", "deferred", "Phase 3 wave not started"),
+    Surface("Audio Fingerprinter", "§4.2", "deferred", "Phase 2 wave not started"),
+    Surface("ReplayGain Analyzer", "§4.3", "deferred", "Phase 3 wave not started"),
+    Surface("Album Genre Tagger", "§4.4", "deferred", "Phase 3 wave not started"),
+    Surface("Genre Sync", "§4.5", "deferred", "Phase 3 wave not started"),
+    Surface("Album Art Sync", "§4.6", "deferred", "Phase 3 wave not started"),
+    Surface("BPM Analyzer", "§4.7", "deferred", "Phase 3 wave not started"),
+    Surface("Tempo Analyzer", "§4.8", "deferred", "Phase 3 wave not started"),
+    Surface("Key Detector", "§4.9", "deferred", "Phase 3 wave not started"),
+    Surface("Mood Analyzer", "§4.10", "deferred", "Phase 3 wave not started"),
+    Surface("Lyrics Manager", "§4.11", "deferred", "Phase 3 wave not started"),
+    Surface("Album Art Normalizer", "§5.1", "deferred", "Phase 2 wave not started"),
+    Surface("Artwork Extractor", "§5.2", "deferred", "Phase 4 wave not started"),
+    Surface("ASX Playlist Extractor", "§5.3", "deferred", "Phase 4 wave not started"),
+    Surface("CD Ripper", "§5.4", "deferred", "Phase 2 wave not started"),
+    Surface("Music Format Converter", "§5.5", "deferred", "Phase 2 wave not started"),
+    Surface("CUE Sheet Generator", "§5.6", "deferred", "Phase 4 wave not started"),
+    Surface("Channel Tools", "§5.7", "pilot"),
+    Surface(
+        "Library Statistics Dashboard",
+        "§5.8",
+        "deferred",
+        "Phase 4 wave not started",
+    ),
+    Surface("Spectral Viewer", "§5.9", "deferred", "Phase 4 wave not started"),
+    Surface("Duplicate Finder", "§5.10", "deferred", "Phase 4 wave not started"),
+    Surface("Restoration (Declip)", "§5.11", "deferred", "Phase 4 wave not started"),
+    Surface("Spectral Repair", "§5.12", "deferred", "Phase 4 wave not started"),
+    Surface(
+        "Tag-Based File Reorganizer",
+        "§5.13",
+        "deferred",
+        "Phase 2 wave not started",
+    ),
+    Surface("Tag Editor", "§5.14", "deferred", "Phase 4 wave not started"),
+    Surface("Tag Field Updater", "§5.15", "deferred", "Phase 4 wave not started"),
+    Surface("Track Splitter", "§5.16", "deferred", "Phase 2 wave not started"),
+    Surface("Audio Joiner", "§5.17", "deferred", "Phase 4 wave not started"),
+    Surface("Pitch / Time", "§5.18", "deferred", "Phase 4 wave not started"),
+    Surface("Stem Separator", "§5.19", "deferred", "Phase 4 wave not started"),
+    Surface("Waveform Editor", "§5.20", "deferred", "Phase 4 wave not started"),
+    Surface("Undo Tag Edits", "§6.1", "deferred", "Phase 5 wave not started"),
+    Surface("Audio Refinery", "§6.2", "deferred", "Phase 5 wave not started"),
+)
+
+#: The canonical Channel Tools contract from the plan's Phase 1 target table.
+EXPECTED_CHANNEL_TOOLS: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="choice",
+        label="Operation:",
+        choices=tuple(spec.label for spec in channel_ops.OPERATIONS.values()),
+        default="Mono, arithmetic mean (0.5 x (L + R))",
+    ),
+    Control(
+        kind="slider",
+        label="Width (percent):",
+        bounds=(0.0, 400.0),
+        step=5.0,
+        default=100.0,
+    ),
+    Control(
+        kind="choice",
+        label="Dual-mono source:",
+        choices=("Left", "Right"),
+        default="Left",
+    ),
+    Control(
+        kind="choice",
+        label="Invert target:",
+        choices=("Both sides", "Left only", "Right only"),
+        default="Both sides",
+    ),
+)
+
+
+def _values(widget: ttk.Combobox) -> tuple[str, ...]:
+    """Return a combobox's values as a tuple of strings."""
+    raw: Any = widget.cget("values")
+    if isinstance(raw, str):
+        return tuple(str(item) for item in widget.tk.splitlist(raw))
+    return tuple(str(item) for item in raw)
+
+
+def _row_label(widget: tk.Widget, levels: int = 1) -> str:
+    """Return the first non-empty label text in the control's row frame.
+
+    A combobox sits directly in its row, so one level up is the row.  A slider
+    sits inside its track and block frames, so three levels up is the row; the
+    range caption beside the track is never mistaken for the row label.
+    """
+    node: tk.Misc = widget
+    for _ in range(levels):
+        parent = node.master
+        if parent is None:
+            return ""
+        node = parent
+    for sibling in node.winfo_children():
+        if isinstance(sibling, tk.Label):
+            text = str(sibling.cget("text"))
+            if text:
+                return text
+    return ""
+
+
+def _controls(root_widget: tk.Misc) -> list[Control]:
+    """Read a surface's parameter controls in creation order."""
+    found: list[Control] = []
+
+    def walk(widget: tk.Misc) -> None:
+        if isinstance(widget, DriverControlsPanel):
+            return
+        if isinstance(widget, tk.Checkbutton):
+            text = str(widget.cget("text"))
+            if text:
+                variable = str(widget.cget("variable"))
+                value = widget.getvar(variable)
+                found.append(Control(kind="switch", label=text, default=bool(value)))
+        elif isinstance(widget, ttk.Combobox):
+            found.append(
+                Control(
+                    kind="choice",
+                    label=_row_label(widget),
+                    choices=_values(widget),
+                    default=str(widget.get()),
+                )
+            )
+        elif isinstance(widget, tk.Scale):
+            found.append(
+                Control(
+                    kind="slider",
+                    label=_row_label(widget, levels=3),
+                    bounds=(
+                        float(widget.cget("from")),
+                        float(widget.cget("to")),
+                    ),
+                    step=float(widget.cget("resolution")),
+                    default=float(widget.get()),
+                )
+            )
+        for child in widget.winfo_children():
+            walk(child)
+
+    walk(root_widget)
+    return found
+
+
+@pytest.fixture()
+def isolated_preferences(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Keep preference reads and writes away from the developer's config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
+
+
+def _build_window(parent: tk.Frame, monkeypatch: pytest.MonkeyPatch) -> tk.Toplevel:
+    """Build the Channel Tools window into a Toplevel below *parent*."""
+    monkeypatch.setattr(sys, "argv", ["channel_tools"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    ChannelToolsApp(
+        top,
+        operation="mono_mean",
+        width="100",
+        source_channel="left",
+        invert_target="both",
+        recursive=False,
+    )
+    return top
+
+
+def _build_card(parent: tk.Frame) -> None:
+    """Build the Channel Tools card with the state it reads."""
+    state = SimpleNamespace(
+        module_toggles={"channel_tools": tk.BooleanVar(master=parent, value=True)},
+        channel_tools_recursive=tk.BooleanVar(master=parent, value=False),
+        channel_tools_operation=tk.StringVar(master=parent, value="mono_mean"),
+        channel_tools_width=tk.StringVar(master=parent, value="100"),
+        channel_tools_source_channel=tk.StringVar(master=parent, value="left"),
+        channel_tools_invert=tk.StringVar(master=parent, value="both"),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    channel_tools_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestRegistry:
+    """The registry covers every audited surface and every exception is named."""
+
+    def test_it_covers_all_33_surfaces(self) -> None:
+        assert len(SURFACES) == 33
+        assert len({surface.name for surface in SURFACES}) == 33
+
+    def test_exactly_one_pilot_surface_is_live(self) -> None:
+        live = [surface for surface in SURFACES if surface.status == "pilot"]
+        assert [surface.name for surface in live] == ["Channel Tools"]
+
+    def test_every_deferred_surface_has_a_reason_and_an_audit_reference(
+        self,
+    ) -> None:
+        for surface in SURFACES:
+            assert surface.audit.startswith("§"), surface.name
+            if surface.status == "deferred":
+                assert surface.reason.strip(), surface.name
+
+
+class TestChannelToolsParity:
+    """The pilot window and card show the one canonical parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        specs = parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_CHANNEL_TOOLS
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_CHANNEL_TOOLS
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_CHANNEL_TOOLS
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "channel_tools_recursive",
+            "channel_tools_operation",
+            "channel_tools_width",
+            "channel_tools_source_channel",
+            "channel_tools_invert",
+        ]
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_CHANNEL_TOOLS)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_CHANNEL_TOOLS)

@@ -134,7 +134,7 @@ Each card header shows its step number in that order and marks the step Ready or
 
 ### Repair & Processing
 
-- **Channel Tools: **Applies mono, dual-mono, phase, mid/side and width rules in place. The card prints the rule the chosen settings apply, in the same words the standalone window uses.
+- **Channel Tools: **Applies mono, dual-mono, phase, mid/side and width rules in place. The card shows the same rows as the standalone window: **Include subfolders**, **Operation:**, **Width (percent):**, **Dual-mono source:** and **Invert target:**, with the same choice names, order and ranges. The card prints the rule the chosen settings apply, in the same words the standalone window uses. The operation, width, source, invert target and sub-folder choice are saved once and shared with the standalone window, so either surface opens on the value last saved by the other.
 - **Duplicate Finder: **Finds duplicate recordings by fingerprint and quarantines, deletes or stubs the extras. The card prints the chosen handling and greys the Quarantine folder unless the duplicates are quarantined. Exact matching sits above the similarity slider, which offers the same 0.02 to 0.40 range as the window's.
 - **Pitch / Time: **Changes tempo or pitch across the selected folder: Tempo mode changes length and keeps pitch, Pitch mode changes pitch and keeps length. Each result is a new file beside its source, and the original is never modified.
 - **Restoration (Declip): **Reconstructs flat-topped peaks lost to clipping, removes clicks, corrects wow and reduces reverb. The card's optional **Stages** field passes an ordered chain as `--stages`, for example `decrackle,declip`, before the repair mode; every slider has the same bounds and step as the window's.

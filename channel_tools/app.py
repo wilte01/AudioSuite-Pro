@@ -1,3 +1,6 @@
+# Changed in 4.1.0: the Setup rows come from Channel Tools' one parameter
+# definition, and the window restores and saves all five shared preferences
+# (PLAN_2026-12-26_parameter_consistency.md CT-3, CT-5).
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
 # Guide link; the run summary leaves the window; *Include subfolders* links
 # to its Setup Tab guide section.
@@ -38,7 +41,7 @@ import queue
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
 from typing import Any
 
 from audio_suite_shared import channel_ops, styles, suite_config, ui_common
@@ -51,7 +54,12 @@ from audio_suite_shared.exceptions import AudioConfigValueError
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
+from audio_suite_shared.ui_rows import (
+    spec_choice_row,
+    spec_slider_row,
+)
 
+from .core import parameters
 from .core.models import ChannelSettings
 from .core.processor import REPORT_NAMES, UNDO_OPERATION, run_channels
 from .utils import cli_args, config
@@ -61,20 +69,6 @@ logger = logging.getLogger(__name__)
 LIVE_MODE = "Live Update"
 DRY_MODE = "Dry Run"
 RUN_MODES = (LIVE_MODE, DRY_MODE)
-
-#: Combobox label → operation id.  The labels say what the user gets; the
-#: values are the operation's own name, so the two cannot drift apart.
-OPERATION_LABELS: dict[str, str] = {
-    spec.label: spec.id for spec in channel_ops.OPERATIONS.values()
-}
-_BY_OPERATION = {operation: label for label, operation in OPERATION_LABELS.items()}
-
-CHANNEL_LABELS: dict[str, str] = {"Left": "left", "Right": "right"}
-INVERT_LABELS: dict[str, str] = {
-    "Both sides": "both",
-    "Left only": "left",
-    "Right only": "right",
-}
 
 
 class ChannelToolsApp(SuiteApp):
@@ -108,11 +102,15 @@ class ChannelToolsApp(SuiteApp):
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
         self.operation_label = tk.StringVar(
-            value=_BY_OPERATION[operation or config.load_operation()]
+            value=parameters.operation_label(operation or config.load_operation())
         )
-        self.width_percent = tk.StringVar(value="100")
-        self.channel_label = tk.StringVar(value="Left")
-        self.invert_label = tk.StringVar(value="Both sides")
+        self.width_percent = tk.StringVar(value=config.load_width())
+        self.channel_label = tk.StringVar(
+            value=parameters.source_channel_label(config.load_source_channel())
+        )
+        self.invert_label = tk.StringVar(
+            value=parameters.invert_target_label(config.load_invert_target())
+        )
         self.rule_label: tk.Label | None = None
         self.recursive = tk.BooleanVar(
             value=config.load_recursive() if recursive is None else recursive
@@ -180,16 +178,13 @@ class ChannelToolsApp(SuiteApp):
         if directory:
             self.folder_path.set(directory)
         if operation in OPERATIONS_IDS:
-            self.operation_label.set(_BY_OPERATION[operation])
+            self.operation_label.set(parameters.operation_label(operation))
         if width:
             self.width_percent.set(width)
-        for label_map, value, var in (
-            (CHANNEL_LABELS, source_channel, self.channel_label),
-            (INVERT_LABELS, invert_target, self.invert_label),
-        ):
-            for label, stored in label_map.items():
-                if value == stored:
-                    var.set(label)
+        if source_channel in channel_ops.CHANNEL_SIDES:
+            self.channel_label.set(parameters.source_channel_label(source_channel))
+        if invert_target in channel_ops.INVERT_TARGETS:
+            self.invert_label.set(parameters.invert_target_label(invert_target))
         if dry_run:
             self.run_mode.set(DRY_MODE)
         if recursive is not None:
@@ -247,7 +242,7 @@ class ChannelToolsApp(SuiteApp):
         scope_row.pack(fill="x", pady=2)
         tk.Checkbutton(
             scope_row,
-            text="Include subfolders",
+            text=parameters.SCOPE.label,
             variable=self.recursive,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -277,6 +272,13 @@ class ChannelToolsApp(SuiteApp):
             wraplength=760,
         )
         self.rule_label.pack(fill="x", pady=(6, 8))
+        for variable in (
+            self.operation_label,
+            self.width_percent,
+            self.channel_label,
+            self.invert_label,
+        ):
+            variable.trace_add("write", lambda *_args: self._refresh_rule())
 
         ui_common.GuideLink(
             frame,
@@ -287,62 +289,37 @@ class ChannelToolsApp(SuiteApp):
 
     def _build_operation_row(self, parent: tk.Frame) -> None:
         """Emit the operation dropdown and its live rule line."""
-        row = tk.Frame(parent, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=2)
-        tk.Label(
-            row,
-            text="Operation:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=22,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        box = ttk.Combobox(
-            row,
-            textvariable=self.operation_label,
-            state="readonly",
-            width=52,
-            font=styles.FONT_BODY,
-            values=tuple(OPERATION_LABELS),
+        box = spec_choice_row(
+            parent,
+            parameters.OPERATION,
+            self.operation_label,
+            label_width=22,
+            combo_width=52,
         )
-        box.pack(side=tk.LEFT, padx=6)
         box.bind("<<ComboboxSelected>>", lambda _event: self._refresh_rule())
 
     def _build_parameter_rows(self, parent: tk.Frame) -> None:
         """Emit the width, source-channel and invert controls."""
-        ui_common.slider_row(
+        spec_slider_row(
             parent,
-            "Width (percent)",
+            parameters.WIDTH,
             self.width_percent,
-            0,
-            400,
-            5,
             label_width=22,
         )
-        for label, var, values in (
-            ("Dual-mono source:", self.channel_label, tuple(CHANNEL_LABELS)),
-            ("Invert target:", self.invert_label, tuple(INVERT_LABELS)),
-        ):
-            row = tk.Frame(parent, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=2)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                width=22,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            ttk.Combobox(
-                row,
-                textvariable=var,
-                state="readonly",
-                width=16,
-                font=styles.FONT_BODY,
-                values=values,
-            ).pack(side=tk.LEFT, padx=6)
+        spec_choice_row(
+            parent,
+            parameters.SOURCE_CHANNEL,
+            self.channel_label,
+            label_width=22,
+            combo_width=16,
+        )
+        spec_choice_row(
+            parent,
+            parameters.INVERT_TARGET,
+            self.invert_label,
+            label_width=22,
+            combo_width=16,
+        )
 
     # ── Actions ───────────────────────────────────────────────────────────────
 
@@ -360,12 +337,13 @@ class ChannelToolsApp(SuiteApp):
             AudioConfigValueError: The request names no meaningful rule.
         """
         return ChannelSettings(
-            operation=OPERATION_LABELS.get(
-                self.operation_label.get(), channel_ops.DEFAULT_OPERATION
-            ),
+            operation=parameters.OPERATION.to_stored(self.operation_label.get())
+            or channel_ops.DEFAULT_OPERATION,
             width_percent=float(self.width_percent.get().strip() or "100"),
-            source_channel=CHANNEL_LABELS.get(self.channel_label.get(), "left"),
-            invert_target=INVERT_LABELS.get(self.invert_label.get(), "both"),
+            source_channel=parameters.SOURCE_CHANNEL.to_stored(self.channel_label.get())
+            or str(parameters.SOURCE_CHANNEL.default),
+            invert_target=parameters.INVERT_TARGET.to_stored(self.invert_label.get())
+            or str(parameters.INVERT_TARGET.default),
         )
 
     def _refresh_rule(self) -> None:
@@ -375,7 +353,7 @@ class ChannelToolsApp(SuiteApp):
         try:
             text = self._settings().rule
         except ValueError:
-            text = "The width must be a number."
+            text = parameters.WIDTH_NUMBER_MESSAGE
         except AudioConfigValueError as exc:
             text = exc.message
         self.rule_label.config(text=text)
@@ -413,6 +391,9 @@ class ChannelToolsApp(SuiteApp):
         self._log_path = str(Path(folder) / REPORT_NAMES[dry_run])
         config.save_operation(settings.operation)
         config.save_recursive(self._run_recursive)
+        config.save_width(self.width_percent.get().strip() or "100")
+        config.save_source_channel(settings.source_channel)
+        config.save_invert_target(settings.invert_target)
         self.start_btn.config(state="disabled", text="Processing...")
         self.progress["mode"] = "determinate"
         self.progress["value"] = 0

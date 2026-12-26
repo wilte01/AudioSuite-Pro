@@ -32,6 +32,9 @@ Changed in 3.1.0: ``downmix_bs775`` folds a 5.0/5.1 source to stereo through
 ``audio_suite_shared.channel_matrix`` (ITU-R BS.775); it is the only rule that
 accepts more than two channels, and every other rule still refuses one by name
 (F-M3 phase 1).
+
+Changed in 4.1.0: declares the shared stereo-width slider step, so the window
+and the Master Driver card read one step value (parameter consistency CT-2).
 """
 
 from __future__ import annotations
@@ -68,6 +71,9 @@ INVERT_TARGETS: tuple[str, ...] = ("left", "right", "both")
 #: side signal; beyond 400 % a stereo image is a special effect, not a tool.
 MIN_WIDTH_PERCENT = 0.0
 MAX_WIDTH_PERCENT = 400.0
+
+#: Step between selectable side gains on the width slider.
+WIDTH_STEP_PERCENT = 5.0
 
 #: The default side gain: unity, which changes nothing.
 DEFAULT_WIDTH_PERCENT = 100.0

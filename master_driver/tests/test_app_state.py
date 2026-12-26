@@ -95,6 +95,7 @@ def cfg_path(tmp_path, monkeypatch):
     suite_config._invalidate_cache()
     cfg_file = tmp_path / "audio_suite_config.json"
     monkeypatch.setattr(suite_config, "CONFIG_PATH", cfg_file)
+    monkeypatch.setattr(suite_config, "_LOCK_PATH", cfg_file.with_suffix(".json.lock"))
     return cfg_file
 
 
@@ -1056,6 +1057,99 @@ class TestRefineryRecursive:
 
         assert hasattr(state, "refinery_recursive")
         assert state.refinery_recursive.get() is DEFAULT_RECURSIVE_SCAN
+
+
+class TestChannelToolsSharedPreferences:
+    """Changed in 4.1.0: the window and card share one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from channel_tools.utils import config as channel_config
+
+        suite_config._invalidate_cache()
+        channel_config.save_operation("width")
+        channel_config.save_recursive(True)
+        channel_config.save_width("150")
+        channel_config.save_source_channel("right")
+        channel_config.save_invert_target("left")
+
+        fresh = AppState()
+
+        assert fresh.channel_tools_operation.get() == "width"
+        assert fresh.channel_tools_recursive.get() is True
+        assert fresh.channel_tools_width.get() == "150"
+        assert fresh.channel_tools_source_channel.get() == "right"
+        assert fresh.channel_tools_invert.get() == "left"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from channel_tools.utils import config as channel_config
+        from master_driver.ui.cards import channel_tools_card
+
+        frame = tk.Frame(root)
+        try:
+            channel_tools_card.build(frame, state)
+            state.channel_tools_operation.set("dual_mono")
+            state.channel_tools_width.set("150")
+            state.channel_tools_source_channel.set("right")
+            state.channel_tools_invert.set("left")
+            state.channel_tools_recursive.set(True)
+        finally:
+            frame.destroy()
+
+        assert channel_config.load_operation() == "dual_mono"
+        assert channel_config.load_width() == "150"
+        assert channel_config.load_source_channel() == "right"
+        assert channel_config.load_invert_target() == "left"
+        assert channel_config.load_recursive() is True
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        state.channel_tools_operation.set("width")
+        state.channel_tools_width.set("150")
+        state.channel_tools_source_channel.set("right")
+        state.channel_tools_invert.set("left")
+        state.channel_tools_recursive.set(True)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in (
+            "channel_tools_operation",
+            "channel_tools_width",
+            "channel_tools_source_channel",
+            "channel_tools_invert",
+            "channel_tools_recursive",
+        ):
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "channel_tools_operation": "dual_mono",
+                        "channel_tools_width": "150",
+                        "channel_tools_source_channel": "right",
+                        "channel_tools_invert": "left",
+                        "channel_tools_recursive": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.channel_tools_operation.get() == "dual_mono"
+        assert fresh.channel_tools_width.get() == "150"
+        assert fresh.channel_tools_source_channel.get() == "right"
+        assert fresh.channel_tools_invert.get() == "left"
+        assert fresh.channel_tools_recursive.get() is True
 
 
 # Changed in 2.6.0: key_duration reads the shared analysis window (D140).

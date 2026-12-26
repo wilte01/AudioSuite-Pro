@@ -61,6 +61,9 @@ Changed in 3.6.0: adds the Restoration card's ordered ``restore_stages`` field
 (WP-3).
 Changed in 3.7.0: adds the Stem Separator card's guitar, piano, two-stem,
 format, bit-depth and sample-rate controls (WP-6).
+Changed in 4.1.0: the five Channel Tools variables are seeded from the
+tool's shared saved preferences and declared externally persisted, so the
+card and the window open on one shared value (D3, CT-5).
 """
 
 from __future__ import annotations
@@ -75,6 +78,8 @@ from audio_suite_shared.constants import (
     default_max_workers,
 )
 from audio_suite_shared.tool_plugin import get_registry
+from channel_tools.core.parameters import EXTERNAL_CARD_SETTINGS
+from channel_tools.utils import config as channel_tools_config
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from library_stats.utils.cli_args import INCREMENTAL_SCAN
 from music_format_converter.core.encoding_options import (
@@ -288,6 +293,7 @@ class AppState:
     """All tkinter variables for the Master Driver, grouped logically."""
 
     card_setting_names: tuple[str, ...] = CARD_SETTING_NAMES
+    external_card_setting_names: tuple[str, ...] = EXTERNAL_CARD_SETTINGS
     """All tkinter variables for the Master Driver, grouped logically.
 
     Args:
@@ -651,7 +657,7 @@ class AppState:
         # (REC-2).
         self.restoration_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         self.channel_tools_recursive = tk.BooleanVar(
-            master, value=DEFAULT_RECURSIVE_SCAN
+            master, value=channel_tools_config.load_recursive()
         )
         # Changed in 3.2.0: the Metadata Scrubber's card scope (REC-4); like
         # every other card's it is never persisted, so a flip moves it too.
@@ -760,10 +766,18 @@ class AppState:
         # Changed in 2.5.0: the channel utility's rule and parameters (F-E6).
         # The values are the shared operation ids, so the card cannot offer a
         # rule the CLI would refuse.
-        self.channel_tools_operation = tk.StringVar(master, value="mono_mean")
-        self.channel_tools_width = tk.StringVar(master, value="100")
-        self.channel_tools_source_channel = tk.StringVar(master, value="left")
-        self.channel_tools_invert = tk.StringVar(master, value="both")
+        self.channel_tools_operation = tk.StringVar(
+            master, value=channel_tools_config.load_operation()
+        )
+        self.channel_tools_width = tk.StringVar(
+            master, value=channel_tools_config.load_width()
+        )
+        self.channel_tools_source_channel = tk.StringVar(
+            master, value=channel_tools_config.load_source_channel()
+        )
+        self.channel_tools_invert = tk.StringVar(
+            master, value=channel_tools_config.load_invert_target()
+        )
 
     # ── Backward-compatible property aliases for utility toggles ──────────────
     # These delegate to the module_toggles dict so existing card code and

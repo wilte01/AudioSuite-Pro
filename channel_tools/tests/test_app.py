@@ -22,8 +22,9 @@ import pytest
 
 from audio_suite_shared import channel_ops
 from audio_suite_shared.exceptions import AudioConfigValueError
-from channel_tools.app import OPERATION_LABELS, ChannelToolsApp
+from channel_tools.app import ChannelToolsApp
 from channel_tools.core.models import ChannelSettings
+from channel_tools.core.parameters import OPERATION_LABELS
 from channel_tools.core.processor import run_channels
 from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
@@ -286,6 +287,9 @@ class TestRecursiveScope:
         saved = MagicMock()
         monkeypatch.setattr(module.config, "save_operation", MagicMock())
         monkeypatch.setattr(module.config, "save_recursive", saved)
+        monkeypatch.setattr(module.config, "save_width", MagicMock())
+        monkeypatch.setattr(module.config, "save_source_channel", MagicMock())
+        monkeypatch.setattr(module.config, "save_invert_target", MagicMock())
         thread = MagicMock()
         monkeypatch.setattr(module.threading, "Thread", thread)
 
@@ -336,6 +340,9 @@ class TestUndoThisRun:
         app._record_undo_baseline = MagicMock()
         monkeypatch.setattr(module.config, "save_operation", MagicMock())
         monkeypatch.setattr(module.config, "save_recursive", MagicMock())
+        monkeypatch.setattr(module.config, "save_width", MagicMock())
+        monkeypatch.setattr(module.config, "save_source_channel", MagicMock())
+        monkeypatch.setattr(module.config, "save_invert_target", MagicMock())
         thread = MagicMock()
         monkeypatch.setattr(module.threading, "Thread", thread)
 
@@ -370,3 +377,153 @@ class TestGuideLinks:
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("rewritten in place through the shared" in t for t in texts)
+
+
+class TestSetupRows:
+    """Changed in 4.1.0: the Setup rows come from one shared definition."""
+
+    @staticmethod
+    def _build(app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch, **kwargs: Any):
+        monkeypatch.setattr(sys, "argv", ["channel_tools"])
+        return ChannelToolsApp(app_root, **kwargs)
+
+    @staticmethod
+    def _labels(app_root: tk.Tk) -> list[str]:
+        return [
+            str(widget.cget("text"))
+            for widget in iter_widgets(app_root)
+            if isinstance(widget, tk.Label)
+        ]
+
+    @staticmethod
+    def _combo(app_root: tk.Tk, label: str) -> Any:
+        from tkinter import ttk
+
+        for widget in iter_widgets(app_root):
+            if isinstance(widget, ttk.Combobox):
+                row = widget.master
+                texts = [
+                    str(child.cget("text"))
+                    for child in row.winfo_children()
+                    if isinstance(child, tk.Label)
+                ]
+                if label in texts:
+                    return widget
+        raise AssertionError(f"no combobox under label {label!r}")
+
+    def test_the_rows_use_the_canonical_labels_in_order(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._build(
+            app_root,
+            monkeypatch,
+            operation="mono_mean",
+            width="100",
+            source_channel="left",
+            invert_target="both",
+            recursive=False,
+        )
+        labels = self._labels(app_root)
+        expected = [
+            "Operation:",
+            "Width (percent):",
+            "Dual-mono source:",
+            "Invert target:",
+        ]
+        positions = [labels.index(label) for label in expected]
+        assert positions == sorted(positions)
+        for old in (
+            "Channel rule:",
+            "Width % (stereo width):",
+            "Source / invert side:",
+        ):
+            assert old not in labels
+
+    def test_each_choice_lists_the_canonical_display_labels(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tkinter import ttk
+
+        self._build(
+            app_root,
+            monkeypatch,
+            operation="mono_mean",
+            width="100",
+            source_channel="left",
+            invert_target="both",
+            recursive=False,
+        )
+        operation = self._combo(app_root, "Operation:")
+        assert tuple(operation.cget("values")) == tuple(OPERATION_LABELS)
+        assert operation.get() == next(iter(OPERATION_LABELS))
+        source = self._combo(app_root, "Dual-mono source:")
+        assert tuple(source.cget("values")) == ("Left", "Right")
+        assert source.get() == "Left"
+        invert = self._combo(app_root, "Invert target:")
+        assert tuple(invert.cget("values")) == (
+            "Both sides",
+            "Left only",
+            "Right only",
+        )
+        assert invert.get() == "Both sides"
+        scales = [
+            widget
+            for widget in iter_widgets(app_root)
+            if isinstance(widget, ttk.Combobox) is False
+            and isinstance(widget, tk.Scale)
+        ]
+        assert len(scales) == 1
+        assert float(scales[0].cget("from")) == 0.0
+        assert float(scales[0].cget("to")) == 400.0
+        assert float(scales[0].cget("resolution")) == 5.0
+
+    def test_a_driver_prefill_shows_labels_and_runs_the_stored_ids(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app = self._build(
+            app_root,
+            monkeypatch,
+            operation="invert_phase",
+            width="150",
+            source_channel="right",
+            invert_target="left",
+            recursive=False,
+        )
+        assert app._settings().operation == "invert_phase"
+        assert app._settings().width_percent == 150.0
+        assert app._settings().source_channel == "right"
+        assert app._settings().invert_target == "left"
+
+    def test_the_window_restores_every_saved_parameter(
+        self,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from channel_tools.core import parameters
+        from channel_tools.utils import config as channel_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        channel_config.save_operation("width")
+        channel_config.save_width("150")
+        channel_config.save_source_channel("right")
+        channel_config.save_invert_target("left")
+        channel_config.save_recursive(True)
+
+        app = self._build(app_root, monkeypatch)
+
+        assert app.operation_label.get() == parameters.operation_label("width")
+        assert app.width_percent.get() == "150"
+        assert app.channel_label.get() == "Right"
+        assert app.invert_label.get() == "Left only"
+        assert app.recursive.get() is True
+        assert app._settings().operation == "width"
+        assert app._settings().source_channel == "right"
+        assert app._settings().invert_target == "left"
+        suite_config._invalidate_cache()

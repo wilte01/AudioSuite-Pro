@@ -513,6 +513,10 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
+```{automodule} audio_suite_shared.parameter_spec
+:members:
+```
+
 ```{automodule} audio_suite_shared.ui_dialogs
 :members:
 ```

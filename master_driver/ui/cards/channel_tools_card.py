@@ -1,3 +1,6 @@
+# Changed in 4.1.0: the card rows come from Channel Tools' one parameter
+# definition, matching the window's labels, order, choices, bounds and saved
+# store (PLAN_2026-12-26_parameter_consistency.md CT-4, CT-5).
 # Changed in 3.2.0: the card's sub-folder switch (REC-2), inside the card body.
 """channel_tools_card.py — Channel Tools module card.
 
@@ -8,88 +11,99 @@ slider bounded by the percentage range the shared operation validator accepts.
 """
 
 import tkinter as tk
-from tkinter import ttk
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
-from audio_suite_shared import channel_ops, styles
 from audio_suite_shared.exceptions import AudioConfigValueError
+from channel_tools.core import parameters
 from channel_tools.core.models import ChannelSettings
+from channel_tools.utils import config as channel_preferences
 from master_driver.ui.cards._card_base import (
     add_scope_row,
-    add_slider_row,
+    add_spec_choice_row,
+    add_spec_slider_row,
     add_wrapping_caption,
     build_card_shell,
 )
 
 
+def _persist_preferences(state: "AppState") -> None:
+    """Save each shared choice when the card changes it (D3).
+
+    The five values live in the tool's own shared store, not in the driver's
+    nested ``card_settings`` copy, so a fresh window opens on what the card
+    last showed.
+
+    Args:
+        state: The Master Driver state holding the card variables.
+    """
+    state.channel_tools_operation.trace_add(
+        "write",
+        lambda *_: channel_preferences.save_operation(
+            str(state.channel_tools_operation.get())
+        ),
+    )
+    state.channel_tools_width.trace_add(
+        "write",
+        lambda *_: channel_preferences.save_width(str(state.channel_tools_width.get())),
+    )
+    state.channel_tools_source_channel.trace_add(
+        "write",
+        lambda *_: channel_preferences.save_source_channel(
+            str(state.channel_tools_source_channel.get())
+        ),
+    )
+    state.channel_tools_invert.trace_add(
+        "write",
+        lambda *_: channel_preferences.save_invert_target(
+            str(state.channel_tools_invert.get())
+        ),
+    )
+    state.channel_tools_recursive.trace_add(
+        "write",
+        lambda *_: channel_preferences.save_recursive(
+            bool(state.channel_tools_recursive.get())
+        ),
+    )
+
+
 def build(parent: tk.Frame, state: "AppState") -> None:
+    """Build the Channel Tools card into *parent*.
+
+    Args:
+        parent: The card container.
+        state: The Master Driver state holding the card variables.
+    """
+
     def _body(body: tk.Frame) -> None:
-        add_scope_row(body, state, "channel_tools_recursive")
-
-        r0 = tk.Frame(body, bg=styles.BG_WHITE)
-        r0.pack(fill="x", pady=1)
-        tk.Label(
-            r0,
-            text="Channel rule:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=18,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        operation_combo = ttk.Combobox(
-            r0,
-            textvariable=state.channel_tools_operation,
-            values=list(channel_ops.OPERATION_IDS),
-            state="readonly",
-            width=18,
-            font=styles.FONT_BODY,
-        )
-        operation_combo.pack(side=tk.LEFT, padx=6)
-
-        add_slider_row(
+        add_scope_row(body, state, parameters.STATE_VARIABLES["recursive"])
+        add_spec_choice_row(
             body,
             state,
-            "Width % (stereo width):",
-            "channel_tools_width",
-            from_=channel_ops.MIN_WIDTH_PERCENT,
-            to=channel_ops.MAX_WIDTH_PERCENT,
-            resolution=5,
-            label_width=18,
+            parameters.OPERATION,
+            parameters.STATE_VARIABLES["operation"],
         )
-
-        r2 = tk.Frame(body, bg=styles.BG_WHITE)
-        r2.pack(fill="x", pady=1)
-        tk.Label(
-            r2,
-            text="Source / invert side:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=18,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        source_combo = ttk.Combobox(
-            r2,
-            textvariable=state.channel_tools_source_channel,
-            values=["left", "right"],
-            state="readonly",
-            width=8,
-            font=styles.FONT_BODY,
+        add_spec_slider_row(
+            body,
+            state,
+            parameters.WIDTH,
+            parameters.STATE_VARIABLES["width"],
+            label_width=22,
         )
-        source_combo.pack(side=tk.LEFT, padx=4)
-        invert_combo = ttk.Combobox(
-            r2,
-            textvariable=state.channel_tools_invert,
-            values=["left", "right", "both"],
-            state="readonly",
-            width=8,
-            font=styles.FONT_BODY,
+        add_spec_choice_row(
+            body,
+            state,
+            parameters.SOURCE_CHANNEL,
+            parameters.STATE_VARIABLES["source_channel"],
         )
-        invert_combo.pack(side=tk.LEFT, padx=4)
+        add_spec_choice_row(
+            body,
+            state,
+            parameters.INVERT_TARGET,
+            parameters.STATE_VARIABLES["invert_target"],
+        )
 
         # Changed in 3.4.0: the card says what the chosen rule does, the same
         # sentence the standalone window shows, so a batch picked here is not
@@ -108,16 +122,21 @@ def build(parent: tk.Frame, state: "AppState") -> None:
                     invert_target=state.channel_tools_invert.get(),
                 )
             except ValueError:
-                rule_label.config(text="The width must be a number.")
+                rule_label.config(text=parameters.WIDTH_NUMBER_MESSAGE)
                 return
             except AudioConfigValueError as exc:
                 rule_label.config(text=exc.message)
                 return
             rule_label.config(text=settings.rule)
 
-        for combo in (operation_combo, source_combo, invert_combo):
-            combo.bind("<<ComboboxSelected>>", lambda _event: _refresh_rule())
-        state.channel_tools_width.trace_add("write", lambda *_: _refresh_rule())
+        for variable in (
+            state.channel_tools_operation,
+            state.channel_tools_width,
+            state.channel_tools_source_channel,
+            state.channel_tools_invert,
+        ):
+            variable.trace_add("write", lambda *_args: _refresh_rule())
+        _persist_preferences(state)
         _refresh_rule()
 
     build_card_shell(

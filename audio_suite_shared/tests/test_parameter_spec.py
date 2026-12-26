@@ -1,0 +1,135 @@
+"""Contract tests for the shared parameter definition dataclasses.
+
+Changed in 4.1.0: new file (PLAN_2026-12-26_parameter_consistency.md P0-2).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+
+import pytest
+
+from audio_suite_shared.parameter_spec import Choice, ParameterSpec
+
+
+def _choice_spec(**overrides: object) -> ParameterSpec:
+    """Return one valid choice parameter with optional overrides."""
+    fields: dict[str, object] = {
+        "key": "operation",
+        "label": "Operation:",
+        "kind": "choice",
+        "default": "mono_mean",
+        "choices": (
+            Choice(label="Mono mean", stored="mono_mean"),
+            Choice(label="Stereo width", stored="width"),
+        ),
+        "saved_key": "demo_operation",
+    }
+    fields.update(overrides)
+    return ParameterSpec(**fields)  # type: ignore[arg-type]
+
+
+class TestFrozenRecords:
+    """Both records are immutable values."""
+
+    def test_parameter_spec_is_frozen(self) -> None:
+        spec = _choice_spec()
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            spec.label = "Other:"  # type: ignore[misc]
+
+    def test_choice_is_frozen(self) -> None:
+        choice = Choice(label="Left", stored="left")
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            choice.stored = "right"  # type: ignore[misc]
+
+
+class TestValidation:
+    """A spec that cannot describe a control is refused at construction."""
+
+    @pytest.mark.parametrize("kind", ["", "dropdown", "unknown"])
+    def test_unknown_kind_is_refused(self, kind: str) -> None:
+        with pytest.raises(ValueError, match="kind"):
+            _choice_spec(kind=kind)
+
+    def test_empty_key_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="key"):
+            _choice_spec(key="")
+
+    def test_empty_label_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="label"):
+            _choice_spec(label="")
+
+    def test_empty_choice_text_or_id_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="label"):
+            Choice(label="", stored="left")
+        with pytest.raises(ValueError, match="stored"):
+            Choice(label="Left", stored="")
+
+    def test_a_choice_parameter_needs_choices(self) -> None:
+        with pytest.raises(ValueError, match="choices"):
+            _choice_spec(choices=())
+
+    def test_duplicate_labels_are_refused(self) -> None:
+        with pytest.raises(ValueError, match="duplicate"):
+            _choice_spec(
+                choices=(
+                    Choice(label="Left", stored="left"),
+                    Choice(label="Left", stored="right"),
+                )
+            )
+
+    def test_duplicate_stored_ids_are_refused(self) -> None:
+        with pytest.raises(ValueError, match="duplicate"):
+            _choice_spec(
+                choices=(
+                    Choice(label="Left", stored="left"),
+                    Choice(label="Other left", stored="left"),
+                )
+            )
+
+    def test_a_slider_needs_both_bounds(self) -> None:
+        with pytest.raises(ValueError, match="bounds"):
+            _choice_spec(kind="slider", choices=(), minimum=None, maximum=400.0)
+        with pytest.raises(ValueError, match="bounds"):
+            _choice_spec(kind="slider", choices=(), minimum=0.0, maximum=None)
+
+    def test_a_slider_needs_ordered_bounds(self) -> None:
+        with pytest.raises(ValueError, match="bounds"):
+            _choice_spec(kind="slider", choices=(), minimum=400.0, maximum=0.0)
+
+    def test_a_slider_step_must_be_positive(self) -> None:
+        with pytest.raises(ValueError, match="step"):
+            _choice_spec(
+                kind="slider", choices=(), minimum=0.0, maximum=400.0, step=0.0
+            )
+
+
+class TestDisplayMapping:
+    """Display labels and stored ids convert in both directions."""
+
+    def test_display_values_keep_their_declared_order(self) -> None:
+        spec = _choice_spec()
+        assert spec.display_values() == ("Mono mean", "Stereo width")
+        assert spec.stored_values() == ("mono_mean", "width")
+
+    def test_display_text_maps_to_the_stored_id(self) -> None:
+        spec = _choice_spec()
+        assert spec.to_stored("Stereo width") == "width"
+        assert spec.to_stored("Unknown") is None
+
+    def test_stored_id_maps_to_the_display_text(self) -> None:
+        spec = _choice_spec()
+        assert spec.to_display("width") == "Stereo width"
+        assert spec.to_display("unknown") is None
+
+    def test_the_label_is_kept_exactly(self) -> None:
+        assert _choice_spec(label="Width (percent):").label == "Width (percent):"
+        assert _choice_spec(label="Include subfolders").label == "Include subfolders"
+
+    def test_the_default_display_text_is_the_default_id_s_label(self) -> None:
+        spec = _choice_spec(default="width")
+        assert spec.default_display() == "Stereo width"
+
+    def test_an_unknown_stored_id_shows_the_default_label(self) -> None:
+        spec = _choice_spec(default="width")
+        assert spec.display_for_stored("bogus") == "Stereo width"

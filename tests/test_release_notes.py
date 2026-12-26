@@ -1,5 +1,10 @@
 """Release close-out locks: every edited first-party file carries its change note.
 
+Changed in 4.1.0: re-baselined to 559c9e5 (the base state of
+PLAN_2026-12-26_parameter_consistency.md) with NOTE_MARKER set to
+``Changed in 4.1.0`` so the shared parameter foundation and Channel Tools
+pilot files carry the release that will ship them.
+
 Changed in 3.1.0: re-baselined the lock for the post-3.0.0 window. 3.0.0 is
 released (``v3.0.0``) and F-S6 is 3.1.0 work, so the marker had to move with
 it: BASE_COMMIT is now ``4462eaa``, the annotation commit after the release
@@ -362,10 +367,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Changed in 3.8.0: re-baselined to be34dfb (WP-7 tip) with the 3.8.0 marker
 # so the WP-8 work carries the release that will ship it instead of 3.7.0.
 # The 3.7.0 notes stay as each file's history.
-BASE_COMMIT = "be34dfb"
+# Changed in 4.1.0: re-baselined to 559c9e5 (base state of
+# PLAN_2026-12-26_parameter_consistency.md) with the 4.1.0 marker so the
+# shared parameter foundation and Channel Tools pilot carry the release
+# that will ship them instead of 3.8.0.
+BASE_COMMIT = "559c9e5"
 
 #: The exact marker D14 requires in each annotated file.
-NOTE_MARKER = "Changed in 3.8.0"
+NOTE_MARKER = "Changed in 4.1.0"
 
 #: First-party code/config formats that carry the note.
 CODE_SUFFIXES: tuple[str, ...] = (

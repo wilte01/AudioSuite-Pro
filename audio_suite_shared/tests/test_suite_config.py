@@ -568,3 +568,139 @@ class TestLostUpdateStaleCache:
         assert sc.load_value("theme_mode") == "Dark"
         assert sc._config_cache is not None
         assert sc._config_cache["theme_mode"] == "Dark"
+
+
+class _FakeVar:
+    """Minimal get/set variable for the card-settings tests."""
+
+    def __init__(self, value: object) -> None:
+        self._value = value
+
+    def get(self) -> object:
+        return self._value
+
+    def set(self, value: object) -> None:
+        self._value = value
+
+
+class _FakeState:
+    """A card state with one ordinary and one externally persisted setting."""
+
+    def __init__(self) -> None:
+        self.card_setting_names = ("ordinary", "shared")
+        self.external_card_setting_names = ("shared",)
+        self.ordinary = _FakeVar("card value")
+        self.shared = _FakeVar("old card copy")
+
+
+class TestExternalCardSettings:
+    """Changed in 4.1.0: shared preferences are left out of card_settings."""
+
+    def test_card_values_skip_external_settings(self) -> None:
+        state = _FakeState()
+        assert sc._card_var_values(state) == {"ordinary": "card value"}
+
+    def test_apply_skips_external_settings(self) -> None:
+        state = _FakeState()
+        sc._apply_card_var_values(
+            state, {"ordinary": "new", "shared": "should not apply"}
+        )
+        assert state.ordinary.get() == "new"
+        assert state.shared.get() == "old card copy"
+
+    def test_save_and_load_card_settings_leave_external_keys_alone(
+        self, isolated_config
+    ) -> None:
+        state = _FakeState()
+        sc.save_card_settings(state)
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["card_settings"] == {"ordinary": "card value"}
+
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "ordinary": "loaded",
+                        "shared": "nested value",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+        fresh = _FakeState()
+        sc.load_card_settings(fresh)
+        assert fresh.ordinary.get() == "loaded"
+        assert fresh.shared.get() == "old card copy"
+
+
+class TestSharedPreferenceMigration:
+    """Changed in 4.1.0: the old nested card value is copied once on save."""
+
+    def test_missing_key_reads_default(self, isolated_config) -> None:
+        assert sc.load_shared_preference("demo_key", "fallback") == "fallback"
+
+    def test_nested_card_value_is_read_as_the_fallback(self, isolated_config) -> None:
+        isolated_config.write_text(
+            json.dumps({"card_settings": {"demo_key": "old copy"}}),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+        assert sc.load_shared_preference("demo_key", "fallback") == "old copy"
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert "demo_key" not in data
+
+    def test_the_top_level_key_wins_after_migration(self, isolated_config) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "demo_key": "shared value",
+                    "card_settings": {"demo_key": "old copy"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+        assert sc.load_shared_preference("demo_key", "fallback") == "shared value"
+
+    def test_save_card_settings_copies_the_legacy_external_value(
+        self, isolated_config
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "ordinary": "old",
+                        "shared": "legacy value",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+        state = _FakeState()
+        sc.save_card_settings(state)
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["shared"] == "legacy value"
+        assert data["card_settings"] == {"ordinary": "card value"}
+
+    def test_save_app_state_copies_the_legacy_external_value(
+        self, isolated_config
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps({"card_settings": {"shared": "legacy value"}}),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+
+        class _AppState(_FakeState):
+            dir_path = _FakeVar("")
+            palette_var = _FakeVar("Purple")
+            font_family_var = _FakeVar("Arial")
+            theme_mode_var = _FakeVar("Light")
+            font_sizes_vars = {}
+
+        sc.save_app_state(_AppState())
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["shared"] == "legacy value"
+        assert "shared" not in data["card_settings"]
