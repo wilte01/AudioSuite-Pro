@@ -304,6 +304,21 @@ SUPERSEDED_FIGURES = (
     "49 PLAN",
     "5 AUDIT",
     "54 decision records",
+    "193,874",
+    "247,308",
+    "13,436",
+    "16,794",
+    "584",
+    "61,563",
+    "441,182",
+    "6,303",
+    "8,021",
+    "11,030",
+    "283,617",
+    "827,216",
+    "827k",
+    "827,000",
+    "1,739",
 )
 
 #: Sale sources that must each quote the live commit count.

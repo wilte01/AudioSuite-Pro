@@ -14,6 +14,9 @@ Usage (from anywhere, under the project .venv):
 
 Both converters are located automatically on Windows and can be overridden with
 --chrome / --soffice or the CHROME_PATH / SOFFICE_PATH environment variables.
+Every ``<n> commits`` mention in the sale Markdown sources is rewritten to
+``git rev-list --count HEAD`` before anything is rendered, so the pack cannot
+keep a stale commit count after a new commit.
 
 Exit status is 0 only if every requested PDF was rebuilt and passed its check:
 the metrics sheet must come out as exactly one page (a longer sheet means the
@@ -24,6 +27,7 @@ page per slide.
 # Changed in 2.8.0: added as the reproducible builder for the two sale-pack
 # PDFs, which were previously rendered by hand at a shell prompt.
 # Changed in 3.6.0: `--only deck` regenerates the buyer deck from code first.
+# Changed in 4.1.0: syncs every sale-source commit count to HEAD before a build.
 
 from __future__ import annotations
 
@@ -37,8 +41,10 @@ import tempfile
 from pathlib import Path
 from typing import Sequence
 
+#: Repository root, used for the sale pack and the live git commit count.
+REPO_ROOT = Path(__file__).resolve().parent.parent
 #: The pack this script rebuilds, which sits beside the repository root.
-SALE_DIR = Path(__file__).resolve().parent.parent / "sale"
+SALE_DIR = REPO_ROOT / "sale"
 SHEET_MD = SALE_DIR / "AudioSuite-Pro_Metrics_Sheet.md"
 SHEET_PDF = SALE_DIR / "AudioSuite-Pro_Metrics_Sheet.pdf"
 DECK_PPTX = SALE_DIR / "AudioSuite-Pro_Buyer_Presentation.pptx"
@@ -49,6 +55,7 @@ DECK_PDF = SALE_DIR / "AudioSuite-Pro_Buyer_Presentation.pdf"
 SHEET_PT = 6.5
 
 _PAGE_RE = re.compile(rb"/Type\s*/Page[^s]")
+_COMMIT_COUNT_RE = re.compile(r"(?<![\d,])\d[\d,]*(?=\s+commits\b)")
 
 
 def _program_roots() -> list[Path]:
@@ -166,6 +173,46 @@ def _page_count(pdf: Path) -> int:
     return len(_PAGE_RE.findall(pdf.read_bytes()))
 
 
+def head_commit_count() -> int:
+    """Return git's commit count for HEAD."""
+    result = subprocess.run(
+        ["git", "rev-list", "--count", "HEAD"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return int(result.stdout.strip())
+
+
+def sync_commit_counts(
+    sale_dir: Path = SALE_DIR, count: int | None = None
+) -> list[Path]:
+    """Rewrite every ``<n> commits`` mention in the sale sources to *count*.
+
+    Args:
+        sale_dir: Directory holding the sale-pack Markdown sources.
+        count: Commit count to write; defaults to the live ``git`` HEAD count.
+
+    Returns:
+        The paths whose contents changed.
+    """
+    if not sale_dir.is_dir():
+        return []
+    if count is None:
+        count = head_commit_count()
+    expected = f"{count:,}"
+    changed: list[Path] = []
+    for path in sorted(sale_dir.glob("*.md")):
+        text = path.read_bytes().decode("utf-8")
+        rewritten = _COMMIT_COUNT_RE.sub(expected, text)
+        if rewritten != text:
+            path.write_bytes(rewritten.encode("utf-8"))
+            changed.append(path)
+    return changed
+
+
 def _build_sheet(chrome: Path, workdir: Path) -> None:
     try:
         from markdown_it import MarkdownIt
@@ -266,6 +313,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--chrome", help="path to chrome.exe / msedge.exe")
     parser.add_argument("--soffice", help="path to soffice.exe")
     args = parser.parse_args(argv)
+
+    for path in sync_commit_counts():
+        _log("INFO", f"synced commit count in {path.name}")
 
     with tempfile.TemporaryDirectory(prefix="sale_pdfs_") as tmp:
         workdir = Path(tmp)

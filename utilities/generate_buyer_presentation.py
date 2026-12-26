@@ -42,12 +42,13 @@ card (893 commits in 93 days).
 
 Changed in 4.1.0: refreshes the measured figures for the Channel Tools
 parameter-consistency tree, keys the repeated deck figures to constants and
-updates the commit-history card.
+derives the commit-history card from git HEAD.
 """
 
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -64,36 +65,46 @@ from pptx.table import _Cell
 from pptx.text.text import _Paragraph, _Run
 from pptx.util import Inches, Pt
 
+#: Repository root, used for the default output and live git queries.
+REPO_ROOT = Path(__file__).resolve().parent.parent
 #: Default output beside the rest of the sale pack.
-DECK_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "sale"
-    / "AudioSuite-Pro_Buyer_Presentation.pptx"
-)
+DECK_PATH = REPO_ROOT / "sale" / "AudioSuite-Pro_Buyer_Presentation.pptx"
 
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "61,563"
+MARKDOWN_LINES_EXACT = "61,579"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "61,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "194k"
 PRODUCTION_ROUND = "194,000"
 TEST_K = "247k"
-TEST_COUNT = "16,794"
-TEST_MODULES = "584"
+TEST_COUNT = "16,796"
+TEST_MODULES = "585"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-COMMITS = 896
 COMMIT_DAYS = 95
-REPLACEMENT_RANGE = "£284k - 827k (central ~441k)"
+REPLACEMENT_RANGE = "£284k - 828k (central ~441k)"
+
+
+def _head_commit_count() -> int:
+    """Return git's commit count for HEAD."""
+    result = subprocess.run(
+        ["git", "rev-list", "--count", "HEAD"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return int(result.stdout.strip())
 
 
 def _rgb(value: int) -> RGBColor:
@@ -905,7 +916,7 @@ def _slide_discipline(prs: Presentation) -> None:
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
         ("75%", "coverage floor", "enforced on the bare suite", UTIL),
         (
-            str(COMMITS),
+            str(_head_commit_count()),
             f"commits in {COMMIT_DAYS} days",
             "one continuous build cycle",
             NAVY,

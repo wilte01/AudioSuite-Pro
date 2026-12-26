@@ -22,6 +22,9 @@ no ``.venv`` for it to find.
 
 Changed in 3.2.0: initial version - the installer, the refusal paths, and the
 hook's skip/fail/pass behaviour.
+
+Changed in 4.1.0: covers the addition of the post-commit hook installed
+beside pre-push, including its no-sale and missing-interpreter exits.
 """
 
 from __future__ import annotations
@@ -89,8 +92,8 @@ def _run(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _hook_path(repo: Path) -> Path:
-    """Return where the installer writes the hook in *repo*."""
+def _hook_path(repo: Path, name: str = "pre-push") -> Path:
+    """Return where the installer writes hook *name* in *repo*."""
     reported = subprocess.run(
         ["git", "rev-parse", "--git-path", "hooks"],
         cwd=repo,
@@ -99,7 +102,7 @@ def _hook_path(repo: Path) -> Path:
         encoding="utf-8",
         check=True,
     ).stdout.strip()
-    return repo / reported / "pre-push"
+    return repo / reported / name
 
 
 def _hook_file(path: Path, content: str) -> Path:
@@ -120,19 +123,20 @@ class TestInstall:
     def test_it_writes_the_hook_with_lf_endings(
         self, installer: ModuleType, repo: Path
     ) -> None:
-        """The installed file is the template, byte for byte, with LF only."""
+        """Both installed files are the templates, byte for byte, with LF only."""
         result = _run(repo)
         assert result.returncode == 0, result.stderr
-        target = _hook_path(repo)
-        assert target.is_file(), f"no hook at {target}: {result.stdout}"
-        raw = target.read_bytes()
-        assert b"\r\n" not in raw, "the hook was written with CRLF line endings"
-        assert raw.decode("utf-8") == installer.PRE_PUSH
-        assert installer.GENERATED_MARKER in installer.PRE_PUSH
-        if os.name == "posix":
-            assert target.stat().st_mode & stat.S_IXUSR, (
-                "the hook is not executable, so git would ignore it"
-            )
+        for name, template in installer.HOOKS:
+            target = _hook_path(repo, name)
+            assert target.is_file(), f"no hook at {target}: {result.stdout}"
+            raw = target.read_bytes()
+            assert b"\r\n" not in raw, "the hook was written with CRLF line endings"
+            assert raw.decode("utf-8") == template
+            assert installer.GENERATED_MARKER in template
+            if os.name == "posix":
+                assert target.stat().st_mode & stat.S_IXUSR, (
+                    "the hook is not executable, so git would ignore it"
+                )
 
     def test_it_is_idempotent(self, installer: ModuleType, repo: Path) -> None:
         """A second install reports the existing hook and changes nothing."""
@@ -226,6 +230,31 @@ class TestTheHookItself:
         assert result.returncode != 0, result.stdout
         assert "uv sync" in result.stderr
         assert "no interpreter" in result.stderr
+
+    def test_post_commit_exits_without_sale_and_fails_without_interpreter(
+        self, installer: ModuleType, repo: Path, shell: str, tmp_path: Path
+    ) -> None:
+        """A checkout without sale/ does nothing; one with sale/ needs .venv."""
+        hook = _hook_file(tmp_path / "post-commit", installer.POST_COMMIT)
+        quiet = subprocess.run(
+            [shell, str(hook)],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert quiet.returncode == 0, quiet.stdout + quiet.stderr
+        assert "no interpreter" not in quiet.stderr
+        (repo / "sale").mkdir()
+        loud = subprocess.run(
+            [shell, str(hook)],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert loud.returncode != 0, loud.stdout
+        assert "no interpreter" in loud.stderr
 
     def test_it_runs_the_numpy_lock_on_this_tree(
         self, installer: ModuleType, shell: str, tmp_path: Path
