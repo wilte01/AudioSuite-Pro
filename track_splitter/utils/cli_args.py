@@ -17,6 +17,9 @@ Master Driver handshake layout::
 Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E4).
 Changed in 3.4.0: ``--naming`` is checked by the same pattern rule the splitter
 uses, so a bad value is refused before the window opens.
+Changed in 4.1.0: the parsed args also record whether output, boundary, naming
+and cue were given explicitly, so the window can keep saved shared preferences
+when a standalone launch supplies no flag (W2-1).
 """
 
 from __future__ import annotations
@@ -79,6 +82,10 @@ class TrackSplitterArgs(BaseCLIArgs):
     cue: bool = True
     clear_logs: bool = False
     parallel_run: bool = False
+    output_dir_given: bool = False
+    boundary_given: bool = False
+    naming_given: bool = False
+    cue_given: bool = False
 
 
 def parse(argv: list[str] | None = None) -> TrackSplitterArgs:
@@ -104,6 +111,10 @@ def parse(argv: list[str] | None = None) -> TrackSplitterArgs:
     args.cue = "--no-cue" not in tail
     values, _ = scan_value_options(tail, _VALUE_OPTIONS)
     apply_str_options(args, values, _VALUE_OPTIONS)
+    args.output_dir_given = "--output-dir" in values
+    args.boundary_given = "--boundary" in values
+    args.naming_given = "--naming" in values
+    args.cue_given = "--cue" in tail or "--no-cue" in tail
     if args.boundary not in BOUNDARY_RULES:
         expected = ", ".join(BOUNDARY_RULES)
         print_tool_usage_error(

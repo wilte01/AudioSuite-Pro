@@ -1,4 +1,5 @@
 """
+Changed in 4.1.0: W2-1 Track Splitter shared saved preferences.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
@@ -1150,6 +1151,115 @@ class TestChannelToolsSharedPreferences:
         assert fresh.channel_tools_source_channel.get() == "right"
         assert fresh.channel_tools_invert.get() == "left"
         assert fresh.channel_tools_recursive.get() is True
+
+
+class TestTrackSplitterSharedPreferences:
+    """Changed in 4.1.0: W2-1 gives Track Splitter one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from track_splitter.utils import config as track_config
+
+        suite_config._invalidate_cache()
+        track_config.save_output_dir("D:/Split")
+        track_config.save_min_silence("900")
+        track_config.save_silence_db("-40")
+        track_config.save_min_track("3000")
+        track_config.save_boundary("end")
+        track_config.save_naming("{track} - {title}")
+        track_config.save_cue(False)
+
+        fresh = AppState()
+
+        assert fresh.track_splitter_output_dir.get() == "D:/Split"
+        assert fresh.track_splitter_min_silence.get() == "900"
+        assert fresh.track_splitter_silence_db.get() == "-40"
+        assert fresh.track_splitter_min_track.get() == "3000"
+        assert fresh.track_splitter_boundary.get() == "end"
+        assert fresh.track_splitter_naming.get() == "{track} - {title}"
+        assert fresh.track_splitter_cue.get() is False
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import track_splitter_card
+        from track_splitter.utils import config as track_config
+
+        frame = tk.Frame(root)
+        try:
+            track_splitter_card.build(frame, state)
+            state.track_splitter_output_dir.set("D:/Split")
+            state.track_splitter_min_silence.set("900")
+            state.track_splitter_silence_db.set("-40")
+            state.track_splitter_min_track.set("3000")
+            state.track_splitter_boundary.set("end")
+            state.track_splitter_naming.set("{track} - {title}")
+            state.track_splitter_cue.set(False)
+        finally:
+            frame.destroy()
+
+        assert track_config.load_output_dir() == "D:/Split"
+        assert track_config.load_min_silence() == "900"
+        assert track_config.load_silence_db() == "-40"
+        assert track_config.load_min_track() == "3000"
+        assert track_config.load_boundary() == "end"
+        assert track_config.load_naming() == "{track} - {title}"
+        assert track_config.load_cue() is False
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        state.track_splitter_output_dir.set("D:/Split")
+        state.track_splitter_min_silence.set("900")
+        state.track_splitter_silence_db.set("-40")
+        state.track_splitter_min_track.set("3000")
+        state.track_splitter_boundary.set("end")
+        state.track_splitter_naming.set("{track} - {title}")
+        state.track_splitter_cue.set(False)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in (
+            "track_splitter_output_dir",
+            "track_splitter_min_silence",
+            "track_splitter_silence_db",
+            "track_splitter_min_track",
+            "track_splitter_boundary",
+            "track_splitter_naming",
+            "track_splitter_cue",
+        ):
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "track_splitter_output_dir": "D:/Old",
+                        "track_splitter_min_silence": "900",
+                        "track_splitter_silence_db": "-40",
+                        "track_splitter_min_track": "3000",
+                        "track_splitter_boundary": "start",
+                        "track_splitter_naming": "{track} - {title}",
+                        "track_splitter_cue": False,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.track_splitter_output_dir.get() == "D:/Old"
+        assert fresh.track_splitter_min_silence.get() == "900"
+        assert fresh.track_splitter_silence_db.get() == "-40"
+        assert fresh.track_splitter_min_track.get() == "3000"
+        assert fresh.track_splitter_boundary.get() == "start"
+        assert fresh.track_splitter_naming.get() == "{track} - {title}"
+        assert fresh.track_splitter_cue.get() is False
 
 
 # Changed in 2.6.0: key_duration reads the shared analysis window (D140).

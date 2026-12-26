@@ -1,3 +1,4 @@
+# Changed in 4.1.0: W2-1 Track Splitter card labels, caption and Browse title.
 # Changed in 3.8.0: Tag Field Updater rule template combo (WP-8).
 # Changed in 3.8.0: CD Ripper card dependency order and dependent-control locks.
 # Changed in 3.2.0: Channel Tools and Restoration sub-folder switches.
@@ -1000,19 +1001,87 @@ class TestTrackSplitterCard:
 
         return track_splitter_card
 
-    def test_the_boundary_list_is_the_tool_set(self, parent, root, _import):
+    @staticmethod
+    def _boundary_combo(parent, state):
         from tkinter import ttk
 
-        from track_splitter.core.models import BOUNDARY_RULES
-
-        state = _make_state(root)
-        _import.build(parent, state)
-        combo = next(
+        return next(
             widget
             for widget in _find_widgets_by_class(parent, ttk.Combobox)
-            if str(widget.cget("textvariable")) == str(state.track_splitter_boundary)
+            if "Midpoint (half either side)" in str(widget.cget("values"))
         )
-        assert tuple(combo.cget("values")) == BOUNDARY_RULES
+
+    def test_the_boundary_list_shows_friendly_labels_with_stored_ids(
+        self, parent, root, _import
+    ) -> None:
+        expected = (
+            "Midpoint (half either side)",
+            "Cut at silence start",
+            "Cut at silence end",
+        )
+        state = _make_state(root)
+        _import.build(parent, state)
+        combo = self._boundary_combo(parent, state)
+        assert tuple(combo.cget("values")) == expected
+        assert state.track_splitter_boundary.get() == "midpoint"
+        assert combo.get() == expected[0]
+
+        combo.set("Cut at silence start")
+        combo.event_generate("<<ComboboxSelected>>")
+        parent.update()
+        assert state.track_splitter_boundary.get() == "start"
+
+        state.track_splitter_boundary.set("end")
+        parent.update()
+        assert combo.get() == "Cut at silence end"
+
+    def test_the_labels_hint_and_cue_wording_match_the_window(
+        self, parent, root, _import
+    ) -> None:
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert "Tracks go to:" in labels
+        assert "Output folder (optional):" not in labels
+        assert (
+            "Optional. If empty, tracks go to a split folder inside the source folder."
+            in labels
+        )
+        assert "Naming pattern:" in labels
+        checks = [str(btn.cget("text")) for btn in _find_checkbuttons(parent)]
+        assert "Write a CUE sheet describing the source's track starts" in checks
+        assert "Write a CUE sheet beside the tracks" not in checks
+
+    def test_the_required_naming_caption_shows_when_empty(
+        self, parent, root, _import
+    ) -> None:
+        state = _make_state(root)
+        _import.build(parent, state)
+        state.track_splitter_naming.set("")
+        parent.update()
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert "Required \u2014 enter a naming pattern." in texts
+
+    def test_the_browse_dialog_uses_the_shared_title(
+        self, parent, root, _import, monkeypatch
+    ) -> None:
+        from master_driver.ui.cards import _card_base
+
+        calls = []
+        monkeypatch.setattr(
+            _card_base.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        state = _make_state(root)
+        _import.build(parent, state)
+        browse = next(
+            btn
+            for btn in _find_widgets_by_class(parent, tk.Button)
+            if str(btn.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        assert calls and calls[-1].get("title") == "Select Track Splitter Output Folder"
 
     def test_a_bad_naming_pattern_shows_the_tool_reason(self, parent, root, _import):
         state = _make_state(root)
@@ -3416,10 +3485,10 @@ class TestDependencyOrderCards:
 
         self._assert_order(
             texts,
-            "Output folder (optional):",
+            "Tracks go to:",
             "Minimum silence (ms):",
             "Naming pattern:",
-            "Write a CUE sheet beside the tracks",
+            "Write a CUE sheet describing the source's track starts",
         )
 
     def test_waveform_editor_in_place_precedes_output_fields(self, parent, root):

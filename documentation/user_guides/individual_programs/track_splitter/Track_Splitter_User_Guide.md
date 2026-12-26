@@ -39,10 +39,10 @@ is the way to check the settings before a long run.
 ![The Setup tab: the source folder, the run mode, the output folder, the gap settings, the boundary rule, the naming pattern, the CUE sheet switch and the Split Tracks button](images/setup.png)
 
 - **Source folder: **The folder to scan. It is searched recursively for the supported audio extensions, so a disc-per-subfolder library works.
-- **Tracks go to: **Where the tracks are written. The default is `split/` inside the source folder; any other folder is accepted, and it is created when it does not exist.
+- **Tracks go to: **Where the tracks are written. Leave it empty to write to a `split/` folder inside the source folder; any other folder is accepted, and it is created when it does not exist.
 - **Detection settings: **The minimum silence length, the silence level, and the minimum track length. See below.
 - **Boundary: **Where inside a silent gap the cut lands.
-- **Naming pattern: **The output filename pattern.
+- **Naming pattern: **The output filename pattern. It is required: a blank pattern shows "Required — enter a naming pattern." and blocks the run; an unusable pattern shows the tool's reason.
 - **Write a CUE sheet describing the source's track starts: **On by default; see **CUE Sheet**.
 - **Dry Run / Live: **Live writes the tracks; Dry Run plans them and reports the plan without touching the disk.
 
@@ -67,9 +67,9 @@ throughout is refused with that reason instead of producing a silent track.
 A silent gap has to become a cut somewhere. The **Boundary** setting chooses
 where:
 
-- **Midpoint (default): **The cut lands halfway through the gap, so each track keeps half of the silence that separated it. This is the safest choice for a continuous live recording, because a track never starts with a fade-in and never ends mid-note.
-- **Start: **The cut lands at the gap's first sample, so the silence stays with the track before it. Use it when the recording is a set of takes and the trailing silence belongs to the take.
-- **End: **The cut lands at the gap's last sample, so the silence opens the following track. Use it when a track's count-in matters.
+- **Midpoint (half either side): **The cut lands halfway through the gap, so each track keeps half of the silence that separated it. This is the safest choice for a continuous live recording, because a track never starts with a fade-in and never ends mid-note.
+- **Cut at silence start: **The cut lands at the gap's first sample, so the silence stays with the following track. Use it when a track's count-in matters.
+- **Cut at silence end: **The cut lands at the gap's last sample, so the silence stays with the preceding track. Use it when the recording is a set of takes and the trailing silence belongs to the take.
 
 Each track is cut sample-accurately by re-encoding, not stream-copied.
 
@@ -150,11 +150,14 @@ audiosuite split "D:\Music\Live" --boundary start --naming "{track:02d} {title}"
 audiosuite split "D:\Music\Live" --no-cue --json
 ```
 
-The Master Driver's card passes the folder, the mode, the detection settings,
-the output folder, the boundary, the naming pattern and the CUE sheet choice to
-the window, so a driver batch run and a standalone launch split the same way. A
-naming pattern that would overwrite the source file marks the step Blocked before
-launch, with the tool's own reason.
+The Master Driver's card shows the same seven rows as this window, with the same
+labels, choice order, steps and bounds. The window and the card save those
+settings in one shared store, so either surface opens on the value last saved by
+the other. The card passes the folder, the mode, the detection settings, the
+output folder, the boundary, the naming pattern and the CUE sheet choice to the
+window, so a driver batch run and a standalone launch split the same way. A
+blank or bad naming pattern shows the required caption or the tool's reason, and
+a bad pattern marks the step Blocked before launch.
 
 ## Troubleshooting
 

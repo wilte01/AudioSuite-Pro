@@ -40,8 +40,8 @@ Changed in 3.8.0: refreshes the measured figures after the 4.0.0 release cut
 £282k - 823k replacement range, 246k test lines on the cover) and the commit
 card (893 commits in 93 days).
 
-Changed in 4.1.0: refreshes the measured figures for the Channel Tools
-parameter-consistency tree, keys the repeated deck figures to constants and
+Changed in 4.1.0: refreshes the measured figures for the Channel Tools pilot
+and Track Splitter trees, keys the repeated deck figures to constants and
 derives the commit count and day span from git history.
 """
 
@@ -76,22 +76,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "61,579"
+MARKDOWN_LINES_EXACT = "61,612"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "61,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "194k"
 PRODUCTION_ROUND = "194,000"
-TEST_K = "247k"
-TEST_COUNT = "16,798"
-TEST_MODULES = "585"
+TEST_K = "248k"
+TEST_COUNT = "16,826"
+TEST_MODULES = "587"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£284k - 828k (central ~441k)"
+REPLACEMENT_RANGE = "£285k - 830k (central ~443k)"
 
 
 def _git_output(*args: str) -> str:

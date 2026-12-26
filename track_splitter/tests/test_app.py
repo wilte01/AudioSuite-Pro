@@ -1,3 +1,4 @@
+# Changed in 4.1.0: adds the W2-1 window parity and saved-value locks.
 # Changed in 3.5.1: the Setup-tab Guide link lock moves here from test_setup_tab.py.
 """Tests for the window's settings mapping and callback seams.
 
@@ -24,8 +25,9 @@ from pydub import AudioSegment
 from audio_suite_shared.exceptions import AudioConfigValueError
 from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
-from track_splitter.app import BOUNDARY_LABELS, TrackSplitterApp
+from track_splitter.app import TrackSplitterApp
 from track_splitter.core.models import SplitSettings
+from track_splitter.core.parameters import BOUNDARY_LABELS
 from track_splitter.core.splitter import REPORT_NAME, run_split
 
 SAMPLE_RATE = 44_100
@@ -77,6 +79,11 @@ class TestSettings:
     def test_an_unknown_label_falls_back_to_the_first_rule(self) -> None:
         app = _app(boundary="nonsense")
         assert app._settings().boundary in BOUNDARY_LABELS.values()
+
+    @pytest.mark.parametrize("pattern", ["", "   ", "{unknown}"])
+    def test_an_unusable_naming_pattern_is_refused(self, pattern: str) -> None:
+        with pytest.raises(AudioConfigValueError):
+            _app(naming=pattern)._settings()
 
 
 class TestCallbackSeams:
@@ -194,7 +201,10 @@ def app_root(root: tk.Tk) -> Any:
 
 class TestGuideLinks:
     def test_boundary_explanation_is_a_guide_link(
-        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+        self,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
     ) -> None:
         monkeypatch.setattr(sys, "argv", ["track_splitter"])
         monkeypatch.setattr(
@@ -207,3 +217,316 @@ class TestGuideLinks:
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("Silence is measured by FFmpeg" in text for text in texts)
+
+
+_BOUNDARY_CHOICES = (
+    "Midpoint (half either side)",
+    "Cut at silence start",
+    "Cut at silence end",
+)
+_SETUP_LABELS = (
+    "Tracks go to:",
+    "Minimum silence (ms):",
+    "Silence threshold (dBFS):",
+    "Minimum track (ms):",
+    "Boundary:",
+    "Naming pattern:",
+    "Write a CUE sheet describing the source's track starts",
+)
+_OUTPUT_HINT = (
+    "Optional. If empty, tracks go to a split folder inside the source folder."
+)
+_NAMING_REQUIRED = "Required \u2014 enter a naming pattern."
+_BROWSE_TITLE = "Select Track Splitter Output Folder"
+
+
+@pytest.fixture()
+def isolated_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Point the shared preference store at a scratch file."""
+    import audio_suite_shared.suite_config as suite_config
+
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
+
+
+class TestSetupParityAndSavedValues:
+    """W2-1: the window shows the shared labels and uses the shared store."""
+
+    @staticmethod
+    def _build(parent: tk.Frame, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, Any]:
+        monkeypatch.setattr(sys, "argv", ["track_splitter"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        return top, TrackSplitterApp(top)
+
+    def test_labels_choices_hint_and_order(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from tkinter import ttk
+
+        top, app = self._build(parent, monkeypatch)
+        try:
+            widgets = list(iter_widgets(top))
+            texts = [
+                str(w.cget("text"))
+                for w in widgets
+                if "text" in w.keys() and str(w.cget("text"))
+            ]
+            positions = [texts.index(label) for label in _SETUP_LABELS]
+            assert positions == sorted(positions)
+            assert "Output folder (optional):" not in texts
+            assert "Write a CUE sheet beside the tracks" not in texts
+            assert _OUTPUT_HINT in texts
+            boundary = next(
+                w
+                for w in widgets
+                if isinstance(w, ttk.Combobox)
+                and tuple(w.cget("values")) == _BOUNDARY_CHOICES
+            )
+            assert boundary.get() == _BOUNDARY_CHOICES[0]
+            assert app._settings().boundary == "midpoint"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_required_and_invalid_naming_caption(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top, app = self._build(parent, monkeypatch)
+        try:
+            app.naming.set("")
+            top.update()
+            texts = [
+                str(w.cget("text")) for w in iter_widgets(top) if "text" in w.keys()
+            ]
+            assert _NAMING_REQUIRED in texts
+            app.naming.set("{unknown}")
+            top.update()
+            texts = [
+                str(w.cget("text")) for w in iter_widgets(top) if "text" in w.keys()
+            ]
+            assert any("Unknown naming field" in text for text in texts)
+            app.naming.set("{track:02d} - {title}")
+            top.update()
+            texts = [
+                str(w.cget("text")) for w in iter_widgets(top) if "text" in w.keys()
+            ]
+            assert not any("Unknown naming field" in text for text in texts)
+            assert _NAMING_REQUIRED not in texts
+        finally:
+            destroy_tk_tree(top)
+
+    def test_output_browse_uses_shared_title(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        import track_splitter.app as module
+
+        calls: list[dict[str, Any]] = []
+        top, _app_obj = self._build(parent, monkeypatch)
+        try:
+            monkeypatch.setattr(
+                module.filedialog,
+                "askdirectory",
+                lambda **kwargs: calls.append(kwargs) or "",
+            )
+            buttons = [
+                widget
+                for widget in iter_widgets(top)
+                if isinstance(widget, tk.Button)
+                and str(widget.cget("text")) == "Browse"
+            ]
+            assert buttons
+            for button in buttons:
+                button.invoke()
+            assert any(call.get("title") == _BROWSE_TITLE for call in calls)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_window_restores_saved_preferences(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        import json
+
+        import audio_suite_shared.suite_config as suite_config
+
+        isolated_preferences.write_text(
+            json.dumps(
+                {
+                    "track_splitter_output_dir": "D:/Split",
+                    "track_splitter_min_silence": "900",
+                    "track_splitter_silence_db": "-40",
+                    "track_splitter_min_track": "3000",
+                    "track_splitter_boundary": "end",
+                    "track_splitter_naming": "{track} - {title}",
+                    "track_splitter_cue": False,
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+        top, app = self._build(parent, monkeypatch)
+        try:
+            assert app.output_path.get() == "D:/Split"
+            assert app.min_silence.get() == "900"
+            assert app.silence_db.get() == "-40"
+            assert app.min_track.get() == "3000"
+            assert app.boundary_label.get() == _BOUNDARY_CHOICES[2]
+            assert app.naming.get() == "{track} - {title}"
+            assert app.write_cue.get() is False
+            assert app._settings().boundary == "end"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_explicit_cli_values_override_saved_preferences(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        import json
+
+        import audio_suite_shared.suite_config as suite_config
+
+        isolated_preferences.write_text(
+            json.dumps(
+                {
+                    "track_splitter_output_dir": "D:/Saved",
+                    "track_splitter_cue": False,
+                    "track_splitter_boundary": "end",
+                    "track_splitter_naming": "{track}",
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+        monkeypatch.setattr(sys, "argv", ["track_splitter"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = TrackSplitterApp(
+                top,
+                output_dir="",
+                boundary="midpoint",
+                naming="{track:02d} - {title}",
+                cue=True,
+            )
+            assert app.output_path.get() == ""
+            assert app.boundary_label.get() == _BOUNDARY_CHOICES[0]
+            assert app.naming.get() == "{track:02d} - {title}"
+            assert app.write_cue.get() is True
+        finally:
+            destroy_tk_tree(top)
+
+    def test_driver_handshake_applies_card_defaults_over_saved_preferences(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Path,
+    ) -> None:
+        import json
+
+        import audio_suite_shared.suite_config as suite_config
+        import track_splitter.app as module
+
+        isolated_preferences.write_text(
+            json.dumps(
+                {
+                    "track_splitter_output_dir": "D:/Saved",
+                    "track_splitter_cue": False,
+                    "track_splitter_boundary": "end",
+                    "track_splitter_naming": "{track}",
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+        captured: dict[str, Any] = {}
+
+        class _FakeApp:
+            def __init__(self, root: Any, **kwargs: Any) -> None:
+                captured.update(kwargs)
+
+        class _FakeRoot:
+            def mainloop(self) -> None:
+                pass
+
+        monkeypatch.setattr(module, "TrackSplitterApp", _FakeApp)
+        monkeypatch.setattr(module.tk, "Tk", _FakeRoot)
+        monkeypatch.setattr("audio_suite_shared.styles.bootstrap_theme", lambda: None)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Track_Splitter.pyw",
+                str(tmp_path),
+                "--live",
+                "--no-start",
+                "--no-end",
+                "--min-silence",
+                "700",
+                "--silence-db",
+                "-45",
+                "--min-track",
+                "5000",
+                "--boundary",
+                "midpoint",
+                "--naming",
+                "{track:02d} - {title}",
+            ],
+        )
+        module.main()
+        assert captured["output_dir"] == ""
+        assert captured["boundary"] == "midpoint"
+        assert captured["naming"] == "{track:02d} - {title}"
+        assert captured["cue"] is True
+
+    def test_window_saves_run_values_for_the_card(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Path,
+    ) -> None:
+        import json
+
+        top, app = self._build(parent, monkeypatch)
+        try:
+            app.folder_path.set(str(tmp_path))
+            app.output_path.set("D:/Split")
+            app.min_silence.set("900")
+            app.silence_db.set("-40")
+            app.min_track.set("3000")
+            app.boundary_label.set(_BOUNDARY_CHOICES[2])
+            app.naming.set("{track} - {title}")
+            app.write_cue.set(False)
+            monkeypatch.setattr(app, "_live_write_confirmed", lambda **kwargs: True)
+            monkeypatch.setattr("track_splitter.app.threading.Thread", MagicMock())
+            monkeypatch.setattr(app, "_poll_events", lambda: None)
+            app._start_split()
+            data = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            assert data["track_splitter_output_dir"] == "D:/Split"
+            assert data["track_splitter_min_silence"] == "900"
+            assert data["track_splitter_silence_db"] == "-40"
+            assert data["track_splitter_min_track"] == "3000"
+            assert data["track_splitter_boundary"] == "end"
+            assert data["track_splitter_naming"] == "{track} - {title}"
+            assert data["track_splitter_cue"] is False
+        finally:
+            destroy_tk_tree(top)

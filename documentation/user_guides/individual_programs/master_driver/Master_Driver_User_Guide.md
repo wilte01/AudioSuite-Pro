@@ -146,7 +146,7 @@ Each card header shows its step number in that order and marks the step Ready or
 
 - **Audio Joiner: **Joins a folder's files into one output in the order you set, with gaps or equal-power crossfades at the boundaries. The card sets the segment order, output file, gap or crossfade and the stream-copy choice.
 - **Tag-Based File Reorganizer: **Moves or copies files into a folder hierarchy based on tags, with configurable output directory, action, and artist-specific and Various Artists patterns. Both pattern editors start at the templates the window pre-fills.
-- **Track Splitter: **Splits recordings into tracks at their silent gaps. The card sets the output folder first, then the gap sliders, boundary, naming pattern and CUE choice, at the window's own slider steps. A bad naming pattern marks the step Blocked before launch and gives the tool's reason.
+- **Track Splitter: **Splits recordings into tracks at their silent gaps. The card shows the same rows as the standalone window: **Tracks go to:**, **Minimum silence (ms):**, **Silence threshold (dBFS):**, **Minimum track (ms):**, **Boundary:**, **Naming pattern:** and **Write a CUE sheet describing the source's track starts**. The card and the window save the seven settings in one shared store, so either surface opens on the value last saved by the other. A blank or bad naming pattern shows the required caption or the tool's reason and marks the step Blocked before launch.
 
 ### Plugins
 

@@ -1,3 +1,6 @@
+# Changed in 4.1.0: the Setup rows come from Track Splitter's one parameter
+# definition, and the window restores and saves all seven shared preferences
+# (PLAN_2026-12-26_parameter_consistency.md W2-1).
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
 # Guide link; the run summary leaves the window.
 """app.py — the Track Splitter window.
@@ -28,35 +31,32 @@ import os
 import queue
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
 from typing import Any
 
 from audio_suite_shared import styles, suite_config, ui_common
-from audio_suite_shared.cli_helpers import was_launched_from_driver
+from audio_suite_shared.cli_helpers import (
+    looks_like_driver_argv,
+    was_launched_from_driver,
+)
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
-from track_splitter.core.models import BOUNDARY_RULES, SplitSettings
+from audio_suite_shared.ui_rows import spec_choice_row, spec_slider_row
+from track_splitter.core import parameters
+from track_splitter.core.models import SplitSettings
+from track_splitter.core.naming import pattern_error
 from track_splitter.core.splitter import run_split
 
-from .utils import cli_args
+from .utils import cli_args, config
 
 logger = logging.getLogger(__name__)
 
 LIVE_MODE = "Live Update"
 DRY_MODE = "Dry Run"
 RUN_MODES = (LIVE_MODE, DRY_MODE)
-
-#: Combobox label → boundary rule.  The labels say what the user sees; the
-#: values are the settings' own words, so the two cannot drift apart.
-BOUNDARY_LABELS: dict[str, str] = {
-    "Midpoint (half either side)": "midpoint",
-    "Cut at silence start": "start",
-    "Cut at silence end": "end",
-}
-_BY_RULE = {rule: label for label, rule in BOUNDARY_LABELS.items()}
 
 
 class TrackSplitterApp(SuiteApp):
@@ -73,23 +73,26 @@ class TrackSplitterApp(SuiteApp):
         root: tk.Tk,
         *,
         directory: str = "",
-        output_dir: str = "",
+        output_dir: str | None = None,
         min_silence: str = "",
         silence_db: str = "",
         min_track: str = "",
         boundary: str = "",
         naming: str = "",
-        cue: bool = True,
+        cue: bool | None = None,
         dry_run: bool = False,
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
-        self.output_path = tk.StringVar(value="")
-        self.min_silence = tk.StringVar(value="700")
-        self.silence_db = tk.StringVar(value="-45")
-        self.min_track = tk.StringVar(value="5000")
-        self.boundary_label = tk.StringVar(value=list(BOUNDARY_LABELS)[0])
-        self.naming = tk.StringVar(value="{track:02d} - {title}")
-        self.write_cue = tk.BooleanVar(value=True)
+        self.output_path = tk.StringVar(value=config.load_output_dir())
+        self.min_silence = tk.StringVar(value=config.load_min_silence())
+        self.silence_db = tk.StringVar(value=config.load_silence_db())
+        self.min_track = tk.StringVar(value=config.load_min_track())
+        self.boundary_label = tk.StringVar(
+            value=parameters.boundary_label(config.load_boundary())
+        )
+        self.naming = tk.StringVar(value=config.load_naming())
+        self.write_cue = tk.BooleanVar(value=config.load_cue())
+        self.naming_caption: tk.Label | None = None
         self.run_mode = tk.StringVar(value=LIVE_MODE)
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
@@ -123,23 +126,24 @@ class TrackSplitterApp(SuiteApp):
         self,
         *,
         directory: str,
-        output_dir: str,
+        output_dir: str | None,
         min_silence: str,
         silence_db: str,
         min_track: str,
         boundary: str,
         naming: str,
-        cue: bool,
+        cue: bool | None,
         dry_run: bool,
     ) -> None:
         """Pre-fill the window from the Master Driver / launcher arguments.
 
         Runs before the shell builds the tabs, so every widget is constructed
-        from the value it will show rather than corrected afterwards.
+        from the value it will show rather than corrected afterwards.  An
+        omitted argument leaves the saved shared preference in place.
         """
         if directory:
             self.folder_path.set(directory)
-        if output_dir:
+        if output_dir is not None:
             self.output_path.set(output_dir)
         for var, value in (
             (self.min_silence, min_silence),
@@ -148,11 +152,12 @@ class TrackSplitterApp(SuiteApp):
         ):
             if value:
                 var.set(value)
-        if boundary in _BY_RULE:
-            self.boundary_label.set(_BY_RULE[boundary])
+        if boundary and parameters.BOUNDARY.to_display(boundary) is not None:
+            self.boundary_label.set(parameters.boundary_label(boundary))
         if naming:
             self.naming.set(naming)
-        self.write_cue.set(cue)
+        if cue is not None:
+            self.write_cue.set(cue)
         if dry_run:
             self.run_mode.set(DRY_MODE)
 
@@ -191,7 +196,7 @@ class TrackSplitterApp(SuiteApp):
 
         tk.Checkbutton(
             frame,
-            text="Write a CUE sheet describing the source's track starts",
+            text=parameters.CUE.label,
             variable=self.write_cue,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -223,12 +228,12 @@ class TrackSplitterApp(SuiteApp):
         ).pack(anchor="w")
 
     def _build_output_row(self, parent: tk.Frame) -> None:
-        """Emit the output-folder row."""
+        """Emit the output-folder row and its shared optional hint."""
         row = tk.Frame(parent, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=2)
         tk.Label(
             row,
-            text="Tracks go to:",
+            text=parameters.OUTPUT_DIR.label,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -254,63 +259,37 @@ class TrackSplitterApp(SuiteApp):
             relief="flat",
             padx=6,
         ).pack(side=tk.LEFT)
+        tk.Label(
+            parent,
+            text=parameters.OUTPUT_DIR_HINT,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_SUB,
+            anchor="w",
+            justify=tk.LEFT,
+            wraplength=760,
+        ).pack(fill="x", pady=(0, 4))
 
     def _build_settings_row(self, parent: tk.Frame) -> None:
         """Emit the threshold, length, boundary and naming controls."""
-        ui_common.slider_row(
-            parent,
-            "Minimum silence (ms)",
-            self.min_silence,
-            50,
-            5000,
-            10,
-            label_width=22,
+        spec_slider_row(
+            parent, parameters.MIN_SILENCE, self.min_silence, label_width=22
         )
-        ui_common.slider_row(
+        spec_slider_row(parent, parameters.SILENCE_DB, self.silence_db, label_width=22)
+        spec_slider_row(parent, parameters.MIN_TRACK, self.min_track, label_width=22)
+        spec_choice_row(
             parent,
-            "Silence threshold (dBFS)",
-            self.silence_db,
-            -120,
-            -1,
-            1,
+            parameters.BOUNDARY,
+            self.boundary_label,
             label_width=22,
-        )
-        ui_common.slider_row(
-            parent,
-            "Minimum track (ms)",
-            self.min_track,
-            500,
-            60000,
-            100,
-            label_width=22,
+            combo_width=30,
         )
 
         row = tk.Frame(parent, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=2)
+        row.pack(fill="x", pady=(2, 0))
         tk.Label(
             row,
-            text="Boundary:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=22,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        box = ttk.Combobox(
-            row,
-            textvariable=self.boundary_label,
-            state="readonly",
-            width=30,
-            font=styles.FONT_BODY,
-            values=tuple(BOUNDARY_LABELS),
-        )
-        box.pack(side=tk.LEFT, padx=6)
-
-        row = tk.Frame(parent, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=(2, 8))
-        tk.Label(
-            row,
-            text="Naming pattern:",
+            text=parameters.NAMING.label,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -326,6 +305,25 @@ class TrackSplitterApp(SuiteApp):
             fg=styles.FG_MAIN,
             insertbackground=styles.FG_MAIN,
         ).pack(side=tk.LEFT, padx=6)
+        self.naming_caption = tk.Label(
+            parent,
+            text=parameters.naming_caption(self.naming.get()),
+            font=styles.FONT_CAPTION,
+            fg=styles.COLOR_ERROR,
+            bg=styles.BG_WHITE,
+            anchor="w",
+            justify=tk.LEFT,
+            wraplength=760,
+        )
+        self.naming_caption.pack(fill="x", pady=(0, 8))
+        self.naming.trace_add("write", self._refresh_naming_caption)
+
+    def _refresh_naming_caption(self, *_args: object) -> None:
+        """Show the required or invalid naming-pattern caption."""
+        if self.naming_caption is not None:
+            self.naming_caption.config(
+                text=parameters.naming_caption(self.naming.get())
+            )
 
     # ── Actions ───────────────────────────────────────────────────────────────
 
@@ -336,7 +334,10 @@ class TrackSplitterApp(SuiteApp):
             suite_config.save_last_directory(folder)
 
     def _browse_output(self) -> None:
-        folder = filedialog.askdirectory(initialdir=self.output_path.get() or "")
+        folder = filedialog.askdirectory(
+            title=parameters.OUTPUT_DIR_DIALOG_TITLE,
+            initialdir=self.output_path.get() or "",
+        )
         if folder:
             self.output_path.set(folder)
 
@@ -345,15 +346,19 @@ class TrackSplitterApp(SuiteApp):
 
         Raises:
             ValueError: A numeric field is not a number.
+            AudioConfigValueError: The naming pattern is unusable.
         """
+        naming_pattern = self.naming.get().strip()
+        naming_error = pattern_error(naming_pattern)
+        if naming_error:
+            raise AudioConfigValueError(naming_error)
         return SplitSettings(
             min_silence_ms=int(self.min_silence.get().strip()),
             silence_db=float(self.silence_db.get().strip()),
             min_track_ms=int(self.min_track.get().strip()),
-            boundary=BOUNDARY_LABELS.get(
-                self.boundary_label.get(), list(BOUNDARY_RULES)[0]
-            ),
-            naming_pattern=self.naming.get().strip(),
+            boundary=parameters.BOUNDARY.to_stored(self.boundary_label.get())
+            or str(parameters.BOUNDARY.default),
+            naming_pattern=naming_pattern,
             write_cue=self.write_cue.get(),
         )
 
@@ -381,6 +386,19 @@ class TrackSplitterApp(SuiteApp):
         # Changed in 3.4.0: ask before a live split writes tracks.
         if not self._live_write_confirmed(is_live=self.run_mode.get() != DRY_MODE):
             return
+        config.save_output_dir(self.output_path.get().strip())
+        config.save_min_silence(
+            self.min_silence.get().strip() or f"{parameters.MIN_SILENCE.default:g}"
+        )
+        config.save_silence_db(
+            self.silence_db.get().strip() or f"{parameters.SILENCE_DB.default:g}"
+        )
+        config.save_min_track(
+            self.min_track.get().strip() or f"{parameters.MIN_TRACK.default:g}"
+        )
+        config.save_boundary(settings.boundary)
+        config.save_naming(settings.naming_pattern)
+        config.save_cue(settings.write_cue)
         self.start_btn.config(state="disabled", text="Splitting...")
         self.progress["mode"] = "determinate"
         self.progress["value"] = 0
@@ -532,18 +550,21 @@ def main() -> None:
     from audio_suite_shared.styles import bootstrap_theme
 
     args = parse_cli_args(cli_args.parse)
+    use_driver_state = looks_like_driver_argv()
     root = tk.Tk()
     bootstrap_theme()
     TrackSplitterApp(
         root,
         directory=args.folder_path,
-        output_dir=args.output_dir,
+        output_dir=(
+            args.output_dir if use_driver_state or args.output_dir_given else None
+        ),
         min_silence=args.min_silence,
         silence_db=args.silence_db,
         min_track=args.min_track,
-        boundary=args.boundary,
-        naming=args.naming,
-        cue=args.cue,
+        boundary=(args.boundary if use_driver_state or args.boundary_given else ""),
+        naming=(args.naming if use_driver_state or args.naming_given else ""),
+        cue=args.cue if use_driver_state or args.cue_given else None,
         dry_run=getattr(args, "live_mode", True) is False,
     )
     root.mainloop()

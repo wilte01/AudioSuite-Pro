@@ -61,9 +61,10 @@ Changed in 3.6.0: adds the Restoration card's ordered ``restore_stages`` field
 (WP-3).
 Changed in 3.7.0: adds the Stem Separator card's guitar, piano, two-stem,
 format, bit-depth and sample-rate controls (WP-6).
-Changed in 4.1.0: the five Channel Tools variables are seeded from the
-tool's shared saved preferences and declared externally persisted, so the
-card and the window open on one shared value (D3, CT-5).
+Changed in 4.1.0: the five Channel Tools and seven Track Splitter variables
+are seeded from each tool's shared saved preferences and declared externally
+persisted, so the card and the window open on one shared value (D3, CT-5,
+W2-1).
 """
 
 from __future__ import annotations
@@ -78,7 +79,9 @@ from audio_suite_shared.constants import (
     default_max_workers,
 )
 from audio_suite_shared.tool_plugin import get_registry
-from channel_tools.core.parameters import EXTERNAL_CARD_SETTINGS
+from channel_tools.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS,
+)
 from channel_tools.utils import config as channel_tools_config
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from library_stats.utils.cli_args import INCREMENTAL_SCAN
@@ -106,7 +109,10 @@ from stem_separator.core.models import (
     DEFAULT_SAMPLE_RATE as STEM_SAMPLE_RATE,
 )
 from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
-from track_splitter.core.models import DEFAULT_NAMING
+from track_splitter.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS,
+)
+from track_splitter.utils import config as track_splitter_config
 from waveform_editor.core.file_processor import DEFAULT_FORMAT
 
 #: Every card variable the batch reads.  ``suite_config`` saves these values
@@ -293,7 +299,9 @@ class AppState:
     """All tkinter variables for the Master Driver, grouped logically."""
 
     card_setting_names: tuple[str, ...] = CARD_SETTING_NAMES
-    external_card_setting_names: tuple[str, ...] = EXTERNAL_CARD_SETTINGS
+    external_card_setting_names: tuple[str, ...] = (
+        CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
+    )
     """All tkinter variables for the Master Driver, grouped logically.
 
     Args:
@@ -677,14 +685,29 @@ class AppState:
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.
-        self.track_splitter_min_silence = tk.StringVar(master, value="700")
-        self.track_splitter_silence_db = tk.StringVar(master, value="-45")
-        self.track_splitter_min_track = tk.StringVar(master, value="5000")
-        self.track_splitter_boundary = tk.StringVar(master, value="midpoint")
+        # Changed in 4.1.0: all seven seed from the shared saved store (W2-1).
+        self.track_splitter_output_dir = tk.StringVar(
+            master, value=track_splitter_config.load_output_dir()
+        )
+        self.track_splitter_min_silence = tk.StringVar(
+            master, value=track_splitter_config.load_min_silence()
+        )
+        self.track_splitter_silence_db = tk.StringVar(
+            master, value=track_splitter_config.load_silence_db()
+        )
+        self.track_splitter_min_track = tk.StringVar(
+            master, value=track_splitter_config.load_min_track()
+        )
+        self.track_splitter_boundary = tk.StringVar(
+            master, value=track_splitter_config.load_boundary()
+        )
         # Changed in 3.4.0: the naming pattern the window shows and sends.
-        self.track_splitter_naming = tk.StringVar(master, value=DEFAULT_NAMING)
-        self.track_splitter_output_dir = tk.StringVar(master, value="")
-        self.track_splitter_cue = tk.BooleanVar(master, value=True)
+        self.track_splitter_naming = tk.StringVar(
+            master, value=track_splitter_config.load_naming()
+        )
+        self.track_splitter_cue = tk.BooleanVar(
+            master, value=track_splitter_config.load_cue()
+        )
 
         # Changed in 2.5.0: the Audio Joiner's boundary settings (F-E5).  Its
         # module toggle comes from the registry like every other tool's.

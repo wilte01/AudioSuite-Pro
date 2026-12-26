@@ -2,8 +2,8 @@
 
 Changed in 4.1.0: new file (PLAN_2026-12-26_parameter_consistency.md P0-4,
 CT-1).  The registry covers all 33 surfaces of AUDIT_2026-12-26.  Channel Tools
-is the pilot and is compared live; every later wave names its audit section and
-the reason the entry is still deferred, so the set cannot silently shrink.
+and Track Splitter are compared live; every later wave names its audit section
+and the reason the entry is still deferred, so the set cannot silently shrink.
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ SURFACES: tuple[Surface, ...] = (
     ),
     Surface("Tag Editor", "§5.14", "deferred", "Phase 4 wave not started"),
     Surface("Tag Field Updater", "§5.15", "deferred", "Phase 4 wave not started"),
-    Surface("Track Splitter", "§5.16", "deferred", "Phase 2 wave not started"),
+    Surface("Track Splitter", "§5.16", "live"),
     Surface("Audio Joiner", "§5.17", "deferred", "Phase 4 wave not started"),
     Surface("Pitch / Time", "§5.18", "deferred", "Phase 4 wave not started"),
     Surface("Stem Separator", "§5.19", "deferred", "Phase 4 wave not started"),
@@ -125,6 +125,50 @@ EXPECTED_CHANNEL_TOOLS: tuple[Control, ...] = (
     ),
 )
 
+#: The canonical Track Splitter contract from the plan's W2-1 row.
+TRACK_SPLITTER_BOUNDARY_LABELS: tuple[str, ...] = (
+    "Midpoint (half either side)",
+    "Cut at silence start",
+    "Cut at silence end",
+)
+
+EXPECTED_TRACK_SPLITTER: tuple[Control, ...] = (
+    Control(kind="folder", label="Tracks go to:", default=""),
+    Control(
+        kind="slider",
+        label="Minimum silence (ms):",
+        bounds=(50.0, 5000.0),
+        step=10.0,
+        default=700.0,
+    ),
+    Control(
+        kind="slider",
+        label="Silence threshold (dBFS):",
+        bounds=(-120.0, -1.0),
+        step=1.0,
+        default=-45.0,
+    ),
+    Control(
+        kind="slider",
+        label="Minimum track (ms):",
+        bounds=(500.0, 60000.0),
+        step=100.0,
+        default=5000.0,
+    ),
+    Control(
+        kind="choice",
+        label="Boundary:",
+        choices=TRACK_SPLITTER_BOUNDARY_LABELS,
+        default=TRACK_SPLITTER_BOUNDARY_LABELS[0],
+    ),
+    Control(kind="text", label="Naming pattern:", default="{track:02d} - {title}"),
+    Control(
+        kind="switch",
+        label="Write a CUE sheet describing the source's track starts",
+        default=True,
+    ),
+)
+
 
 def _values(widget: ttk.Combobox) -> tuple[str, ...]:
     """Return a combobox's values as a tuple of strings."""
@@ -153,6 +197,23 @@ def _row_label(widget: tk.Widget, levels: int = 1) -> str:
             if text:
                 return text
     return ""
+
+
+def _is_slider_value_box(widget: tk.Widget) -> bool:
+    """Return whether *widget* sits in a slider block that holds a Scale."""
+    parent = widget.master
+    if parent is None:
+        return False
+    for sibling in parent.winfo_children():
+        if sibling is widget:
+            continue
+        if isinstance(sibling, tk.Scale):
+            return True
+        if isinstance(sibling, tk.Frame) and any(
+            isinstance(child, tk.Scale) for child in sibling.winfo_children()
+        ):
+            return True
+    return False
 
 
 def _controls(root_widget: tk.Misc) -> list[Control]:
@@ -190,6 +251,21 @@ def _controls(root_widget: tk.Misc) -> list[Control]:
                     default=float(widget.get()),
                 )
             )
+        elif isinstance(widget, (tk.Entry, ttk.Entry)):
+            if not _is_slider_value_box(widget):
+                parent = widget.master
+                siblings = [] if parent is None else parent.winfo_children()
+                is_folder = any(
+                    isinstance(child, tk.Button) and str(child.cget("text")) == "Browse"
+                    for child in siblings
+                )
+                found.append(
+                    Control(
+                        kind="folder" if is_folder else "text",
+                        label=_row_label(widget),
+                        default=str(widget.get()),
+                    )
+                )
         for child in widget.winfo_children():
             walk(child)
 
@@ -241,6 +317,42 @@ def _build_card(parent: tk.Frame) -> None:
     channel_tools_card.build(frame, state)  # type: ignore[arg-type]
 
 
+def _build_track_splitter_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Track Splitter window into a Toplevel below *parent*."""
+    from track_splitter.app import TrackSplitterApp
+
+    monkeypatch.setattr(sys, "argv", ["track_splitter"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    TrackSplitterApp(top)
+    return top
+
+
+def _build_track_splitter_card(parent: tk.Frame) -> None:
+    """Build the Track Splitter card with the state it reads."""
+    from master_driver.ui.cards import track_splitter_card
+
+    toggle = tk.BooleanVar(master=parent, value=True)
+    state = SimpleNamespace(
+        module_toggles={"track_splitter": toggle},
+        track_splitter_toggle=toggle,
+        track_splitter_output_dir=tk.StringVar(master=parent, value=""),
+        track_splitter_min_silence=tk.StringVar(master=parent, value="700"),
+        track_splitter_silence_db=tk.StringVar(master=parent, value="-45"),
+        track_splitter_min_track=tk.StringVar(master=parent, value="5000"),
+        track_splitter_boundary=tk.StringVar(master=parent, value="midpoint"),
+        track_splitter_naming=tk.StringVar(
+            master=parent, value="{track:02d} - {title}"
+        ),
+        track_splitter_cue=tk.BooleanVar(master=parent, value=True),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    track_splitter_card.build(frame, state)  # type: ignore[arg-type]
+
+
 class TestRegistry:
     """The registry covers every audited surface and every exception is named."""
 
@@ -248,9 +360,11 @@ class TestRegistry:
         assert len(SURFACES) == 33
         assert len({surface.name for surface in SURFACES}) == 33
 
-    def test_exactly_one_pilot_surface_is_live(self) -> None:
-        live = [surface for surface in SURFACES if surface.status == "pilot"]
-        assert [surface.name for surface in live] == ["Channel Tools"]
+    def test_live_surfaces_are_the_pilot_and_completed_waves(self) -> None:
+        live = [
+            surface.name for surface in SURFACES if surface.status in {"pilot", "live"}
+        ]
+        assert live == ["Channel Tools", "Track Splitter"]
 
     def test_every_deferred_surface_has_a_reason_and_an_audit_reference(
         self,
@@ -301,3 +415,49 @@ class TestChannelToolsParity:
         _build_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_CHANNEL_TOOLS)
+
+
+class TestTrackSplitterParity:
+    """W2-1: the Track Splitter window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from track_splitter.core import parameters as track_parameters
+
+        specs = track_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_TRACK_SPLITTER
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_TRACK_SPLITTER
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_TRACK_SPLITTER
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "track_splitter_output_dir",
+            "track_splitter_min_silence",
+            "track_splitter_silence_db",
+            "track_splitter_min_track",
+            "track_splitter_boundary",
+            "track_splitter_naming",
+            "track_splitter_cue",
+        ]
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_track_splitter_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_TRACK_SPLITTER)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_track_splitter_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_TRACK_SPLITTER)
