@@ -23,6 +23,22 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Music Format Converter card and window now show the same parameters on
+  the same rows with the window's wording.** Both surfaces label `Output
+  Directory:`, `Quality Preset:`, `Delete original files after successful
+  conversion`, `Normalize MP3 output to target loudness`, `Target Loudness
+  (LUFS):` and `Apply TPDF dither when reducing bit depth`. Rate Mode and
+  Bitrate sit on one row with their own labels on both, the window's
+  `Post-Conversion Options:` heading is removed, and the card shows the same
+  red delete-originals warning as the window. Bit Depth now shows the same
+  amber reset caption on both surfaces when a chosen format cannot carry a
+  selectable depth: the slider is disabled, the depth resets to Auto, and the
+  caption names the format. The window still offers Ask, Replace, Skip and
+  Rename for If Output Exists with Ask as its default, while the card offers
+  Replace, Skip and Rename with Replace as its default because a batch cannot
+  prompt; a card note explains the difference, and the converter's Browse
+  dialog uses the shared `Select Output Directory` title. Saved card settings
+  and command lines are unchanged.
 - **Album Art Normalizer card and window now show the same parameters with
   the same labels, stops and saved values.** Both surfaces offer the same
   `Include subfolders` switch and `Embedded Image Resolution:` slider with

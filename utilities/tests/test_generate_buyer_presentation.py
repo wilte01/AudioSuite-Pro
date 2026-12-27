@@ -39,6 +39,11 @@ Track Splitter, Tag-Based File Reorganizer, CD Ripper and Album Art Normalizer
 trees, replaces the Markdown source-comment lock with a figure constant, checks
 the deck's constants against the live tree and derives the commit day span from
 git history instead of a constant.
+
+Changed in 4.1.0: refreshes the sale-pack figures for the Music Format Converter
+parity tree (195,758 production lines, 251,448 test lines, 447,206 total,
+16,949 collected tests, 593 modules, 61,852 Markdown lines, replacement range
+£287k - 839k, central ~447k) and adds the superseded W2-4 figures.
 """
 
 from __future__ import annotations
@@ -283,7 +288,7 @@ SUPERSEDED_FIGURES = (
     "246,099",
     "13,378",
     "16,729",
-    "581",
+    " 581 ",
     "59,795",
     "439,183",
     "282,332",
@@ -464,6 +469,26 @@ SUPERSEDED_FIGURES = (
     "£286k / £445k / £835k",
     "~£445,000",
     "£29k–£250k",
+    "195,596",
+    "250,557",
+    "13,556",
+    "16,923",
+    "591",
+    "61,802",
+    "1,753",
+    "446,153",
+    "6,374",
+    "8,112",
+    "11,154",
+    "286,813",
+    "836,537",
+    "446k",
+    "837k",
+    "446,000",
+    "837,000",
+    "£29k–£251k",
+    "£66k–£111k",
+    "£287k - 837k (central ~446k)",
 )
 
 #: Sale sources that must each quote the live commit count.

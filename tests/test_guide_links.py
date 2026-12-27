@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W2-5 keeps the converter's shared delete wording source in
+# core/parameters.py.
 # Changed in 4.1.0: MD-34 caption source; UNDO target and ledger locks (3.5.1).
 # Changed in 3.6.0: locks the Waveform Editor Quick Help target and window (WP-1).
 """Locks for guide section targets, moved text and the UI link keys.
@@ -62,7 +64,7 @@ KEEP_LIST_TEXT: dict[str, tuple[str, str]] = {
         "⚠ FFmpeg not found! Please install FFmpeg to use this converter.",
     ),
     "MFC-05": (
-        "music_format_converter/ui/setup_tab.py",
+        "music_format_converter/core/parameters.py",
         "⚠ Warning: Original files will be permanently deleted!",
     ),
     "SP-01": (
@@ -729,27 +731,34 @@ class TestMovedTextLedger:
         assert "driver renders this one" in source_text
 
     def test_music_format_converter_keeps_its_safety_and_ffmpeg_notices(self) -> None:
-        source_path = REPO_ROOT / "music_format_converter" / "ui" / "setup_tab.py"
-        tree = ast.parse(source_path.read_text(encoding="utf-8"))
-        source_text = " ".join(
-            normalize_text(node.value)
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Constant) and isinstance(node.value, str)
-        )
+        """Changed in 4.1.0: W2-5 shares the delete wording from parameters.py."""
+
+        def _strings(relative: str) -> str:
+            """Return the normalized string constants of one UI source file."""
+            path = REPO_ROOT / relative
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            return " ".join(
+                normalize_text(node.value)
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            )
+
+        setup_text = _strings("music_format_converter/ui/setup_tab.py")
         assert (
             normalize_text(
                 "⚠ FFmpeg not found! Please install FFmpeg to use this converter."
             )
-            in source_text
+            in setup_text
         ), "the kept FFmpeg notice must stay in the panel"
+        shared_text = _strings("music_format_converter/core/parameters.py")
         assert (
             normalize_text("⚠ Warning: Original files will be permanently deleted!")
-            in source_text
-        ), "the kept delete-originals warning must stay in the panel"
+            in shared_text
+        ), "the kept delete-originals warning must stay in the shared definitions"
         assert (
             normalize_text("Delete original files after successful conversion")
-            in source_text
-        ), "the kept delete-originals control label must stay in the panel"
+            in shared_text
+        ), "the kept delete-originals control label must stay in the shared definitions"
 
     def test_cd_c2_mismatch_retry_guidance_in_troubleshooting(self) -> None:
         _assert_guide_section(

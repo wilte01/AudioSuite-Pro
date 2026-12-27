@@ -44,6 +44,12 @@ Changed in 4.1.0: refreshes the measured figures for the Channel Tools pilot,
 Track Splitter, Tag-Based File Reorganizer and CD Ripper trees, keys the
 repeated deck figures to constants and derives the commit count and day span
 from git history.
+
+Changed in 4.1.0: refreshes the measured figures after the Album Art Normalizer
+and Music Format Converter parity waves (195,758 production lines, 251,448 test
+lines, 447,206 total Python lines, 16,949 collected tests, 593 test modules,
+61,852 Markdown lines, replacement range £287k - 839k, central ~447k) and keeps
+the commit card derived from git history.
 """
 
 from __future__ import annotations
@@ -77,22 +83,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "61,802"
+MARKDOWN_LINES_EXACT = "61,852"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "61,800"
+MARKDOWN_LINES = "61,900"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "196k"
 PRODUCTION_ROUND = "196,000"
 TEST_K = "251k"
-TEST_COUNT = "16,923"
-TEST_MODULES = "591"
+TEST_COUNT = "16,949"
+TEST_MODULES = "593"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£287k - 837k (central ~446k)"
+REPLACEMENT_RANGE = "£287k - 839k (central ~447k)"
 
 
 def _git_output(*args: str) -> str:

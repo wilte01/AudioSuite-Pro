@@ -17,6 +17,38 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Music Format Converter parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W2-5).** New
+  `music_format_converter/core/parameters.py` holds the fourteen ordered specs
+  (`OUTPUT_DIR`, `OUTPUT_FORMAT`, `OVERWRITE`, `COPY_STREAM`, `QUALITY`,
+  `RATE_MODE`, `BITRATE`, `SAMPLE_RATE`, `RESAMPLER`, `BIT_DEPTH`,
+  `DELETE_ORIGINALS`, `NORMALIZE_MP3`, `TARGET_LUFS`, `DITHER`),
+  `CARD_OVERWRITE`, `PARAMETERS`, `OUTPUT_DIR_DIALOG_TITLE`, `DELETE_WARNING`,
+  `OVERWRITE_CARD_NOTE`, the two range captions and
+  `bit_depth_reset_caption()`. New `music_format_converter/ui/rows.py` adds
+  `encoding_row()` (Rate Mode and Bitrate on one row in their own labelled
+  cells), `bind_bit_depth_state()` (the shared enable, reset and amber-caption
+  trace). `setup_tab.py` rebuilds its rows from the
+  shared specs and `audio_suite_shared.ui_rows` builders, drops the
+  non-dependency `Post-Conversion Options:` heading (D6), and points the dither
+  guide link at the shared label;
+  `master_driver/ui/cards/converter_card.py` rebuilds its rows the same way,
+  gains the red delete warning and the card note for the batch overwrite
+  rules, and keeps the host Browse callback; the standalone window and the
+  Master Driver host Browse dialog both read the shared
+  `Select Output Directory` title from `core/parameters.py`. The window keeps
+  `Ask` and the card
+  keeps `Replace`/`Skip`/`Rename` with a `Replace` default as the named parity
+  exception (a batch cannot prompt). `tests/test_parameter_parity.py` gains
+  `EXPECTED_MUSIC_FORMAT_CONVERTER`, `EXPECTED_MUSIC_FORMAT_CONVERTER_CARD`,
+  `ParityException`/`PARITY_EXCEPTIONS`, `TestMusicFormatConverterParity` and
+  makes Music Format Converter `live`. New tests:
+  `music_format_converter/tests/test_parameters.py` and `test_rows.py`;
+  expanded window/card locks in `test_setup_tab.py` and
+  `master_driver/tests/test_ui_cards.py`; `tests/test_guide_links.py` keeps
+  MFC-05 in `core/parameters.py`. Card settings, saved presets and CLI flags
+  are unchanged. Guides, figures, buyer presentation and the plan decision
+  log are updated.
 - **Buyer-deck and sale-pack commit counts stay current after every commit.**
   `utilities/generate_buyer_presentation.py` reads the commit count from
   `git rev-list --count HEAD` and the day span from git history;

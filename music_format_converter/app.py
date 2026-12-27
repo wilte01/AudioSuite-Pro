@@ -31,6 +31,9 @@ so this window declares the settings a preset carries and keeps only that (D58).
 Changed in 3.6.0: adds Bitrate, Rate Mode, Resampler, Stream copy and If
 Output Exists, validates them through ``EncodingOptions`` and resolves the
 ``ask`` overwrite rule before a live run (WP-4).
+
+Changed in 4.1.0: the Output Directory browse dialog reads the shared title
+from ``core.parameters`` (W2-5).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -56,7 +59,7 @@ from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
-from .core import file_processor
+from .core import file_processor, parameters
 from .core.encoding_options import (
     RESAMPLER,
     EncodingOptions,
@@ -426,7 +429,7 @@ class MusicFormatConverterApp(SuiteApp):
 
     def _browse_output(self) -> None:
         self._browse_folder_standard(
-            title="Select Output Directory",
+            title=parameters.OUTPUT_DIR_DIALOG_TITLE,
             path_variable=self.output_folder,
             save_last_dir=False,
         )

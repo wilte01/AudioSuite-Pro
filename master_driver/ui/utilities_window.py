@@ -1,4 +1,6 @@
 # Changed in 3.5.1: Undo Tag Edits leaves the UTIL card grid for the UNDO tab.
+# Changed in 4.1.0: the converter's host Browse dialog uses the window's
+# shared title (W2-5).
 """
 utilities_window.py — Builds the Utilities tab card area.
 
@@ -384,7 +386,9 @@ def _build_converter_card(parent: tk.Frame, state: AppState) -> None:
 
 
 def _browse_output(state: AppState) -> None:
-    folder = filedialog.askdirectory()
+    from music_format_converter.core.parameters import OUTPUT_DIR_DIALOG_TITLE
+
+    folder = filedialog.askdirectory(title=OUTPUT_DIR_DIALOG_TITLE)
     if folder:
         state.converter_output_dir.set(folder)
 

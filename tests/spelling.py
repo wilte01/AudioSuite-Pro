@@ -21,6 +21,10 @@ Changed in 2.7.0: the prose extraction is named for prose rather than for guides
 because the Sphinx pages under ``documentation/docs`` are checked by the same
 walk and the same allowances (D-28). They were clean on the first run, which is
 the point of locking them: nothing else reads that prose either.
+
+Changed in 4.1.0: allows the Music Format Converter's shipped label
+``Normalize MP3 output to target loudness`` in the guides and change history
+(W2-5).
 """
 
 from __future__ import annotations
@@ -103,6 +107,7 @@ CHANGELOG_ALLOWANCES: tuple[tuple[str, str], ...] = SHIPPED_NAMES + (
     ("licenses\\", "the installed licences folder's name"),
     ("packaging/licenses", "the source-checkout licences folder's name"),
     ("--normalize-mp3", "the shipped command-line option"),
+    ("Normalize MP3 output to target loudness", "the Music Format Converter label"),
     ("partially initialized module", "a quoted interpreter error message"),
 )
 
@@ -114,6 +119,7 @@ CHANGELOG_ALLOWANCES: tuple[tuple[str, str], ...] = SHIPPED_NAMES + (
 PROSE_ALLOWANCES: tuple[tuple[str, str], ...] = SHIPPED_NAMES + (
     ("BEGIN ARTWORK NORMALIZATION", "the button caption the tool ships"),
     ("Normalize Slashes", "the bulk-operation caption the Tag Editor ships"),
+    ("Normalize MP3 output to target loudness", "the Music Format Converter label"),
     ("mood-analyzer", "the registered command name"),
     ("--normalize-mp3", "the shipped command-line option"),
     ("licenses folder", "the installed folder's name"),

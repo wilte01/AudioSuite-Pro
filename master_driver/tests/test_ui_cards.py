@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W2-5 Music Format Converter card canonical labels, one-row
+# encoding, warning and overwrite note.
 # Changed in 4.1.0: W2-3 CD Ripper card labels, choices, notes and shared values.
 # Changed in 4.1.0: W2-4 Album Art Normalizer card stops and shared values.
 # Changed in 4.1.0: W2-2 File Reorganizer card labels, choices, multiline boxes.
@@ -1767,6 +1769,76 @@ class TestConverterCard:
         assert state.converter_output_dir.get() == str(tmp_path)
         assert state.converter_delete_originals.get() is True
 
+    def test_the_canonical_window_labels_and_captions_are_shown(
+        self, parent, root, _import
+    ):
+        """Changed in 4.1.0: W2-5 card wording and captions match the window."""
+        from music_format_converter.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state, on_browse_output=lambda: None)
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        texts += [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        for expected in (
+            parameters.OUTPUT_DIR.label,
+            parameters.QUALITY.label,
+            parameters.DELETE_ORIGINALS.label,
+            parameters.NORMALIZE_MP3.label,
+            parameters.TARGET_LUFS.label,
+            parameters.DITHER.label,
+            parameters.OVERWRITE_CARD_NOTE,
+        ):
+            assert expected in texts, expected
+        assert any(
+            str(label.cget("text")) == parameters.DELETE_WARNING
+            and str(label.cget("fg")) == styles.COLOR_ERROR
+            for label in _find_labels(parent)
+        )
+        for old in (
+            "Output Directory (optional):",
+            "Quality:",
+            "Normalize MP3 loudness",
+            "Target LUFS:",
+            "Delete original files after conversion",
+            "Apply TPDF dither when reducing bit depth (WAV/AIFF)",
+        ):
+            assert old not in texts, old
+
+    def test_rate_mode_and_bitrate_share_one_row(self, parent, root, _import):
+        """Changed in 4.1.0: W2-5 keeps the window's one-row encoding layout."""
+        from tkinter import ttk
+
+        state = _make_state(root)
+        _import.build(parent, state, on_browse_output=lambda: None)
+        rate_combo = next(
+            combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+            if str(combo.cget("textvariable")) == str(state.converter_rate_mode)
+        )
+        bitrate_entry = next(
+            entry
+            for entry in _find_entries(parent)
+            if str(entry.cget("textvariable")) == str(state.converter_bitrate_kbps)
+        )
+        rate_cell = rate_combo.master
+        bitrate_cell = bitrate_entry.master
+        assert rate_cell is not bitrate_cell
+        assert rate_cell.master is bitrate_cell.master
+        assert str(rate_cell.pack_info()["side"]) == "left"
+        assert str(bitrate_cell.pack_info()["side"]) == "left"
+
+    def test_the_overwrite_rule_is_the_named_batch_exception(
+        self, parent, root, _import
+    ):
+        """Changed in 4.1.0: W2-5 keeps Replace default and names Ask window-only."""
+        from music_format_converter.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state, on_browse_output=lambda: None)
+        assert state.converter_overwrite.get() == "replace"
+        assert parameters.CARD_OVERWRITE.default == "replace"
+        assert "Ask" in parameters.OVERWRITE_CARD_NOTE
+
 
 # ---------------------------------------------------------------------------
 # undo_tag_edits_card
@@ -3534,20 +3606,22 @@ class TestDependencyOrderCards:
 
         self._assert_order(
             texts,
-            "Output Directory (optional):",
+            "Output Directory:",
             "Output Format:",
             "If Output Exists:",
-            "Quality:",
+            "Quality Preset:",
         )
-        self._assert_order(texts, "Stream copy (remux, no re-encode)", "Quality:")
+        self._assert_order(
+            texts, "Stream copy (remux, no re-encode)", "Quality Preset:"
+        )
         self._assert_order(texts, "Rate Mode:", "Bitrate (kbps):")
         self._assert_order(texts, "Sample Rate:", "Resampler:")
         self._assert_order(
             texts,
-            "Delete original files after conversion",
-            "Normalize MP3 loudness",
-            "Target LUFS:",
-            "Apply TPDF dither when reducing bit depth (WAV/AIFF)",
+            "Delete original files after successful conversion",
+            "Normalize MP3 output to target loudness",
+            "Target Loudness (LUFS):",
+            "Apply TPDF dither when reducing bit depth",
         )
 
     def test_duplicate_finder_exact_matching_precedes_similarity(self, parent, root):

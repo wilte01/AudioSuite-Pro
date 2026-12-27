@@ -1,3 +1,5 @@
+# Changed in 4.1.0: the Music Format Converter encoding, MP3 loudness and dither
+# targets point at the shared window/card labels (W2-5).
 # Changed in 3.5.1: adds the master_driver.undo guide target.
 # Changed in 3.6.0: adds the Music Format Converter encoding and overwrite
 # targets (WP-4).
@@ -914,21 +916,21 @@ def _build_registry() -> None:
         "music_format_converter.setup.mp3_loudness",
         "music_format_converter",
         "Setup",
-        anchor="Normalise MP3 output to target loudness:",
+        anchor="Normalize MP3 output to target loudness:",
         label="MP3 loudness",
     )
     _add_target(
         "music_format_converter.setup.dither",
         "music_format_converter",
         "Setup",
-        anchor="Dither (TPDF):",
-        label="Dither (TPDF)",
+        anchor="Apply TPDF dither when reducing bit depth:",
+        label="Dither",
     )
     _add_target(
         "music_format_converter.setup.encoding",
         "music_format_converter",
         "Setup",
-        anchor="Bitrate, Rate Mode and Resampler:",
+        anchor="Rate Mode and Bitrate (kbps):",
         label="Encoding Options",
     )
     _add_target(

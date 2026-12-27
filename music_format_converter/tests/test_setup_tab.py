@@ -23,6 +23,9 @@ Changed in 3.7.0: locks the dependency order the Setup tab reads in - format
 above its dependent controls, Stream copy above the encode settings it
 bypasses, Rate Mode before Bitrate, Sample Rate before Resampler, normalise
 before Target Loudness, and Bit Depth before dither (D42).
+Changed in 4.1.0: locks the W2-5 shared rows - canonical window labels, the
+one-row Rate Mode and Bitrate layout, the removed Post-Conversion Options
+heading, the delete warning and the amber bit-depth reset caption.
 """
 
 import tkinter as tk
@@ -31,9 +34,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from audio_suite_shared import styles
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
+from music_format_converter.core import parameters as converter_parameters
 from music_format_converter.core.ffmpeg_params import (
     BIT_DEPTH_PRESETS,
     SAMPLE_RATE_PRESETS,
@@ -158,12 +163,25 @@ class TestWiredWidgets:
     def test_tool_controls_present(self, parent: tk.Frame) -> None:
         _, _ = _build(parent)
         texts = _descendant_texts(parent)
-        assert "Output Directory:" in texts
-        assert "Output Format:" in texts
-        assert "Quality Preset:" in texts
-        assert "Sample Rate:" in texts
-        assert "Bit Depth:" in texts
-        assert "Post-Conversion Options:" in texts
+        assert "Post-Conversion Options:" not in texts
+        for label in (
+            "Output Directory:",
+            "Output Format:",
+            "If Output Exists:",
+            "Stream copy (remux, no re-encode)",
+            "Quality Preset:",
+            "Rate Mode:",
+            "Bitrate (kbps):",
+            "Sample Rate:",
+            "Resampler:",
+            "Bit Depth:",
+            "Delete original files after successful conversion",
+            "Normalize MP3 output to target loudness",
+            "Target Loudness (LUFS):",
+            "Apply TPDF dither when reducing bit depth",
+        ):
+            assert label in texts, label
+        assert converter_parameters.DELETE_WARNING in texts
 
 
 class TestStandaloneMode:
@@ -299,6 +317,24 @@ def _all_scales(parent: tk.Widget) -> list[tk.Scale]:
     return scales
 
 
+def _all_combos(parent: tk.Widget) -> list[ttk.Combobox]:
+    combos = []
+    for child in parent.winfo_children():
+        if isinstance(child, ttk.Combobox):
+            combos.append(child)
+        combos.extend(_all_combos(child))
+    return combos
+
+
+def _all_labels(parent: tk.Widget) -> list[tk.Label]:
+    labels = []
+    for child in parent.winfo_children():
+        if isinstance(child, tk.Label):
+            labels.append(child)
+        labels.extend(_all_labels(child))
+    return labels
+
+
 def _choice_scale(parent: tk.Widget, var: tk.Variable) -> tk.Scale:
     """Return the choice slider whose printed value is bound to *var*."""
     target = str(var)
@@ -368,6 +404,54 @@ class TestBitDepthControl:
         kwargs["bit_depth"].set("24")
         widgets["update_format_menu"](["mp3", "ogg"], "mp3")
         assert kwargs["bit_depth"].get() == "auto"
+
+
+class TestSharedParameterRows:
+    """Changed in 4.1.0: W2-5 rows match the Master Driver card."""
+
+    def test_rate_mode_and_bitrate_share_one_row(self, parent: tk.Frame) -> None:
+        kwargs, _ = _build(parent)
+        rate_combo = next(
+            combo
+            for combo in _all_combos(parent)
+            if str(combo.cget("textvariable")) == str(kwargs["rate_mode"])
+        )
+        bitrate_entry = next(
+            entry
+            for entry in _all_entries(parent)
+            if str(entry.cget("textvariable")) == str(kwargs["bitrate_kbps"])
+        )
+        rate_cell = rate_combo.master
+        bitrate_cell = bitrate_entry.master
+        assert rate_cell is not bitrate_cell
+        assert rate_cell.master is bitrate_cell.master
+        assert str(rate_cell.pack_info()["side"]) == "left"
+        assert str(bitrate_cell.pack_info()["side"]) == "left"
+
+    def test_the_bit_depth_reset_caption_is_amber_and_names_the_format(
+        self, parent: tk.Frame
+    ) -> None:
+        kwargs, widgets = _build(parent)
+        widgets["update_format_menu"](["wav"], "wav")
+        kwargs["bit_depth"].set("24")
+        widgets["update_format_menu"](["mp3", "ogg"], "mp3")
+
+        caption = converter_parameters.bit_depth_reset_caption("24", "mp3")
+        matches = [
+            label for label in _all_labels(parent) if str(label.cget("text")) == caption
+        ]
+        assert len(matches) == 1
+        assert str(matches[0].cget("fg")) == styles.AMBER
+
+    def test_the_delete_warning_is_visible(self, parent: tk.Frame) -> None:
+        _build(parent)
+        warnings = [
+            label
+            for label in _all_labels(parent)
+            if str(label.cget("text")) == converter_parameters.DELETE_WARNING
+        ]
+        assert len(warnings) == 1
+        assert str(warnings[0].cget("fg")) == styles.COLOR_ERROR
 
 
 class TestDitherControl:
@@ -576,7 +660,7 @@ class TestGuideLinks:
         assert len([link for link in links if link[0].endswith("mp3_loudness")]) == 1
         assert (
             "music_format_converter.setup.dither",
-            "Guide: Dither (TPDF)",
+            "Guide: Dither",
         ) in links
         assert (
             "music_format_converter.setup.encoding",

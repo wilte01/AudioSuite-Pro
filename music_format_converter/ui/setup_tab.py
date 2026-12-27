@@ -1,3 +1,6 @@
+# Changed in 4.1.0: the Setup rows come from the tool's shared parameter
+# definitions and row builders, so their labels, order and captions match
+# the Master Driver card (PLAN_2026-12-26_parameter_consistency.md W2-5).
 """
 setup_tab.py — Setup tab for Music Format Converter.
 
@@ -31,24 +34,29 @@ Changed in 3.7.0: orders the controls by dependency (D42): Stream copy sits
 before the encode settings it bypasses, Rate Mode precedes Bitrate, the
 Sample Rate slider precedes the Resampler row it governs, and Resampler has
 its own row after Bit Depth.
+
+Changed in 4.1.0: builds every row from the tool's shared parameter definitions
+and the shared row builders, so the labels, order, one-row Rate Mode and
+Bitrate layout, delete warning and amber bit-depth reset caption match the
+Master Driver card.  The ``Post-Conversion Options:`` heading is removed
+because it is not a dependency boundary (D6, W2-5).
 """
 
 import tkinter as tk
-from tkinter import ttk
 from typing import Any, Callable
 
-from audio_suite_shared import styles, ui_common
-from audio_suite_shared.ui_common import BaseSetupFrame
-
-from ..core.encoding_options import (
-    BIT_DEPTH_PRESETS,
-    GUI_OVERWRITE_RULES,
-    QUALITY_PRESETS,
-    RATE_MODES,
-    RESAMPLERS,
-    SAMPLE_RATE_PRESETS,
+from audio_suite_shared import styles
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
+from audio_suite_shared.ui_rows import (
+    choice_slider_row,
+    folder_entry_row,
+    spec_choice_row,
+    spec_slider_row,
 )
-from ..core.formats import format_info, supports_bit_depth
+
+from ..core import parameters
+from ..core.formats import format_info
+from . import rows
 
 
 def build(
@@ -230,57 +238,31 @@ class _SetupFrame(BaseSetupFrame):
         detected_label.pack(anchor="w", pady=(2, 0))
 
         # ── Output folder ─────────────────────────────────────────────────────
-        output_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        output_row.pack(fill="x", pady=(8, 0))
-        tk.Label(
-            output_row,
-            text="Output Directory:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT)
-        ui_common.GuideLink(
-            output_row,
+        out_entry, _out_browse, _out_caption = folder_entry_row(
+            self.options_target,
+            parameters.OUTPUT_DIR.label,
+            self._output_folder_var,
+            self._on_browse_output,
+            label_width=22,
+            pady=(8, 0),
+        )
+        GuideLink(
+            out_entry.master,
             "music_format_converter.setup.output",
             text="Guide: Output Directory",
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(8, 0))
-        o_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        o_frame.pack(fill="x", pady=3)
-        tk.Entry(
-            o_frame,
-            textvariable=self._output_folder_var,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, fill="x", expand=True, padx=(0, 5))
-        tk.Button(
-            o_frame,
-            text="Browse",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_BUTTON,
-            command=self._on_browse_output,
-        ).pack(side=tk.RIGHT)
 
         # ── Output format ─────────────────────────────────────────────────────
-        tk.Label(
+        format_menu = spec_choice_row(
             self.options_target,
-            text="Output Format:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=(8, 0))
-        format_menu = ttk.Combobox(
-            self.options_target,
-            textvariable=self._output_format_var,
-            state="readonly",
-            font=styles.FONT_BODY,
+            parameters.OUTPUT_FORMAT,
+            self._output_format_var,
+            label_width=22,
+            combo_width=12,
+            pady=(6, 0),
         )
         format_menu["values"] = tuple(self._all_formats)
-        format_menu.pack(fill="x", pady=3)
-
         format_info_label = tk.Label(
             self.options_target,
             text="",
@@ -297,33 +279,23 @@ class _SetupFrame(BaseSetupFrame):
             if fmt:
                 format_info_label.config(text=format_info(fmt))
 
-        format_menu.bind("<<ComboboxSelected>>", lambda _e: _update_format_info())
         _update_format_info()
 
         # ── If Output Exists ─────────────────────────────────────────────────
-        overwrite_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        overwrite_row.pack(fill="x", pady=(8, 0))
-        tk.Label(
-            overwrite_row,
-            text="If Output Exists:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            overwrite_row,
-            textvariable=self._overwrite_var,
-            values=GUI_OVERWRITE_RULES,
-            state="readonly",
-            width=10,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=(6, 8))
-        ui_common.GuideLink(
-            overwrite_row,
+        overwrite_menu = spec_choice_row(
+            self.options_target,
+            parameters.OVERWRITE,
+            self._overwrite_var,
+            label_width=22,
+            combo_width=12,
+            pady=(6, 0),
+        )
+        GuideLink(
+            overwrite_menu.master,
             "music_format_converter.setup.overwrite",
             text="Guide: Overwrite Rule",
             bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT)
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         # ── Stream copy (remux, no re-encode) ────────────────────────────────
         # Changed in 3.7.0: the switch sits above the encode settings it
@@ -332,7 +304,7 @@ class _SetupFrame(BaseSetupFrame):
         copy_row.pack(fill="x", pady=(8, 0))
         tk.Checkbutton(
             copy_row,
-            text="Stream copy (remux, no re-encode)",
+            text=parameters.COPY_STREAM.label,
             variable=self._copy_stream_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -343,22 +315,15 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(side=tk.LEFT)
 
         # ── Quality preset ────────────────────────────────────────────────────
-        tk.Label(
+        spec_choice_row(
             self.options_target,
-            text="Quality Preset:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=(8, 0))
-        quality_menu = ttk.Combobox(
-            self.options_target,
-            textvariable=self._quality_preset_var,
-            state="readonly",
-            font=styles.FONT_BODY,
+            parameters.QUALITY,
+            self._quality_preset_var,
+            label_width=22,
+            combo_width=16,
+            pady=(8, 0),
         )
-        quality_menu["values"] = QUALITY_PRESETS
-        quality_menu.pack(fill="x", pady=3)
-        ui_common.GuideLink(
+        GuideLink(
             self.options_target,
             "music_format_converter.quality",
             text="Guide: Quality Options",
@@ -366,57 +331,30 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
         # ── Rate mode and bitrate (WP-4; Rate Mode first, D42) ───────────────
-        encoding_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        encoding_row.pack(fill="x", pady=(8, 0))
-        tk.Label(
-            encoding_row,
-            text="Rate Mode:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            encoding_row,
-            textvariable=self._rate_mode_var,
-            values=RATE_MODES,
-            state="readonly",
-            width=7,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=(6, 12))
-        tk.Label(
-            encoding_row,
-            text="Bitrate (kbps):",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            encoding_row,
-            textvariable=self._bitrate_kbps_var,
-            width=7,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=(6, 12))
-        ui_common.GuideLink(
+        encoding_row, _rate_combo, _bitrate_entry = rows.encoding_row(
+            self.options_target,
+            self._rate_mode_var,
+            self._bitrate_kbps_var,
+            pady=(8, 0),
+        )
+        GuideLink(
             encoding_row,
             "music_format_converter.setup.encoding",
             text="Guide: Encoding Options",
             bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT)
+        ).pack(side=tk.LEFT, padx=(12, 0))
 
         # ── Sample rate ──────────────────────────────────────────────────────
-        ui_common.choice_slider_row(
+        choice_slider_row(
             self.options_target,
-            "Sample Rate",
+            parameters.SAMPLE_RATE.label.rstrip(":"),
             self._sample_rate_var,
-            SAMPLE_RATE_PRESETS,
-            range_text="source, 44100 to 192000 Hz",
-            label_width=20,
+            parameters.SAMPLE_RATE.display_values(),
+            range_text=parameters.SAMPLE_RATE_RANGE_TEXT,
+            label_width=22,
             length=200,
         )
-        ui_common.GuideLink(
+        GuideLink(
             self.options_target,
             "music_format_converter.setup.sample_rate",
             text="Guide: Sample Rate",
@@ -424,64 +362,54 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
         # ── Resampler (only used when the sample rate changes, D42) ──────────
-        resampler_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        resampler_row.pack(fill="x", pady=(6, 0))
-        tk.Label(
-            resampler_row,
-            text="Resampler:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            resampler_row,
-            textvariable=self._resampler_var,
-            values=RESAMPLERS,
-            state="readonly",
-            width=7,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT, padx=(6, 0))
-
-        # ── Bit depth (WAV output only) ───────────────────────────────────────
-        self._bit_depth_scale = ui_common.choice_slider_row(
+        spec_choice_row(
             self.options_target,
-            "Bit Depth",
-            self._bit_depth_var,
-            BIT_DEPTH_PRESETS,
-            range_text="auto, 16 to 32-bit float",
-            label_width=20,
-            length=200,
+            parameters.RESAMPLER,
+            self._resampler_var,
+            label_width=22,
+            combo_width=7,
+            pady=(6, 0),
         )
 
-        def _sync_bit_depth_state() -> None:
-            # Changed in 3.4.0: the one list of formats that carry a depth.
-            enabled = supports_bit_depth(self._output_format_var.get())
-            self._bit_depth_scale.config(state="normal" if enabled else "disabled")
-            if not enabled and self._bit_depth_var.get() != "auto":
-                self._bit_depth_var.set("auto")
-
-        def _on_format_selected(_event: object) -> None:
-            _update_format_info()
-            _sync_bit_depth_state()
-
-        ui_common.GuideLink(
+        # ── Bit depth (WAV output only) ───────────────────────────────────────
+        bit_depth_scale = choice_slider_row(
+            self.options_target,
+            parameters.BIT_DEPTH.label.rstrip(":"),
+            self._bit_depth_var,
+            parameters.BIT_DEPTH.display_values(),
+            range_text=parameters.BIT_DEPTH_RANGE_TEXT,
+            label_width=22,
+            length=200,
+        )
+        bit_depth_note = tk.Label(
+            self.options_target,
+            text="",
+            font=styles.FONT_CAPTION,
+            fg=styles.AMBER,
+            bg=styles.BG_WHITE,
+            anchor="w",
+            justify=tk.LEFT,
+            wraplength=700,
+        )
+        bit_depth_note.pack(anchor="w")
+        rows.bind_bit_depth_state(
+            self._output_format_var,
+            self._bit_depth_var,
+            bit_depth_scale,
+            bit_depth_note,
+        )
+        GuideLink(
             self.options_target,
             "music_format_converter.setup.bit_depth",
             text="Guide: Bit Depth",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
-        format_menu.bind("<<ComboboxSelected>>", _on_format_selected)
+        format_menu.bind("<<ComboboxSelected>>", lambda _e: _update_format_info())
 
-        tk.Label(
-            self.options_target,
-            text="Post-Conversion Options:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(8, 0))
+        # ── Post-conversion options (no non-dependency heading, D6) ───────────
         tk.Checkbutton(
             self.options_target,
-            text="Delete original files after successful conversion",
+            text=parameters.DELETE_ORIGINALS.label,
             variable=self._delete_originals_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -489,19 +417,19 @@ class _SetupFrame(BaseSetupFrame):
             activebackground=styles.BG_WHITE,
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=2)
+        ).pack(anchor="w", pady=(8, 2))
         tk.Label(
             self.options_target,
-            text="⚠ Warning: Original files will be permanently deleted!",
+            text=parameters.DELETE_WARNING,
             font=styles.FONT_CAPTION,
-            fg="#cc0000",
+            fg=styles.COLOR_ERROR,
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
         mp3_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
         mp3_row.pack(fill="x", pady=(8, 0))
         tk.Checkbutton(
             mp3_row,
-            text="Normalize MP3 output to target loudness",
+            text=parameters.NORMALIZE_MP3.label,
             variable=self._normalize_mp3_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -510,19 +438,16 @@ class _SetupFrame(BaseSetupFrame):
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT)
-        ui_common.GuideLink(
+        GuideLink(
             mp3_row,
             "music_format_converter.setup.mp3_loudness",
             text="Guide: MP3 loudness",
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(8, 0))
-        ui_common.slider_row(
+        spec_slider_row(
             self.options_target,
-            "Target Loudness (LUFS)",
+            parameters.TARGET_LUFS,
             self._target_lufs_var,
-            -40.0,
-            -5.0,
-            0.5,
             label_width=24,
             length=200,
         )
@@ -530,7 +455,7 @@ class _SetupFrame(BaseSetupFrame):
         dither_row.pack(fill="x", pady=(8, 0))
         tk.Checkbutton(
             dither_row,
-            text="Apply TPDF dither when reducing bit depth",
+            text=parameters.DITHER.label,
             variable=self._dither_var,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -539,10 +464,10 @@ class _SetupFrame(BaseSetupFrame):
             activeforeground=styles.FG_MAIN,
             font=styles.FONT_BODY,
         ).pack(side=tk.LEFT)
-        ui_common.GuideLink(
+        GuideLink(
             dither_row,
             "music_format_converter.setup.dither",
-            text="Guide: Dither (TPDF)",
+            text="Guide: Dither",
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(8, 0))
 
@@ -555,9 +480,7 @@ class _SetupFrame(BaseSetupFrame):
             format_menu["values"] = tuple(formats)
             self._output_format_var.set(selected)
             _update_format_info(selected)
-            _sync_bit_depth_state()
 
         self.update_detected_label = update_detected_label
         self.update_format_menu = update_format_menu
         self.update_format_info = _update_format_info
-        _sync_bit_depth_state()

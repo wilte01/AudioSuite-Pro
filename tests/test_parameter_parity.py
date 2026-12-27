@@ -2,11 +2,14 @@
 
 Changed in 4.1.0: new file (PLAN_2026-12-26_parameter_consistency.md P0-4,
 CT-1).  The registry covers all 33 surfaces of AUDIT_2026-12-26.  Channel Tools,
-Track Splitter, Tag-Based File Reorganizer, CD Ripper and Album Art Normalizer
-are compared live; every later wave names its audit section and the reason the
-entry is still deferred, so the set cannot silently shrink.  A slider's
-displayed value label is compared too, so a choice slider that shows raw ids
-instead of its choice labels fails (W2-4).
+Track Splitter, Tag-Based File Reorganizer, CD Ripper, Album Art Normalizer and
+Music Format Converter are compared live; every later wave names its audit
+section and the reason the entry is still deferred, so the set cannot silently
+shrink.  A slider's displayed value label is compared too, so a choice slider
+that shows raw ids instead of its choice labels fails (W2-4).  W2-5 adds the
+first named parity exception: the window's interactive `Ask` overwrite rule
+stays window-only because a batch cannot prompt, and the card offers
+`Replace`, `Skip` and `Rename` with `Replace` as its default.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from channel_tools.app import ChannelToolsApp
 from channel_tools.core import parameters
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from master_driver.ui.cards import channel_tools_card
+from music_format_converter.core.formats import ALL_FORMATS
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -71,7 +75,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Artwork Extractor", "§5.2", "deferred", "Phase 4 wave not started"),
     Surface("ASX Playlist Extractor", "§5.3", "deferred", "Phase 4 wave not started"),
     Surface("CD Ripper", "§5.4", "live"),
-    Surface("Music Format Converter", "§5.5", "deferred", "Phase 2 wave not started"),
+    Surface("Music Format Converter", "§5.5", "live"),
     Surface("CUE Sheet Generator", "§5.6", "deferred", "Phase 4 wave not started"),
     Surface("Channel Tools", "§5.7", "pilot"),
     Surface(
@@ -251,6 +255,125 @@ EXPECTED_ALBUM_ART_NORMALIZER: tuple[Control, ...] = (
         step=1.0,
         default=1.0,
         value_text="800×800",
+    ),
+)
+
+
+#: The canonical Music Format Converter contract from the plan's W2-5 row.
+EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
+    Control(kind="folder", label="Output Directory:", default=""),
+    Control(
+        kind="choice",
+        label="Output Format:",
+        choices=tuple(ALL_FORMATS),
+        default="mp3",
+    ),
+    Control(
+        kind="choice",
+        label="If Output Exists:",
+        choices=("ask", "replace", "skip", "rename"),
+        default="ask",
+    ),
+    Control(kind="switch", label="Stream copy (remux, no re-encode)", default=False),
+    Control(
+        kind="choice",
+        label="Quality Preset:",
+        choices=("highest", "high", "medium", "low"),
+        default="highest",
+    ),
+    Control(
+        kind="choice",
+        label="Rate Mode:",
+        choices=("auto", "vbr", "cbr"),
+        default="auto",
+    ),
+    Control(kind="text", label="Bitrate (kbps):", default=""),
+    Control(
+        kind="slider",
+        label="Sample Rate:",
+        bounds=(0.0, 6.0),
+        step=1.0,
+        default=0.0,
+        value_text="source",
+    ),
+    Control(
+        kind="choice",
+        label="Resampler:",
+        choices=("soxr", "swr"),
+        default="soxr",
+    ),
+    Control(
+        kind="slider",
+        label="Bit Depth:",
+        bounds=(0.0, 4.0),
+        step=1.0,
+        default=0.0,
+        value_text="auto",
+    ),
+    Control(
+        kind="switch",
+        label="Delete original files after successful conversion",
+        default=False,
+    ),
+    Control(
+        kind="switch",
+        label="Normalize MP3 output to target loudness",
+        default=False,
+    ),
+    Control(
+        kind="slider",
+        label="Target Loudness (LUFS):",
+        bounds=(-40.0, -5.0),
+        step=0.5,
+        default=-16.0,
+    ),
+    Control(
+        kind="switch",
+        label="Apply TPDF dither when reducing bit depth",
+        default=True,
+    ),
+)
+
+#: The card keeps the window contract except for the named overwrite exception.
+EXPECTED_MUSIC_FORMAT_CONVERTER_CARD: tuple[Control, ...] = tuple(
+    Control(
+        kind=control.kind,
+        label=control.label,
+        choices=("replace", "skip", "rename")
+        if control.label == "If Output Exists:"
+        else control.choices,
+        bounds=control.bounds,
+        step=control.step,
+        default="replace" if control.label == "If Output Exists:" else control.default,
+        value_text=control.value_text,
+    )
+    for control in EXPECTED_MUSIC_FORMAT_CONVERTER
+)
+
+
+@dataclass(frozen=True)
+class ParityException:
+    """One named, reasoned difference between a window and its card."""
+
+    surface: str
+    label: str
+    difference: str
+    reason: str
+
+
+#: Every declared difference between a live surface's window and card.
+PARITY_EXCEPTIONS: tuple[ParityException, ...] = (
+    ParityException(
+        surface="Music Format Converter",
+        label="If Output Exists:",
+        difference=(
+            "The window offers Ask, Replace, Skip and Rename with Ask as the "
+            "default; the card offers Replace, Skip and Rename with Replace "
+            "as the default."
+        ),
+        reason=(
+            "A batch cannot prompt; the window's Ask rule is GUI-only (audit §5.5)."
+        ),
     ),
 )
 
@@ -480,10 +603,43 @@ class TestRegistry:
         assert live == [
             "Album Art Normalizer",
             "CD Ripper",
+            "Music Format Converter",
             "Channel Tools",
             "Tag-Based File Reorganizer",
             "Track Splitter",
         ]
+
+    def test_every_named_exception_is_live_and_gives_a_reason(self) -> None:
+        live = {surface.name for surface in SURFACES if surface.status == "live"}
+        assert PARITY_EXCEPTIONS
+        for exception in PARITY_EXCEPTIONS:
+            assert exception.surface in live
+            assert exception.label
+            assert exception.difference
+            assert len(exception.reason) >= 20, exception.reason
+
+    def test_only_the_declared_overwrite_exception_differs(self) -> None:
+        differences = [
+            (window, card)
+            for window, card in zip(
+                EXPECTED_MUSIC_FORMAT_CONVERTER,
+                EXPECTED_MUSIC_FORMAT_CONVERTER_CARD,
+                strict=True,
+            )
+            if window != card
+        ]
+        assert len(differences) == 1
+        window, card = differences[0]
+        assert (window.label, card.label) == ("If Output Exists:", "If Output Exists:")
+        declared = [
+            exception
+            for exception in PARITY_EXCEPTIONS
+            if exception.surface == "Music Format Converter"
+        ]
+        assert [exception.label for exception in declared] == [window.label]
+        assert window.default == "ask" and card.default == "replace"
+        assert window.choices == ("ask", "replace", "skip", "rename")
+        assert card.choices == ("replace", "skip", "rename")
 
     def test_every_deferred_surface_has_a_reason_and_an_audit_reference(
         self,
@@ -810,3 +966,214 @@ class TestAlbumArtNormalizerParity:
         _build_album_art_normalizer_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_ALBUM_ART_NORMALIZER)
+
+
+def _build_music_format_converter_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Music Format Converter window into a Toplevel below *parent*."""
+    from music_format_converter.app import MusicFormatConverterApp
+
+    monkeypatch.setattr(sys, "argv", ["music_format_converter"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    MusicFormatConverterApp(top)
+    return top
+
+
+def _music_format_converter_state(parent: tk.Frame) -> SimpleNamespace:
+    """Build the converter card state with the variables the card reads."""
+    return SimpleNamespace(
+        module_toggles={"converter": tk.BooleanVar(master=parent, value=True)},
+        converter_toggle=tk.BooleanVar(master=parent, value=True),
+        converter_output_dir=tk.StringVar(master=parent, value=""),
+        converter_output_format=tk.StringVar(master=parent, value="mp3"),
+        converter_overwrite=tk.StringVar(master=parent, value="replace"),
+        converter_copy_stream=tk.BooleanVar(master=parent, value=False),
+        converter_quality=tk.StringVar(master=parent, value="highest"),
+        converter_rate_mode=tk.StringVar(master=parent, value="auto"),
+        converter_bitrate_kbps=tk.StringVar(master=parent, value=""),
+        converter_sample_rate=tk.StringVar(master=parent, value="source"),
+        converter_resampler=tk.StringVar(master=parent, value="soxr"),
+        converter_bit_depth=tk.StringVar(master=parent, value="auto"),
+        converter_delete_originals=tk.BooleanVar(master=parent, value=False),
+        converter_normalize_mp3=tk.BooleanVar(master=parent, value=False),
+        converter_target_lufs=tk.StringVar(master=parent, value="-16.0"),
+        converter_dither=tk.BooleanVar(master=parent, value=True),
+    )
+
+
+def _build_music_format_converter_card(parent: tk.Frame) -> None:
+    """Build the Music Format Converter card with the state it reads."""
+    from master_driver.ui.cards import converter_card
+
+    state = _music_format_converter_state(parent)
+    frame = tk.Frame(parent)
+    frame.pack()
+    converter_card.build(frame, state, on_browse_output=lambda: None)  # type: ignore[arg-type]
+
+
+def _label_texts(root_widget: tk.Misc) -> list[str]:
+    """Return every non-empty Label text under *root_widget*."""
+    texts: list[str] = []
+    for child in root_widget.winfo_children():
+        if isinstance(child, tk.Label):
+            text = str(child.cget("text"))
+            if text:
+                texts.append(text)
+        texts.extend(_label_texts(child))
+    return texts
+
+
+class TestMusicFormatConverterParity:
+    """W2-5: the converter window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from music_format_converter.core import parameters as converter_parameters
+
+        specs = converter_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_MUSIC_FORMAT_CONVERTER
+        ]
+        assert [spec.kind for spec in specs] == [
+            "folder",
+            "choice",
+            "choice",
+            "switch",
+            "choice",
+            "choice",
+            "text",
+            "choice_slider",
+            "choice",
+            "choice_slider",
+            "switch",
+            "switch",
+            "slider",
+            "switch",
+        ]
+        for spec, control in zip(specs, EXPECTED_MUSIC_FORMAT_CONVERTER, strict=True):
+            if control.choices:
+                assert spec.display_values() == control.choices, spec.key
+        assert converter_parameters.SAMPLE_RATE.display_values() == (
+            "source",
+            "44100",
+            "48000",
+            "88200",
+            "96000",
+            "176400",
+            "192000",
+        )
+        assert converter_parameters.BIT_DEPTH.display_values() == (
+            "auto",
+            "16",
+            "24",
+            "32",
+            "float",
+        )
+        assert [spec.saved_key for spec in specs] == [
+            "converter_output_dir",
+            "converter_output_format",
+            "converter_overwrite",
+            "converter_copy_stream",
+            "converter_quality",
+            "converter_rate_mode",
+            "converter_bitrate_kbps",
+            "converter_sample_rate",
+            "converter_resampler",
+            "converter_bit_depth",
+            "converter_delete_originals",
+            "converter_normalize_mp3",
+            "converter_target_lufs",
+            "converter_dither",
+        ]
+        assert converter_parameters.CARD_OVERWRITE.display_values() == (
+            "replace",
+            "skip",
+            "rename",
+        )
+        assert converter_parameters.CARD_OVERWRITE.default == "replace"
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_music_format_converter_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_MUSIC_FORMAT_CONVERTER)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_music_format_converter_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_MUSIC_FORMAT_CONVERTER_CARD)
+
+    def test_both_surfaces_show_the_same_bit_depth_reset_caption(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from master_driver.ui.cards import converter_card
+        from music_format_converter.app import MusicFormatConverterApp
+        from music_format_converter.core import parameters as converter_parameters
+
+        expected = converter_parameters.bit_depth_reset_caption("24", "mp3")
+
+        monkeypatch.setattr(sys, "argv", ["music_format_converter"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = MusicFormatConverterApp(top)
+            app.output_format.set("wav")
+            app.bit_depth.set("24")
+            app.output_format.set("mp3")
+            assert expected in _label_texts(top)
+        finally:
+            destroy_tk_tree(top)
+
+        state = _music_format_converter_state(parent)
+        frame = tk.Frame(parent)
+        frame.pack()
+        converter_card.build(frame, state, on_browse_output=lambda: None)  # type: ignore[arg-type]
+        state.converter_output_format.set("wav")
+        state.converter_bit_depth.set("24")
+        state.converter_output_format.set("mp3")
+        assert expected in _label_texts(frame)
+
+    def test_both_browse_dialogs_read_the_shared_title(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import ui_helpers
+        from master_driver.ui import utilities_window
+        from music_format_converter import app as converter_app
+        from music_format_converter.core import parameters as converter_parameters
+
+        sentinel = "Sentinel Output Directory"
+        monkeypatch.setattr(converter_parameters, "OUTPUT_DIR_DIALOG_TITLE", sentinel)
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            ui_helpers.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        stub = object.__new__(converter_app.MusicFormatConverterApp)
+        stub.output_folder = SimpleNamespace(get=lambda: "", set=lambda _v: None)
+        converter_app.MusicFormatConverterApp._browse_output(stub)
+        assert calls[-1]["title"] == sentinel
+
+        calls.clear()
+        monkeypatch.setattr(
+            utilities_window.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        state = SimpleNamespace(
+            converter_output_dir=SimpleNamespace(set=lambda _v: None)
+        )
+        utilities_window._browse_output(state)  # type: ignore[arg-type]
+        assert calls[-1]["title"] == sentinel
