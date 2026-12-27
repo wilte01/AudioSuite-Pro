@@ -110,6 +110,16 @@ def _load_text(shared_key: str, default: str) -> str:
     return value if isinstance(value, str) else default
 
 
+def _load_action() -> str:
+    """Read the saved action id, falling back to the default."""
+    value = suite_config.load_shared_preference(
+        _KEY_ACTION, _ACTION_DEFAULT, legacy_key=_legacy_card_key(_KEY_ACTION)
+    )
+    if isinstance(value, str) and value in parameters.ACTION.stored_values():
+        return value
+    return _ACTION_DEFAULT
+
+
 def load_dest_dir() -> str:
     """Return the saved destination directory, or ``""``."""
     migrate_legacy()
@@ -119,12 +129,7 @@ def load_dest_dir() -> str:
 def load_action() -> str:
     """Return the saved action id (``copy`` or ``move``), default ``copy``."""
     migrate_legacy()
-    value = suite_config.load_shared_preference(
-        _KEY_ACTION, _ACTION_DEFAULT, legacy_key=_legacy_card_key(_KEY_ACTION)
-    )
-    if isinstance(value, str) and value in parameters.ACTION.stored_values():
-        return value
-    return _ACTION_DEFAULT
+    return _load_action()
 
 
 def load_specific_pattern() -> str:
@@ -174,10 +179,10 @@ def load_settings(config_path: str = "") -> dict[str, str]:
     """
     migrate_legacy(config_path)
     return {
-        "dest_dir": load_dest_dir(),
-        "action": load_action(),
-        "specific_pattern": load_specific_pattern(),
-        "various_pattern": load_various_pattern(),
+        "dest_dir": _load_text(_KEY_DEST_DIR, ""),
+        "action": _load_action(),
+        "specific_pattern": _load_text(_KEY_SPECIFIC, DEFAULT_SPECIFIC),
+        "various_pattern": _load_text(_KEY_VARIOUS, DEFAULT_VARIOUS),
     }
 
 

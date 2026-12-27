@@ -75,6 +75,47 @@ def path_row(
     ).pack(side=tk.RIGHT)
 
 
+def _spec_choice_row_base(
+    parent: tk.Misc,
+    spec: ParameterSpec,
+    *,
+    label_width: int,
+    combo_width: int,
+    pady: int | tuple[int, int],
+) -> ttk.Combobox:
+    """Pack the row frame, label and empty read-only combobox for a choice.
+
+    Args:
+        parent: Container frame.
+        spec: The choice parameter description.
+        label_width: Character width reserved for the label column.
+        combo_width: Character width of the combobox.
+        pady: Pack padding for the row.
+
+    Returns:
+        The read-only Combobox, before a variable or values are attached.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=pady)
+    tk.Label(
+        row,
+        text=spec.label,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=label_width,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    combo = ttk.Combobox(
+        row,
+        state="readonly",
+        width=combo_width,
+        font=styles.FONT_BODY,
+    )
+    combo.pack(side=tk.LEFT, padx=6)
+    return combo
+
+
 def spec_choice_row(
     parent: tk.Misc,
     spec: ParameterSpec,
@@ -98,26 +139,14 @@ def spec_choice_row(
     Returns:
         The read-only Combobox.
     """
-    row = tk.Frame(parent, bg=styles.BG_WHITE)
-    row.pack(fill="x", pady=2)
-    tk.Label(
-        row,
-        text=spec.label,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=label_width,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    box = ttk.Combobox(
-        row,
-        textvariable=var,
-        state="readonly",
-        width=combo_width,
-        font=styles.FONT_BODY,
-        values=spec.display_values(),
+    box = _spec_choice_row_base(
+        parent,
+        spec,
+        label_width=label_width,
+        combo_width=combo_width,
+        pady=2,
     )
-    box.pack(side=tk.LEFT, padx=6)
+    box.configure(textvariable=var, values=spec.display_values())
     return box
 
 
@@ -147,24 +176,13 @@ def spec_bound_choice_row(
     Returns:
         The read-only Combobox.
     """
-    row = tk.Frame(parent, bg=styles.BG_WHITE)
-    row.pack(fill="x", pady=pady)
-    tk.Label(
-        row,
-        text=spec.label,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=label_width,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    combo = ttk.Combobox(
-        row,
-        state="readonly",
-        width=combo_width,
-        font=styles.FONT_BODY,
+    combo = _spec_choice_row_base(
+        parent,
+        spec,
+        label_width=label_width,
+        combo_width=combo_width,
+        pady=pady,
     )
-    combo.pack(side=tk.LEFT, padx=6)
     bind_spec_choice(combo, stored_var, spec)
     return combo
 
