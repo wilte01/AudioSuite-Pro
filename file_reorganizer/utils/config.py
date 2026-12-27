@@ -34,18 +34,18 @@ from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 
 logger = logging.getLogger(__name__)
 
-_KEY_DEST_DIR = "file_reorganizer_dest_dir"
-_KEY_ACTION = "file_reorganizer_action"
-_KEY_SPECIFIC = "file_reorganizer_specific_pattern"
-_KEY_VARIOUS = "file_reorganizer_various_pattern"
+_KEY_DEST_DIR = parameters.DESTINATION_DIR.saved_key
+_KEY_ACTION = parameters.ACTION.saved_key
+_KEY_SPECIFIC = parameters.SPECIFIC_PATTERN.saved_key
+_KEY_VARIOUS = parameters.VARIOUS_PATTERN.saved_key
 
 _LEGACY_CONFIG_NAME = "reorganizer_config.json"
 
 _LEGACY_MAPPING: dict[str, str] = {
-    "dest_dir": _KEY_DEST_DIR,
-    "action": _KEY_ACTION,
-    "specific_pattern": _KEY_SPECIFIC,
-    "various_pattern": _KEY_VARIOUS,
+    parameters.DESTINATION_DIR.key: _KEY_DEST_DIR,
+    parameters.ACTION.key: _KEY_ACTION,
+    parameters.SPECIFIC_PATTERN.key: _KEY_SPECIFIC,
+    parameters.VARIOUS_PATTERN.key: _KEY_VARIOUS,
 }
 
 _ACTION_DEFAULT = "copy"

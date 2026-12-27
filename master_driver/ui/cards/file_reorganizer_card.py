@@ -32,8 +32,8 @@ from audio_suite_shared.ui_rows import spec_multiline_row
 from file_reorganizer.core import parameters
 from file_reorganizer.utils import config as file_reorg_preferences
 from master_driver.ui.cards._card_base import (
+    add_card_message,
     add_folder_row,
-    add_required_caption,
     add_spec_choice_row,
     build_card_shell,
 )
@@ -84,10 +84,9 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             label_width=22,
         )
 
-        add_required_caption(
+        add_card_message(
             body,
-            parameters.DESTINATION_REQUIRED,
-            lambda: not state.file_reorg_output_dir.get().strip(),
+            lambda: parameters.destination_caption(state.file_reorg_output_dir.get()),
             [state.file_reorg_output_dir],
         )
 

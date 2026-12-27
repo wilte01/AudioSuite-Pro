@@ -147,7 +147,7 @@ From the Master Driver, open UTIL and select Tag-Based File Reorganizer. The uti
 
 ## Configuration and Recovery
 
-Destination, action and pattern settings are saved in the shared audio_suite_config.json and are shared between the window and the Master Driver card. Mode is kept with the other window settings. The tool can migrate an older reorganizer_config.json once, then remove the legacy file. Live operations are recorded in the suite's file-reorganization batch context.
+Destination, action and pattern settings are saved in the shared audio_suite_config.json and are shared between the window and the Master Driver card. Mode is kept with saved presets and the driver launch, not with these four shared values. The tool can migrate an older reorganizer_config.json once, then remove the legacy file. Live operations are recorded in the suite's file-reorganization batch context.
 
 ## Stop, Help and Reports
 
