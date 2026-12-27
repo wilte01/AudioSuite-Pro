@@ -75,13 +75,6 @@ STATE_VARIABLES: dict[str, str] = {spec.key: spec.saved_key for spec in PARAMETE
 #: Card state variables saved in the shared tool store, not card_settings.
 EXTERNAL_CARD_SETTINGS: tuple[str, ...] = tuple(STATE_VARIABLES.values())
 
-_RESOLUTION_BY_STORED: dict[str, str] = {
-    choice.stored: choice.label for choice in RESOLUTION_CHOICES
-}
-_RESOLUTION_BY_LABEL: dict[str, str] = {
-    choice.label: choice.stored for choice in RESOLUTION_CHOICES
-}
-
 
 def resolution_label(size: str) -> str:
     """Return the displayed ``W×H`` label for a stored pixel size.
@@ -94,11 +87,12 @@ def resolution_label(size: str) -> str:
         is not one of the four stops.
     """
     text = str(size).strip()
-    if text in _RESOLUTION_BY_STORED:
-        return _RESOLUTION_BY_STORED[text]
-    if text in _RESOLUTION_BY_LABEL:
+    shown = RESOLUTION.to_display(text)
+    if shown is not None:
+        return shown
+    if text in RESOLUTION.display_values():
         return text
-    return _RESOLUTION_BY_STORED[RESOLUTION_DEFAULT]
+    return RESOLUTION.default_display()
 
 
 def resolution_stored(label: str) -> str | None:
@@ -111,8 +105,9 @@ def resolution_stored(label: str) -> str | None:
         The stored pixel size as text, or ``None`` when *label* is unknown.
     """
     text = str(label).strip()
-    if text in _RESOLUTION_BY_LABEL:
-        return _RESOLUTION_BY_LABEL[text]
-    if text in _RESOLUTION_BY_STORED:
+    stored = RESOLUTION.to_stored(text)
+    if stored is not None:
+        return stored
+    if text in RESOLUTION.stored_values():
         return text
     return None

@@ -452,6 +452,57 @@ def spec_slider_row(
     )
 
 
+def _bind_spec_choice_variables(
+    display: tk.StringVar,
+    stored_var: tk.Variable,
+    spec: ParameterSpec,
+) -> Callable[..., None]:
+    """Keep a choice control's display labels and stored id in step.
+
+    Choosing a label writes its stored id to *stored_var*, and an external
+    change of *stored_var* (a saved restore, a test or the driver) updates
+    the shown label.  The two traces guard each other so neither loops.
+
+    Args:
+        display: Variable holding the label the control shows.
+        stored_var: Variable holding the stored id.
+        spec: The choice parameter description.
+
+    Returns:
+        The label-to-id callback, which takes an optional event argument so a
+        widget event can call it directly.
+    """
+    updating = [False]
+
+    def _from_stored(*_args: object) -> None:
+        """Show the label for a stored id written from elsewhere."""
+        if updating[0]:
+            return
+        shown = spec.display_for_stored(str(stored_var.get()))
+        if display.get() != shown:
+            updating[0] = True
+            try:
+                display.set(shown)
+            finally:
+                updating[0] = False
+
+    def _from_display(*_args: object) -> None:
+        """Write the stored id for the label the control picked."""
+        if updating[0]:
+            return
+        stored = spec.to_stored(display.get())
+        if stored is not None and str(stored_var.get()) != stored:
+            updating[0] = True
+            try:
+                stored_var.set(stored)
+            finally:
+                updating[0] = False
+
+    stored_var.trace_add("write", _from_stored)
+    display.trace_add("write", _from_display)
+    return _from_display
+
+
 def bind_spec_choice(
     combo: ttk.Combobox,
     stored_var: tk.Variable,
@@ -476,34 +527,8 @@ def bind_spec_choice(
         value=spec.display_for_stored(str(stored_var.get())),
     )
     combo.configure(textvariable=display, values=spec.display_values())
-    updating = [False]
-
-    def _from_stored(*_args: object) -> None:
-        """Show the label for a stored id written from elsewhere."""
-        if updating[0]:
-            return
-        shown = spec.display_for_stored(str(stored_var.get()))
-        if display.get() != shown:
-            updating[0] = True
-            try:
-                display.set(shown)
-            finally:
-                updating[0] = False
-
-    def _from_display(_event: object = None) -> None:
-        """Write the stored id for the label the user picked."""
-        if updating[0]:
-            return
-        stored = spec.to_stored(display.get())
-        if stored is not None and str(stored_var.get()) != stored:
-            updating[0] = True
-            try:
-                stored_var.set(stored)
-            finally:
-                updating[0] = False
-
-    stored_var.trace_add("write", _from_stored)
-    combo.bind("<<ComboboxSelected>>", _from_display, add="+")
+    sync = _bind_spec_choice_variables(display, stored_var, spec)
+    combo.bind("<<ComboboxSelected>>", sync, add="+")
     return display
 
 
@@ -559,35 +584,7 @@ def spec_choice_slider_row(
         length=length,
     )
     setattr(scale, _BOUND_STORED_VAR_ATTR, stored_var)
-    updating = [False]
-
-    def _from_stored(*_args: object) -> None:
-        """Show the label for a stored id written from elsewhere."""
-        if updating[0]:
-            return
-        shown = spec.display_for_stored(str(stored_var.get()))
-        if display.get() != shown:
-            updating[0] = True
-            try:
-                display.set(shown)
-            finally:
-                updating[0] = False
-
-    def _from_display(*_args: object) -> None:
-        """Write the stored id for the label the slider picked."""
-        if updating[0]:
-            return
-        stored = spec.to_stored(display.get())
-        if stored is not None and str(stored_var.get()) != stored:
-            updating[0] = True
-            try:
-                stored_var.set(stored)
-            finally:
-                updating[0] = False
-
-    stored_var.trace_add("write", _from_stored)
-    display.trace_add("write", _from_display)
-    _from_display()
+    _bind_spec_choice_variables(display, stored_var, spec)()
     return scale
 
 

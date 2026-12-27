@@ -18,10 +18,10 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _scratch_suite_config(
+def scratch_suite_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[None]:
-    """Redirect the shared config's read and write path for this test."""
+) -> Iterator[Path]:
+    """Point the shared config at a scratch file and return its path."""
     import audio_suite_shared.suite_config as suite_config
 
     config_file = tmp_path / "audio_suite_config.json"
@@ -30,5 +30,5 @@ def _scratch_suite_config(
         suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
     )
     suite_config._invalidate_cache()
-    yield
+    yield config_file
     suite_config._invalidate_cache()

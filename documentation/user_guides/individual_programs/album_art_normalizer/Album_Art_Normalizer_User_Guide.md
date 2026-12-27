@@ -32,14 +32,14 @@ The GUI also checks for folder.jpg directly inside the selected directory. When 
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the folder picker, the **Embedded Image Resolution:** slider, run mode, and shared controls. The folder must exist and be a directory. Select the folder containing .mp3 or .flac files whose embedded artwork you want to resize to a consistent standard. The slider snaps to 600×600, 800×800, 1000×1000 and 1200×1200, opens at 800×800, and prints the chosen size above its track with the 600 to 1200 px span at its right. The chosen size is saved as a shared value, and the Master Driver card opens on the same value. The last-used directory can be restored from the shared suite configuration.
+Setup contains the folder picker, the **Embedded Image Resolution:** slider, run mode, and shared controls. The folder must exist and be a directory. Select the folder containing .mp3 or .flac files whose embedded artwork you want to resize to a consistent standard. The slider snaps to 600×600, 800×800, 1000×1000 and 1200×1200, opens at 800×800, and prints the chosen size above its track with the 600 to 1200 px span at its right. The chosen size is saved as a shared value when a run starts, and the Master Driver card then opens on the same value. The last-used directory can be restored from the shared suite configuration.
 
 - **Dry Run: **Use for a preview pass before writing artwork changes.
 - **Live Update: **Permits resized embedded artwork to be saved to audio files.
 - **Auto Start: **Starts processing automatically when inherited from the Master Driver.
 - **Auto End: **Closes the application about two seconds after completion when enabled.
 - **Clear Logs and Parallel: **Mirror Master Driver state and are display-only for this tool's standalone processing path.
-- **Include subfolders: **Also reads the selected folder's sub-folders, writing each file's artwork to that file. Off (the default) scans the selected folder only. The choice is saved as a shared value, so the next run and the Master Driver card open on it, and the run report's header states `Sub-folders: yes` or `Sub-folders: no`.
+- **Include subfolders: **Also reads the selected folder's sub-folders, writing each file's artwork to that file. Off (the default) scans the selected folder only. The choice is saved as a shared value when a run starts, so the next run and the Master Driver card open on it, and the run report's header states `Sub-folders: yes` or `Sub-folders: no`.
 
 ### Processing
 
