@@ -122,7 +122,7 @@ Each card header shows its step number in that order and marks the step Ready or
 
 ### Tags & Artwork
 
-- **Album Art Normalizer: **Resizes and normalises embedded artwork with a selectable target size and supports folder.jpg normalisation.
+- **Album Art Normalizer: **Resizes and normalises embedded artwork with a selectable target size and supports folder.jpg normalisation. Card options follow the order of the standalone window's shared controls: **Include subfolders** first, then **Embedded Image Resolution:**, a slider over 600×600, 800×800, 1000×1000 and 1200×1200 that opens at 800×800 and shows the 600 to 1200 px span. The slider shows the size label while storing the pixel number (600, 800, 1000 or 1200) for `--size`. The resolution and the subfolder choice are each one saved value shared with the standalone window, so either surface opens on what the other last saved.
 - **Artwork Extractor: **Writes each file's embedded cover beside it as `cover.jpg` or `cover.png` without rewriting a tag or audio byte. Existing sidecars are kept unless Replace an existing sidecar is ticked, and Also read sub-folders walks a library tree.
 - **Tag Editor: **Edits common tags in an interactive grid. The driver passes its directory, mode, auto-start and auto-end settings to the window, so a batch cannot be rewritten mid-run.
 - **Tag Field Updater: **Scans and updates tag fields. The card also tags from filenames: its Saved group selector sits above the switch, box and fill choice it fills; its box holds one pattern per line, in the order they are tried, and a fill-blanks choice decides whether an empty field is filled or every field is written.

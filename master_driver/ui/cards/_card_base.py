@@ -62,6 +62,9 @@ per-card run-order note hook because the Master Driver guide holds the table.
 Changed in 4.1.0: ``add_spec_choice_row`` and ``add_spec_slider_row`` render a
 shared parameter specification with the same label text, colon rule, choice
 order and bounds as the standalone window (parameter consistency P0-3).
+``add_spec_choice_slider_row`` renders a shared ``choice_slider`` specification
+so a card slider shows the window's labels while storing the ids behind them
+(W2-4).
 """
 
 from __future__ import annotations
@@ -84,6 +87,7 @@ from audio_suite_shared.ui_rows import (
     ordered_pair_command,
     slider_block,
     spec_bound_choice_row,
+    spec_choice_slider_row,
 )
 
 if TYPE_CHECKING:
@@ -730,6 +734,45 @@ def add_spec_choice_row(
         label_width=label_width,
         combo_width=combo_width,
         pady=pady,
+    )
+
+
+def add_spec_choice_slider_row(
+    body: tk.Frame,
+    state: "AppState",
+    spec: ParameterSpec,
+    var_attr: str,
+    *,
+    range_text: str = "",
+    label_width: int = 26,
+    length: int = _SLIDER_LENGTH,
+) -> tk.Scale:
+    """Pack a snapping slider from a shared choice specification.
+
+    The slider shows the specification's labels and writes the stored id
+    behind each label into the card's state variable, so the card and the
+    standalone window offer the same stops with the same stored values.
+
+    Args:
+        body: The card's body frame.
+        state: The Master Driver state holding the card variables.
+        spec: The choice-slider parameter description.
+        var_attr: Name of the stored-id state variable.
+        range_text: Caption for the span, when the labels do not name it.
+        label_width: Character width reserved for the label column.
+        length: Track length in pixels.
+
+    Returns:
+        The Scale.
+    """
+    stored_var: tk.StringVar = getattr(state, var_attr)
+    return spec_choice_slider_row(
+        body,
+        spec,
+        stored_var,
+        range_text=range_text,
+        label_width=label_width,
+        length=length,
     )
 
 

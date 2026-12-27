@@ -19,6 +19,8 @@ Changed in 2.9.0: the status string these processors return is the per-file
 line the tool prints and logs, so it is ASCII - the em dash is ``-`` and a
 size reads ``800x800``.  A cp1252 console prints both ``\u2014`` and
 ``\u00d7`` as mojibake, and the run report is read on the same console.
+Changed in 4.1.0: the allowed sizes and their labels come from the shared
+artwork-size list instead of a private copy (W2-4).
 """
 
 import io
@@ -32,21 +34,22 @@ except ImportError:  # pragma: no cover
     sys.exit("Pillow is not installed.  Run: pip install Pillow")
 
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS  # noqa: F401
-from audio_suite_shared.constants import JPEG_QUALITY
+from audio_suite_shared.constants import (
+    ART_EMBED_SIZE_CHOICES,
+    ART_RESOLUTION_LABELS,
+    JPEG_QUALITY,
+)
 from audio_suite_shared.tag_helper_art import embed_artwork
 
 FOLDER_JPG_TARGET: tuple[int, int] = (1000, 1000)
 
-ALLOWED_EMBEDDED_SIZES: tuple[tuple[int, int], ...] = (
-    (600, 600),
-    (800, 800),
-    (1000, 1000),
-    (1200, 1200),
+# Changed in 4.1.0: the stops come from the shared artwork-size list, so the
+# window, the card and every other artwork surface offer one set (W2-4).
+ALLOWED_EMBEDDED_SIZES: tuple[tuple[int, int], ...] = tuple(
+    (size, size) for size in ART_EMBED_SIZE_CHOICES
 )
 
-RESOLUTION_LABELS: tuple[str, ...] = tuple(
-    f"{w}\u00d7{h}" for w, h in ALLOWED_EMBEDDED_SIZES
-)
+RESOLUTION_LABELS: tuple[str, ...] = ART_RESOLUTION_LABELS
 
 RESOLUTION_MAP: dict[str, tuple[int, int]] = {
     label: size for label, size in zip(RESOLUTION_LABELS, ALLOWED_EMBEDDED_SIZES)

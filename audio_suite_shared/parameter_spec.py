@@ -5,6 +5,10 @@ Each parameter is described once as a frozen :class:`ParameterSpec` so the
 standalone window and the Master Driver card can render the same label, choice
 order, bounds, step, default and saved key.  The module holds data and pure
 lookup helpers only; it builds no widgets and reads no files.
+
+Changed in 4.1.0: adds the ``choice_slider`` control kind: a fixed choice list
+shown as a slider that snaps to its stops while storing each choice's id
+(W2-4).
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ CONTROL_KINDS: frozenset[str] = frozenset(
     {
         "switch",
         "choice",
+        "choice_slider",
         "slider",
         "number",
         "text",
@@ -96,7 +101,7 @@ class ParameterSpec:
                 f"ParameterSpec.kind {self.kind!r} is not one of "
                 f"{sorted(CONTROL_KINDS)}."
             )
-        if self.kind == "choice" and not self.choices:
+        if self.kind in {"choice", "choice_slider"} and not self.choices:
             raise ValueError(
                 f"ParameterSpec {self.key!r} is a choice and needs choices."
             )

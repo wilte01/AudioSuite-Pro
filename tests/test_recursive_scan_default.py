@@ -28,7 +28,9 @@ surface this file fails, and the entry has to be deleted deliberately.
 Changed in 4.1.0: Channel Tools' scope preference now falls back to
 ``DEFAULT_RECURSIVE_SCAN`` through ``channel_tools.utils.config``, so its
 AppState check moves from the direct-constant list to a loader check
-(PLAN_2026-12-26_parameter_consistency.md CT-5).
+(PLAN_2026-12-26_parameter_consistency.md CT-5).  Album Art Normalizer's
+scope preference does the same through ``album_art_normalizer.utils.config``
+(W2-4).
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
@@ -332,7 +334,6 @@ class TestEverySurfaceFollowsIt:
             "tempo_recursive",
             "genre_sync_recursive",
             "stem_recursive",
-            "art_normalizer_recursive",
             "lyrics_recursive",
             "restoration_recursive",
             "refinery_recursive",
@@ -366,6 +367,27 @@ class TestEverySurfaceFollowsIt:
             "channel_tools_recursive =",
         )
         assert "channel_tools_config.load_recursive()" in statement
+
+    def test_the_album_art_normalizer_scope_reads_the_loader_with_the_default(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from album_art_normalizer.utils import config as art_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        assert art_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        source = inspect.getsource(art_config.load_recursive)
+        assert "DEFAULT_RECURSIVE_SCAN" in source
+        statement = _statement(
+            inspect.getsource(AppState._init_tool_option_vars),
+            "art_normalizer_recursive =",
+        )
+        assert "album_art_normalizer_config.load_recursive()" in statement
 
     def test_the_refinery_window_and_tab_both_read_it(self) -> None:
         from audio_refinery.app import AudioRefineryApp

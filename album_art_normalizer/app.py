@@ -36,6 +36,10 @@ a cp1252 console.
 Changed in 3.2.0: the window offers *Include subfolders*, saves the choice
 and snapshots it on the Tk thread, and its session log states the scope it
 ran with (REC-2).
+Changed in 4.1.0: the resolution and the scan scope come from the shared
+preferences config module on start-up, and both are saved there when a run
+starts, so the window and the Master Driver card open on one saved value
+(PLAN_2026-12-26_parameter_consistency.md W2-4).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -62,7 +66,7 @@ from audio_suite_shared.exceptions import (
 from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 
-from .core import file_processor
+from .core import file_processor, parameters
 from .core.art_processor import (
     FOLDER_JPG_TARGET,
     RESOLUTION_MAP,
@@ -71,15 +75,14 @@ from .core.art_processor import (
 )
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as preferences
 
 logger = logging.getLogger(__name__)
 
 TOOL_ID = "album_art_normalizer"
 
 #: Persisted between runs so a repeat normalisation keeps the same scope.
-RECURSIVE_KEY = "art_normalizer_recursive"
-
-_RESOLUTION_CHAR = "\u00d7"  # multiplication sign ×
+RECURSIVE_KEY = parameters.RECURSIVE_KEY
 
 
 def _size_to_resolution(size: str) -> str:
@@ -93,11 +96,9 @@ def _size_to_resolution(size: str) -> str:
         an empty string when *size* is not a valid dimension.
     """
     dim = size.strip()
-    if not dim.isdigit():
+    if dim not in parameters.RESOLUTION_STOPS:
         return ""
-    key = f"{dim}{_RESOLUTION_CHAR}{dim}"
-    from .core.art_processor import RESOLUTION_MAP
-
+    key = parameters.resolution_label(dim)
     return key if key in RESOLUTION_MAP else ""
 
 
@@ -115,7 +116,10 @@ class ArtNormalizerApp(SuiteApp):
     def __init__(self, root: tk.Tk) -> None:
         # Tk variables
         self.folder_path: tk.StringVar = tk.StringVar()
-        self.resolution: tk.StringVar = tk.StringVar(value="800×800")
+        # Changed in 4.1.0: both settings open on the shared saved value (D3).
+        self.resolution: tk.StringVar = tk.StringVar(
+            value=parameters.resolution_label(preferences.load_size())
+        )
         self.run_mode: tk.StringVar = tk.StringVar(value="Dry Run")
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
@@ -124,7 +128,7 @@ class ArtNormalizerApp(SuiteApp):
         self.clear_logs_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.parallel_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.recursive: tk.BooleanVar = tk.BooleanVar(
-            value=bool(suite_config.load_value(RECURSIVE_KEY, DEFAULT_RECURSIVE_SCAN))
+            value=preferences.load_recursive()
         )
         self._launched_from_driver = cli_args.was_launched_from_driver()
 
@@ -241,7 +245,11 @@ class ArtNormalizerApp(SuiteApp):
         dry_run = self.run_mode.get() != "Live Update"
         # The worker reads no Tk variable, so the scope is snapshotted here.
         self._run_recursive = bool(self.recursive.get())
-        suite_config.save_value(RECURSIVE_KEY, self._run_recursive)
+        preferences.save_recursive(self._run_recursive)
+        preferences.save_size(
+            parameters.resolution_stored(resolution_key)
+            or parameters.RESOLUTION_DEFAULT
+        )
         logger.info(
             "start_processing: folder=%s resolution=%s target=%dx%d dry_run=%s",
             folder,

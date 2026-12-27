@@ -2,9 +2,11 @@
 
 Changed in 4.1.0: new file (PLAN_2026-12-26_parameter_consistency.md P0-4,
 CT-1).  The registry covers all 33 surfaces of AUDIT_2026-12-26.  Channel Tools,
-Track Splitter, Tag-Based File Reorganizer and CD Ripper are compared live;
-every later wave names its audit section and the reason the entry is still
-deferred, so the set cannot silently shrink.
+Track Splitter, Tag-Based File Reorganizer, CD Ripper and Album Art Normalizer
+are compared live; every later wave names its audit section and the reason the
+entry is still deferred, so the set cannot silently shrink.  A slider's
+displayed value label is compared too, so a choice slider that shows raw ids
+instead of its choice labels fails (W2-4).
 """
 
 from __future__ import annotations
@@ -38,6 +40,8 @@ class Control:
     bounds: tuple[float, float] | None = None
     step: float | None = None
     default: Any = None
+    #: Text printed above a slider track (the chosen choice label).
+    value_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -63,7 +67,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Key Detector", "§4.9", "deferred", "Phase 3 wave not started"),
     Surface("Mood Analyzer", "§4.10", "deferred", "Phase 3 wave not started"),
     Surface("Lyrics Manager", "§4.11", "deferred", "Phase 3 wave not started"),
-    Surface("Album Art Normalizer", "§5.1", "deferred", "Phase 2 wave not started"),
+    Surface("Album Art Normalizer", "§5.1", "live"),
     Surface("Artwork Extractor", "§5.2", "deferred", "Phase 4 wave not started"),
     Surface("ASX Playlist Extractor", "§5.3", "deferred", "Phase 4 wave not started"),
     Surface("CD Ripper", "§5.4", "live"),
@@ -204,6 +208,7 @@ EXPECTED_CD_RIPPER: tuple[Control, ...] = (
         bounds=(0.0, 2.0),
         step=1.0,
         default=0.0,
+        value_text="Level 8 (max compression)",
     ),
     Control(
         kind="switch",
@@ -234,6 +239,20 @@ EXPECTED_CD_RIPPER: tuple[Control, ...] = (
 EXPECTED_CD_RIPPER_CARD: tuple[Control, ...] = (
     Control(kind="text", label="Tracks:", default=""),
 ) + EXPECTED_CD_RIPPER
+
+
+#: The canonical Album Art Normalizer contract from the plan's W2-4 row.
+EXPECTED_ALBUM_ART_NORMALIZER: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="slider",
+        label="Embedded Image Resolution:",
+        bounds=(0.0, 3.0),
+        step=1.0,
+        default=1.0,
+        value_text="800×800",
+    ),
+)
 
 
 def _values(widget: ttk.Combobox) -> tuple[str, ...]:
@@ -282,6 +301,23 @@ def _is_slider_value_box(widget: tk.Widget) -> bool:
     return False
 
 
+def _slider_value_text(widget: tk.Scale) -> str:
+    """Return the text a slider block prints above its track, or ``""``.
+
+    A numeric slider prints an editable Entry box; a choice slider prints a
+    Label bound to the variable holding the chosen label.  Only the latter
+    names a value the parity contract compares.
+    """
+    block = widget.master.master
+    first = block.winfo_children()[0] if block is not None else None
+    if isinstance(first, tk.Label):
+        var_name = str(first.cget("textvariable"))
+        if var_name:
+            return str(first.getvar(var_name))
+        return str(first.cget("text"))
+    return ""
+
+
 def _controls(root_widget: tk.Misc) -> list[Control]:
     """Read a surface's parameter controls in creation order."""
     found: list[Control] = []
@@ -317,6 +353,7 @@ def _controls(root_widget: tk.Misc) -> list[Control]:
                     ),
                     step=float(widget.cget("resolution")),
                     default=float(widget.get()),
+                    value_text=_slider_value_text(widget),
                 )
             )
         elif isinstance(widget, tk.Text):
@@ -441,6 +478,7 @@ class TestRegistry:
             surface.name for surface in SURFACES if surface.status in {"pilot", "live"}
         ]
         assert live == [
+            "Album Art Normalizer",
             "CD Ripper",
             "Channel Tools",
             "Tag-Based File Reorganizer",
@@ -699,3 +737,76 @@ class TestCdRipperParity:
         _build_cd_ripper_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_CD_RIPPER_CARD)
+
+
+def _build_album_art_normalizer_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Album Art Normalizer window into a Toplevel below *parent*."""
+    from album_art_normalizer.app import ArtNormalizerApp
+
+    monkeypatch.setattr(sys, "argv", ["album_art_normalizer"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    ArtNormalizerApp(top)
+    return top
+
+
+def _build_album_art_normalizer_card(parent: tk.Frame) -> None:
+    """Build the Album Art Normalizer card with the state it reads."""
+    from master_driver.ui.cards import album_art_normalizer_card
+
+    state = SimpleNamespace(
+        module_toggles={
+            "album_art_normalizer": tk.BooleanVar(master=parent, value=True)
+        },
+        art_normalizer_recursive=tk.BooleanVar(master=parent, value=False),
+        art_normalizer_size=tk.StringVar(master=parent, value="800"),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    album_art_normalizer_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestAlbumArtNormalizerParity:
+    """W2-4: the Album Art Normalizer window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from album_art_normalizer.core import parameters as art_parameters
+
+        specs = art_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_ALBUM_ART_NORMALIZER
+        ]
+        assert [spec.kind for spec in specs] == ["switch", "choice_slider"]
+        assert [spec.display_values() for spec in specs] == [
+            (),
+            ("600×600", "800×800", "1000×1000", "1200×1200"),
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "art_normalizer_recursive",
+            "art_normalizer_size",
+        ]
+        assert specs[1].stored_values() == ("600", "800", "1000", "1200")
+        assert specs[1].default == "800"
+        assert specs[1].default_display() == "800×800"
+        assert art_parameters.RESOLUTION_RANGE_TEXT == "600 to 1200 px"
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_album_art_normalizer_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_ALBUM_ART_NORMALIZER)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_album_art_normalizer_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_ALBUM_ART_NORMALIZER)

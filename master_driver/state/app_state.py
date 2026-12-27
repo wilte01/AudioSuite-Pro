@@ -62,9 +62,10 @@ Changed in 3.6.0: adds the Restoration card's ordered ``restore_stages`` field
 Changed in 3.7.0: adds the Stem Separator card's guitar, piano, two-stem,
 format, bit-depth and sample-rate controls (WP-6).
 Changed in 4.1.0: the five Channel Tools, four File Reorganizer, seven Track
-Splitter and nine CD Ripper variables are seeded from each tool's shared saved
-preferences and declared externally persisted, so the card and the window open
-on one shared value (D3, CT-5, W2-1, W2-2, W2-3).
+Splitter, nine CD Ripper and two Album Art Normalizer variables are seeded from
+each tool's shared saved preferences and declared externally persisted, so the
+card and the window open on one shared value (D3, CT-5, W2-1, W2-2, W2-3,
+W2-4).
 """
 
 from __future__ import annotations
@@ -72,6 +73,10 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
+from album_art_normalizer.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS,
+)
+from album_art_normalizer.utils import config as album_art_normalizer_config
 from audio_suite_shared.constants import (
     DEFAULT_ANALYSIS_SECONDS,
     DEFAULT_BPM_ANALYSIS_SECONDS,
@@ -310,7 +315,8 @@ class AppState:
 
     card_setting_names: tuple[str, ...] = CARD_SETTING_NAMES
     external_card_setting_names: tuple[str, ...] = (
-        CD_RIPPER_EXTERNAL_CARD_SETTINGS
+        ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS
+        + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
@@ -565,7 +571,10 @@ class AppState:
         )
 
         # ── Album Art Normalizer controls ─────────────────────────────────────
-        self.art_normalizer_size = tk.StringVar(master, value="800")
+        # Changed in 4.1.0: W2-4 seeds the card from the one shared store.
+        self.art_normalizer_size = tk.StringVar(
+            master, value=album_art_normalizer_config.load_size()
+        )
 
         # ── Library Stats controls ────────────────────────────────────────────
         # Changed in 3.4.0: one Scan Mode, the window's own three values and its
@@ -696,8 +705,9 @@ class AppState:
         self.stem_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         # Changed in 3.2.0: the Album Art Normalizer's card reads the same
         # default (REC-2).
+        # Changed in 4.1.0: W2-4 seeds the scope from the shared saved store.
         self.art_normalizer_recursive = tk.BooleanVar(
-            master, value=DEFAULT_RECURSIVE_SCAN
+            master, value=album_art_normalizer_config.load_recursive()
         )
         # Changed in 3.2.0: the Lyrics Manager's card reads the same
         # default (REC-2).

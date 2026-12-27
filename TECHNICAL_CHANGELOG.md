@@ -116,6 +116,45 @@ used once, and every bullet belongs to exactly one of them.
   Tag-Based File Reorganizer, Track Splitter). Guides, the CD Ripper setup
   figure (capture overrides `load_shared_preference`), buyer presentation
   and the plan decision log are updated.
+- **Album Art Normalizer parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W2-4).** New
+  `album_art_normalizer/core/parameters.py` holds the two ordered specs
+  (`RECURSIVE`, `RESOLUTION` of the new `choice_slider` kind),
+  `RESOLUTION_DEFAULT`/`CHOICES`/`LABELS`/`STOPS`,
+  `RESOLUTION_RANGE_TEXT` (`600 to 1200 px`), `RESOLUTION_LABEL`,
+  `RESOLUTION_KEY`/`RECURSIVE_KEY`, `PARAMETERS`, `STATE_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS` and `resolution_label()`/`resolution_stored()`;
+  its stops derive from `ART_EMBED_SIZE_CHOICES`/`ART_RESOLUTION_LABELS`.
+  New `album_art_normalizer/utils/config.py` adds `load_size`, `save_size`,
+  `load_recursive` and `save_recursive` over the top-level keys
+  `art_normalizer_size` and `art_normalizer_recursive` through
+  `suite_config.load_shared_preference` and `save_value`, with legacy
+  nested-card fallback and no aliases. `ParameterSpec` accepts the
+  `choice_slider` kind; `audio_suite_shared/ui_rows.py` adds
+  `spec_choice_slider_row`, which shows the choice labels while writing the
+  stored ids and attaches the stored variable as `_bound_stored_variable`;
+  `_card_base.add_spec_choice_slider_row` wraps it for cards. The Setup tab
+  and `ArtNormalizerApp` read the shared label, labels, stops and span (the
+  window still holds the display label, the card state holds the stored
+  number, and both save on change or run start; `--size` still overrides),
+  `art_processor` derives its allowed sizes and resolution map from the
+  shared artwork constants, and the card is rebuilt with `build_card_shell`
+  (scope switch, Overview Guide link, resolution row and write traces).
+  `AppState` seeds both variables from the shared store and declares both
+  externally persisted. `tests/test_parameter_parity.py` gains
+  `Control.value_text` to compare a slider's shown value; Album Art Normalizer
+  is now `live` (`TestAlbumArtNormalizerParity`). New tests:
+  `album_art_normalizer/tests/test_parameters.py`, `test_config.py`,
+  `TestSharedPreferences` in `album_art_normalizer/tests/test_app.py`, the
+  scratch-config package fixture, `choice_slider` and
+  `spec_choice_slider_row` cases in the shared test files,
+  `TestAlbumArtNormalizerSharedPreferences` in
+  `master_driver/tests/test_app_state.py`, the expanded card locks in
+  `master_driver/tests/test_ui_cards.py`, and the loader check in
+  `tests/test_recursive_scan_default.py` (live list: Album Art Normalizer,
+  CD Ripper, Channel Tools, Tag-Based File Reorganizer, Track Splitter).
+  Guides, the Album Art Normalizer figures, buyer presentation and the plan
+  decision log are updated.
 
 ## [4.0.0] - 2026-12-25
 

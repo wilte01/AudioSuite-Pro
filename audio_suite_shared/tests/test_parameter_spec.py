@@ -1,6 +1,7 @@
 """Contract tests for the shared parameter definition dataclasses.
 
 Changed in 4.1.0: new file (PLAN_2026-12-26_parameter_consistency.md P0-2).
+Changed in 4.1.0: adds the ``choice_slider`` kind (W2-4).
 """
 
 from __future__ import annotations
@@ -69,6 +70,10 @@ class TestValidation:
         with pytest.raises(ValueError, match="choices"):
             _choice_spec(choices=())
 
+    def test_a_choice_slider_needs_choices(self) -> None:
+        with pytest.raises(ValueError, match="choices"):
+            _choice_spec(kind="choice_slider", choices=())
+
     def test_duplicate_labels_are_refused(self) -> None:
         with pytest.raises(ValueError, match="duplicate"):
             _choice_spec(
@@ -133,3 +138,11 @@ class TestDisplayMapping:
     def test_an_unknown_stored_id_shows_the_default_label(self) -> None:
         spec = _choice_spec(default="width")
         assert spec.display_for_stored("bogus") == "Stereo width"
+
+    def test_a_choice_slider_maps_its_labels_and_stored_ids(self) -> None:
+        spec = _choice_spec(kind="choice_slider")
+        assert spec.display_values() == ("Mono mean", "Stereo width")
+        assert spec.stored_values() == ("mono_mean", "width")
+        assert spec.to_stored("Stereo width") == "width"
+        assert spec.to_display("width") == "Stereo width"
+        assert spec.display_for_stored("mono_mean") == "Mono mean"

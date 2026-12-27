@@ -10,6 +10,7 @@ owns the Processing and Results frames and the stubs carry those names.
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 4.1.0: W2-4 shares the saved resolution and scope with the card.
 """
 
 # Changed in 2.9.0: the report's SUMMARY footer is the shared
@@ -432,6 +433,53 @@ class TestCompletionSeam:
         assert not (tmp_path / "art_normalize_log.txt").exists()
 
 
+class TestSharedPreferences:
+    """Changed in 4.1.0: W2-4 opens and saves the card's shared values."""
+
+    def test_saved_preferences_open_the_window(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from album_art_normalizer.utils import config as art_config
+
+        art_config.save_size("1200")
+        art_config.save_recursive(True)
+
+        app = _pinned_app(app_root, monkeypatch)
+
+        assert app.resolution.get() == "1200×1200"
+        assert app.recursive.get() is True
+
+    def test_driver_size_overrides_the_saved_size(
+        self,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from album_art_normalizer.utils import config as art_config
+
+        art_config.save_size("1200")
+        monkeypatch.setattr(
+            "album_art_normalizer.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "album_art_normalizer",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--size",
+                "600",
+                "--no-recursive",
+            ],
+        )
+
+        app = ArtNormalizerApp(app_root)
+
+        assert app.resolution.get() == "600×600"
+
+
 class TestRecursiveScope:
     """The scope is saved, snapshotted and stated in the report (REC-2)."""
 
@@ -471,6 +519,9 @@ class TestRecursiveScope:
         assert args[2] is True, "the dry-run flag keeps its slot"
         assert args[3] is True
         assert ("art_normalizer_recursive", True) in [
+            call.args for call in save.call_args_list
+        ]
+        assert ("art_normalizer_size", "800") in [
             call.args for call in save.call_args_list
         ]
 

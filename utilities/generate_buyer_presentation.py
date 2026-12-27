@@ -77,22 +77,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "61,751"
+MARKDOWN_LINES_EXACT = "61,802"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "61,800"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "195k"
-PRODUCTION_ROUND = "195,000"
-TEST_K = "250k"
-TEST_COUNT = "16,881"
-TEST_MODULES = "589"
+PRODUCTION_K = "196k"
+PRODUCTION_ROUND = "196,000"
+TEST_K = "251k"
+TEST_COUNT = "16,923"
+TEST_MODULES = "591"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£286k - 835k (central ~445k)"
+REPLACEMENT_RANGE = "£287k - 837k (central ~446k)"
 
 
 def _git_output(*args: str) -> str:

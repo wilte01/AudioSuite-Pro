@@ -11,6 +11,7 @@ and the fixture destroys it after each test, so the module no longer declares
 
 Changed in 3.3.0: the resolution selector is locked as a slider over the same
 four sizes the drop-down offered.
+Changed in 4.1.0: the range span under the slider is locked too (W2-4).
 """
 
 import tkinter as tk
@@ -123,6 +124,14 @@ class TestWiredWidgets:
 
         parent.tk.call(scales[0].cget("command"), "0")
         assert kwargs["resolution"].get() == "600×600"
+
+    def test_resolution_slider_carries_the_shared_span_caption(
+        self, parent: tk.Frame
+    ) -> None:
+        """Changed in 4.1.0: W2-4 uses the window's range span."""
+        _build(parent)
+        texts = _descendant_texts(parent)
+        assert "600 to 1200 px" in texts
 
 
 class TestStandaloneMode:

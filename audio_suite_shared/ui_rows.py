@@ -30,7 +30,9 @@ two-ended range from the same pieces as the standalone tools.
 # combobox can bind its displayed labels to a stored-id variable, and both
 # surfaces can build a multi-line pattern box from the same spec
 # (PLAN_2026-12-26_parameter_consistency.md P0-3, CT-3, W2-2).  A folder field
-# and a single-line text field share one row builder each (W2-3).
+# and a single-line text field share one row builder each (W2-3).  A choice
+# slider can show labels while writing stored ids through
+# ``spec_choice_slider_row`` (W2-4).
 
 import tkinter as tk
 from collections.abc import Sequence
@@ -503,6 +505,90 @@ def bind_spec_choice(
     stored_var.trace_add("write", _from_stored)
     combo.bind("<<ComboboxSelected>>", _from_display, add="+")
     return display
+
+
+#: Attribute a bound choice slider keeps its stored-id variable under.
+_BOUND_STORED_VAR_ATTR = "_bound_stored_variable"
+
+
+def spec_choice_slider_row(
+    parent: tk.Misc,
+    spec: ParameterSpec,
+    stored_var: tk.StringVar,
+    *,
+    range_text: str = "",
+    label_width: int = 22,
+    length: int = 220,
+) -> tk.Scale:
+    """Pack a snapping slider that shows labels and writes stored ids.
+
+    The slider prints the friendly choice label above its track and moves over
+    the choice indices, while *stored_var* keeps the stable id behind the
+    shown label, so a saved file, a CLI launch or a batch argument reads the
+    same value it always did.  The Scale carries *stored_var* under
+    ``_bound_stored_variable`` so a layout contract can see both variables.
+
+    Args:
+        parent: Container frame.
+        spec: The choice parameter description; it must declare choices.
+        stored_var: Variable holding the stored id.
+        range_text: Caption for the span, when the labels do not name it.
+        label_width: Character width reserved for the label column.
+        length: Track length in pixels.
+
+    Returns:
+        The Scale.
+
+    Raises:
+        ValueError: If *spec* declares no choices.
+    """
+    if not spec.choices:
+        raise ValueError("spec_choice_slider_row: spec needs choices")
+    display = tk.StringVar(
+        master=parent,
+        value=spec.display_for_stored(str(stored_var.get())),
+    )
+    label = spec.label[:-1] if spec.label.endswith(":") else spec.label
+    scale = choice_slider_row(
+        parent,
+        label,
+        display,
+        spec.display_values(),
+        range_text=range_text,
+        label_width=label_width,
+        length=length,
+    )
+    setattr(scale, _BOUND_STORED_VAR_ATTR, stored_var)
+    updating = [False]
+
+    def _from_stored(*_args: object) -> None:
+        """Show the label for a stored id written from elsewhere."""
+        if updating[0]:
+            return
+        shown = spec.display_for_stored(str(stored_var.get()))
+        if display.get() != shown:
+            updating[0] = True
+            try:
+                display.set(shown)
+            finally:
+                updating[0] = False
+
+    def _from_display(*_args: object) -> None:
+        """Write the stored id for the label the slider picked."""
+        if updating[0]:
+            return
+        stored = spec.to_stored(display.get())
+        if stored is not None and str(stored_var.get()) != stored:
+            updating[0] = True
+            try:
+                stored_var.set(stored)
+            finally:
+                updating[0] = False
+
+    stored_var.trace_add("write", _from_stored)
+    display.trace_add("write", _from_display)
+    _from_display()
+    return scale
 
 
 def _range_text(low: float, high: float) -> str:

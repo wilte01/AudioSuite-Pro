@@ -35,10 +35,10 @@ Changed in 3.8.0: refreshes the sale-pack figures for the WP-12 tree
 the superseded list.
 
 Changed in 4.1.0: refreshes the superseded figure list for the Channel Tools,
-Track Splitter, Tag-Based File Reorganizer and CD Ripper trees, replaces the
-Markdown source-comment lock with a figure constant, checks the deck's constants
-against the live tree and derives the commit day span from git history instead
-of a constant.
+Track Splitter, Tag-Based File Reorganizer, CD Ripper and Album Art Normalizer
+trees, replaces the Markdown source-comment lock with a figure constant, checks
+the deck's constants against the live tree and derives the commit day span from
+git history instead of a constant.
 """
 
 from __future__ import annotations
@@ -441,6 +441,29 @@ SUPERSEDED_FIGURES = (
     "£834,000",
     "£834k",
     "£286k / £445k / £834k",
+    "195,201",
+    "249,891",
+    "13,521",
+    "16,881",
+    "589",
+    "445,092",
+    "6,358",
+    "8,093",
+    "11,127",
+    "286,131",
+    "834,548",
+    "195k",
+    "195,000",
+    "250k",
+    "61,751",
+    "£286k",
+    "£835k",
+    "£445k",
+    "£286k–£835k",
+    "£286k - 835k (central ~445k)",
+    "£286k / £445k / £835k",
+    "~£445,000",
+    "£29k–£250k",
 )
 
 #: Sale sources that must each quote the live commit count.

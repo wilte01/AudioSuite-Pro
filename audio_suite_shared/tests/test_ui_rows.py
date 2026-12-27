@@ -8,13 +8,17 @@ indices must keep its read-only label - a typed index would name a choice the
 tool never offers.
 
 Changed in 3.3.1: the typed value box and its locks.
+Changed in 4.1.0: adds the spec-driven choice slider row (W2-4).
 """
 
 from __future__ import annotations
 
 import tkinter as tk
 
+import pytest
+
 from audio_suite_shared import ui_rows
+from audio_suite_shared.parameter_spec import Choice, ParameterSpec
 
 
 def _entry_of(scale: tk.Scale) -> tk.Entry:
@@ -95,3 +99,106 @@ class TestTypedValueBox:
 
         block = scale.master.master
         assert not any(isinstance(child, tk.Entry) for child in block.winfo_children())
+
+
+def _resolution_spec() -> ParameterSpec:
+    """Return a choice slider shaped like the Album Art Normalizer's."""
+    return ParameterSpec(
+        key="resolution",
+        label="Embedded Image Resolution:",
+        kind="choice_slider",
+        default="800",
+        choices=(
+            Choice(label="600×600", stored="600"),
+            Choice(label="800×800", stored="800"),
+            Choice(label="1000×1000", stored="1000"),
+        ),
+        saved_key="demo_size",
+    )
+
+
+def _label_texts(widget: tk.Misc) -> list[str]:
+    """Return every label text under *widget*."""
+    texts: list[str] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Label):
+            texts.append(str(child.cget("text")))
+        texts.extend(_label_texts(child))
+    return texts
+
+
+def _shown_choice_text(parent: tk.Frame, scale: tk.Scale) -> str:
+    """Return the text printed above a choice slider's track."""
+    label = scale.master.master.winfo_children()[0]
+    assert isinstance(label, tk.Label)
+    return str(parent.getvar(str(label.cget("textvariable"))))
+
+
+class TestSpecChoiceSliderRow:
+    """Changed in 4.1.0: a choice slider shows labels and writes stored ids."""
+
+    def test_a_drag_writes_the_stored_id_and_shows_the_label(
+        self, parent: tk.Frame
+    ) -> None:
+        stored = tk.StringVar(parent, value="800")
+        scale = ui_rows.spec_choice_slider_row(parent, _resolution_spec(), stored)
+
+        assert getattr(scale, "_bound_stored_variable", None) is stored
+        assert stored.get() == "800"
+        assert _shown_choice_text(parent, scale) == "800×800"
+
+        parent.tk.call(scale.cget("command"), "2")
+        assert stored.get() == "1000"
+        assert _shown_choice_text(parent, scale) == "1000×1000"
+
+        parent.tk.call(scale.cget("command"), "0")
+        assert stored.get() == "600"
+        assert _shown_choice_text(parent, scale) == "600×600"
+
+    def test_a_stored_id_written_elsewhere_moves_the_label(
+        self, parent: tk.Frame
+    ) -> None:
+        stored = tk.StringVar(parent, value="800")
+        scale = ui_rows.spec_choice_slider_row(parent, _resolution_spec(), stored)
+
+        stored.set("600")
+
+        assert _shown_choice_text(parent, scale) == "600×600"
+        assert int(float(scale.get())) == 0
+
+    def test_an_unknown_stored_id_falls_back_to_the_default_stop(
+        self, parent: tk.Frame
+    ) -> None:
+        stored = tk.StringVar(parent, value="999")
+        scale = ui_rows.spec_choice_slider_row(parent, _resolution_spec(), stored)
+
+        assert stored.get() == "800"
+        assert _shown_choice_text(parent, scale) == "800×800"
+
+    def test_the_label_and_range_caption_match_the_window(
+        self, parent: tk.Frame
+    ) -> None:
+        stored = tk.StringVar(parent, value="800")
+        scale = ui_rows.spec_choice_slider_row(
+            parent, _resolution_spec(), stored, range_text="600 to 1000 px"
+        )
+
+        texts = _label_texts(parent)
+        assert "Embedded Image Resolution:" in texts
+        assert "600 to 1000 px" in texts
+        assert _shown_choice_text(parent, scale) == "800×800"
+
+    def test_a_spec_without_choices_is_refused(self, parent: tk.Frame) -> None:
+        spec = ParameterSpec(
+            key="level",
+            label="Level:",
+            kind="slider",
+            default=0.0,
+            minimum=0.0,
+            maximum=1.0,
+            saved_key="demo_level",
+        )
+        with pytest.raises(ValueError, match="choices"):
+            ui_rows.spec_choice_slider_row(
+                parent, spec, tk.StringVar(parent, value="0")
+            )

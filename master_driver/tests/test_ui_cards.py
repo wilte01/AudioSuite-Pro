@@ -1,4 +1,5 @@
 # Changed in 4.1.0: W2-3 CD Ripper card labels, choices, notes and shared values.
+# Changed in 4.1.0: W2-4 Album Art Normalizer card stops and shared values.
 # Changed in 4.1.0: W2-2 File Reorganizer card labels, choices, multiline boxes.
 # Changed in 4.1.0: W2-1 Track Splitter card labels, caption and Browse title.
 # Changed in 3.8.0: Tag Field Updater rule template combo (WP-8).
@@ -567,6 +568,13 @@ def _slider_value_variables(widget) -> list[str]:
             found.append(str(children[0].cget("textvariable")))
         except tk.TclError:
             continue
+        # Changed in 4.1.0: a bound choice slider shows a label variable while
+        # writing its stored-id variable, so that variable is named too.
+        for child in track.winfo_children():
+            if isinstance(child, tk.Scale):
+                bound = getattr(child, "_bound_stored_variable", None)
+                if bound is not None:
+                    found.append(str(bound))
     return found
 
 
@@ -2650,13 +2658,35 @@ class TestAlbumArtNormalizerCardExecuted:
         scale = next(
             widget
             for widget in _find_widgets_by_class(parent, tk.Scale)
-            if str(widget.master.master.winfo_children()[0].cget("textvariable"))
-            == str(state.art_normalizer_size)
+            if getattr(widget, "_bound_stored_variable", None)
+            is state.art_normalizer_size
         )
+        block = scale.master.master
+        value_label = block.winfo_children()[0]
+        assert isinstance(value_label, tk.Label)
+        shown = value_label.cget("textvariable")
+        assert state.art_normalizer_size.get() == "800"
+        assert str(parent.getvar(str(shown))) == "800×800"
+
         parent.tk.call(scale.cget("command"), "3")
         assert state.art_normalizer_size.get() == "1200"
+        assert str(parent.getvar(str(shown))) == "1200×1200"
         parent.tk.call(scale.cget("command"), "0")
         assert state.art_normalizer_size.get() == "600"
+        assert str(parent.getvar(str(shown))) == "600×600"
+
+        # A value written from elsewhere (a saved restore or the driver) moves
+        # the label with it.
+        state.art_normalizer_size.set("1000")
+        assert str(parent.getvar(str(shown))) == "1000×1000"
+
+    def test_resolution_row_has_the_shared_label_and_span(self, parent, root, _import):
+        """Changed in 4.1.0: W2-4 shows the window's label and 600 to 1200 px."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert "Embedded Image Resolution:" in labels
+        assert "600 to 1200 px" in labels
 
 
 class TestRestorationCardExecuted:

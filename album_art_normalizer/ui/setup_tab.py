@@ -1,5 +1,7 @@
 # Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
 # guide (Phase 1).
+# Changed in 4.1.0: the resolution label, stops and range caption come from
+# the shared parameter definition (W2-4).
 """
 setup_tab.py — Setup tab for Album Art Normalizer.
 
@@ -23,7 +25,7 @@ from typing import Any
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, choice_slider_row
 
-from ..core.art_processor import RESOLUTION_LABELS
+from ..core import parameters
 
 
 def build(
@@ -108,13 +110,14 @@ class _SetupFrame(BaseSetupFrame):
 
         # The four sizes are a range, so the selector is a slider that can
         # only land on one of them; the variable still holds the label the
-        # normaliser reads.
+        # normaliser reads.  The label, stops and span come from the shared
+        # parameter definition so the card shows the same (W2-4).
         choice_slider_row(
             self,
-            "Embedded Image Resolution",
+            parameters.RESOLUTION_LABEL.rstrip(":"),
             self._resolution,
-            list(RESOLUTION_LABELS),
-            range_text="600 to 1200 px",
+            list(parameters.RESOLUTION_LABELS),
+            range_text=parameters.RESOLUTION_RANGE_TEXT,
             length=160,
         )
 

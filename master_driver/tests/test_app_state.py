@@ -1,5 +1,5 @@
 """
-Changed in 4.1.0: W2-3, W2-2 and W2-1 shared saved preferences.
+Changed in 4.1.0: W2-4, W2-3, W2-2 and W2-1 shared saved preferences.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
@@ -1500,4 +1500,77 @@ class TestCdRipperSharedPreferences:
         assert data["cd_ripper_tracks"] == "2,4"
         assert data["cd_ripper_cue"] is True
         for key in self._KEYS:
+            assert key not in data["card_settings"]
+
+
+class TestAlbumArtNormalizerSharedPreferences:
+    """Changed in 4.1.0: W2-4 gives Album Art Normalizer one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from album_art_normalizer.utils import config as art_config
+
+        suite_config._invalidate_cache()
+        art_config.save_size("1200")
+        art_config.save_recursive(True)
+
+        fresh = AppState()
+
+        assert fresh.art_normalizer_size.get() == "1200"
+        assert fresh.art_normalizer_recursive.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from album_art_normalizer.utils import config as art_config
+        from master_driver.ui.cards import album_art_normalizer_card
+
+        frame = tk.Frame(root)
+        try:
+            album_art_normalizer_card.build(frame, state)
+            state.art_normalizer_size.set("1200")
+            state.art_normalizer_recursive.set(True)
+        finally:
+            frame.destroy()
+
+        assert art_config.load_size() == "1200"
+        assert art_config.load_recursive() is True
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        state.art_normalizer_size.set("1200")
+        state.art_normalizer_recursive.set(True)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in ("art_normalizer_size", "art_normalizer_recursive"):
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "art_normalizer_size": "1200",
+                        "art_normalizer_recursive": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.art_normalizer_size.get() == "1200"
+        assert fresh.art_normalizer_recursive.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["art_normalizer_size"] == "1200"
+        assert data["art_normalizer_recursive"] is True
+        for key in ("art_normalizer_size", "art_normalizer_recursive"):
             assert key not in data["card_settings"]

@@ -23,6 +23,18 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Album Art Normalizer card and window now show the same parameters with
+  the same labels, stops and saved values.** Both surfaces offer the same
+  `Include subfolders` switch and `Embedded Image Resolution:` slider with
+  the same four stops (`600×600`, `800×800`, `1000×1000`, `1200×1200`),
+  the same `800×800` start and the same `600 to 1200 px` span caption. The
+  slider shows the size label while still storing and passing the pixel
+  number (`600`, `800`, `1000` or `1200`) to `--size`, so existing saved
+  values and command lines are unchanged. The resolution and the subfolder
+  choice are saved once and shared between the window and the card, so
+  either surface opens on the value last saved by the other; an old saved
+  card value is read once and moved to the shared setting on the next
+  window run or card save.
 - **CD Ripper card and window now show the same parameters with the same
   names, order, choices and saved values.** Both surfaces label the format
   `Output Format:` and list `FLAC`, `MP3`, `OGG`, `M4A`, `WAV` and `Opus`

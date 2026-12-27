@@ -32,14 +32,14 @@ The GUI also checks for folder.jpg directly inside the selected directory. When 
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the folder picker, the **Embedded Image Resolution:** slider, run mode, and shared controls. The folder must exist and be a directory. Select the folder containing .mp3 or .flac files whose embedded artwork you want to resize to a consistent standard. The slider snaps to 600×600, 800×800, 1000×1000 and 1200×1200, opens at 800×800, and prints the chosen size above its track with the 600 to 1200 pixel span at its right. The last-used directory can be restored from the shared suite configuration.
+Setup contains the folder picker, the **Embedded Image Resolution:** slider, run mode, and shared controls. The folder must exist and be a directory. Select the folder containing .mp3 or .flac files whose embedded artwork you want to resize to a consistent standard. The slider snaps to 600×600, 800×800, 1000×1000 and 1200×1200, opens at 800×800, and prints the chosen size above its track with the 600 to 1200 px span at its right. The chosen size is saved as a shared value, and the Master Driver card opens on the same value. The last-used directory can be restored from the shared suite configuration.
 
 - **Dry Run: **Use for a preview pass before writing artwork changes.
 - **Live Update: **Permits resized embedded artwork to be saved to audio files.
 - **Auto Start: **Starts processing automatically when inherited from the Master Driver.
 - **Auto End: **Closes the application about two seconds after completion when enabled.
 - **Clear Logs and Parallel: **Mirror Master Driver state and are display-only for this tool's standalone processing path.
-- **Include subfolders: **Also reads the selected folder's sub-folders, writing each file's artwork to that file. Off (the default) scans the selected folder only. The choice is saved for the next run, and the run report's header states `Sub-folders: yes` or `Sub-folders: no`.
+- **Include subfolders: **Also reads the selected folder's sub-folders, writing each file's artwork to that file. Off (the default) scans the selected folder only. The choice is saved as a shared value, so the next run and the Master Driver card open on it, and the run report's header states `Sub-folders: yes` or `Sub-folders: no`.
 
 ### Processing
 
@@ -77,7 +77,7 @@ The --size option is an integer square dimension and defaults to 800. `--recursi
 
 ## Master Driver
 
-In the Master Driver, open UTIL and select Album Art Normalizer. The card uses the shared directory, run mode and run controls and launches the tool with the selected path and mode. Its **Embedded Image Resolution** control is a slider over the same four sizes, so the batch gets a value the window accepts. The standalone GUI exposes all four resolution choices. A driver launch can inherit control values and auto-start behaviour.
+In the Master Driver, open UTIL and select Album Art Normalizer. The card uses the shared directory, run mode and run controls and launches the tool with the selected path and mode. Its rows follow the standalone window: **Include subfolders** first, then **Embedded Image Resolution:**, a slider over the same four stops (600×600, 800×800, 1000×1000 and 1200×1200) that opens at 800×800 and prints the chosen size above its track with the 600 to 1200 px span. The slider shows the size label while storing the pixel number (600, 800, 1000 or 1200) for `--size`. The resolution and the subfolder choice are each one saved value, shared with the window, so both surfaces open on what the other last saved. A driver launch can inherit control values and auto-start behaviour.
 
 ## Safety and Recovery
 
