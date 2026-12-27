@@ -22,6 +22,7 @@ from audio_suite_shared import channel_ops
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from channel_tools.app import ChannelToolsApp
 from channel_tools.core import parameters
+from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from master_driver.ui.cards import channel_tools_card
 from tests.tk_cleanup import destroy_tk_tree
 
@@ -78,12 +79,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Duplicate Finder", "§5.10", "deferred", "Phase 4 wave not started"),
     Surface("Restoration (Declip)", "§5.11", "deferred", "Phase 4 wave not started"),
     Surface("Spectral Repair", "§5.12", "deferred", "Phase 4 wave not started"),
-    Surface(
-        "Tag-Based File Reorganizer",
-        "§5.13",
-        "deferred",
-        "Phase 2 wave not started",
-    ),
+    Surface("Tag-Based File Reorganizer", "§5.13", "live"),
     Surface("Tag Editor", "§5.14", "deferred", "Phase 4 wave not started"),
     Surface("Tag Field Updater", "§5.15", "deferred", "Phase 4 wave not started"),
     Surface("Track Splitter", "§5.16", "live"),
@@ -170,6 +166,28 @@ EXPECTED_TRACK_SPLITTER: tuple[Control, ...] = (
 )
 
 
+#: The canonical Tag-Based File Reorganizer contract from the plan's W2-2 row.
+EXPECTED_FILE_REORGANIZER: tuple[Control, ...] = (
+    Control(kind="folder", label="Destination Directory:", default=""),
+    Control(
+        kind="choice",
+        label="Action:",
+        choices=("Copy", "Move"),
+        default="Copy",
+    ),
+    Control(
+        kind="multiline",
+        label="Specific Artists Pattern:",
+        default=DEFAULT_SPECIFIC,
+    ),
+    Control(
+        kind="multiline",
+        label="Various Artists Pattern:",
+        default=DEFAULT_VARIOUS,
+    ),
+)
+
+
 def _values(widget: ttk.Combobox) -> tuple[str, ...]:
     """Return a combobox's values as a tuple of strings."""
     raw: Any = widget.cget("values")
@@ -230,6 +248,8 @@ def _controls(root_widget: tk.Misc) -> list[Control]:
                 value = widget.getvar(variable)
                 found.append(Control(kind="switch", label=text, default=bool(value)))
         elif isinstance(widget, ttk.Combobox):
+            if _row_label(widget) == "Presets:":
+                return
             found.append(
                 Control(
                     kind="choice",
@@ -249,6 +269,14 @@ def _controls(root_widget: tk.Misc) -> list[Control]:
                     ),
                     step=float(widget.cget("resolution")),
                     default=float(widget.get()),
+                )
+            )
+        elif isinstance(widget, tk.Text):
+            found.append(
+                Control(
+                    kind="multiline",
+                    label=_row_label(widget),
+                    default=widget.get("1.0", "end-1c"),
                 )
             )
         elif isinstance(widget, (tk.Entry, ttk.Entry)):
@@ -364,7 +392,11 @@ class TestRegistry:
         live = [
             surface.name for surface in SURFACES if surface.status in {"pilot", "live"}
         ]
-        assert live == ["Channel Tools", "Track Splitter"]
+        assert live == [
+            "Channel Tools",
+            "Tag-Based File Reorganizer",
+            "Track Splitter",
+        ]
 
     def test_every_deferred_surface_has_a_reason_and_an_audit_reference(
         self,
@@ -461,3 +493,76 @@ class TestTrackSplitterParity:
         _build_track_splitter_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_TRACK_SPLITTER)
+
+
+def _build_file_reorganizer_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the File Reorganizer window into a Toplevel below *parent*."""
+    from file_reorganizer.app import FileReorganizerApp
+
+    monkeypatch.setattr(sys, "argv", ["file_reorganizer"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    FileReorganizerApp(top)
+    return top
+
+
+def _build_file_reorganizer_card(parent: tk.Frame) -> None:
+    """Build the File Reorganizer card with the state it reads."""
+    from master_driver.ui.cards import file_reorganizer_card
+
+    toggle = tk.BooleanVar(master=parent, value=True)
+    state = SimpleNamespace(
+        module_toggles={"file_reorganizer": toggle},
+        file_reorg_output_dir=tk.StringVar(master=parent, value=""),
+        file_reorg_action=tk.StringVar(master=parent, value="copy"),
+        file_reorg_specific_pattern=tk.StringVar(master=parent, value=DEFAULT_SPECIFIC),
+        file_reorg_various_pattern=tk.StringVar(master=parent, value=DEFAULT_VARIOUS),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    file_reorganizer_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestFileReorganizerParity:
+    """W2-2: the File Reorganizer window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from file_reorganizer.core import parameters as reorg_parameters
+
+        specs = reorg_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_FILE_REORGANIZER
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_FILE_REORGANIZER
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_FILE_REORGANIZER
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "file_reorganizer_dest_dir",
+            "file_reorganizer_action",
+            "file_reorganizer_specific_pattern",
+            "file_reorganizer_various_pattern",
+        ]
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_file_reorganizer_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_FILE_REORGANIZER)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_file_reorganizer_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_FILE_REORGANIZER)

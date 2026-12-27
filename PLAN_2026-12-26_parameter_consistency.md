@@ -567,6 +567,44 @@ guide/layout review outcome here as work lands.
   derived `STATE_VARIABLES` and `EXTERNAL_CARD_SETTINGS` from `PARAMETERS`;
   collapsed the slider config wrappers and card trace blocks into shared
   helpers, and made the guides' shared-settings wording plainer.
+- W2-2 red-then-green: the new `file_reorganizer/tests/test_parameters.py`
+  failed collection with `ImportError: cannot import name 'parameters' from
+  'file_reorganizer.core'`; in the same red run 9 assertions failed across
+  `tests/test_parameter_parity.py` (3), `master_driver/tests/test_app_state.py`
+  (4) and `audio_suite_shared/tests/test_suite_config.py` (2), with 5 passing.
+  After the shared definitions, config store, window/card alignment and
+  app-state seed, the focused sets pass: 77 window/card/per-setting locks,
+  35 parity/state/shared-store locks, 21 utility card option-parity locks, the
+  full parity file (12 tests), and 328 guide-link and changelog checks.
+- W2-2 decisions: both surfaces show four rows in order - `Destination
+  Directory:`, `Action:`, `Specific Artists Pattern:` and `Various Artists
+  Pattern:` - with no group headings (notebook and radio group removed under
+  D6/D4). The destination is required, so its shared hint is the required
+  caption (not an optional hint): the card's existing sentence shows in red
+  only while the folder is blank, and the blank launch message is
+  `Destination Directory is required — choose a destination folder.` Both
+  Browse dialogs use `Select Destination Directory`. `Action:` is a read-only
+  combobox showing `Copy` and `Move` while storing `copy` and `move`; both
+  pattern boxes are stacked multi-line `tk.Text` editors using the same
+  `DEFAULT_SPECIFIC` and `DEFAULT_VARIOUS` templates on both surfaces. The
+  four saved keys stay `file_reorganizer_dest_dir`, `file_reorganizer_action`,
+  `file_reorganizer_specific_pattern` and
+  `file_reorganizer_various_pattern`, shared top-level with `legacy_key` /
+  `external_card_setting_aliases` fallback to old nested `card_settings`
+  values; card state variables stay `file_reorg_*`. Tag-Based File
+  Reorganizer is a live parity entry alongside Channel Tools and Track
+  Splitter; no allowlist exception was added.
+- W2-2 guide/layout review: the File Reorganizer guide names the Action
+  drop-down, the two stacked multi-line pattern boxes, shared defaults and
+  shared saved store, the card rows, the shared Browse title, the required
+  caption and the new blank message; the Master Driver guide names the four
+  card rows and shared saved values. Both `.docx` files were regenerated.
+  File Reorganizer's three figures were recaptured and the Setup figure was
+  inspected: Destination Directory row, Action combobox showing Copy with
+  Guide: Mode beside it, and Specific Artists Pattern / Various Artists
+  Pattern stacked multi-line boxes, with no headings and the canonical labels.
+  Widget-order, caption, Browse-title and round-trip tests cover both surfaces.
+- W2-2 gate and commit result: compileall exited 0; ruff check and ruff format --check passed (1,309 files formatted); bare mypy passed (679 source files); bandit reported 0 High, 0 Medium (94 Low); bare pytest ran 16,814 passed, 2 skipped, 38 deselected (coverage 91.61%); guide-links, changelog, changed-in budget, release-note and buyer locks passed, with sale-pack deck and PDFs rebuilt; commit pending.
 
 ## Not in this plan
 

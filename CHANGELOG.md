@@ -35,6 +35,22 @@ used once, and every bullet belongs to exactly one of them.
   shared between the standalone window and the card, so a choice changed
   on one surface opens on the other as well; an old saved card value is
   read once and moved to the shared setting on the next card save.
+- **Tag-Based File Reorganizer card and window now show the same parameters
+  with the same names, order, choices and saved values.** Both surfaces label
+  the folder `Destination Directory:`, with the same red required caption
+  while it is blank. `Action:` is a drop-down that shows `Copy` and `Move`
+  while still saving `copy` or `move`, replacing the window's radio buttons
+  and the card's raw-id list. Both pattern templates sit in stacked
+  multi-line boxes labelled `Specific Artists Pattern:` and `Various Artists
+  Pattern:` after `Action:`, so the card can now hold multi-line templates
+  and the window no longer hides them behind tabs. The order is destination,
+  action, specific pattern, then various pattern, with the same default
+  templates on both surfaces and the same Browse dialog title, `Select
+  Destination Directory`. The destination, action and both patterns are
+  saved once and shared between the window and the card, so either surface
+  opens on the value last saved by the other. A blank destination on the
+  card blocks the step with "Destination Directory is required — choose a
+  destination folder."
 
 ## [4.0.0] - 2026-12-25
 

@@ -1,4 +1,4 @@
-# Changed in 3.5.1: launch validation uses the UTIL card population.
+# Changed in 4.1.0: W2-2 destination message; UTIL launch lock (3.5.1).
 # Changed in 2.7.0: every stage alone launches.
 """
 test_tool_launcher.py — Tests for master_driver/tool_launcher.py.
@@ -175,7 +175,7 @@ class TestLaunchUtilityValidation:
 
         dialog_text = launch_mocks.show_message.call_args.args[2]
         assert "File Reorganizer" in dialog_text
-        assert "Output Directory is required" in dialog_text
+        assert "Destination Directory is required" in dialog_text
         launch_mocks.thread.assert_not_called()
 
     def test_stem_separator_with_its_folder_launches(

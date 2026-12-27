@@ -83,7 +83,13 @@ from channel_tools.core.parameters import (
     EXTERNAL_CARD_SETTINGS as CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS,
 )
 from channel_tools.utils import config as channel_tools_config
-from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
+from file_reorganizer.core.parameters import (
+    CARD_SETTING_ALIASES as FILE_REORGANIZER_CARD_SETTING_ALIASES,
+)
+from file_reorganizer.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS,
+)
+from file_reorganizer.utils import config as file_reorganizer_config
 from library_stats.utils.cli_args import INCREMENTAL_SCAN
 from music_format_converter.core.encoding_options import (
     RATE_MODES as CONVERTER_RATE_MODES,
@@ -300,7 +306,12 @@ class AppState:
 
     card_setting_names: tuple[str, ...] = CARD_SETTING_NAMES
     external_card_setting_names: tuple[str, ...] = (
-        CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
+        CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
+        + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
+        + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
+    )
+    external_card_setting_aliases: dict[str, str] = dict(
+        FILE_REORGANIZER_CARD_SETTING_ALIASES
     )
     """All tkinter variables for the Master Driver, grouped logically.
 
@@ -599,10 +610,19 @@ class AppState:
         # Changed in 3.4.0: both pattern editors start at the templates the
         # window pre-fills, so a batch that never edits them builds the same
         # tree a hand run does.
-        self.file_reorg_output_dir = tk.StringVar(master, value="")
-        self.file_reorg_action = tk.StringVar(master, value="copy")
-        self.file_reorg_specific_pattern = tk.StringVar(master, value=DEFAULT_SPECIFIC)
-        self.file_reorg_various_pattern = tk.StringVar(master, value=DEFAULT_VARIOUS)
+        # Changed in 4.1.0: W2-2 seeds the card from the one shared store.
+        self.file_reorg_output_dir = tk.StringVar(
+            master, value=file_reorganizer_config.load_dest_dir()
+        )
+        self.file_reorg_action = tk.StringVar(
+            master, value=file_reorganizer_config.load_action()
+        )
+        self.file_reorg_specific_pattern = tk.StringVar(
+            master, value=file_reorganizer_config.load_specific_pattern()
+        )
+        self.file_reorg_various_pattern = tk.StringVar(
+            master, value=file_reorganizer_config.load_various_pattern()
+        )
 
         # ── CD Ripper controls ────────────────────────────────────────────────
         self.cd_ripper_output_dir = tk.StringVar(master, value="")

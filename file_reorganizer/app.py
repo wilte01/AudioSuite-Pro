@@ -59,6 +59,9 @@ Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window keeps only its own settings mapping (D58).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
+# Changed in 4.1.0: W2-2 builds the Setup rows from the shared parameter
+# definitions, with the shared destination caption, action combobox and
+# two stacked multi-line pattern boxes (no notebook or radio group).
 
 from __future__ import annotations
 
@@ -73,7 +76,7 @@ from dataclasses import dataclass
 from tkinter import filedialog, ttk
 from typing import Any
 
-from audio_suite_shared import styles, suite_config, ui_common
+from audio_suite_shared import styles, suite_config, ui_common, ui_rows
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import (
@@ -87,7 +90,7 @@ from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
-from .core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
+from .core import parameters
 from .core.engine import FileReorganizer, ReorganizerStats
 from .utils import cli_args
 from .utils.config import load_settings, save_settings
@@ -190,6 +193,7 @@ class FileReorganizerApp(SuiteApp):
         self._closing = False
         self._run_started = 0.0
         self._log_entries: list[str] = []
+        self.dest_caption: tk.Label | None = None
 
         # ── Build the shared shell (Help bar, notebook, Processing, Results) ──
         super().__init__(root)
@@ -287,67 +291,79 @@ class FileReorganizerApp(SuiteApp):
         ).pack(side=tk.LEFT)
 
         # ── Destination ───────────────────────────────────────────────────────
-        dest_frame = tk.Frame(frame, bg=styles.BG_WHITE)
-        dest_frame.pack(fill="x", pady=5)
-        ui_common.path_row(
-            dest_frame, "Destination Directory:", self.dest_dir, self._browse_dest
+        dest_row = tk.Frame(frame, bg=styles.BG_WHITE)
+        dest_row.pack(fill="x", pady=5)
+        tk.Label(
+            dest_row,
+            text=parameters.DESTINATION_DIR.label,
+            font=styles.FONT_CAPTION,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            width=22,
+            anchor="w",
+        ).pack(side=tk.LEFT)
+        tk.Entry(
+            dest_row,
+            textvariable=self.dest_dir,
+            font=styles.FONT_BODY,
+            bg=styles.BG_WHITE,
+            fg=styles.FG_MAIN,
+            insertbackground=styles.FG_MAIN,
+        ).pack(side=tk.LEFT, fill="x", expand=True, padx=6)
+        tk.Button(
+            dest_row,
+            text="Browse",
+            bg=styles.get_main(),
+            fg="white",
+            font=styles.FONT_BUTTON,
+            padx=8,
+            command=self._browse_dest,
+        ).pack(side=tk.LEFT)
+
+        self.dest_caption = tk.Label(
+            frame,
+            text=parameters.destination_caption(self.dest_dir.get()),
+            font=styles.FONT_CAPTION,
+            fg=styles.COLOR_ERROR,
+            bg=styles.BG_WHITE,
+            anchor="w",
+            justify="left",
+            wraplength=640,
         )
+        self.dest_caption.pack(fill="x", pady=(0, 2))
+        self.dest_dir.trace_add("write", self._on_dest_changed)
 
         # ── Action ────────────────────────────────────────────────────────────
-        action_frame = tk.LabelFrame(
+        action_combo = ui_rows.spec_bound_choice_row(
             frame,
-            text=" Action ",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            padx=15,
-            pady=10,
+            parameters.ACTION,
+            self.action,
+            label_width=22,
+            combo_width=16,
+            pady=(12, 4),
         )
-        action_frame.pack(fill="x", pady=(15, 5))
-
-        for text, value in (("Copy", "copy"), ("Move", "move")):
-            tk.Radiobutton(
-                action_frame,
-                text=text,
-                variable=self.action,
-                value=value,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-                font=styles.FONT_BODY,
-            ).pack(side=tk.LEFT, padx=(0, 15))
-
         ui_common.GuideLink(
-            action_frame,
+            action_combo.master,
             "file_reorganizer.setup.dry_run",
             text="Guide: Mode",
             bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(15, 0))
+        ).pack(side=tk.LEFT, padx=(12, 0))
 
         # ── Pattern templates ─────────────────────────────────────────────────
-        pattern_frame = tk.LabelFrame(
+        self.specific_text = ui_rows.spec_multiline_row(
             frame,
-            text=" Pattern Templates ",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            padx=15,
-            pady=10,
+            parameters.SPECIFIC_PATTERN,
+            label_width=22,
+            height=10,
+            width=90,
         )
-        pattern_frame.pack(fill="both", expand=True, pady=(10, 5))
-
-        pattern_notebook = ttk.Notebook(pattern_frame)
-        pattern_notebook.pack(fill="both", expand=True)
-
-        specific_frame = tk.Frame(pattern_notebook, bg=styles.BG_WHITE)
-        various_frame = tk.Frame(pattern_notebook, bg=styles.BG_WHITE)
-        pattern_notebook.add(specific_frame, text="  Specific Artists  ")
-        pattern_notebook.add(various_frame, text="  Various Artists  ")
-
-        self.specific_text = self._build_pattern_editor(
-            specific_frame, DEFAULT_SPECIFIC
+        self.various_text = ui_rows.spec_multiline_row(
+            frame,
+            parameters.VARIOUS_PATTERN,
+            label_width=22,
+            height=10,
+            width=90,
         )
-        self.various_text = self._build_pattern_editor(various_frame, DEFAULT_VARIOUS)
 
         # ── Buttons ───────────────────────────────────────────────────────────
         # Changed in 3.3.0: bottom-packed, so Preview / Execute / Stop come
@@ -387,34 +403,14 @@ class FileReorganizerApp(SuiteApp):
         )
         self.stop_btn.pack(side=tk.LEFT)
 
-    @staticmethod
-    def _build_pattern_editor(parent: tk.Frame, template: str) -> tk.Text:
-        """Create one pattern template editor.
-
-        Args:
-            parent: The pattern sub-tab frame.
-            template: Initial template text.
-
-        Returns:
-            The text widget, packed and pre-filled.
-        """
-        editor = tk.Text(
-            parent,
-            height=10,
-            width=90,
-            wrap=tk.NONE,
-            font=styles.FONT_MONO,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-            highlightthickness=1,
-            highlightcolor=styles.FG_SUB,
-            relief=tk.SOLID,
-            borderwidth=1,
-        )
-        editor.pack(fill="both", expand=True, padx=5, pady=5)
-        editor.insert("1.0", template)
-        return editor
+    def _on_dest_changed(self, *_args: object) -> None:
+        """Show the shared required caption only while the destination is blank."""
+        caption = parameters.destination_caption(self.dest_dir.get())
+        if (
+            self.dest_caption is not None
+            and str(self.dest_caption.cget("text")) != caption
+        ):
+            self.dest_caption.config(text=caption)
 
     # ── Mode ──────────────────────────────────────────────────────────────────
 
@@ -530,7 +526,7 @@ class FileReorganizerApp(SuiteApp):
 
     def _browse_dest(self) -> None:
         """Pick the destination directory."""
-        d = filedialog.askdirectory(title="Select Destination Directory")
+        d = filedialog.askdirectory(title=parameters.DESTINATION_DIR_DIALOG_TITLE)
         if d:
             self.dest_dir.set(d)
 

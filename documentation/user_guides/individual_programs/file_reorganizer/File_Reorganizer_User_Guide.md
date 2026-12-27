@@ -30,6 +30,7 @@ The workflow is preview-first: Mode is set to Dry Run on launch and shows the pl
 - **Mode: **Dry Run (the default) evaluates every path without writing anything; Live Update performs the selected copy or move. The Preview button always runs a dry scan, whatever the Mode says.
 - **Auto Start / Auto End: **Mirror the Master Driver's orchestration options. Auto Start is driver-only, and a launch from the driver locks the strip so the inherited values stay visible but cannot be changed inside the tool.
 - **Destination Directory: **Base directory prepended to each resolved pattern path. It is required by the CLI and selected in the GUI.
+- **Action: **Choose **Copy** or **Move** from the drop-down. The window and the Master Driver card show the same two choices, and the saved value stays `copy` or `move`.
 - **Copy: **Copies files with shutil.copy2, preserving file metadata such as timestamps and attributes.
 - **Move: **Moves files with shutil.move. Across volumes this may behave as copy followed by delete.
 - **Preview: **Runs the scan and populates the planned destination paths on the Processing tab. A successful preview enables Execute.
@@ -56,6 +57,8 @@ A file with neither a usable album nor title is skipped. A missing or unreadable
 ## Specific Artists and Various Artists
 
 The album artist is compared case-insensitively with the suite's Various Artists aliases. Matching files use the Various Artists template; all other files use the Specific Artists template.
+
+Both the window and the Master Driver card show the two templates in stacked multi-line boxes labelled **Specific Artists Pattern:** and **Various Artists Pattern:**, after **Action:**. Both boxes start at the default templates described below, and both surfaces save the same templates in the shared suite configuration.
 
 The default Specific Artists structure is:
 
@@ -130,7 +133,7 @@ CLI options include --output-dir, --action copy|move, --dry/--live, --specific-p
 
 ## Master Driver Use
 
-From the Master Driver, open UTIL and select Tag-Based File Reorganizer. The utility is standalone and opens its own workflow in the same three tabs. The card carries its own **Output Directory** (required, marked with a red required caption), **Action** (`copy` or `move`), **Specific Artist Pattern** and **Various Artists Pattern** fields, and the batch passes them as `--output-dir`, `--action`, `--specific-pattern` and `--various-pattern`. A blank Output Directory marks the step Blocked before launch with the message "Output Directory is required — choose a destination folder." The selected directory, the Mode and the Auto Start / Auto End options also pass through the driver launch context and appear in the Run Controls strip, which is locked while the tool is driven.
+From the Master Driver, open UTIL and select Tag-Based File Reorganizer. The utility is standalone and opens its own workflow in the same three tabs. The card shows the same four rows as the window, in the same order: **Destination Directory:** (required, marked with a red required caption while blank), **Action:** (**Copy** or **Move** in a drop-down), **Specific Artists Pattern:** and **Various Artists Pattern:** (multi-line boxes starting at the same default templates). The card's Browse dialog uses the same title, **Select Destination Directory**, and the batch passes the values as `--output-dir`, `--action`, `--specific-pattern` and `--various-pattern`. A blank Destination Directory marks the step Blocked before launch with the message "Destination Directory is required — choose a destination folder." Both surfaces save these four values in one shared setting, so a value changed in either opens in the other. The selected directory, the Mode and the Auto Start / Auto End options also pass through the driver launch context and appear in the Run Controls strip, which is locked while the tool is driven.
 
 ## Troubleshooting
 
@@ -144,7 +147,7 @@ From the Master Driver, open UTIL and select Tag-Based File Reorganizer. The uti
 
 ## Configuration and Recovery
 
-Destination, action, Mode and pattern settings are persisted in the shared audio_suite_config.json. The tool can migrate an older reorganizer_config.json once, then remove the legacy file. Live operations are recorded in the suite's file-reorganization batch context.
+Destination, action and pattern settings are saved in the shared audio_suite_config.json and are shared between the window and the Master Driver card. Mode is kept with the other window settings. The tool can migrate an older reorganizer_config.json once, then remove the legacy file. Live operations are recorded in the suite's file-reorganization batch context.
 
 ## Stop, Help and Reports
 

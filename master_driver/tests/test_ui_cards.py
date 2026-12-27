@@ -1,3 +1,4 @@
+# Changed in 4.1.0: W2-2 File Reorganizer card labels, choices, multiline boxes.
 # Changed in 4.1.0: W2-1 Track Splitter card labels, caption and Browse title.
 # Changed in 3.8.0: Tag Field Updater rule template combo (WP-8).
 # Changed in 3.8.0: CD Ripper card dependency order and dependent-control locks.
@@ -2432,6 +2433,16 @@ class TestFileReorganizerCardExecuted:
         var_names = [str(e.cget("textvariable")) for e in entries]
         assert any(str(state.file_reorg_output_dir) in v for v in var_names)
 
+    def test_destination_label_is_the_canonical_one(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert "Destination Directory:" in labels
+        assert "Output Directory:" not in labels
+        assert "Specific Artists Pattern:" in labels
+        assert "Various Artists Pattern:" in labels
+        assert "Specific Artist Pattern:" not in labels
+
     def test_the_destination_is_marked_required(self, parent, root, _import):
         """Changed in 3.4.0: the card says the folder is required."""
         from audio_suite_shared import styles
@@ -2456,6 +2467,85 @@ class TestFileReorganizerCardExecuted:
 
         rewrap_caption(required[0], 700)
         assert int(str(required[0].cget("wraplength"))) == caption_wraplength(700)
+
+    def test_action_combo_shows_copy_move_and_stores_ids(self, parent, root, _import):
+        from tkinter import ttk
+
+        state = _make_state(root)
+        state.file_reorg_action.set("copy")
+        _import.build(parent, state)
+        combo = next(
+            widget
+            for widget in _find_widgets_by_class(parent, ttk.Combobox)
+            if tuple(widget.cget("values")) == ("Copy", "Move")
+        )
+        assert combo.get() == "Copy"
+        assert state.file_reorg_action.get() == "copy"
+
+        combo.set("Move")
+        combo.event_generate("<<ComboboxSelected>>")
+        parent.update()
+        assert state.file_reorg_action.get() == "move"
+
+        state.file_reorg_action.set("copy")
+        parent.update()
+        assert combo.get() == "Copy"
+
+    def test_multiline_pattern_boxes_show_and_store_both_templates(
+        self, parent, root, _import
+    ):
+        state = _make_state(root)
+        state.file_reorg_specific_pattern.set("A/%album%\nB/%artist%")
+        state.file_reorg_various_pattern.set("Various/%album%")
+        _import.build(parent, state)
+        boxes = _find_widgets_by_class(parent, tk.Text)
+        assert len(boxes) == 2
+        row_labels = []
+        for box in boxes:
+            labels = [
+                str(child.cget("text"))
+                for child in box.master.winfo_children()
+                if isinstance(child, tk.Label)
+            ]
+            row_labels.append(labels[0])
+        assert row_labels == [
+            "Specific Artists Pattern:",
+            "Various Artists Pattern:",
+        ]
+        assert boxes[0].get("1.0", "end-1c") == "A/%album%\nB/%artist%"
+        assert boxes[1].get("1.0", "end-1c") == "Various/%album%"
+
+        state.file_reorg_specific_pattern.set("C/%title%")
+        parent.update()
+        assert boxes[0].get("1.0", "end-1c") == "C/%title%"
+
+        boxes[1].delete("1.0", tk.END)
+        boxes[1].insert("1.0", "D/%artist%")
+        boxes[1].edit_modified(True)
+        boxes[1].event_generate("<<Modified>>")
+        parent.update()
+        assert state.file_reorg_various_pattern.get() == "D/%artist%"
+
+    def test_browse_dialog_uses_the_shared_title(
+        self, parent, root, _import, monkeypatch
+    ):
+        from master_driver.ui.cards import _card_base
+
+        calls = []
+        monkeypatch.setattr(
+            _card_base.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        state = _make_state(root)
+        _import.build(parent, state)
+        browse = next(
+            btn
+            for btn in _find_widgets_by_class(parent, tk.Button)
+            if str(btn.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        assert calls and calls[-1].get("title") == "Select Destination Directory"
 
 
 class TestAlbumArtNormalizerCardExecuted:

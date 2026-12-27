@@ -1,4 +1,4 @@
-# Changed in 3.5.1: locks the UNDO guide target and revised ledger destinations.
+# Changed in 4.1.0: MD-34 caption source; UNDO target and ledger locks (3.5.1).
 # Changed in 3.6.0: locks the Waveform Editor Quick Help target and window (WP-1).
 """Locks for guide section targets, moved text and the UI link keys.
 
@@ -74,7 +74,7 @@ KEEP_LIST_TEXT: dict[str, tuple[str, str]] = {
         "Note: Uses its own mode setting, not the Master Driver Mode option",
     ),
     "MD-34": (
-        "master_driver/ui/cards/file_reorganizer_card.py",
+        "file_reorganizer/core/parameters.py",
         "Required — a run copies or moves files into this folder. Choose a "
         "destination before you start the batch.",
     ),
@@ -852,6 +852,12 @@ class TestNoProseCreep:
                         keyword.value
                         for keyword in node.keywords
                         if keyword.arg == "text"
+                    ]
+                elif name == "ParameterSpec":
+                    arguments = [
+                        keyword.value
+                        for keyword in node.keywords
+                        if keyword.arg == "required_hint"
                     ]
                 elif name in self.CAPTION_CALLS:
                     arguments = list(node.args) + [

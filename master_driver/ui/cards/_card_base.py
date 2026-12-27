@@ -77,12 +77,12 @@ from audio_suite_shared import styles
 from audio_suite_shared.parameter_spec import ParameterSpec
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_rows import (
-    bind_spec_choice,
     choice_slider_row,
     discrete_slider_row,
     level_label,
     ordered_pair_command,
     slider_block,
+    spec_bound_choice_row,
 )
 
 if TYPE_CHECKING:
@@ -721,27 +721,15 @@ def add_spec_choice_row(
     Returns:
         The read-only Combobox.
     """
-    row = tk.Frame(body, bg=styles.BG_WHITE)
-    row.pack(fill="x", pady=pady)
-    tk.Label(
-        row,
-        text=spec.label,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=label_width,
-        anchor="w",
-    ).pack(side=tk.LEFT)
     stored_var: tk.StringVar = getattr(state, var_attr)
-    combo = ttk.Combobox(
-        row,
-        state="readonly",
-        width=combo_width,
-        font=styles.FONT_BODY,
+    return spec_bound_choice_row(
+        body,
+        spec,
+        stored_var,
+        label_width=label_width,
+        combo_width=combo_width,
+        pady=pady,
     )
-    combo.pack(side=tk.LEFT, padx=6)
-    bind_spec_choice(combo, stored_var, spec)
-    return combo
 
 
 def add_spec_slider_row(

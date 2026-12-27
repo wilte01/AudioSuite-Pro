@@ -363,18 +363,24 @@ def save_value(key: str, value: object) -> None:
         _save(data)
 
 
-def load_shared_preference(key: str, default: object = None) -> object:
+def load_shared_preference(
+    key: str, default: object = None, *, legacy_key: str = ""
+) -> object:
     """Return a tool's shared preference, or its legacy card copy, or default.
 
     The top-level *key* is the one shared store.  When it is missing, an old
     copy left in the nested ``card_settings`` block is returned instead, so a
-    profile written before the move keeps its value.  Nothing is written on a
-    read; a later :func:`save_card_settings` copies the legacy value to the
-    shared key before it rewrites the nested block.
+    profile written before the move keeps its value.  *legacy_key* names that
+    nested copy when the card variable used a different name from the shared
+    key; it defaults to *key*.  Nothing is written on a read; a later
+    :func:`save_card_settings` copies the legacy value to the shared key
+    before it rewrites the nested block.
 
     Args:
         key: Shared top-level config key.
         default: Value returned when neither location holds one.
+        legacy_key: Nested ``card_settings`` key to fall back to, when it
+            differs from *key*.
 
     Returns:
         The shared value, the legacy nested value, or *default*.
@@ -383,8 +389,9 @@ def load_shared_preference(key: str, default: object = None) -> object:
     if key in data:
         return data[key]
     cards = data.get("card_settings")
-    if isinstance(cards, dict) and key in cards:
-        return cards[key]
+    legacy_name = legacy_key or key
+    if isinstance(cards, dict) and legacy_name in cards:
+        return cards[legacy_name]
     return default
 
 
@@ -493,14 +500,28 @@ def _external_card_setting_names(state: object) -> frozenset[str]:
     return frozenset(str(name) for name in names)
 
 
+def _external_card_setting_aliases(state: object) -> dict[str, str]:
+    """Return card variable -> shared config key, when names differ."""
+    aliases = getattr(state, "external_card_setting_aliases", {})
+    if not isinstance(aliases, dict):
+        return {}
+    return {
+        str(name): str(key)
+        for name, key in aliases.items()
+        if isinstance(name, str) and isinstance(key, str)
+    }
+
+
 def _copy_legacy_external_settings(data: dict[str, Any], state: object) -> None:
     """Copy legacy nested card copies of shared settings to the top level."""
     cards = data.get("card_settings")
     if not isinstance(cards, dict):
         return
+    aliases = _external_card_setting_aliases(state)
     for name in _external_card_setting_names(state):
-        if name not in data and name in cards:
-            data[name] = cards[name]
+        shared_key = aliases.get(name, name)
+        if shared_key not in data and name in cards:
+            data[shared_key] = cards[name]
 
 
 def _card_var_values(state: object) -> dict[str, Any]:

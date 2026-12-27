@@ -1,5 +1,5 @@
 """
-Changed in 4.1.0: W2-1 Track Splitter shared saved preferences.
+Changed in 4.1.0: W2-2 and W2-1 shared saved preferences.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
@@ -979,7 +979,6 @@ class TestCardSettingsPersistence:
     def test_values_save_and_restore_into_a_fresh_state(
         self, state, cfg_path, root
     ) -> None:
-        state.file_reorg_output_dir.set("/music/organised")
         state.converter_output_format.set("wav")
         state.converter_quality.set("medium")
         state.converter_dither.set(False)
@@ -993,7 +992,6 @@ class TestCardSettingsPersistence:
         fresh = AppState()
         suite_config.load_card_settings(fresh)
 
-        assert fresh.file_reorg_output_dir.get() == "/music/organised"
         assert fresh.converter_output_format.get() == "wav"
         assert fresh.converter_quality.get() == "medium"
         assert fresh.converter_dither.get() is False
@@ -1037,7 +1035,7 @@ class TestCardSettingsPersistence:
         suite_config.save_app_state(state)
         data = json.loads(cfg_path.read_text())
 
-        assert data["card_settings"]["file_reorg_output_dir"] == "/saved/with/state"
+        assert "file_reorg_output_dir" not in data["card_settings"]
 
 
 class TestEnrichRecursive:
@@ -1263,3 +1261,102 @@ class TestTrackSplitterSharedPreferences:
 
 
 # Changed in 2.6.0: key_duration reads the shared analysis window (D140).
+
+
+class TestFileReorganizerSharedPreferences:
+    """Changed in 4.1.0: W2-2 gives File Reorganizer one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from file_reorganizer.utils import config as reorg_config
+
+        suite_config._invalidate_cache()
+        reorg_config.save_dest_dir("D:/Out")
+        reorg_config.save_action("move")
+        reorg_config.save_specific_pattern("A/%album%\nB/%artist%")
+        reorg_config.save_various_pattern("Various/%album%")
+
+        fresh = AppState()
+
+        assert fresh.file_reorg_output_dir.get() == "D:/Out"
+        assert fresh.file_reorg_action.get() == "move"
+        assert fresh.file_reorg_specific_pattern.get() == "A/%album%\nB/%artist%"
+        assert fresh.file_reorg_various_pattern.get() == "Various/%album%"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from file_reorganizer.utils import config as reorg_config
+        from master_driver.ui.cards import file_reorganizer_card
+
+        frame = tk.Frame(root)
+        try:
+            file_reorganizer_card.build(frame, state)
+            state.file_reorg_output_dir.set("D:/Out")
+            state.file_reorg_action.set("move")
+            state.file_reorg_specific_pattern.set("A/%album%\nB/%artist%")
+            state.file_reorg_various_pattern.set("Various/%album%")
+        finally:
+            frame.destroy()
+
+        assert reorg_config.load_dest_dir() == "D:/Out"
+        assert reorg_config.load_action() == "move"
+        assert reorg_config.load_specific_pattern() == "A/%album%\nB/%artist%"
+        assert reorg_config.load_various_pattern() == "Various/%album%"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        state.file_reorg_output_dir.set("D:/Out")
+        state.file_reorg_action.set("move")
+        state.file_reorg_specific_pattern.set("sp")
+        state.file_reorg_various_pattern.set("va")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in (
+            "file_reorg_output_dir",
+            "file_reorg_action",
+            "file_reorg_specific_pattern",
+            "file_reorg_various_pattern",
+        ):
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "file_reorg_output_dir": "D:/Old",
+                        "file_reorg_action": "move",
+                        "file_reorg_specific_pattern": "old sp",
+                        "file_reorg_various_pattern": "old va",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.file_reorg_output_dir.get() == "D:/Old"
+        assert fresh.file_reorg_action.get() == "move"
+        assert fresh.file_reorg_specific_pattern.get() == "old sp"
+        assert fresh.file_reorg_various_pattern.get() == "old va"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["file_reorganizer_dest_dir"] == "D:/Old"
+        assert data["file_reorganizer_action"] == "move"
+        assert data["file_reorganizer_specific_pattern"] == "old sp"
+        assert data["file_reorganizer_various_pattern"] == "old va"
+        for key in (
+            "file_reorg_output_dir",
+            "file_reorg_action",
+            "file_reorg_specific_pattern",
+            "file_reorg_various_pattern",
+        ):
+            assert key not in data["card_settings"]

@@ -1,5 +1,5 @@
 """
-tests/test_app.py
+tests/test_app.py — Changed in 4.1.0: W2-2 window parity and saved-value locks.
 Tests for app.py — FileReorganizerApp orchestration logic.
 
 Run with:
@@ -879,3 +879,237 @@ class TestGuideLinks:
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("Dry Run previews" in text for text in texts)
+
+
+class TestSetupParityAndSavedValues:
+    """W2-2: the window shows the shared labels and uses the shared store."""
+
+    @staticmethod
+    def _build(parent, monkeypatch):
+        import sys
+        import tkinter as tk
+
+        monkeypatch.setattr(sys, "argv", ["file_reorganizer"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        return top, FileReorganizerApp(top)
+
+    @pytest.fixture()
+    def isolated_preferences(self, tmp_path, monkeypatch):
+        from audio_suite_shared import suite_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        yield config_file
+        suite_config._invalidate_cache()
+
+    def test_labels_choices_multiline_editors_and_order(
+        self, parent, monkeypatch, isolated_preferences
+    ) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+
+        from file_reorganizer.core import parameters
+        from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
+
+        top, app = self._build(parent, monkeypatch)
+        try:
+            widgets = list(iter_widgets(top))
+            texts = [
+                str(w.cget("text"))
+                for w in widgets
+                if "text" in w.keys() and str(w.cget("text"))
+            ]
+            expected = [
+                "Destination Directory:",
+                "Action:",
+                "Specific Artists Pattern:",
+                "Various Artists Pattern:",
+            ]
+            positions = [texts.index(label) for label in expected]
+            assert positions == sorted(positions)
+            assert "Output Directory:" not in texts
+            assert "Specific Artist Pattern:" not in texts
+            assert " Action " not in texts
+            assert " Pattern Templates " not in texts
+            assert parameters.DESTINATION_REQUIRED in texts
+
+            combo = next(
+                w
+                for w in widgets
+                if isinstance(w, ttk.Combobox)
+                and tuple(w.cget("values")) == ("Copy", "Move")
+            )
+            assert combo.get() == "Copy"
+            assert app.action.get() == "copy"
+            combo.set("Move")
+            combo.event_generate("<<ComboboxSelected>>")
+            top.update()
+            assert app.action.get() == "move"
+            app.action.set("copy")
+            top.update()
+            assert combo.get() == "Copy"
+
+            assert isinstance(app.specific_text, tk.Text)
+            assert isinstance(app.various_text, tk.Text)
+            assert app.specific_text.get("1.0", "end-1c") == DEFAULT_SPECIFIC
+            assert app.various_text.get("1.0", "end-1c") == DEFAULT_VARIOUS
+            specific_labels = [
+                str(child.cget("text"))
+                for child in app.specific_text.master.winfo_children()
+                if isinstance(child, tk.Label)
+            ]
+            various_labels = [
+                str(child.cget("text"))
+                for child in app.various_text.master.winfo_children()
+                if isinstance(child, tk.Label)
+            ]
+            assert specific_labels == ["Specific Artists Pattern:"]
+            assert various_labels == ["Various Artists Pattern:"]
+
+            app.dest_dir.set("D:/Music/Out")
+            top.update()
+            texts = [
+                str(w.cget("text"))
+                for w in iter_widgets(top)
+                if "text" in w.keys() and str(w.cget("text"))
+            ]
+            assert parameters.DESTINATION_REQUIRED not in texts
+        finally:
+            destroy_tk_tree(top)
+
+    def test_required_caption_tracks_the_destination(
+        self, parent, monkeypatch, isolated_preferences
+    ) -> None:
+        from audio_suite_shared import styles
+
+        top, app = self._build(parent, monkeypatch)
+        try:
+            assert str(app.dest_caption.cget("text")) == (
+                "Required — a run copies or moves files into this folder. "
+                "Choose a destination before you start the batch."
+            )
+            assert str(app.dest_caption.cget("fg")) == styles.COLOR_ERROR
+            app.dest_dir.set("D:/Music/Out")
+            top.update()
+            assert str(app.dest_caption.cget("text")) == ""
+            app.dest_dir.set("")
+            top.update()
+            assert str(app.dest_caption.cget("text")).startswith("Required")
+        finally:
+            destroy_tk_tree(top)
+
+    def test_browse_destination_uses_the_shared_title(
+        self, parent, monkeypatch, isolated_preferences
+    ) -> None:
+        import file_reorganizer.app as module
+
+        calls: list[dict[str, Any]] = []
+        top, app = self._build(parent, monkeypatch)
+        try:
+            monkeypatch.setattr(
+                module.filedialog,
+                "askdirectory",
+                lambda **kwargs: calls.append(kwargs) or "D:/Picked",
+            )
+            app._browse_dest()
+            assert calls and calls[-1].get("title") == "Select Destination Directory"
+            assert app.dest_dir.get() == "D:/Picked"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_window_restores_saved_preferences(
+        self, parent, monkeypatch, isolated_preferences
+    ) -> None:
+        import json
+        from tkinter import ttk
+
+        import audio_suite_shared.suite_config as suite_config
+
+        isolated_preferences.write_text(
+            json.dumps(
+                {
+                    "file_reorganizer_dest_dir": "D:/Out",
+                    "file_reorganizer_action": "move",
+                    "file_reorganizer_specific_pattern": "A/%album%\nB/%artist%",
+                    "file_reorganizer_various_pattern": "Various/%album%",
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+        top, app = self._build(parent, monkeypatch)
+        try:
+            assert app.dest_dir.get() == "D:/Out"
+            assert app.action.get() == "move"
+            assert app.specific_text.get("1.0", "end-1c") == "A/%album%\nB/%artist%"
+            assert app.various_text.get("1.0", "end-1c") == "Various/%album%"
+            combo = next(
+                w
+                for w in iter_widgets(top)
+                if isinstance(w, ttk.Combobox)
+                and tuple(w.cget("values")) == ("Copy", "Move")
+            )
+            assert combo.get() == "Move"
+            assert str(app.dest_caption.cget("text")) == ""
+        finally:
+            destroy_tk_tree(top)
+
+    def test_window_reads_legacy_nested_card_values(
+        self, parent, monkeypatch, isolated_preferences
+    ) -> None:
+        import json
+
+        import audio_suite_shared.suite_config as suite_config
+
+        isolated_preferences.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "file_reorg_output_dir": "D:/Old",
+                        "file_reorg_action": "move",
+                        "file_reorg_specific_pattern": "old sp",
+                        "file_reorg_various_pattern": "old va",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+        top, app = self._build(parent, monkeypatch)
+        try:
+            assert app.dest_dir.get() == "D:/Old"
+            assert app.action.get() == "move"
+            assert app.specific_text.get("1.0", "end-1c") == "old sp"
+            assert app.various_text.get("1.0", "end-1c") == "old va"
+            data = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            assert "file_reorganizer_dest_dir" not in data
+        finally:
+            destroy_tk_tree(top)
+
+    def test_window_saves_run_values_for_the_card(
+        self, parent, monkeypatch, isolated_preferences
+    ) -> None:
+        import json
+        import tkinter as tk
+
+        top, app = self._build(parent, monkeypatch)
+        try:
+            app.dest_dir.set("D:/Out")
+            app.action.set("move")
+            app.specific_text.delete("1.0", tk.END)
+            app.specific_text.insert("1.0", "A/%album%\nB/%artist%")
+            app.various_text.delete("1.0", tk.END)
+            app.various_text.insert("1.0", "Various/%album%")
+            app._save_settings()
+            data = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            assert data["file_reorganizer_dest_dir"] == "D:/Out"
+            assert data["file_reorganizer_action"] == "move"
+            assert data["file_reorganizer_specific_pattern"] == "A/%album%\nB/%artist%"
+            assert data["file_reorganizer_various_pattern"] == "Various/%album%"
+        finally:
+            destroy_tk_tree(top)

@@ -34,10 +34,11 @@ Changed in 3.8.0: refreshes the sale-pack figures for the WP-12 tree
 (16,729 collected tests, 439,178 total lines) and adds the WP-11 figures to
 the superseded list.
 
-Changed in 4.1.0: refreshes the superseded figure list for the Channel Tools
-parameter-consistency tree, replaces the Markdown source-comment lock with a
-figure constant, checks the deck's constants against the live tree and derives
-the commit day span from git history instead of a constant.
+Changed in 4.1.0: refreshes the superseded figure list for the Channel Tools,
+Track Splitter and Tag-Based File Reorganizer trees, replaces the Markdown
+source-comment lock with a figure constant, checks the deck's constants against
+the live tree and derives the commit day span from git history instead of a
+constant.
 """
 
 from __future__ import annotations
@@ -374,6 +375,33 @@ SUPERSEDED_FIGURES = (
     "284,638",
     "830,194",
     "61,612",
+    "194,390",
+    "194,000",
+    "194k",
+    "248,333",
+    "248k",
+    "13,466",
+    "587",
+    "16,826",
+    "61,616",
+    "61,600",
+    "442,723",
+    "442,000",
+    "442k",
+    "284,608",
+    "284k",
+    "830,106",
+    "830,000",
+    "830k",
+    "443,000",
+    "443k",
+    "6,325",
+    "8,050",
+    "11,068",
+    "1.27 : 1",
+    "£28k–£249k",
+    "£285k–£830k",
+    "£285k - 830k (central ~443k)",
 )
 
 #: Sale sources that must each quote the live commit count.

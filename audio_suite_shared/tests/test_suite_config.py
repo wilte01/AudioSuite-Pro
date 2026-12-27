@@ -704,3 +704,44 @@ class TestSharedPreferenceMigration:
         data = json.loads(isolated_config.read_text(encoding="utf-8"))
         assert data["shared"] == "legacy value"
         assert "shared" not in data["card_settings"]
+
+
+class TestExternalSettingAliases:
+    """Changed in 4.1.0: W2-2 maps old card names to differently named keys."""
+
+    def test_legacy_key_reads_a_differently_named_nested_value(
+        self, isolated_config
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps({"card_settings": {"old_name": "old copy"}}),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+        assert (
+            sc.load_shared_preference("shared_key", "fallback", legacy_key="old_name")
+            == "old copy"
+        )
+
+    def test_aliases_copy_nested_legacy_value_to_the_shared_key(
+        self, isolated_config
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "ordinary": "old",
+                        "shared": "legacy value",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+
+        class _AliasedState(_FakeState):
+            external_card_setting_aliases = {"shared": "mapped_key"}
+
+        sc.save_card_settings(_AliasedState())
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["mapped_key"] == "legacy value"
+        assert "shared" not in data["card_settings"]

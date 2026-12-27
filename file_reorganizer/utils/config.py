@@ -12,6 +12,10 @@ Changed in 2.5.0: that legacy file resolves through
 ``suite_paths.suite_path``, so a packaged build still finds it inside
 ``file_reorganizer/`` (D-44).
 
+Changed in 4.1.0: each setting loads and saves through the shared store key
+with its old nested ``card_settings`` name as the read fallback, so the window
+and the card read and write the same four values (PLAN_2026-12-26 W2-2).
+
 ``config_path`` parameters are accepted for interface compatibility with the
 tempo/mood config-wrapper convention and are otherwise unused.
 """
@@ -25,6 +29,7 @@ from typing import Any
 
 from audio_suite_shared import suite_config
 from audio_suite_shared.suite_paths import suite_path
+from file_reorganizer.core import parameters
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 
 logger = logging.getLogger(__name__)
@@ -51,6 +56,11 @@ def _legacy_config_path(legacy_path: str = "") -> Path:
     if legacy_path:
         return Path(legacy_path)
     return suite_path("file_reorganizer", _LEGACY_CONFIG_NAME)
+
+
+def _legacy_card_key(shared_key: str) -> str:
+    """Return the old nested card_settings name for a shared key."""
+    return parameters.LEGACY_CARD_KEYS.get(shared_key, shared_key)
 
 
 def migrate_legacy(legacy_path: str = "") -> None:
@@ -81,7 +91,7 @@ def migrate_legacy(legacy_path: str = "") -> None:
     for legacy_key, shared_key in _LEGACY_MAPPING.items():
         if legacy_key not in data:
             continue
-        if suite_config.load_value(shared_key) is not None:
+        if suite_config.load_shared_preference(shared_key) is not None:
             continue
         suite_config.save_value(shared_key, data[legacy_key])
     try:
@@ -90,6 +100,63 @@ def migrate_legacy(legacy_path: str = "") -> None:
         logger.warning(
             "Could not delete legacy config %s: %s", path, exc, exc_info=True
         )
+
+
+def _load_text(shared_key: str, default: str) -> str:
+    """Read one shared string preference, falling back to its old card value."""
+    value = suite_config.load_shared_preference(
+        shared_key, default, legacy_key=_legacy_card_key(shared_key)
+    )
+    return value if isinstance(value, str) else default
+
+
+def load_dest_dir() -> str:
+    """Return the saved destination directory, or ``""``."""
+    migrate_legacy()
+    return _load_text(_KEY_DEST_DIR, "")
+
+
+def load_action() -> str:
+    """Return the saved action id (``copy`` or ``move``), default ``copy``."""
+    migrate_legacy()
+    value = suite_config.load_shared_preference(
+        _KEY_ACTION, _ACTION_DEFAULT, legacy_key=_legacy_card_key(_KEY_ACTION)
+    )
+    if isinstance(value, str) and value in parameters.ACTION.stored_values():
+        return value
+    return _ACTION_DEFAULT
+
+
+def load_specific_pattern() -> str:
+    """Return the saved Specific Artists pattern template."""
+    migrate_legacy()
+    return _load_text(_KEY_SPECIFIC, DEFAULT_SPECIFIC)
+
+
+def load_various_pattern() -> str:
+    """Return the saved Various Artists pattern template."""
+    migrate_legacy()
+    return _load_text(_KEY_VARIOUS, DEFAULT_VARIOUS)
+
+
+def save_dest_dir(dest_dir: str) -> None:
+    """Persist the destination directory to the shared suite config."""
+    suite_config.save_value(_KEY_DEST_DIR, dest_dir)
+
+
+def save_action(action: str) -> None:
+    """Persist the action id (``copy`` or ``move``)."""
+    suite_config.save_value(_KEY_ACTION, action)
+
+
+def save_specific_pattern(pattern: str) -> None:
+    """Persist the Specific Artists pattern template."""
+    suite_config.save_value(_KEY_SPECIFIC, pattern)
+
+
+def save_various_pattern(pattern: str) -> None:
+    """Persist the Various Artists pattern template."""
+    suite_config.save_value(_KEY_VARIOUS, pattern)
 
 
 def load_settings(config_path: str = "") -> dict[str, str]:
@@ -106,16 +173,11 @@ def load_settings(config_path: str = "") -> dict[str, str]:
         module defaults (action ``"copy"``, templates from the defaults).
     """
     migrate_legacy(config_path)
-
-    def _as_str(key: str, default: str) -> str:
-        value = suite_config.load_value(key, default)
-        return value if isinstance(value, str) else default
-
     return {
-        "dest_dir": _as_str(_KEY_DEST_DIR, ""),
-        "action": _as_str(_KEY_ACTION, _ACTION_DEFAULT),
-        "specific_pattern": _as_str(_KEY_SPECIFIC, DEFAULT_SPECIFIC),
-        "various_pattern": _as_str(_KEY_VARIOUS, DEFAULT_VARIOUS),
+        "dest_dir": load_dest_dir(),
+        "action": load_action(),
+        "specific_pattern": load_specific_pattern(),
+        "various_pattern": load_various_pattern(),
     }
 
 
@@ -139,7 +201,7 @@ def save_settings(
     Returns:
         None.
     """
-    suite_config.save_value(_KEY_DEST_DIR, dest_dir)
-    suite_config.save_value(_KEY_ACTION, action)
-    suite_config.save_value(_KEY_SPECIFIC, specific_pattern)
-    suite_config.save_value(_KEY_VARIOUS, various_pattern)
+    save_dest_dir(dest_dir)
+    save_action(action)
+    save_specific_pattern(specific_pattern)
+    save_various_pattern(various_pattern)

@@ -592,8 +592,9 @@ def _build_file_reorganizer_args(
     """
     output = state.file_reorg_output_dir.get().strip()
     if not output:
+        # Changed in 4.1.0: W2-2 uses the canonical destination label.
         return BlockedArgs(
-            "Output Directory is required — choose a destination folder."
+            "Destination Directory is required — choose a destination folder."
         )
     args = [path, mode_flag, start_flag, end_flag, "--output-dir", output]
     args += ["--action", state.file_reorg_action.get()]

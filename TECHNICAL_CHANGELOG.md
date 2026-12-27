@@ -54,6 +54,34 @@ used once, and every bullet belongs to exactly one of them.
   `parameter_spec`, `tests/data/changed_in_baseline.json` records the 4.1.0
   note ceiling (23 lines), and both guides and their `.docx` copies are
   updated.
+- **Tag-Based File Reorganizer parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W2-2).** New
+  `file_reorganizer/core/parameters.py` holds the four ordered specs,
+  `DESTINATION_REQUIRED`, `DESTINATION_DIR_DIALOG_TITLE`,
+  `destination_caption()`, `action_label()`, `STATE_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `LEGACY_CARD_KEYS` and
+  `CARD_SETTING_ALIASES`. `audio_suite_shared/ui_rows.py` adds
+  `spec_bound_choice_row` (read-only combobox showing labels and storing
+  ids) and `spec_multiline_row` (multi-line `tk.Text` with shared
+  Text<->StringVar sync); `_card_base.add_spec_choice_row` now delegates to
+  the bound row. `suite_config.load_shared_preference` gains a `legacy_key`
+  keyword, and `_copy_legacy_external_settings` maps old nested
+  `card_settings` names through `external_card_setting_aliases`. Both
+  surfaces build their rows from the specs (window stacked boxes replace
+  the notebook and radio group; card adds the two multi-line boxes), keep
+  saved keys `file_reorganizer_*` and state variables `file_reorg_*`, and
+  share one config store. New tests: `file_reorganizer/tests/test_parameters.py`,
+  `TestPerSettingPreferences` in `file_reorganizer/tests/test_config.py`,
+  `file_reorganizer/tests/test_app.py::TestSetupParityAndSavedValues`,
+  `TestExternalSettingAliases` in
+  `audio_suite_shared/tests/test_suite_config.py`,
+  `TestFileReorganizerSharedPreferences` in
+  `master_driver/tests/test_app_state.py`, the expanded card locks in
+  `master_driver/tests/test_ui_cards.py`, and `TestFileReorganizerParity`
+  with the surface now `live` in `tests/test_parameter_parity.py`
+  (live list: Channel Tools, Tag-Based File Reorganizer, Track Splitter).
+  Guides, figures, buyer presentation and the plan decision log are
+  updated.
 
 ## [4.0.0] - 2026-12-25
 

@@ -12,10 +12,15 @@ Changed in 3.4.0: the required hint uses the shared self-wrapping caption and
 hides once the output directory is filled.
 Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
+
+Changed in 4.1.0: the card builds its four rows from the shared parameter
+definitions and saves each value in the shared store, so its labels, action
+choices and multi-line pattern boxes match the window (PLAN_2026-12-26 W2-2).
 """
 
 import tkinter as tk
-from tkinter import ttk
+from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -23,11 +28,42 @@ if TYPE_CHECKING:
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
+from audio_suite_shared.ui_rows import spec_multiline_row
+from file_reorganizer.core import parameters
+from file_reorganizer.utils import config as file_reorg_preferences
 from master_driver.ui.cards._card_base import (
     add_folder_row,
     add_required_caption,
+    add_spec_choice_row,
     build_card_shell,
 )
+
+_PREFERENCE_SAVERS: dict[str, Callable[[str], None]] = {
+    "file_reorg_output_dir": file_reorg_preferences.save_dest_dir,
+    "file_reorg_action": file_reorg_preferences.save_action,
+    "file_reorg_specific_pattern": file_reorg_preferences.save_specific_pattern,
+    "file_reorg_various_pattern": file_reorg_preferences.save_various_pattern,
+}
+
+
+def _watch_preference(name: str, variable: tk.Variable, *_args: object) -> None:
+    """Save one card variable in the shared store when its trace fires."""
+    _PREFERENCE_SAVERS[name](str(variable.get()))
+
+
+def _persist_preferences(state: "AppState") -> None:
+    """Save each shared value when the card changes it (D3).
+
+    The four values live in the File Reorganizer's shared store, not in the
+    driver's nested ``card_settings`` copy, so a fresh window opens on what
+    the card last showed.
+
+    Args:
+        state: The Master Driver state holding the card variables.
+    """
+    for name in parameters.EXTERNAL_CARD_SETTINGS:
+        variable = getattr(state, name)
+        variable.trace_add("write", partial(_watch_preference, name, variable))
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -42,82 +78,48 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         add_folder_row(
             body,
             state,
-            "Output Directory:",
+            parameters.DESTINATION_DIR.label,
             "file_reorg_output_dir",
-            title="Select File Reorganizer Output Directory",
+            title=parameters.DESTINATION_DIR_DIALOG_TITLE,
+            label_width=22,
         )
 
         add_required_caption(
             body,
-            (
-                "Required \u2014 a run copies or moves files into this folder. "
-                "Choose a destination before you start the batch."
-            ),
+            parameters.DESTINATION_REQUIRED,
             lambda: not state.file_reorg_output_dir.get().strip(),
             [state.file_reorg_output_dir],
         )
 
-        r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=1)
-        tk.Label(
-            r1,
-            text="Action:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            r1,
-            textvariable=state.file_reorg_action,
-            state="readonly",
-            width=12,
-            font=styles.FONT_BODY,
-            values=("copy", "move"),
-        ).pack(side=tk.LEFT, padx=6)
+        add_spec_choice_row(
+            body,
+            state,
+            parameters.ACTION,
+            "file_reorg_action",
+            label_width=22,
+            combo_width=12,
+            pady=1,
+        )
 
-        r2 = tk.Frame(body, bg=styles.BG_WHITE)
-        r2.pack(fill="x", pady=1)
-        tk.Label(
-            r2,
-            text="Specific Artist Pattern:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r2,
-            textvariable=state.file_reorg_specific_pattern,
-            width=24,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        spec_multiline_row(
+            body,
+            parameters.SPECIFIC_PATTERN,
+            state.file_reorg_specific_pattern,
+            label_width=22,
+            height=5,
+            width=60,
+        )
 
-        r3 = tk.Frame(body, bg=styles.BG_WHITE)
-        r3.pack(fill="x", pady=1)
-        tk.Label(
-            r3,
-            text="Various Artists Pattern:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r3,
-            textvariable=state.file_reorg_various_pattern,
-            width=24,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        spec_multiline_row(
+            body,
+            parameters.VARIOUS_PATTERN,
+            state.file_reorg_various_pattern,
+            label_width=22,
+            height=5,
+            width=60,
+        )
+
+        _persist_preferences(state)
 
     build_card_shell(
         parent,

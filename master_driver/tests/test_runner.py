@@ -1,4 +1,4 @@
-# Changed in 3.5.1: utility args exclude the on-demand UNDO tool.
+# Changed in 4.1.0: W2-2 destination message; UNDO args lock (3.5.1).
 # Changed in 3.5.1: the Album Art Normalizer batch step follows the UTIL Mode.
 # Changed in 3.2.0: the Channel Tools entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Restoration entry's sub-folder pair (REC-2).
@@ -1358,7 +1358,7 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
         assert reorg_entry[2] == []
-        assert "Output Directory" in reorg_entry[2].reason
+        assert "Destination Directory" in reorg_entry[2].reason
 
         state.file_reorg_output_dir = _str_var("/tmp/out")
         args_list = build_utility_args(state)

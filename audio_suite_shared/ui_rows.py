@@ -26,9 +26,10 @@ two-ended range from the same pieces as the standalone tools.
 # instead of rebuilding its widgets on every format change.
 # Changed in 3.6.0: slider tracks use ``styles.BG_TROUGH`` so they stay visible
 # in both themes.
-# Changed in 4.1.0: rows can be built from a shared ``ParameterSpec``, and a
-# card combobox can bind its displayed labels to a stored-id variable
-# (PLAN_2026-12-26_parameter_consistency.md P0-3, CT-3).
+# Changed in 4.1.0: rows can be built from a shared ``ParameterSpec``, a card
+# combobox can bind its displayed labels to a stored-id variable, and both
+# surfaces can build a multi-line pattern box from the same spec
+# (PLAN_2026-12-26_parameter_consistency.md P0-3, CT-3, W2-2).
 
 import tkinter as tk
 from collections.abc import Sequence
@@ -117,6 +118,166 @@ def spec_choice_row(
         values=spec.display_values(),
     )
     box.pack(side=tk.LEFT, padx=6)
+    return box
+
+
+def spec_bound_choice_row(
+    parent: tk.Misc,
+    spec: ParameterSpec,
+    stored_var: tk.Variable,
+    *,
+    label_width: int = 22,
+    combo_width: int = 16,
+    pady: int | tuple[int, int] = 2,
+) -> ttk.Combobox:
+    """Pack a labelled read-only combobox bound to a stored-id variable.
+
+    Selecting a displayed label writes its stored id to *stored_var*, and an
+    external change of *stored_var* shows the matching label, so both surfaces
+    can keep the stable stored id while showing the friendly choices.
+
+    Args:
+        parent: Container frame.
+        spec: The choice parameter description.
+        stored_var: Variable holding the stored id.
+        label_width: Character width reserved for the label column.
+        combo_width: Character width of the combobox.
+        pady: Pack padding for the row.
+
+    Returns:
+        The read-only Combobox.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=pady)
+    tk.Label(
+        row,
+        text=spec.label,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=label_width,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    combo = ttk.Combobox(
+        row,
+        state="readonly",
+        width=combo_width,
+        font=styles.FONT_BODY,
+    )
+    combo.pack(side=tk.LEFT, padx=6)
+    bind_spec_choice(combo, stored_var, spec)
+    return combo
+
+
+def _sync_text_and_variable(box: tk.Text, var: tk.StringVar) -> None:
+    """Keep a multi-line box and a StringVar equal in both directions.
+
+    Typing in the box writes the variable, and an external change of the
+    variable (a saved restore, a preset or a driver value) rewrites the box.
+    The re-entrancy flag stops one direction's write bouncing back through
+    the other.
+
+    Args:
+        box: The Text widget holding the pattern text.
+        var: The StringVar the box and the batch share.
+    """
+    syncing = [False]
+
+    def _from_box(_event: object = None) -> None:
+        """Write the box's text to the variable when the user edited it."""
+        if syncing[0]:
+            return
+        text = box.get("1.0", "end-1c")
+        if text == var.get():
+            return
+        syncing[0] = True
+        try:
+            var.set(text)
+        finally:
+            syncing[0] = False
+
+    def _from_var(*_args: object) -> None:
+        """Rewrite the box when the variable changes elsewhere."""
+        if syncing[0]:
+            return
+        text = var.get()
+        if box.get("1.0", "end-1c") == text:
+            return
+        syncing[0] = True
+        try:
+            box.delete("1.0", tk.END)
+            box.insert("1.0", text)
+            box.edit_modified(False)
+        finally:
+            syncing[0] = False
+
+    def _on_modified(_event: object) -> None:
+        """Forward a user edit once, then clear Tk's modified flag."""
+        if box.edit_modified():
+            box.edit_modified(False)
+            _from_box()
+
+    box.bind("<<Modified>>", _on_modified)
+    var.trace_add("write", _from_var)
+    _from_var()
+
+
+def spec_multiline_row(
+    parent: tk.Misc,
+    spec: ParameterSpec,
+    var: tk.StringVar | None = None,
+    *,
+    label_width: int = 22,
+    height: int = 5,
+    width: int = 60,
+) -> tk.Text:
+    """Pack a labelled multi-line text box from a shared parameter spec.
+
+    Both surfaces use this builder for a multi-line pattern template.  When
+    *var* is supplied the box stays equal to the variable in both directions;
+    otherwise it starts at the spec's default and the caller reads the widget.
+
+    Args:
+        parent: Container frame.
+        spec: The multi-line parameter description.
+        var: Optional StringVar the box shares with the run or the card.
+        label_width: Character width reserved for the label column.
+        height: Number of visible text lines.
+        width: Requested box width in characters.
+
+    Returns:
+        The Text widget.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=2)
+    tk.Label(
+        row,
+        text=spec.label,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=label_width,
+        anchor="w",
+    ).pack(side=tk.LEFT, anchor="n")
+    box = tk.Text(
+        row,
+        height=height,
+        width=width,
+        wrap=tk.NONE,
+        font=styles.FONT_MONO,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        insertbackground=styles.FG_MAIN,
+        highlightthickness=1,
+        highlightcolor=styles.FG_SUB,
+        relief=tk.SOLID,
+        borderwidth=1,
+    )
+    box.pack(side=tk.LEFT, fill="x", expand=True, padx=6, pady=2)
+    box.insert("1.0", str(spec.default) if var is None else var.get())
+    box.edit_modified(False)
+    if var is not None:
+        _sync_text_and_variable(box, var)
     return box
 
 
