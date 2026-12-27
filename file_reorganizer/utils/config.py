@@ -49,6 +49,7 @@ _LEGACY_MAPPING: dict[str, str] = {
 }
 
 _ACTION_DEFAULT = "copy"
+_ACTION_ALLOWED = parameters.ACTION.stored_values()
 
 
 def _legacy_config_path(legacy_path: str = "") -> Path:
@@ -102,22 +103,14 @@ def migrate_legacy(legacy_path: str = "") -> None:
         )
 
 
-def _load_text(shared_key: str, default: str) -> str:
+def _load_text(shared_key: str, default: str, *, allowed: tuple[str, ...] = ()) -> str:
     """Read one shared string preference, falling back to its old card value."""
     value = suite_config.load_shared_preference(
         shared_key, default, legacy_key=_legacy_card_key(shared_key)
     )
-    return value if isinstance(value, str) else default
-
-
-def _load_action() -> str:
-    """Read the saved action id, falling back to the default."""
-    value = suite_config.load_shared_preference(
-        _KEY_ACTION, _ACTION_DEFAULT, legacy_key=_legacy_card_key(_KEY_ACTION)
-    )
-    if isinstance(value, str) and value in parameters.ACTION.stored_values():
+    if isinstance(value, str) and (not allowed or value in allowed):
         return value
-    return _ACTION_DEFAULT
+    return default
 
 
 def load_dest_dir() -> str:
@@ -129,7 +122,7 @@ def load_dest_dir() -> str:
 def load_action() -> str:
     """Return the saved action id (``copy`` or ``move``), default ``copy``."""
     migrate_legacy()
-    return _load_action()
+    return _load_text(_KEY_ACTION, _ACTION_DEFAULT, allowed=_ACTION_ALLOWED)
 
 
 def load_specific_pattern() -> str:
@@ -180,7 +173,7 @@ def load_settings(config_path: str = "") -> dict[str, str]:
     migrate_legacy(config_path)
     return {
         "dest_dir": _load_text(_KEY_DEST_DIR, ""),
-        "action": _load_action(),
+        "action": _load_text(_KEY_ACTION, _ACTION_DEFAULT, allowed=_ACTION_ALLOWED),
         "specific_pattern": _load_text(_KEY_SPECIFIC, DEFAULT_SPECIFIC),
         "various_pattern": _load_text(_KEY_VARIOUS, DEFAULT_VARIOUS),
     }

@@ -83,18 +83,7 @@ def _spec_choice_row_base(
     combo_width: int,
     pady: int | tuple[int, int],
 ) -> ttk.Combobox:
-    """Pack the row frame, label and empty read-only combobox for a choice.
-
-    Args:
-        parent: Container frame.
-        spec: The choice parameter description.
-        label_width: Character width reserved for the label column.
-        combo_width: Character width of the combobox.
-        pady: Pack padding for the row.
-
-    Returns:
-        The read-only Combobox, before a variable or values are attached.
-    """
+    """Pack the row frame, label and read-only combobox shared by both rows."""
     row = tk.Frame(parent, bg=styles.BG_WHITE)
     row.pack(fill="x", pady=pady)
     tk.Label(
