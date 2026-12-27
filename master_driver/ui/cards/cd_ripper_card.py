@@ -40,17 +40,9 @@ if TYPE_CHECKING:
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
-from audio_suite_shared.ui_rows import (
-    choice_slider_row,
-    spec_text_row,
-    update_choice_slider,
-)
+from audio_suite_shared.ui_rows import spec_text_row
 from cd_ripper.core import cd_ripper_config, parameters
-from cd_ripper.core.metadata_resolver import (
-    copy_enabled_for_verify_mode,
-    read_attempts_enabled,
-    verify_mode_for_test_and_copy,
-)
+from cd_ripper.ui.rows import bind_dependency_rows, quality_slider_row
 from master_driver.ui.cards._card_base import (
     add_folder_row,
     add_spec_choice_row,
@@ -141,29 +133,14 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         # change with the format, so its choices are updated in place from the
         # chosen format's own presets (WAV has none, so it offers the one
         # Default the ripper then ignores).
-        quality_row = tk.Frame(body, bg=styles.BG_WHITE)
-        quality_row.pack(fill="x", pady=row_pady)
-        initial_choices = parameters.quality_choices(state.cd_ripper_format.get())
-        quality_scale = choice_slider_row(
-            quality_row,
-            parameters.QUALITY_LABEL,
+        quality_slider_row(
+            body,
+            state.cd_ripper_format,
             state.cd_ripper_quality,
-            initial_choices,
-            range_text=parameters.quality_range_text(initial_choices),
             label_width=_LABEL_WIDTH,
             length=180,
+            pady=row_pady,
         )
-
-        def _sync_quality(*_args: object) -> None:
-            """Update the quality slider from the chosen format's presets."""
-            choices = parameters.quality_choices(state.cd_ripper_format.get())
-            update_choice_slider(
-                quality_scale,
-                choices,
-                range_text=parameters.quality_range_text(choices),
-            )
-
-        state.cd_ripper_format.trace_add("write", _sync_quality)
 
         r_cue = tk.Frame(body, bg=styles.BG_WHITE)
         r_cue.pack(fill="x", pady=row_pady)
@@ -222,29 +199,12 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             pady=row_pady,
         )
 
-        def _sync_test_and_copy(*_args: object) -> None:
-            mode = state.cd_ripper_verify.get()
-            wanted = verify_mode_for_test_and_copy(
-                bool(state.cd_ripper_test_and_copy.get()), mode
-            )
-            if wanted != mode:
-                state.cd_ripper_verify.set(wanted)
-
-        def _sync_verify_mode(*_args: object) -> None:
-            current = bool(state.cd_ripper_test_and_copy.get())
-            wanted = copy_enabled_for_verify_mode(state.cd_ripper_verify.get(), current)
-            if wanted != current:
-                state.cd_ripper_test_and_copy.set(wanted)
-
-        def _sync_attempts(*_args: object) -> None:
-            enabled = read_attempts_enabled(state.cd_ripper_read_mode.get())
-            attempts_entry.configure(state="normal" if enabled else "disabled")
-
-        state.cd_ripper_test_and_copy.trace_add("write", _sync_test_and_copy)
-        state.cd_ripper_verify.trace_add("write", _sync_verify_mode)
-        state.cd_ripper_read_mode.trace_add("write", _sync_attempts)
-        _sync_test_and_copy()
-        _sync_attempts()
+        bind_dependency_rows(
+            state.cd_ripper_verify,
+            state.cd_ripper_test_and_copy,
+            state.cd_ripper_read_mode,
+            attempts_entry,
+        )
 
         add_wrapping_caption(body, parameters.INTERACTIVE_NOTE, pady=(row_pady, 0))
 

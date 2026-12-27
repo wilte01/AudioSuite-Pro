@@ -174,22 +174,29 @@ def save_read_mode(mode: str) -> None:
     suite_config.save_value(parameters.READ_MODE.saved_key, mode)
 
 
-def load_read_attempts() -> str:
-    """Return the saved paranoid read-attempt count, minimum 3, default 4."""
+def _normalize_read_attempts(value: object) -> str:
+    """Return a valid paranoid attempt count as text, else the default 4."""
     default = str(parameters.READ_ATTEMPTS.default)
-    stored = suite_config.load_shared_preference(
-        parameters.READ_ATTEMPTS.saved_key, default
-    )
-    if isinstance(stored, str):
-        text = stored.strip()
+    if isinstance(value, str):
+        text = value.strip()
         if text.isdigit() and int(text) >= 3:
-            return text
+            return str(int(text))
     return default
 
 
+def load_read_attempts() -> str:
+    """Return the saved paranoid read-attempt count, minimum 3, default 4."""
+    stored = suite_config.load_shared_preference(
+        parameters.READ_ATTEMPTS.saved_key, str(parameters.READ_ATTEMPTS.default)
+    )
+    return _normalize_read_attempts(stored)
+
+
 def save_read_attempts(attempts: str) -> None:
-    """Persist the paranoid read-attempt count as text."""
-    suite_config.save_value(parameters.READ_ATTEMPTS.saved_key, str(attempts))
+    """Persist the count, storing the default when it is below 3."""
+    suite_config.save_value(
+        parameters.READ_ATTEMPTS.saved_key, _normalize_read_attempts(attempts)
+    )
 
 
 def load_test_and_copy() -> bool:

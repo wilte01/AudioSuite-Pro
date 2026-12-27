@@ -174,7 +174,6 @@ class SetupTab:
             self._fmt_panel.on_out_dir_changed()
         if format_label:
             self._fmt_panel.fmt_var.set(format_label)
-            self._fmt_panel.on_fmt_changed()
         if cue:
             self._fmt_panel.cue_var.set(True)
         # Changed in 3.4.0: the level follows the format, because each format

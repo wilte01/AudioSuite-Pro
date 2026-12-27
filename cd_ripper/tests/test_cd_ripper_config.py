@@ -231,6 +231,15 @@ class TestSharedPreferences:
         assert data["cd_ripper_tracks"] == "1,3,5"
         assert data["cd_ripper_cue"] is True
 
+    def test_read_attempts_below_three_are_saved_as_four(self, isolated_config) -> None:
+        cd_ripper_config.save_read_attempts("2")
+        assert cd_ripper_config.load_read_attempts() == "4"
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["cd_ripper_read_attempts"] == "4"
+
+        cd_ripper_config.save_read_attempts(" 06 ")
+        assert cd_ripper_config.load_read_attempts() == "6"
+
     def test_bad_values_fall_back_to_the_defaults(self) -> None:
         sc.save_value("cd_ripper_format", "wma")
         sc.save_value("cd_ripper_quality", 5)

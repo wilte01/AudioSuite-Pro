@@ -33,11 +33,7 @@ from tkinter import filedialog
 from typing import Any
 
 from audio_suite_shared import styles
-from audio_suite_shared.ui_common import (
-    GuideLink,
-    choice_slider_row,
-    update_choice_slider,
-)
+from audio_suite_shared.ui_common import GuideLink, update_choice_slider
 from audio_suite_shared.ui_rows import (
     folder_entry_row,
     spec_choice_row,
@@ -62,13 +58,8 @@ from cd_ripper.core.cd_ripper_config import (
     save_verify,
     set_output_dir,
 )
-from cd_ripper.core.metadata_resolver import (
-    READ_MODES,
-    VERIFY_MODES,
-    copy_enabled_for_verify_mode,
-    read_attempts_enabled,
-    verify_mode_for_test_and_copy,
-)
+from cd_ripper.core.metadata_resolver import READ_MODES, VERIFY_MODES
+from cd_ripper.ui.rows import bind_dependency_rows, quality_slider_row
 
 #: Label column width shared with the Master Driver card rows.
 _LABEL_WIDTH = 22
@@ -115,11 +106,14 @@ class FormatConfigPanel:
         # format, so they get their own row and one slider updated in place
         # from the current format's list.
         self.quality_var = tk.StringVar(value=load_quality())
-        self._quality_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        self._quality_row.pack(fill="x", pady=(1, 0))
-        self.quality_slider: tk.Scale | None = None
-        self.update_quality_combo()
-        self.fmt_var.trace_add("write", lambda *_args: self.update_quality_combo())
+        self._quality_row, self.quality_slider = quality_slider_row(
+            self.frame,
+            self.fmt_var,
+            self.quality_var,
+            label_width=_LABEL_WIDTH,
+            length=180,
+            pady=(1, 0),
+        )
 
         # Output option: the CUE sheet belongs with the output settings,
         # after the format and quality it is written alongside.
@@ -202,11 +196,12 @@ class FormatConfigPanel:
             pady=1,
         )
 
-        self.test_copy_var.trace_add("write", lambda *_args: self._sync_test_and_copy())
-        self.verify_var.trace_add("write", lambda *_args: self._sync_verify_mode())
-        self.read_mode_var.trace_add("write", lambda *_args: self._sync_read_attempts())
-        self._sync_test_and_copy()
-        self._sync_read_attempts()
+        bind_dependency_rows(
+            self.verify_var,
+            self.test_copy_var,
+            self.read_mode_var,
+            self._attempts_entry,
+        )
 
         # One shared store: any change is the value the other surface opens
         # with (D3, W2-3).  Added after the initial sync so loading a saved
@@ -235,27 +230,6 @@ class FormatConfigPanel:
         """Persist the format the user picked as its stored lowercase id."""
         stored = parameters.OUTPUT_FORMAT.to_stored(self.fmt_var.get())
         save_format(stored or str(parameters.OUTPUT_FORMAT.default))
-
-    # ── Dependent-control state ───────────────────────────────────────────────
-
-    def _sync_test_and_copy(self) -> None:
-        """Test and Copy needs verification; tick it as Twice when Off."""
-        mode = self.verify_var.get()
-        wanted = verify_mode_for_test_and_copy(bool(self.test_copy_var.get()), mode)
-        if wanted != mode:
-            self.verify_var.set(wanted)
-
-    def _sync_verify_mode(self) -> None:
-        """Choosing verification Off clears Test and Copy, which needs it."""
-        current = bool(self.test_copy_var.get())
-        wanted = copy_enabled_for_verify_mode(self.verify_var.get(), current)
-        if wanted != current:
-            self.test_copy_var.set(wanted)
-
-    def _sync_read_attempts(self) -> None:
-        """Enable Read Attempts only in Paranoid mode, which uses it."""
-        enabled = read_attempts_enabled(self.read_mode_var.get())
-        self._attempts_entry.configure(state="normal" if enabled else "disabled")
 
     # ── Output / Format ───────────────────────────────────────────────────────
 
@@ -318,20 +292,10 @@ class FormatConfigPanel:
     def _rebuild_quality(self, preferred: str | None) -> None:
         """Update the slider in place, landing on *preferred* when offered."""
         choices = parameters.quality_choices(self.fmt_var.get())
-        range_text = parameters.quality_range_text(choices)
-        if self.quality_slider is None:
-            if preferred in choices:
-                self.quality_var.set(preferred)
-            self.quality_slider = choice_slider_row(
-                self._quality_row,
-                parameters.QUALITY_LABEL,
-                self.quality_var,
-                choices,
-                range_text=range_text,
-                label_width=_LABEL_WIDTH,
-                length=180,
-            )
-            return
         if preferred is not None and preferred in choices:
             self.quality_var.set(preferred)
-        update_choice_slider(self.quality_slider, choices, range_text=range_text)
+        update_choice_slider(
+            self.quality_slider,
+            choices,
+            range_text=parameters.quality_range_text(choices),
+        )
