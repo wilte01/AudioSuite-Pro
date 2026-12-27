@@ -16,8 +16,8 @@ Changed in 4.1.0: each setting loads and saves through the shared store key
 with its old nested ``card_settings`` name as the read fallback, so the window
 and the card read and write the same four values (PLAN_2026-12-26 W2-2).
 
-``config_path`` parameters are accepted for interface compatibility with the
-tempo/mood config-wrapper convention and are otherwise unused.
+``config_path`` is accepted for interface compatibility; ``load_settings``
+passes it to the legacy migration while ``save_settings`` ignores it.
 """
 
 from __future__ import annotations
@@ -163,7 +163,7 @@ def load_settings(config_path: str = "") -> dict[str, str]:
     Values from a legacy tool-local config (if present) are migrated first.
 
     Args:
-        config_path: Ignored; retained for interface compatibility.
+        config_path: Passed to ``migrate_legacy``; retained for compatibility.
 
     Returns:
         A dict with ``dest_dir``, ``action``, ``specific_pattern`` and
