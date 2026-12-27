@@ -82,6 +82,40 @@ used once, and every bullet belongs to exactly one of them.
   (live list: Channel Tools, Tag-Based File Reorganizer, Track Splitter).
   Guides, figures, buyer presentation and the plan decision log are
   updated.
+- **CD Ripper parameter parity (PLAN_2026-12-26_parameter_consistency.md
+  W2-3).** New `cd_ripper/core/parameters.py` holds the seven ordered specs
+  (`OUTPUT_DIR`, `OUTPUT_FORMAT`, `CUE`, `VERIFY`, `TEST_AND_COPY`,
+  `READ_MODE`, `READ_ATTEMPTS`), the card-only `TRACKS` spec,
+  `OUTPUT_DIR_DIALOG_TITLE`, `TRACKS_LABEL`, `TRACKS_HINT`,
+  `INTERACTIVE_NOTE`, `QUALITY_LABEL`/`QUALITY_KEY` with
+  `quality_choices()`/`quality_range_text()`, `STATE_VARIABLES` and
+  `EXTERNAL_CARD_SETTINGS`. `cd_ripper/core/cd_ripper_config.py` adds
+  per-setting shared loaders/savers for all nine keys
+  (`cd_ripper_output_dir`, `cd_ripper_format`, `cd_ripper_quality`,
+  `cd_ripper_cue`, `cd_ripper_verify`, `cd_ripper_test_and_copy`,
+  `cd_ripper_read_mode`, `cd_ripper_read_attempts`, `cd_ripper_tracks`)
+  through `suite_config.load_shared_preference`; the keys keep the legacy
+  nested `card_settings` names, so the fallback needs no aliases.
+  `audio_suite_shared/ui_rows.py` adds `folder_entry_row`,
+  `spec_text_row` and a `pady` keyword on `spec_choice_row`;
+  `_card_base._add_browse_row` delegates to `folder_entry_row`.
+  `FormatConfigPanel` and the card build their rows from the specs (one
+  control per row; title-case format names bound to the stored ids; the
+  quality slider updated in place from `quality_choices()`), load from and
+  trace-save to the shared store, and `AppState` seeds the nine CD Ripper
+  variables from it with `CD_RIPPER_EXTERNAL_CARD_SETTINGS` declared
+  externally persisted. Setup padding is trimmed so the bottom Guide link
+  still fits the 900x950 figure. New tests:
+  `cd_ripper/tests/test_parameters.py`, `TestSharedPreferences` in
+  `cd_ripper/tests/test_cd_ripper_config.py`, the W2-3 locks in
+  `cd_ripper/tests/test_format_config_panel.py`,
+  `TestCdRipperSharedPreferences` in `master_driver/tests/test_app_state.py`,
+  the expanded card locks in `master_driver/tests/test_ui_cards.py`, and
+  `TestCdRipperParity` with the surface now `live` in
+  `tests/test_parameter_parity.py` (live list: CD Ripper, Channel Tools,
+  Tag-Based File Reorganizer, Track Splitter). Guides, the CD Ripper setup
+  figure (capture overrides `load_shared_preference`), buyer presentation
+  and the plan decision log are updated.
 
 ## [4.0.0] - 2026-12-25
 

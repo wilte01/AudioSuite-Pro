@@ -15,6 +15,10 @@ Changed in 3.4.0: a format change updates the existing quality slider through
 a write trace, with no event and without rebuilding the widget.
 
 Changed in 3.5.1: Phase 4 locks the Rip Verification Guide link.
+
+Changed in 4.1.0: W2-3 locks the shared labels and title-case formats, the
+single-row output folder with its shared Browse title, one control per row for
+the dependent settings, and the shared saved preferences.
 """
 
 from __future__ import annotations
@@ -229,3 +233,123 @@ def test_read_mode_guide_link_is_present(parent: tk.Frame) -> None:
         and str(link.cget("text")) == "Guide: Read Mode"
         for link in links
     )
+
+
+def test_format_choices_are_title_case_on_the_window(parent: tk.Frame) -> None:
+    """W2-3: the window shows the shared title-case format names."""
+    panel = FormatConfigPanel(parent)
+    combo = _combo_for(panel, panel.fmt_var)
+    assert tuple(combo.cget("values")) == (
+        "FLAC",
+        "MP3",
+        "OGG",
+        "M4A",
+        "WAV",
+        "Opus",
+    )
+    assert panel.fmt_var.get() == "FLAC"
+    labels = layout_texts(panel.frame)
+    assert "Output Format:" in labels
+    assert "Format:" not in labels
+
+
+def test_the_cue_checkbox_uses_the_shared_label(parent: tk.Frame) -> None:
+    """W2-3: the window and card share the CUE sheet label."""
+    panel = FormatConfigPanel(parent)
+    texts = layout_texts(panel.frame)
+    assert "Write CUE sheet alongside ripped tracks" in texts
+    assert "Generate CUE sheet" not in texts
+
+
+def test_output_dir_is_one_row_with_the_shared_browse_title(
+    parent: tk.Frame, monkeypatch
+) -> None:
+    """W2-3: one folder row and one dialog title on both surfaces."""
+    from cd_ripper.ui import format_config_panel
+
+    calls = []
+    monkeypatch.setattr(
+        format_config_panel.filedialog,
+        "askdirectory",
+        lambda **kwargs: calls.append(kwargs) or "",
+    )
+    panel = FormatConfigPanel(parent)
+    entry = next(
+        widget
+        for widget in layout_widgets(panel.frame)
+        if isinstance(widget, tk.Entry)
+        and str(widget.cget("textvariable")) == str(panel.out_var)
+    )
+    button = next(
+        widget
+        for widget in entry.master.winfo_children()
+        if isinstance(widget, tk.Button) and str(widget.cget("text")) == "Browse"
+    )
+    button.invoke()
+    assert calls and calls[-1].get("title") == "Select CD Ripper Output Directory"
+    assert "Output Directory:" in layout_texts(panel.frame)
+
+
+def test_dependent_controls_sit_on_their_own_rows(parent: tk.Frame) -> None:
+    """W2-3: Verify Rips/Test and Copy and Read Mode/Read Attempts match."""
+    panel = FormatConfigPanel(parent)
+    widgets = layout_widgets(panel.frame)
+    test_check = next(
+        widget
+        for widget in widgets
+        if isinstance(widget, tk.Checkbutton)
+        and str(widget.cget("text")) == "Test and copy (verify all tracks first)"
+    )
+    assert test_check.master is not _combo_for(panel, panel.verify_var).master
+    assert (
+        panel._attempts_entry.master
+        is not _combo_for(panel, panel.read_mode_var).master
+    )
+
+
+def test_a_window_change_saves_the_shared_preferences(parent: tk.Frame) -> None:
+    """W2-3: a value set in the window is saved for the card (D3)."""
+    from cd_ripper.core import cd_ripper_config
+
+    panel = FormatConfigPanel(parent)
+    panel.fmt_var.set("MP3")
+    panel.apply_quality("VBR V2")
+    panel.cue_var.set(True)
+    panel.apply_verify("accuraterip")
+    panel.apply_read_mode("paranoid")
+    panel.apply_read_attempts("6")
+    panel.apply_test_and_copy(True)
+    panel.out_var.set("D:/Rips")
+    parent.update()
+
+    assert cd_ripper_config.load_format() == "mp3"
+    assert cd_ripper_config.load_quality() == "VBR V2"
+    assert cd_ripper_config.load_cue() is True
+    assert cd_ripper_config.load_verify() == "accuraterip"
+    assert cd_ripper_config.load_read_mode() == "paranoid"
+    assert cd_ripper_config.load_read_attempts() == "6"
+    assert cd_ripper_config.load_test_and_copy() is True
+
+
+def test_saved_shared_preferences_open_the_window(parent: tk.Frame) -> None:
+    """W2-3: a value saved on the card opens in a fresh window (D3)."""
+    from cd_ripper.core import cd_ripper_config
+
+    cd_ripper_config.save_format("mp3")
+    cd_ripper_config.save_quality("VBR V0 (best)")
+    cd_ripper_config.save_cue(True)
+    cd_ripper_config.save_verify("accuraterip")
+    cd_ripper_config.save_read_mode("paranoid")
+    cd_ripper_config.save_read_attempts("6")
+    cd_ripper_config.save_test_and_copy(True)
+
+    panel = FormatConfigPanel(parent)
+
+    assert panel.fmt_var.get() == "MP3"
+    assert panel.quality_var.get() == "VBR V0 (best)"
+    assert panel.cue_var.get() is True
+    assert panel.verify_var.get() == "accuraterip"
+    assert panel.read_mode_var.get() == "paranoid"
+    assert panel.read_attempts_var.get() == "6"
+    assert panel.test_copy_var.get() is True
+    assert str(panel._attempts_entry.cget("state")) == "normal"

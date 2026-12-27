@@ -1,5 +1,5 @@
 """
-Changed in 4.1.0: W2-2 and W2-1 shared saved preferences.
+Changed in 4.1.0: W2-3, W2-2 and W2-1 shared saved preferences.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
@@ -1359,4 +1359,145 @@ class TestFileReorganizerSharedPreferences:
             "file_reorg_specific_pattern",
             "file_reorg_various_pattern",
         ):
+            assert key not in data["card_settings"]
+
+
+class TestCdRipperSharedPreferences:
+    """Changed in 4.1.0: W2-3 gives CD Ripper one saved store (D3)."""
+
+    _KEYS = (
+        "cd_ripper_output_dir",
+        "cd_ripper_format",
+        "cd_ripper_quality",
+        "cd_ripper_verify",
+        "cd_ripper_read_mode",
+        "cd_ripper_read_attempts",
+        "cd_ripper_test_and_copy",
+        "cd_ripper_tracks",
+        "cd_ripper_cue",
+    )
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from cd_ripper.core import cd_ripper_config
+
+        suite_config._invalidate_cache()
+        cd_ripper_config.set_output_dir("D:/Rips")
+        cd_ripper_config.save_format("mp3")
+        cd_ripper_config.save_quality("VBR V2")
+        cd_ripper_config.save_verify("accuraterip")
+        cd_ripper_config.save_read_mode("paranoid")
+        cd_ripper_config.save_read_attempts("6")
+        cd_ripper_config.save_test_and_copy(True)
+        cd_ripper_config.save_tracks("1,3")
+        cd_ripper_config.save_cue(True)
+
+        fresh = AppState()
+
+        assert fresh.cd_ripper_output_dir.get() == "D:/Rips"
+        assert fresh.cd_ripper_format.get() == "mp3"
+        assert fresh.cd_ripper_quality.get() == "VBR V2"
+        assert fresh.cd_ripper_verify.get() == "accuraterip"
+        assert fresh.cd_ripper_read_mode.get() == "paranoid"
+        assert fresh.cd_ripper_read_attempts.get() == "6"
+        assert fresh.cd_ripper_test_and_copy.get() is True
+        assert fresh.cd_ripper_tracks.get() == "1,3"
+        assert fresh.cd_ripper_cue.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from cd_ripper.core import cd_ripper_config
+        from master_driver.ui.cards import cd_ripper_card
+
+        frame = tk.Frame(root)
+        try:
+            cd_ripper_card.build(frame, state)
+            state.cd_ripper_output_dir.set("D:/Rips")
+            state.cd_ripper_format.set("mp3")
+            state.cd_ripper_quality.set("VBR V2")
+            state.cd_ripper_verify.set("accuraterip")
+            state.cd_ripper_read_mode.set("paranoid")
+            state.cd_ripper_read_attempts.set("6")
+            state.cd_ripper_test_and_copy.set(True)
+            state.cd_ripper_tracks.set("1,3")
+            state.cd_ripper_cue.set(True)
+        finally:
+            frame.destroy()
+
+        assert cd_ripper_config.get_output_dir() == "D:/Rips"
+        assert cd_ripper_config.load_format() == "mp3"
+        assert cd_ripper_config.load_quality() == "VBR V2"
+        assert cd_ripper_config.load_verify() == "accuraterip"
+        assert cd_ripper_config.load_read_mode() == "paranoid"
+        assert cd_ripper_config.load_read_attempts() == "6"
+        assert cd_ripper_config.load_test_and_copy() is True
+        assert cd_ripper_config.load_tracks() == "1,3"
+        assert cd_ripper_config.load_cue() is True
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        state.cd_ripper_output_dir.set("D:/Rips")
+        state.cd_ripper_format.set("mp3")
+        state.cd_ripper_quality.set("VBR V2")
+        state.cd_ripper_verify.set("accuraterip")
+        state.cd_ripper_read_mode.set("paranoid")
+        state.cd_ripper_read_attempts.set("6")
+        state.cd_ripper_test_and_copy.set(True)
+        state.cd_ripper_tracks.set("1,3")
+        state.cd_ripper_cue.set(True)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in self._KEYS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "cd_ripper_output_dir": "D:/Old",
+                        "cd_ripper_format": "mp3",
+                        "cd_ripper_quality": "VBR V2",
+                        "cd_ripper_verify": "accuraterip",
+                        "cd_ripper_read_mode": "paranoid",
+                        "cd_ripper_read_attempts": "6",
+                        "cd_ripper_test_and_copy": True,
+                        "cd_ripper_tracks": "2,4",
+                        "cd_ripper_cue": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.cd_ripper_output_dir.get() == "D:/Old"
+        assert fresh.cd_ripper_format.get() == "mp3"
+        assert fresh.cd_ripper_quality.get() == "VBR V2"
+        assert fresh.cd_ripper_verify.get() == "accuraterip"
+        assert fresh.cd_ripper_read_mode.get() == "paranoid"
+        assert fresh.cd_ripper_read_attempts.get() == "6"
+        assert fresh.cd_ripper_test_and_copy.get() is True
+        assert fresh.cd_ripper_tracks.get() == "2,4"
+        assert fresh.cd_ripper_cue.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["cd_ripper_output_dir"] == "D:/Old"
+        assert data["cd_ripper_format"] == "mp3"
+        assert data["cd_ripper_quality"] == "VBR V2"
+        assert data["cd_ripper_verify"] == "accuraterip"
+        assert data["cd_ripper_read_mode"] == "paranoid"
+        assert data["cd_ripper_read_attempts"] == "6"
+        assert data["cd_ripper_test_and_copy"] is True
+        assert data["cd_ripper_tracks"] == "2,4"
+        assert data["cd_ripper_cue"] is True
+        for key in self._KEYS:
             assert key not in data["card_settings"]

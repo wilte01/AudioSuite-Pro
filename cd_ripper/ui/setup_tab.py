@@ -15,6 +15,11 @@ Setup & Lookup.
 
 Changed in 3.8.0: pre-fills and returns the read mode, read attempts and
 test-and-copy settings (WP-9).
+
+Changed in 4.1.0: the missing-folder prompt uses the shared Browse dialog
+title, so both surfaces name it the same way; the top padding is trimmed so
+the bottom Guide link still fits the 900x950 figure after the shared row
+grouping added rows (W2-3).
 """
 
 import os
@@ -26,6 +31,7 @@ from typing import Any
 
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.suite_paths import package_path
+from cd_ripper.core import parameters
 from cd_ripper.core.cd_ripper_config import set_output_dir
 from cd_ripper.core.disc import DiscInfo
 
@@ -78,7 +84,7 @@ class SetupTab:
         vsb.pack(side="right", fill="y")
         canvas.pack(side="left", fill="both", expand=True)
 
-        outer = tk.Frame(canvas, padx=30, pady=10, bg=styles.BG_WHITE)
+        outer = tk.Frame(canvas, padx=30, pady=6, bg=styles.BG_WHITE)
         win = canvas.create_window((0, 0), window=outer, anchor="nw")
 
         outer.bind(
@@ -96,7 +102,7 @@ class SetupTab:
             font=styles.FONT_TITLE,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,
-        ).pack(pady=(0, 10))
+        ).pack(pady=(0, 6))
 
         self._drive_panel = DriveConfigPanel(
             outer,
@@ -207,7 +213,7 @@ class SetupTab:
                 "Output Folder Required",
                 "Please choose an output folder before proceeding.",
             )
-            folder = filedialog.askdirectory(title="Select Output Folder")
+            folder = filedialog.askdirectory(title=parameters.OUTPUT_DIR_DIALOG_TITLE)
             if not folder:
                 return
             self._fmt_panel.out_var.set(folder)

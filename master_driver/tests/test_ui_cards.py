@@ -1,3 +1,4 @@
+# Changed in 4.1.0: W2-3 CD Ripper card labels, choices, notes and shared values.
 # Changed in 4.1.0: W2-2 File Reorganizer card labels, choices, multiline boxes.
 # Changed in 4.1.0: W2-1 Track Splitter card labels, caption and Browse title.
 # Changed in 3.8.0: Tag Field Updater rule template combo (WP-8).
@@ -1139,6 +1140,30 @@ class TestCdRipperCard:
 
         return cd_ripper_card
 
+    @staticmethod
+    def _format_combo(parent):
+        """Return the format combo, found by its title-case display names."""
+        from tkinter import ttk
+
+        from cd_ripper.core.metadata_resolver import FORMAT_OPTIONS
+
+        return next(
+            combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+            if tuple(combo.cget("values")) == tuple(FORMAT_OPTIONS)
+        )
+
+    @staticmethod
+    def _combo_by_values(parent, values):
+        """Return the read-only combo whose choices are *values*."""
+        from tkinter import ttk
+
+        return next(
+            combo
+            for combo in _find_widgets_by_class(parent, ttk.Combobox)
+            if tuple(combo.cget("values")) == tuple(values)
+        )
+
     def test_build_does_not_raise(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
@@ -1152,7 +1177,6 @@ class TestCdRipperCard:
 
     def test_the_quality_slider_follows_the_format(self, parent, root, _import):
         """Changed in 3.4.0: the card offers the standalone window's levels."""
-        from tkinter import ttk
 
         from cd_ripper.core.metadata_resolver import (
             FLAC_QUALITY_ARGS,
@@ -1167,12 +1191,7 @@ class TestCdRipperCard:
         assert float(sliders[0].cget("to")) == len(FLAC_QUALITY_ARGS) - 1
 
         state.cd_ripper_format.set("mp3")
-        format_combo = next(
-            combo
-            for combo in _find_widgets_by_class(parent, ttk.Combobox)
-            if str(combo.cget("textvariable")) == str(state.cd_ripper_format)
-        )
-        format_combo.event_generate("<<ComboboxSelected>>")
+        self._format_combo(parent).event_generate("<<ComboboxSelected>>")
         parent.update()
 
         assert state.cd_ripper_quality.get() == next(iter(MP3_QUALITY_ARGS))
@@ -1190,33 +1209,21 @@ class TestCdRipperCard:
 
     def test_the_verify_row_offers_the_cli_modes(self, parent, root, _import):
         """Changed in 3.4.0: the card offers the standalone window's modes."""
-        from tkinter import ttk
-
         from cd_ripper.core.metadata_resolver import VERIFY_MODES
 
         state = _make_state(root)
         _import.build(parent, state)
 
-        verify_combo = next(
-            combo
-            for combo in _find_widgets_by_class(parent, ttk.Combobox)
-            if str(combo.cget("textvariable")) == str(state.cd_ripper_verify)
-        )
-        assert tuple(verify_combo.cget("values")) == VERIFY_MODES
+        verify_combo = self._combo_by_values(parent, VERIFY_MODES)
+        assert verify_combo.get() == "twice"
         assert state.cd_ripper_verify.get() == "twice"
 
     def test_verify_choices_are_ordered_twice_accuraterip_off(
         self, parent, root, _import
     ):
-        from tkinter import ttk
-
         state = _make_state(root)
         _import.build(parent, state)
-        combo = next(
-            combo
-            for combo in _find_widgets_by_class(parent, ttk.Combobox)
-            if str(combo.cget("textvariable")) == str(state.cd_ripper_verify)
-        )
+        combo = self._combo_by_values(parent, ("twice", "accuraterip", "off"))
         assert tuple(combo.cget("values")) == ("twice", "accuraterip", "off")
 
     def test_read_attempts_is_enabled_only_in_paranoid_mode(
@@ -1245,19 +1252,72 @@ class TestCdRipperCard:
         assert state.cd_ripper_test_and_copy.get() is False
 
     def test_the_format_list_is_the_ripper_set(self, parent, root, _import):
-        """Changed in 3.4.0: the format list is the tool's own."""
-        from tkinter import ttk
-
-        from cd_ripper.core.metadata_resolver import CD_RIPPER_FORMATS
+        """Changed in 4.1.0: title-case names on show, CLI ids stored (W2-3)."""
+        from cd_ripper.core.metadata_resolver import CD_RIPPER_FORMATS, FORMAT_OPTIONS
 
         state = _make_state(root)
         _import.build(parent, state)
-        combo = next(
-            widget
-            for widget in _find_widgets_by_class(parent, ttk.Combobox)
-            if str(widget.cget("textvariable")) == str(state.cd_ripper_format)
+        combo = self._format_combo(parent)
+        assert tuple(combo.cget("values")) == tuple(FORMAT_OPTIONS)
+        assert tuple(v.lower() for v in combo.cget("values")) == CD_RIPPER_FORMATS
+        assert combo.get() == "FLAC"
+        assert state.cd_ripper_format.get() == "flac"
+
+        combo.set("MP3")
+        combo.event_generate("<<ComboboxSelected>>")
+        parent.update()
+        assert state.cd_ripper_format.get() == "mp3"
+
+        state.cd_ripper_format.set("opus")
+        parent.update()
+        assert combo.get() == "Opus"
+
+    def test_labels_match_the_window(self, parent, root, _import):
+        """W2-3: the card shows the window's labels and titles."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        labels += [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        for expected in (
+            "Tracks:",
+            "Output Directory:",
+            "Output Format:",
+            "Quality:",
+            "Write CUE sheet alongside ripped tracks",
+            "Verify Rips:",
+            "Test and copy (verify all tracks first)",
+            "Read Mode:",
+            "Read Attempts (Paranoid only):",
+        ):
+            assert expected in labels, expected
+        assert "Format:" not in labels
+        assert "Generate CUE sheet" not in labels
+        assert "Tracks (optional):" not in labels
+
+    def test_the_track_filter_shows_the_optional_hint_and_window_note(
+        self, parent, root, _import
+    ):
+        """W2-3: the card names the window-only controls and the filter hint."""
+        from cd_ripper.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert parameters.TRACKS_HINT in labels
+        assert parameters.INTERACTIVE_NOTE in labels
+        assert (
+            "Note: Uses its own mode setting, not the Master Driver Mode option"
+            in labels
         )
-        assert tuple(combo.cget("values")) == CD_RIPPER_FORMATS
+
+    def test_read_mode_choices_match_the_window(self, parent, root, _import):
+        from cd_ripper.core.metadata_resolver import READ_MODES
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        combo = self._combo_by_values(parent, READ_MODES)
+        assert combo.get() == "secure"
+        assert state.cd_ripper_read_mode.get() == "secure"
 
     def test_the_quality_slider_follows_a_write_trace_without_an_event(
         self, parent, root, _import
@@ -3625,11 +3685,11 @@ class TestDependencyOrderCards:
 
         self._assert_order(
             texts,
-            "Tracks (optional):",
+            "Tracks:",
             "Output Directory:",
-            "Format:",
+            "Output Format:",
             "Quality:",
-            "Generate CUE sheet",
+            "Write CUE sheet alongside ripped tracks",
             "Verify Rips:",
             "Test and copy (verify all tracks first)",
             "Read Mode:",

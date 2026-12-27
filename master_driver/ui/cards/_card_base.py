@@ -79,6 +79,7 @@ from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_rows import (
     choice_slider_row,
     discrete_slider_row,
+    folder_entry_row,
     level_label,
     ordered_pair_command,
     slider_block,
@@ -881,39 +882,9 @@ def _add_browse_row(
         The entry, the Browse button and the caption label, for a card that
         changes their state.
     """
-    row = tk.Frame(body, bg=styles.BG_WHITE)
-    row.pack(fill="x", pady=pady)
-    label_kwargs: dict[str, Any] = {
-        "text": label,
-        "font": styles.FONT_CAPTION,
-        "bg": styles.BG_WHITE,
-        "fg": styles.FG_MAIN,
-        "anchor": "w",
-    }
-    if label_width is not None:
-        label_kwargs["width"] = label_width
-    caption = tk.Label(row, **label_kwargs)
-    caption.pack(side=tk.LEFT)
-
-    entry = tk.Entry(
-        row,
-        textvariable=var,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        insertbackground=styles.FG_MAIN,
+    return folder_entry_row(
+        body, label, var, browse, label_width=label_width, pady=pady
     )
-    entry.pack(side=tk.LEFT, fill="x", expand=True, padx=6)
-    button = tk.Button(
-        row,
-        text="Browse",
-        command=browse,
-        font=styles.FONT_BUTTON,
-        bg=styles.get_main(),
-        fg="white",
-    )
-    button.pack(side=tk.LEFT)
-    return entry, button, caption
 
 
 def add_file_row(

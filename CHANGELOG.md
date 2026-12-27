@@ -23,6 +23,22 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **CD Ripper card and window now show the same parameters with the same
+  names, order, choices and saved values.** Both surfaces label the format
+  `Output Format:` and list `FLAC`, `MP3`, `OGG`, `M4A`, `WAV` and `Opus`
+  while still saving the same format ids, and the CUE sheet option reads
+  `Write CUE sheet alongside ripped tracks` everywhere. Verify Rips, Test
+  and copy (verify all tracks first), Read Mode and Read Attempts (Paranoid
+  only) each sit on their own row in the same order on both surfaces, and
+  the output folder uses the same `Select CD Ripper Output Directory`
+  Browse title. The card's `Tracks:` filter has an optional hint caption,
+  and a card note explains that the CD drive choice, the MusicBrainz and
+  Discogs lookups, the album metadata fields and the interactive track
+  list belong to the window only. The output folder and the other eight
+  settings are saved once and shared between the window and the card, so
+  either surface opens on the value last saved by the other; an old saved
+  card value is read once and moved to the shared setting on the next card
+  save.
 - **Channel Tools card and window now show the same parameters with the
   same names, order, choices and saved values.** The card's `Channel rule:`
   row is now `Operation:` and lists the eight rule names; `Width % (stereo

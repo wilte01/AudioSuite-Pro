@@ -48,6 +48,9 @@ developers photograph different windows:
 Changed in 2.7.0: a tool's setup panel is filled from a declared override table,
 so a regenerated figure shows the defaults the guide documents instead of the
 capturing machine's last saved run.
+Changed in 4.1.0: ``load_shared_preference`` is answered from the same in-memory
+store, so the CD Ripper setup figure shows the default output folder and values
+rather than the capturing machine's saved CD Ripper preferences (W2-3).
 Changed in 3.8.0: the Tag Editor setup figure shows the Library Grid filled in
 place inside Setup, through the window's own ``_fill_grid`` and the invented
 sample album's rows (D51).
@@ -2138,6 +2141,12 @@ def _install_overrides(plan: ToolPlan) -> list[tuple[Any, str, Any]]:
         """Return a value saved earlier in this capture run."""
         return store.get(key, default)
 
+    def load_shared_preference(
+        key: str, default: Any = None, *, legacy_key: str = ""
+    ) -> Any:
+        """Answer a tool's shared preference from memory, never the real file."""
+        return load_value(key, default)
+
     def save_value(key: str, value: Any) -> None:
         """Keep a value in memory instead of the shipped configuration file."""
         store[key] = value
@@ -2169,6 +2178,7 @@ def _install_overrides(plan: ToolPlan) -> list[tuple[Any, str, Any]]:
     replacements: tuple[tuple[Any, str, Any], ...] = (
         (suite_config, "load_value", load_value),
         (suite_config, "save_value", save_value),
+        (suite_config, "load_shared_preference", load_shared_preference),
         (suite_config, "load_last_directory", load_last_directory),
         (suite_config, "load_palette", _constant(CAPTURE_PALETTE)),
         (suite_config, "load_theme_mode", _constant(CAPTURE_THEME)),

@@ -61,10 +61,10 @@ Changed in 3.6.0: adds the Restoration card's ordered ``restore_stages`` field
 (WP-3).
 Changed in 3.7.0: adds the Stem Separator card's guitar, piano, two-stem,
 format, bit-depth and sample-rate controls (WP-6).
-Changed in 4.1.0: the five Channel Tools and seven Track Splitter variables
-are seeded from each tool's shared saved preferences and declared externally
-persisted, so the card and the window open on one shared value (D3, CT-5,
-W2-1).
+Changed in 4.1.0: the five Channel Tools, four File Reorganizer, seven Track
+Splitter and nine CD Ripper variables are seeded from each tool's shared saved
+preferences and declared externally persisted, so the card and the window open
+on one shared value (D3, CT-5, W2-1, W2-2, W2-3).
 """
 
 from __future__ import annotations
@@ -79,6 +79,10 @@ from audio_suite_shared.constants import (
     default_max_workers,
 )
 from audio_suite_shared.tool_plugin import get_registry
+from cd_ripper.core import cd_ripper_config
+from cd_ripper.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as CD_RIPPER_EXTERNAL_CARD_SETTINGS,
+)
 from channel_tools.core.parameters import (
     EXTERNAL_CARD_SETTINGS as CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS,
 )
@@ -306,7 +310,8 @@ class AppState:
 
     card_setting_names: tuple[str, ...] = CARD_SETTING_NAMES
     external_card_setting_names: tuple[str, ...] = (
-        CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
+        CD_RIPPER_EXTERNAL_CARD_SETTINGS
+        + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
@@ -625,21 +630,37 @@ class AppState:
         )
 
         # ── CD Ripper controls ────────────────────────────────────────────────
-        self.cd_ripper_output_dir = tk.StringVar(master, value="")
         # Changed in 3.4.0: the level the quality slider sets and the mode the
         # Verify Rips row selects.
-        self.cd_ripper_format, self.cd_ripper_quality, self.cd_ripper_verify = (
-            tk.StringVar(master, value="flac"),
-            tk.StringVar(master, value=""),
-            tk.StringVar(master, value="twice"),
-        )
         # Changed in 3.8.0: the low-level read mode, paranoid attempt count
         # and test-and-copy option the standalone Setup tab offers (WP-9).
-        self.cd_ripper_read_mode = tk.StringVar(master, value="secure")
-        self.cd_ripper_read_attempts = tk.StringVar(master, value="4")
-        self.cd_ripper_test_and_copy = tk.BooleanVar(master, value=False)
-        self.cd_ripper_tracks = tk.StringVar(master, value="")
-        self.cd_ripper_cue = tk.BooleanVar(master, value=False)
+        # Changed in 4.1.0: W2-3 seeds all nine variables from the one shared
+        # store, so the card opens on what the window last saved and back.
+        self.cd_ripper_output_dir = tk.StringVar(
+            master, value=cd_ripper_config.get_output_dir()
+        )
+        self.cd_ripper_format = tk.StringVar(
+            master, value=cd_ripper_config.load_format()
+        )
+        self.cd_ripper_quality = tk.StringVar(
+            master, value=cd_ripper_config.load_quality()
+        )
+        self.cd_ripper_verify = tk.StringVar(
+            master, value=cd_ripper_config.load_verify()
+        )
+        self.cd_ripper_read_mode = tk.StringVar(
+            master, value=cd_ripper_config.load_read_mode()
+        )
+        self.cd_ripper_read_attempts = tk.StringVar(
+            master, value=cd_ripper_config.load_read_attempts()
+        )
+        self.cd_ripper_test_and_copy = tk.BooleanVar(
+            master, value=cd_ripper_config.load_test_and_copy()
+        )
+        self.cd_ripper_tracks = tk.StringVar(
+            master, value=cd_ripper_config.load_tracks()
+        )
+        self.cd_ripper_cue = tk.BooleanVar(master, value=cd_ripper_config.load_cue())
 
         # ── Stem Separator controls ──────────────────────────────────────────
         self._init_stem_separator_vars(master)

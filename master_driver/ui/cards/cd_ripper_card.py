@@ -22,36 +22,80 @@ Changed in 3.8.0: adds Read Mode, Read Attempts and Test and Copy controls
 first, then output rows, then verification and read rows), uses the shared
 Test and Copy label and dependency helpers, disables Read Attempts unless
 Read Mode is Paranoid and keeps Test and Copy in step with Verify Rips.
+
+Changed in 4.1.0: the rows are built from the shared parameter definitions, so
+the labels, choices, order and row grouping match the standalone window; the
+format combo shows the window's names while storing the CLI ids, each setting
+is loaded from and saved to the shared store, and a card note names the
+window-only controls (W2-3).
 """
 
 import tkinter as tk
-from tkinter import ttk
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
-from audio_suite_shared.ui_rows import choice_slider_row, update_choice_slider
+from audio_suite_shared.ui_rows import (
+    choice_slider_row,
+    spec_text_row,
+    update_choice_slider,
+)
+from cd_ripper.core import cd_ripper_config, parameters
 from cd_ripper.core.metadata_resolver import (
-    CD_RIPPER_FORMATS,
-    READ_MODES,
-    TEST_AND_COPY_LABEL,
-    VERIFY_MODES,
     copy_enabled_for_verify_mode,
-    quality_options_for_format,
     read_attempts_enabled,
     verify_mode_for_test_and_copy,
 )
-from master_driver.ui.cards._card_base import add_folder_row, build_card_shell
+from master_driver.ui.cards._card_base import (
+    add_folder_row,
+    add_spec_choice_row,
+    add_wrapping_caption,
+    build_card_shell,
+)
+
+#: Label column width shared with the standalone window rows.
+_LABEL_WIDTH = 22
+
+_PREFERENCE_SAVERS: dict[str, Callable[[Any], None]] = {
+    "cd_ripper_output_dir": cd_ripper_config.set_output_dir,
+    "cd_ripper_format": cd_ripper_config.save_format,
+    "cd_ripper_quality": cd_ripper_config.save_quality,
+    "cd_ripper_verify": cd_ripper_config.save_verify,
+    "cd_ripper_read_mode": cd_ripper_config.save_read_mode,
+    "cd_ripper_read_attempts": cd_ripper_config.save_read_attempts,
+    "cd_ripper_test_and_copy": cd_ripper_config.save_test_and_copy,
+    "cd_ripper_tracks": cd_ripper_config.save_tracks,
+    "cd_ripper_cue": cd_ripper_config.save_cue,
+}
+
+
+def _watch_preference(name: str, variable: tk.Variable, *_args: object) -> None:
+    """Save one card variable in the shared store when its trace fires."""
+    _PREFERENCE_SAVERS[name](variable.get())
+
+
+def _persist_preferences(state: "AppState") -> None:
+    """Save each shared value when the card changes it (D3, W2-3).
+
+    The nine values live in the CD Ripper's shared store, not in the driver's
+    nested ``card_settings`` copy, so a fresh window opens on what the card
+    last showed.
+
+    Args:
+        state: The Master Driver state holding the card variables.
+    """
+    for name in parameters.EXTERNAL_CARD_SETTINGS:
+        variable = getattr(state, name)
+        variable.trace_add("write", partial(_watch_preference, name, variable))
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        # Changed in 3.4.0: every field row carries the same padding, so the
-        # taller quality row is spaced like the rest instead of squeezed
-        # between Format and Tracks.
         row_pady = 3
 
         GuideLink(
@@ -61,99 +105,71 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, row_pady))
 
-        # Changed in 3.8.0: Tracks leads the card settings, matching the
-        # standalone window's Track list before the output rows.
-        r2 = tk.Frame(body, bg=styles.BG_WHITE)
-        r2.pack(fill="x", pady=row_pady)
-        tk.Label(
-            r2,
-            text="Tracks (optional):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r2,
-            textvariable=state.cd_ripper_tracks,
-            width=20,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        # The track filter leads the card, mirroring the window's track list
+        # before the output rows.
+        spec_text_row(
+            body,
+            parameters.TRACKS,
+            state.cd_ripper_tracks,
+            label_width=_LABEL_WIDTH,
+            entry_width=20,
+            pady=row_pady,
+        )
+        add_wrapping_caption(body, parameters.TRACKS_HINT, pady=(0, row_pady))
 
         add_folder_row(
             body,
             state,
-            "Output Directory:",
+            parameters.OUTPUT_DIR.label,
             "cd_ripper_output_dir",
-            title="Select CD Ripper Output Directory",
+            title=parameters.OUTPUT_DIR_DIALOG_TITLE,
+            label_width=_LABEL_WIDTH,
             pady=row_pady,
         )
 
-        r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=row_pady)
-        tk.Label(
-            r1,
-            text="Format:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            r1,
-            textvariable=state.cd_ripper_format,
-            state="readonly",
-            width=12,
-            font=styles.FONT_BODY,
-            values=CD_RIPPER_FORMATS,
-        ).pack(side=tk.LEFT, padx=6)
+        add_spec_choice_row(
+            body,
+            state,
+            parameters.OUTPUT_FORMAT,
+            "cd_ripper_format",
+            label_width=_LABEL_WIDTH,
+            combo_width=12,
+            pady=row_pady,
+        )
 
-        # Changed in 3.4.0: one quality slider the standalone window has. A
-        # format's levels change with the format, so its choices are updated
-        # in place from the chosen format's own presets (WAV has none, so it
-        # offers the one Default the ripper then ignores).
+        # One quality slider the standalone window has. A format's levels
+        # change with the format, so its choices are updated in place from the
+        # chosen format's own presets (WAV has none, so it offers the one
+        # Default the ripper then ignores).
         quality_row = tk.Frame(body, bg=styles.BG_WHITE)
         quality_row.pack(fill="x", pady=row_pady)
-        initial_options = quality_options_for_format(state.cd_ripper_format.get())
-        initial_choices = list(initial_options) if initial_options else ["Default"]
-        if state.cd_ripper_quality.get() not in initial_choices:
-            state.cd_ripper_quality.set(initial_choices[0])
+        initial_choices = parameters.quality_choices(state.cd_ripper_format.get())
         quality_scale = choice_slider_row(
             quality_row,
-            "Quality",
+            parameters.QUALITY_LABEL,
             state.cd_ripper_quality,
             initial_choices,
-            range_text=f"{len(initial_choices)} quality option"
-            + ("s" if len(initial_choices) != 1 else ""),
-            label_width=26,
+            range_text=parameters.quality_range_text(initial_choices),
+            label_width=_LABEL_WIDTH,
             length=180,
         )
 
         def _sync_quality(*_args: object) -> None:
             """Update the quality slider from the chosen format's presets."""
-            options = quality_options_for_format(state.cd_ripper_format.get())
-            choices = list(options) if options else ["Default"]
+            choices = parameters.quality_choices(state.cd_ripper_format.get())
             update_choice_slider(
                 quality_scale,
                 choices,
-                range_text=f"{len(choices)} quality option"
-                + ("s" if len(choices) != 1 else ""),
+                range_text=parameters.quality_range_text(choices),
             )
 
         state.cd_ripper_format.trace_add("write", _sync_quality)
 
-        # Changed in 3.8.0: the CUE sheet follows the output rows, as in the
-        # standalone window.
         r_cue = tk.Frame(body, bg=styles.BG_WHITE)
         r_cue.pack(fill="x", pady=row_pady)
         tk.Checkbutton(
             r_cue,
-            text="Generate CUE sheet",
+            text=parameters.CUE.label,
             variable=state.cd_ripper_cue,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -163,33 +179,21 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activeforeground=styles.FG_MAIN,
         ).pack(side=tk.LEFT)
 
-        # Changed in 3.4.0: the Verify Rips row the standalone window has.
-        r_verify = tk.Frame(body, bg=styles.BG_WHITE)
-        r_verify.pack(fill="x", pady=row_pady)
-        tk.Label(
-            r_verify,
-            text="Verify Rips:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            r_verify,
-            textvariable=state.cd_ripper_verify,
-            state="readonly",
-            width=14,
-            font=styles.FONT_BODY,
-            values=VERIFY_MODES,
-        ).pack(side=tk.LEFT, padx=6)
+        add_spec_choice_row(
+            body,
+            state,
+            parameters.VERIFY,
+            "cd_ripper_verify",
+            label_width=_LABEL_WIDTH,
+            combo_width=14,
+            pady=row_pady,
+        )
 
-        # Changed in 3.8.0: Test and Copy follows Verify Rips, which it needs.
         r_test = tk.Frame(body, bg=styles.BG_WHITE)
         r_test.pack(fill="x", pady=row_pady)
         tk.Checkbutton(
             r_test,
-            text=TEST_AND_COPY_LABEL,
+            text=parameters.TEST_AND_COPY.label,
             variable=state.cd_ripper_test_and_copy,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
@@ -199,51 +203,24 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             activeforeground=styles.FG_MAIN,
         ).pack(side=tk.LEFT)
 
-        r_read = tk.Frame(body, bg=styles.BG_WHITE)
-        r_read.pack(fill="x", pady=row_pady)
-        tk.Label(
-            r_read,
-            text="Read Mode:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            r_read,
-            textvariable=state.cd_ripper_read_mode,
-            state="readonly",
-            width=12,
-            font=styles.FONT_BODY,
-            values=READ_MODES,
-        ).pack(side=tk.LEFT, padx=6)
-
-        # Changed in 3.8.0: Read Attempts follows Read Mode on its own row and
-        # is enabled only in Paranoid mode.
-        r_attempts = tk.Frame(body, bg=styles.BG_WHITE)
-        r_attempts.pack(fill="x", pady=row_pady)
-        tk.Label(
-            r_attempts,
-            text="Read Attempts (Paranoid only):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        attempts_entry = tk.Entry(
-            r_attempts,
-            textvariable=state.cd_ripper_read_attempts,
-            width=4,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-            disabledbackground=styles.BG_LIGHT,
-            disabledforeground=styles.FG_SUB,
+        add_spec_choice_row(
+            body,
+            state,
+            parameters.READ_MODE,
+            "cd_ripper_read_mode",
+            label_width=_LABEL_WIDTH,
+            combo_width=12,
+            pady=row_pady,
         )
-        attempts_entry.pack(side=tk.LEFT, padx=6)
+
+        attempts_entry = spec_text_row(
+            body,
+            parameters.READ_ATTEMPTS,
+            state.cd_ripper_read_attempts,
+            label_width=_LABEL_WIDTH,
+            entry_width=4,
+            pady=row_pady,
+        )
 
         def _sync_test_and_copy(*_args: object) -> None:
             mode = state.cd_ripper_verify.get()
@@ -269,6 +246,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         _sync_test_and_copy()
         _sync_attempts()
 
+        add_wrapping_caption(body, parameters.INTERACTIVE_NOTE, pady=(row_pady, 0))
+
         tk.Label(
             body,
             text="Note: Uses its own mode setting, not the Master Driver Mode option",
@@ -276,6 +255,8 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
             fg=styles.AMBER,
         ).pack(anchor="w", pady=(row_pady, 0))
+
+        _persist_preferences(state)
 
     build_card_shell(
         parent,

@@ -178,3 +178,110 @@ class TestGetLogPath:
         module_dir = Path(cd_ripper_config.__file__).resolve().parent.parent
         assert Path(cd_ripper_config._LOG_PATH).parent == module_dir
         assert Path(cd_ripper_config._LOG_PATH).name == "cd_ripper.log"
+
+
+# ===========================================================================
+# Shared per-setting preferences (W2-3)
+# ===========================================================================
+
+
+class TestSharedPreferences:
+    """Changed in 4.1.0: every saved CD Ripper setting has one shared key."""
+
+    def test_defaults_when_nothing_is_saved(self) -> None:
+        assert cd_ripper_config.get_output_dir() == ""
+        assert cd_ripper_config.load_format() == "flac"
+        assert cd_ripper_config.load_quality() == ""
+        assert cd_ripper_config.load_verify() == "twice"
+        assert cd_ripper_config.load_read_mode() == "secure"
+        assert cd_ripper_config.load_read_attempts() == "4"
+        assert cd_ripper_config.load_test_and_copy() is False
+        assert cd_ripper_config.load_tracks() == ""
+        assert cd_ripper_config.load_cue() is False
+
+    def test_every_setting_round_trips_through_its_shared_key(
+        self, isolated_config
+    ) -> None:
+        cd_ripper_config.set_output_dir("D:/Rips")
+        cd_ripper_config.save_format("mp3")
+        cd_ripper_config.save_quality("VBR V0 (best)")
+        cd_ripper_config.save_verify("accuraterip")
+        cd_ripper_config.save_read_mode("paranoid")
+        cd_ripper_config.save_read_attempts("6")
+        cd_ripper_config.save_test_and_copy(True)
+        cd_ripper_config.save_tracks("1,3,5")
+        cd_ripper_config.save_cue(True)
+
+        assert cd_ripper_config.get_output_dir() == "D:/Rips"
+        assert cd_ripper_config.load_format() == "mp3"
+        assert cd_ripper_config.load_quality() == "VBR V0 (best)"
+        assert cd_ripper_config.load_verify() == "accuraterip"
+        assert cd_ripper_config.load_read_mode() == "paranoid"
+        assert cd_ripper_config.load_read_attempts() == "6"
+        assert cd_ripper_config.load_test_and_copy() is True
+        assert cd_ripper_config.load_tracks() == "1,3,5"
+        assert cd_ripper_config.load_cue() is True
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["cd_ripper_format"] == "mp3"
+        assert data["cd_ripper_quality"] == "VBR V0 (best)"
+        assert data["cd_ripper_verify"] == "accuraterip"
+        assert data["cd_ripper_read_mode"] == "paranoid"
+        assert data["cd_ripper_read_attempts"] == "6"
+        assert data["cd_ripper_test_and_copy"] is True
+        assert data["cd_ripper_tracks"] == "1,3,5"
+        assert data["cd_ripper_cue"] is True
+
+    def test_bad_values_fall_back_to_the_defaults(self) -> None:
+        sc.save_value("cd_ripper_format", "wma")
+        sc.save_value("cd_ripper_quality", 5)
+        sc.save_value("cd_ripper_verify", "sometimes")
+        sc.save_value("cd_ripper_read_mode", "turbo")
+        sc.save_value("cd_ripper_read_attempts", "2")
+        sc.save_value("cd_ripper_test_and_copy", "yes")
+        sc.save_value("cd_ripper_tracks", 123)
+        sc.save_value("cd_ripper_cue", "yes")
+
+        assert cd_ripper_config.load_format() == "flac"
+        assert cd_ripper_config.load_quality() == ""
+        assert cd_ripper_config.load_verify() == "twice"
+        assert cd_ripper_config.load_read_mode() == "secure"
+        assert cd_ripper_config.load_read_attempts() == "4"
+        assert cd_ripper_config.load_test_and_copy() is False
+        assert cd_ripper_config.load_tracks() == ""
+        assert cd_ripper_config.load_cue() is False
+
+    def test_old_nested_card_values_are_read_until_a_shared_key_is_saved(
+        self, isolated_config
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "cd_ripper_output_dir": "D:/Old",
+                        "cd_ripper_format": "mp3",
+                        "cd_ripper_quality": "VBR V2",
+                        "cd_ripper_verify": "off",
+                        "cd_ripper_read_mode": "paranoid",
+                        "cd_ripper_read_attempts": "5",
+                        "cd_ripper_test_and_copy": True,
+                        "cd_ripper_tracks": "2,4",
+                        "cd_ripper_cue": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+
+        assert cd_ripper_config.get_output_dir() == "D:/Old"
+        assert cd_ripper_config.load_format() == "mp3"
+        assert cd_ripper_config.load_quality() == "VBR V2"
+        assert cd_ripper_config.load_verify() == "off"
+        assert cd_ripper_config.load_read_mode() == "paranoid"
+        assert cd_ripper_config.load_read_attempts() == "5"
+        assert cd_ripper_config.load_test_and_copy() is True
+        assert cd_ripper_config.load_tracks() == "2,4"
+        assert cd_ripper_config.load_cue() is True
+
+        cd_ripper_config.save_format("opus")
+        assert cd_ripper_config.load_format() == "opus"

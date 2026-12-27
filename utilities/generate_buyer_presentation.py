@@ -41,8 +41,9 @@ Changed in 3.8.0: refreshes the measured figures after the 4.0.0 release cut
 card (893 commits in 93 days).
 
 Changed in 4.1.0: refreshes the measured figures for the Channel Tools pilot,
-Track Splitter and Tag-Based File Reorganizer trees, keys the repeated deck
-figures to constants and derives the commit count and day span from git history.
+Track Splitter, Tag-Based File Reorganizer and CD Ripper trees, keys the
+repeated deck figures to constants and derives the commit count and day span
+from git history.
 """
 
 from __future__ import annotations
@@ -76,22 +77,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "61,701"
+MARKDOWN_LINES_EXACT = "61,751"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "61,700"
+MARKDOWN_LINES = "61,800"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "195k"
 PRODUCTION_ROUND = "195,000"
-TEST_K = "249k"
-TEST_COUNT = "16,854"
-TEST_MODULES = "588"
+TEST_K = "250k"
+TEST_COUNT = "16,880"
+TEST_MODULES = "589"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£285k - 832k (central ~444k)"
+REPLACEMENT_RANGE = "£286k - 834k (central ~445k)"
 
 
 def _git_output(*args: str) -> str:

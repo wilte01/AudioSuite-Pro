@@ -1,10 +1,14 @@
 """
 cd_ripper/core/cd_ripper_config.py
 Persists CD Ripper user preferences in the shared ``audio_suite_config.json``.
-Currently stores: last output directory.
 
 Changed in 2.5.0: the log file and the legacy prefs file resolve through
 ``suite_paths.suite_path``, so a packaged build finds both (D-44).
+
+Changed in 4.1.0: every saved CD Ripper setting is read and written through
+the shared ``cd_ripper_*`` keys the parameter definitions name, with the old
+nested ``card_settings`` copy as a read fallback, so the window and the card
+open on one saved value (PLAN_2026-12-26_parameter_consistency.md W2-3).
 """
 
 import json
@@ -13,12 +17,17 @@ from pathlib import Path
 from typing import Any
 
 from audio_suite_shared import suite_config
+from audio_suite_shared.parameter_spec import ParameterSpec
 from audio_suite_shared.suite_paths import suite_path
+
+from . import parameters
+from .metadata_resolver import CD_RIPPER_FORMATS, READ_MODES, VERIFY_MODES
 
 logger = logging.getLogger(__name__)
 
 # Shared-config key holding the last-used output directory.
-_KEY_OUTPUT_DIR = "cd_ripper_output_dir"
+_KEY_OUTPUT_DIR = parameters.OUTPUT_DIR.saved_key
+_KEY_QUALITY = parameters.QUALITY_KEY
 
 _LEGACY_CONFIG_NAME = "cd_ripper_prefs.json"
 
@@ -78,11 +87,28 @@ def migrate_legacy(legacy_path: str = "") -> None:
         )
 
 
+def _load_text(spec: ParameterSpec, *, allowed: tuple[str, ...] = ()) -> str:
+    """Return a saved string preference in *allowed*, or the spec default."""
+    default = str(spec.default)
+    value = suite_config.load_shared_preference(spec.saved_key, default)
+    if isinstance(value, str) and (not allowed or value in allowed):
+        return value
+    return default
+
+
+def _load_bool(spec: ParameterSpec) -> bool:
+    """Return a saved switch preference, or the spec default."""
+    value = suite_config.load_shared_preference(spec.saved_key, spec.default)
+    if isinstance(value, bool):
+        return value
+    return bool(spec.default)
+
+
 def load() -> dict[str, Any]:
     """Return saved prefs, or {} if none exist yet."""
     migrate_legacy()
-    output_dir = suite_config.load_value(_KEY_OUTPUT_DIR, "")
-    if isinstance(output_dir, str) and output_dir:
+    output_dir = get_output_dir()
+    if output_dir:
         return {"output_dir": output_dir}
     return {}
 
@@ -96,10 +122,102 @@ def save(prefs: dict[str, Any]) -> None:
 
 
 def get_output_dir() -> str:
+    """Return the saved output directory, or ``""``."""
     migrate_legacy()
-    output_dir = suite_config.load_value(_KEY_OUTPUT_DIR, "")
+    output_dir = suite_config.load_shared_preference(_KEY_OUTPUT_DIR, "")
     return output_dir if isinstance(output_dir, str) else ""
 
 
 def set_output_dir(path: str) -> None:
+    """Persist the output directory in the shared suite config."""
     save({"output_dir": path})
+
+
+def load_format() -> str:
+    """Return the saved output format id (``flac``, ``mp3``, ...)."""
+    return _load_text(parameters.OUTPUT_FORMAT, allowed=CD_RIPPER_FORMATS)
+
+
+def save_format(fmt: str) -> None:
+    """Persist the output format id (``flac``, ``mp3``, ...)."""
+    suite_config.save_value(parameters.OUTPUT_FORMAT.saved_key, fmt)
+
+
+def load_quality() -> str:
+    """Return the saved quality label, or ``""`` when none is stored."""
+    value = suite_config.load_shared_preference(_KEY_QUALITY, "")
+    return value if isinstance(value, str) else ""
+
+
+def save_quality(quality: str) -> None:
+    """Persist the format's chosen quality label."""
+    suite_config.save_value(_KEY_QUALITY, quality)
+
+
+def load_verify() -> str:
+    """Return the saved verification mode id."""
+    return _load_text(parameters.VERIFY, allowed=VERIFY_MODES)
+
+
+def save_verify(mode: str) -> None:
+    """Persist the verification mode id (``twice``, ``accuraterip``, ``off``)."""
+    suite_config.save_value(parameters.VERIFY.saved_key, mode)
+
+
+def load_read_mode() -> str:
+    """Return the saved low-level read mode id."""
+    return _load_text(parameters.READ_MODE, allowed=READ_MODES)
+
+
+def save_read_mode(mode: str) -> None:
+    """Persist the read mode id (``burst``, ``secure``, ``paranoid``)."""
+    suite_config.save_value(parameters.READ_MODE.saved_key, mode)
+
+
+def load_read_attempts() -> str:
+    """Return the saved paranoid read-attempt count, minimum 3, default 4."""
+    default = str(parameters.READ_ATTEMPTS.default)
+    stored = suite_config.load_shared_preference(
+        parameters.READ_ATTEMPTS.saved_key, default
+    )
+    if isinstance(stored, str):
+        text = stored.strip()
+        if text.isdigit() and int(text) >= 3:
+            return text
+    return default
+
+
+def save_read_attempts(attempts: str) -> None:
+    """Persist the paranoid read-attempt count as text."""
+    suite_config.save_value(parameters.READ_ATTEMPTS.saved_key, str(attempts))
+
+
+def load_test_and_copy() -> bool:
+    """Return whether the saved run verifies every track first."""
+    return _load_bool(parameters.TEST_AND_COPY)
+
+
+def save_test_and_copy(enabled: bool) -> None:
+    """Persist whether the run verifies every track first."""
+    suite_config.save_value(parameters.TEST_AND_COPY.saved_key, bool(enabled))
+
+
+def load_tracks() -> str:
+    """Return the saved comma-separated track filter, or ``""``."""
+    value = suite_config.load_shared_preference(parameters.TRACKS.saved_key, "")
+    return value if isinstance(value, str) else ""
+
+
+def save_tracks(tracks: str) -> None:
+    """Persist the comma-separated track filter."""
+    suite_config.save_value(parameters.TRACKS.saved_key, tracks)
+
+
+def load_cue() -> bool:
+    """Return whether the saved run writes a CUE sheet."""
+    return _load_bool(parameters.CUE)
+
+
+def save_cue(cue: bool) -> None:
+    """Persist whether the run writes a CUE sheet."""
+    suite_config.save_value(parameters.CUE.saved_key, bool(cue))

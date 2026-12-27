@@ -20,11 +20,16 @@ Changed in 3.8.0: adds read mode, read attempts and test-and-copy controls
 (WP-9), puts output, verification and read controls in the order the user works
 in, and keeps dependent controls in step: Read Attempts is enabled only in
 Paranoid mode and Test and Copy switches verification from Off to Twice.
+
+Changed in 4.1.0: the rows are built from the shared parameter definitions, so
+the labels, choices, order and row grouping match the Master Driver card; the
+output folder is one row with the shared Browse title, and each setting is
+loaded from and saved to the shared store (W2-3).
 """
 
 import os
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog
 from typing import Any
 
 from audio_suite_shared import styles
@@ -33,16 +38,40 @@ from audio_suite_shared.ui_common import (
     choice_slider_row,
     update_choice_slider,
 )
-from cd_ripper.core.cd_ripper_config import get_output_dir, set_output_dir
+from audio_suite_shared.ui_rows import (
+    folder_entry_row,
+    spec_choice_row,
+    spec_text_row,
+)
+from cd_ripper.core import parameters
+from cd_ripper.core.cd_ripper_config import (
+    get_output_dir,
+    load_cue,
+    load_format,
+    load_quality,
+    load_read_attempts,
+    load_read_mode,
+    load_test_and_copy,
+    load_verify,
+    save_cue,
+    save_format,
+    save_quality,
+    save_read_attempts,
+    save_read_mode,
+    save_test_and_copy,
+    save_verify,
+    set_output_dir,
+)
 from cd_ripper.core.metadata_resolver import (
-    FORMAT_OPTIONS,
     READ_MODES,
-    TEST_AND_COPY_LABEL,
     VERIFY_MODES,
     copy_enabled_for_verify_mode,
     read_attempts_enabled,
     verify_mode_for_test_and_copy,
 )
+
+#: Label column width shared with the Master Driver card rows.
+_LABEL_WIDTH = 22
 
 
 class FormatConfigPanel:
@@ -55,64 +84,39 @@ class FormatConfigPanel:
     # ── Build ─────────────────────────────────────────────────────────────────
 
     def _build(self) -> None:
-        # Output folder
-        tk.Label(
-            self.frame,
-            text="Output Directory:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(4, 0))
-        out_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        out_row.pack(fill="x", pady=3)
+        # Output folder — one row with the shared Browse title, matching the
+        # Master Driver card.
         self.out_var = tk.StringVar(value=get_output_dir())
-        out_entry = tk.Entry(
-            out_row,
-            textvariable=self.out_var,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
+        out_entry, _browse, _caption = folder_entry_row(
+            self.frame,
+            parameters.OUTPUT_DIR.label,
+            self.out_var,
+            self.browse_out,
+            label_width=_LABEL_WIDTH,
+            pady=(1, 0),
         )
-        out_entry.pack(side="left", fill="x", expand=True, padx=(0, 5))
         out_entry.bind("<FocusOut>", self.on_out_dir_changed)
         out_entry.bind("<Return>", self.on_out_dir_changed)
-        tk.Button(
-            out_row,
-            text="Browse",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_BUTTON,
-            command=self.browse_out,
-        ).pack(side="right")
 
         # Format + quality
-        fmt_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        fmt_row.pack(fill="x", pady=(4, 0))
-        tk.Label(
-            fmt_row,
-            text="Output Format:",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side="left")
-        self.fmt_var = tk.StringVar(value="FLAC")
-        fmt_combo = ttk.Combobox(
-            fmt_row,
-            textvariable=self.fmt_var,
-            values=list(FORMAT_OPTIONS),
-            font=styles.FONT_BODY,
-            state="readonly",
-            width=10,
+        self.fmt_var = tk.StringVar(
+            value=parameters.OUTPUT_FORMAT.display_for_stored(load_format())
         )
-        fmt_combo.pack(side="left", padx=(5, 20))
+        spec_choice_row(
+            self.frame,
+            parameters.OUTPUT_FORMAT,
+            self.fmt_var,
+            label_width=_LABEL_WIDTH,
+            combo_width=10,
+            pady=1,
+        )
 
         # The quality options are a range of levels that changes with the
         # format, so they get their own row and one slider updated in place
         # from the current format's list.
-        self.quality_var = tk.StringVar()
+        self.quality_var = tk.StringVar(value=load_quality())
         self._quality_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        self._quality_row.pack(fill="x", pady=(2, 0))
+        self._quality_row.pack(fill="x", pady=(1, 0))
         self.quality_slider: tk.Scale | None = None
         self.update_quality_combo()
         self.fmt_var.trace_add("write", lambda *_args: self.update_quality_combo())
@@ -120,11 +124,11 @@ class FormatConfigPanel:
         # Output option: the CUE sheet belongs with the output settings,
         # after the format and quality it is written alongside.
         cue_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        cue_row.pack(fill="x", pady=(2, 0))
-        self.cue_var = tk.BooleanVar(value=False)
+        cue_row.pack(fill="x", pady=(1, 0))
+        self.cue_var = tk.BooleanVar(value=load_cue())
         tk.Checkbutton(
             cue_row,
-            text="Write CUE sheet alongside ripped tracks",
+            text=parameters.CUE.label,
             variable=self.cue_var,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,
@@ -137,34 +141,28 @@ class FormatConfigPanel:
         ).pack(side="left")
 
         # Verification precedes Test and Copy, which needs verification.
-        verify_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        verify_row.pack(fill="x", pady=(2, 0))
-        tk.Label(
-            verify_row,
-            text="Verify Rips:",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side="left")
-        self.verify_var = tk.StringVar(value="twice")
-        ttk.Combobox(
-            verify_row,
-            textvariable=self.verify_var,
-            values=list(VERIFY_MODES),
-            font=styles.FONT_BODY,
-            state="readonly",
-            width=14,
-        ).pack(side="left", padx=(5, 0))
+        self.verify_var = tk.StringVar(value=load_verify())
+        verify_combo = spec_choice_row(
+            self.frame,
+            parameters.VERIFY,
+            self.verify_var,
+            label_width=_LABEL_WIDTH,
+            combo_width=14,
+            pady=1,
+        )
         GuideLink(
-            verify_row,
+            verify_combo.master,
             "cd_ripper.setup.verification",
             text="Guide: Rip Verification",
             bg=styles.BG_WHITE,
         ).pack(side="left", padx=(8, 0))
-        self.test_copy_var = tk.BooleanVar(value=False)
+
+        test_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
+        test_row.pack(fill="x", pady=(1, 0))
+        self.test_copy_var = tk.BooleanVar(value=load_test_and_copy())
         tk.Checkbutton(
-            verify_row,
-            text=TEST_AND_COPY_LABEL,
+            test_row,
+            text=parameters.TEST_AND_COPY.label,
             variable=self.test_copy_var,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,
@@ -174,60 +172,69 @@ class FormatConfigPanel:
             selectcolor=styles.BG_WHITE,
             disabledforeground=styles.FG_SUB,
             anchor="w",
-        ).pack(side="left", padx=(18, 0))
+        ).pack(side="left")
 
         # Read Mode controls Read Attempts, which only Paranoid uses; it
         # comes first and the attempts entry is disabled in the other modes.
-        read_row = tk.Frame(self.frame, bg=styles.BG_WHITE)
-        read_row.pack(fill="x", pady=(2, 0))
-        tk.Label(
-            read_row,
-            text="Read Mode:",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side="left")
-        self.read_mode_var = tk.StringVar(value="secure")
-        ttk.Combobox(
-            read_row,
-            textvariable=self.read_mode_var,
-            values=list(READ_MODES),
-            font=styles.FONT_BODY,
-            state="readonly",
-            width=12,
-        ).pack(side="left", padx=(5, 0))
+        self.read_mode_var = tk.StringVar(value=load_read_mode())
+        read_combo = spec_choice_row(
+            self.frame,
+            parameters.READ_MODE,
+            self.read_mode_var,
+            label_width=_LABEL_WIDTH,
+            combo_width=12,
+            pady=1,
+        )
         GuideLink(
-            read_row,
+            read_combo.master,
             "cd_ripper.setup.read_mode",
             text="Guide: Read Mode",
             bg=styles.BG_WHITE,
         ).pack(side="left", padx=(8, 0))
-        tk.Label(
-            read_row,
-            text="Read Attempts (Paranoid only):",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side="left", padx=(18, 0))
-        self.read_attempts_var = tk.StringVar(value="4")
-        self._attempts_entry = tk.Entry(
-            read_row,
-            textvariable=self.read_attempts_var,
-            width=4,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-            disabledbackground=styles.BG_LIGHT,
-            disabledforeground=styles.FG_SUB,
+
+        self.read_attempts_var = tk.StringVar(value=load_read_attempts())
+        self._attempts_entry = spec_text_row(
+            self.frame,
+            parameters.READ_ATTEMPTS,
+            self.read_attempts_var,
+            label_width=_LABEL_WIDTH,
+            entry_width=4,
+            pady=1,
         )
-        self._attempts_entry.pack(side="left", padx=(5, 0))
 
         self.test_copy_var.trace_add("write", lambda *_args: self._sync_test_and_copy())
         self.verify_var.trace_add("write", lambda *_args: self._sync_verify_mode())
         self.read_mode_var.trace_add("write", lambda *_args: self._sync_read_attempts())
         self._sync_test_and_copy()
         self._sync_read_attempts()
+
+        # One shared store: any change is the value the other surface opens
+        # with (D3, W2-3).  Added after the initial sync so loading a saved
+        # value never writes it straight back.
+        self.fmt_var.trace_add("write", lambda *_args: self._save_format())
+        self.quality_var.trace_add(
+            "write", lambda *_args: save_quality(self.quality_var.get())
+        )
+        self.cue_var.trace_add(
+            "write", lambda *_args: save_cue(bool(self.cue_var.get()))
+        )
+        self.verify_var.trace_add(
+            "write", lambda *_args: save_verify(self.verify_var.get())
+        )
+        self.test_copy_var.trace_add(
+            "write", lambda *_args: save_test_and_copy(bool(self.test_copy_var.get()))
+        )
+        self.read_mode_var.trace_add(
+            "write", lambda *_args: save_read_mode(self.read_mode_var.get())
+        )
+        self.read_attempts_var.trace_add(
+            "write", lambda *_args: save_read_attempts(self.read_attempts_var.get())
+        )
+
+    def _save_format(self) -> None:
+        """Persist the format the user picked as its stored lowercase id."""
+        stored = parameters.OUTPUT_FORMAT.to_stored(self.fmt_var.get())
+        save_format(stored or str(parameters.OUTPUT_FORMAT.default))
 
     # ── Dependent-control state ───────────────────────────────────────────────
 
@@ -258,7 +265,7 @@ class FormatConfigPanel:
             set_output_dir(path)
 
     def browse_out(self) -> None:
-        folder = filedialog.askdirectory(title="Select Output Folder")
+        folder = filedialog.askdirectory(title=parameters.OUTPUT_DIR_DIALOG_TITLE)
         if folder:
             self.out_var.set(folder)
             set_output_dir(folder)
@@ -310,23 +317,18 @@ class FormatConfigPanel:
 
     def _rebuild_quality(self, preferred: str | None) -> None:
         """Update the slider in place, landing on *preferred* when offered."""
-        from cd_ripper.core.metadata_resolver import quality_options_for_format
-
-        # Changed in 3.4.0: one lookup shared with the CLI and the Master
-        # Driver card.
-        opts = quality_options_for_format(self.fmt_var.get())
-        choices = list(opts.keys()) if opts else ["Default"]
-        range_text = f"{len(choices)} quality option" + (
-            "s" if len(choices) != 1 else ""
-        )
+        choices = parameters.quality_choices(self.fmt_var.get())
+        range_text = parameters.quality_range_text(choices)
         if self.quality_slider is None:
-            self.quality_var.set(preferred if preferred in choices else choices[0])
+            if preferred in choices:
+                self.quality_var.set(preferred)
             self.quality_slider = choice_slider_row(
                 self._quality_row,
-                "Quality",
+                parameters.QUALITY_LABEL,
                 self.quality_var,
                 choices,
                 range_text=range_text,
+                label_width=_LABEL_WIDTH,
                 length=180,
             )
             return

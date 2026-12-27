@@ -1,9 +1,10 @@
 """Parity lock: each tool's window and Master Driver card show the same parameters.
 
 Changed in 4.1.0: new file (PLAN_2026-12-26_parameter_consistency.md P0-4,
-CT-1).  The registry covers all 33 surfaces of AUDIT_2026-12-26.  Channel Tools
-and Track Splitter are compared live; every later wave names its audit section
-and the reason the entry is still deferred, so the set cannot silently shrink.
+CT-1).  The registry covers all 33 surfaces of AUDIT_2026-12-26.  Channel Tools,
+Track Splitter, Tag-Based File Reorganizer and CD Ripper are compared live;
+every later wave names its audit section and the reason the entry is still
+deferred, so the set cannot silently shrink.
 """
 
 from __future__ import annotations
@@ -65,7 +66,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Album Art Normalizer", "§5.1", "deferred", "Phase 2 wave not started"),
     Surface("Artwork Extractor", "§5.2", "deferred", "Phase 4 wave not started"),
     Surface("ASX Playlist Extractor", "§5.3", "deferred", "Phase 4 wave not started"),
-    Surface("CD Ripper", "§5.4", "deferred", "Phase 2 wave not started"),
+    Surface("CD Ripper", "§5.4", "live"),
     Surface("Music Format Converter", "§5.5", "deferred", "Phase 2 wave not started"),
     Surface("CUE Sheet Generator", "§5.6", "deferred", "Phase 4 wave not started"),
     Surface("Channel Tools", "§5.7", "pilot"),
@@ -186,6 +187,53 @@ EXPECTED_FILE_REORGANIZER: tuple[Control, ...] = (
         default=DEFAULT_VARIOUS,
     ),
 )
+
+
+#: The canonical CD Ripper contract from the plan's W2-3 row.
+EXPECTED_CD_RIPPER: tuple[Control, ...] = (
+    Control(kind="folder", label="Output Directory:", default=""),
+    Control(
+        kind="choice",
+        label="Output Format:",
+        choices=("FLAC", "MP3", "OGG", "M4A", "WAV", "Opus"),
+        default="FLAC",
+    ),
+    Control(
+        kind="slider",
+        label="Quality:",
+        bounds=(0.0, 2.0),
+        step=1.0,
+        default=0.0,
+    ),
+    Control(
+        kind="switch",
+        label="Write CUE sheet alongside ripped tracks",
+        default=False,
+    ),
+    Control(
+        kind="choice",
+        label="Verify Rips:",
+        choices=("twice", "accuraterip", "off"),
+        default="twice",
+    ),
+    Control(
+        kind="switch",
+        label="Test and copy (verify all tracks first)",
+        default=False,
+    ),
+    Control(
+        kind="choice",
+        label="Read Mode:",
+        choices=("burst", "secure", "paranoid"),
+        default="secure",
+    ),
+    Control(kind="text", label="Read Attempts (Paranoid only):", default="4"),
+)
+
+#: The card adds only the batch track filter at the top of the same rows.
+EXPECTED_CD_RIPPER_CARD: tuple[Control, ...] = (
+    Control(kind="text", label="Tracks:", default=""),
+) + EXPECTED_CD_RIPPER
 
 
 def _values(widget: ttk.Combobox) -> tuple[str, ...]:
@@ -393,6 +441,7 @@ class TestRegistry:
             surface.name for surface in SURFACES if surface.status in {"pilot", "live"}
         ]
         assert live == [
+            "CD Ripper",
             "Channel Tools",
             "Tag-Based File Reorganizer",
             "Track Splitter",
@@ -566,3 +615,87 @@ class TestFileReorganizerParity:
         _build_file_reorganizer_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_FILE_REORGANIZER)
+
+
+def _build_cd_ripper_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Frame:
+    """Build the CD Ripper output/format panel below *parent*."""
+    from cd_ripper.ui.format_config_panel import FormatConfigPanel
+
+    holder = tk.Frame(parent)
+    holder.pack()
+    panel = FormatConfigPanel(holder)
+    panel.frame.pack(fill="both", expand=True)
+    return holder
+
+
+def _build_cd_ripper_card(parent: tk.Frame) -> None:
+    """Build the CD Ripper card with the state it reads."""
+    from master_driver.ui.cards import cd_ripper_card
+
+    toggle = tk.BooleanVar(master=parent, value=True)
+    state = SimpleNamespace(
+        module_toggles={"cd_ripper": toggle},
+        cd_ripper_toggle=toggle,
+        cd_ripper_output_dir=tk.StringVar(master=parent, value=""),
+        cd_ripper_format=tk.StringVar(master=parent, value="flac"),
+        cd_ripper_quality=tk.StringVar(master=parent, value=""),
+        cd_ripper_cue=tk.BooleanVar(master=parent, value=False),
+        cd_ripper_verify=tk.StringVar(master=parent, value="twice"),
+        cd_ripper_test_and_copy=tk.BooleanVar(master=parent, value=False),
+        cd_ripper_read_mode=tk.StringVar(master=parent, value="secure"),
+        cd_ripper_read_attempts=tk.StringVar(master=parent, value="4"),
+        cd_ripper_tracks=tk.StringVar(master=parent, value=""),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    cd_ripper_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestCdRipperParity:
+    """W2-3: the CD Ripper window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from cd_ripper.core import parameters as cd_parameters
+
+        specs = cd_parameters.PARAMETERS
+        # The quality slider is format-dependent, so it has no fixed choices
+        # spec; the window and card tests below still compare its control.
+        fixed = [control for control in EXPECTED_CD_RIPPER if control.kind != "slider"]
+        assert [spec.label for spec in specs] == [control.label for control in fixed]
+        assert [spec.kind for spec in specs] == [control.kind for control in fixed]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in fixed
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "cd_ripper_output_dir",
+            "cd_ripper_format",
+            "cd_ripper_cue",
+            "cd_ripper_verify",
+            "cd_ripper_test_and_copy",
+            "cd_ripper_read_mode",
+            "cd_ripper_read_attempts",
+        ]
+        assert cd_parameters.QUALITY_LABEL == "Quality"
+        assert cd_parameters.QUALITY_KEY == "cd_ripper_quality"
+        assert cd_parameters.TRACKS.label == "Tracks:"
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        holder = _build_cd_ripper_window(parent, monkeypatch)
+        try:
+            assert _controls(holder) == list(EXPECTED_CD_RIPPER)
+        finally:
+            destroy_tk_tree(holder)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_cd_ripper_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_CD_RIPPER_CARD)

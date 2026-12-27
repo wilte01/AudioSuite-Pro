@@ -22,6 +22,9 @@ Changed in 3.8.0: the Discogs search runs on a daemon thread that posts its
 result to the Tk thread through the shared event pump instead of calling
 frame.after from the worker (D53); Search Discogs is disabled while a search
 runs and a second search while busy is ignored.
+
+Changed in 4.1.0: the track-list heading reads the shared label the Master
+Driver card's track filter uses (W2-3).
 """
 
 import tkinter as tk
@@ -34,6 +37,7 @@ from audio_suite_shared.discogs_token_window import (
     open_discogs_token_window,
 )
 from audio_suite_shared.ui_common import GuideLink
+from cd_ripper.core import parameters
 from cd_ripper.core.disc import format_duration
 
 from .worker import PanelWorker
@@ -213,7 +217,7 @@ class MetadataConfigPanel:
         track_header.pack(fill="x", pady=(8, 0))
         tk.Label(
             track_header,
-            text="Tracks:",
+            text=parameters.TRACKS_LABEL,
             font=styles.FONT_BODY,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,

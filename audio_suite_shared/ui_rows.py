@@ -29,7 +29,8 @@ two-ended range from the same pieces as the standalone tools.
 # Changed in 4.1.0: rows can be built from a shared ``ParameterSpec``, a card
 # combobox can bind its displayed labels to a stored-id variable, and both
 # surfaces can build a multi-line pattern box from the same spec
-# (PLAN_2026-12-26_parameter_consistency.md P0-3, CT-3, W2-2).
+# (PLAN_2026-12-26_parameter_consistency.md P0-3, CT-3, W2-2).  A folder field
+# and a single-line text field share one row builder each (W2-3).
 
 import tkinter as tk
 from collections.abc import Sequence
@@ -75,6 +76,118 @@ def path_row(
     ).pack(side=tk.RIGHT)
 
 
+def folder_entry_row(
+    parent: tk.Misc,
+    label: str,
+    var: tk.StringVar,
+    on_browse: Callable[[], None],
+    *,
+    label_width: int | None = 22,
+    pady: int | tuple[int, int] = 2,
+) -> tuple[tk.Entry, tk.Button, tk.Label]:
+    """Pack a labelled folder field and the shared Browse button on one row.
+
+    The card's folder rows and the standalone panels use this builder, so the
+    caption, entry and Browse button sit on one row with the same label column.
+
+    Args:
+        parent: Container frame.
+        label: Text of the leading caption.
+        var: The ``StringVar`` holding the folder path.
+        on_browse: Callback the Browse button runs.
+        label_width: Fixed caption width in characters, or ``None`` to size it.
+        pady: Pack padding for the row.
+
+    Returns:
+        The entry, the Browse button and the caption label.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=pady)
+    label_kwargs: dict[str, Any] = {
+        "text": label,
+        "font": styles.FONT_CAPTION,
+        "bg": styles.BG_WHITE,
+        "fg": styles.FG_MAIN,
+        "anchor": "w",
+    }
+    if label_width is not None:
+        label_kwargs["width"] = label_width
+    caption = tk.Label(row, **label_kwargs)
+    caption.pack(side=tk.LEFT)
+    entry = tk.Entry(
+        row,
+        textvariable=var,
+        font=styles.FONT_BODY,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        insertbackground=styles.FG_MAIN,
+    )
+    entry.pack(side=tk.LEFT, fill="x", expand=True, padx=6)
+    button = tk.Button(
+        row,
+        text="Browse",
+        command=on_browse,
+        font=styles.FONT_BUTTON,
+        bg=styles.get_main(),
+        fg="white",
+    )
+    button.pack(side=tk.LEFT)
+    return entry, button, caption
+
+
+def spec_text_row(
+    parent: tk.Misc,
+    spec: ParameterSpec,
+    var: tk.StringVar,
+    *,
+    label_width: int = 22,
+    entry_width: int = 8,
+    pady: int | tuple[int, int] = 2,
+) -> tk.Entry:
+    """Pack a labelled single-line text field from a shared parameter spec.
+
+    Both surfaces use this builder for a text parameter such as a read-attempt
+    count, so its label and label column cannot drift apart.  The entry is
+    returned so the caller can disable it while a dependency makes it
+    inapplicable.
+
+    Args:
+        parent: Container frame.
+        spec: The text parameter description.
+        var: The ``StringVar`` the entry reads and writes.
+        label_width: Character width reserved for the label column.
+        entry_width: Character width of the entry.
+        pady: Pack padding for the row.
+
+    Returns:
+        The Entry.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=pady)
+    tk.Label(
+        row,
+        text=spec.label,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        width=label_width,
+        anchor="w",
+    ).pack(side=tk.LEFT)
+    entry = tk.Entry(
+        row,
+        textvariable=var,
+        width=entry_width,
+        font=styles.FONT_BODY,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        insertbackground=styles.FG_MAIN,
+        disabledbackground=styles.BG_LIGHT,
+        disabledforeground=styles.FG_SUB,
+    )
+    entry.pack(side=tk.LEFT, padx=6)
+    return entry
+
+
 def _spec_choice_row_base(
     parent: tk.Misc,
     spec: ParameterSpec,
@@ -112,6 +225,7 @@ def spec_choice_row(
     *,
     label_width: int = 22,
     combo_width: int = 16,
+    pady: int | tuple[int, int] = 2,
 ) -> ttk.Combobox:
     """Pack a labelled read-only combobox from a shared parameter spec.
 
@@ -124,6 +238,7 @@ def spec_choice_row(
         var: String variable holding the displayed choice label.
         label_width: Character width reserved for the label column.
         combo_width: Character width of the combobox.
+        pady: Pack padding for the row.
 
     Returns:
         The read-only Combobox.
@@ -133,7 +248,7 @@ def spec_choice_row(
         spec,
         label_width=label_width,
         combo_width=combo_width,
-        pady=2,
+        pady=pady,
     )
     box.configure(textvariable=var, values=spec.display_values())
     return box
