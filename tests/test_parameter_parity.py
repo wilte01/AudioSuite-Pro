@@ -61,7 +61,7 @@ class Surface:
 #: Every surface in audit §2: 11 ENRICH, 20 UTILITIES and 2 REFINE/UNDO tabs.
 SURFACES: tuple[Surface, ...] = (
     Surface("Metadata Scrubber", "§4.1", "deferred", "Phase 3 wave not started"),
-    Surface("Audio Fingerprinter", "§4.2", "deferred", "Phase 2 wave not started"),
+    Surface("Audio Fingerprinter", "§4.2", "live"),
     Surface("ReplayGain Analyzer", "§4.3", "deferred", "Phase 3 wave not started"),
     Surface("Album Genre Tagger", "§4.4", "deferred", "Phase 3 wave not started"),
     Surface("Genre Sync", "§4.5", "deferred", "Phase 3 wave not started"),
@@ -255,6 +255,61 @@ EXPECTED_ALBUM_ART_NORMALIZER: tuple[Control, ...] = (
         step=1.0,
         default=1.0,
         value_text="800×800",
+    ),
+)
+
+
+#: The canonical Audio Fingerprinter contract from the plan's W2-6 row.
+EXPECTED_FINGERPRINTER: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="folder",
+        label="fpcalc Binary (auto-detected if empty):",
+        default="",
+    ),
+    Control(
+        kind="switch",
+        label="Look up tracks in the AcoustID database",
+        default=True,
+    ),
+    Control(kind="text", label="AcoustID API Key:", default=""),
+    Control(
+        kind="switch",
+        label="Write AcoustID tags to matched files",
+        default=False,
+    ),
+    Control(
+        kind="switch",
+        label="Also write MusicBrainz identifiers (track / artist / album) on a match",
+        default=False,
+    ),
+    Control(kind="text", label="MBID Region:", default=""),
+    Control(kind="switch", label="Query MusicBrainz directly", default=False),
+    Control(kind="switch", label="Also write the retrieved ISRCs", default=False),
+    Control(
+        kind="switch",
+        label="Submit the files' own ISRCs to MusicBrainz",
+        default=False,
+    ),
+    Control(
+        kind="text",
+        label="MusicBrainz Token (OAuth, scope submit_isrc):",
+        default="",
+    ),
+    Control(kind="switch", label="Album Match", default=False),
+    Control(
+        kind="slider",
+        label="Min Score:",
+        bounds=(0.0, 1.0),
+        step=0.05,
+        default=0.5,
+    ),
+    Control(
+        kind="slider",
+        label="Max Length (sec):",
+        bounds=(1.0, 600.0),
+        step=1.0,
+        default=120.0,
     ),
 )
 
@@ -601,6 +656,7 @@ class TestRegistry:
             surface.name for surface in SURFACES if surface.status in {"pilot", "live"}
         ]
         assert live == [
+            "Audio Fingerprinter",
             "Album Art Normalizer",
             "CD Ripper",
             "Music Format Converter",
@@ -648,6 +704,153 @@ class TestRegistry:
             assert surface.audit.startswith("§"), surface.name
             if surface.status == "deferred":
                 assert surface.reason.strip(), surface.name
+
+
+def _build_fingerprinter_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Audio Fingerprinter window under the shared test parent."""
+    from audio_fingerprinter.app import FingerprinterApp
+
+    monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    FingerprinterApp(top)
+    return top
+
+
+def _build_fingerprinter_card(parent: tk.Frame) -> None:
+    """Build the Audio Fingerprinter card with the state it reads."""
+    from master_driver.ui.cards import fingerprinter_card
+
+    toggle = tk.BooleanVar(master=parent, value=True)
+    state = SimpleNamespace(
+        module_toggles={"fingerprinter": toggle},
+        fingerprinter_recursive=tk.BooleanVar(master=parent, value=False),
+        fingerprinter_fpcalc=tk.StringVar(master=parent, value=""),
+        fingerprinter_lookup=tk.BooleanVar(master=parent, value=True),
+        fingerprinter_api_key=tk.StringVar(master=parent, value=""),
+        fingerprinter_api_key_status=tk.StringVar(master=parent, value=""),
+        fingerprinter_write_tags=tk.BooleanVar(master=parent, value=False),
+        fingerprinter_write_mbids=tk.BooleanVar(master=parent, value=False),
+        fingerprinter_mbid_region=tk.StringVar(master=parent, value=""),
+        fingerprinter_musicbrainz=tk.BooleanVar(master=parent, value=False),
+        fingerprinter_write_isrc=tk.BooleanVar(master=parent, value=False),
+        fingerprinter_submit_isrc=tk.BooleanVar(master=parent, value=False),
+        fingerprinter_mb_token=tk.StringVar(master=parent, value=""),
+        fingerprinter_mb_token_status=tk.StringVar(master=parent, value=""),
+        fingerprinter_album_mode=tk.BooleanVar(master=parent, value=False),
+        fingerprinter_threshold=tk.StringVar(master=parent, value="0.5"),
+        fingerprinter_max_length=tk.StringVar(master=parent, value="120"),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    fingerprinter_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestAudioFingerprinterParity:
+    """W2-6: the Audio Fingerprinter window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from audio_fingerprinter.core import parameters as fp_parameters
+
+        specs = fp_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_FINGERPRINTER
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_FINGERPRINTER
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "fingerprinter_recursive",
+            "fingerprinter_fpcalc",
+            "fingerprinter_lookup",
+            "fingerprinter_api_key",
+            "fingerprinter_write_tags",
+            "fingerprinter_write_mbids",
+            "fingerprinter_mbid_region",
+            "fingerprinter_musicbrainz",
+            "fingerprinter_write_isrc",
+            "fingerprinter_submit_isrc",
+            "fingerprinter_mb_token",
+            "fingerprinter_album_mode",
+            "fingerprinter_threshold",
+            "fingerprinter_max_length",
+        ]
+        assert fp_parameters.EXTERNAL_CARD_SETTINGS == (
+            "fingerprinter_recursive",
+            "fingerprinter_mbid_region",
+        )
+        assert fp_parameters.CARD_SETTING_ALIASES == {
+            "fingerprinter_mbid_region": "mbid_region"
+        }
+        assert fp_parameters.FPCALC_DIALOG_TITLE == "Select fpcalc Executable"
+        assert fp_parameters.FPCALC_FILETYPES == (
+            ("Executable", "*.exe"),
+            ("All files", "*.*"),
+        )
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_fingerprinter_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_FINGERPRINTER)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_fingerprinter_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_FINGERPRINTER)
+
+    def test_both_browse_dialogs_read_the_shared_title(
+        self, parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_fingerprinter import app as fp_app
+        from audio_fingerprinter.core import parameters as fp_parameters
+        from master_driver.ui.cards import fingerprinter_card
+
+        sentinel = "Sentinel fpcalc Executable"
+        monkeypatch.setattr(fp_parameters, "FPCALC_DIALOG_TITLE", sentinel)
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            fp_app.filedialog,
+            "askopenfilename",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        stub = object.__new__(fp_app.FingerprinterApp)
+        stub.fpcalc_path = SimpleNamespace(get=lambda: "", set=lambda _v: None)
+        fp_app.FingerprinterApp._browse_fpcalc(stub)
+        assert calls[-1]["title"] == sentinel
+
+        calls.clear()
+        monkeypatch.setattr(
+            fingerprinter_card.filedialog,
+            "askopenfilename",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        _build_fingerprinter_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        buttons: list[tk.Button] = []
+
+        def collect(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, tk.Button):
+                    buttons.append(child)
+                collect(child)
+
+        collect(card)
+        browse = next(
+            button for button in buttons if str(button.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        assert calls[-1]["title"] == sentinel
 
 
 class TestChannelToolsParity:

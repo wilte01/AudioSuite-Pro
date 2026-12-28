@@ -66,6 +66,9 @@ Splitter, nine CD Ripper and two Album Art Normalizer variables are seeded from
 each tool's shared saved preferences and declared externally persisted, so the
 card and the window open on one shared value (D3, CT-5, W2-1, W2-2, W2-3,
 W2-4).
+Changed in 4.1.0: the Audio Fingerprinter gains the ISRC submission and Album
+Match switches, the masked MusicBrainz token and status variables, and seeds
+its scope and release region from the shared store (D3, W2-6).
 """
 
 from __future__ import annotations
@@ -77,6 +80,14 @@ from album_art_normalizer.core.parameters import (
     EXTERNAL_CARD_SETTINGS as ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS,
 )
 from album_art_normalizer.utils import config as album_art_normalizer_config
+from audio_fingerprinter.core.parameters import (
+    CARD_SETTING_ALIASES as FINGERPRINTER_CARD_SETTING_ALIASES,
+)
+from audio_fingerprinter.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as FINGERPRINTER_EXTERNAL_CARD_SETTINGS,
+)
+from audio_fingerprinter.utils import api_key as fingerprinter_api_key_store
+from audio_fingerprinter.utils import prefs as fingerprinter_prefs
 from audio_suite_shared.constants import (
     DEFAULT_ANALYSIS_SECONDS,
     DEFAULT_BPM_ANALYSIS_SECONDS,
@@ -178,11 +189,12 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "fingerprinter_mbid_region",
     "fingerprinter_musicbrainz",
     "fingerprinter_write_isrc",
+    "fingerprinter_submit_isrc",
+    "fingerprinter_album_mode",
     "fingerprinter_recursive",
     "fingerprinter_threshold",
     "fingerprinter_max_length",
     "fingerprinter_fpcalc",
-    "fingerprinter_api_key",
     # Utility and artwork cards
     "converter_output_format",
     "converter_quality",
@@ -319,11 +331,13 @@ class AppState:
         + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
+        + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
-    external_card_setting_aliases: dict[str, str] = dict(
-        FILE_REORGANIZER_CARD_SETTING_ALIASES
-    )
+    external_card_setting_aliases: dict[str, str] = {
+        **FILE_REORGANIZER_CARD_SETTING_ALIASES,
+        **FINGERPRINTER_CARD_SETTING_ALIASES,
+    }
     """All tkinter variables for the Master Driver, grouped logically.
 
     Args:
@@ -527,19 +541,47 @@ class AppState:
         self.refinery_select_all_var = tk.BooleanVar(master, value=False)
 
         # ── Fingerprinter controls ─────────────────────────────────────────────
-        self.fingerprinter_lookup = tk.BooleanVar(master, value=True)
-        self.fingerprinter_write_tags = tk.BooleanVar(master, value=False)
-        self.fingerprinter_write_mbids = tk.BooleanVar(master, value=False)
-        self.fingerprinter_mbid_region = tk.StringVar(master, value="")
-        self.fingerprinter_musicbrainz = tk.BooleanVar(master, value=False)
-        self.fingerprinter_write_isrc = tk.BooleanVar(master, value=False)
-        self.fingerprinter_recursive = tk.BooleanVar(
-            master, value=DEFAULT_RECURSIVE_SCAN
+        # Changed in 4.1.0: W2-6 seeds the shared scope and region from the one
+        # store, moves an old plaintext card API key into the encrypted store
+        # and adds the card's submission, album, token and status vars.
+        fingerprinter_api_key_store.adopt_legacy_card_key()
+        self.fingerprinter_mbid_region = tk.StringVar(
+            master, value=fingerprinter_prefs.load_mbid_region()
         )
-        self.fingerprinter_threshold = tk.StringVar(master, value="0.5")
-        self.fingerprinter_max_length = tk.StringVar(master, value="120")
-        self.fingerprinter_fpcalc = tk.StringVar(master, value="")
-        self.fingerprinter_api_key = tk.StringVar(master, value="")
+        self.fingerprinter_recursive = tk.BooleanVar(
+            master, value=fingerprinter_prefs.load_recursive()
+        )
+        (
+            self.fingerprinter_lookup,
+            self.fingerprinter_write_tags,
+            self.fingerprinter_write_mbids,
+            self.fingerprinter_musicbrainz,
+            self.fingerprinter_write_isrc,
+            self.fingerprinter_submit_isrc,
+            self.fingerprinter_album_mode,
+            self.fingerprinter_threshold,
+            self.fingerprinter_max_length,
+            self.fingerprinter_fpcalc,
+            self.fingerprinter_api_key,
+            self.fingerprinter_api_key_status,
+            self.fingerprinter_mb_token,
+            self.fingerprinter_mb_token_status,
+        ) = (
+            tk.BooleanVar(master, value=True),
+            tk.BooleanVar(master, value=False),
+            tk.BooleanVar(master, value=False),
+            tk.BooleanVar(master, value=False),
+            tk.BooleanVar(master, value=False),
+            tk.BooleanVar(master, value=False),
+            tk.BooleanVar(master, value=False),
+            tk.StringVar(master, value="0.5"),
+            tk.StringVar(master, value="120"),
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+            tk.StringVar(master, value=""),
+        )
 
         # ── Converter extra controls ──────────────────────────────────────────
         # Changed in 3.4.0: the dither switch joins them, on by default like the

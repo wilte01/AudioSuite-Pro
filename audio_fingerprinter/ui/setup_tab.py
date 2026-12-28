@@ -26,13 +26,21 @@ audio length are sliders, each bounded by the range the command accepts.
 Changed in 3.7.0: field order follows dependencies (D42).  The AcoustID lookup
 switch moves above the API key controls it governs, and MBID Region moves
 directly below the MusicBrainz-identifier switch whose tie-breaking it does.
+
+Changed in 4.1.0: every option row comes from the tool's one parameter
+definition and the shared row builders, so the labels, masking, slider step and
+order match the Master Driver card (PLAN_2026-12-26_parameter_consistency.md
+W2-6).  Max Length steps by one second, the step the parser accepts.
 """
 
 import tkinter as tk
 from typing import Any, Callable, cast
 
-from audio_suite_shared import styles, ui_common
-from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
+from audio_fingerprinter.core import parameters
+from audio_fingerprinter.ui import rows
+from audio_suite_shared import styles
+from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_rows import spec_slider_row, spec_text_row
 
 
 def build(
@@ -179,31 +187,12 @@ class _SetupFrame(BaseSetupFrame):
 
     def _build_options(self) -> None:
         # ── fpcalc binary ─────────────────────────────────────────────────────
-        tk.Label(
+        rows.fpcalc_row(
             self.options_target,
-            text="fpcalc Binary (auto-detected if empty):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(8, 0))
-        bin_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        bin_frame.pack(fill="x", pady=3)
-        tk.Entry(
-            bin_frame,
-            textvariable=self._fpcalc_path_var,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, fill="x", expand=True, padx=(0, 5))
-        tk.Button(
-            bin_frame,
-            text="Browse",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_BUTTON,
-            command=cast("Callable[..., Any]", self._on_browse_fpcalc),
-        ).pack(side=tk.RIGHT)
+            parameters.FPCALC,
+            self._fpcalc_path_var,
+            cast("Callable[..., Any]", self._on_browse_fpcalc),
+        )
 
         self._fpcalc_status = tk.Label(
             self.options_target,
@@ -218,227 +207,115 @@ class _SetupFrame(BaseSetupFrame):
         # ── Lookup switch ─────────────────────────────────────────────────────
         # The lookup switch decides whether an AcoustID key is needed, so it
         # sits above the key controls it governs (D42 field-order rule).
-        tk.Checkbutton(
+        rows.switch_row(
             self.options_target,
-            text="Look up tracks in the AcoustID database",
-            variable=self._lookup_enabled_var,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(anchor="w", pady=(8, 0))
+            parameters.LOOKUP,
+            self._lookup_enabled_var,
+        )
 
         # ── AcoustID API key ──────────────────────────────────────────────────
-        tk.Label(
+        rows.secret_row(
             self.options_target,
-            text="AcoustID API Key:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(8, 0))
-        key_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        key_frame.pack(fill="x", pady=3)
-        tk.Entry(
-            key_frame,
-            textvariable=self._api_key_var,
-            show="*",
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, fill="x", expand=True, padx=(0, 5))
-        tk.Button(
-            key_frame,
-            text="Save Key",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_BUTTON,
-            command=cast("Callable[..., Any]", self._on_save_api_key),
-        ).pack(side=tk.LEFT, padx=(0, 5))
-        tk.Button(
-            key_frame,
-            text="Clear",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_BUTTON,
-            command=cast("Callable[..., Any]", self._on_clear_api_key),
-        ).pack(side=tk.RIGHT)
-
-        tk.Label(
-            self.options_target,
-            textvariable=self._api_key_status_var,
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
-            bg=styles.BG_WHITE,
-            wraplength=700,
-        ).pack(anchor="w")
-        GuideLink(
-            self.options_target,
-            "audio_fingerprinter.setup.api_key",
-            text="Guide: API key",
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(2, 0))
+            parameters.API_KEY.label,
+            self._api_key_var,
+            self._api_key_status_var,
+            self._on_save_api_key,
+            self._on_clear_api_key,
+            save_text="Save Key",
+            target_key="audio_fingerprinter.setup.api_key",
+            link_text="Guide: API key",
+        )
 
         # ── Write options ─────────────────────────────────────────────────────
-        def add_guide_checkbutton(
-            text: str,
-            variable: tk.Variable,
-            target_key: str,
-            link_text: str,
-            wraplength: int = 0,
-        ) -> None:
-            row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=2)
-            tk.Checkbutton(
-                row,
-                text=text,
-                variable=variable,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-                font=styles.FONT_BODY,
-                wraplength=wraplength,
-                justify=tk.LEFT,
-            ).pack(side=tk.LEFT)
-            GuideLink(
-                row,
-                target_key,
-                text=link_text,
-                bg=styles.BG_WHITE,
-            ).pack(side=tk.LEFT, padx=(8, 0))
-
-        add_guide_checkbutton(
-            "Write AcoustID tags to matched files",
+        rows.switch_row(
+            self.options_target,
+            parameters.WRITE_TAGS,
             self._write_tags_var,
-            "audio_fingerprinter.setup.write_tags",
-            "Guide: Tag writing",
+            target_key="audio_fingerprinter.setup.write_tags",
+            link_text="Guide: Tag writing",
         )
-        add_guide_checkbutton(
-            "Also write MusicBrainz identifiers (track / artist / album) on a match",
+        write_mbids_button = rows.switch_row(
+            self.options_target,
+            parameters.WRITE_MBIDS,
             self._write_mbids_var,
-            "audio_fingerprinter.setup.mbids",
-            "Guide: MusicBrainz tags",
+            target_key="audio_fingerprinter.setup.mbids",
+            link_text="Guide: MusicBrainz tags",
             wraplength=520,
         )
         # MBID Region breaks ties between releases when writing those MBIDs, so
         # it follows the switch that enables the writing (D42 field-order rule).
-        region_row = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        region_row.pack(fill="x", pady=(2, 0))
-        tk.Label(
-            region_row,
-            text="MBID Region:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(0, 5))
-        tk.Entry(
-            region_row,
-            textvariable=self._mbid_region_var,
-            width=5,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
-        add_guide_checkbutton(
-            "Query MusicBrainz directly",
+        spec_text_row(
+            self.options_target,
+            parameters.MBID_REGION,
+            self._mbid_region_var,
+            label_width=22,
+            entry_width=5,
+        )
+        rows.switch_row(
+            self.options_target,
+            parameters.MUSICBRAINZ,
             self._musicbrainz_var,
-            "audio_fingerprinter.setup.musicbrainz",
-            "Guide: MusicBrainz lookup",
+            target_key="audio_fingerprinter.setup.musicbrainz",
+            link_text="Guide: MusicBrainz lookup",
         )
-        add_guide_checkbutton(
-            "Also write the retrieved ISRCs",
+        write_isrc_button = rows.switch_row(
+            self.options_target,
+            parameters.WRITE_ISRC,
             self._write_isrc_var,
-            "audio_fingerprinter.setup.write_isrc",
-            "Guide: ISRC write",
+            target_key="audio_fingerprinter.setup.write_isrc",
+            link_text="Guide: ISRC write",
         )
-        add_guide_checkbutton(
-            "Submit the files' own ISRCs to MusicBrainz",
+        submit_isrc_button = rows.switch_row(
+            self.options_target,
+            parameters.SUBMIT_ISRC,
             self._submit_isrc_var,
-            "audio_fingerprinter.setup.submit_isrc",
-            "Guide: ISRC submission",
+            target_key="audio_fingerprinter.setup.submit_isrc",
+            link_text="Guide: ISRC submission",
+        )
+        rows.bind_dependency_rows(
+            self._write_tags_var,
+            self._write_mbids_var,
+            self._musicbrainz_var,
+            self._write_isrc_var,
+            self._submit_isrc_var,
+            write_mbids_button,
+            write_isrc_button,
+            submit_isrc_button,
         )
 
         # ── MusicBrainz submission token ─────────────────────────────────────
-        tk.Label(
+        rows.secret_row(
             self.options_target,
-            text="MusicBrainz Token (OAuth, scope submit_isrc):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(8, 0))
-        token_frame = tk.Frame(self.options_target, bg=styles.BG_WHITE)
-        token_frame.pack(fill="x", pady=3)
-        tk.Entry(
-            token_frame,
-            textvariable=self._mb_token_var,
-            show="*",
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, fill="x", expand=True, padx=(0, 5))
-        tk.Button(
-            token_frame,
-            text="Save Token",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_BUTTON,
-            command=cast("Callable[..., Any]", self._on_save_mb_token),
-        ).pack(side=tk.LEFT, padx=(0, 5))
-        tk.Button(
-            token_frame,
-            text="Clear",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_BUTTON,
-            command=cast("Callable[..., Any]", self._on_clear_mb_token),
-        ).pack(side=tk.RIGHT)
-
-        tk.Label(
-            self.options_target,
-            textvariable=self._mb_token_status_var,
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
-            bg=styles.BG_WHITE,
-            wraplength=700,
-        ).pack(anchor="w")
-        GuideLink(
-            self.options_target,
-            "audio_fingerprinter.setup.isrc_rules",
-            text="Guide: Submission rules",
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(2, 0))
-
-        add_guide_checkbutton(
-            "Album Match",
-            self._album_mode_var,
-            "audio_fingerprinter.setup.album_match",
-            "Guide: Album Match",
+            parameters.MB_TOKEN.label,
+            self._mb_token_var,
+            self._mb_token_status_var,
+            self._on_save_mb_token,
+            self._on_clear_mb_token,
+            save_text="Save Token",
+            target_key="audio_fingerprinter.setup.isrc_rules",
+            link_text="Guide: Submission rules",
         )
 
-        ui_common.slider_row(
+        rows.switch_row(
             self.options_target,
-            "Min Score",
+            parameters.ALBUM_MATCH,
+            self._album_mode_var,
+            target_key="audio_fingerprinter.setup.album_match",
+            link_text="Guide: Album Match",
+        )
+
+        spec_slider_row(
+            self.options_target,
+            parameters.MIN_SCORE,
             self._threshold_var,
-            0.0,
-            1.0,
-            0.05,
             label_width=22,
         )
         # Step 1: Tk aligns a scale's stops to its resolution from ``from_``,
         # so a step of 5 would offer 601 and the command refuses it.
-        ui_common.slider_row(
+        spec_slider_row(
             self.options_target,
-            "Max Length (sec)",
+            parameters.MAX_LENGTH,
             self._max_length_var,
-            1,
-            600,
-            1,
             label_width=22,
         )
 

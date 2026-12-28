@@ -356,11 +356,24 @@ def _make_state(
     state.nr_noise_end = _str_var("500")
     state.nr_gate_threshold = _str_var("3.0")
     state.fingerprinter_lookup = _bool_var(True)
-    state.fingerprinter_write_tags = _bool_var(False)
-    state.fingerprinter_write_mbids = _bool_var(False)
+    (
+        state.fingerprinter_write_tags,
+        state.fingerprinter_write_mbids,
+        state.fingerprinter_musicbrainz,
+        state.fingerprinter_write_isrc,
+        state.fingerprinter_submit_isrc,
+        state.fingerprinter_album_mode,
+        state.fingerprinter_recursive,
+    ) = (
+        _bool_var(False),
+        _bool_var(False),
+        _bool_var(False),
+        _bool_var(False),
+        _bool_var(False),
+        _bool_var(False),
+        _bool_var(False),
+    )
     state.fingerprinter_mbid_region = _str_var("")
-    state.fingerprinter_musicbrainz = _bool_var(False)
-    state.fingerprinter_write_isrc = _bool_var(False)
     state.fingerprinter_threshold = _str_var("0.5")
     state.fingerprinter_max_length = _str_var("120")
     state.fingerprinter_fpcalc = _str_var("")
@@ -751,6 +764,34 @@ class TestBuildEnrichArgs:
         fp_entry = next(e for e in args_list if "Audio Fingerprinter" in e[1].name)
         assert "--write-isrc" in fp_entry[2]
         assert "--no-write-isrc" not in fp_entry[2]
+
+    def test_fingerprinter_submit_isrc_flag(self):
+        state = _make_state()
+        state.fingerprinter_submit_isrc = _bool_var(True)
+        args_list = build_enrich_args(state)
+        fp_entry = next(e for e in args_list if "Audio Fingerprinter" in e[1].name)
+        assert "--submit-isrc" in fp_entry[2]
+        assert "--no-submit-isrc" not in fp_entry[2]
+
+    def test_fingerprinter_no_submit_isrc_flag(self):
+        state = _make_state()
+        args_list = build_enrich_args(state)
+        fp_entry = next(e for e in args_list if "Audio Fingerprinter" in e[1].name)
+        assert "--no-submit-isrc" in fp_entry[2]
+
+    def test_fingerprinter_album_mode_flag(self):
+        state = _make_state()
+        state.fingerprinter_album_mode = _bool_var(True)
+        args_list = build_enrich_args(state)
+        fp_entry = next(e for e in args_list if "Audio Fingerprinter" in e[1].name)
+        assert "--album-mode" in fp_entry[2]
+        assert "--no-album-mode" not in fp_entry[2]
+
+    def test_fingerprinter_no_album_mode_flag(self):
+        state = _make_state()
+        args_list = build_enrich_args(state)
+        fp_entry = next(e for e in args_list if "Audio Fingerprinter" in e[1].name)
+        assert "--no-album-mode" in fp_entry[2]
 
     def test_fingerprinter_mbid_region_flag_when_set(self):
         state = _make_state()

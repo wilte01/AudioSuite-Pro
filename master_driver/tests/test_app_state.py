@@ -567,6 +567,22 @@ class TestAppStateDefaults:
     def test_fingerprinter_api_key_default_empty(self, state):
         assert state.fingerprinter_api_key.get() == ""
 
+    def test_fingerprinter_submit_isrc_exists(self, state):
+        assert hasattr(state, "fingerprinter_submit_isrc")
+        assert state.fingerprinter_submit_isrc.get() is False
+
+    def test_fingerprinter_album_mode_exists(self, state):
+        assert hasattr(state, "fingerprinter_album_mode")
+        assert state.fingerprinter_album_mode.get() is False
+
+    def test_fingerprinter_mb_token_exists(self, state):
+        assert hasattr(state, "fingerprinter_mb_token")
+        assert state.fingerprinter_mb_token.get() == ""
+
+    def test_fingerprinter_status_vars_exist(self, state):
+        assert hasattr(state, "fingerprinter_api_key_status")
+        assert hasattr(state, "fingerprinter_mb_token_status")
+
     def test_converter_sample_rate_default(self, state):
         assert state.converter_sample_rate.get() == "source"
 
@@ -1500,6 +1516,135 @@ class TestCdRipperSharedPreferences:
         assert data["cd_ripper_tracks"] == "2,4"
         assert data["cd_ripper_cue"] is True
         for key in self._KEYS:
+            assert key not in data["card_settings"]
+
+
+class TestFingerprinterSharedPreferences:
+    """Changed in 4.1.0: W2-6 gives the Audio Fingerprinter one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from audio_fingerprinter.utils import prefs as fp_prefs
+
+        suite_config._invalidate_cache()
+        fp_prefs.save_mbid_region("gb")
+        fp_prefs.save_recursive(True)
+
+        fresh = AppState()
+
+        assert fresh.fingerprinter_mbid_region.get() == "GB"
+        assert fresh.fingerprinter_recursive.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from audio_fingerprinter.utils import prefs as fp_prefs
+        from master_driver.ui.cards import fingerprinter_card
+
+        frame = tk.Frame(root)
+        try:
+            fingerprinter_card.build(frame, state)
+            state.fingerprinter_mbid_region.set("gb")
+            state.fingerprinter_recursive.set(True)
+        finally:
+            frame.destroy()
+
+        assert fp_prefs.load_mbid_region() == "GB"
+        assert fp_prefs.load_recursive() is True
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        state.fingerprinter_mbid_region.set("GB")
+        state.fingerprinter_recursive.set(True)
+        state.fingerprinter_api_key.set("secret")
+        state.fingerprinter_submit_isrc.set(True)
+        state.fingerprinter_album_mode.set(True)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in (
+            "fingerprinter_mbid_region",
+            "fingerprinter_recursive",
+            "fingerprinter_api_key",
+        ):
+            assert key not in data.get("card_settings", {})
+        assert data["card_settings"]["fingerprinter_submit_isrc"] is True
+        assert data["card_settings"]["fingerprinter_album_mode"] is True
+
+    def test_old_plaintext_card_api_key_moves_to_the_encrypted_store(
+        self, cfg_path, monkeypatch
+    ) -> None:
+        from audio_fingerprinter.utils import api_key as fp_api_key
+
+        monkeypatch.setattr(fp_api_key, "CONFIG_PATH", cfg_path)
+        monkeypatch.delenv(fp_api_key.ENV_VAR, raising=False)
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "fingerprinter_api_key": "old-key",
+                        "fingerprinter_write_tags": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.fingerprinter_api_key.get() == ""
+        assert fp_api_key.load_api_key() == "old-key"
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["acoustid_api_key"]
+        assert data["acoustid_api_key"] != "old-key"
+        assert data["card_settings"] == {"fingerprinter_write_tags": True}
+
+    def test_existing_encrypted_key_wins_over_old_plaintext(
+        self, cfg_path, monkeypatch
+    ) -> None:
+        from audio_fingerprinter.utils import api_key as fp_api_key
+
+        monkeypatch.setattr(fp_api_key, "CONFIG_PATH", cfg_path)
+        monkeypatch.delenv(fp_api_key.ENV_VAR, raising=False)
+        suite_config._invalidate_cache()
+        fp_api_key.save_api_key("new-key")
+        suite_config.save_value("card_settings", {"fingerprinter_api_key": "old-key"})
+
+        fresh = AppState()
+
+        assert fresh.fingerprinter_api_key.get() == ""
+        assert fp_api_key.load_api_key() == "new-key"
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert "fingerprinter_api_key" not in data["card_settings"]
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "fingerprinter_mbid_region": "GB",
+                        "fingerprinter_recursive": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.fingerprinter_mbid_region.get() == "GB"
+        assert fresh.fingerprinter_recursive.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["mbid_region"] == "GB"
+        assert data["fingerprinter_recursive"] is True
+        for key in ("fingerprinter_mbid_region", "fingerprinter_recursive"):
             assert key not in data["card_settings"]
 
 

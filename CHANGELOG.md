@@ -23,6 +23,29 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Audio Fingerprinter card and window now show the same parameters on the
+  same rows with the same wording.** Both surfaces use `Include subfolders`,
+  `fpcalc Binary (auto-detected if empty):` with a Browse button, `Look up
+  tracks in the AcoustID database`, `AcoustID API Key:`, `Write AcoustID tags
+  to matched files`, `Also write MusicBrainz identifiers (track / artist /
+  album) on a match`, `MBID Region:`, `Query MusicBrainz directly`, `Also
+  write the retrieved ISRCs`, `Submit the files' own ISRCs to MusicBrainz`,
+  `MusicBrainz Token (OAuth, scope submit_isrc):`, `Album Match`, `Min Score:`
+  and `Max Length (sec):`. The card now offers the missing MusicBrainz
+  identifier, ISRC submission and Album Match controls, masks both credential
+  fields with Save, Clear and a status line (the API key was plain text on the
+  card), and the Max Length slider steps by one second on both surfaces. The
+  dependent write and ISRC switches are greyed out until their prerequisites are
+  on, and turning a prerequisite off clears them. An old plaintext AcoustID key
+  saved in the Master Driver's nested card settings is moved into the encrypted
+  store on first open and removed from the plaintext copy. The
+  card's fpcalc field gains Browse, using the same `Select fpcalc Executable`
+  dialog as the window, and the driver passes the new `--submit-isrc` and
+  `--album-mode` flags for its switches. The scan scope and MBID region are
+  saved once and shared between the window and the card, so either surface
+  opens on what the other last saved; the credentials stay in their encrypted
+  stores. Existing saved regions, scopes and command lines still work, and the
+  card's old plaintext API key setting is no longer written.
 - **Music Format Converter card and window now show the same parameters on
   the same rows with the window's wording.** Both surfaces label `Output
   Directory:`, `Quality Preset:`, `Delete original files after successful

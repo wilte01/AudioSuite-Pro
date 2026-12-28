@@ -3,6 +3,7 @@
 Changed in 1.2.0: covers the ``--submit-isrc`` / ``--mb-auth`` / ``--mb-user``
 argv parsing (Sprint 2 Item 2.3).
 Changed in 3.2.0: covers ``--recursive`` / ``--no-recursive``.
+Changed in 4.1.0: covers ``--album-mode`` / ``--no-album-mode`` (W2-6).
 """
 
 from __future__ import annotations
@@ -136,6 +137,18 @@ class TestParse:
         args = parse(["prog", str(tmp_path), "--mb-auth", "bogus"])
         assert args.mb_auth == "oauth"
 
+    def test_album_mode_defaults_off(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+        assert args.album_mode is False
+
+    def test_album_mode_flag(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--album-mode"])
+        assert args.album_mode is True
+
+    def test_no_album_mode_flag(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--album-mode", "--no-album-mode"])
+        assert args.album_mode is False
+
 
 class TestValidateArgs:
     def test_valid_args(self):
@@ -222,6 +235,13 @@ class TestFingerprintArgs:
     def test_to_params_threads_submission(self):
         params = FingerprintArgs(submit_isrc=True).to_params()
         assert params.submit_isrc is True
+
+    def test_to_params_defaults_album_mode_off(self):
+        assert FingerprintArgs().to_params().album_mode is False
+
+    def test_to_params_threads_album_mode(self):
+        params = FingerprintArgs(album_mode=True).to_params()
+        assert params.album_mode is True
 
 
 class TestRecursiveArgs:

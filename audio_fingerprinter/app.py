@@ -57,6 +57,11 @@ preference sets the region both entry points use.
 Changed in 3.2.0: the Setup tab carries the batch's *Include subfolders*
 switch, off by default and remembered in the suite config, and the run report
 names the scan scope (REC-2).
+
+Changed in 4.1.0: the window reads and writes the shared scope and region
+preferences through ``utils/prefs.py``, accepts ``--album-mode``, uses the
+shared API-key status caption and opens the shared fpcalc Browse dialog
+(PLAN_2026-12-26_parameter_consistency.md W2-6).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -73,7 +78,7 @@ from typing import Any
 from audio_suite_shared import styles, suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -83,7 +88,7 @@ from audio_suite_shared.run_outcome import record_outcome
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
-from .core import file_processor
+from .core import file_processor, parameters
 from .core.fingerprinter import (
     DEFAULT_MAX_LENGTH,
     FPCALC_ENV_VAR,
@@ -170,11 +175,7 @@ class FingerprinterApp(SuiteApp):
         self.write_isrc = tk.BooleanVar(value=False)
         self.submit_isrc = tk.BooleanVar(value=False)
         self.album_mode = tk.BooleanVar(value=False)
-        self.recursive = tk.BooleanVar(
-            value=bool(
-                suite_config.load_value("fingerprint_recursive", DEFAULT_RECURSIVE_SCAN)
-            )
-        )
+        self.recursive = tk.BooleanVar(value=prefs_store.load_recursive())
         self.threshold = tk.StringVar(value=_DEFAULT_THRESHOLD)
         self.max_length = tk.StringVar(value=str(DEFAULT_MAX_LENGTH))
         self.fpcalc_path = tk.StringVar()
@@ -260,15 +261,7 @@ class FingerprinterApp(SuiteApp):
 
     def _refresh_api_key_status(self) -> None:
         """Update the caption describing where the API key resolves from."""
-        from_env = os.environ.get(api_key_store.ENV_VAR, "").strip()
-        stored = api_key_store.load_api_key()
-        if from_env:
-            text = "API key: set via the ACOUSTID_API_KEY environment variable."
-        elif stored:
-            text = "API key: stored (encrypted) in the suite config."
-        else:
-            text = "No API key configured — lookup will be skipped."
-        self.api_key_status.set(text)
+        self.api_key_status.set(api_key_store.describe_source())
 
     def _save_api_key(self) -> None:
         """Encrypt and persist the key typed into the entry, then clear it."""
@@ -328,13 +321,11 @@ class FingerprinterApp(SuiteApp):
 
     def _persist_mbid_region(self) -> None:
         """Remember the MBID region preference in the shared suite config."""
-        region = self.mbid_region.get().strip().upper()
-        if len(region) != 2 or not region.isalpha():
-            # Not a usable country code: forget any stale value rather than
-            # letting an invalid preference silently bias release selection.
-            prefs_store.save_mbid_region("")
-            return
-        prefs_store.save_mbid_region(region)
+        # An unusable country code is stored as empty, forgetting any stale
+        # value rather than letting it silently bias release selection.
+        prefs_store.save_mbid_region(
+            prefs_store.normalize_mbid_region(self.mbid_region.get())
+        )
 
     def _resolve_run_api_key(self) -> str:
         """Return the effective key: per-run entry, CLI --api-key, then store."""
@@ -368,8 +359,8 @@ class FingerprinterApp(SuiteApp):
 
     def _browse_fpcalc(self) -> None:
         path = filedialog.askopenfilename(
-            title="Select fpcalc Executable",
-            filetypes=[("Executable", "*.exe"), ("All files", "*.*")],
+            title=parameters.FPCALC_DIALOG_TITLE,
+            filetypes=list(parameters.FPCALC_FILETYPES),
         )
         if path:
             self.fpcalc_path.set(path)
@@ -400,6 +391,7 @@ class FingerprinterApp(SuiteApp):
         self.musicbrainz.set(parsed.musicbrainz)
         self.write_isrc.set(parsed.write_isrc)
         self.submit_isrc.set(parsed.submit_isrc)
+        self.album_mode.set(parsed.album_mode)
         if parsed.mbid_region:
             self.mbid_region.set(parsed.mbid_region)
         self.threshold.set(str(parsed.threshold))
@@ -504,7 +496,7 @@ class FingerprinterApp(SuiteApp):
             threshold = self._parse_threshold()
             max_length = self._parse_max_length()
             recursive = self.recursive.get()
-            suite_config.save_value("fingerprint_recursive", recursive)
+            prefs_store.save_recursive(bool(recursive))
             self._persist_mbid_region()
 
             # Changed in 3.4.0: ask before a live run writes.

@@ -17,6 +17,51 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Audio Fingerprinter parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W2-6).** New
+  `audio_fingerprinter/core/parameters.py` holds the fourteen ordered specs
+  (`RECURSIVE`, `FPCALC`, `LOOKUP`, `API_KEY`, `WRITE_TAGS`, `WRITE_MBIDS`,
+  `MBID_REGION`, `MUSICBRAINZ`, `WRITE_ISRC`, `SUBMIT_ISRC`, `MB_TOKEN`,
+  `ALBUM_MATCH`, `MIN_SCORE`, `MAX_LENGTH`), `STATE_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES` and the shared `FPCALC_*`
+  Browse constants. New `audio_fingerprinter/ui/rows.py` adds `switch_row()`,
+  `secret_row()` and `fpcalc_row()`, used by both the Setup tab and the card.
+  `setup_tab.py` rebuilds its rows from the shared specs (labels `fpcalc Binary
+  (auto-detected if empty):`, `Look up tracks in the AcoustID database`,
+  `AcoustID API Key:`, `MBID Region:`, `Query MusicBrainz directly`, `Also
+  write the retrieved ISRCs`, `Submit the files' own ISRCs to MusicBrainz`,
+  `MusicBrainz Token (OAuth, scope submit_isrc):`, `Album Match`, `Min Score:`
+  and `Max Length (sec):`), masks both credentials and steps Max Length by 1.
+  `master_driver/ui/cards/fingerprinter_card.py` rebuilds the same rows, gains
+  the `Include subfolders` scope, `Also write MusicBrainz identifiers...`,
+  `MBID Region:`, `Submit the files' own ISRCs to MusicBrainz`, masked
+  `AcoustID API Key:` / `MusicBrainz Token...` rows with Save, Clear and status
+  captions and the fpcalc Browse button, and matches the window's slider bounds
+  and step. `utils/prefs.py` adds `normalize_mbid_region()`,
+  `load_recursive()` and `save_recursive()`, reads the region through
+  `load_shared_preference` with the old nested card key fallback and the scope
+  with the old window key fallback; `utils/api_key.py` adds
+  `describe_source()` for both status captions and adds
+  `adopt_legacy_card_key()`, which encrypts and removes an old nested
+  `card_settings` AcoustID key once on `AppState` startup. `parameters.py`
+  adds `write_mbids_allowed()`, `write_isrc_allowed()` and
+  `submit_isrc_allowed()`; `rows.bind_dependency_rows()` greys out and clears
+  the dependent switches on both surfaces, and `normalize_mbid_region()`
+  rejects non-ASCII input. `app.py` loads and saves the
+  shared scope, accepts `--album-mode` and uses the shared API-key caption and
+  fpcalc dialog; `utils/cli_args.py` parses `--album-mode` / `--no-album-mode`
+  into `FingerprintParams`; `master_driver/runner/arg_builder.py` emits
+  `--submit-isrc` / `--no-submit-isrc` and `--album-mode` / `--no-album-mode`;
+  `master_driver/state/app_state.py` gains `fingerprinter_submit_isrc`,
+  `fingerprinter_album_mode`, the masked token and status variables, seeds the
+  shared scope and region, declares both externally persisted, drops the
+  plaintext API key from `card_settings` (it lives only in the encrypted
+  store), and adds alias migration for the old nested region key.
+  `tests/test_parameter_parity.py` adds `EXPECTED_FINGERPRINTER`,
+  `TestAudioFingerprinterParity` and makes Audio Fingerprinter `live`. New
+  tests: `audio_fingerprinter/tests/test_parameters.py`, `test_prefs.py` and
+  `test_rows.py`; expanded window, card, state, runner and CLI locks. Guides,
+  figures, buyer presentation and the plan decision log are updated.
 - **Music Format Converter parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W2-5).** New
   `music_format_converter/core/parameters.py` holds the fourteen ordered specs

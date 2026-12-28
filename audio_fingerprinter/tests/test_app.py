@@ -146,6 +146,7 @@ class TestStartGuardsD3:
         app.submit_isrc.get.return_value = False
         app.mb_token = MagicMock()
         app.mb_token_status = MagicMock()
+        app.api_key_status = MagicMock()
         app.album_mode = MagicMock()
         app.recursive = MagicMock()
         app.recursive.get.return_value = False
@@ -251,6 +252,7 @@ class TestStartGuardsD3:
         # An empty region clears any stale stored value rather than
         # writing a blank preference.
         assert saved.get("mbid_region") == ""
+        assert saved.get("fingerprinter_recursive") is False
 
     def test_valid_start_threads_mbid_preferences(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -855,6 +857,107 @@ class TestIsrcOutcomeReachesTheDriver:
         manifest_ids = {m.id for m in get_registry().all}
 
         assert fp_mod.DRIVER_TOOL_ID in manifest_ids
+
+
+class TestSharedPreferenceAndCliWiring:
+    """Changed in 4.1.0: W2-6 saves the shared scope and reads shared rows."""
+
+    def test_start_saves_recursive_via_the_shared_store(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        fake_threading = MagicMock()
+        monkeypatch.setattr("audio_suite_shared.suite_app.threading", fake_threading)
+        monkeypatch.setattr("audio_fingerprinter.app.messagebox", MagicMock())
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.resolve_fpcalc", lambda _p: Path("fpcalc.exe")
+        )
+        saved: dict[str, Any] = {}
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.save_value",
+            lambda key, value: saved.update({key: value}),
+        )
+        built: dict[str, Any] = {}
+
+        class FakeParams:
+            def __init__(self, **kwargs: Any) -> None:
+                built.update(kwargs)
+
+        monkeypatch.setattr("audio_fingerprinter.app.FingerprintParams", FakeParams)
+        app = TestStartGuardsD3()._shell()
+        app.folder_path.get.return_value = str(tmp_path)
+        app.fpcalc_path.get.return_value = ""
+        app.lookup_enabled.get.return_value = False
+        app.write_tags.get.return_value = False
+        app.recursive.get.return_value = True
+
+        app.start_processing()
+
+        assert saved.get("fingerprinter_recursive") is True
+
+    def test_refresh_api_key_status_uses_the_shared_caption(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.api_key_store.describe_source",
+            lambda: "shared caption",
+        )
+        app = TestStartGuardsD3()._shell()
+
+        app._refresh_api_key_status()
+
+        app.api_key_status.set.assert_called_once_with("shared caption")
+
+    def test_apply_cli_args_sets_album_mode(
+        self, real_app: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_fingerprinter.utils.cli_args import FingerprintArgs
+
+        parsed = FingerprintArgs(folder_path="/music", album_mode=True)
+        monkeypatch.setattr(fp_mod.cli_args, "parse", lambda: parsed)
+        handler = MagicMock()
+        handler.apply_cli_args.return_value = False
+        monkeypatch.setattr(fp_mod, "UniversalCLIHandler", lambda _app: handler)
+
+        real_app._apply_cli_args()
+
+        assert real_app.album_mode.get() is True
+
+    def test_browse_fpcalc_reads_the_shared_dialog_settings(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_fingerprinter.core import parameters
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            fp_mod.filedialog,
+            "askopenfilename",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        app = TestStartGuardsD3()._shell()
+
+        app._browse_fpcalc()
+
+        assert calls == [
+            {
+                "title": parameters.FPCALC_DIALOG_TITLE,
+                "filetypes": list(parameters.FPCALC_FILETYPES),
+            }
+        ]
+        app.fpcalc_path.set.assert_not_called()
+
+    def test_browse_fpcalc_sets_the_chosen_path(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            fp_mod.filedialog, "askopenfilename", lambda **_kw: "/opt/fpcalc"
+        )
+        app = TestStartGuardsD3()._shell()
+        app._update_fpcalc_status = MagicMock()
+
+        app._browse_fpcalc()
+
+        app.fpcalc_path.set.assert_called_once_with("/opt/fpcalc")
+        app._update_fpcalc_status.assert_called_once()
 
 
 class TestStartGuardsIsrcSubmission:

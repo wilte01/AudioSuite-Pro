@@ -274,6 +274,13 @@ def _build_enrich_tool_args(
                 "--write-isrc"
                 if state.fingerprinter_write_isrc.get()
                 else "--no-write-isrc",
+                # Changed in 4.1.0: W2-6 emits the card's new switches.
+                "--submit-isrc"
+                if state.fingerprinter_submit_isrc.get()
+                else "--no-submit-isrc",
+                "--album-mode"
+                if state.fingerprinter_album_mode.get()
+                else "--no-album-mode",
                 "--threshold",
                 state.fingerprinter_threshold.get(),
                 "--max-length",

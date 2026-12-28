@@ -44,6 +44,11 @@ Changed in 4.1.0: refreshes the sale-pack figures for the Music Format Converter
 parity tree (195,758 production lines, 251,448 test lines, 447,206 total,
 16,949 collected tests, 593 modules, 61,852 Markdown lines, replacement range
 £287k - 839k, central ~447k) and adds the superseded W2-4 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures for the Audio Fingerprinter
+parity tree (196,332 production lines, 252,715 test lines, 449,047 total,
+17,026 collected tests, 596 modules, 61,920 Markdown lines, replacement range
+£289k - 842k, central ~449k) and adds the superseded W2-5 figures.
 """
 
 from __future__ import annotations
@@ -489,6 +494,32 @@ SUPERSEDED_FIGURES = (
     "£29k–£251k",
     "£66k–£111k",
     "£287k - 837k (central ~446k)",
+    "1.28 : 1",
+    "195,758",
+    "251,448",
+    "13,582",
+    "16,949",
+    "593",
+    "61,852",
+    "447,206",
+    "6,389",
+    "8,131",
+    "11,180",
+    "287,490",
+    "838,511",
+    "287,000",
+    "447,000",
+    "839,000",
+    "£287k",
+    "£447k",
+    "£839k",
+    "£287,000 – £839,000",
+    "~£447,000",
+    "£287k–£839k",
+    "£287k / £447k / £839k",
+    "£67k–£111k",
+    "£287k - 839k (central ~447k)",
+    "251k",
 )
 
 #: Sale sources that must each quote the live commit count.

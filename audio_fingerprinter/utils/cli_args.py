@@ -10,6 +10,7 @@ Positional + named-flag layout heeded by the Master Driver:
     --musicbrainz         - enrich matches from the MusicBrainz database
     --write-isrc          - also write the retrieved ISRCs (needs both above)
     --submit-isrc         - submit the files' own ISRCs to MusicBrainz
+    --album-mode          - cluster each folder's matches by release
     --mb-auth / --mb-user - submission auth method (and username for digest)
     --threshold VALUE     - minimum AcoustID match score (0.0-1.0)
     --max-length VALUE    - fpcalc analysis window in seconds
@@ -31,6 +32,9 @@ The submission token itself is not accepted here: it resolves from
 Changed in 3.2.0: parses ``--recursive`` / ``--no-recursive`` into
 ``FingerprintArgs.recursive``, the Master Driver's *Include subfolders* choice
 (REC-2).
+
+Changed in 4.1.0: parses ``--album-mode`` / ``--no-album-mode`` into
+``FingerprintArgs.album_mode`` and on to ``FingerprintParams`` (W2-6).
 """
 
 import os
@@ -85,6 +89,7 @@ class FingerprintArgs(BaseCLIArgs):
     musicbrainz: bool = False
     write_isrc: bool = False
     submit_isrc: bool = False
+    album_mode: bool = False
     mb_auth: MBAAuthMethod = "oauth"
     mb_user: str = ""
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
@@ -108,6 +113,7 @@ class FingerprintArgs(BaseCLIArgs):
             musicbrainz=self.musicbrainz,
             write_isrc=self.write_isrc,
             submit_isrc=self.submit_isrc,
+            album_mode=self.album_mode,
         )
 
 
@@ -188,6 +194,12 @@ def parse(argv: list[str] | None = None) -> FingerprintArgs:
             i += 1
         elif arg == "--no-submit-isrc":
             args.submit_isrc = False
+            i += 1
+        elif arg == "--album-mode":
+            args.album_mode = True
+            i += 1
+        elif arg == "--no-album-mode":
+            args.album_mode = False
             i += 1
         elif arg == "--mb-auth" and i + 1 < len(argv):
             auth_method = argv[i + 1].strip().lower()

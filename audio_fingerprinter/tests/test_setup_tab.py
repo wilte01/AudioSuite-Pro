@@ -542,6 +542,86 @@ class TestFieldOrder:
         assert order.index(submit) < order.index(token)
 
 
+class TestCanonicalRows:
+    """Changed in 4.1.0: W2-6 labels and steps come from the shared specs."""
+
+    def test_every_canonical_label_is_shown_once(self, root, tk_vars):
+        from audio_fingerprinter.core import parameters
+
+        frame = _make_frame(root, tk_vars)
+        texts = [str(w.cget("text")) for w in _find_widgets(frame, tk.Checkbutton)]
+        texts += [str(w.cget("text")) for w in _find_widgets(frame, tk.Label)]
+        for spec in parameters.PARAMETERS:
+            assert texts.count(spec.label) == 1, spec.label
+
+    def test_both_secret_entries_are_masked(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        entries = {
+            str(w.cget("textvariable")): w for w in _find_widgets(frame, tk.Entry)
+        }
+        api_entry = entries[str(tk_vars["api_key"])]
+        token_entry = entries[str(tk_vars["mb_token"])]
+        assert str(api_entry.cget("show")) == "*"
+        assert str(token_entry.cget("show")) == "*"
+
+    def test_secret_rows_offer_the_save_and_clear_buttons(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        texts = [str(w.cget("text")) for w in _find_widgets(frame, tk.Button)]
+        assert "Save Key" in texts
+        assert "Save Token" in texts
+        assert texts.count("Clear") == 2
+
+    def test_dependent_switches_follow_their_prerequisites(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        buttons = {str(b.cget("variable")): b for b in _find_checkbuttons(frame)}
+        mbids = buttons[str(tk_vars["write_mbids"])]
+        isrc = buttons[str(tk_vars["write_isrc"])]
+        submit = buttons[str(tk_vars["submit_isrc"])]
+        assert str(mbids.cget("state")) == "disabled"
+        assert str(isrc.cget("state")) == "disabled"
+        assert str(submit.cget("state")) == "disabled"
+        tk_vars["write_tags"].set(True)
+        assert str(mbids.cget("state")) == "normal"
+        assert str(isrc.cget("state")) == "disabled"
+        tk_vars["write_mbids"].set(True)
+        tk_vars["musicbrainz"].set(True)
+        assert str(isrc.cget("state")) == "normal"
+        assert str(submit.cget("state")) == "normal"
+        tk_vars["write_isrc"].set(True)
+        tk_vars["submit_isrc"].set(True)
+        tk_vars["write_tags"].set(False)
+        assert tk_vars["write_mbids"].get() is False
+        assert tk_vars["write_isrc"].get() is False
+        assert tk_vars["submit_isrc"].get() is True
+        tk_vars["musicbrainz"].set(False)
+        assert tk_vars["submit_isrc"].get() is False
+        assert str(submit.cget("state")) == "disabled"
+
+    def test_max_length_slider_steps_by_one(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        scales = {str(w.cget("variable")): w for w in _find_widgets(frame, tk.Scale)}
+        max_length = scales[str(tk_vars["max_length"])]
+        threshold = scales[str(tk_vars["threshold"])]
+        assert float(max_length.cget("resolution")) == 1.0
+        assert float(threshold.cget("resolution")) == 0.05
+
+    def test_the_fpcalc_row_carries_the_shared_browse_button(self, root, tk_vars):
+        frame = _make_frame(root, tk_vars)
+        entries = [
+            w
+            for w in _find_widgets(frame, tk.Entry)
+            if str(w.cget("textvariable")) == str(tk_vars["fpcalc_path"])
+        ]
+        assert entries
+        parent = entries[0].master
+        browse = [
+            w
+            for w in parent.winfo_children()
+            if isinstance(w, tk.Button) and str(w.cget("text")) == "Browse"
+        ]
+        assert len(browse) == 1
+
+
 class TestSetupScrolls:
     """The settings scroll so the tab fits the window it opens at (3.3.0)."""
 

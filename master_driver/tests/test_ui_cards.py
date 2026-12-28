@@ -257,6 +257,11 @@ def _make_state(root_widget):
     state.fingerprinter_max_length = tk.StringVar(root_widget, value="120")
     state.fingerprinter_fpcalc = tk.StringVar(root_widget, value="")
     state.fingerprinter_api_key = tk.StringVar(root_widget, value="")
+    state.fingerprinter_api_key_status = tk.StringVar(root_widget, value="")
+    state.fingerprinter_submit_isrc = tk.BooleanVar(root_widget, value=False)
+    state.fingerprinter_mb_token = tk.StringVar(root_widget, value="")
+    state.fingerprinter_mb_token_status = tk.StringVar(root_widget, value="")
+    state.fingerprinter_album_mode = tk.BooleanVar(root_widget, value=False)
 
     state.library_stats_toggle = tk.BooleanVar(root_widget, value=False)
     state.library_stats_incremental = tk.StringVar(root_widget, value=INCREMENTAL_SCAN)
@@ -2544,6 +2549,159 @@ class TestFingerprinterCardExecuted:
             for b in btns
         )
 
+    def test_canonical_controls_use_the_window_labels(self, parent, root, _import):
+        from audio_fingerprinter.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(b.cget("text")) for b in _find_checkbuttons(parent)]
+        texts += [str(label.cget("text")) for label in _find_labels(parent)]
+        for spec in parameters.PARAMETERS:
+            assert spec.label in texts, spec.label
+
+    def test_extra_switches_bind_their_state_variables(self, parent, root, _import):
+        from audio_fingerprinter.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        bound = {
+            str(b.cget("text")): str(b.cget("variable"))
+            for b in _find_checkbuttons(parent)
+        }
+        assert bound[parameters.SUBMIT_ISRC.label] == str(
+            state.fingerprinter_submit_isrc
+        )
+        assert bound[parameters.ALBUM_MATCH.label] == str(
+            state.fingerprinter_album_mode
+        )
+
+    def test_secret_fields_are_masked_and_region_entry_is_wired(
+        self, parent, root, _import
+    ):
+        state = _make_state(root)
+        state.fingerprinter_api_key.set("key")
+        state.fingerprinter_mb_token.set("token")
+        state.fingerprinter_mbid_region.set("GB")
+        _import.build(parent, state)
+        entries = {str(e.cget("textvariable")): e for e in _find_entries(parent)}
+        assert str(entries[str(state.fingerprinter_api_key)].cget("show")) == "*"
+        assert str(entries[str(state.fingerprinter_mb_token)].cget("show")) == "*"
+        assert str(entries[str(state.fingerprinter_mbid_region)].get()) == "GB"
+        button_texts = [
+            str(b.cget("text")) for b in _find_widgets_by_class(parent, tk.Button)
+        ]
+        assert "Save Key" in button_texts
+        assert "Save Token" in button_texts
+        assert button_texts.count("Clear") == 2
+
+    def test_dependent_switches_follow_their_prerequisites(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        buttons = {str(b.cget("variable")): b for b in _find_checkbuttons(parent)}
+        mbids = buttons[str(state.fingerprinter_write_mbids)]
+        isrc = buttons[str(state.fingerprinter_write_isrc)]
+        submit = buttons[str(state.fingerprinter_submit_isrc)]
+        assert str(mbids.cget("state")) == "disabled"
+        assert str(isrc.cget("state")) == "disabled"
+        assert str(submit.cget("state")) == "disabled"
+        state.fingerprinter_write_tags.set(True)
+        assert str(mbids.cget("state")) == "normal"
+        assert str(isrc.cget("state")) == "disabled"
+        state.fingerprinter_write_mbids.set(True)
+        state.fingerprinter_musicbrainz.set(True)
+        assert str(isrc.cget("state")) == "normal"
+        assert str(submit.cget("state")) == "normal"
+        state.fingerprinter_write_isrc.set(True)
+        state.fingerprinter_submit_isrc.set(True)
+        state.fingerprinter_write_tags.set(False)
+        assert state.fingerprinter_write_mbids.get() is False
+        assert state.fingerprinter_write_isrc.get() is False
+        assert state.fingerprinter_submit_isrc.get() is True
+        state.fingerprinter_musicbrainz.set(False)
+        assert state.fingerprinter_submit_isrc.get() is False
+        assert str(submit.cget("state")) == "disabled"
+
+    def test_api_key_save_and_clear_reach_the_store(
+        self, parent, root, _import, monkeypatch
+    ):
+        saved: list[str] = []
+        cleared: list[str] = []
+        monkeypatch.setattr(
+            _import.api_key_store, "save_api_key", lambda value: saved.append(value)
+        )
+        monkeypatch.setattr(
+            _import.api_key_store, "clear_api_key", lambda: cleared.append("x")
+        )
+        monkeypatch.setattr(
+            _import.api_key_store, "describe_source", lambda: "stored caption"
+        )
+        state = _make_state(root)
+        _import.build(parent, state)
+        state.fingerprinter_api_key.set("  secret  ")
+        buttons = {
+            str(b.cget("text")): b for b in _find_widgets_by_class(parent, tk.Button)
+        }
+        buttons["Save Key"].invoke()
+        assert saved == ["secret"]
+        assert state.fingerprinter_api_key.get() == ""
+        assert state.fingerprinter_api_key_status.get() == "stored caption"
+        clear_buttons = [
+            b
+            for b in _find_widgets_by_class(parent, tk.Button)
+            if str(b.cget("text")) == "Clear"
+        ]
+        clear_buttons[0].invoke()
+        assert cleared == ["x"]
+
+    def test_mb_token_save_and_clear_reach_the_store(
+        self, parent, root, _import, monkeypatch
+    ):
+        saved: list[str] = []
+        cleared: list[str] = []
+        monkeypatch.setattr(
+            _import.mb_token_store, "save_token", lambda value: saved.append(value)
+        )
+        monkeypatch.setattr(
+            _import.mb_token_store, "clear_token", lambda: cleared.append("x")
+        )
+        monkeypatch.setattr(
+            _import.mb_token_store, "describe_source", lambda: "token caption"
+        )
+        state = _make_state(root)
+        _import.build(parent, state)
+        state.fingerprinter_mb_token.set(" tok ")
+        buttons = {
+            str(b.cget("text")): b for b in _find_widgets_by_class(parent, tk.Button)
+        }
+        buttons["Save Token"].invoke()
+        assert saved == ["tok"]
+        assert state.fingerprinter_mb_token.get() == ""
+        assert state.fingerprinter_mb_token_status.get() == "token caption"
+        clear_buttons = [
+            b
+            for b in _find_widgets_by_class(parent, tk.Button)
+            if str(b.cget("text")) == "Clear"
+        ]
+        clear_buttons[-1].invoke()
+        assert cleared == ["x"]
+
+    def test_sliders_use_the_canonical_labels_bounds_and_steps(
+        self, parent, root, _import
+    ):
+        state = _make_state(root)
+        _import.build(parent, state)
+        scales = {
+            str(s.cget("variable")): s for s in _find_widgets_by_class(parent, tk.Scale)
+        }
+        threshold = scales[str(state.fingerprinter_threshold)]
+        max_length = scales[str(state.fingerprinter_max_length)]
+        assert float(threshold.cget("from")) == 0.0
+        assert float(threshold.cget("to")) == 1.0
+        assert float(threshold.cget("resolution")) == 0.05
+        assert float(max_length.cget("from")) == 1.0
+        assert float(max_length.cget("to")) == 600.0
+        assert float(max_length.cget("resolution")) == 1.0
+
 
 class TestFileReorganizerCardExecuted:
     @staticmethod
@@ -3642,9 +3800,19 @@ class TestDependencyOrderCards:
 
         self._assert_order(
             texts,
-            "fpcalc Path (optional):",
-            "Lookup matches via AcoustID",
+            "fpcalc Binary (auto-detected if empty):",
+            "Look up tracks in the AcoustID database",
             "AcoustID API Key:",
+            "Write AcoustID tags to matched files",
+            "Also write MusicBrainz identifiers (track / artist / album) on a match",
+            "MBID Region:",
+            "Query MusicBrainz directly",
+            "Also write the retrieved ISRCs",
+            "Submit the files' own ISRCs to MusicBrainz",
+            "MusicBrainz Token (OAuth, scope submit_isrc):",
+            "Album Match",
+            "Min Score:",
+            "Max Length (sec):",
         )
 
     def test_audio_joiner_output_file_precedes_gap_and_crossfade(self, parent, root):

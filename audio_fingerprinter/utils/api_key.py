@@ -7,11 +7,13 @@ Resolution order is:
     ``ACOUSTID_API_KEY`` env var  >  decrypted ``acoustid_api_key`` config value
 
 Changed in 2.9.0: the credential store is the shared SecretStore (A6).
+Changed in 4.1.0: ``describe_source`` gives both surfaces one status caption.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 
 from audio_suite_shared.exceptions import handle_audio_errors
 from audio_suite_shared.secret_store import SecretStore
@@ -22,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 CONFIG_KEY = "acoustid_api_key"
 ENV_VAR = "ACOUSTID_API_KEY"
+#: Old plaintext card setting that held the Master Driver's AcoustID key.
+LEGACY_CARD_KEY = "fingerprinter_api_key"
 
 #: The resolution order and the encryption live in ``audio_suite_shared``; this
 #: module only names which credential it is and where the config accessors come
@@ -71,3 +75,46 @@ def clear_api_key() -> None:
 def has_api_key() -> bool:
     """Return whether an API key is available via env var or config."""
     return bool(load_api_key())
+
+
+def adopt_legacy_card_key() -> bool:
+    """Move an old plaintext card key into the encrypted store once.
+
+    Older Master Driver cards saved the AcoustID key in nested
+    ``card_settings``.  The card now stores it only encrypted, so a non-empty
+    legacy value is encrypted here unless a stored key already exists, and
+    the plaintext copy is then removed.  If encryption fails the legacy copy
+    is kept and ``False`` is returned, so startup still succeeds.
+
+    Returns:
+        Whether a legacy card key was found and handled.
+    """
+    cards = load_value("card_settings", None)
+    if not isinstance(cards, dict) or LEGACY_CARD_KEY not in cards:
+        return False
+    legacy = cards.get(LEGACY_CARD_KEY)
+    value = legacy.strip() if isinstance(legacy, str) else ""
+    if value and not load_value(CONFIG_KEY, ""):
+        try:
+            _STORE.save(value, get_key_manager(), save_value)
+        # BLE001 boundary: keep the legacy copy when encryption fails
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not migrate legacy AcoustID API key: %s", exc)
+            return False
+    cleaned = {key: item for key, item in cards.items() if key != LEGACY_CARD_KEY}
+    save_value("card_settings", cleaned)
+    return True
+
+
+def describe_source() -> str:
+    """Return a caption naming where the API key resolves from.
+
+    Returns:
+        One line for the Setup tab and the card, mirroring the MusicBrainz
+        token caption.
+    """
+    if os.environ.get(ENV_VAR, "").strip():
+        return f"API key: set via the {ENV_VAR} environment variable."
+    if load_api_key():
+        return "API key: stored (encrypted) in the suite config."
+    return "No API key configured — lookup will be skipped."
