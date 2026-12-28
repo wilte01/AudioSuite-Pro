@@ -1,5 +1,7 @@
 """
 Changed in 4.1.0: W2-4, W2-3, W2-2 and W2-1 shared saved preferences.
+Changed in 4.1.0: W3-1 shares the four Metadata Scrubber switch saved values
+and locks the card-change, card-settings and legacy-migration paths.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
@@ -1938,4 +1940,100 @@ class TestAlbumArtNormalizerSharedPreferences:
         assert data["art_normalizer_size"] == "1200"
         assert data["art_normalizer_recursive"] is True
         for key in ("art_normalizer_size", "art_normalizer_recursive"):
+            assert key not in data["card_settings"]
+
+
+class TestScrubberSharedPreferences:
+    """Changed in 4.1.0: W3-1 gives Metadata Scrubber one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from metadata_scrubber.utils import config as scrubber_config
+
+        suite_config._invalidate_cache()
+        scrubber_config.save_recursive(True)
+        scrubber_config.save_preserve_lyrics(False)
+        scrubber_config.save_preserve_album_artist(False)
+        scrubber_config.save_preserve_embedded_art(False)
+
+        fresh = AppState()
+
+        assert fresh.scrubber_recursive.get() is True
+        assert fresh.scrubber_preserve_lyrics.get() is False
+        assert fresh.scrubber_preserve_album_artist.get() is False
+        assert fresh.scrubber_preserve_embedded_art.get() is False
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import scrubber_card
+        from metadata_scrubber.utils import config as scrubber_config
+
+        frame = tk.Frame(root)
+        try:
+            scrubber_card.build(frame, state)
+            state.scrubber_recursive.set(True)
+            state.scrubber_preserve_lyrics.set(False)
+            state.scrubber_preserve_album_artist.set(False)
+            state.scrubber_preserve_embedded_art.set(False)
+        finally:
+            frame.destroy()
+
+        assert scrubber_config.load_recursive() is True
+        assert scrubber_config.load_preserve_lyrics() is False
+        assert scrubber_config.load_preserve_album_artist() is False
+        assert scrubber_config.load_preserve_embedded_art() is False
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from metadata_scrubber.core import parameters
+
+        state.scrubber_recursive.set(True)
+        state.scrubber_preserve_lyrics.set(False)
+        state.scrubber_preserve_album_artist.set(False)
+        state.scrubber_preserve_embedded_art.set(False)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "scrubber_recursive": True,
+                        "scrubber_preserve_lyrics": False,
+                        "scrubber_preserve_album_artist": False,
+                        "scrubber_preserve_embedded_art": False,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.scrubber_recursive.get() is True
+        assert fresh.scrubber_preserve_lyrics.get() is False
+        assert fresh.scrubber_preserve_album_artist.get() is False
+        assert fresh.scrubber_preserve_embedded_art.get() is False
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["metadata_scrubber_recursive"] is True
+        assert data["metadata_scrubber_preserve_lyrics"] is False
+        assert data["metadata_scrubber_preserve_album_artist"] is False
+        assert data["metadata_scrubber_preserve_embedded_art"] is False
+        for key in (
+            "scrubber_recursive",
+            "scrubber_preserve_lyrics",
+            "scrubber_preserve_album_artist",
+            "scrubber_preserve_embedded_art",
+        ):
             assert key not in data["card_settings"]

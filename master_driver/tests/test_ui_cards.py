@@ -79,6 +79,8 @@ Verify Rips / Test & Copy sync (D48).
 Changed in 3.8.0: the ReplayGain card's Tag format combobox shows the shared
 Auto, ReplayGain and R128 labels while the state keeps the lowercase CLI
 values (WP-11).
+Changed in 4.1.0: TestScrubberCard locks the canonical switch labels, their
+order and the custom-tag window-only note (W3-1).
 """
 
 import sys
@@ -1512,6 +1514,26 @@ class TestScrubberCard:
         btns = _find_checkbuttons(parent)
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.scrubber_recursive) in v for v in variables)
+
+    def test_checkbutton_labels_follow_the_canonical_order(self, parent, root, _import):
+        from metadata_scrubber.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [
+            str(button.cget("text"))
+            for button in _find_checkbuttons(parent)
+            if str(button.cget("text"))
+        ]
+        assert labels == [spec.label for spec in parameters.PARAMETERS]
+
+    def test_custom_tags_note_names_the_window(self, parent, root, _import):
+        from metadata_scrubber.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert parameters.CUSTOM_TAGS_CARD_NOTE in texts
 
     def test_expand_button_can_be_invoked(self, parent, root, _import):
         """The expand/collapse button invokes without error."""

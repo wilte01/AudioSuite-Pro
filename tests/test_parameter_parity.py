@@ -10,6 +10,8 @@ that shows raw ids instead of its choice labels fails (W2-4).  W2-5 adds the
 first named parity exception: the window's interactive `Ask` overwrite rule
 stays window-only because a batch cannot prompt, and the card offers
 `Replace`, `Skip` and `Rename` with `Replace` as its default.
+Changed in 4.1.0: W3-1 makes Metadata Scrubber live and adds its four-switch
+contract, the custom-tag card note and its external card-setting entry.
 """
 
 from __future__ import annotations
@@ -60,7 +62,7 @@ class Surface:
 
 #: Every surface in audit §2: 11 ENRICH, 20 UTILITIES and 2 REFINE/UNDO tabs.
 SURFACES: tuple[Surface, ...] = (
-    Surface("Metadata Scrubber", "§4.1", "deferred", "Phase 3 wave not started"),
+    Surface("Metadata Scrubber", "§4.1", "live"),
     Surface("Audio Fingerprinter", "§4.2", "live"),
     Surface("ReplayGain Analyzer", "§4.3", "deferred", "Phase 3 wave not started"),
     Surface("Album Genre Tagger", "§4.4", "deferred", "Phase 3 wave not started"),
@@ -310,6 +312,27 @@ EXPECTED_FINGERPRINTER: tuple[Control, ...] = (
         bounds=(1.0, 600.0),
         step=1.0,
         default=120.0,
+    ),
+)
+
+
+#: The canonical Metadata Scrubber contract from the plan's W3-1 row.
+EXPECTED_METADATA_SCRUBBER: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="switch",
+        label="Preserve Lyrics (USLT/SYLT)",
+        default=True,
+    ),
+    Control(
+        kind="switch",
+        label="Preserve Album Artist (TPE2)",
+        default=True,
+    ),
+    Control(
+        kind="switch",
+        label="Preserve Embedded Art (APIC)",
+        default=True,
     ),
 )
 
@@ -656,6 +679,7 @@ class TestRegistry:
             surface.name for surface in SURFACES if surface.status in {"pilot", "live"}
         ]
         assert live == [
+            "Metadata Scrubber",
             "Audio Fingerprinter",
             "Album Art Normalizer",
             "CD Ripper",
@@ -704,6 +728,125 @@ class TestRegistry:
             assert surface.audit.startswith("§"), surface.name
             if surface.status == "deferred":
                 assert surface.reason.strip(), surface.name
+
+
+def _build_metadata_scrubber_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Metadata Scrubber window under the shared test parent."""
+    from metadata_scrubber.app import MetadataScrubberApp
+
+    monkeypatch.setattr(sys, "argv", ["metadata_scrubber"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    MetadataScrubberApp(top)
+    return top
+
+
+def _build_metadata_scrubber_card(parent: tk.Frame) -> None:
+    """Build the Metadata Scrubber card with the state it reads."""
+    from master_driver.ui.cards import scrubber_card
+
+    state = SimpleNamespace(
+        module_toggles={"scrubber": tk.BooleanVar(master=parent, value=True)},
+        scrubber_recursive=tk.BooleanVar(master=parent, value=False),
+        scrubber_preserve_lyrics=tk.BooleanVar(master=parent, value=True),
+        scrubber_preserve_album_artist=tk.BooleanVar(master=parent, value=True),
+        scrubber_preserve_embedded_art=tk.BooleanVar(master=parent, value=True),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    scrubber_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestMetadataScrubberParity:
+    """W3-1: the Metadata Scrubber window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from metadata_scrubber.core import parameters as scrubber_parameters
+
+        specs = scrubber_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_METADATA_SCRUBBER
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_METADATA_SCRUBBER
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_METADATA_SCRUBBER
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_METADATA_SCRUBBER
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "metadata_scrubber_recursive",
+            "metadata_scrubber_preserve_lyrics",
+            "metadata_scrubber_preserve_album_artist",
+            "metadata_scrubber_preserve_embedded_art",
+        ]
+        assert scrubber_parameters.EXTERNAL_CARD_SETTINGS == (
+            "scrubber_recursive",
+            "scrubber_preserve_lyrics",
+            "scrubber_preserve_album_artist",
+            "scrubber_preserve_embedded_art",
+        )
+        assert scrubber_parameters.CARD_SETTING_ALIASES == {
+            "scrubber_recursive": "metadata_scrubber_recursive",
+            "scrubber_preserve_lyrics": "metadata_scrubber_preserve_lyrics",
+            "scrubber_preserve_album_artist": (
+                "metadata_scrubber_preserve_album_artist"
+            ),
+            "scrubber_preserve_embedded_art": (
+                "metadata_scrubber_preserve_embedded_art"
+            ),
+        }
+        assert scrubber_parameters.KEPT_TAGS_KEY == "metadata_scrubber_kept_tags"
+        assert scrubber_parameters.KEPT_TAGS_LABEL == (
+            "Select Custom Tags to Preserve:"
+        )
+        assert scrubber_parameters.CUSTOM_TAGS_CARD_NOTE == (
+            "Note: Custom tags are chosen in the Metadata Scrubber window's "
+            "tag checklist."
+        )
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from metadata_scrubber.cli import scrub
+        from metadata_scrubber.core import parameters as scrubber_parameters
+        from metadata_scrubber.utils.cli_args import ScrubberArgs
+
+        args = ScrubberArgs()
+        click_defaults = {param.name: param.default for param in scrub.params}
+        for spec in scrubber_parameters.PARAMETERS:
+            assert getattr(args, spec.key) is spec.default
+            assert click_defaults[spec.key] is spec.default
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_metadata_scrubber_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_METADATA_SCRUBBER)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_metadata_scrubber_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_METADATA_SCRUBBER)
+
+    def test_the_card_states_that_custom_tags_are_chosen_in_the_window(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from metadata_scrubber.core import parameters as scrubber_parameters
+
+        _build_metadata_scrubber_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert scrubber_parameters.CUSTOM_TAGS_CARD_NOTE in _label_texts(card)
 
 
 def _build_fingerprinter_window(
@@ -1399,6 +1542,7 @@ class TestLiveToolExternalCardSettings:
         ("module_name", "credentials"),
         [
             ("track_splitter.core.parameters", set()),
+            ("metadata_scrubber.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),
             ("file_reorganizer.core.parameters", set()),

@@ -11,6 +11,9 @@ Changed in 2.5.0: this module used to keep ``metadata_scrubber/tag_prefs.json``
 beside the package, which a LIVE run rewrote inside the tracked tree and which
 was not gitignored. A flat list fits one shared key, so the file moved to the
 suite config; the old file is imported once on first use and then deleted.
+
+Changed in 4.1.0: the kept-tag key comes from the shared parameter definition,
+so the window, the command line and the card note name one saved key (W3-1).
 """
 
 from __future__ import annotations
@@ -22,10 +25,13 @@ from pathlib import Path
 from audio_suite_shared import suite_config
 from audio_suite_shared.suite_paths import package_path
 
+from ..core import parameters
+
 logger = logging.getLogger(__name__)
 
 #: Shared-config key holding the sorted list of kept TXXX descriptions.
-_KEY_KEPT_TAGS = "metadata_scrubber_kept_tags"
+KEPT_TAGS_KEY = parameters.KEPT_TAGS_KEY
+_KEY_KEPT_TAGS = KEPT_TAGS_KEY
 
 #: The pre-2.5.0 file. One canonical location, module-level so a test can point
 #: it at a temporary directory - never a path argument a caller could vary.

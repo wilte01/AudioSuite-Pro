@@ -18,9 +18,14 @@ report line and driver pre-fill (REC-4).
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 4.1.0: covers the four shared switch preferences, the run-only
+CLI overrides and the deferred scan that must leave the saved values alone
+(PLAN_2026-12-26_parameter_consistency.md W3-1).
 """
 
+import json
 import sys
+import time
 import tkinter as tk
 from pathlib import Path
 from queue import Queue
@@ -29,8 +34,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared.run_outcome import read_outcome
 from metadata_scrubber.app import MetadataScrubberApp
+from metadata_scrubber.utils import config as scrubber_config
+from metadata_scrubber.utils import tag_prefs
 from metadata_scrubber.utils.cli_args import ScrubberArgs
 from tests.tk_cleanup import destroy_tk_tree
 
@@ -43,6 +51,20 @@ def app_root(root: tk.Tk) -> Any:
         yield top
     finally:
         destroy_tk_tree(top)
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep every test away from the developer's config and legacy file."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    monkeypatch.setattr(tag_prefs, "LEGACY_PREFS_PATH", tmp_path / "tag_prefs.json")
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 def _pinned_app(app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch) -> Any:
@@ -78,6 +100,9 @@ def _make_app() -> MetadataScrubberApp:
     app.auto_end_var = MagicMock(spec=tk.BooleanVar)
     app.clear_logs_var = MagicMock(spec=tk.BooleanVar)
     app.parallel_var = MagicMock(spec=tk.BooleanVar)
+    app.preserve_lyrics = MagicMock(spec=tk.BooleanVar)
+    app.preserve_album_artist = MagicMock(spec=tk.BooleanVar)
+    app.preserve_embedded_art = MagicMock(spec=tk.BooleanVar)
     app.recursive = MagicMock(spec=tk.BooleanVar)
     app._launched_from_driver = False
     app.cli_handler = MagicMock()
@@ -97,7 +122,14 @@ class TestApplyCliArgsDriven:
             auto_end=True,
             clear_logs=True,
             parallel_run=True,
+            preserve_lyrics=False,
+            preserve_lyrics_given=True,
+            preserve_album_artist=False,
+            preserve_album_artist_given=True,
+            preserve_embedded_art=False,
+            preserve_embedded_art_given=True,
             recursive=True,
+            recursive_given=True,
         )
         app._launched_from_driver = True
         with (
@@ -114,7 +146,28 @@ class TestApplyCliArgsDriven:
         app.auto_end_var.set.assert_called_once_with(True)
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
+        app.preserve_lyrics.set.assert_called_once_with(False)
+        app.preserve_album_artist.set.assert_called_once_with(False)
+        app.preserve_embedded_art.set.assert_called_once_with(False)
         app.recursive.set.assert_called_once_with(True)
+
+    def test_folder_only_driver_launch_keeps_saved_switches(self):
+        app = _make_app()
+        parsed = ScrubberArgs(folder_path="D:/Music")
+        app._launched_from_driver = True
+        with (
+            patch("metadata_scrubber.utils.cli_args.parse", return_value=parsed),
+            patch(
+                "metadata_scrubber.utils.cli_args.was_launched_from_driver",
+                return_value=True,
+            ),
+        ):
+            app._apply_cli_args()
+
+        app.preserve_lyrics.set.assert_not_called()
+        app.preserve_album_artist.set.assert_not_called()
+        app.preserve_embedded_art.set.assert_not_called()
+        app.recursive.set.assert_not_called()
 
     def test_folder_passed_to_cli_handler(self):
         app = _make_app()
@@ -132,6 +185,7 @@ class TestApplyCliArgsDriven:
             parsed,
             folder_var=app.folder_path,
             auto_start_func=app._do_scan,
+            apply_app_specific=False,
         )
 
     def test_scan_scheduled_after_apply(self):
@@ -189,6 +243,9 @@ class TestApplyCliArgsStandalone:
         app.clear_logs_var.set.assert_called_once_with(False)
         app.parallel_var.set.assert_called_once_with(False)
         # A standalone launch keeps the preference it loaded from the config.
+        app.preserve_lyrics.set.assert_not_called()
+        app.preserve_album_artist.set.assert_not_called()
+        app.preserve_embedded_art.set.assert_not_called()
         app.recursive.set.assert_not_called()
 
     def test_no_handler_or_scheduling_without_folder(self):
@@ -254,6 +311,174 @@ class TestRealAppConstructionD3:
         assert collected["run_mode"] == "Live Update"
 
 
+class TestSharedPreferencesAndCliWiring:
+    """Changed in 4.1.0: W3-1 shares the four switches and keeps overrides run-only."""
+
+    @staticmethod
+    def _snapshot(cfg_path: Path) -> dict[str, Any]:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        data.pop("last_directory", None)
+        data.pop("metadata_scrubber_window", None)
+        return data
+
+    def test_window_opens_on_all_saved_preferences(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scrubber_config.save_recursive(True)
+        scrubber_config.save_preserve_lyrics(False)
+        scrubber_config.save_preserve_album_artist(False)
+        scrubber_config.save_preserve_embedded_art(False)
+
+        app = _pinned_app(app_root, monkeypatch)
+
+        assert app.recursive.get() is True
+        assert app.preserve_lyrics.get() is False
+        assert app.preserve_album_artist.get() is False
+        assert app.preserve_embedded_art.get() is False
+
+    def test_folder_only_launch_keeps_saved_preferences_with_real_handler(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        scrubber_config.save_recursive(True)
+        scrubber_config.save_preserve_lyrics(False)
+        scrubber_config.save_preserve_album_artist(False)
+        scrubber_config.save_preserve_embedded_art(False)
+        monkeypatch.setattr(
+            "metadata_scrubber.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["metadata_scrubber", str(tmp_path)])
+
+        app = MetadataScrubberApp(app_root)
+        app_root.update()
+
+        assert app.folder_path.get() == str(tmp_path)
+        assert app.recursive.get() is True
+        assert app.preserve_lyrics.get() is False
+        assert app.preserve_album_artist.get() is False
+        assert app.preserve_embedded_art.get() is False
+
+    def test_cli_flags_override_run_without_saving_and_deferred_scan_keeps_saved(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        scrubber_config.save_recursive(False)
+        scrubber_config.save_preserve_lyrics(True)
+        scrubber_config.save_preserve_album_artist(True)
+        scrubber_config.save_preserve_embedded_art(True)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "metadata_scrubber.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "metadata_scrubber",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--no-preserve-lyrics",
+                "--no-preserve-album-artist",
+                "--no-preserve-embedded-art",
+                "--recursive",
+            ],
+        )
+
+        app = MetadataScrubberApp(app_root)
+
+        assert app.preserve_lyrics.get() is False
+        assert app.preserve_album_artist.get() is False
+        assert app.preserve_embedded_art.get() is False
+        assert app.recursive.get() is True
+
+        deadline = time.monotonic() + 0.8
+        while time.monotonic() < deadline:
+            app_root.update()
+            time.sleep(0.01)
+
+        assert self._snapshot(isolated_preferences) == before
+
+        app.preserve_lyrics.set(True)
+        app.recursive.set(False)
+        app_root.update()
+
+        assert scrubber_config.load_preserve_lyrics() is True
+        assert scrubber_config.load_recursive() is False
+        assert scrubber_config.load_preserve_album_artist() is True
+        assert scrubber_config.load_preserve_embedded_art() is True
+
+    def test_positive_and_mixed_cli_flags_override_saved_values_run_only(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        scrubber_config.save_recursive(True)
+        scrubber_config.save_preserve_lyrics(False)
+        scrubber_config.save_preserve_album_artist(False)
+        scrubber_config.save_preserve_embedded_art(False)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "metadata_scrubber.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "metadata_scrubber",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--preserve-lyrics",
+                "--no-preserve-album-artist",
+                "--preserve-album-artist",
+                "--no-preserve-embedded-art",
+                "--no-recursive",
+            ],
+        )
+
+        app = MetadataScrubberApp(app_root)
+
+        assert app.preserve_lyrics.get() is True
+        assert app.preserve_album_artist.get() is True
+        assert app.preserve_embedded_art.get() is False
+        assert app.recursive.get() is False
+
+        deadline = time.monotonic() + 0.8
+        while time.monotonic() < deadline:
+            app_root.update()
+            time.sleep(0.01)
+
+        assert self._snapshot(isolated_preferences) == before
+
+    def test_user_edits_after_launch_save_all_four_shared_keys(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scrubber_config.save_recursive(False)
+        scrubber_config.save_preserve_lyrics(True)
+        scrubber_config.save_preserve_album_artist(True)
+        scrubber_config.save_preserve_embedded_art(True)
+        app = _pinned_app(app_root, monkeypatch)
+
+        app.preserve_lyrics.set(False)
+        app.preserve_album_artist.set(False)
+        app.preserve_embedded_art.set(False)
+        app.recursive.set(True)
+
+        assert scrubber_config.load_recursive() is True
+        assert scrubber_config.load_preserve_lyrics() is False
+        assert scrubber_config.load_preserve_album_artist() is False
+        assert scrubber_config.load_preserve_embedded_art() is False
+
+
 class TestStartProcessingD3:
     def _shell(self) -> Any:
         app = object.__new__(MetadataScrubberApp)
@@ -307,7 +532,6 @@ class TestStartProcessingD3:
         fake_threading = MagicMock()
         monkeypatch.setattr(app_mod, "threading", fake_threading)
         monkeypatch.setattr("metadata_scrubber.app.messagebox", MagicMock())
-        monkeypatch.setattr(app_mod.suite_config, "save_value", lambda key, value: None)
         app.folder_path.get.return_value = str(tmp_path)
         app._setup_tab.get_preserve_list.return_value = ["BPM"]
         app.preserve_lyrics.get.return_value = True
@@ -347,7 +571,7 @@ class TestStartProcessingD3:
         assert calls["preserve_embedded_art"] is True
         assert calls["recursive"] is True
 
-    def test_the_scope_is_saved_before_the_worker_starts(
+    def test_start_processing_does_not_save_the_scope(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         import metadata_scrubber.app as app_mod
@@ -367,7 +591,7 @@ class TestStartProcessingD3:
 
         app.start_processing()
 
-        assert saved == {"metadata_scrubber_recursive": True}
+        assert saved == {}
 
     def test_the_report_states_the_scope(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

@@ -23,6 +23,22 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Metadata Scrubber card and window now show the same parameters on the
+  same rows with the same wording and saved values.** Both surfaces label the
+  four switches `Include subfolders`, `Preserve Lyrics (USLT/SYLT)`,
+  `Preserve Album Artist (TPE2)` and `Preserve Embedded Art (APIC)`, in that
+  order, and the card's old `Preserve all USLT lyrics (recommended)` wording
+  is gone. The scan scope and all three preservation switches are saved once
+  and shared between the window and the card, so either surface opens on the
+  value the other last saved; an old card-only saved value is read until a
+  shared value is saved, after which the shared value wins. A
+  folder-only launch keeps the saved switches, and an explicit command-line
+  flag overrides only its own switch for that run without changing the saved
+  value. The custom-tag checklist stays in the window, because the batch
+  handshake has no kept-tag option; a card note says so, and the checklist's
+  saved selection (`metadata_scrubber_kept_tags`) remains shared with the
+  headless `scrub` command (`--keep-tags` still overrides it for one run
+  only).
 - **Audio Fingerprinter card and window now show the same parameters on the
   same rows with the same wording.** Both surfaces use `Include subfolders`,
   `fpcalc Binary (auto-detected if empty):` with a Browse button, `Look up

@@ -60,6 +60,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after the parameter
 consistency audit (197,426 production lines, 254,479 test lines, 451,905
 total, 17,121 collected tests, 597 modules, 62,063 Markdown lines, replacement
 range £291k - 847k, central ~452k) and adds the superseded audit figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Metadata Scrubber
+parameter parity (W3-1) (197,757 production lines, 255,287 test lines, 453,044
+total, 17,154 collected tests, 599 modules, 62,118 Markdown lines, replacement
+range £291k - 849k, central ~453k) and adds the superseded audit figures.
 """
 
 from __future__ import annotations
@@ -608,6 +613,31 @@ SUPERSEDED_FIGURES = (
     "£290k - 847k (central ~452k)",
     "£290,000 – £847,000",
     "£290k / £452k / £847k",
+    "197,426",
+    "254,479",
+    "451,905",
+    "13,738",
+    "17,121",
+    "62,063",
+    "597",
+    "197k",
+    "197,000",
+    "254k",
+    "6,456",
+    "8,216",
+    "11,298",
+    "290,510",
+    "847,322",
+    "£452k",
+    "£847k",
+    "£291k–£847k",
+    "£291,000 – £847,000",
+    "£291k / £452k / £847k",
+    "£291k - 847k (central ~452k)",
+    "£452,000",
+    "£847,000",
+    "£29k–£254k",
+    "£67k–£112k",
 )
 
 #: Sale sources that must each quote the live commit count.

@@ -14,6 +14,9 @@ preset row and the preservation toggles.
 
 Changed in 3.5.1: the switch carries the shared *Include subfolders* Guide
 link.
+Changed in 4.1.0: the scope and three preservation switches come from the
+shared parameter definitions and row builder, and the checklist heading comes
+from the same module (PLAN_2026-12-26_parameter_consistency.md W3-1).
 """
 
 import tkinter as tk
@@ -23,6 +26,9 @@ from typing import Any, Callable
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
+
+from ..core import parameters
+from . import rows as scrubber_rows
 
 
 class SetupTab:
@@ -85,15 +91,10 @@ class SetupTab:
         if recursive_var is not None:
             scope_row = tk.Frame(frame, bg=styles.BG_WHITE)
             scope_row.pack(anchor="w", pady=(10, 0))
-            tk.Checkbutton(
+            scrubber_rows.switch_button(
                 scope_row,
-                text="Include subfolders",
-                variable=recursive_var,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
+                parameters.RECURSIVE,
+                recursive_var,
                 font=styles.FONT_BODY_B,
             ).pack(side=tk.LEFT)
             GuideLink(
@@ -145,49 +146,25 @@ class SetupTab:
                 padx=8,
             ).pack(side=tk.LEFT)
 
-        # Preserve lyrics toggle
-        tk.Checkbutton(
-            frame,
-            text="Preserve Lyrics (USLT/SYLT)",
-            variable=preserve_lyrics,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY_B,
-        ).pack(anchor="w", pady=(10, 0))
-
-        tk.Checkbutton(
-            frame,
-            text="Preserve Album Artist (TPE2)",
-            variable=preserve_album_artist,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY_B,
-        ).pack(anchor="w", pady=(4, 0))
-
-        tk.Checkbutton(
-            frame,
-            text="Preserve Embedded Art (APIC)",
-            variable=preserve_embedded_art,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-            font=styles.FONT_BODY_B,
-        ).pack(anchor="w", pady=(4, 0))
+        preserve_vars: dict[str, tk.BooleanVar] = {
+            parameters.PRESERVE_LYRICS.key: preserve_lyrics,
+            parameters.PRESERVE_ALBUM_ARTIST.key: preserve_album_artist,
+            parameters.PRESERVE_EMBEDDED_ART.key: preserve_embedded_art,
+        }
+        for index, spec in enumerate(parameters.PRESERVE_SWITCHES):
+            scrubber_rows.switch_button(
+                frame,
+                spec,
+                preserve_vars[spec.key],
+                font=styles.FONT_BODY_B,
+            ).pack(anchor="w", pady=(10 if index == 0 else 4, 0))
 
         # Dynamic tag checkbox panel
         tag_header_frame = tk.Frame(frame, bg=styles.BG_WHITE)
         tag_header_frame.pack(fill="x", pady=(15, 2))
         tk.Label(
             tag_header_frame,
-            text="Select Custom Tags to Preserve:",
+            text=parameters.KEPT_TAGS_LABEL,
             font=styles.FONT_LABEL_B,
             fg=styles.FG_MAIN,
             bg=styles.BG_WHITE,

@@ -39,6 +39,10 @@ armed by either the driver's flag or the Setup tab's checkbox (D60).
 Changed in 3.2.0: the window carries the shared sub-folder scope (REC-4): the
 Setup switch, the saved preference, the preset field, the driver pre-fill, the
 report's ``Sub-folders:`` line and the checklist scan all follow one value.
+Changed in 4.1.0: all four switches load from and trace Metadata Scrubber's
+shared preference store; explicit CLI/driver flags override them for that run
+only, installed traces save later user edits, and start_processing no longer
+bulk-saves the scope (PLAN_2026-12-26_parameter_consistency.md W3-1).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -53,7 +57,7 @@ from typing import Any
 from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -64,9 +68,11 @@ from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
-from .core import scrubber, tag_scanner
+from .core import parameters, scrubber, tag_scanner
+from .ui import rows as scrubber_rows
 from .ui import setup_tab
 from .utils import cli_args, tag_prefs
+from .utils import config as scrubber_config
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +84,7 @@ TOOL_ID = "metadata_scrubber"
 DRIVER_TOOL_ID = "scrubber"
 
 #: The shared-config key this window remembers its scan scope under (REC-4).
-RECURSIVE_KEY = "metadata_scrubber_recursive"
+RECURSIVE_KEY = parameters.RECURSIVE_KEY
 
 
 class MetadataScrubberApp(SuiteApp):
@@ -111,12 +117,16 @@ class MetadataScrubberApp(SuiteApp):
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
-        self.preserve_lyrics = tk.BooleanVar(value=True)
-        self.preserve_album_artist = tk.BooleanVar(value=True)
-        self.preserve_embedded_art = tk.BooleanVar(value=True)
-        self.recursive = tk.BooleanVar(
-            value=bool(suite_config.load_value(RECURSIVE_KEY, DEFAULT_RECURSIVE_SCAN))
+        self.preserve_lyrics = tk.BooleanVar(
+            value=scrubber_config.load_preserve_lyrics()
         )
+        self.preserve_album_artist = tk.BooleanVar(
+            value=scrubber_config.load_preserve_album_artist()
+        )
+        self.preserve_embedded_art = tk.BooleanVar(
+            value=scrubber_config.load_preserve_embedded_art()
+        )
+        self.recursive = tk.BooleanVar(value=scrubber_config.load_recursive())
 
         # Master Driver handshake: any CLI argument means driver-launched,
         # in which case the Run Controls panel is locked to inherited values.
@@ -144,7 +154,10 @@ class MetadataScrubberApp(SuiteApp):
 
         super().__init__(root)
         self._safe_slot_vars = make_safe_slot_vars(self.root, self.slot_vars)
+        # Apply explicit CLI overrides before installing the preference traces,
+        # so a run-only override never writes back to the saved store.
         self._apply_cli_args()
+        self._persist_preferences()
 
         if not self.folder_path.get():
             last = suite_config.load_last_directory()
@@ -180,6 +193,12 @@ class MetadataScrubberApp(SuiteApp):
         self.controls_panel = self._setup_tab.controls_panel
         self._refresh_preset_list = self._setup_tab.refresh_preset_list
 
+    def _persist_preferences(self) -> None:
+        """Save each shared switch when the user changes it (D3, W3-1)."""
+        scrubber_rows.trace_switch_preferences(
+            {key: getattr(self, key) for key in parameters.STATE_VARIABLES}
+        )
+
     # ── CLI handling ──────────────────────────────────────────────────────────
 
     def _apply_cli_args(self) -> None:
@@ -193,17 +212,26 @@ class MetadataScrubberApp(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-        # A Driver launch names the scope it will run, so its value wins.  A
-        # standalone launch has no scope in argv, and a parser default would
-        # overwrite the choice this window saved, so it is left alone (REC-4).
-        if self._launched_from_driver:
-            self.recursive.set(parsed.recursive)
 
         if not parsed.folder_path:
             return
 
+        # Only a switch the launcher actually passed overrides the saved value;
+        # a folder-only launch keeps what the window or card last saved (W3-1).
+        if getattr(parsed, "preserve_lyrics_given", False):
+            self.preserve_lyrics.set(bool(parsed.preserve_lyrics))
+        if getattr(parsed, "preserve_album_artist_given", False):
+            self.preserve_album_artist.set(bool(parsed.preserve_album_artist))
+        if getattr(parsed, "preserve_embedded_art_given", False):
+            self.preserve_embedded_art.set(bool(parsed.preserve_embedded_art))
+        if getattr(parsed, "recursive_given", False):
+            self.recursive.set(bool(parsed.recursive))
+
         should_auto_start = self.cli_handler.apply_cli_args(
-            parsed, folder_var=self.folder_path, auto_start_func=self._do_scan
+            parsed,
+            folder_var=self.folder_path,
+            auto_start_func=self._do_scan,
+            apply_app_specific=False,
         )
 
         self.root.after(500, self._do_scan)
@@ -268,10 +296,9 @@ class MetadataScrubberApp(SuiteApp):
         preserve_album_artist = self.preserve_album_artist.get()
         preserve_embedded_art = self.preserve_embedded_art.get()
         is_live = self.run_mode.get() == "Live Update"
-        # Read the scope on the Tk thread and persist it beside the other run
-        # choices, so the worker never touches the variable (REC-4).
+        # Read the scope on the Tk thread so the worker never touches the
+        # variable (REC-4).  The write trace saves user edits, not run starts.
         self._run_recursive = self.recursive.get()
-        suite_config.save_value(RECURSIVE_KEY, self._run_recursive)
 
         threading.Thread(
             target=self._run_scrubbing,

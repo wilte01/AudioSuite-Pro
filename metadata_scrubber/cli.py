@@ -25,6 +25,9 @@ pair, so one run can scrub a whole tree (REC-4).
 Changed in 3.8.0: adds ``--keep-tags`` (comma-separated custom tags; an empty
 value keeps none), which overrides the saved ``metadata_scrubber_kept_tags``
 preference for that run only.  Omitting the flag still uses the saved set.
+
+Changed in 4.1.0: the preservation option defaults come from the shared
+parameter definitions (W3-1).
 """
 
 from __future__ import annotations
@@ -46,15 +49,26 @@ from audio_suite_shared.cli_base import (
     folder_run_lock,
 )
 
+from .core import parameters
+
 
 @cli.command()
 @_opt_dir
 @_opt_dry_run
 @_opt_json
 @_opt_recursive
-@click.option("--preserve-lyrics/--no-preserve-lyrics", default=True)
-@click.option("--preserve-album-artist/--no-preserve-album-artist", default=True)
-@click.option("--preserve-embedded-art/--no-preserve-embedded-art", default=True)
+@click.option(
+    "--preserve-lyrics/--no-preserve-lyrics",
+    default=bool(parameters.PRESERVE_LYRICS.default),
+)
+@click.option(
+    "--preserve-album-artist/--no-preserve-album-artist",
+    default=bool(parameters.PRESERVE_ALBUM_ARTIST.default),
+)
+@click.option(
+    "--preserve-embedded-art/--no-preserve-embedded-art",
+    default=bool(parameters.PRESERVE_EMBEDDED_ART.default),
+)
 @click.option(
     "--keep-tags",
     default=None,

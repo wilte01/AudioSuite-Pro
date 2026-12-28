@@ -17,6 +17,45 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Metadata Scrubber parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-1).** New
+  `metadata_scrubber/core/parameters.py` holds the four ordered switch specs
+  (`RECURSIVE`, `PRESERVE_LYRICS`, `PRESERVE_ALBUM_ARTIST`,
+  `PRESERVE_EMBEDDED_ART`), `PRESERVE_SWITCHES`, `PARAMETERS`,
+  `STATE_VARIABLES`, `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES`, the
+  four shared saved keys, `KEPT_TAGS_KEY`, `KEPT_TAGS_LABEL` and the
+  window-only `CUSTOM_TAGS_CARD_NOTE`. New `metadata_scrubber/ui/rows.py` adds
+  `switch_button()` and `trace_switch_preferences()`, used by the Setup tab and
+  the card so both surfaces render the same labels, order and colours and save
+  user edits through one table. New `metadata_scrubber/utils/config.py` loads
+  and saves the four switches through `suite_config.load_shared_preference`
+  with the old nested card keys as fallbacks and exposes `SWITCH_SAVERS`;
+  `utils/tag_prefs.py` now reads its kept-tag key from
+  `parameters.KEPT_TAGS_KEY`. `app.py` loads all four switches, installs write
+  traces after `_apply_cli_args` so user edits persist and CLI/driver overrides
+  stay run-only, applies each switch only when the parser records its given
+  flag, passes `apply_app_specific=False` to `UniversalCLIHandler`, and
+  removes the run-start scope save. `ScrubberArgs` and the Click preservation
+  options take their defaults from the shared specs; `utils/cli_args.py` adds
+  `preserve_lyrics_given`, `preserve_album_artist_given`,
+  `preserve_embedded_art_given` and `recursive_given`, parsed from the last
+  spelling of each token pair. `ui/setup_tab.py` builds its switches and
+  checklist heading from the shared definitions.
+  `master_driver/ui/cards/scrubber_card.py` uses the shared row builder, shows
+  the window's lyric label, adds the custom-tag card note and traces all four
+  switches to the shared store; `master_driver/state/app_state.py` seeds the
+  four variables from the shared config and declares them external with
+  aliases for the old nested `scrubber_*` keys.
+  `tests/test_parameter_parity.py` gains `EXPECTED_METADATA_SCRUBBER`,
+  `TestMetadataScrubberParity`, the custom-tag note lock and the
+  `metadata_scrubber.core.parameters` external-card-setting entry, and makes
+  Metadata Scrubber live. New tests: `metadata_scrubber/tests/test_parameters.py`
+  and `test_config.py`; expanded app, CLI-args, card, AppState and
+  recursive-default locks cover saved-value sharing, legacy migration,
+  folder-only launches, CLI overrides that leave saved JSON unchanged through
+  the deferred folder scan, user edits after launch and the card note. Guides,
+  buyer figures, the changed-in baseline and the plan decision log are
+  updated.
 - **Audio Fingerprinter parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W2-6).** New
   `audio_fingerprinter/core/parameters.py` holds the fourteen ordered specs

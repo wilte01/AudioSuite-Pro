@@ -46,9 +46,9 @@ Setup contains the directory/run-controls panel, presets, preservation toggles, 
 - **Preserve Lyrics (USLT/SYLT): **Keeps lyrics frames or equivalent format-specific lyrics fields.
 - **Preserve Album Artist (TPE2): **Keeps the Album Artist field; enabled by default.
 - **Preserve Embedded Art (APIC): **Keeps embedded cover art; enabled by default.
-- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is scrubbed in one pass and each result names its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
-- **Custom tag checklist: **Select discovered TXXX descriptions or equivalent custom fields to restore after scrubbing.
-- **Presets: **Save and restore mode, the three preservation toggles and the subfolder scope. Dynamic custom-tag selections are persisted separately as last-used preferences after Live Update.
+- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is scrubbed in one pass and each result names its path relative to the selected folder. The four switches are each one saved value shared with the Master Driver card, so either surface opens on the value the other last saved; the scope is also saved with a preset.
+- **Custom tag checklist: **Select discovered TXXX descriptions or equivalent custom fields to restore after scrubbing. The checklist belongs to this window only, because the batch handshake has no kept-tag option; the Master Driver card carries a note saying custom tags are chosen in the Metadata Scrubber window's tag checklist.
+- **Presets: **Save and restore mode, the three preservation toggles and the subfolder scope. Dynamic custom-tag selections are saved separately as last-used preferences after Live Update under the shared `metadata_scrubber_kept_tags` key.
 
 ## Tag Discovery
 
@@ -103,7 +103,7 @@ Options include --keep-tags TAGS, --preserve-lyrics/--no-preserve-lyrics, --pres
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Metadata Scrubber. The driver passes the directory, mode, start/end behaviour, preservation flags, the subfolder scope, and orchestration state through the launch handshake. A driven launch can auto-start and locks inherited run controls.
+From the Master Driver, open ENRICH and select Metadata Scrubber. The driver passes the directory, mode, start/end behaviour, preservation flags, the subfolder scope, and orchestration state through the launch handshake. A driven launch can auto-start and locks inherited run controls. The card shows the same four switches in the same order and uses the same saved values as this window. The card note says custom tags are chosen in the Metadata Scrubber window's tag checklist, and the batch uses the checklist's saved selection.
 
 ## Troubleshooting
 

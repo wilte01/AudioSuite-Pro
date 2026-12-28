@@ -76,6 +76,9 @@ converter's shared store and are declared externally saved, and the initial
 format list excludes unsupported outputs (audit).
 Changed in 4.1.0: all twelve non-credential Audio Fingerprinter variables
 seed from the tool's shared store and are declared externally saved (audit).
+Changed in 4.1.0: the four Metadata Scrubber switches seed from the tool's
+shared store and are declared externally saved, with aliases for their old
+nested card settings (PLAN_2026-12-26_parameter_consistency.md W3-1).
 """
 
 from __future__ import annotations
@@ -118,6 +121,13 @@ from file_reorganizer.core.parameters import (
 )
 from file_reorganizer.utils import config as file_reorganizer_config
 from library_stats.utils.cli_args import INCREMENTAL_SCAN
+from metadata_scrubber.core.parameters import (
+    CARD_SETTING_ALIASES as METADATA_SCRUBBER_CARD_SETTING_ALIASES,
+)
+from metadata_scrubber.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS,
+)
+from metadata_scrubber.utils import config as metadata_scrubber_config
 from music_format_converter.core.formats import (
     ALL_OUTPUT_FORMATS as CONVERTER_ALL_OUTPUT_FORMATS,
 )
@@ -341,11 +351,13 @@ class AppState:
         + CONVERTER_EXTERNAL_CARD_SETTINGS
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
+        + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
     external_card_setting_aliases: dict[str, str] = {
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
+        **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
     }
     """All tkinter variables for the Master Driver, grouped logically.
 
@@ -469,9 +481,15 @@ class AppState:
         # ── Per-module options ────────────────────────────────────────────────
         self._init_tool_option_vars(master)
 
-        self.scrubber_preserve_lyrics = tk.BooleanVar(master, value=True)
-        self.scrubber_preserve_album_artist = tk.BooleanVar(master, value=True)
-        self.scrubber_preserve_embedded_art = tk.BooleanVar(master, value=True)
+        self.scrubber_preserve_lyrics = tk.BooleanVar(
+            master, value=metadata_scrubber_config.load_preserve_lyrics()
+        )
+        self.scrubber_preserve_album_artist = tk.BooleanVar(
+            master, value=metadata_scrubber_config.load_preserve_album_artist()
+        )
+        self.scrubber_preserve_embedded_art = tk.BooleanVar(
+            master, value=metadata_scrubber_config.load_preserve_embedded_art()
+        )
 
         self.album_genre_coverage = tk.StringVar(master, value="50")
 
@@ -776,9 +794,11 @@ class AppState:
         self.channel_tools_recursive = tk.BooleanVar(
             master, value=channel_tools_config.load_recursive()
         )
-        # Changed in 3.2.0: the Metadata Scrubber's card scope (REC-4); like
-        # every other card's it is never persisted, so a flip moves it too.
-        self.scrubber_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W3-1 seeds the Metadata Scrubber's card scope from
+        # the shared saved store instead of a fixed card variable.
+        self.scrubber_recursive = tk.BooleanVar(
+            master, value=metadata_scrubber_config.load_recursive()
+        )
         # Changed in 3.2.0: the Refinery's scan scope (REC-3).  The Refine tab
         # embeds the tool's own Setup tab, so this is the one checkbox both
         # windows show; it is never persisted, like every other card's.

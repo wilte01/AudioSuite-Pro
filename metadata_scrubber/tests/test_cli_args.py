@@ -3,6 +3,8 @@ Tests for metadata_scrubber.utils.cli_args
 Gap: no tests existed for CLI argument parsing and validation.
 
 Changed in 3.2.0: the sub-folder scope pair and its shared default (REC-4).
+Changed in 4.1.0: records which switch flags the launcher passed, so a
+folder-only launch keeps the saved preferences (W3-1).
 """
 
 import pytest
@@ -26,6 +28,10 @@ class TestScrubberArgsDefaults:
         assert args.preserve_album_artist is True
         assert args.preserve_embedded_art is True
         assert args.recursive is DEFAULT_RECURSIVE_SCAN
+        assert args.preserve_lyrics_given is False
+        assert args.preserve_album_artist_given is False
+        assert args.preserve_embedded_art_given is False
+        assert args.recursive_given is False
 
 
 class TestParse:
@@ -118,6 +124,71 @@ class TestParse:
         assert args.preserve_lyrics is False
         assert args.preserve_album_artist is False
         assert args.preserve_embedded_art is False
+
+
+class TestGivenMarkers:
+    """W3-1: only switch flags present in argv override saved values."""
+
+    def test_absent_flags_are_not_recorded_as_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+        assert args.preserve_lyrics_given is False
+        assert args.preserve_album_artist_given is False
+        assert args.preserve_embedded_art_given is False
+        assert args.recursive_given is False
+
+    def test_negative_preserve_flags_are_recorded_as_given(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--no-preserve-lyrics",
+                "--no-preserve-album-artist",
+                "--no-preserve-embedded-art",
+            ]
+        )
+        assert args.preserve_lyrics is False
+        assert args.preserve_lyrics_given is True
+        assert args.preserve_album_artist is False
+        assert args.preserve_album_artist_given is True
+        assert args.preserve_embedded_art is False
+        assert args.preserve_embedded_art_given is True
+
+    def test_positive_preserve_flags_are_recorded_as_given(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--preserve-lyrics",
+                "--preserve-album-artist",
+                "--preserve-embedded-art",
+            ]
+        )
+        assert args.preserve_lyrics is True
+        assert args.preserve_lyrics_given is True
+        assert args.preserve_album_artist is True
+        assert args.preserve_album_artist_given is True
+        assert args.preserve_embedded_art is True
+        assert args.preserve_embedded_art_given is True
+
+    def test_recursive_pair_records_given(self, tmp_path):
+        assert parse(["prog", str(tmp_path), "--recursive"]).recursive_given is True
+        assert parse(["prog", str(tmp_path), "--no-recursive"]).recursive_given is True
+
+    def test_last_preserve_spelling_wins_and_records_given(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--no-preserve-lyrics",
+                "--preserve-lyrics",
+                "--preserve-album-artist",
+                "--no-preserve-album-artist",
+            ]
+        )
+        assert args.preserve_lyrics is True
+        assert args.preserve_album_artist is False
+        assert args.preserve_lyrics_given is True
+        assert args.preserve_album_artist_given is True
 
 
 class TestValidateArgs:
