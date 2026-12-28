@@ -37,8 +37,9 @@ Changed in 3.2.0: the window offers *Include subfolders*, saves the choice
 and snapshots it on the Tk thread, and its session log states the scope it
 ran with (REC-2).
 Changed in 4.1.0: the resolution and the scan scope come from the shared
-preferences config module on start-up, and both are saved there when a run
-starts, so the window and the Master Driver card open on one saved value
+preferences config module on start-up and are saved when the user changes
+them, after CLI arguments apply, so the window and the Master Driver card
+open on one saved value while launcher values stay run-only
 (PLAN_2026-12-26_parameter_consistency.md W2-4).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
@@ -144,14 +145,29 @@ class ArtNormalizerApp(SuiteApp):
 
         super().__init__(root)
 
-        # Apply CLI arguments
+        # Apply CLI arguments before tracing, so launcher values are run-only.
         self._apply_cli_args()
+        self._persist_preferences()
 
         # Restore last-used directory
         if not self.folder_path.get():
             last: str = suite_config.load_last_directory()
             if last:
                 self.folder_path.set(last)
+
+    def _persist_preferences(self) -> None:
+        """Save each shared setting when the user changes it."""
+        self.resolution.trace_add(
+            "write",
+            lambda *_args: preferences.save_size(
+                parameters.resolution_stored(self.resolution.get())
+                or parameters.RESOLUTION_DEFAULT
+            ),
+        )
+        self.recursive.trace_add(
+            "write",
+            lambda *_args: preferences.save_recursive(bool(self.recursive.get())),
+        )
 
     # ── Setup tab ─────────────────────────────────────────────────────────
 
@@ -189,8 +205,10 @@ class ArtNormalizerApp(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-        # A driver launch mirrors the batch's own scan scope.
-        self.recursive.set(bool(parsed.recursive))
+        # A driver launch mirrors the batch's own scan scope; a standalone
+        # launch without a scope flag keeps the saved shared preference.
+        if parsed.recursive is not None:
+            self.recursive.set(bool(parsed.recursive))
 
         should_auto_start: bool = self.cli_handler.apply_cli_args(
             parsed,
@@ -245,11 +263,6 @@ class ArtNormalizerApp(SuiteApp):
         dry_run = self.run_mode.get() != "Live Update"
         # The worker reads no Tk variable, so the scope is snapshotted here.
         self._run_recursive = bool(self.recursive.get())
-        preferences.save_recursive(self._run_recursive)
-        preferences.save_size(
-            parameters.resolution_stored(resolution_key)
-            or parameters.RESOLUTION_DEFAULT
-        )
         logger.info(
             "start_processing: folder=%s resolution=%s target=%dx%d dry_run=%s",
             folder,

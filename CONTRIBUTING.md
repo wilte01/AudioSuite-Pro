@@ -144,6 +144,38 @@ captured figure, fix any violation found in touched UI in the same change, add
 or update the locking test, and record the review outcome in the governing plan
 or change description.
 
+## Parameter consistency and launch overrides
+
+A migrated or live tool, and every new parameter change, declares its settings
+once in `core/parameters.py` as `ParameterSpec` records. The seven migrated
+surfaces are the model in `tests/test_parameter_parity.py`; deferred tools
+migrate in their plan waves. Every surface reads labels, defaults, choices,
+bounds, steps and validation from those records: the standalone window, the
+Master Driver card, the Click command, the CLI argument dataclass and its
+validation. Do not copy a default, range or step into another file, and refuse
+out-of-range or off-step CLI values through the shared validator instead of
+clamping them.
+
+CLI flags and Master Driver pre-fill are run-only. Track whether each explicit
+flag was given, and apply only the flags the user supplied. Load saved
+preferences and build the window first, apply the CLI values, then install
+trace-driven saves. A deferred callback such as a folder scan must not replace
+an explicit CLI value or persist its fallback choice. Never bulk-save
+preferences when a run starts. Suspend trace saves around launcher pre-fill and
+resume them in a `finally` block, so later user edits still save normally. Add
+any new saved-preference reader or writer to `PREFERENCE_FLAGS` in
+`tests/test_cli_preference_lock.py`, with its explicit CLI flag.
+
+Lock every GUI or card parameter change with a real-window test that uses an
+isolated config file, pumps Tk idle with `update()`, and checks that a CLI
+launch leaves the saved JSON unchanged (ignoring only geometry or
+last-directory keys). Then make a user edit and check that it saves. CLI-only
+changes need CLI validation tests for the shared bounds, step and choices, not
+a GUI window test. Each migrated wave moves its tool from `deferred` to `live`
+or `pilot` in `tests/test_parameter_parity.py` and adds its `EXPECTED_*`
+control contract there. Mock-only tests cover unit paths; they do not replace
+the real window-and-trace test.
+
 ## Registering a new tool (checklist)
 
 Every new tool must be wired into ALL of the following; missing one is a

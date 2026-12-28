@@ -57,11 +57,20 @@ used once, and every bullet belongs to exactly one of them.
   shared scope and region, declares both externally persisted, drops the
   plaintext API key from `card_settings` (it lives only in the encrypted
   store), and adds alias migration for the old nested region key.
+    `utils/prefs.py` also adds `normalize_max_length()`,
+  `adopt_legacy_card_max_length()`, `load_max_length()` and
+  `save_max_length()` for the shared `fingerprinter_max_length` key; the
+  migration treats the old step-5 card's nested `121` as the 120 default
+  while keeping other legacy values and any new explicit 121. `app.py` loads
+  and saves the shared length, `fingerprinter_card.py` traces it to the shared
+  store, `app_state.py` seeds it on startup and declares the key external,
+  and `_apply_typed_value()` keeps an integer string for whole values on a
+  whole-step StringVar slider so typed Max Length input reaches the parser.
   `tests/test_parameter_parity.py` adds `EXPECTED_FINGERPRINTER`,
   `TestAudioFingerprinterParity` and makes Audio Fingerprinter `live`. New
   tests: `audio_fingerprinter/tests/test_parameters.py`, `test_prefs.py` and
-  `test_rows.py`; expanded window, card, state, runner and CLI locks. Guides,
-  figures, buyer presentation and the plan decision log are updated.
+  `test_rows.py`; expanded window, card, state, runner, UI-row and CLI locks.
+  Guides, figures, buyer presentation and the plan decision log are updated.
 - **Music Format Converter parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W2-5).** New
   `music_format_converter/core/parameters.py` holds the fourteen ordered specs
@@ -232,6 +241,45 @@ used once, and every bullet belongs to exactly one of them.
   CD Ripper, Channel Tools, Tag-Based File Reorganizer, Track Splitter).
   Guides, the Album Art Normalizer figures, buyer presentation and the plan
   decision log are updated.
+- **Parameter-consistency audit
+  (PLAN_2026-12-26_parameter_consistency.md audit).** Shared
+  `parameter_spec.py` now rejects a choice or slider default that is not one
+  of its choices or its stepped range, and `ui_rows._apply_typed_value()` uses
+  `Decimal` so typed whole numbers stay integer text without fractional float
+  noise. New `music_format_converter/utils/config.py` owns all fourteen
+  converter settings in the shared top-level keys with legacy nested-card
+  fallback and canonical target-loudness/bitrate values; both surfaces load
+  and trace-save them, the card maps a saved Ask to Replace, and the output
+  format choices and CLI validation share `ALL_OUTPUT_FORMATS`.
+  `master_driver/ui/utilities_window.py` mirrors the window's converter scan
+  status, colour, fallback list and selection, and scans on startup when a
+  saved folder is present. `audio_fingerprinter/utils/prefs.py` now owns all
+  twelve non-credential settings with legacy fallback and normalisation;
+  `core/parameters.py` gains an explicit `STATE_VARIABLES` map, real saved
+  keys and the twelve-key `EXTERNAL_CARD_SETTINGS`, and the window, card and
+  `AppState` load, trace and save every one. Fingerprinter CLI parsing tracks
+  which flags were given, adds `--no-write-tags`, range-checks threshold and
+  Max Length, and a folder-only launch preserves saved preferences; the
+  window also migrates the old nested region and Max Length keys on startup.
+  Track Splitter and Channel Tools normalise saved and typed slider text to
+  whole steps and apply CLI flags only when given (including the mode flag);
+  Channel Tools width saves through the shared normaliser; the Album Art
+  Normaliser's recursive option is tri-state so an omitted flag keeps saved
+  scope. CD Ripper commits canonical Read Attempts text on FocusOut/Return and
+  before a run, traces and saves the window output directory, and aligns its
+  Browse initial directory with the saved path. New and expanded tests cover
+  converter config and startup/card traces, all twelve fingerprinter prefs and
+  flag gating, channel/track canonical slider text, CD read-attempt commit and
+  output-dir trace, external-card-setting parity for every live tool, and the
+  shared default validation. Audit follow-up: `cli_helpers.mode_flag_given`
+  and the folder-pattern app-specific opt-out stop generic defaults replacing
+  saved values; Audio Fingerprinter and Music Format Converter attach their
+  preference traces after CLI arguments apply and no longer bulk-save on run
+  start, so explicit flags stay run-only. Music Format Converter CLI
+  `--format` now reads the shared `mp3` parameter default and `--target-lufs`
+  shares the slider bounds/step validator; Track Splitter canonicalises CLI
+  slider text through the shared helper. Real-window regression tests build
+  both windows with the real `UniversalCLIHandler`.
 
 ## [4.0.0] - 2026-12-25
 

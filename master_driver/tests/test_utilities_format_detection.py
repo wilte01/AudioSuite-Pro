@@ -24,6 +24,8 @@ Changed in 2.6.0: a WAV folder now keeps ``wav`` as its target, because the
 converter re-renders it when a bit depth or sample rate is chosen (D142), so the
 old "wav is not in the available list" case asserts no switch and the no-mp3
 fallback is driven from a lossless folder instead.
+Changed in 4.1.0: the card scan mirrors the window's warning text, colour and
+``ALL_OUTPUT_FORMATS`` fallback (parameter-consistency audit).
 """
 
 import os
@@ -32,6 +34,7 @@ from unittest.mock import MagicMock
 from master_driver.ui.utilities_window import update_format_detection
 from music_format_converter.core.formats import (
     ALL_FORMATS,
+    ALL_OUTPUT_FORMATS,
     UNSUPPORTED_OUTPUT_FORMATS,
 )
 from music_format_converter.core.formats import (
@@ -47,10 +50,10 @@ def _make_state(**overrides):
     state.dir_path = MagicMock()
     state.dir_path.get.return_value = overrides.get("dir_path", "")
 
-    state.converter_all_formats = list(ALL_FORMATS)
+    state.converter_all_formats = list(ALL_OUTPUT_FORMATS)
     state.converter_lossy_formats = list(LOSSY)
     state.converter_lossless_formats = list(LOSSLESS)
-    state.converter_available_formats = list(ALL_FORMATS)
+    state.converter_available_formats = list(ALL_OUTPUT_FORMATS)
 
     state.converter_output_format = MagicMock()
     state.converter_output_format.get.return_value = overrides.get(
@@ -85,19 +88,23 @@ def _make_format_menu():
 
 
 class TestNoDirectory:
-    def test_empty_dir_path_clears_label(self):
+    def test_empty_dir_path_mirrors_the_window_warning(self):
         label = _make_label()
         state = _make_state(dir_path="", _converter_detected_label=label)
         update_format_detection(state)
-        label.config.assert_called_once_with(text="")
+        kwargs = label.config.call_args[1]
+        assert "No audio files found in directory" in kwargs.get("text", "")
+        assert state.converter_available_formats == ALL_OUTPUT_FORMATS
 
-    def test_nonexistent_dir_clears_label(self):
+    def test_nonexistent_dir_mirrors_the_window_warning(self):
         label = _make_label()
         state = _make_state(
             dir_path="/nonexistent/path/xyz", _converter_detected_label=label
         )
         update_format_detection(state)
-        label.config.assert_called_once_with(text="")
+        kwargs = label.config.call_args[1]
+        assert "No audio files found in directory" in kwargs.get("text", "")
+        assert state.converter_available_formats == ALL_OUTPUT_FORMATS
 
     def test_no_label_attached_does_not_raise(self):
         state = _make_state(dir_path="")
@@ -131,9 +138,11 @@ class TestScanException:
         monkeypatch.setattr(os, "scandir", _broken)
         update_format_detection(state)
 
-        # Available formats should reset to all formats
-        assert state.converter_available_formats == ALL_FORMATS
-        label.config.assert_called_once_with(text="")
+        # Available formats should reset to the supported output list
+        assert state.converter_available_formats == ALL_OUTPUT_FORMATS
+        kwargs = label.config.call_args[1]
+        assert kwargs.get("fg") == "#cc0000"
+        assert "access denied" in kwargs.get("text", "")
         menu.__setitem__.assert_called()
 
     def test_exception_without_ui_does_not_raise(self, tmp_path, monkeypatch):
@@ -162,9 +171,9 @@ class TestNoAudioFiles:
         )
         update_format_detection(state)
 
-        # Available formats should reset to all
-        assert state.converter_available_formats == ALL_FORMATS
-        # Label should show warning
+        # Available formats should reset to the supported output list
+        assert state.converter_available_formats == ALL_OUTPUT_FORMATS
+        # Label should show the window's warning
         label.config.assert_called_once()
         kwargs = label.config.call_args[1]
         assert "No audio files found" in kwargs.get("text", "")
@@ -179,7 +188,7 @@ class TestNoAudioFiles:
         )
         update_format_detection(state)
 
-        assert state.converter_available_formats == ALL_FORMATS
+        assert state.converter_available_formats == ALL_OUTPUT_FORMATS
 
 
 # ---------------------------------------------------------------------------

@@ -16,6 +16,13 @@ unsupported value instead of silently selecting highest.
 Changed in 3.6.0: adds ``--bitrate``, ``--rate-mode``, ``--resampler``,
 ``--copy/--no-copy`` and ``--overwrite``, validated through the shared
 ``EncodingOptions`` set (WP-4).
+Changed in 4.1.0: validates ``--format`` against the shared
+``ALL_OUTPUT_FORMATS`` list, excluding unsupported outputs
+(parameter-consistency audit).
+
+Changed in 4.1.0: ``--format`` defaults to the shared ``mp3`` default and
+``--target-lufs`` validates the slider bounds and half-point step, matching
+the window and card (parameter-consistency audit).
 """
 
 from __future__ import annotations
@@ -34,59 +41,79 @@ from audio_suite_shared.cli_base import (
     cli,
     finish_run,
 )
+from audio_suite_shared.parameter_spec import ParameterSpec, slider_value_error
 from audio_suite_shared.suite_config import list_presets, load_preset
 from music_format_converter.core.encoding_options import (
-    BIT_DEPTH_PRESETS,
-    OVERWRITE_RULES,
-    QUALITY_PRESETS,
-    RATE_MODES,
-    RESAMPLER,
-    RESAMPLERS,
-    SAMPLE_RATE_PRESETS,
     EncodingOptions,
     parse_bitrate,
     validation_errors,
 )
+from music_format_converter.core.parameters import (
+    BIT_DEPTH,
+    CARD_OVERWRITE,
+    COPY_STREAM,
+    DELETE_ORIGINALS,
+    DITHER,
+    NORMALIZE_MP3,
+    OUTPUT_FORMAT,
+    QUALITY,
+    RATE_MODE,
+    RESAMPLER,
+    SAMPLE_RATE,
+    TARGET_LUFS,
+)
+
+
+def _choice_values(spec: ParameterSpec) -> tuple[str, ...]:
+    """Return a choice specification's stored values for Click."""
+    return tuple(choice.stored for choice in spec.choices)
 
 
 @cli.command()
 @_opt_dir
 @_opt_dry_run
 @_opt_json
-@click.option("--format", "output_format", default="flac", help="Output format.")
+@click.option(
+    "--format", "output_format", default=OUTPUT_FORMAT.default, help="Output format."
+)
 @click.option(
     "--quality",
-    default="highest",
+    default=str(QUALITY.default),
     help="Encoding quality: highest, high, medium or low.",
 )
 @click.option(
     "--sample-rate",
-    default="source",
-    type=click.Choice(SAMPLE_RATE_PRESETS),
+    default=str(SAMPLE_RATE.default),
+    type=click.Choice(_choice_values(SAMPLE_RATE)),
     help="Output sample rate (source keeps the input's rate; SPX allows only source).",
 )
 @click.option(
     "--bit-depth",
-    default="auto",
-    type=click.Choice(BIT_DEPTH_PRESETS),
+    default=str(BIT_DEPTH.default),
+    type=click.Choice(_choice_values(BIT_DEPTH)),
     help="Bit depth for WAV output (auto preserves the source depth).",
 )
 @click.option("--output-dir", default=None, type=click.Path(), help="Output directory.")
 @click.option(
     "--normalize-mp3/--no-normalize-mp3",
-    default=False,
-    help="Losslessly adjust MP3 output to a target loudness (-16 LUFS by default).",
+    default=bool(NORMALIZE_MP3.default),
+    help=(
+        "Losslessly adjust MP3 output to a target loudness "
+        f"(default {TARGET_LUFS.default} LUFS)."
+    ),
 )
 @click.option(
     "--target-lufs",
-    default=-16.0,
+    default=float(TARGET_LUFS.default),
     type=float,
     help="Target integrated loudness in LUFS when --normalize-mp3 is set.",
 )
-@click.option("--delete-originals/--keep-originals", default=False)
+@click.option(
+    "--delete-originals/--keep-originals", default=bool(DELETE_ORIGINALS.default)
+)
 @click.option(
     "--dither/--no-dither",
-    default=True,
+    default=bool(DITHER.default),
     show_default=True,
     help=(
         "Apply TPDF dither when the output depth is lower than the source "
@@ -102,19 +129,19 @@ from music_format_converter.core.encoding_options import (
 )
 @click.option(
     "--rate-mode",
-    default="auto",
-    type=click.Choice(RATE_MODES),
+    default=str(RATE_MODE.default),
+    type=click.Choice(_choice_values(RATE_MODE)),
     help="Bitrate mode for lossy output: auto, vbr or cbr.",
 )
 @click.option(
     "--resampler",
-    default=RESAMPLER,
-    type=click.Choice(RESAMPLERS),
+    default=str(RESAMPLER.default),
+    type=click.Choice(_choice_values(RESAMPLER)),
     help="Resampler used when the job changes the sample rate.",
 )
 @click.option(
     "--copy/--no-copy",
-    default=False,
+    default=bool(COPY_STREAM.default),
     help=(
         "Remux audio without re-encoding when the source codec fits the "
         "target container."
@@ -122,8 +149,8 @@ from music_format_converter.core.encoding_options import (
 )
 @click.option(
     "--overwrite",
-    default="replace",
-    type=click.Choice(OVERWRITE_RULES),
+    default=str(CARD_OVERWRITE.default),
+    type=click.Choice(_choice_values(CARD_OVERWRITE)),
     help="What to do when an output file already exists: replace, skip or rename.",
 )
 @click.option("--preset", default=None, help="Load settings from a named preset.")
@@ -149,7 +176,7 @@ def convert(
 ) -> None:
     """Convert audio files between formats."""
     from music_format_converter.core.file_processor import run_conversion
-    from music_format_converter.core.formats import ALL_FORMATS
+    from music_format_converter.core.formats import ALL_FORMATS, ALL_OUTPUT_FORMATS
 
     if preset:
         settings = load_preset("music_format_converter", preset)
@@ -173,34 +200,38 @@ def convert(
     # Changed in 3.4.0: only the four named tiers are accepted, and low is low.
     # Changed in 3.5.1: an empty value is refused, not treated as highest.
     q = (quality or "").lower().strip()
-    if q not in QUALITY_PRESETS:
+    if q not in _choice_values(QUALITY):
         raise click.UsageError(
             f"Unsupported quality '{quality}'. "
-            f"Choose one of: {', '.join(QUALITY_PRESETS)}"
+            f"Choose one of: {', '.join(_choice_values(QUALITY))}"
         )
     quality = q
 
-    if output_format not in ALL_FORMATS:
+    if output_format not in ALL_OUTPUT_FORMATS:
         raise click.UsageError(
             f"Unsupported format '{output_format}'. "
-            f"Supported: {', '.join(sorted(ALL_FORMATS))}"
+            f"Supported: {', '.join(sorted(ALL_OUTPUT_FORMATS))}"
         )
+
+    lufs_error = slider_value_error(TARGET_LUFS, target_lufs)
+    if lufs_error:
+        raise click.UsageError(lufs_error)
 
     try:
         parsed_bitrate = parse_bitrate(bitrate_kbps)
     except ValueError as exc:
         raise click.UsageError(str(exc)) from exc
-    overwrite_rule = str(overwrite or "replace").strip().lower()
+    overwrite_rule = str(overwrite or CARD_OVERWRITE.default).strip().lower()
     if overwrite_rule == "ask":
         # A preset saved in the GUI stores the interactive default; the CLI
         # has no prompt, so it replaces just as the GUI does when no output
         # file exists.
-        overwrite_rule = "replace"
+        overwrite_rule = str(CARD_OVERWRITE.default)
     options = EncodingOptions(
         quality=quality,
         bitrate_kbps=parsed_bitrate,
-        rate_mode=str(rate_mode or "auto").strip().lower(),
-        resampler=str(resampler or RESAMPLER).strip().lower(),
+        rate_mode=str(rate_mode or RATE_MODE.default).strip().lower(),
+        resampler=str(resampler or RESAMPLER.default).strip().lower(),
         copy=bool(copy),
         overwrite=overwrite_rule,
         sample_rate=sample_rate,
@@ -228,7 +259,7 @@ def convert(
             sample_rate=options.sample_rate,
             bit_depth=options.bit_depth,
             normalize_mp3=normalize_mp3,
-            target_lufs=target_lufs,
+            target_lufs=float(target_lufs),
             dither=options.dither,
             bitrate_kbps=options.bitrate_kbps,
             rate_mode=options.rate_mode,

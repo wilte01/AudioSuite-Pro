@@ -780,9 +780,10 @@ class TestConverterFormatLists:
     def test_lossless_formats_non_empty(self, state):
         assert len(state.converter_lossless_formats) > 0
 
-    def test_all_formats_is_union(self, state):
-        expected = state.converter_lossy_formats + state.converter_lossless_formats
-        assert state.converter_all_formats == expected
+    def test_all_formats_lists_supported_outputs(self, state):
+        from music_format_converter.core.formats import ALL_OUTPUT_FORMATS
+
+        assert state.converter_all_formats == list(ALL_OUTPUT_FORMATS)
 
     def test_available_formats_matches_all(self, state):
         assert state.converter_available_formats == list(state.converter_all_formats)
@@ -995,9 +996,6 @@ class TestCardSettingsPersistence:
     def test_values_save_and_restore_into_a_fresh_state(
         self, state, cfg_path, root
     ) -> None:
-        state.converter_output_format.set("wav")
-        state.converter_quality.set("medium")
-        state.converter_dither.set(False)
         state.spectral_start_s.set("1.5")
         state.tag_field_updater_patterns.set("%artist% - %title%")
         state.duplicate_threshold.set("0.25")
@@ -1008,9 +1006,6 @@ class TestCardSettingsPersistence:
         fresh = AppState()
         suite_config.load_card_settings(fresh)
 
-        assert fresh.converter_output_format.get() == "wav"
-        assert fresh.converter_quality.get() == "medium"
-        assert fresh.converter_dither.get() is False
         assert fresh.spectral_start_s.get() == "1.5"
         assert fresh.tag_field_updater_patterns.get() == "%artist% - %title%"
         assert fresh.duplicate_threshold.get() == "0.25"
@@ -1279,6 +1274,120 @@ class TestTrackSplitterSharedPreferences:
 # Changed in 2.6.0: key_duration reads the shared analysis window (D140).
 
 
+class TestConverterSharedPreferences:
+    """Changed in 4.1.0: the audit gives the converter one shared store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from music_format_converter.utils import config as converter_config
+
+        converter_config.save_output_dir("D:/Out")
+        converter_config.save_output_format("flac")
+        converter_config.save_overwrite("ask")
+        converter_config.save_copy_stream(True)
+        converter_config.save_quality("medium")
+        converter_config.save_rate_mode("vbr")
+        converter_config.save_bitrate("320")
+        converter_config.save_sample_rate("48000")
+        converter_config.save_resampler("swr")
+        converter_config.save_bit_depth("24")
+        converter_config.save_delete_originals(True)
+        converter_config.save_normalize_mp3(True)
+        converter_config.save_target_lufs("-14.5")
+        converter_config.save_dither(False)
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.converter_output_dir.get() == "D:/Out"
+        assert fresh.converter_output_format.get() == "flac"
+        assert fresh.converter_overwrite.get() == "replace"
+        assert fresh.converter_copy_stream.get() is True
+        assert fresh.converter_quality.get() == "medium"
+        assert fresh.converter_rate_mode.get() == "vbr"
+        assert fresh.converter_bitrate_kbps.get() == "320"
+        assert fresh.converter_sample_rate.get() == "48000"
+        assert fresh.converter_resampler.get() == "swr"
+        assert fresh.converter_bit_depth.get() == "24"
+        assert fresh.converter_delete_originals.get() is True
+        assert fresh.converter_normalize_mp3.get() is True
+        assert fresh.converter_target_lufs.get() == "-14.5"
+        assert fresh.converter_dither.get() is False
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import converter_card
+        from music_format_converter.utils import config as converter_config
+
+        frame = tk.Frame(root)
+        try:
+            converter_card.build(frame, state, on_browse_output=lambda: None)
+            state.converter_output_dir.set("D:/Out")
+            state.converter_output_format.set("flac")
+            state.converter_overwrite.set("skip")
+            state.converter_copy_stream.set(True)
+            state.converter_quality.set("medium")
+            state.converter_rate_mode.set("vbr")
+            state.converter_bitrate_kbps.set("320")
+            state.converter_sample_rate.set("48000")
+            state.converter_resampler.set("swr")
+            state.converter_bit_depth.set("24")
+            state.converter_delete_originals.set(True)
+            state.converter_normalize_mp3.set(True)
+            state.converter_target_lufs.set("-14.5")
+            state.converter_dither.set(False)
+        finally:
+            frame.destroy()
+
+        assert converter_config.load_output_dir() == "D:/Out"
+        assert converter_config.load_output_format() == "flac"
+        assert converter_config.load_overwrite() == "skip"
+        assert converter_config.load_copy_stream() is True
+        assert converter_config.load_quality() == "medium"
+        assert converter_config.load_rate_mode() == "vbr"
+        assert converter_config.load_bitrate() == "320"
+        assert converter_config.load_sample_rate() == "48000"
+        assert converter_config.load_resampler() == "swr"
+        assert converter_config.load_bit_depth() == "24"
+        assert converter_config.load_delete_originals() is True
+        assert converter_config.load_normalize_mp3() is True
+        assert converter_config.load_target_lufs() == -14.5
+        assert converter_config.load_dither() is False
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from music_format_converter.core import parameters as converter_parameters
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        for key in converter_parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "converter_output_format": "ogg",
+                        "converter_overwrite": "ask",
+                        "converter_target_lufs": "-18.0",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.converter_output_format.get() == "ogg"
+        assert fresh.converter_overwrite.get() == "replace"
+        assert fresh.converter_target_lufs.get() == "-18.0"
+
+
 class TestFileReorganizerSharedPreferences:
     """Changed in 4.1.0: W2-2 gives File Reorganizer one saved store (D3)."""
 
@@ -1530,11 +1639,13 @@ class TestFingerprinterSharedPreferences:
         suite_config._invalidate_cache()
         fp_prefs.save_mbid_region("gb")
         fp_prefs.save_recursive(True)
+        fp_prefs.save_max_length("180")
 
         fresh = AppState()
 
         assert fresh.fingerprinter_mbid_region.get() == "GB"
         assert fresh.fingerprinter_recursive.get() is True
+        assert fresh.fingerprinter_max_length.get() == "180"
 
     def test_a_card_change_saves_for_a_fresh_window(
         self, state, cfg_path, root
@@ -1549,15 +1660,91 @@ class TestFingerprinterSharedPreferences:
             fingerprinter_card.build(frame, state)
             state.fingerprinter_mbid_region.set("gb")
             state.fingerprinter_recursive.set(True)
+            state.fingerprinter_max_length.set("180")
         finally:
             frame.destroy()
 
         assert fp_prefs.load_mbid_region() == "GB"
         assert fp_prefs.load_recursive() is True
+        assert fp_prefs.load_max_length() == "180"
+
+    def test_all_twelve_window_values_seed_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from audio_fingerprinter.utils import prefs as fp_prefs
+
+        fp_prefs.save_fpcalc("C:/Tools/fpcalc.exe")
+        fp_prefs.save_lookup(False)
+        fp_prefs.save_write_tags(True)
+        fp_prefs.save_write_mbids(True)
+        fp_prefs.save_musicbrainz(True)
+        fp_prefs.save_write_isrc(True)
+        fp_prefs.save_submit_isrc(True)
+        fp_prefs.save_album_mode(True)
+        fp_prefs.save_threshold("0.75")
+        fp_prefs.save_mbid_region("GB")
+        fp_prefs.save_recursive(True)
+        fp_prefs.save_max_length("180")
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.fingerprinter_fpcalc.get() == "C:/Tools/fpcalc.exe"
+        assert fresh.fingerprinter_lookup.get() is False
+        assert fresh.fingerprinter_write_tags.get() is True
+        assert fresh.fingerprinter_write_mbids.get() is True
+        assert fresh.fingerprinter_musicbrainz.get() is True
+        assert fresh.fingerprinter_write_isrc.get() is True
+        assert fresh.fingerprinter_submit_isrc.get() is True
+        assert fresh.fingerprinter_album_mode.get() is True
+        assert fresh.fingerprinter_threshold.get() == "0.75"
+        assert fresh.fingerprinter_mbid_region.get() == "GB"
+        assert fresh.fingerprinter_recursive.get() is True
+        assert fresh.fingerprinter_max_length.get() == "180"
+
+    def test_a_card_change_saves_all_twelve_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from audio_fingerprinter.utils import prefs as fp_prefs
+        from master_driver.ui.cards import fingerprinter_card
+
+        frame = tk.Frame(root)
+        try:
+            fingerprinter_card.build(frame, state)
+            state.fingerprinter_fpcalc.set("C:/Tools/fpcalc.exe")
+            state.fingerprinter_lookup.set(False)
+            state.fingerprinter_write_tags.set(True)
+            state.fingerprinter_write_mbids.set(True)
+            state.fingerprinter_musicbrainz.set(True)
+            state.fingerprinter_write_isrc.set(True)
+            state.fingerprinter_submit_isrc.set(True)
+            state.fingerprinter_album_mode.set(True)
+            state.fingerprinter_threshold.set("0.75")
+            state.fingerprinter_mbid_region.set("gb")
+            state.fingerprinter_recursive.set(True)
+            state.fingerprinter_max_length.set("180")
+        finally:
+            frame.destroy()
+
+        assert fp_prefs.load_fpcalc() == "C:/Tools/fpcalc.exe"
+        assert fp_prefs.load_lookup() is False
+        assert fp_prefs.load_write_tags() is True
+        assert fp_prefs.load_write_mbids() is True
+        assert fp_prefs.load_musicbrainz() is True
+        assert fp_prefs.load_write_isrc() is True
+        assert fp_prefs.load_submit_isrc() is True
+        assert fp_prefs.load_album_mode() is True
+        assert fp_prefs.load_threshold() == "0.75"
+        assert fp_prefs.load_mbid_region() == "GB"
+        assert fp_prefs.load_recursive() is True
+        assert fp_prefs.load_max_length() == "180"
 
     def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
         state.fingerprinter_mbid_region.set("GB")
         state.fingerprinter_recursive.set(True)
+        state.fingerprinter_max_length.set("180")
         state.fingerprinter_api_key.set("secret")
         state.fingerprinter_submit_isrc.set(True)
         state.fingerprinter_album_mode.set(True)
@@ -1565,14 +1752,10 @@ class TestFingerprinterSharedPreferences:
         suite_config.save_card_settings(state)
         data = json.loads(cfg_path.read_text(encoding="utf-8"))
 
-        for key in (
-            "fingerprinter_mbid_region",
-            "fingerprinter_recursive",
-            "fingerprinter_api_key",
-        ):
+        from audio_fingerprinter.core import parameters as fp_parameters
+
+        for key in ("fingerprinter_api_key", *fp_parameters.EXTERNAL_CARD_SETTINGS):
             assert key not in data.get("card_settings", {})
-        assert data["card_settings"]["fingerprinter_submit_isrc"] is True
-        assert data["card_settings"]["fingerprinter_album_mode"] is True
 
     def test_old_plaintext_card_api_key_moves_to_the_encrypted_store(
         self, cfg_path, monkeypatch
@@ -1628,6 +1811,7 @@ class TestFingerprinterSharedPreferences:
                     "card_settings": {
                         "fingerprinter_mbid_region": "GB",
                         "fingerprinter_recursive": True,
+                        "fingerprinter_max_length": "121",
                     }
                 }
             ),
@@ -1639,13 +1823,49 @@ class TestFingerprinterSharedPreferences:
 
         assert fresh.fingerprinter_mbid_region.get() == "GB"
         assert fresh.fingerprinter_recursive.get() is True
+        assert fresh.fingerprinter_max_length.get() == "120"
 
         suite_config.save_card_settings(fresh)
         data = json.loads(cfg_path.read_text(encoding="utf-8"))
         assert data["mbid_region"] == "GB"
         assert data["fingerprinter_recursive"] is True
-        for key in ("fingerprinter_mbid_region", "fingerprinter_recursive"):
+        assert data["fingerprinter_max_length"] == "120"
+        for key in (
+            "fingerprinter_mbid_region",
+            "fingerprinter_recursive",
+            "fingerprinter_max_length",
+        ):
             assert key not in data["card_settings"]
+
+    def test_legacy_rounded_max_length_opens_the_card_at_120(
+        self, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import fingerprinter_card
+
+        cfg_path.write_text(
+            json.dumps({"card_settings": {"fingerprinter_max_length": "121"}}),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+        fresh = AppState()
+        suite_config.load_card_settings(fresh)
+        frame = tk.Frame(root)
+        try:
+            fingerprinter_card.build(frame, fresh)
+            assert fresh.fingerprinter_max_length.get() == "120"
+        finally:
+            frame.destroy()
+
+    def test_a_new_choice_of_121_survives_a_restart(self, cfg_path) -> None:
+        from audio_fingerprinter.utils import prefs as fp_prefs
+
+        fp_prefs.save_max_length("121")
+        fresh = AppState()
+        suite_config.load_card_settings(fresh)
+
+        assert fresh.fingerprinter_max_length.get() == "121"
 
 
 class TestAlbumArtNormalizerSharedPreferences:

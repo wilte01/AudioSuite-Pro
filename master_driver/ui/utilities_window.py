@@ -47,7 +47,6 @@ from __future__ import annotations
 
 import importlib
 import logging
-import os
 import tkinter as tk
 from tkinter import filedialog
 from typing import Any, Callable
@@ -383,6 +382,8 @@ def _build_converter_card(parent: tk.Frame, state: AppState) -> None:
         on_browse_output=lambda: _browse_output(state),
         on_toggle=lambda: update_format_detection(state),
     )
+    if state.dir_path.get():
+        update_format_detection(state)
 
 
 def _browse_output(state: AppState) -> None:
@@ -394,21 +395,18 @@ def _browse_output(state: AppState) -> None:
 
 
 def update_format_detection(state: AppState) -> None:
+    """Mirror the converter window's folder scan on the Master Driver card."""
     dir_path = state.dir_path.get()
     detected_label = getattr(state, "_converter_detected_label", None)
     format_menu = getattr(state, "_converter_format_menu", None)
 
-    if not dir_path or not os.path.isdir(dir_path):
-        if detected_label:
-            detected_label.config(text="")
-        return
-
     # The converter's own scanner owns the rules: it walks subfolders,
-    # accepts mixed source formats, and reports the per-format counts.
+    # accepts mixed source formats, reports the per-format counts, and returns
+    # the supported fallback list when the path is empty or missing.  Mirror
+    # the window's folder handler exactly.
     from music_format_converter.core.formats import scan_input_directory
 
     result = scan_input_directory(dir_path)
-
     if not result.ok:
         _log.warning(
             "Format discovery failed for %s: %s",
@@ -416,41 +414,25 @@ def update_format_detection(state: AppState) -> None:
             result.error_message,
             exc_info=True,
         )
-        state.converter_available_formats = list(state.converter_all_formats)
-        if format_menu:
-            format_menu["values"] = tuple(state.converter_all_formats)
-        if detected_label:
-            detected_label.config(text="")
-        return
-
-    if not result.file_count:
-        state.converter_available_formats = list(state.converter_all_formats)
-        if format_menu:
-            format_menu["values"] = tuple(state.converter_all_formats)
-        if detected_label:
-            detected_label.config(
-                text="\u26a0 No audio files found", fg=styles.COLOR_ERROR
-            )
-        return
-
-    if detected_label:
-        detected_label.config(
-            text=result.status_text,
-            fg=styles.COLOR_SUCCESS,
-        )
 
     state.converter_available_formats = list(result.output_formats)
-
     if format_menu:
         format_menu["values"] = tuple(state.converter_available_formats)
-        current = state.converter_output_format.get()
-        if current not in state.converter_available_formats:
-            if state.converter_available_formats:
-                new_fmt = (
-                    "mp3"
-                    if "mp3" in state.converter_available_formats
-                    else state.converter_available_formats[0]
-                )
-                state.converter_output_format.set(new_fmt)
-            else:
-                state.converter_output_format.set("")
+    if detected_label:
+        is_error = not result.ok and bool(result.error_message)
+        detected_label.config(
+            text=result.status_text,
+            fg="#cc0000" if is_error else styles.get_main(),
+        )
+
+    current = state.converter_output_format.get()
+    if current not in state.converter_available_formats:
+        if state.converter_available_formats:
+            new_fmt = (
+                "mp3"
+                if "mp3" in state.converter_available_formats
+                else state.converter_available_formats[0]
+            )
+            state.converter_output_format.set(new_fmt)
+        else:
+            state.converter_output_format.set("")

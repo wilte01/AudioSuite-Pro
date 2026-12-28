@@ -8,6 +8,8 @@ Changed in 4.1.0: covers ``--album-mode`` / ``--no-album-mode`` (W2-6).
 
 from __future__ import annotations
 
+import pytest
+
 from audio_fingerprinter.utils.cli_args import (
     FingerprintArgs,
     parse,
@@ -159,22 +161,31 @@ class TestValidateArgs:
     def test_threshold_below_zero(self):
         args = FingerprintArgs(threshold=-0.1)
         errors = validate_args(args)
-        assert any("Threshold" in e for e in errors)
+        assert any("Min Score" in e for e in errors)
 
     def test_threshold_above_one(self):
         args = FingerprintArgs(threshold=1.5)
         errors = validate_args(args)
-        assert any("Threshold" in e for e in errors)
+        assert any("Min Score" in e for e in errors)
+
+    def test_threshold_off_step_is_refused(self):
+        args = FingerprintArgs(threshold=0.33)
+        errors = validate_args(args)
+        assert any("steps of 0.05" in e for e in errors)
 
     def test_max_length_too_small(self):
         args = FingerprintArgs(max_length=0)
         errors = validate_args(args)
-        assert any("Max length" in e for e in errors)
+        assert any("Max Length" in e for e in errors)
 
     def test_max_length_too_large(self):
         args = FingerprintArgs(max_length=999)
         errors = validate_args(args)
-        assert any("Max length" in e for e in errors)
+        assert any("Max Length" in e for e in errors)
+
+    def test_parser_refuses_off_step_threshold(self, tmp_path):
+        with pytest.raises(SystemExit):
+            parse(["prog", str(tmp_path), "--threshold", "0.33"])
 
     def test_nonexistent_fpcalc_path(self):
         args = FingerprintArgs(fpcalc_path="/nonexistent/fpcalc")
@@ -261,3 +272,68 @@ class TestRecursiveArgs:
         args = parse(["prog", str(tmp_path), "--recursive", "--no-recursive"])
 
         assert args.recursive is False
+
+
+class TestExplicitFlagTracking:
+    """Audit: only settings the launcher actually passed override saved values."""
+
+    def test_folder_only_launch_marks_no_setting_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+
+        assert args.recursive_given is False
+        assert args.lookup_given is False
+        assert args.write_tags_given is False
+        assert args.write_mbids_given is False
+        assert args.mbid_region_given is False
+        assert args.musicbrainz_given is False
+        assert args.write_isrc_given is False
+        assert args.submit_isrc_given is False
+        assert args.album_mode_given is False
+        assert args.threshold_given is False
+        assert args.max_length_given is False
+        assert args.fpcalc_given is False
+
+    def test_no_write_tags_is_parsed_and_marks_the_setting_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--write-tags", "--no-write-tags"])
+
+        assert args.write_tags is False
+        assert args.write_tags_given is True
+
+    def test_every_driver_pair_marks_its_setting_given(self, tmp_path):
+        fpcalc = tmp_path / "fpcalc"
+        fpcalc.write_text("", encoding="utf-8")
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--lookup",
+                "--no-write-tags",
+                "--write-mbids",
+                "--mbid-region",
+                "GB",
+                "--musicbrainz",
+                "--write-isrc",
+                "--submit-isrc",
+                "--album-mode",
+                "--threshold",
+                "0.8",
+                "--max-length",
+                "300",
+                "--fpcalc",
+                str(fpcalc),
+                "--recursive",
+            ]
+        )
+
+        assert args.lookup_given is True
+        assert args.write_tags_given is True
+        assert args.write_mbids_given is True
+        assert args.mbid_region_given is True
+        assert args.musicbrainz_given is True
+        assert args.write_isrc_given is True
+        assert args.submit_isrc_given is True
+        assert args.album_mode_given is True
+        assert args.threshold_given is True
+        assert args.max_length_given is True
+        assert args.fpcalc_given is True
+        assert args.recursive_given is True

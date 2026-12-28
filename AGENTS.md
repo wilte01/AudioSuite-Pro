@@ -309,6 +309,42 @@ recovery. Those files are gitignored, so review cannot see the split: a test
 must assert the single path. Evidence: `PLAN_audit_2026-10-24_remediation.md`
 B1/D17.
 
+### Parameter consistency and run-only overrides
+
+**One specification is the source of truth.** A migrated or live tool, and any
+new parameter change, declares its settings as `ParameterSpec` records
+(`audio_suite_shared/parameter_spec.py`): label, default, choices, slider
+bounds, step and validation. The migrated pilot and live surfaces are listed
+in `tests/test_parameter_parity.py`; remaining deferred tools keep their old
+literals only until their plan wave migrates them. Window widgets, Master
+Driver card rows, Click option defaults and choices, CLI dataclasses and CLI
+validation all derive from those records. Do not copy a default, bound or step
+into a second literal. Refuse an out-of-range or off-step CLI value through the
+shared `slider_value_error` helper; do not clamp it.
+
+**CLI and launcher overrides are run-only.** Parse explicit flags with a
+given or tri-state marker (`*_given`, `mode_given`) and apply only flags the
+user supplied. Build the window from saved preferences, apply CLI values, then
+install trace-driven persistence so startup never writes the override back.
+Deferred callbacks such as folder scans, idle tasks and deferred validation
+must keep explicit CLI values and must not persist a fallback menu choice.
+Never bulk-save preferences when a run starts; a run-start check must not write.
+Suspend trace saves around launcher pre-fill and restore them in a `finally`
+block. User edits after launch still save normally. Add any new saved-preference
+reader or writer to `PREFERENCE_FLAGS` in `tests/test_cli_preference_lock.py`,
+with its explicit CLI flag in the CLI module.
+
+**Lock the launch path in a real window, not only with mocks.** Each parameter
+change to a GUI or card surface adds tests that create the real window with an
+isolated config file, pump Tk idle with `update()`, and compare the saved JSON
+before and after a CLI launch and any deferred folder scan; only unrelated
+window geometry or last-directory keys may differ. Follow with a user edit and
+assert the saved value changes. CLI-only changes need tests for the shared
+bounds, step and choices, not a GUI window test. Each migrated wave also moves
+its tool from `deferred` to `live` or `pilot` in `tests/test_parameter_parity.py`
+and adds its `EXPECTED_*` control contract there. Mocks stay for unit paths,
+but they do not replace the real window-and-trace test.
+
 ## GUI (Tkinter) Testing
 
 GUI `app.py` modules must be testable without a real display, using

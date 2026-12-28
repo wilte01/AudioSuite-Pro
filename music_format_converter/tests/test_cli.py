@@ -18,6 +18,8 @@ same-format job renders instead of skipping (D142).
 
 Changed in 3.6.0: adds the WP-4 conversion option flags and their validation
 cases.
+Changed in 4.1.0: locks the mp3 default format and target-loudness slider
+bounds and step (audit).
 """
 
 import json
@@ -140,6 +142,30 @@ class TestQualityOption:
         assert result.exit_code == 2
         assert "Unsupported quality" in result.output
         assert m.call_count == 0
+
+
+class TestDefaultFormatAndTargetLufs:
+    def test_format_defaults_to_mp3_like_the_window_and_card(self, tmp_path):
+        assert _invoke(str(tmp_path))["output_format"] == "mp3"
+
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            ("-40.5", "between"),
+            ("-4.5", "between"),
+            ("-14.3", "steps"),
+            ("not-a-number", "number"),
+        ],
+    )
+    def test_target_lufs_must_match_the_slider_bounds_and_step(
+        self, tmp_path, value, message
+    ):
+        result = CliRunner().invoke(
+            cli.convert,
+            [str(tmp_path), "--format", "mp3", "--target-lufs", value],
+        )
+        assert result.exit_code == 2
+        assert message in result.output
 
 
 class TestEncodingOptionsCli:

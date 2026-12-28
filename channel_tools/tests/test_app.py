@@ -268,7 +268,7 @@ class TestRecursiveScope:
         app._worker(str(tmp_path), ChannelSettings(), True, False)
         assert seen["recursive"] is False
 
-    def test_the_choice_is_saved_before_the_worker_starts(
+    def test_start_does_not_save_and_forwards_the_scope(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         import channel_tools.app as module
@@ -295,7 +295,7 @@ class TestRecursiveScope:
 
         app._start_channels()
 
-        saved.assert_called_once_with(True)
+        saved.assert_not_called()
         assert thread.call_args.kwargs["args"][-1] is True
 
 
@@ -526,4 +526,61 @@ class TestSetupRows:
         assert app._settings().operation == "width"
         assert app._settings().source_channel == "right"
         assert app._settings().invert_target == "left"
+        suite_config._invalidate_cache()
+
+    def test_cli_values_stay_run_only_and_user_edits_still_save(
+        self,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from channel_tools.core import parameters
+        from channel_tools.utils import config as channel_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        channel_config.save_operation("mono_mean")
+        channel_config.save_width("150")
+        channel_config.save_source_channel("right")
+        channel_config.save_invert_target("left")
+        channel_config.save_recursive(True)
+        before = config_file.read_bytes()
+
+        app = self._build(
+            app_root,
+            monkeypatch,
+            directory=str(tmp_path),
+            operation="invert_phase",
+            width="200",
+            source_channel="left",
+            invert_target="both",
+            dry_run=True,
+            recursive=False,
+        )
+        app_root.update()
+
+        assert app.operation_label.get() == parameters.operation_label("invert_phase")
+        assert app.width_percent.get() == "200"
+        assert app.channel_label.get() == "Left"
+        assert app.invert_label.get() == "Both sides"
+        assert app.recursive.get() is False
+        import json
+
+        before_data = json.loads(before.decode("utf-8"))
+        after_data = json.loads(config_file.read_text(encoding="utf-8"))
+        after_data.pop("channel_tools_window", None)
+        assert after_data == before_data
+        assert channel_config.load_operation() == "mono_mean"
+        assert channel_config.load_width() == "150"
+        assert channel_config.load_source_channel() == "right"
+        assert channel_config.load_invert_target() == "left"
+        assert channel_config.load_recursive() is True
+
+        app.operation_label.set(parameters.operation_label("width"))
+        assert channel_config.load_operation() == "width"
         suite_config._invalidate_cache()

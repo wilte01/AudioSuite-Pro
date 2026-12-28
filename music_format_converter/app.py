@@ -34,6 +34,11 @@ Output Exists, validates them through ``EncodingOptions`` and resolves the
 
 Changed in 4.1.0: the Output Directory browse dialog reads the shared title
 from ``core.parameters`` (W2-5).
+Changed in 4.1.0: all fourteen settings open from and save to the one shared
+store, and the initial Output Format menu offers only supported outputs
+(PLAN_2026-12-26_parameter_consistency.md audit).
+Changed in 4.1.0: the deferred folder scan never saves its menu fallback, and
+an explicit CLI output format stays selected for the run without writing back.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -68,6 +73,7 @@ from .core.encoding_options import (
 )
 from .core.formats import (
     ALL_FORMATS,
+    ALL_OUTPUT_FORMATS,
     LOSSY_FORMATS,
     can_convert,
     detect_format,
@@ -78,6 +84,7 @@ from .core.formats import (
 )
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as converter_config
 from .utils.ffmpeg_check import check_ffmpeg
 
 logger = logging.getLogger(__name__)
@@ -224,25 +231,27 @@ class MusicFormatConverterApp(SuiteApp):
 
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path = tk.StringVar()
-        self.output_format = tk.StringVar(value="mp3")
-        self.output_folder = tk.StringVar()
-        self.quality_preset = tk.StringVar(value="highest")
-        self.sample_rate = tk.StringVar(value="source")
-        self.bit_depth = tk.StringVar(value="auto")
-        self.delete_originals = tk.BooleanVar(value=False)
-        self.normalize_mp3 = tk.BooleanVar(value=False)
-        self.target_lufs = tk.DoubleVar(value=-16.0)
+        self.output_format = tk.StringVar(value=converter_config.load_output_format())
+        self.output_folder = tk.StringVar(value=converter_config.load_output_dir())
+        self.quality_preset = tk.StringVar(value=converter_config.load_quality())
+        self.sample_rate = tk.StringVar(value=converter_config.load_sample_rate())
+        self.bit_depth = tk.StringVar(value=converter_config.load_bit_depth())
+        self.delete_originals = tk.BooleanVar(
+            value=converter_config.load_delete_originals()
+        )
+        self.normalize_mp3 = tk.BooleanVar(value=converter_config.load_normalize_mp3())
+        self.target_lufs = tk.DoubleVar(value=converter_config.load_target_lufs())
         # TPDF dither is on by default (plan E1 / decision D1 option A): it is
         # what makes a bit-depth reduction artefact-free. The checkbox is the
         # documented opt-out for bit-exact legacy output.
-        self.dither = tk.BooleanVar(value=True)
+        self.dither = tk.BooleanVar(value=converter_config.load_dither())
         # WP-4 encoding controls; the GUI asks before replacing an existing
         # output, while the CLI and Master Driver default to replace.
-        self.bitrate_kbps = tk.StringVar(value="")
-        self.rate_mode = tk.StringVar(value="auto")
-        self.resampler = tk.StringVar(value=RESAMPLER)
-        self.copy_stream = tk.BooleanVar(value=False)
-        self.overwrite = tk.StringVar(value="ask")
+        self.bitrate_kbps = tk.StringVar(value=converter_config.load_bitrate())
+        self.rate_mode = tk.StringVar(value=converter_config.load_rate_mode())
+        self.resampler = tk.StringVar(value=converter_config.load_resampler())
+        self.copy_stream = tk.BooleanVar(value=converter_config.load_copy_stream())
+        self.overwrite = tk.StringVar(value=converter_config.load_overwrite())
         self.run_mode = tk.StringVar(value="Live Update")
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
@@ -251,12 +260,14 @@ class MusicFormatConverterApp(SuiteApp):
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
         self._launched_from_driver = cli_args.was_launched_from_driver()
+        self._cli_output_format = ""
+        self._suppress_pref_saves = False
 
         # ── State ─────────────────────────────────────────────────────────────
         self._log_path: str = ""
         self._out_dir: str = ""
         self._pending_options: EncodingOptions | None = None
-        self._available_formats: list[Any] = list(ALL_FORMATS)
+        self._available_formats: list[Any] = list(ALL_OUTPUT_FORMATS)
         self.ffmpeg_available: bool = check_ffmpeg()
 
         # ── Worker slot pool ──────────────────────────────────────────────────
@@ -271,8 +282,11 @@ class MusicFormatConverterApp(SuiteApp):
         # ── Build the shared shell (Help bar, notebook, Processing, Results) ──
         super().__init__(root)
 
-        # ── Apply CLI arguments ───────────────────────────────────────────────
+        # ── Apply CLI arguments before tracing ────────────────────────────────
+        # A CLI value overrides a saved preference for this run only, so it
+        # must not write back through the preference traces.
         self._apply_cli_args()
+        self._persist_preferences()
 
         # ── Restore last-used directory (if not set by CLI) ───────────────────
         if not self.folder_path.get():
@@ -308,7 +322,7 @@ class MusicFormatConverterApp(SuiteApp):
             clear_logs_var=self.clear_logs_var,
             parallel_var=self.parallel_var,
             ffmpeg_available=self.ffmpeg_available,
-            all_formats=ALL_FORMATS,
+            all_formats=ALL_OUTPUT_FORMATS,
             on_browse_input=self._browse_input,
             on_browse_output=self._browse_output,
             on_start=self.start_processing,
@@ -326,10 +340,38 @@ class MusicFormatConverterApp(SuiteApp):
         self._update_format_info = widgets["update_format_info"]
         self._refresh_preset_list = widgets["refresh_preset_list"]
 
+    def _persist_preferences(self) -> None:
+        """Save every shared setting when its window variable changes (D3)."""
+        savers = {
+            "output_folder": converter_config.save_output_dir,
+            "output_format": converter_config.save_output_format,
+            "overwrite": converter_config.save_overwrite,
+            "copy_stream": converter_config.save_copy_stream,
+            "quality_preset": converter_config.save_quality,
+            "rate_mode": converter_config.save_rate_mode,
+            "bitrate_kbps": converter_config.save_bitrate,
+            "sample_rate": converter_config.save_sample_rate,
+            "resampler": converter_config.save_resampler,
+            "bit_depth": converter_config.save_bit_depth,
+            "delete_originals": converter_config.save_delete_originals,
+            "normalize_mp3": converter_config.save_normalize_mp3,
+            "target_lufs": converter_config.save_target_lufs,
+            "dither": converter_config.save_dither,
+        }
+        for attr, saver in savers.items():
+            variable: tk.Variable = getattr(self, attr)
+            variable.trace_add(
+                "write",
+                lambda *_args, _v=variable, _s=saver: (
+                    None if self._suppress_pref_saves else _s(_v.get())
+                ),
+            )
+
     # ── CLI handling ──────────────────────────────────────────────────────────
 
     def _apply_cli_args(self) -> None:
         parsed = cli_args.parse()
+        self._cli_output_format = parsed.output_format or ""
         if not parsed.folder_path:
             return
 
@@ -343,11 +385,13 @@ class MusicFormatConverterApp(SuiteApp):
         should_auto_start = cli_handler.apply_cli_args(
             parsed,
             folder_var=self.folder_path,
+            apply_app_specific=False,
         )
 
+        defaults = cli_args.ConverterArgs()
         if parsed.output_format:
             self.output_format.set(parsed.output_format)
-        if parsed.live_mode is not None:
+        if parsed.mode_given or parsed.live_mode != defaults.live_mode:
             self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
         if parsed.quality:
             self.quality_preset.set(parsed.quality)
@@ -359,7 +403,7 @@ class MusicFormatConverterApp(SuiteApp):
             self.delete_originals.set(True)
         if parsed.normalize_mp3:
             self.normalize_mp3.set(True)
-        if parsed.target_lufs != -16.0:
+        if parsed.target_lufs_given or parsed.target_lufs != defaults.target_lufs:
             self.target_lufs.set(parsed.target_lufs)
         # Tri-state on the parsed args: None means the flag was absent, so the
         # GUI default (dither on) is kept. Only an explicit --no-dither
@@ -406,7 +450,9 @@ class MusicFormatConverterApp(SuiteApp):
         )
 
         current = self.output_format.get()
-        if current in result.output_formats:
+        if self._cli_output_format:
+            selected = self._cli_output_format
+        elif current in result.output_formats:
             selected = current
         elif "mp3" in result.output_formats:
             selected = "mp3"
@@ -415,7 +461,13 @@ class MusicFormatConverterApp(SuiteApp):
         else:
             selected = ""
 
-        self._update_format_menu(result.output_formats, selected)
+        # A scan is not a direct format choice: never persist its fallback or
+        # overwrite an explicit CLI format through the preference trace.
+        self._suppress_pref_saves = True
+        try:
+            self._update_format_menu(result.output_formats, selected)
+        finally:
+            self._suppress_pref_saves = False
 
     # ── User actions ──────────────────────────────────────────────────────────
 

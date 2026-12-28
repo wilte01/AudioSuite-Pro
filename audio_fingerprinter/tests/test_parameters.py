@@ -43,25 +43,38 @@ class TestFingerprinterParameters:
             "slider",
         ]
 
-    def test_saved_keys_are_the_card_state_variables(self) -> None:
+    def test_saved_keys_name_the_real_store_and_card_variables(self) -> None:
         assert [spec.saved_key for spec in parameters.PARAMETERS] == [
             "fingerprinter_recursive",
             "fingerprinter_fpcalc",
             "fingerprinter_lookup",
-            "fingerprinter_api_key",
+            "acoustid_api_key",
             "fingerprinter_write_tags",
             "fingerprinter_write_mbids",
-            "fingerprinter_mbid_region",
+            "mbid_region",
             "fingerprinter_musicbrainz",
             "fingerprinter_write_isrc",
             "fingerprinter_submit_isrc",
-            "fingerprinter_mb_token",
+            "musicbrainz_token",
             "fingerprinter_album_mode",
             "fingerprinter_threshold",
             "fingerprinter_max_length",
         ]
         assert parameters.STATE_VARIABLES == {
-            spec.key: spec.saved_key for spec in parameters.PARAMETERS
+            "recursive": "fingerprinter_recursive",
+            "fpcalc": "fingerprinter_fpcalc",
+            "lookup": "fingerprinter_lookup",
+            "api_key": "fingerprinter_api_key",
+            "write_tags": "fingerprinter_write_tags",
+            "write_mbids": "fingerprinter_write_mbids",
+            "mbid_region": "fingerprinter_mbid_region",
+            "musicbrainz": "fingerprinter_musicbrainz",
+            "write_isrc": "fingerprinter_write_isrc",
+            "submit_isrc": "fingerprinter_submit_isrc",
+            "mb_token": "fingerprinter_mb_token",
+            "album_mode": "fingerprinter_album_mode",
+            "threshold": "fingerprinter_threshold",
+            "max_length": "fingerprinter_max_length",
         }
 
     def test_defaults_match_the_window_and_card(self) -> None:
@@ -96,10 +109,20 @@ class TestFingerprinterParameters:
             max_length.step,
         ) == (1.0, 600.0, 1.0)
 
-    def test_only_scope_and_region_are_shared_preferences(self) -> None:
+    def test_all_non_credential_settings_are_shared_preferences(self) -> None:
         assert parameters.EXTERNAL_CARD_SETTINGS == (
             "fingerprinter_recursive",
+            "fingerprinter_fpcalc",
+            "fingerprinter_lookup",
+            "fingerprinter_write_tags",
+            "fingerprinter_write_mbids",
             "fingerprinter_mbid_region",
+            "fingerprinter_musicbrainz",
+            "fingerprinter_write_isrc",
+            "fingerprinter_submit_isrc",
+            "fingerprinter_album_mode",
+            "fingerprinter_threshold",
+            "fingerprinter_max_length",
         )
         assert parameters.CARD_SETTING_ALIASES == {
             "fingerprinter_mbid_region": "mbid_region"

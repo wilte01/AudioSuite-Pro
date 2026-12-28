@@ -1,6 +1,8 @@
 # Changed in 4.1.0: the Setup rows come from Channel Tools' one parameter
 # definition, and the window restores and saves all five shared preferences
 # (PLAN_2026-12-26_parameter_consistency.md CT-3, CT-5).
+# Changed in 4.1.0: traces attach after CLI arguments apply, so explicit
+# launcher values stay run-only instead of persisting at run start.
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
 # Guide link; the run summary leaves the window; *Include subfolders* links
 # to its Setup Tab guide section.
@@ -135,6 +137,7 @@ class ChannelToolsApp(SuiteApp):
             recursive=recursive,
         )
         super().__init__(root)
+        self._persist_preferences()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._refresh_rule()
         if self._should_auto_run():
@@ -157,6 +160,36 @@ class ChannelToolsApp(SuiteApp):
             self.folder_path.get().strip()
             and self._launched_from_driver
             and self._auto_start
+        )
+
+    def _persist_preferences(self) -> None:
+        """Save each shared setting when the user changes it."""
+        self.operation_label.trace_add(
+            "write",
+            lambda *_a: config.save_operation(
+                parameters.OPERATION.to_stored(self.operation_label.get())
+                or channel_ops.DEFAULT_OPERATION
+            ),
+        )
+        self.width_percent.trace_add(
+            "write", lambda *_a: config.save_width(self.width_percent.get())
+        )
+        self.channel_label.trace_add(
+            "write",
+            lambda *_a: config.save_source_channel(
+                parameters.SOURCE_CHANNEL.to_stored(self.channel_label.get())
+                or str(parameters.SOURCE_CHANNEL.default)
+            ),
+        )
+        self.invert_label.trace_add(
+            "write",
+            lambda *_a: config.save_invert_target(
+                parameters.INVERT_TARGET.to_stored(self.invert_label.get())
+                or str(parameters.INVERT_TARGET.default)
+            ),
+        )
+        self.recursive.trace_add(
+            "write", lambda *_a: config.save_recursive(bool(self.recursive.get()))
         )
 
     def _apply_cli_args(
@@ -389,11 +422,6 @@ class ChannelToolsApp(SuiteApp):
         self._run_recursive = self.recursive.get()
         self._refresh_rule()
         self._log_path = str(Path(folder) / REPORT_NAMES[dry_run])
-        config.save_operation(settings.operation)
-        config.save_recursive(self._run_recursive)
-        config.save_width(self.width_percent.get().strip() or "100")
-        config.save_source_channel(settings.source_channel)
-        config.save_invert_target(settings.invert_target)
         self.start_btn.config(state="disabled", text="Processing...")
         self.progress["mode"] = "determinate"
         self.progress["value"] = 0
@@ -549,17 +577,25 @@ def main() -> None:
     args = parse_cli_args(cli_args.parse)
     root = tk.Tk()
     bootstrap_theme()
-    ChannelToolsApp(
-        root,
-        directory=args.folder_path,
-        operation=args.operation,
-        width=args.width,
-        source_channel=args.source_channel,
-        invert_target=args.invert_target,
-        dry_run=getattr(args, "live_mode", True) is False,
+    channel_app_kwargs = {
+        "directory": args.folder_path,
+        "operation": args.operation if getattr(args, "operation_given", False) else "",
+        "width": args.width,
+        "source_channel": (
+            args.source_channel if getattr(args, "source_channel_given", False) else ""
+        ),
+        "invert_target": (
+            args.invert_target if getattr(args, "invert_target_given", False) else ""
+        ),
+        "dry_run": (
+            not args.live_mode if getattr(args, "mode_given", False) else False
+        ),
         # Changed in 2.7.0: the launch runs only when --start says so,
         # instead of any driver launch applying the folder (F-E6 follow-up).
-        auto_start=getattr(args, "auto_start", False),
-        recursive=getattr(args, "recursive", None),
-    )
+        "auto_start": getattr(args, "auto_start", False),
+        "recursive": (
+            args.recursive if getattr(args, "recursive_given", False) else None
+        ),
+    }
+    ChannelToolsApp(root, **channel_app_kwargs)
     root.mainloop()

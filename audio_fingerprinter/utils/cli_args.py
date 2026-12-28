@@ -35,25 +35,33 @@ Changed in 3.2.0: parses ``--recursive`` / ``--no-recursive`` into
 
 Changed in 4.1.0: parses ``--album-mode`` / ``--no-album-mode`` into
 ``FingerprintArgs.album_mode`` and on to ``FingerprintParams`` (W2-6).
+Changed in 4.1.0: adds ``--no-write-tags`` and records which settings the
+launcher actually passed, so a folder-only launch keeps the saved preferences
+(PLAN_2026-12-26_parameter_consistency.md audit).
+Changed in 4.1.0: threshold and max-length defaults and validation come from
+the shared parameter definitions, including the slider step.
 """
 
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import cast
 
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs
 from audio_suite_shared.cli_helpers import (
     consume_handshake_token,
+    mode_flag_given,
     print_tool_usage_error,
 )
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+from audio_suite_shared.parameter_spec import slider_value_error
 
 from ..core.models import FingerprintParams
 from ..core.musicbrainz_client import MBAAuthMethod
+from ..core.parameters import MAX_LENGTH, MIN_SCORE
 
 # Byte-exact per-tool handshake subset: the pre-change ladder handled --start
 # but had no --no-start branch (that token skipped the loop), mirrored here so
@@ -72,6 +80,26 @@ ACCEPTED_HANDSHAKE = frozenset(
     }
 )
 
+#: Boolean flag token -> (value attribute, value, given attribute).
+_BOOL_FLAGS: dict[str, tuple[str, bool, str]] = {
+    "--recursive": ("recursive", True, "recursive_given"),
+    "--no-recursive": ("recursive", False, "recursive_given"),
+    "--lookup": ("lookup_enabled", True, "lookup_given"),
+    "--no-lookup": ("lookup_enabled", False, "lookup_given"),
+    "--write-tags": ("write_tags", True, "write_tags_given"),
+    "--no-write-tags": ("write_tags", False, "write_tags_given"),
+    "--write-mbids": ("write_mbids", True, "write_mbids_given"),
+    "--no-write-mbids": ("write_mbids", False, "write_mbids_given"),
+    "--musicbrainz": ("musicbrainz", True, "musicbrainz_given"),
+    "--no-musicbrainz": ("musicbrainz", False, "musicbrainz_given"),
+    "--write-isrc": ("write_isrc", True, "write_isrc_given"),
+    "--no-write-isrc": ("write_isrc", False, "write_isrc_given"),
+    "--submit-isrc": ("submit_isrc", True, "submit_isrc_given"),
+    "--no-submit-isrc": ("submit_isrc", False, "submit_isrc_given"),
+    "--album-mode": ("album_mode", True, "album_mode_given"),
+    "--no-album-mode": ("album_mode", False, "album_mode_given"),
+}
+
 
 @dataclass
 class FingerprintArgs(BaseCLIArgs):
@@ -80,8 +108,8 @@ class FingerprintArgs(BaseCLIArgs):
     lookup_enabled: bool = True
     recursive: bool = DEFAULT_RECURSIVE_SCAN
     write_tags: bool = False
-    threshold: float = 0.5
-    max_length: int = 120
+    threshold: float = float(MIN_SCORE.default)
+    max_length: int = int(MAX_LENGTH.default)
     fpcalc_path: str = ""
     api_key: str = ""
     write_mbids: bool = False
@@ -94,6 +122,19 @@ class FingerprintArgs(BaseCLIArgs):
     mb_user: str = ""
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
+    recursive_given: bool = field(default=False, repr=False, compare=False)
+    lookup_given: bool = field(default=False, repr=False, compare=False)
+    write_tags_given: bool = field(default=False, repr=False, compare=False)
+    write_mbids_given: bool = field(default=False, repr=False, compare=False)
+    mbid_region_given: bool = field(default=False, repr=False, compare=False)
+    musicbrainz_given: bool = field(default=False, repr=False, compare=False)
+    write_isrc_given: bool = field(default=False, repr=False, compare=False)
+    submit_isrc_given: bool = field(default=False, repr=False, compare=False)
+    album_mode_given: bool = field(default=False, repr=False, compare=False)
+    threshold_given: bool = field(default=False, repr=False, compare=False)
+    max_length_given: bool = field(default=False, repr=False, compare=False)
+    fpcalc_given: bool = field(default=False, repr=False, compare=False)
+    mode_given: bool = field(default=False, repr=False, compare=False)
 
     def to_params(self) -> FingerprintParams:
         """Build immutable runtime params from these parsed args.
@@ -125,10 +166,12 @@ def validate_args(args: FingerprintArgs) -> list[str]:
             errors.append(f"Folder path does not exist: {args.folder_path}")
         elif not os.path.isdir(args.folder_path):
             errors.append(f"Path is not a directory: {args.folder_path}")
-    if args.threshold < 0.0 or args.threshold > 1.0:
-        errors.append("Threshold must be between 0.0 and 1.0.")
-    if args.max_length < 1 or args.max_length > 600:
-        errors.append("Max length must be between 1 and 600 seconds.")
+    score_error = slider_value_error(MIN_SCORE, args.threshold)
+    if score_error:
+        errors.append(score_error)
+    length_error = slider_value_error(MAX_LENGTH, args.max_length)
+    if length_error:
+        errors.append(length_error)
     if args.fpcalc_path and not os.path.isfile(args.fpcalc_path):
         errors.append(f"fpcalc binary does not exist: {args.fpcalc_path}")
     return errors
@@ -156,50 +199,10 @@ def parse(argv: list[str] | None = None) -> FingerprintArgs:
     i = 2
     while i < len(argv):
         arg = argv[i]
-        if arg == "--recursive":
-            args.recursive = True
-            i += 1
-        elif arg == "--no-recursive":
-            args.recursive = False
-            i += 1
-        elif arg == "--lookup":
-            args.lookup_enabled = True
-            i += 1
-        elif arg == "--no-lookup":
-            args.lookup_enabled = False
-            i += 1
-        elif arg == "--write-tags":
-            args.write_tags = True
-            i += 1
-        elif arg == "--write-mbids":
-            args.write_mbids = True
-            i += 1
-        elif arg == "--no-write-mbids":
-            args.write_mbids = False
-            i += 1
-        elif arg == "--musicbrainz":
-            args.musicbrainz = True
-            i += 1
-        elif arg == "--no-musicbrainz":
-            args.musicbrainz = False
-            i += 1
-        elif arg == "--write-isrc":
-            args.write_isrc = True
-            i += 1
-        elif arg == "--no-write-isrc":
-            args.write_isrc = False
-            i += 1
-        elif arg == "--submit-isrc":
-            args.submit_isrc = True
-            i += 1
-        elif arg == "--no-submit-isrc":
-            args.submit_isrc = False
-            i += 1
-        elif arg == "--album-mode":
-            args.album_mode = True
-            i += 1
-        elif arg == "--no-album-mode":
-            args.album_mode = False
+        if arg in _BOOL_FLAGS:
+            attr, value, given_attr = _BOOL_FLAGS[arg]
+            setattr(args, attr, value)
+            setattr(args, given_attr, True)
             i += 1
         elif arg == "--mb-auth" and i + 1 < len(argv):
             auth_method = argv[i + 1].strip().lower()
@@ -211,25 +214,25 @@ def parse(argv: list[str] | None = None) -> FingerprintArgs:
             i += 2
         elif arg == "--mbid-region" and i + 1 < len(argv):
             args.mbid_region = argv[i + 1].strip().upper()
+            args.mbid_region_given = True
             i += 2
         elif arg == "--threshold" and i + 1 < len(argv):
             try:
-                value = float(argv[i + 1])
-                if 0.0 <= value <= 1.0:
-                    args.threshold = value
+                args.threshold = float(argv[i + 1])
             except ValueError:
                 pass
+            args.threshold_given = True
             i += 2
         elif arg == "--max-length" and i + 1 < len(argv):
             try:
-                value = int(argv[i + 1])
-                if 1 <= value <= 600:
-                    args.max_length = value
+                args.max_length = int(argv[i + 1])
             except ValueError:
                 pass
+            args.max_length_given = True
             i += 2
         elif arg == "--fpcalc" and i + 1 < len(argv):
             args.fpcalc_path = argv[i + 1]
+            args.fpcalc_given = True
             i += 2
         elif arg == "--api-key" and i + 1 < len(argv):
             args.api_key = argv[i + 1]
@@ -239,6 +242,7 @@ def parse(argv: list[str] | None = None) -> FingerprintArgs:
         else:
             i += 1
 
+    args.mode_given = mode_flag_given(argv)
     errors = validate_args(args)
     if errors:
         for error in errors:

@@ -20,10 +20,13 @@ Changed in 2.9.0: the preset trio is the shell's, so the preset cases patch
 they now live (D58).
 Changed in 3.6.0: adds the WP-4 encoding option stubs and the overwrite-rule
 prompt tests.
+Changed in 4.1.0: adds real-window startup tests proving folder-only launches
+keep saved values and explicit flags stay run-only (audit).
 """
 
 import os
 import threading
+import tkinter as tk
 from pathlib import Path
 from queue import Queue
 from tkinter import messagebox
@@ -33,10 +36,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared.run_outcome import read_outcome
 from music_format_converter import app as app_module
 from music_format_converter.app import MusicFormatConverterApp
+from music_format_converter.utils import config as converter_config
 from music_format_converter.utils.cli_args import ConverterArgs
+from tests.tk_cleanup import destroy_tk_tree
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -88,6 +94,8 @@ def _make_cli_stub():
     stub.auto_end_var = _FakeVar(False)
     stub.clear_logs_var = _FakeVar(False)
     stub.parallel_var = _FakeVar(False)
+    stub._cli_output_format = ""
+    stub._suppress_pref_saves = False
     stub._scheduled = []
     stub.root = MagicMock()
     stub.root.after = lambda ms, func: stub._scheduled.append((ms, func))
@@ -465,6 +473,136 @@ class TestApplyCliArgsNormalizeMp3:
         MusicFormatConverterApp._apply_cli_args(stub)
         assert stub.normalize_mp3.get() is False
         assert stub.target_lufs.get() == -16.0
+
+
+class TestRealWindowCliPreferences:
+    """Real-window regression: startup CLI values stay run-only."""
+
+    @staticmethod
+    def _point_config_at(tmp_path, monkeypatch):
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+
+    def _build(self, root, tmp_path, monkeypatch):
+        monkeypatch.setattr(app_module, "check_ffmpeg", lambda: True)
+        monkeypatch.setattr(app_module.suite_config, "load_last_directory", lambda: "")
+        top = tk.Toplevel(root)
+        top.withdraw()
+        app = MusicFormatConverterApp(top)
+        return top, app
+
+    def test_folder_only_launch_keeps_saved_preferences(
+        self, root, tmp_path, monkeypatch
+    ):
+        self._point_config_at(tmp_path, monkeypatch)
+        converter_config.save_target_lufs(-18.0)
+        converter_config.save_quality("low")
+        converter_config.save_overwrite("ask")
+        monkeypatch.setattr(
+            app_module.cli_args,
+            "parse",
+            lambda: ConverterArgs(folder_path=str(tmp_path)),
+        )
+        top = None
+        try:
+            top, app = self._build(root, tmp_path, monkeypatch)
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.target_lufs.get() == -18.0
+            assert app.quality_preset.get() == "low"
+            assert app.overwrite.get() == "ask"
+            assert app.run_mode.get() == "Live Update"
+            assert converter_config.load_target_lufs() == -18.0
+            assert converter_config.load_quality() == "low"
+        finally:
+            if top is not None:
+                destroy_tk_tree(top)
+            suite_config._invalidate_cache()
+
+    def test_startup_scan_does_not_overwrite_saved_format(
+        self, root, tmp_path, monkeypatch
+    ):
+        self._point_config_at(tmp_path, monkeypatch)
+        converter_config.save_output_format("flac")
+        (tmp_path / "a.mp3").write_bytes(b"")
+        config_path = tmp_path / "audio_suite_config.json"
+        before = config_path.read_bytes()
+        monkeypatch.setattr(
+            app_module.cli_args,
+            "parse",
+            lambda: ConverterArgs(folder_path=str(tmp_path)),
+        )
+        top = None
+        try:
+            top, app = self._build(root, tmp_path, monkeypatch)
+            root.update()
+            assert app.folder_path.get() == str(tmp_path)
+            assert converter_config.load_output_format() == "flac"
+            import json
+
+            before_data = json.loads(before.decode("utf-8"))
+            after_data = json.loads(config_path.read_text(encoding="utf-8"))
+            after_data.pop("music_format_converter_window", None)
+            after_data.pop("last_directory", None)
+            assert after_data == before_data
+        finally:
+            if top is not None:
+                destroy_tk_tree(top)
+            suite_config._invalidate_cache()
+
+    def test_explicit_flags_override_run_without_persisting(
+        self, root, tmp_path, monkeypatch
+    ):
+        self._point_config_at(tmp_path, monkeypatch)
+        converter_config.save_target_lufs(-18.0)
+        converter_config.save_quality("low")
+        converter_config.save_overwrite("ask")
+        converter_config.save_output_format("flac")
+        (tmp_path / "a.mp3").write_bytes(b"")
+        config_path = tmp_path / "audio_suite_config.json"
+        before = config_path.read_bytes()
+        monkeypatch.setattr(
+            app_module.cli_args,
+            "parse",
+            lambda: ConverterArgs(
+                folder_path=str(tmp_path),
+                output_format="mp3",
+                target_lufs=-20.0,
+                target_lufs_given=True,
+                quality="medium",
+                overwrite="skip",
+                live_mode=False,
+                mode_given=True,
+            ),
+        )
+        top = None
+        try:
+            top, app = self._build(root, tmp_path, monkeypatch)
+            root.update()
+            assert app.output_format.get() == "mp3"
+            assert app.target_lufs.get() == -20.0
+            assert app.quality_preset.get() == "medium"
+            assert app.overwrite.get() == "skip"
+            assert app.run_mode.get() == "Dry Run"
+            assert converter_config.load_output_format() == "flac"
+            assert converter_config.load_target_lufs() == -18.0
+            assert converter_config.load_quality() == "low"
+            assert converter_config.load_overwrite() == "ask"
+            import json
+
+            before_data = json.loads(before.decode("utf-8"))
+            after_data = json.loads(config_path.read_text(encoding="utf-8"))
+            after_data.pop("music_format_converter_window", None)
+            assert after_data == before_data
+            app.quality_preset.set("high")
+            assert converter_config.load_quality() == "high"
+        finally:
+            if top is not None:
+                destroy_tk_tree(top)
+            suite_config._invalidate_cache()
 
 
 class TestRunNormalizeMp3Forwarding:

@@ -9,6 +9,8 @@ Changed in 4.1.0: every saved CD Ripper setting is read and written through
 the shared ``cd_ripper_*`` keys the parameter definitions name, with the old
 nested ``card_settings`` copy as a read fallback, so the window and the card
 open on one saved value (PLAN_2026-12-26_parameter_consistency.md W2-3).
+Changed in 4.1.0: the read-attempts normalizer is public so both surfaces
+commit the same canonical integer text to their variables (audit).
 """
 
 import json
@@ -174,7 +176,7 @@ def save_read_mode(mode: str) -> None:
     suite_config.save_value(parameters.READ_MODE.saved_key, mode)
 
 
-def _normalize_read_attempts(value: object) -> str:
+def normalize_read_attempts(value: object) -> str:
     """Return a valid paranoid attempt count as text, else the default 4."""
     default = str(parameters.READ_ATTEMPTS.default)
     if isinstance(value, str):
@@ -189,13 +191,13 @@ def load_read_attempts() -> str:
     stored = suite_config.load_shared_preference(
         parameters.READ_ATTEMPTS.saved_key, str(parameters.READ_ATTEMPTS.default)
     )
-    return _normalize_read_attempts(stored)
+    return normalize_read_attempts(stored)
 
 
 def save_read_attempts(attempts: str) -> None:
     """Persist the count, storing the default when it is below 3."""
     suite_config.save_value(
-        parameters.READ_ATTEMPTS.saved_key, _normalize_read_attempts(attempts)
+        parameters.READ_ATTEMPTS.saved_key, normalize_read_attempts(attempts)
     )
 
 

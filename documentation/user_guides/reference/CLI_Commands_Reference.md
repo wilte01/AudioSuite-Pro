@@ -475,7 +475,7 @@ audiosuite convert <directory> [--format FMT] [--quality Q]
 **Options:**
 
 - `--dry` / `--live` — List the files that would be converted, or convert them (default: live)
-- `--format FMT` — output format (default: flac)
+- `--format FMT` — output format (default: mp3)
 - `--quality Q` — `highest`, `high`, `medium` or `low` (default: highest)
 - `--bitrate KBPS` — explicit bitrate in kbps for lossy output; overrides the quality preset (MP3 32–320, AAC/M4A/MP4/WMA 32–512, Opus 16–510; OGG, SPX and lossless targets refuse it)
 - `--rate-mode [auto|vbr|cbr]` — rate-control mode (default: auto). VBR is refused for WMA and lossless targets, CBR is refused for OGG and SPX, and an explicit bitrate with VBR is Opus only

@@ -3,9 +3,15 @@
 Changed in 4.1.0: new module (PLAN_2026-12-26_parameter_consistency.md W2-6).
 The standalone window and the Master Driver card both build their rows from
 these specifications, so the label, order, masking, bounds, step and card
-state variable cannot drift apart.  Only the scan scope and the release region
-are saved in the shared preference store; the two credentials live in their
-encrypted stores and the remaining values stay session settings.
+state variable cannot drift apart.  The scan scope, the release region and the
+maximum analysis length are saved in the shared preference store; the two
+credentials live in their encrypted stores and the remaining values stay
+session settings.  The Maximum Length share also corrects the old card's
+step-5 slider, which stored the default 120 as 121.
+Changed in 4.1.0: all twelve non-credential settings share the tool's saved
+store through explicit card state-variable names, the region key is the
+actual ``mbid_region`` key, and the credential keys name their encrypted
+stores (audit).
 """
 
 from __future__ import annotations
@@ -51,7 +57,7 @@ API_KEY = ParameterSpec(
     label="AcoustID API Key:",
     kind="text",
     default="",
-    saved_key="fingerprinter_api_key",
+    saved_key="acoustid_api_key",
 )
 
 WRITE_TAGS = ParameterSpec(
@@ -75,7 +81,7 @@ MBID_REGION = ParameterSpec(
     label="MBID Region:",
     kind="text",
     default="",
-    saved_key="fingerprinter_mbid_region",
+    saved_key="mbid_region",
 )
 
 MUSICBRAINZ = ParameterSpec(
@@ -107,7 +113,7 @@ MB_TOKEN = ParameterSpec(
     label="MusicBrainz Token (OAuth, scope submit_isrc):",
     kind="text",
     default="",
-    saved_key="fingerprinter_mb_token",
+    saved_key="musicbrainz_token",
 )
 
 ALBUM_MATCH = ParameterSpec(
@@ -159,16 +165,44 @@ PARAMETERS: tuple[ParameterSpec, ...] = (
 )
 
 #: Parameter key -> Master Driver card state variable name.
-STATE_VARIABLES: dict[str, str] = {spec.key: spec.saved_key for spec in PARAMETERS}
+STATE_VARIABLES: dict[str, str] = {
+    "recursive": "fingerprinter_recursive",
+    "fpcalc": "fingerprinter_fpcalc",
+    "lookup": "fingerprinter_lookup",
+    "api_key": "fingerprinter_api_key",
+    "write_tags": "fingerprinter_write_tags",
+    "write_mbids": "fingerprinter_write_mbids",
+    "mbid_region": "fingerprinter_mbid_region",
+    "musicbrainz": "fingerprinter_musicbrainz",
+    "write_isrc": "fingerprinter_write_isrc",
+    "submit_isrc": "fingerprinter_submit_isrc",
+    "mb_token": "fingerprinter_mb_token",
+    "album_mode": "fingerprinter_album_mode",
+    "threshold": "fingerprinter_threshold",
+    "max_length": "fingerprinter_max_length",
+}
 
 #: Card state variables saved in the shared tool store, not card_settings.
+#: The two credentials are excluded: they live only in the encrypted stores.
 EXTERNAL_CARD_SETTINGS: tuple[str, ...] = (
-    RECURSIVE.saved_key,
-    MBID_REGION.saved_key,
+    "fingerprinter_recursive",
+    "fingerprinter_fpcalc",
+    "fingerprinter_lookup",
+    "fingerprinter_write_tags",
+    "fingerprinter_write_mbids",
+    "fingerprinter_mbid_region",
+    "fingerprinter_musicbrainz",
+    "fingerprinter_write_isrc",
+    "fingerprinter_submit_isrc",
+    "fingerprinter_album_mode",
+    "fingerprinter_threshold",
+    "fingerprinter_max_length",
 )
 
 #: Card state variable -> shared config key, for the legacy nested copy.
-CARD_SETTING_ALIASES: dict[str, str] = {MBID_REGION.saved_key: "mbid_region"}
+CARD_SETTING_ALIASES: dict[str, str] = {
+    "fingerprinter_mbid_region": "mbid_region",
+}
 
 
 def write_mbids_allowed(write_tags: bool) -> bool:

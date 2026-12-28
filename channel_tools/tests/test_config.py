@@ -163,3 +163,22 @@ class TestMigrationFromCardSettings:
         )
         suite_config._invalidate_cache()
         assert config.load_operation() == "dual_mono"
+
+
+class TestWidthCanonicalText:
+    """Audit: legacy decimal width text loads as whole-step canonical text."""
+
+    def test_decimal_width_loads_whole(self, isolated_config: Path) -> None:
+        isolated_config.write_text(
+            json.dumps({"channel_tools_width": "150.0"}), encoding="utf-8"
+        )
+        suite_config._invalidate_cache()
+        assert config.load_width() == "150"
+
+    def test_save_snaps_to_step_and_falls_back_outside_bounds(self) -> None:
+        config.save_width("153")
+        assert config.load_width() == "155"
+        config.save_width("-10")
+        assert config.load_width() == "100"
+        config.save_width("500")
+        assert config.load_width() == "100"

@@ -10,7 +10,12 @@ import dataclasses
 
 import pytest
 
-from audio_suite_shared.parameter_spec import Choice, ParameterSpec
+from audio_suite_shared.parameter_spec import (
+    Choice,
+    ParameterSpec,
+    canonical_slider_text,
+    slider_value_error,
+)
 
 
 def _choice_spec(**overrides: object) -> ParameterSpec:
@@ -108,6 +113,42 @@ class TestValidation:
                 kind="slider", choices=(), minimum=0.0, maximum=400.0, step=0.0
             )
 
+    def test_a_choice_default_must_be_one_of_its_choices(self) -> None:
+        with pytest.raises(ValueError, match="default"):
+            _choice_spec(default="bogus")
+        with pytest.raises(ValueError, match="default"):
+            _choice_spec(kind="choice_slider", default="bogus")
+
+    def test_a_slider_default_must_be_inside_its_bounds(self) -> None:
+        with pytest.raises(ValueError, match="bounds"):
+            _choice_spec(
+                kind="slider", choices=(), default=401.0, minimum=0.0, maximum=400.0
+            )
+        with pytest.raises(ValueError, match="numeric"):
+            _choice_spec(
+                kind="slider", choices=(), default="wide", minimum=0.0, maximum=400.0
+            )
+
+    def test_a_slider_default_must_be_on_its_step(self) -> None:
+        with pytest.raises(ValueError, match="step"):
+            _choice_spec(
+                kind="slider",
+                choices=(),
+                default=122.0,
+                minimum=0.0,
+                maximum=600.0,
+                step=5.0,
+            )
+        valid = _choice_spec(
+            kind="slider",
+            choices=(),
+            default=120.0,
+            minimum=0.0,
+            maximum=600.0,
+            step=5.0,
+        )
+        assert valid.default == 120.0
+
 
 class TestDisplayMapping:
     """Display labels and stored ids convert in both directions."""
@@ -146,3 +187,44 @@ class TestDisplayMapping:
         assert spec.to_stored("Stereo width") == "width"
         assert spec.to_display("width") == "Stereo width"
         assert spec.display_for_stored("mono_mean") == "Mono mean"
+
+
+def _slider_spec(**overrides: object) -> ParameterSpec:
+    """Return one valid slider parameter with optional overrides."""
+    fields: dict[str, object] = {
+        "key": "min_silence",
+        "label": "Minimum silence (ms):",
+        "kind": "slider",
+        "default": 700,
+        "minimum": 100.0,
+        "maximum": 5000.0,
+        "step": 50.0,
+        "saved_key": "demo_min_silence",
+    }
+    fields.update(overrides)
+    return ParameterSpec(**fields)  # type: ignore[arg-type]
+
+
+class TestSliderHelpers:
+    def test_canonical_text_snaps_to_step_and_keeps_integers_plain(self) -> None:
+        spec = _slider_spec()
+        assert canonical_slider_text(spec, "900.0") == "900"
+        assert canonical_slider_text(spec, "924") == "900"
+        assert canonical_slider_text(spec, "926") == "950"
+
+    @pytest.mark.parametrize("value", [None, True, "bad", "nan", "inf", "99"])
+    def test_bad_or_outside_values_fall_back_to_default_text(self, value) -> None:
+        assert canonical_slider_text(_slider_spec(), value) == "700"
+
+    def test_non_slider_spec_is_refused(self) -> None:
+        with pytest.raises(ValueError):
+            canonical_slider_text(_choice_spec(), "1")
+        with pytest.raises(ValueError):
+            slider_value_error(_choice_spec(), 1)
+
+    def test_slider_value_error_reports_the_failed_rule(self) -> None:
+        spec = _slider_spec()
+        assert slider_value_error(spec, 900) == ""
+        assert "number" in slider_value_error(spec, "x")
+        assert "between" in slider_value_error(spec, 99)
+        assert "steps" in slider_value_error(spec, 925)

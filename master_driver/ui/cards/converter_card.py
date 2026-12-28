@@ -29,6 +29,8 @@ Bitrate layout, delete warning and amber bit-depth reset caption match the
 window.  If Output Exists is the named parity exception: the card offers
 Replace, Skip and Rename with Replace as its default because a batch cannot
 prompt, and a card note says so (W2-5).
+Changed in 4.1.0: every card setting saves to the converter's shared store on
+change, so the window opens on what the card last showed (audit).
 """
 
 import tkinter as tk
@@ -41,6 +43,7 @@ from audio_suite_shared.ui_rows import (
 )
 from music_format_converter.core import parameters
 from music_format_converter.ui import rows as converter_rows
+from music_format_converter.utils import config as converter_config
 
 from ._card_base import (
     add_choice_slider_row,
@@ -62,6 +65,7 @@ def build(
     def _body(body: tk.Frame) -> None:
         _build_rows(body, state, on_browse_output)
 
+    _persist_preferences(state)
     build_card_shell(
         parent,
         "Music Format Converter",
@@ -71,6 +75,32 @@ def build(
             on_toggle() if on_toggle and state.converter_toggle.get() else None
         ),
     )
+
+
+def _persist_preferences(state: "AppState") -> None:
+    """Save each shared setting when the card variable changes (D3)."""
+    savers = {
+        "converter_output_dir": converter_config.save_output_dir,
+        "converter_output_format": converter_config.save_output_format,
+        "converter_overwrite": converter_config.save_overwrite,
+        "converter_copy_stream": converter_config.save_copy_stream,
+        "converter_quality": converter_config.save_quality,
+        "converter_rate_mode": converter_config.save_rate_mode,
+        "converter_bitrate_kbps": converter_config.save_bitrate,
+        "converter_sample_rate": converter_config.save_sample_rate,
+        "converter_resampler": converter_config.save_resampler,
+        "converter_bit_depth": converter_config.save_bit_depth,
+        "converter_delete_originals": converter_config.save_delete_originals,
+        "converter_normalize_mp3": converter_config.save_normalize_mp3,
+        "converter_target_lufs": converter_config.save_target_lufs,
+        "converter_dither": converter_config.save_dither,
+    }
+    for attr, saver in savers.items():
+        variable: tk.Variable = getattr(state, attr)
+        variable.trace_add(
+            "write",
+            lambda *_args, _v=variable, _s=saver: _s(_v.get()),
+        )
 
 
 def _switch_row(

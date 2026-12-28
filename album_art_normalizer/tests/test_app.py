@@ -455,9 +455,13 @@ class TestSharedPreferences:
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
+        import audio_suite_shared.suite_config as suite_config
         from album_art_normalizer.utils import config as art_config
 
         art_config.save_size("1200")
+        art_config.save_recursive(True)
+        config_file = suite_config.CONFIG_PATH
+        before = config_file.read_bytes()
         monkeypatch.setattr(
             "album_art_normalizer.app.suite_config.load_last_directory", lambda: ""
         )
@@ -476,8 +480,21 @@ class TestSharedPreferences:
         )
 
         app = ArtNormalizerApp(app_root)
+        app_root.update()
 
         assert app.resolution.get() == "600×600"
+        assert app.recursive.get() is False
+        import json
+
+        before_data = json.loads(before.decode("utf-8"))
+        after_data = json.loads(config_file.read_text(encoding="utf-8"))
+        after_data.pop("art_normalizer_window", None)
+        assert after_data == before_data
+        assert art_config.load_size() == "1200"
+        assert art_config.load_recursive() is True
+
+        app.resolution.set("800×800")
+        assert art_config.load_size() == "800"
 
 
 class TestRecursiveScope:
@@ -514,16 +531,13 @@ class TestRecursiveScope:
         showerror.assert_not_called()
         return threading.Thread.call_args.kwargs["args"], save
 
-    def test_the_choice_is_saved_and_handed_to_the_worker(self, tmp_path: Path) -> None:
+    def test_the_choice_is_handed_to_the_worker_without_saving_at_start(
+        self, tmp_path: Path
+    ) -> None:
         args, save = self._start(tmp_path, True)
         assert args[2] is True, "the dry-run flag keeps its slot"
         assert args[3] is True
-        assert ("art_normalizer_recursive", True) in [
-            call.args for call in save.call_args_list
-        ]
-        assert ("art_normalizer_size", "800") in [
-            call.args for call in save.call_args_list
-        ]
+        assert save.call_args_list == []
 
     @pytest.mark.parametrize(
         ("recursive", "line"),

@@ -11,6 +11,10 @@ The window keeps the interactive ``ask`` overwrite rule because it can prompt
 before a live run replaces an existing output.  A Master Driver batch cannot
 prompt, so :data:`CARD_OVERWRITE` is the card's declared parity exception: it
 offers the three batch rules and defaults to ``replace``.
+
+Changed in 4.1.0: all fourteen settings are declared externally saved under
+their shared keys, and the Output Format choices offer only supported outputs
+(PLAN_2026-12-26_parameter_consistency.md audit).
 """
 
 from __future__ import annotations
@@ -29,7 +33,7 @@ from .encoding_options import (
     SAMPLE_RATE_PRESETS,
 )
 from .encoding_options import RESAMPLER as DEFAULT_RESAMPLER
-from .formats import ALL_FORMATS
+from .formats import ALL_OUTPUT_FORMATS
 
 #: Browse dialog title shown by the window and the card's host dialog.
 OUTPUT_DIR_DIALOG_TITLE = "Select Output Directory"
@@ -67,7 +71,7 @@ OUTPUT_FORMAT = ParameterSpec(
     label="Output Format:",
     kind="choice",
     default="mp3",
-    choices=_same_label_choices(ALL_FORMATS),
+    choices=_same_label_choices(ALL_OUTPUT_FORMATS),
     saved_key="converter_output_format",
 )
 
@@ -194,6 +198,15 @@ PARAMETERS: tuple[ParameterSpec, ...] = (
     TARGET_LUFS,
     DITHER,
 )
+
+#: Parameter key -> Master Driver card state variable name.
+STATE_VARIABLES: dict[str, str] = {spec.key: spec.saved_key for spec in PARAMETERS}
+
+#: Every card variable this tool saves in its own shared config store.
+EXTERNAL_CARD_SETTINGS: tuple[str, ...] = tuple(STATE_VARIABLES.values())
+
+#: Card variable -> shared key aliases (the names are already the same).
+CARD_SETTING_ALIASES: dict[str, str] = {}
 
 #: Card overwrite spec: the named parity exception (a batch cannot prompt).
 CARD_OVERWRITE = ParameterSpec(

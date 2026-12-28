@@ -32,6 +32,9 @@ Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
 Changed in 3.5.1: builds the Undo Tag Edits window in all four theme states.
+Changed in 4.1.0: points the shared config at a temporary file while the
+Master Driver window is built, so startup legacy-card migration cannot write
+the developer's real ``audio_suite_config.json``.
 """
 
 from __future__ import annotations
@@ -502,9 +505,17 @@ def _theme(
 
 @contextmanager
 def _driver_window(
-    root: tk.Tk, mode: str, os_theme: str | None, monkeypatch: pytest.MonkeyPatch
+    root: tk.Tk,
+    mode: str,
+    os_theme: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> Iterator[tk.Misc]:
     """The real Master Driver window, built inside one theme state."""
+    monkeypatch.setattr(
+        "audio_suite_shared.suite_config.CONFIG_PATH",
+        tmp_path / "audio_suite_config.json",
+    )
     monkeypatch.setattr(
         "master_driver.app._suite_config.load_last_directory", lambda: ""
     )
@@ -659,10 +670,11 @@ class TestBuiltSurfacesFollowTheTheme:
         self,
         root: tk.Tk,
         monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
         mode: str,
         os_theme: str | None,
     ) -> None:
-        with _driver_window(root, mode, os_theme, monkeypatch) as window:
+        with _driver_window(root, mode, os_theme, monkeypatch, tmp_path) as window:
             _assert_surface_follows_the_theme(window, _state_label(mode, os_theme))
 
     @pytest.mark.parametrize(("mode", "os_theme"), _THEME_STATES, ids=_STATE_IDS)

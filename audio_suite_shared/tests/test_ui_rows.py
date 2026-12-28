@@ -61,6 +61,28 @@ class TestTypedValueBox:
 
         assert var.get() == 4.5
 
+    def test_a_fractional_step_does_not_store_float_noise(
+        self, parent: tk.Frame
+    ) -> None:
+        var = tk.StringVar(parent, value="0.5")
+        text = tk.StringVar(parent, value="0.7")
+
+        ui_rows._apply_typed_value(var, text, 0, 1, 0.05)
+
+        assert var.get() == "0.7"
+        assert text.get() == "0.7"
+
+    def test_a_fractional_typed_value_rounds_to_the_nearest_step(
+        self, parent: tk.Frame
+    ) -> None:
+        var = tk.StringVar(parent, value="0.5")
+        text = tk.StringVar(parent, value="0.73")
+
+        ui_rows._apply_typed_value(var, text, 0, 1, 0.05)
+
+        assert var.get() == "0.75"
+        assert text.get() == "0.75"
+
     def test_an_integer_slider_keeps_an_integer(self, parent: tk.Frame) -> None:
         var = tk.IntVar(parent, value=4)
         text = tk.StringVar(parent, value="7")
@@ -69,6 +91,16 @@ class TestTypedValueBox:
 
         assert var.get() == 7
         assert isinstance(var.get(), int)
+
+    def test_a_typed_whole_value_on_a_string_variable_stays_integer_text(
+        self, parent: tk.Frame
+    ) -> None:
+        var = tk.StringVar(parent, value="120")
+        text = tk.StringVar(parent, value="180")
+
+        ui_rows._apply_typed_value(var, text, 1, 600, 1)
+
+        assert var.get() == "180"
 
     def test_text_that_is_not_a_number_leaves_the_value_alone(
         self, parent: tk.Frame

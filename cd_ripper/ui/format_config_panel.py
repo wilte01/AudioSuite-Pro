@@ -25,6 +25,8 @@ Changed in 4.1.0: the rows are built from the shared parameter definitions, so
 the labels, choices, order and row grouping match the Master Driver card; the
 output folder is one row with the shared Browse title, and each setting is
 loaded from and saved to the shared store (W2-3).
+Changed in 4.1.0: launcher pre-fill suspends trace-driven saves, so CLI values
+never persist and later user edits keep saving normally.
 """
 
 import os
@@ -49,6 +51,7 @@ from cd_ripper.core.cd_ripper_config import (
     load_read_mode,
     load_test_and_copy,
     load_verify,
+    normalize_read_attempts,
     save_cue,
     save_format,
     save_quality,
@@ -59,7 +62,11 @@ from cd_ripper.core.cd_ripper_config import (
     set_output_dir,
 )
 from cd_ripper.core.metadata_resolver import READ_MODES, VERIFY_MODES
-from cd_ripper.ui.rows import bind_dependency_rows, quality_slider_row
+from cd_ripper.ui.rows import (
+    bind_dependency_rows,
+    bind_read_attempts_commit,
+    quality_slider_row,
+)
 
 #: Label column width shared with the Master Driver card rows.
 _LABEL_WIDTH = 22
@@ -70,7 +77,21 @@ class FormatConfigPanel:
 
     def __init__(self, parent: tk.Widget) -> None:
         self.frame = tk.Frame(parent, bg=styles.BG_WHITE)
+        self._persist_suspended = 0
         self._build()
+
+    def suspend_persistence(self) -> None:
+        """Hold trace-driven saves while launcher values are applied."""
+        self._persist_suspended += 1
+
+    def resume_persistence(self) -> None:
+        """Release trace-driven saves after launcher pre-fill."""
+        self._persist_suspended = max(0, self._persist_suspended - 1)
+
+    def _save_if_enabled(self, saver: Any, value: Any) -> None:
+        """Call *saver* unless launcher pre-fill currently holds saves."""
+        if self._persist_suspended == 0:
+            saver(value)
 
     # ── Build ─────────────────────────────────────────────────────────────────
 
@@ -202,47 +223,72 @@ class FormatConfigPanel:
             self.read_mode_var,
             self._attempts_entry,
         )
+        bind_read_attempts_commit(self._attempts_entry, self.read_attempts_var)
 
         # One shared store: any change is the value the other surface opens
         # with (D3, W2-3).  Added after the initial sync so loading a saved
         # value never writes it straight back.
+        self.out_var.trace_add("write", lambda *_args: self.on_out_dir_changed())
         self.fmt_var.trace_add("write", lambda *_args: self._save_format())
         self.quality_var.trace_add(
-            "write", lambda *_args: save_quality(self.quality_var.get())
+            "write",
+            lambda *_args: self._save_if_enabled(save_quality, self.quality_var.get()),
         )
         self.cue_var.trace_add(
-            "write", lambda *_args: save_cue(bool(self.cue_var.get()))
+            "write",
+            lambda *_args: self._save_if_enabled(save_cue, bool(self.cue_var.get())),
         )
         self.verify_var.trace_add(
-            "write", lambda *_args: save_verify(self.verify_var.get())
+            "write",
+            lambda *_args: self._save_if_enabled(save_verify, self.verify_var.get()),
         )
         self.test_copy_var.trace_add(
-            "write", lambda *_args: save_test_and_copy(bool(self.test_copy_var.get()))
+            "write",
+            lambda *_args: self._save_if_enabled(
+                save_test_and_copy, bool(self.test_copy_var.get())
+            ),
         )
         self.read_mode_var.trace_add(
-            "write", lambda *_args: save_read_mode(self.read_mode_var.get())
+            "write",
+            lambda *_args: self._save_if_enabled(
+                save_read_mode, self.read_mode_var.get()
+            ),
         )
         self.read_attempts_var.trace_add(
-            "write", lambda *_args: save_read_attempts(self.read_attempts_var.get())
+            "write",
+            lambda *_args: self._save_if_enabled(
+                save_read_attempts, self.read_attempts_var.get()
+            ),
         )
 
     def _save_format(self) -> None:
         """Persist the format the user picked as its stored lowercase id."""
+        if self._persist_suspended:
+            return
         stored = parameters.OUTPUT_FORMAT.to_stored(self.fmt_var.get())
         save_format(stored or str(parameters.OUTPUT_FORMAT.default))
 
     # ── Output / Format ───────────────────────────────────────────────────────
 
     def on_out_dir_changed(self, _event: Any = None) -> None:
-        path = self.out_var.get().strip()
-        if path and os.path.isdir(path):
-            set_output_dir(path)
+        if self._persist_suspended == 0:
+            set_output_dir(self.out_var.get())
 
     def browse_out(self) -> None:
-        folder = filedialog.askdirectory(title=parameters.OUTPUT_DIR_DIALOG_TITLE)
+        current = self.out_var.get().strip()
+        folder = filedialog.askdirectory(
+            title=parameters.OUTPUT_DIR_DIALOG_TITLE,
+            initialdir=(current if current and os.path.isdir(current) else ""),
+        )
         if folder:
             self.out_var.set(folder)
             set_output_dir(folder)
+
+    def commit_read_attempts(self) -> None:
+        """Write the canonical read-attempt count back into the entry."""
+        normalized = normalize_read_attempts(self.read_attempts_var.get())
+        if self.read_attempts_var.get() != normalized:
+            self.read_attempts_var.set(normalized)
 
     def on_fmt_changed(self, _event: Any = None) -> None:
         self.update_quality_combo()

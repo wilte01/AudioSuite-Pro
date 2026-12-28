@@ -1,6 +1,8 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: treats legacy-migration adopt_* helpers as writers rather
+# than preference reads (parameter-consistency audit).
 """Lock every saved-preference read in a CLI module to an explicit option.
 
 A headless run must let the caller state the choice a GUI window remembers.
@@ -77,8 +79,9 @@ _PREF_MODULE_SUFFIXES = (
 )
 
 #: The reader names on an imported preference module that are writers, not
-#: saved-preference reads the CLI must expose a flag for.
-_WRITER_PREFIXES = ("save_", "delete_")
+#: saved-preference reads the CLI must expose a flag for.  ``adopt_*`` helpers
+#: migrate an old stored value in place and return no preference.
+_WRITER_PREFIXES = ("save_", "delete_", "adopt_")
 
 
 def _normalise_module(module: str | None) -> str:
@@ -174,7 +177,7 @@ def find_preference_reads(source: str, name: str = "<string>") -> list[str]:
 
     Returns:
         Accessor names called on a preference module or imported from one.
-        ``save_*`` and ``delete_*`` writers are excluded.
+        ``save_*``, ``delete_*`` and ``adopt_*`` migration writers are excluded.
     """
     tree = ast.parse(source, filename=name)
     modules, functions = _collect_preference_imports(tree)
@@ -393,6 +396,15 @@ class TestSyntheticModules:
         assert len(violations) == 1
         assert "load_a_new_preference" in violations[0]
         assert "PREFERENCE_FLAGS" in violations[0]
+
+    def test_legacy_migration_writers_are_ignored(self) -> None:
+        source = (
+            "from .utils import api_key\n"
+            "def run():\n"
+            "    api_key.adopt_legacy_card_key()\n"
+        )
+
+        assert lock_violations_for_source(source, "demo/cli.py") == []
 
     def test_directly_imported_loaders_are_checked(self) -> None:
         source = (

@@ -134,3 +134,35 @@ class TestMigrationFromCardSettings:
         config.save_output_dir("D:/New")
         data = json.loads(isolated_config.read_text(encoding="utf-8"))
         assert data["track_splitter_output_dir"] == "D:/New"
+
+
+class TestSliderCanonicalText:
+    """Audit: legacy decimal slider text loads as whole-step canonical text."""
+
+    def test_decimal_text_from_an_old_slider_loads_as_whole_text(
+        self, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "track_splitter_min_silence": "900.0",
+                    "track_splitter_silence_db": "-40.0",
+                    "track_splitter_min_track": "3000.0",
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        assert config.load_min_silence() == "900"
+        assert config.load_silence_db() == "-40"
+        assert config.load_min_track() == "3000"
+
+    def test_save_snaps_to_the_step_and_bounds(self) -> None:
+        config.save_min_silence("904.0")
+        config.save_silence_db("0")
+        config.save_min_track("-50")
+
+        assert config.load_min_silence() == "900"
+        assert config.load_silence_db() == "-45"
+        assert config.load_min_track() == "5000"

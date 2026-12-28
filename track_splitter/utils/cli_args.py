@@ -86,6 +86,7 @@ class TrackSplitterArgs(BaseCLIArgs):
     boundary_given: bool = False
     naming_given: bool = False
     cue_given: bool = False
+    mode_given: bool = False
 
 
 def parse(argv: list[str] | None = None) -> TrackSplitterArgs:
@@ -106,7 +107,8 @@ def parse(argv: list[str] | None = None) -> TrackSplitterArgs:
     args = TrackSplitterArgs()
     if len(argv) < 2:
         return args
-    args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
+    handshake = parse_driver_handshake(argv, _VALUE_OPTIONS)
+    args.apply_handshake(handshake)
     tail = argv[1:]
     args.cue = "--no-cue" not in tail
     values, _ = scan_value_options(tail, _VALUE_OPTIONS)
@@ -115,6 +117,7 @@ def parse(argv: list[str] | None = None) -> TrackSplitterArgs:
     args.boundary_given = "--boundary" in values
     args.naming_given = "--naming" in values
     args.cue_given = "--cue" in tail or "--no-cue" in tail
+    args.mode_given = bool(handshake.mode)
     if args.boundary not in BOUNDARY_RULES:
         expected = ", ".join(BOUNDARY_RULES)
         print_tool_usage_error(

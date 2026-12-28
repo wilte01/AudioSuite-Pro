@@ -13,7 +13,7 @@ An old nested ``card_settings`` copy is read through
 from __future__ import annotations
 
 from audio_suite_shared import suite_config
-from audio_suite_shared.parameter_spec import ParameterSpec
+from audio_suite_shared.parameter_spec import ParameterSpec, canonical_slider_text
 
 from ..core import parameters
 from ..core.models import BOUNDARY_RULES
@@ -43,29 +43,14 @@ def save_output_dir(output_dir: str) -> None:
 
 
 def _load_slider(spec: ParameterSpec) -> str:
-    """Return a saved slider value as text, or the spec's default text."""
-    default_text = f"{spec.default:g}"
-    stored = suite_config.load_shared_preference(spec.saved_key, default_text)
-    if isinstance(stored, bool) or stored is None:
-        return default_text
-    text = str(stored).strip()
-    if not text:
-        return default_text
-    try:
-        number = float(text)
-    except ValueError:
-        return default_text
-    minimum = float(spec.minimum or 0)
-    maximum = float(spec.maximum or 0)
-    if not minimum <= number <= maximum:
-        return default_text
-    return text
+    """Return a saved slider value as canonical text, or its default text."""
+    stored = suite_config.load_shared_preference(spec.saved_key, f"{spec.default:g}")
+    return canonical_slider_text(spec, stored)
 
 
 def _save_slider(spec: ParameterSpec, value: str | int | float) -> None:
-    """Persist a slider value as trimmed text, falling back to its default."""
-    text = str(value).strip() or f"{spec.default:g}"
-    suite_config.save_value(spec.saved_key, text)
+    """Persist a slider value as canonical text, falling back to its default."""
+    suite_config.save_value(spec.saved_key, canonical_slider_text(spec, value))
 
 
 def load_min_silence() -> str:

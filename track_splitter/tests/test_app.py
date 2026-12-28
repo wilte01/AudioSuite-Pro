@@ -434,6 +434,104 @@ class TestSetupParityAndSavedValues:
         finally:
             destroy_tk_tree(top)
 
+    def test_cli_run_start_leaves_saved_preferences_unchanged(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Path,
+    ) -> None:
+        import json
+
+        import audio_suite_shared.suite_config as suite_config
+
+        isolated_preferences.write_text(
+            json.dumps(
+                {
+                    "track_splitter_output_dir": "D:/Saved",
+                    "track_splitter_min_silence": "700",
+                    "track_splitter_silence_db": "-45",
+                    "track_splitter_min_track": "5000",
+                    "track_splitter_boundary": "midpoint",
+                    "track_splitter_naming": "{track}",
+                    "track_splitter_cue": True,
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+        before = isolated_preferences.read_bytes()
+        folder = tmp_path / "music"
+        folder.mkdir()
+        monkeypatch.setattr(sys, "argv", ["track_splitter"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = TrackSplitterApp(
+                top,
+                directory=str(folder),
+                output_dir="D:/Run",
+                min_silence="900",
+                silence_db="-40",
+                min_track="3000",
+                boundary="end",
+                naming="{track} - {title}",
+                cue=False,
+                dry_run=True,
+            )
+            top.update()
+            assert app.min_silence.get() == "900"
+            assert app.silence_db.get() == "-40"
+            assert app.min_track.get() == "3000"
+            assert app.boundary_label.get() == _BOUNDARY_CHOICES[2]
+            assert app.naming.get() == "{track} - {title}"
+            assert app.write_cue.get() is False
+            saved_before = json.loads(before.decode("utf-8"))
+            after_open = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            after_open.pop("track_splitter_window", None)
+            after_open.pop("last_directory", None)
+            assert after_open == saved_before
+            before_run = isolated_preferences.read_bytes()
+
+            monkeypatch.setattr(app, "_live_write_confirmed", lambda **kwargs: True)
+            monkeypatch.setattr("track_splitter.app.threading.Thread", MagicMock())
+            monkeypatch.setattr(app, "_poll_events", lambda: None)
+            app._start_split()
+            assert isolated_preferences.read_bytes() == before_run
+
+            app.min_silence.set("800")
+            data = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            assert data["track_splitter_min_silence"] == "800"
+            assert data["track_splitter_silence_db"] == "-45"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_decimal_cli_slider_values_become_canonical_window_values(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["track_splitter"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = TrackSplitterApp(
+                top,
+                min_silence="900.0",
+                silence_db="-40.0",
+                min_track="3000.0",
+            )
+            assert app.min_silence.get() == "900"
+            assert app.silence_db.get() == "-40"
+            assert app.min_track.get() == "3000"
+            settings = app._settings()
+            assert settings.min_silence_ms == 900
+            assert settings.silence_db == -40.0
+            assert settings.min_track_ms == 3000
+        finally:
+            destroy_tk_tree(top)
+
     def test_driver_handshake_applies_card_defaults_over_saved_preferences(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -492,10 +590,10 @@ class TestSetupParityAndSavedValues:
             ],
         )
         module.main()
-        assert captured["output_dir"] == ""
+        assert captured["output_dir"] is None
         assert captured["boundary"] == "midpoint"
         assert captured["naming"] == "{track:02d} - {title}"
-        assert captured["cue"] is True
+        assert captured["cue"] is None
 
     def test_window_saves_run_values_for_the_card(
         self,

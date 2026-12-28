@@ -42,7 +42,11 @@ from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_rows import spec_text_row
 from cd_ripper.core import cd_ripper_config, parameters
-from cd_ripper.ui.rows import bind_dependency_rows, quality_slider_row
+from cd_ripper.ui.rows import (
+    bind_dependency_rows,
+    bind_read_attempts_commit,
+    quality_slider_row,
+)
 from master_driver.ui.cards._card_base import (
     add_folder_row,
     add_spec_choice_row,
@@ -205,6 +209,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             state.cd_ripper_read_mode,
             attempts_entry,
         )
+        bind_read_attempts_commit(attempts_entry, state.cd_ripper_read_attempts)
 
         add_wrapping_caption(body, parameters.INTERACTIVE_NOTE, pady=(row_pady, 0))
 

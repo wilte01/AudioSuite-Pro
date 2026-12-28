@@ -44,7 +44,8 @@ TRACKS_HINT = (
 #: Card note naming the window-only controls a batch cannot set.
 INTERACTIVE_NOTE = (
     "Note: CD drive selection, Read Disc, MusicBrainz and Discogs lookups, "
-    "and album metadata editing are done in the CD Ripper window."
+    "album metadata editing and the editable track list are done in the "
+    "CD Ripper window."
 )
 
 #: Label of the format-dependent quality slider on both surfaces.

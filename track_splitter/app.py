@@ -1,6 +1,8 @@
 # Changed in 4.1.0: the Setup rows come from Track Splitter's one parameter
 # definition, and the window restores and saves all seven shared preferences
 # (PLAN_2026-12-26_parameter_consistency.md W2-1).
+# Changed in 4.1.0: traces attach after CLI arguments apply, so explicit
+# launcher values stay run-only instead of persisting at run start.
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
 # Guide link; the run summary leaves the window.
 """app.py — the Track Splitter window.
@@ -35,13 +37,11 @@ from tkinter import filedialog, messagebox
 from typing import Any
 
 from audio_suite_shared import styles, suite_config, ui_common
-from audio_suite_shared.cli_helpers import (
-    looks_like_driver_argv,
-    was_launched_from_driver,
-)
+from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
 from audio_suite_shared.launcher import parse_cli_args
+from audio_suite_shared.parameter_spec import canonical_slider_text
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from audio_suite_shared.ui_rows import spec_choice_row, spec_slider_row
@@ -118,9 +118,38 @@ class TrackSplitterApp(SuiteApp):
             dry_run=dry_run,
         )
         super().__init__(root)
+        self._persist_preferences()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         if self.folder_path.get() and self._launched_from_driver:
             self.root.after(500, self._start_split)
+
+    def _persist_preferences(self) -> None:
+        """Save each shared setting when the user changes it."""
+        self.output_path.trace_add(
+            "write", lambda *_a: config.save_output_dir(self.output_path.get())
+        )
+        self.min_silence.trace_add(
+            "write", lambda *_a: config.save_min_silence(self.min_silence.get())
+        )
+        self.silence_db.trace_add(
+            "write", lambda *_a: config.save_silence_db(self.silence_db.get())
+        )
+        self.min_track.trace_add(
+            "write", lambda *_a: config.save_min_track(self.min_track.get())
+        )
+        self.boundary_label.trace_add(
+            "write",
+            lambda *_a: config.save_boundary(
+                parameters.BOUNDARY.to_stored(self.boundary_label.get())
+                or str(parameters.BOUNDARY.default)
+            ),
+        )
+        self.naming.trace_add(
+            "write", lambda *_a: config.save_naming(self.naming.get())
+        )
+        self.write_cue.trace_add(
+            "write", lambda *_a: config.save_cue(bool(self.write_cue.get()))
+        )
 
     def _apply_cli_args(
         self,
@@ -145,13 +174,13 @@ class TrackSplitterApp(SuiteApp):
             self.folder_path.set(directory)
         if output_dir is not None:
             self.output_path.set(output_dir)
-        for var, value in (
-            (self.min_silence, min_silence),
-            (self.silence_db, silence_db),
-            (self.min_track, min_track),
+        for var, spec, value in (
+            (self.min_silence, parameters.MIN_SILENCE, min_silence),
+            (self.silence_db, parameters.SILENCE_DB, silence_db),
+            (self.min_track, parameters.MIN_TRACK, min_track),
         ):
             if value:
-                var.set(value)
+                var.set(canonical_slider_text(spec, value))
         if boundary and parameters.BOUNDARY.to_display(boundary) is not None:
             self.boundary_label.set(parameters.boundary_label(boundary))
         if naming:
@@ -386,13 +415,6 @@ class TrackSplitterApp(SuiteApp):
         # Changed in 3.4.0: ask before a live split writes tracks.
         if not self._live_write_confirmed(is_live=self.run_mode.get() != DRY_MODE):
             return
-        config.save_output_dir(self.output_path.get().strip())
-        config.save_min_silence(self.min_silence.get())
-        config.save_silence_db(self.silence_db.get())
-        config.save_min_track(self.min_track.get())
-        config.save_boundary(settings.boundary)
-        config.save_naming(settings.naming_pattern)
-        config.save_cue(settings.write_cue)
         self.start_btn.config(state="disabled", text="Splitting...")
         self.progress["mode"] = "determinate"
         self.progress["value"] = 0
@@ -544,21 +566,18 @@ def main() -> None:
     from audio_suite_shared.styles import bootstrap_theme
 
     args = parse_cli_args(cli_args.parse)
-    use_driver_state = looks_like_driver_argv()
     root = tk.Tk()
     bootstrap_theme()
     TrackSplitterApp(
         root,
         directory=args.folder_path,
-        output_dir=(
-            args.output_dir if use_driver_state or args.output_dir_given else None
-        ),
+        output_dir=args.output_dir if args.output_dir_given else None,
         min_silence=args.min_silence,
         silence_db=args.silence_db,
         min_track=args.min_track,
-        boundary=(args.boundary if use_driver_state or args.boundary_given else ""),
-        naming=(args.naming if use_driver_state or args.naming_given else ""),
-        cue=args.cue if use_driver_state or args.cue_given else None,
-        dry_run=getattr(args, "live_mode", True) is False,
+        boundary=args.boundary if args.boundary_given else "",
+        naming=args.naming if args.naming_given else "",
+        cue=args.cue if args.cue_given else None,
+        dry_run=(not args.live_mode) if getattr(args, "mode_given", False) else False,
     )
     root.mainloop()

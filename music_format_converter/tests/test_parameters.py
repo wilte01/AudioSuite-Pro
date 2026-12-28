@@ -62,7 +62,9 @@ class TestSharedDefinitions:
         ]
 
     def test_choices_and_defaults_come_from_the_tool_lists(self) -> None:
-        assert parameters.OUTPUT_FORMAT.display_values() == tuple(formats.ALL_FORMATS)
+        assert parameters.OUTPUT_FORMAT.display_values() == tuple(
+            formats.ALL_OUTPUT_FORMATS
+        )
         assert parameters.OUTPUT_FORMAT.default == "mp3"
         assert parameters.OVERWRITE.display_values() == tuple(
             encoding_options.GUI_OVERWRITE_RULES

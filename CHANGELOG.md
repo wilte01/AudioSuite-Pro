@@ -41,11 +41,18 @@ used once, and every bullet belongs to exactly one of them.
   store on first open and removed from the plaintext copy. The
   card's fpcalc field gains Browse, using the same `Select fpcalc Executable`
   dialog as the window, and the driver passes the new `--submit-isrc` and
-  `--album-mode` flags for its switches. The scan scope and MBID region are
-  saved once and shared between the window and the card, so either surface
-  opens on what the other last saved; the credentials stay in their encrypted
-  stores. Existing saved regions, scopes and command lines still work, and the
-  card's old plaintext API key setting is no longer written.
+  `--album-mode` flags for its switches. All twelve non-credential settings -
+  scope, fpcalc path, lookup, tag writing, MusicBrainz, ISRC, region, album
+  match, score and Max Length - are saved once and shared between the window
+  and the card, so either surface opens on what the other last saved; an old
+  saved value of 121 from the card's earlier 5-second slider opens as the
+  120-second default. A folder-only launch keeps the saved values and a
+  command-line flag overrides only its own setting; the CLI now accepts
+  `--no-write-tags` and refuses an out-of-range score or Max Length. Typing a
+  whole number into a slider's value box now stores that whole number, so the
+  Max Length box works on both surfaces. The credentials stay in their
+  encrypted stores. Existing saved regions, scopes and command lines still
+  work, and the card's old plaintext API key setting is no longer written.
 - **Music Format Converter card and window now show the same parameters on
   the same rows with the window's wording.** Both surfaces label `Output
   Directory:`, `Quality Preset:`, `Delete original files after successful
@@ -60,8 +67,16 @@ used once, and every bullet belongs to exactly one of them.
   Rename for If Output Exists with Ask as its default, while the card offers
   Replace, Skip and Rename with Replace as its default because a batch cannot
   prompt; a card note explains the difference, and the converter's Browse
-  dialog uses the shared `Select Output Directory` title. Saved card settings
-  and command lines are unchanged.
+  dialog uses the shared `Select Output Directory` title. All fourteen settings
+  are saved once and shared between the window and the card, so either surface
+  opens on what the other last saved; a saved Ask opens as Replace on the card
+  while the window keeps Ask. The Output Format list offers only supported
+  outputs (APE, MPC and DSF are excluded), and the card's folder scan shows the
+  same warning, colour and fallback choices as the window. The `convert`
+  command now defaults to `mp3` like the window and card, refuses
+  `--target-lufs` values outside -40 to -5 LUFS or off the 0.5 step, and a
+  folder-only launch keeps the saved settings while an explicit flag overrides
+  only that run.
 - **Album Art Normalizer card and window now show the same parameters with
   the same labels, stops and saved values.** Both surfaces offer the same
   `Include subfolders` switch and `Embedded Image Resolution:` slider with
@@ -73,7 +88,8 @@ used once, and every bullet belongs to exactly one of them.
   choice are saved once and shared between the window and the card, so
   either surface opens on the value last saved by the other; an old saved
   card value is read once and moved to the shared setting on the next
-  window run or card save.
+  window run or card save. A launch without `--recursive` keeps the saved
+  scope.
 - **CD Ripper card and window now show the same parameters with the same
   names, order, choices and saved values.** Both surfaces label the format
   `Output Format:` and list `FLAC`, `MP3`, `OGG`, `M4A`, `WAV` and `Opus`
@@ -89,7 +105,9 @@ used once, and every bullet belongs to exactly one of them.
   settings are saved once and shared between the window and the card, so
   either surface opens on the value last saved by the other; an old saved
   card value is read once and moved to the shared setting on the next card
-  save.
+  save. The output folder is saved as you type, and an invalid or
+  below-minimum Read Attempts entry shows 4 again when you leave the field or
+  start the rip.
 - **Channel Tools card and window now show the same parameters with the
   same names, order, choices and saved values.** The card's `Channel rule:`
   row is now `Operation:` and lists the eight rule names; `Width % (stereo
@@ -101,7 +119,14 @@ used once, and every bullet belongs to exactly one of them.
   dual-mono source, invert target and sub-folder choice are saved once and
   shared between the standalone window and the card, so a choice changed
   on one surface opens on the other as well; an old saved card value is
-  read once and moved to the shared setting on the next card save.
+  read once and moved to the shared setting on the next card save. Typing a
+  width snaps it to the nearest 5-step and stores the whole number.
+- **Track Splitter's saved values and slider text match on both surfaces.**
+  Typing a detection value snaps it to the nearest step and shows a whole
+  number, and a saved value opens as that whole number on both surfaces. A
+  launch with no mode flag keeps the saved mode, and a launch that omits a
+  setting's flag preserves its saved value instead of replacing it. Numerical
+  command-line values snap to the same slider steps as the window and card.
 - **Tag-Based File Reorganizer card and window now show the same parameters
   with the same names, order, choices and saved values.** Both surfaces label
   the folder `Destination Directory:`, with the same red required caption

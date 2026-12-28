@@ -21,8 +21,10 @@ Changed in 4.1.0: every row comes from the tool's one parameter definition and
 the shared row builders, matching the window's labels, order, masking and
 slider steps.  The card gains the MusicBrainz identifier region, the ISRC
 submission switch and the MusicBrainz token row, offers Browse for fpcalc, and
-saves the shared scope and region preferences (PLAN_2026-12-26_parameter_consistency.md
-W2-6).
+saves the shared scope, region and maximum-length preferences
+(PLAN_2026-12-26_parameter_consistency.md W2-6).
+Changed in 4.1.0: all twelve non-credential card settings save to the tool's
+shared store on change, so the window opens on what the card showed (audit).
 """
 
 import tkinter as tk
@@ -115,26 +117,31 @@ def _clear_mb_token(state: "AppState") -> None:
 
 
 def _persist_preferences(state: "AppState") -> None:
-    """Save the shared scope and region when the card changes them (D3).
+    """Save every shared setting when the card changes it (D3).
 
     Args:
         state: The Master Driver state holding the card variables.
     """
-
-    def _save_recursive(*_args: object) -> None:
-        """Write the card's scope to the shared store."""
-        fingerprinter_preferences.save_recursive(
-            bool(state.fingerprinter_recursive.get())
+    savers = {
+        "fingerprinter_recursive": fingerprinter_preferences.save_recursive,
+        "fingerprinter_fpcalc": fingerprinter_preferences.save_fpcalc,
+        "fingerprinter_lookup": fingerprinter_preferences.save_lookup,
+        "fingerprinter_write_tags": fingerprinter_preferences.save_write_tags,
+        "fingerprinter_write_mbids": fingerprinter_preferences.save_write_mbids,
+        "fingerprinter_mbid_region": fingerprinter_preferences.save_mbid_region,
+        "fingerprinter_musicbrainz": fingerprinter_preferences.save_musicbrainz,
+        "fingerprinter_write_isrc": fingerprinter_preferences.save_write_isrc,
+        "fingerprinter_submit_isrc": fingerprinter_preferences.save_submit_isrc,
+        "fingerprinter_album_mode": fingerprinter_preferences.save_album_mode,
+        "fingerprinter_threshold": fingerprinter_preferences.save_threshold,
+        "fingerprinter_max_length": fingerprinter_preferences.save_max_length,
+    }
+    for attr, saver in savers.items():
+        variable: tk.Variable = getattr(state, attr)
+        variable.trace_add(
+            "write",
+            lambda *_args, _v=variable, _s=saver: _s(_v.get()),
         )
-
-    def _save_region(*_args: object) -> None:
-        """Write the card's release region to the shared store."""
-        fingerprinter_preferences.save_mbid_region(
-            str(state.fingerprinter_mbid_region.get())
-        )
-
-    state.fingerprinter_recursive.trace_add("write", _save_recursive)
-    state.fingerprinter_mbid_region.trace_add("write", _save_region)
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:

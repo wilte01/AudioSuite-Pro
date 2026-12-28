@@ -14,6 +14,10 @@ Changed in 2.4.1: one driver grammar — ``DriverHandshake``,
 Changed in 3.2.0: ``--recursive``/``--no-recursive`` join the handshake token
 set, so the driver's scan switch is consumed like every other named pair
 instead of being skipped as an unknown token (REC-1).
+Changed in 4.1.0: adds ``mode_flag_given`` and lets folder-pattern apps keep
+their default mode when no mode flag was passed and opt out of generic
+app-specific writes when their own startup handles saved preferences
+(parameter-consistency audit).
 """
 
 from __future__ import annotations
@@ -243,6 +247,20 @@ def apply_handshake_membership(
 
 #: The two tokens the Master Driver puts in the run-mode slot.
 DRIVER_MODE_TOKENS: frozenset[str] = frozenset({"--live", "--dry"})
+
+
+def mode_flag_given(argv: Sequence[str]) -> bool:
+    """Return whether *argv* carries an explicit --live or --dry flag.
+
+    Args:
+        argv: Full argument vector whose first entry is the program name.
+
+    Returns:
+        True when the launcher passed a run-mode flag, so a window can keep
+        its own default when the flag is absent.
+    """
+    return any(token in DRIVER_MODE_TOKENS for token in argv[1:])
+
 
 #: The orchestration tokens that travel beside a mode flag when the driver, not
 #: a person, built the argv.
@@ -542,15 +560,24 @@ class UniversalCLIHandler:
         if args.folder_path and folder_var:
             folder_var.set(args.folder_path)
 
-        # Apply common arguments
-        if hasattr(args, "live_mode") and hasattr(self.app, "run_mode"):
+        # Apply common arguments.  A parser that records ``mode_given`` keeps
+        # the window's own default when neither --live nor --dry was passed.
+        mode_given = getattr(args, "mode_given", None)
+        if (
+            hasattr(args, "live_mode")
+            and hasattr(self.app, "run_mode")
+            and (mode_given is None or mode_given)
+        ):
             self.app.run_mode.set("Live Update" if args.live_mode else "Dry Run")
 
         if hasattr(args, "auto_end") and hasattr(self.app, "auto_end"):
             self.app.auto_end = args.auto_end
 
-        # Apply app-specific arguments
-        self._apply_app_specific_args(args)
+        # Apply app-specific arguments.  An app whose own _apply_cli_args
+        # handles those values opts out so defaults cannot overwrite saved
+        # preferences before its explicit-flag checks run.
+        if kwargs.get("apply_app_specific", True):
+            self._apply_app_specific_args(args)
 
         # Auto-start is driven purely by the parsed argument; callers do not
         # need to supply auto_start_func — the returned bool is the signal.

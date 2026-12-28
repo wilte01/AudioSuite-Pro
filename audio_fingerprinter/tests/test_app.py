@@ -33,6 +33,7 @@ so the tests patch ``suite_app.threading`` rather than this window's module
 (D31).
 """
 
+import json
 import sys
 import tkinter as tk
 from pathlib import Path
@@ -121,6 +122,43 @@ class TestRealAppConstructionD3:
         assert app._parse_max_length() == 1
         app.max_length.get.return_value = "nope"
         assert app._parse_max_length() == 120  # DEFAULT_MAX_LENGTH
+        app.max_length.get.return_value = "180.0"
+        assert app._parse_max_length() == 180
+
+    def test_window_opens_on_saved_max_length(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_fingerprinter.utils import prefs as fp_prefs
+
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        fp_prefs.save_max_length("180")
+
+        app = FingerprinterApp(app_root)
+
+        assert app.max_length.get() == "180"
+
+    def test_window_opens_legacy_rounded_121_as_120(
+        self,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        _isolated_config: Path,
+    ) -> None:
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        _isolated_config.write_text(
+            json.dumps({"card_settings": {"fingerprinter_max_length": "121"}}),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        app = FingerprinterApp(app_root)
+
+        assert app.max_length.get() == "120"
 
 
 class TestStartGuardsD3:
@@ -249,10 +287,9 @@ class TestStartGuardsD3:
         assert built["mbid_region"] == ""
         thread = fake_threading.Thread.call_args
         assert thread.kwargs["target"].__name__ == "_run"
-        # An empty region clears any stale stored value rather than
-        # writing a blank preference.
-        assert saved.get("mbid_region") == ""
-        assert saved.get("fingerprinter_recursive") is False
+        # Window changes persist through their variable traces; a run start
+        # must not bulk-save CLI overrides or default values.
+        assert saved == {}
 
     def test_valid_start_threads_mbid_preferences(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -291,35 +328,26 @@ class TestStartGuardsD3:
 
         assert built["write_mbids"] is True
         # The region reaches the run normalised to the ISO code's
-        # canonical upper case, and is persisted for the next launch.
+        # canonical upper case.  The window trace saves the same value when
+        # the user edits the field.
         assert built["mbid_region"] == "GB"
-        assert saved.get("mbid_region") == "GB"
+        assert saved == {}
 
     def test_invalid_mbid_region_is_cleared_not_stored(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+        self, app_root, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        fake_threading = MagicMock()
-        monkeypatch.setattr("audio_suite_shared.suite_app.threading", fake_threading)
-        monkeypatch.setattr("audio_fingerprinter.app.messagebox", MagicMock())
-        monkeypatch.setattr(
-            "audio_fingerprinter.app.resolve_fpcalc", lambda _p: Path("fpcalc.exe")
-        )
-        saved: dict[str, Any] = {}
-        monkeypatch.setattr(
-            "audio_fingerprinter.app.suite_config.save_value",
-            lambda key, value: saved.update({key: value}),
-        )
-        monkeypatch.setattr("audio_fingerprinter.app.FingerprintParams", dict)
-        app = self._shell()
-        app.folder_path.get.return_value = str(tmp_path)
-        app.fpcalc_path.get.return_value = ""
-        app.lookup_enabled.get.return_value = False
-        app.write_tags.get.return_value = True
-        app.mbid_region.get.return_value = "Europe"
+        from audio_fingerprinter.utils import prefs as fp_prefs
 
-        app.start_processing()
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        fp_prefs.save_mbid_region("GB")
+        app = FingerprinterApp(app_root)
 
-        assert saved.get("mbid_region") == ""
+        app.mbid_region.set("Europe")
+
+        assert fp_prefs.load_mbid_region() == ""
 
 
 class TestRunThreadD3:
@@ -862,37 +890,21 @@ class TestIsrcOutcomeReachesTheDriver:
 class TestSharedPreferenceAndCliWiring:
     """Changed in 4.1.0: W2-6 saves the shared scope and reads shared rows."""
 
-    def test_start_saves_recursive_via_the_shared_store(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    def test_window_change_saves_recursive_via_the_shared_store(
+        self, app_root, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        fake_threading = MagicMock()
-        monkeypatch.setattr("audio_suite_shared.suite_app.threading", fake_threading)
-        monkeypatch.setattr("audio_fingerprinter.app.messagebox", MagicMock())
+        from audio_fingerprinter.utils import prefs as fp_prefs
+
         monkeypatch.setattr(
-            "audio_fingerprinter.app.resolve_fpcalc", lambda _p: Path("fpcalc.exe")
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
         )
-        saved: dict[str, Any] = {}
-        monkeypatch.setattr(
-            "audio_fingerprinter.app.suite_config.save_value",
-            lambda key, value: saved.update({key: value}),
-        )
-        built: dict[str, Any] = {}
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        fp_prefs.save_recursive(False)
+        app = FingerprinterApp(app_root)
 
-        class FakeParams:
-            def __init__(self, **kwargs: Any) -> None:
-                built.update(kwargs)
+        app.recursive.set(True)
 
-        monkeypatch.setattr("audio_fingerprinter.app.FingerprintParams", FakeParams)
-        app = TestStartGuardsD3()._shell()
-        app.folder_path.get.return_value = str(tmp_path)
-        app.fpcalc_path.get.return_value = ""
-        app.lookup_enabled.get.return_value = False
-        app.write_tags.get.return_value = False
-        app.recursive.get.return_value = True
-
-        app.start_processing()
-
-        assert saved.get("fingerprinter_recursive") is True
+        assert fp_prefs.load_recursive() is True
 
     def test_refresh_api_key_status_uses_the_shared_caption(
         self, monkeypatch: pytest.MonkeyPatch
@@ -921,6 +933,184 @@ class TestSharedPreferenceAndCliWiring:
         real_app._apply_cli_args()
 
         assert real_app.album_mode.get() is True
+
+    def test_window_opens_on_all_saved_preferences(self, app_root, monkeypatch):
+        from audio_fingerprinter.utils import prefs as fp_prefs
+
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        fp_prefs.save_fpcalc("C:/Tools/fpcalc.exe")
+        fp_prefs.save_lookup(False)
+        fp_prefs.save_write_tags(True)
+        fp_prefs.save_write_mbids(True)
+        fp_prefs.save_musicbrainz(True)
+        fp_prefs.save_write_isrc(True)
+        fp_prefs.save_submit_isrc(True)
+        fp_prefs.save_album_mode(True)
+        fp_prefs.save_threshold("0.75")
+        fp_prefs.save_mbid_region("gb")
+        fp_prefs.save_recursive(True)
+        fp_prefs.save_max_length("180")
+
+        app = FingerprinterApp(app_root)
+
+        assert app.fpcalc_path.get() == "C:/Tools/fpcalc.exe"
+        assert app.lookup_enabled.get() is False
+        assert app.write_tags.get() is True
+        assert app.write_mbids.get() is True
+        assert app.musicbrainz.get() is True
+        assert app.write_isrc.get() is True
+        assert app.submit_isrc.get() is True
+        assert app.album_mode.get() is True
+        assert app.threshold.get() == "0.75"
+        assert app.mbid_region.get() == "GB"
+        assert app.recursive.get() is True
+        assert app.max_length.get() == "180"
+
+    def test_folder_only_launch_keeps_saved_preferences(
+        self, app_root, monkeypatch, tmp_path: Path
+    ) -> None:
+        from audio_fingerprinter.utils import prefs as fp_prefs
+        from audio_fingerprinter.utils.cli_args import FingerprintArgs
+
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        fp_prefs.save_lookup(False)
+        fp_prefs.save_write_tags(True)
+        fp_prefs.save_threshold("0.75")
+        fp_prefs.save_max_length("180")
+        fp_prefs.save_recursive(True)
+        app = FingerprinterApp(app_root)
+
+        parsed = FingerprintArgs(folder_path=str(tmp_path))
+        monkeypatch.setattr(fp_mod.cli_args, "parse", lambda: parsed)
+        handler = MagicMock()
+        handler.apply_cli_args.side_effect = lambda parsed, folder_var, **_kwargs: (
+            folder_var.set(parsed.folder_path) or False
+        )
+        monkeypatch.setattr(fp_mod, "UniversalCLIHandler", lambda _app: handler)
+
+        app._apply_cli_args()
+
+        assert app.folder_path.get() == str(tmp_path)
+        assert app.lookup_enabled.get() is False
+        assert app.write_tags.get() is True
+        assert app.threshold.get() == "0.75"
+        assert app.max_length.get() == "180"
+        assert app.recursive.get() is True
+
+    def test_folder_only_launch_keeps_saved_preferences_with_real_handler(
+        self, app_root, monkeypatch, tmp_path: Path
+    ) -> None:
+        from audio_fingerprinter.utils import prefs as fp_prefs
+        from audio_fingerprinter.utils.cli_args import FingerprintArgs
+
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        fp_prefs.save_lookup(False)
+        fp_prefs.save_write_tags(True)
+        fp_prefs.save_threshold("0.75")
+        fp_prefs.save_max_length("180")
+        fp_prefs.save_recursive(True)
+        monkeypatch.setattr(
+            fp_mod.cli_args,
+            "parse",
+            lambda: FingerprintArgs(folder_path=str(tmp_path)),
+        )
+
+        app = FingerprinterApp(app_root)
+        app_root.update()
+
+        assert app.folder_path.get() == str(tmp_path)
+        assert app.lookup_enabled.get() is False
+        assert app.write_tags.get() is True
+        assert app.threshold.get() == "0.75"
+        assert app.max_length.get() == "180"
+        assert app.recursive.get() is True
+        assert fp_prefs.load_threshold() == "0.75"
+        assert fp_prefs.load_lookup() is False
+
+    def test_explicit_flags_override_run_without_persisting_with_real_handler(
+        self, app_root, monkeypatch, tmp_path: Path
+    ) -> None:
+        from audio_fingerprinter.utils import prefs as fp_prefs
+        from audio_fingerprinter.utils.cli_args import FingerprintArgs
+
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        fp_prefs.save_lookup(False)
+        fp_prefs.save_threshold("0.75")
+        fp_prefs.save_max_length("180")
+        parsed = FingerprintArgs(
+            folder_path=str(tmp_path),
+            lookup_enabled=True,
+            lookup_given=True,
+            threshold=0.8,
+            threshold_given=True,
+            max_length=300,
+            max_length_given=True,
+            live_mode=True,
+            mode_given=True,
+        )
+        monkeypatch.setattr(fp_mod.cli_args, "parse", lambda: parsed)
+
+        app = FingerprinterApp(app_root)
+        app_root.update()
+
+        assert app.lookup_enabled.get() is True
+        assert app.threshold.get() == "0.8"
+        assert app.max_length.get() == "300"
+        assert app.run_mode.get() == "Live Update"
+        assert fp_prefs.load_lookup() is False
+        assert fp_prefs.load_threshold() == "0.75"
+        assert fp_prefs.load_max_length() == "180"
+
+    def test_explicit_flags_override_saved_preferences(
+        self, app_root, monkeypatch, tmp_path: Path
+    ) -> None:
+        from audio_fingerprinter.utils import prefs as fp_prefs
+        from audio_fingerprinter.utils.cli_args import FingerprintArgs
+
+        monkeypatch.setattr(
+            "audio_fingerprinter.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_fingerprinter"])
+        fp_prefs.save_lookup(False)
+        fp_prefs.save_write_tags(True)
+        fp_prefs.save_threshold("0.75")
+        fp_prefs.save_recursive(True)
+        app = FingerprinterApp(app_root)
+        parsed = FingerprintArgs(
+            folder_path=str(tmp_path),
+            lookup_enabled=True,
+            write_tags=False,
+            threshold=0.8,
+            max_length=300,
+            lookup_given=True,
+            write_tags_given=True,
+            threshold_given=True,
+            max_length_given=True,
+        )
+        monkeypatch.setattr(fp_mod.cli_args, "parse", lambda: parsed)
+        handler = MagicMock()
+        handler.apply_cli_args.return_value = False
+        monkeypatch.setattr(fp_mod, "UniversalCLIHandler", lambda _app: handler)
+
+        app._apply_cli_args()
+
+        assert app.lookup_enabled.get() is True
+        assert app.write_tags.get() is False
+        assert app.threshold.get() == "0.8"
+        assert app.max_length.get() == "300"
+        assert app.recursive.get() is True
 
     def test_browse_fpcalc_reads_the_shared_dialog_settings(
         self, monkeypatch: pytest.MonkeyPatch

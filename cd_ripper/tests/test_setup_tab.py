@@ -11,6 +11,8 @@ Changed in 3.5.1: the Setup tab shows the read-only Disc number and total from
 the matched release.
 
 Changed in 3.5.1: Phase 4 locks the Setup & Lookup and C2 Guide links.
+
+Changed in 4.1.0: locks run-only CLI pre-fill and suspended preference saves.
 """
 
 from __future__ import annotations
@@ -207,3 +209,45 @@ def test_lookup_rows_state_when_to_use_each_source(parent: tk.Frame) -> None:
     assert "Discogs token..." in texts
     hint = str(tab._meta_panel._discogs_status.cget("text"))
     assert hint == "No MusicBrainz match? Uses the album fields above."
+
+
+def test_cli_pre_fill_is_run_only_and_later_edits_save(
+    parent: tk.Frame, tmp_path: Path
+) -> None:
+    """Launcher values reach the widgets without becoming saved preferences."""
+    import audio_suite_shared.suite_config as suite_config
+    from cd_ripper.core import cd_ripper_config
+
+    cd_ripper_config.save_format("flac")
+    cd_ripper_config.save_quality("Level 8 (max compression)")
+    cd_ripper_config.save_cue(False)
+    cd_ripper_config.save_verify("off")
+    cd_ripper_config.save_read_mode("secure")
+    cd_ripper_config.save_read_attempts("4")
+    cd_ripper_config.save_test_and_copy(False)
+    config_file = suite_config.CONFIG_PATH
+    before = config_file.read_bytes()
+    tab = SetupTab(parent, {"tracks": []}, ready_cb=lambda: None)
+
+    tab.apply_cli_settings(
+        output_dir=str(tmp_path),
+        format_label="MP3",
+        cue=True,
+        quality="CBR 320 kbps",
+        verify="accuraterip",
+        read_mode="paranoid",
+        read_attempts="6",
+        test_and_copy=True,
+    )
+
+    assert tab._fmt_panel.out_var.get() == str(tmp_path)
+    assert tab._fmt_panel.fmt_var.get() == "MP3"
+    assert tab._fmt_panel.cue_var.get() is True
+    assert config_file.read_bytes() == before
+    assert cd_ripper_config.load_format() == "flac"
+    assert cd_ripper_config.load_quality() == "Level 8 (max compression)"
+    assert cd_ripper_config.load_cue() is False
+    assert cd_ripper_config.get_output_dir() != str(tmp_path)
+
+    tab._fmt_panel.cue_var.set(True)
+    assert cd_ripper_config.load_cue() is True

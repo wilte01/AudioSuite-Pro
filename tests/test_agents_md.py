@@ -1,3 +1,4 @@
+# Changed in 4.1.0: freezes the new parameter-consistency rule leads.
 """Institutional-memory lock for ``AGENTS.md``.
 
 Four failure modes this file exists to prevent, all seen in this repository:
@@ -121,6 +122,9 @@ RULE_INVENTORY: tuple[str, ...] = (
     "Lock deleted public APIs with an AST test.",
     "Clean up alongside deletion.",
     "A dependency sets the order.",
+    "One specification is the source of truth.",
+    "CLI and launcher overrides are run-only.",
+    "Lock the launch path in a real window, not only with mocks.",
     "Apply it on every surface.",
     "Show the dependency, not only its position.",
     "Lock the order and the pictures.",

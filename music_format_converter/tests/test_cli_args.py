@@ -1,6 +1,9 @@
 """
 Tests for music_format_converter.utils.cli_args
 Covers: parse(), validate_args(), ConverterArgs dataclass
+
+Changed in 4.1.0: locks given-flag tracking and target-loudness validation
+(audit).
 """
 
 import sys
@@ -491,6 +494,21 @@ class TestNormalizeMp3Flag:
     def test_invalid_target_lufs_keeps_default(self, tmp_path):
         args = parse(["prog", str(tmp_path), "--target-lufs", "not-a-number"])
         assert args.target_lufs == -16.0
+
+    @pytest.mark.parametrize("value", ["-40.5", "-4.5", "-14.3"])
+    def test_target_lufs_outside_bounds_or_step_is_refused(self, tmp_path, value):
+        with pytest.raises(SystemExit):
+            parse(["prog", str(tmp_path), "--target-lufs", value])
+
+    def test_explicit_default_target_lufs_is_marked_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--target-lufs", "-16"])
+        assert args.target_lufs == -16.0
+        assert args.target_lufs_given is True
+
+    def test_absent_mode_flag_is_not_given(self, tmp_path):
+        assert parse(["prog", str(tmp_path)]).mode_given is False
+        assert parse(["prog", str(tmp_path), "--dry"]).mode_given is True
+        assert parse(["prog", str(tmp_path), "--live"]).mode_given is True
 
     def test_position_two_flags_recognized(self, tmp_path):
         """--normalize-mp3 immediately after the folder is a valid layout."""

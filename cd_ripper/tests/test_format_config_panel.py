@@ -353,3 +353,62 @@ def test_saved_shared_preferences_open_the_window(parent: tk.Frame) -> None:
     assert panel.read_attempts_var.get() == "6"
     assert panel.test_copy_var.get() is True
     assert str(panel._attempts_entry.cget("state")) == "normal"
+
+
+def test_invalid_read_attempt_type_commits_canonical_text(parent: tk.Frame) -> None:
+    from cd_ripper.core.cd_ripper_config import load_read_attempts
+
+    panel = FormatConfigPanel(parent)
+    panel.read_attempts_var.set("2")
+    panel.commit_read_attempts()
+
+    assert panel.read_attempts_var.get() == "4"
+    assert load_read_attempts() == "4"
+
+
+def test_valid_read_attempt_type_stays_text_and_saves(parent: tk.Frame) -> None:
+    from cd_ripper.core.cd_ripper_config import load_read_attempts
+
+    panel = FormatConfigPanel(parent)
+    panel.read_attempts_var.set("8")
+    panel.commit_read_attempts()
+
+    assert panel.read_attempts_var.get() == "8"
+    assert load_read_attempts() == "8"
+
+
+def test_output_dir_trace_saves_every_typed_path(parent: tk.Frame) -> None:
+    from cd_ripper.core.cd_ripper_config import get_output_dir
+
+    panel = FormatConfigPanel(parent)
+    panel.out_var.set("D:/Rips")
+    assert get_output_dir() == "D:/Rips"
+
+
+def test_suspending_persistence_holds_trace_saves(parent: tk.Frame) -> None:
+    """Launcher pre-fill changes widgets without writing shared preferences."""
+    import audio_suite_shared.suite_config as suite_config
+    from cd_ripper.core import cd_ripper_config
+
+    cd_ripper_config.save_format("flac")
+    cd_ripper_config.save_quality("Level 8 (max compression)")
+    cd_ripper_config.save_cue(False)
+    panel = FormatConfigPanel(parent)
+    config_file = suite_config.CONFIG_PATH
+    before = config_file.read_bytes()
+
+    panel.suspend_persistence()
+    try:
+        panel.out_var.set("D:/Rips")
+        panel.fmt_var.set("MP3")
+        panel.quality_var.set("CBR 320 kbps")
+        panel.cue_var.set(True)
+        panel.on_out_dir_changed()
+        assert config_file.read_bytes() == before
+    finally:
+        panel.resume_persistence()
+
+    assert cd_ripper_config.load_format() == "flac"
+    assert cd_ripper_config.load_cue() is False
+    panel.cue_var.set(True)
+    assert cd_ripper_config.load_cue() is True

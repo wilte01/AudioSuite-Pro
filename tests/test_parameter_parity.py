@@ -30,7 +30,7 @@ from channel_tools.app import ChannelToolsApp
 from channel_tools.core import parameters
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from master_driver.ui.cards import channel_tools_card
-from music_format_converter.core.formats import ALL_FORMATS
+from music_format_converter.core.formats import ALL_OUTPUT_FORMATS
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -320,7 +320,7 @@ EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(
         kind="choice",
         label="Output Format:",
-        choices=tuple(ALL_FORMATS),
+        choices=tuple(ALL_OUTPUT_FORMATS),
         default="mp3",
     ),
     Control(
@@ -765,21 +765,31 @@ class TestAudioFingerprinterParity:
             "fingerprinter_recursive",
             "fingerprinter_fpcalc",
             "fingerprinter_lookup",
-            "fingerprinter_api_key",
+            "acoustid_api_key",
             "fingerprinter_write_tags",
             "fingerprinter_write_mbids",
-            "fingerprinter_mbid_region",
+            "mbid_region",
             "fingerprinter_musicbrainz",
             "fingerprinter_write_isrc",
             "fingerprinter_submit_isrc",
-            "fingerprinter_mb_token",
+            "musicbrainz_token",
             "fingerprinter_album_mode",
             "fingerprinter_threshold",
             "fingerprinter_max_length",
         ]
         assert fp_parameters.EXTERNAL_CARD_SETTINGS == (
             "fingerprinter_recursive",
+            "fingerprinter_fpcalc",
+            "fingerprinter_lookup",
+            "fingerprinter_write_tags",
+            "fingerprinter_write_mbids",
             "fingerprinter_mbid_region",
+            "fingerprinter_musicbrainz",
+            "fingerprinter_write_isrc",
+            "fingerprinter_submit_isrc",
+            "fingerprinter_album_mode",
+            "fingerprinter_threshold",
+            "fingerprinter_max_length",
         )
         assert fp_parameters.CARD_SETTING_ALIASES == {
             "fingerprinter_mbid_region": "mbid_region"
@@ -1380,3 +1390,64 @@ class TestMusicFormatConverterParity:
         )
         utilities_window._browse_output(state)  # type: ignore[arg-type]
         assert calls[-1]["title"] == sentinel
+
+
+class TestLiveToolExternalCardSettings:
+    """Audit: every live tool's parameter variables live in the shared store."""
+
+    @pytest.mark.parametrize(
+        ("module_name", "credentials"),
+        [
+            ("track_splitter.core.parameters", set()),
+            ("channel_tools.core.parameters", set()),
+            ("album_art_normalizer.core.parameters", set()),
+            ("file_reorganizer.core.parameters", set()),
+            ("music_format_converter.core.parameters", set()),
+            (
+                "audio_fingerprinter.core.parameters",
+                {"fingerprinter_api_key", "fingerprinter_mb_token"},
+            ),
+            ("cd_ripper.core.parameters", set()),
+        ],
+    )
+    def test_every_parameter_variable_is_external(
+        self, module_name: str, credentials: set[str]
+    ) -> None:
+        from importlib import import_module
+
+        module = import_module(module_name)
+        state_vars = module.STATE_VARIABLES
+        external = set(module.EXTERNAL_CARD_SETTINGS)
+        aliases = getattr(module, "CARD_SETTING_ALIASES", {})
+        assert external == set(state_vars.values()) - credentials
+        specs = list(module.PARAMETERS)
+        if hasattr(module, "TRACKS"):
+            specs.append(module.TRACKS)
+        for spec in specs:
+            state_var = state_vars[spec.key]
+            if state_var in credentials:
+                continue
+            assert state_var in external
+            assert aliases.get(state_var, state_var) == spec.saved_key
+
+    def test_the_shared_param_validation_rejects_bad_defaults(self) -> None:
+        from audio_suite_shared.parameter_spec import Choice, ParameterSpec
+
+        with pytest.raises(ValueError):
+            ParameterSpec(
+                key="bad",
+                label="Bad:",
+                kind="choice",
+                default="missing",
+                choices=(Choice(label="Shown", stored="other"),),
+            )
+        with pytest.raises(ValueError):
+            ParameterSpec(
+                key="bad",
+                label="Bad:",
+                kind="slider",
+                default=50,
+                minimum=0,
+                maximum=10,
+                step=5,
+            )

@@ -18,6 +18,8 @@ Changed in 1.0.1: parses and exposes the driver's ``--size`` argument.
 
 Changed in 3.2.0: the record carries the driver's ``--recursive`` /
 ``--no-recursive`` choice, so the window mirrors the batch's scan scope.
+Changed in 4.1.0: the scope is tri-state so a standalone launch without a
+scope flag keeps the saved preference instead of the parser default.
 """
 
 from __future__ import annotations
@@ -33,7 +35,6 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -58,7 +59,7 @@ class AlbumArtNormalizerArgs(BaseCLIArgs):
     """CLI arguments for Album Art Normalizer."""
 
     size: str = ""  # --size <pixel-dim> from the Master Driver
-    recursive: bool = DEFAULT_RECURSIVE_SCAN
+    recursive: bool | None = None
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
 

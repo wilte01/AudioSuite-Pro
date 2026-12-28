@@ -6,6 +6,8 @@ Comprehensive test coverage for CLI argument parsing and handlers.
 
 # Changed in 3.2.0: locks ``--recursive``/``--no-recursive`` as handshake tokens
 # and proves the switch alone is not a driver launch (REC-1).
+# Changed in 4.1.0: locks mode_given handling and the app-specific opt-out
+# (parameter-consistency audit).
 from __future__ import annotations
 
 import argparse
@@ -794,6 +796,37 @@ class TestUniversalCLIHandler:
 
         result = handler._apply_no_args_pattern()
         assert result is False
+
+    def test_apply_folder_pattern_honors_mode_given(self) -> None:
+        """A folder-only launch with mode_given=False keeps the window mode."""
+        mock_app = MagicMock()
+        mock_app.run_mode = MagicMock()
+        handler = UniversalCLIHandler(mock_app)
+        args = argparse.Namespace(
+            folder_path="/folder/path",
+            auto_start=False,
+            auto_end=False,
+            live_mode=False,
+            mode_given=False,
+        )
+
+        handler._apply_folder_pattern(args, folder_var=MagicMock())
+
+        mock_app.run_mode.set.assert_not_called()
+
+    def test_apply_folder_pattern_can_skip_app_specific_args(self) -> None:
+        mock_app = MagicMock()
+        mock_app.target_lufs = MagicMock()
+        handler = UniversalCLIHandler(mock_app)
+        args = argparse.Namespace(
+            folder_path="/music", target_lufs=-12.0, auto_start=False, auto_end=False
+        )
+
+        handler._apply_folder_pattern(
+            args, folder_var=MagicMock(), apply_app_specific=False
+        )
+
+        mock_app.target_lufs.set.assert_not_called()
 
     def test_apply_app_specific_args_replaygain(self) -> None:
         """Test app-specific args for ReplayGain/Audio Normalizer."""

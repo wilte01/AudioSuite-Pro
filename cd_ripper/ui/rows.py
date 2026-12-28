@@ -10,6 +10,7 @@ import tkinter as tk
 from audio_suite_shared import styles
 from audio_suite_shared.ui_rows import choice_slider_row, update_choice_slider
 from cd_ripper.core import parameters
+from cd_ripper.core.cd_ripper_config import normalize_read_attempts
 from cd_ripper.core.metadata_resolver import (
     copy_enabled_for_verify_mode,
     read_attempts_enabled,
@@ -107,3 +108,24 @@ def bind_dependency_rows(
     read_mode_var.trace_add("write", _sync_attempts)
     _sync_test_and_copy()
     _sync_attempts()
+
+
+def bind_read_attempts_commit(entry: tk.Entry, var: tk.StringVar) -> None:
+    """Write the canonical read-attempt count back when the entry commits.
+
+    The write trace saves the normalized value to the shared store, but the
+    entry keeps the user's in-progress text until FocusOut or Return; this
+    binding then shows the value the store actually holds.
+
+    Args:
+        entry: The Read Attempts entry widget.
+        var: The StringVar bound to that entry.
+    """
+
+    def _commit(_event: object = None) -> None:
+        normalized = normalize_read_attempts(var.get())
+        if var.get() != normalized:
+            var.set(normalized)
+
+    entry.bind("<FocusOut>", _commit, add="+")
+    entry.bind("<Return>", _commit, add="+")

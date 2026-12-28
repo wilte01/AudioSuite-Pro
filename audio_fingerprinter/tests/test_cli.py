@@ -14,6 +14,7 @@ Changed in 3.1.0: covers the saved release region: an omitted ``--mbid-region`` 
 the window's value, an explicit flag still wins, and nothing saved leaves the tie-break
 empty.
 Changed in 3.2.0: covers the shared ``--recursive`` / ``--no-recursive`` pair.
+Changed in 4.1.0: locks the threshold and max-length CLI bounds and step.
 """
 
 from __future__ import annotations
@@ -884,3 +885,18 @@ class TestRecursiveFlag:
 
         assert result.exit_code == 0, result.output
         assert mock_tool.call_args.kwargs["recursive"] is False
+
+
+class TestSliderOptionValidation:
+    """Threshold and max length share the sliders' bounds and step."""
+
+    def test_threshold_off_step_is_refused(self, tmp_path):
+        result = CliRunner().invoke(fingerprint, [str(tmp_path), "--threshold", "0.33"])
+
+        assert result.exit_code == 2
+        assert "steps of 0.05" in result.output
+
+    def test_max_length_out_of_range_is_refused(self, tmp_path):
+        result = CliRunner().invoke(fingerprint, [str(tmp_path), "--max-length", "0"])
+
+        assert result.exit_code == 2

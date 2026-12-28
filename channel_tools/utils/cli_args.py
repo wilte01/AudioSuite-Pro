@@ -19,6 +19,9 @@ Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E6).
 
 Changed in 3.1.0: accepts ``downmix_bs775``, the published ITU-R BS.775 surround
 fold (F-M3 phase 1).
+Changed in 4.1.0: records which flags were given and normalizes width text to
+whole steps so an omitted flag keeps the saved choice (parameter-consistency
+audit).
 """
 
 from __future__ import annotations
@@ -77,6 +80,11 @@ class ChannelToolsArgs(BaseCLIArgs):
     recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False
     parallel_run: bool = False
+    operation_given: bool = False
+    source_channel_given: bool = False
+    invert_target_given: bool = False
+    recursive_given: bool = False
+    mode_given: bool = False
 
 
 def _width_percent(text: str) -> float:
@@ -120,10 +128,17 @@ def parse(argv: list[str] | None = None) -> ChannelToolsArgs:
     args = ChannelToolsArgs()
     if len(argv) < 2:
         return args
-    args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
-    values, _ = scan_value_options(argv[1:], _VALUE_OPTIONS)
+    handshake = parse_driver_handshake(argv, _VALUE_OPTIONS)
+    args.apply_handshake(handshake)
+    tail = argv[1:]
+    values, _ = scan_value_options(tail, _VALUE_OPTIONS)
     apply_str_options(args, values, _VALUE_OPTIONS)
-    for token in argv[1:]:
+    args.operation_given = "--operation" in values
+    args.source_channel_given = "--source-channel" in values
+    args.invert_target_given = "--invert" in values
+    args.recursive_given = "--recursive" in tail or "--no-recursive" in tail
+    args.mode_given = bool(handshake.mode)
+    for token in tail:
         consume_handshake_token(token, args, ACCEPTED_HANDSHAKE)
 
     try:

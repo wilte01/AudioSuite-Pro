@@ -58,10 +58,15 @@ Changed in 3.2.0: the Setup tab carries the batch's *Include subfolders*
 switch, off by default and remembered in the suite config, and the run report
 names the scan scope (REC-2).
 
-Changed in 4.1.0: the window reads and writes the shared scope and region
-preferences through ``utils/prefs.py``, accepts ``--album-mode``, uses the
-shared API-key status caption and opens the shared fpcalc Browse dialog
-(PLAN_2026-12-26_parameter_consistency.md W2-6).
+Changed in 4.1.0: the window reads and writes the shared scope, region and
+maximum-length preferences through ``utils/prefs.py``, accepts ``--album-mode``,
+uses the shared API-key status caption and opens the shared fpcalc Browse
+dialog (PLAN_2026-12-26_parameter_consistency.md W2-6).  The maximum length
+loads before the Setup tab is built, so the window opens on the value the
+card last saved.
+Changed in 4.1.0: all twelve shared settings open from, save to and trace the
+one store, explicit CLI flags alone override them, and startup migrates the
+legacy card key and maximum length (audit).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -90,7 +95,6 @@ from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
 from .core import file_processor, parameters
 from .core.fingerprinter import (
-    DEFAULT_MAX_LENGTH,
     FPCALC_ENV_VAR,
     SHIPPED_FPCALC,
     resolve_fpcalc,
@@ -164,21 +168,25 @@ class FingerprinterApp(SuiteApp):
     isrc_label: tk.Label
 
     def __init__(self, root: tk.Tk) -> None:
+        # Move legacy encrypted-key and max-length copies before seeding.
+        api_key_store.adopt_legacy_card_key()
+        prefs_store.adopt_legacy_card_max_length()
+
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path = tk.StringVar()
         self.run_mode = tk.StringVar(value="Dry Run")
-        self.lookup_enabled = tk.BooleanVar(value=True)
-        self.write_tags = tk.BooleanVar(value=False)
-        self.write_mbids = tk.BooleanVar(value=False)
+        self.lookup_enabled = tk.BooleanVar(value=prefs_store.load_lookup())
+        self.write_tags = tk.BooleanVar(value=prefs_store.load_write_tags())
+        self.write_mbids = tk.BooleanVar(value=prefs_store.load_write_mbids())
         self.mbid_region = tk.StringVar(value=prefs_store.load_mbid_region())
-        self.musicbrainz = tk.BooleanVar(value=False)
-        self.write_isrc = tk.BooleanVar(value=False)
-        self.submit_isrc = tk.BooleanVar(value=False)
-        self.album_mode = tk.BooleanVar(value=False)
+        self.musicbrainz = tk.BooleanVar(value=prefs_store.load_musicbrainz())
+        self.write_isrc = tk.BooleanVar(value=prefs_store.load_write_isrc())
+        self.submit_isrc = tk.BooleanVar(value=prefs_store.load_submit_isrc())
+        self.album_mode = tk.BooleanVar(value=prefs_store.load_album_mode())
         self.recursive = tk.BooleanVar(value=prefs_store.load_recursive())
-        self.threshold = tk.StringVar(value=_DEFAULT_THRESHOLD)
-        self.max_length = tk.StringVar(value=str(DEFAULT_MAX_LENGTH))
-        self.fpcalc_path = tk.StringVar()
+        self.threshold = tk.StringVar(value=prefs_store.load_threshold())
+        self.max_length = tk.StringVar(value=prefs_store.load_max_length())
+        self.fpcalc_path = tk.StringVar(value=prefs_store.load_fpcalc())
         self.api_key = tk.StringVar()
         self.api_key_status = tk.StringVar()
         self.mb_token = tk.StringVar()
@@ -203,8 +211,11 @@ class FingerprinterApp(SuiteApp):
 
         super().__init__(root)
 
-        # ── Apply CLI arguments ───────────────────────────────────────────────
+        # ── Apply CLI arguments before tracing ────────────────────────────────
+        # A CLI value overrides a saved preference for this run only, so it
+        # must not write back through the preference traces.
         self._apply_cli_args()
+        self._persist_preferences()
 
         # ── Restore last-used directory (if not set by CLI) ───────────────────
         if not self.folder_path.get():
@@ -366,6 +377,29 @@ class FingerprinterApp(SuiteApp):
             self.fpcalc_path.set(path)
             self._update_fpcalc_status()
 
+    def _persist_preferences(self) -> None:
+        """Save every shared setting when its window variable changes (D3)."""
+        savers = {
+            "lookup_enabled": prefs_store.save_lookup,
+            "write_tags": prefs_store.save_write_tags,
+            "write_mbids": prefs_store.save_write_mbids,
+            "mbid_region": prefs_store.save_mbid_region,
+            "musicbrainz": prefs_store.save_musicbrainz,
+            "write_isrc": prefs_store.save_write_isrc,
+            "submit_isrc": prefs_store.save_submit_isrc,
+            "album_mode": prefs_store.save_album_mode,
+            "recursive": prefs_store.save_recursive,
+            "threshold": prefs_store.save_threshold,
+            "max_length": prefs_store.save_max_length,
+            "fpcalc_path": prefs_store.save_fpcalc,
+        }
+        for attr, saver in savers.items():
+            variable: tk.Variable = getattr(self, attr)
+            variable.trace_add(
+                "write",
+                lambda *_args, _v=variable, _s=saver: _s(_v.get()),
+            )
+
     # ── CLI handling ──────────────────────────────────────────────────────────
 
     def _apply_cli_args(self) -> None:
@@ -382,25 +416,37 @@ class FingerprinterApp(SuiteApp):
         should_auto_start = cli_handler.apply_cli_args(
             parsed,
             folder_var=self.folder_path,
+            apply_app_specific=False,
         )
 
-        self.lookup_enabled.set(parsed.lookup_enabled)
-        self.recursive.set(bool(parsed.recursive))
-        self.write_tags.set(parsed.write_tags)
-        self.write_mbids.set(parsed.write_mbids)
-        self.musicbrainz.set(parsed.musicbrainz)
-        self.write_isrc.set(parsed.write_isrc)
-        self.submit_isrc.set(parsed.submit_isrc)
-        self.album_mode.set(parsed.album_mode)
-        if parsed.mbid_region:
+        defaults = cli_args.FingerprintArgs()
+        if parsed.lookup_given or parsed.lookup_enabled != defaults.lookup_enabled:
+            self.lookup_enabled.set(parsed.lookup_enabled)
+        if parsed.recursive_given or parsed.recursive != defaults.recursive:
+            self.recursive.set(bool(parsed.recursive))
+        if parsed.write_tags_given or parsed.write_tags != defaults.write_tags:
+            self.write_tags.set(parsed.write_tags)
+        if parsed.write_mbids_given or parsed.write_mbids != defaults.write_mbids:
+            self.write_mbids.set(parsed.write_mbids)
+        if parsed.musicbrainz_given or parsed.musicbrainz != defaults.musicbrainz:
+            self.musicbrainz.set(parsed.musicbrainz)
+        if parsed.write_isrc_given or parsed.write_isrc != defaults.write_isrc:
+            self.write_isrc.set(parsed.write_isrc)
+        if parsed.submit_isrc_given or parsed.submit_isrc != defaults.submit_isrc:
+            self.submit_isrc.set(parsed.submit_isrc)
+        if parsed.album_mode_given or parsed.album_mode != defaults.album_mode:
+            self.album_mode.set(parsed.album_mode)
+        if parsed.mbid_region_given or parsed.mbid_region != defaults.mbid_region:
             self.mbid_region.set(parsed.mbid_region)
-        self.threshold.set(str(parsed.threshold))
-        self.max_length.set(str(parsed.max_length))
-        if parsed.fpcalc_path:
+        if parsed.threshold_given or parsed.threshold != defaults.threshold:
+            self.threshold.set(prefs_store.normalize_threshold(parsed.threshold))
+        if parsed.max_length_given or parsed.max_length != defaults.max_length:
+            self.max_length.set(prefs_store.normalize_max_length(parsed.max_length))
+        if parsed.fpcalc_given or parsed.fpcalc_path != defaults.fpcalc_path:
             self.fpcalc_path.set(parsed.fpcalc_path)
         if parsed.api_key:
             self._cli_api_key = parsed.api_key
-        if parsed.live_mode is not None:
+        if parsed.mode_given or parsed.live_mode != defaults.live_mode:
             self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
 
         if should_auto_start:
@@ -425,11 +471,7 @@ class FingerprinterApp(SuiteApp):
         return max(0.0, min(value, 1.0))
 
     def _parse_max_length(self) -> int:
-        try:
-            value = int(self.max_length.get().strip())
-        except ValueError:
-            value = DEFAULT_MAX_LENGTH
-        return max(1, min(value, 600))
+        return int(prefs_store.normalize_max_length(self.max_length.get()))
 
     def start_processing(self) -> None:
         """Start fingerprinting with validation and error handling."""
@@ -496,8 +538,6 @@ class FingerprinterApp(SuiteApp):
             threshold = self._parse_threshold()
             max_length = self._parse_max_length()
             recursive = self.recursive.get()
-            prefs_store.save_recursive(bool(recursive))
-            self._persist_mbid_region()
 
             # Changed in 3.4.0: ask before a live run writes.
             if not self._live_write_confirmed():

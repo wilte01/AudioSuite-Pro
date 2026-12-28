@@ -51,7 +51,8 @@ is the way to check the settings before a long run.
 The gaps come from FFmpeg's own `silencedetect` filter, so the two levels are
 measured on the decoded audio rather than guessed from the waveform display.
 All three settings are sliders: each shows the value it currently holds above
-the track and the range it accepts to the right.
+the track and the range it accepts to the right. Typing a value snaps it to the
+nearest step and shows it as a whole number on both surfaces.
 
 - **Minimum silence (ms): **The shortest run of silence treated as a boundary, default 700 ms, from 50 to 5000 ms. A shorter dip - a breath between phrases, a quiet bar - is part of the track and never cuts it. Lower it for recordings with short gaps, raise it when a quiet passage is being mistaken for a break.
 - **Silence threshold (dBFS): **The level at or below which audio counts as silence, default -45 dBFS, relative to full scale, from -120 to -1 dBFS. A hissy cassette transfer may need a higher threshold (-40 or -35); a recording with a quiet outro may need a lower one.
@@ -153,11 +154,12 @@ audiosuite split "D:\Music\Live" --no-cue --json
 The Master Driver's card shows the same seven rows as this window, with the same
 labels, choice order, steps and bounds. The window and the card save those
 settings in the same place, so either surface opens on the value last saved by
-the other. The card passes the folder, the mode, the detection settings, the
+the other, and a typed slider value snaps to the same whole-number step on both. The card passes the folder, the mode, the detection settings, the
 output folder, the boundary, the naming pattern and the CUE sheet choice to the
-window, so a driver batch run and a standalone launch split the same way. A
-blank or bad naming pattern shows the required caption or the tool's reason, and
-a bad pattern marks the step Blocked before launch.
+window, so a driver batch run and a standalone launch split the same way.
+Numerical command-line values snap to the same slider steps as the window and
+card. A blank or bad naming pattern shows the required caption or the tool's
+reason, and a bad pattern marks the step Blocked before launch.
 
 ## Troubleshooting
 

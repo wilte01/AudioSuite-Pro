@@ -32,10 +32,13 @@ two-ended range from the same pieces as the standalone tools.
 # (PLAN_2026-12-26_parameter_consistency.md P0-3, CT-3, W2-2).  A folder field
 # and a single-line text field share one row builder each (W2-3).  A choice
 # slider can show labels while writing stored ids through
-# ``spec_choice_slider_row`` (W2-4).
+# ``spec_choice_slider_row`` (W2-4).  A typed whole value on a slider with a
+# whole-number step stays integer text, so the Audio Fingerprinter's
+# whole-second length parser accepts it.
 
 import tkinter as tk
 from collections.abc import Sequence
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from tkinter import ttk
 from typing import Any, Callable, cast
 
@@ -623,17 +626,32 @@ def _apply_typed_value(
         resolution: Step between selectable values.
     """
     try:
-        value = float(text.get().strip())
-    except (TypeError, ValueError):
+        amount = Decimal(text.get().strip())
+    except (InvalidOperation, TypeError, ValueError):
         text.set(_format_number(var.get()))
         return
-    value = min(to, max(from_, value))
-    if resolution:
-        value = min(to, max(from_, round(value / resolution) * resolution))
-    if isinstance(var, tk.IntVar):
-        var.set(int(round(value)))
+    if not amount.is_finite():
+        text.set(_format_number(var.get()))
+        return
+    low = Decimal(str(from_))
+    high = Decimal(str(to))
+    step = Decimal(str(resolution)) if resolution else Decimal(0)
+    amount = min(high, max(low, amount))
+    if step > 0:
+        steps = ((amount - low) / step).to_integral_value(rounding=ROUND_HALF_EVEN)
+        amount = min(high, max(low, low + steps * step))
+    # An integer step keeps whole values whole even when the slider is bound
+    # to a StringVar: storing 180.0 turned the fingerprinter's integer parser
+    # into a failed conversion and fell back to its default.  Decimal keeps a
+    # fractional step such as 0.05 from storing 0.7000000000000001.
+    if isinstance(var, tk.IntVar) or (
+        step == step.to_integral_value() and amount == amount.to_integral_value()
+    ):
+        var.set(int(amount))
+    elif isinstance(var, tk.StringVar):
+        var.set(format(amount.normalize(), "f"))
     else:
-        var.set(value)
+        var.set(float(amount))
     text.set(_format_number(var.get()))
 
 

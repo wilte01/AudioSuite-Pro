@@ -20,6 +20,8 @@ Changed in 4.1.0: the missing-folder prompt uses the shared Browse dialog
 title, so both surfaces name it the same way; the top padding is trimmed so
 the bottom Guide link still fits the 900x950 figure after the shared row
 grouping added rows (W2-3).
+Changed in 4.1.0: CLI pre-fill suspends preference saves, so launcher values
+reach the rip without being persisted as user choices.
 """
 
 import os
@@ -169,27 +171,34 @@ class SetupTab:
             quality: The format's quality label from ``--quality``.
             verify: The verification mode from ``--verify``.
         """
-        if output_dir:
-            self._fmt_panel.out_var.set(output_dir)
-            self._fmt_panel.on_out_dir_changed()
-        if format_label:
-            self._fmt_panel.fmt_var.set(format_label)
-        if cue:
-            self._fmt_panel.cue_var.set(True)
-        # Changed in 3.4.0: the level follows the format, because each format
-        # owns its own preset list; the mode is one of the ripper's own.
-        if quality:
-            self._fmt_panel.apply_quality(quality)
-        if verify:
-            self._fmt_panel.apply_verify(verify)
-        if read_mode:
-            self._fmt_panel.apply_read_mode(read_mode)
-        if read_attempts:
-            self._fmt_panel.apply_read_attempts(read_attempts)
-        if test_and_copy:
-            self._fmt_panel.apply_test_and_copy(True)
+        panel = self._fmt_panel
+        panel.suspend_persistence()
+        try:
+            if output_dir:
+                panel.out_var.set(output_dir)
+                panel.on_out_dir_changed()
+            if format_label:
+                panel.fmt_var.set(format_label)
+            if cue:
+                panel.cue_var.set(True)
+            # Changed in 3.4.0: the level follows the format, because each
+            # format owns its own preset list; the mode is one of the
+            # ripper's own.
+            if quality:
+                panel.apply_quality(quality)
+            if verify:
+                panel.apply_verify(verify)
+            if read_mode:
+                panel.apply_read_mode(read_mode)
+            if read_attempts:
+                panel.apply_read_attempts(read_attempts)
+            if test_and_copy:
+                panel.apply_test_and_copy(True)
+        finally:
+            panel.resume_persistence()
 
     def _proceed(self) -> None:
+        self._fmt_panel.commit_read_attempts()
         tracks = self.state.get("tracks", [])
         cli_filter = self.state.get("cli_track_filter")
         if cli_filter:
@@ -212,7 +221,11 @@ class SetupTab:
                 "Output Folder Required",
                 "Please choose an output folder before proceeding.",
             )
-            folder = filedialog.askdirectory(title=parameters.OUTPUT_DIR_DIALOG_TITLE)
+            current = self._fmt_panel.out_var.get().strip()
+            folder = filedialog.askdirectory(
+                title=parameters.OUTPUT_DIR_DIALOG_TITLE,
+                initialdir=(current if current and os.path.isdir(current) else ""),
+            )
             if not folder:
                 return
             self._fmt_panel.out_var.set(folder)

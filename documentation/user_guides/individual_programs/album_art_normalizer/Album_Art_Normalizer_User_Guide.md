@@ -73,7 +73,7 @@ python -m audio_suite_shared.cli_app artnormalize <folder>\
 python -m audio_suite_shared.cli_app artnormalize <folder> --size 1000\
 python -m audio_suite_shared.cli_app artnormalize <folder> --size 1200 --json
 
-The --size option is an integer square dimension and defaults to 800. `--recursive` also reads sub-folders; `--no-recursive` scans the selected folder only. The --json option prints the result as formatted JSON; otherwise the command prints processed, skipped, error, and elapsed-time values.
+The --size option is an integer square dimension and defaults to 800. `--recursive` also reads sub-folders; `--no-recursive` scans the selected folder only; omitting both keeps the scope last saved by the window or card. The --json option prints the result as formatted JSON; otherwise the command prints processed, skipped, error, and elapsed-time values.
 
 ## Master Driver
 

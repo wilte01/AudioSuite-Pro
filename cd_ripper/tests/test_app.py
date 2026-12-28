@@ -9,6 +9,7 @@ Changed in 3.3.0: the window it builds is torn down through
 so suite teardown is shorter and nothing a test asserts changes.
 
 Changed in 3.5.1: locks the Quick Help button and its CD Ripper section index.
+Changed in 4.1.0: locks run-only CLI pre-fill so saved preferences stay unchanged.
 """
 
 import tkinter as tk
@@ -45,6 +46,40 @@ class TestAppConstructionAndTabFlowD3:
         assert app.state["tracks"] == []
         assert app.rip_tab is not None
         assert app.results_tab is not None
+
+    def test_cli_launch_keeps_saved_preferences_and_later_edits_save(
+        self, app_root, monkeypatch, tmp_path
+    ) -> None:
+        import json
+
+        import audio_suite_shared.suite_config as suite_config
+        from cd_ripper.core import cd_ripper_config
+
+        cd_ripper_config.save_format("flac")
+        cd_ripper_config.save_cue(False)
+        config_file = suite_config.CONFIG_PATH
+        before = config_file.read_bytes()
+        app = CDRipperApp(
+            app_root,
+            output_dir=str(tmp_path),
+            format="mp3",
+            cue=True,
+        )
+        app_root.update()
+        before_data = json.loads(before.decode("utf-8"))
+        after_data = json.loads(config_file.read_text(encoding="utf-8"))
+        for key in ("cd_ripper_window", "last_directory"):
+            before_data.pop(key, None)
+            after_data.pop(key, None)
+        assert after_data == before_data
+        panel = app.setup_tab._fmt_panel
+        assert panel.out_var.get() == str(tmp_path)
+        assert panel.fmt_var.get() == "MP3"
+        assert panel.cue_var.get() is True
+        assert cd_ripper_config.load_format() == "flac"
+        assert cd_ripper_config.load_cue() is False
+        panel.fmt_var.set("WAV")
+        assert cd_ripper_config.load_format() == "wav"
 
     def test_the_glossary_button_opens_the_glossary(
         self, app_root, monkeypatch

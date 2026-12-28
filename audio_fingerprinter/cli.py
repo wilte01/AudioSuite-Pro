@@ -33,6 +33,9 @@ preference instead of an empty one.
 Changed in 3.2.0: offers the shared ``--recursive/--no-recursive`` pair, off by
 default, so the run scans the selected folder unless sub-folders are asked for
 (REC-2).
+Changed in 4.1.0: the threshold and maximum-length defaults, bounds and step
+validation come from the shared parameter definitions, and startup migrates a
+legacy card API key (PLAN_2026-12-26_parameter_consistency.md audit).
 """
 
 from __future__ import annotations
@@ -54,8 +57,10 @@ from audio_suite_shared.cli_base import (
     finish_run,
     folder_run_lock,
 )
+from audio_suite_shared.parameter_spec import slider_value_error
 
 from .core.models import FingerprintParams, isrc_submission_note
+from .core.parameters import MAX_LENGTH, MIN_SCORE
 
 
 @cli.command()
@@ -75,14 +80,16 @@ from .core.models import FingerprintParams, isrc_submission_note
 )
 @click.option(
     "--threshold",
-    default=0.5,
-    type=float,
+    default=float(MIN_SCORE.default),
+    type=click.FloatRange(
+        float(MIN_SCORE.minimum or 0.0), float(MIN_SCORE.maximum or 1.0)
+    ),
     help="Minimum AcoustID match score (0.0-1.0).",
 )
 @click.option(
     "--max-length",
-    default=120,
-    type=int,
+    default=int(MAX_LENGTH.default),
+    type=click.IntRange(int(MAX_LENGTH.minimum or 1), int(MAX_LENGTH.maximum or 600)),
     help="Maximum analysed duration in seconds passed to fpcalc.",
 )
 @click.option("--fpcalc", default=None, type=click.Path(), help="Path to fpcalc.")
@@ -199,15 +206,20 @@ def fingerprint(
     from .core.file_processor import run_fingerprinting
     from .core.musicbrainz_client import MBAAuthMethod
     from .utils import prefs
-    from .utils.api_key import load_api_key
+    from .utils.api_key import adopt_legacy_card_key, load_api_key
     from .utils.musicbrainz_token import build_auth
 
     ctx = click.get_current_context()
+    for spec, value in ((MIN_SCORE, threshold), (MAX_LENGTH, max_length)):
+        error = slider_value_error(spec, value)
+        if error:
+            raise click.BadParameter(error)
     if ctx.get_parameter_source("mbid_region") is ParameterSource.DEFAULT:
         # The window remembers the release region; a headless run must break
         # the same ties with the same preference.
         mbid_region = prefs.load_mbid_region()
 
+    adopt_legacy_card_key()
     key = api_key or load_api_key()
     if lookup and not key:
         raise click.ClickException(

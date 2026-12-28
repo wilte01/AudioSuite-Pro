@@ -9,11 +9,16 @@ lookup helpers only; it builds no widgets and reads no files.
 Changed in 4.1.0: adds the ``choice_slider`` control kind: a fixed choice list
 shown as a slider that snaps to its stops while storing each choice's id
 (W2-4).
+
+Changed in 4.1.0: adds the shared slider value checks and canonical text helper
+used by saved preferences, command-line arguments and launcher values.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from typing import Any
 
 #: Control kinds a specification may describe.
@@ -113,6 +118,11 @@ class ParameterSpec:
             raise ValueError(
                 f"ParameterSpec {self.key!r} has duplicate choice stored ids."
             )
+        if self.kind in {"choice", "choice_slider"} and self.default not in stored:
+            raise ValueError(
+                f"ParameterSpec {self.key!r} default {self.default!r} is not "
+                "one of its stored choices."
+            )
         if self.kind == "slider":
             if self.minimum is None or self.maximum is None:
                 raise ValueError(
@@ -127,6 +137,26 @@ class ParameterSpec:
                 raise ValueError(
                     f"ParameterSpec {self.key!r} must have a positive step."
                 )
+            try:
+                default_number = float(self.default)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    f"ParameterSpec {self.key!r} slider default must be numeric."
+                ) from None
+            if not math.isfinite(default_number) or not (
+                self.minimum <= default_number <= self.maximum
+            ):
+                raise ValueError(
+                    f"ParameterSpec {self.key!r} default {self.default!r} is "
+                    "outside its slider bounds."
+                )
+            if self.step is not None:
+                steps = (default_number - self.minimum) / self.step
+                if not math.isclose(steps, round(steps), rel_tol=0.0, abs_tol=1e-9):
+                    raise ValueError(
+                        f"ParameterSpec {self.key!r} default {self.default!r} "
+                        "is not on its slider step."
+                    )
 
     def display_values(self) -> tuple[str, ...]:
         """Return the displayed choices in display order.
@@ -190,3 +220,78 @@ class ParameterSpec:
             The matching label, or the default's label for an unknown id.
         """
         return self.to_display(stored) or self.default_display()
+
+
+def canonical_slider_text(spec: ParameterSpec, value: object) -> str:
+    """Return a slider value as canonical text inside its bounds and on step.
+
+    Args:
+        spec: Slider specification that supplies bounds, step and default.
+        value: Raw value from a saved preference or a launcher argument.
+
+    Returns:
+        Canonical text on the slider's step, or the default text when *value*
+        is not a finite number inside the slider bounds.
+
+    Raises:
+        ValueError: When *spec* is not a slider specification.
+    """
+    if spec.kind != "slider":
+        raise ValueError(f"ParameterSpec {spec.key!r} is not a slider.")
+    default_text = f"{spec.default:g}"
+    if isinstance(value, bool) or value is None:
+        return default_text
+    text = str(value).strip()
+    if not text:
+        return default_text
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        return default_text
+    if not number.is_finite():
+        return default_text
+    minimum = Decimal(str(spec.minimum if spec.minimum is not None else 0))
+    maximum = Decimal(str(spec.maximum if spec.maximum is not None else 0))
+    if not minimum <= number <= maximum:
+        return default_text
+    step = Decimal(str(spec.step)) if spec.step else Decimal(0)
+    if step > 0:
+        stops = ((number - minimum) / step).to_integral_value(rounding=ROUND_HALF_EVEN)
+        number = min(maximum, max(minimum, minimum + stops * step))
+    return format(number.normalize(), "f")
+
+
+def slider_value_error(spec: ParameterSpec, value: object) -> str:
+    """Return a user-facing error for a slider value, or an empty string.
+
+    Args:
+        spec: Slider specification that supplies bounds and step.
+        value: Numeric value parsed from a command-line argument.
+
+    Returns:
+        A sentence naming the failed rule, or ``""`` when the value is valid.
+
+    Raises:
+        ValueError: When *spec* is not a slider specification.
+    """
+    if spec.kind != "slider":
+        raise ValueError(f"ParameterSpec {spec.key!r} is not a slider.")
+    label = spec.label.rstrip(":").strip()
+    if isinstance(value, bool) or value is None:
+        return f"{label} must be a number."
+    try:
+        number = Decimal(str(value).strip())
+    except InvalidOperation:
+        return f"{label} must be a number."
+    if not number.is_finite():
+        return f"{label} must be a number."
+    minimum = Decimal(str(spec.minimum if spec.minimum is not None else 0))
+    maximum = Decimal(str(spec.maximum if spec.maximum is not None else 0))
+    if not minimum <= number <= maximum:
+        return f"{label} must be between {minimum:g} and {maximum:g}."
+    if spec.step:
+        step = Decimal(str(spec.step))
+        steps = (number - minimum) / step
+        if steps != steps.to_integral_value():
+            return f"{label} must be in steps of {step:g}."
+    return ""

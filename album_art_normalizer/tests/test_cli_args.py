@@ -1,4 +1,6 @@
 # Changed in 3.2.0: the recursive scan handshake (REC-2).
+# Changed in 4.1.0: the recursive scope is tri-state so an omitted flag keeps
+# the saved choice (parameter-consistency audit).
 """
 Tests for album_art_normalizer.utils.cli_args
 Covers: parse(), AlbumArtNormalizerArgs dataclass,
@@ -195,9 +197,7 @@ class TestRecursiveHandshake:
     """The driver's scope pair reaches the record the window mirrors (REC-2)."""
 
     def test_it_defaults_to_the_shared_constant(self):
-        from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
-
-        assert AlbumArtNormalizerArgs().recursive is DEFAULT_RECURSIVE_SCAN
+        assert AlbumArtNormalizerArgs().recursive is None
 
     def test_the_positive_token_turns_it_on(self, tmp_path):
         args = parse(

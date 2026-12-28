@@ -68,7 +68,14 @@ card and the window open on one shared value (D3, CT-5, W2-1, W2-2, W2-3,
 W2-4).
 Changed in 4.1.0: the Audio Fingerprinter gains the ISRC submission and Album
 Match switches, the masked MusicBrainz token and status variables, and seeds
-its scope and release region from the shared store (D3, W2-6).
+its scope, release region and maximum analysis length from the shared store
+(D3, W2-6).  The maximum-length seed corrects the old card's rounded 121 to
+the 120-second default.
+Changed in 4.1.0: all fourteen Music Format Converter variables seed from the
+converter's shared store and are declared externally saved, and the initial
+format list excludes unsupported outputs (audit).
+Changed in 4.1.0: all twelve non-credential Audio Fingerprinter variables
+seed from the tool's shared store and are declared externally saved (audit).
 """
 
 from __future__ import annotations
@@ -111,11 +118,8 @@ from file_reorganizer.core.parameters import (
 )
 from file_reorganizer.utils import config as file_reorganizer_config
 from library_stats.utils.cli_args import INCREMENTAL_SCAN
-from music_format_converter.core.encoding_options import (
-    RATE_MODES as CONVERTER_RATE_MODES,
-)
-from music_format_converter.core.encoding_options import (
-    RESAMPLER as CONVERTER_RESAMPLER,
+from music_format_converter.core.formats import (
+    ALL_OUTPUT_FORMATS as CONVERTER_ALL_OUTPUT_FORMATS,
 )
 from music_format_converter.core.formats import (
     LOSSLESS_FORMATS as CONVERTER_LOSSLESS_FORMATS,
@@ -123,6 +127,10 @@ from music_format_converter.core.formats import (
 from music_format_converter.core.formats import (
     LOSSY_FORMATS as CONVERTER_LOSSY_FORMATS,
 )
+from music_format_converter.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as CONVERTER_EXTERNAL_CARD_SETTINGS,
+)
+from music_format_converter.utils import config as converter_config
 from spectral_viewer.core.spectrogram import DEFAULT_CMAP
 from stem_separator.core.models import (
     DEFAULT_BIT_DEPTH as STEM_BIT_DEPTH,
@@ -330,6 +338,7 @@ class AppState:
         ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS
         + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
+        + CONVERTER_EXTERNAL_CARD_SETTINGS
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
@@ -505,10 +514,18 @@ class AppState:
         self.art_match_threshold = tk.StringVar(master, value="0.85")
 
         # ── Utilities window controls ─────────────────────────────────────────
-        self.converter_output_format = tk.StringVar(master, value="mp3")
-        self.converter_quality = tk.StringVar(master, value="highest")
-        self.converter_delete_originals = tk.BooleanVar(master, value=False)
-        self.converter_output_dir = tk.StringVar(master, value="")
+        self.converter_output_format = tk.StringVar(
+            master, value=converter_config.load_output_format()
+        )
+        self.converter_quality = tk.StringVar(
+            master, value=converter_config.load_quality()
+        )
+        self.converter_delete_originals = tk.BooleanVar(
+            master, value=converter_config.load_delete_originals()
+        )
+        self.converter_output_dir = tk.StringVar(
+            master, value=converter_config.load_output_dir()
+        )
         # Widget references created later by the converter card; readers use
         # getattr(...) with a None default until the utilities window is built.
         self._converter_detected_label: tk.Label | None = None
@@ -528,9 +545,7 @@ class AppState:
         # included) and cannot drift again.
         self.converter_lossy_formats: list[str] = list(CONVERTER_LOSSY_FORMATS)
         self.converter_lossless_formats: list[str] = list(CONVERTER_LOSSLESS_FORMATS)
-        self.converter_all_formats: list[str] = (
-            self.converter_lossy_formats + self.converter_lossless_formats
-        )
+        self.converter_all_formats: list[str] = list(CONVERTER_ALL_OUTPUT_FORMATS)
         self.converter_available_formats: list[str] = list(self.converter_all_formats)
 
         # ── Audio Refinery controls ───────────────────────────────────────────
@@ -545,6 +560,7 @@ class AppState:
         # store, moves an old plaintext card API key into the encrypted store
         # and adds the card's submission, album, token and status vars.
         fingerprinter_api_key_store.adopt_legacy_card_key()
+        fingerprinter_prefs.adopt_legacy_card_max_length()
         self.fingerprinter_mbid_region = tk.StringVar(
             master, value=fingerprinter_prefs.load_mbid_region()
         )
@@ -567,16 +583,16 @@ class AppState:
             self.fingerprinter_mb_token,
             self.fingerprinter_mb_token_status,
         ) = (
-            tk.BooleanVar(master, value=True),
-            tk.BooleanVar(master, value=False),
-            tk.BooleanVar(master, value=False),
-            tk.BooleanVar(master, value=False),
-            tk.BooleanVar(master, value=False),
-            tk.BooleanVar(master, value=False),
-            tk.BooleanVar(master, value=False),
-            tk.StringVar(master, value="0.5"),
-            tk.StringVar(master, value="120"),
-            tk.StringVar(master, value=""),
+            tk.BooleanVar(master, value=fingerprinter_prefs.load_lookup()),
+            tk.BooleanVar(master, value=fingerprinter_prefs.load_write_tags()),
+            tk.BooleanVar(master, value=fingerprinter_prefs.load_write_mbids()),
+            tk.BooleanVar(master, value=fingerprinter_prefs.load_musicbrainz()),
+            tk.BooleanVar(master, value=fingerprinter_prefs.load_write_isrc()),
+            tk.BooleanVar(master, value=fingerprinter_prefs.load_submit_isrc()),
+            tk.BooleanVar(master, value=fingerprinter_prefs.load_album_mode()),
+            tk.StringVar(master, value=fingerprinter_prefs.load_threshold()),
+            tk.StringVar(master, value=fingerprinter_prefs.load_max_length()),
+            tk.StringVar(master, value=fingerprinter_prefs.load_fpcalc()),
             tk.StringVar(master, value=""),
             tk.StringVar(master, value=""),
             tk.StringVar(master, value=""),
@@ -600,16 +616,16 @@ class AppState:
             self.converter_overwrite,
             self.converter_target_lufs,
         ) = (
-            tk.StringVar(master, value="source"),
-            tk.StringVar(master, value="auto"),
-            tk.BooleanVar(master, value=False),
-            tk.BooleanVar(master, value=True),
-            tk.StringVar(master, value=""),
-            tk.StringVar(master, value=CONVERTER_RATE_MODES[0]),
-            tk.StringVar(master, value=CONVERTER_RESAMPLER),
-            tk.BooleanVar(master, value=False),
-            tk.StringVar(master, value="replace"),
-            tk.StringVar(master, value="-16.0"),
+            tk.StringVar(master, value=converter_config.load_sample_rate()),
+            tk.StringVar(master, value=converter_config.load_bit_depth()),
+            tk.BooleanVar(master, value=converter_config.load_normalize_mp3()),
+            tk.BooleanVar(master, value=converter_config.load_dither()),
+            tk.StringVar(master, value=converter_config.load_bitrate()),
+            tk.StringVar(master, value=converter_config.load_rate_mode()),
+            tk.StringVar(master, value=converter_config.load_resampler()),
+            tk.BooleanVar(master, value=converter_config.load_copy_stream()),
+            tk.StringVar(master, value=converter_config.load_card_overwrite()),
+            tk.StringVar(master, value=converter_config.load_target_lufs_text()),
         )
 
         # ── Album Art Normalizer controls ─────────────────────────────────────

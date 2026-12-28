@@ -56,6 +56,18 @@ parameter parity (W2-6) (196,332 production lines, 252,715 test lines, 449,047
 total Python lines, 17,026 collected tests, 596 test modules, 61,920 Markdown
 lines, replacement range £289k - 842k, central ~449k) and keeps the commit card
 derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after the Audio Fingerprinter
+Max Length shared-preference fix (196,452 production lines, 252,917 test lines,
+449,369 total Python lines, 17,040 collected tests, 596 test modules, 61,932
+Markdown lines, replacement range £289k - 843k, central ~449k) and keeps the
+commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after the parameter
+consistency audit (197,426 production lines, 254,479 test lines, 451,905 total
+Python lines, 17,121 collected tests, 597 test modules, 62,063 Markdown lines,
+replacement range £291k - 847k, central ~452k) and keeps the commit card
+derived from git history.
 """
 
 from __future__ import annotations
@@ -89,22 +101,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "61,920"
+MARKDOWN_LINES_EXACT = "62,063"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "61,900"
+MARKDOWN_LINES = "62,100"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "196k"
-PRODUCTION_ROUND = "196,000"
-TEST_K = "253k"
-TEST_COUNT = "17,026"
-TEST_MODULES = "596"
+PRODUCTION_K = "197k"
+PRODUCTION_ROUND = "197,000"
+TEST_K = "254k"
+TEST_COUNT = "17,121"
+TEST_MODULES = "597"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£289k - 842k (central ~449k)"
+REPLACEMENT_RANGE = "£291k - 847k (central ~452k)"
 
 
 def _git_output(*args: str) -> str:
