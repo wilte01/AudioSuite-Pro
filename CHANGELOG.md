@@ -23,6 +23,20 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **BPM Analyzer card and window now show the same controls on the same rows
+  with the same wording and saved values.** Both surfaces label the beat range
+  `BPM Range (Min - Max):` (the card's old `BPM Range:` label is gone), offer
+  the same two-slider range from 40 to 300 minimum and 60 to 400 maximum
+  starting at 75 to 175, and use the canonical `Include subfolders`,
+  `Analysis Duration (s):`, `Parallel Processing` and `Workers:` labels in the
+  same order. The window's worker number box becomes a 1 to 8 slider matching
+  the card's bounds and default, and the window's ProcessPoolExecutor caption
+  is gone from both surfaces. All six settings are saved once and shared
+  between the window and the card, so either surface opens on the value the
+  other last saved; an old card-only saved value is read until a shared value
+  is saved, after which the shared value wins. A folder-only launch keeps the
+  saved settings, and an explicit command-line flag overrides only its own
+  setting for that run without changing the saved value.
 - **Album Art Sync card and window now show the same controls on the same rows
   with the same wording and saved values.** Both surfaces label embedded
   artwork size `Embedded Res:` (the card's old `Max Resolution:` label is gone),

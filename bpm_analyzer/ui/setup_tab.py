@@ -16,6 +16,9 @@ bounds come from the shared constants the window validates against.
 
 Changed in 3.5.1: Phase 4 replaces the stale BPM range and analysis duration
 captions with Guide links to the matching guide sections.
+Changed in 4.1.0: the BPM range, duration and workers rows come from the shared
+parameter definitions, the workers control is the same 1-8 slider as the card,
+and the ProcessPoolExecutor caption is gone (W3-5).
 """
 
 from __future__ import annotations
@@ -24,15 +27,11 @@ import tkinter as tk
 from typing import Any, Callable
 
 from audio_suite_shared import styles, ui_common
-from audio_suite_shared.constants import (
-    BPM_DURATION_CEILING,
-    BPM_DURATION_FLOOR,
-    BPM_MAX_CEILING,
-    BPM_MAX_FLOOR,
-    BPM_MIN_CEILING,
-    BPM_MIN_FLOOR,
-)
 from audio_suite_shared.ui_common import BaseSetupFrame, load_preset_names
+from audio_suite_shared.ui_rows import spec_slider_row
+
+from ..core import parameters
+from . import rows as bpm_rows
 
 
 def build(
@@ -147,17 +146,15 @@ class _SetupFrame(BaseSetupFrame):
 
     def _build_options(self) -> None:
         # --- BPM Range ---
-        ui_common.slider_pair_row(
+        bpm_rows.range_pair_row(
             self,
-            "BPM Range (Min - Max)",
+            parameters.BPM_MIN,
+            parameters.BPM_MAX,
             self._bpm_range_min,
             self._bpm_range_max,
-            BPM_MIN_FLOOR,
-            BPM_MAX_CEILING,
-            1,
+            font=styles.FONT_CAPTION,
             label_width=24,
-            low_to=BPM_MIN_CEILING,
-            high_from=BPM_MAX_FLOOR,
+            length=220,
         )
         ui_common.GuideLink(
             self,
@@ -167,14 +164,12 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
         # --- Analysis duration ---
-        ui_common.slider_row(
+        spec_slider_row(
             self,
-            "Analysis Duration (s)",
+            parameters.DURATION,
             self._analysis_duration,
-            BPM_DURATION_FLOOR,
-            BPM_DURATION_CEILING,
-            10,
             label_width=24,
+            length=220,
         )
         ui_common.GuideLink(
             self,
@@ -185,8 +180,11 @@ class _SetupFrame(BaseSetupFrame):
 
         # --- Parallel processing (tool-specific worker setting) ---
         if self._parallel_mode is not None and self._max_workers is not None:
-            self.add_parallel_row(
+            bpm_rows.parallel_row(
+                self.options_target,
                 self._parallel_mode,
                 self._max_workers,
-                "(ProcessPoolExecutor bypasses GIL for CPU-bound FFT)",
+                font=styles.FONT_BODY,
+                length=220,
+                pady=(10, 0),
             )

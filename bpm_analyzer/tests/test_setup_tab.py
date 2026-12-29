@@ -16,6 +16,8 @@ not typed fields.
 
 Changed in 3.5.1: Phase 4 locks the BPM range and duration Guide links and
 asserts the stale captions are gone.
+Changed in 4.1.0: locks the canonical range label, the shared 1-8 workers
+slider and the removed ProcessPoolExecutor caption (W3-5).
 """
 
 import tkinter as tk
@@ -258,17 +260,53 @@ def _find_entries(widget: tk.Widget) -> list[tk.Entry]:
 class TestNumericSliders:
     """The BPM range and duration are sliders, not typed fields."""
 
-    def test_the_range_and_duration_bind_to_scales(self, parent) -> None:
+    def test_the_range_duration_and_workers_bind_to_scales(self, parent) -> None:
         kwargs, _ = _build(parent)
         bound = {str(scale.cget("variable")) for scale in _find_scales(parent)}
-        for name in ("bpm_range_min", "bpm_range_max", "analysis_duration"):
+        for name in (
+            "bpm_range_min",
+            "bpm_range_max",
+            "analysis_duration",
+            "max_workers",
+        ):
             assert str(kwargs[name]) in bound, f"{name} is not on a slider"
 
     def test_no_typed_entry_is_left_for_them(self, parent) -> None:
         kwargs, _ = _build(parent)
         typed = {str(entry.cget("textvariable")) for entry in _find_entries(parent)}
-        for name in ("bpm_range_min", "bpm_range_max", "analysis_duration"):
+        for name in (
+            "bpm_range_min",
+            "bpm_range_max",
+            "analysis_duration",
+            "max_workers",
+        ):
             assert str(kwargs[name]) not in typed, f"{name} still has an entry"
+
+    def test_the_range_label_is_the_canonical_one(self, parent) -> None:
+        _build(parent)
+        texts = _descendant_texts(parent)
+        assert texts.count("BPM Range (Min - Max):") == 1
+        assert "Analysis Duration (s):" in texts
+
+    def test_the_workers_scale_matches_the_card_bounds(self, parent) -> None:
+        kwargs, _ = _build(parent)
+        scale = next(
+            widget
+            for widget in _find_scales(parent)
+            if str(widget.cget("variable")) == str(kwargs["max_workers"])
+        )
+        assert float(scale.cget("from")) == 1.0
+        assert float(scale.cget("to")) == 8.0
+        assert float(scale.cget("resolution")) == 1.0
+        texts = _descendant_texts(parent)
+        assert "Workers:" in texts
+        assert "1 to 8" in texts
+
+    def test_the_process_pool_caption_is_gone(self, parent) -> None:
+        _build(parent)
+        assert not any(
+            "ProcessPoolExecutor" in text for text in _descendant_texts(parent)
+        )
 
     def test_the_range_thumbs_cannot_cross(self, parent) -> None:
         kwargs, _ = _build(parent)

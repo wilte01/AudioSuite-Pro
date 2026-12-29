@@ -20,6 +20,9 @@ Changed in 2.9.0: validate_lufs_callback is the shared Click wrapper (A2).
 
 Changed in 3.2.0: ``BPMArgs`` carries the sub-folder scan choice its command
 and its window share, so a driver launch mirrors the batch's scope (REC-2).
+Changed in 4.1.0: ``BPMArgs`` defaults to the shared BPM bounds (W3-5) and
+records which BPM settings the launcher argv explicitly gave, so the window can
+apply those overrides for the run without writing them to saved preferences.
 """
 
 from collections.abc import Collection, Sequence
@@ -33,6 +36,8 @@ from .cli_helpers import DriverHandshake
 from .cli_helpers import parse_driver_handshake as _parse_driver_handshake
 from .constants import (
     DEFAULT_BPM_ANALYSIS_SECONDS,
+    DEFAULT_BPM_MAX,
+    DEFAULT_BPM_MIN,
     DEFAULT_RECURSIVE_SCAN,
     default_max_workers,
 )
@@ -134,14 +139,20 @@ class SourceOutputArgs(BaseCLIArgs):
 class BPMArgs(BaseCLIArgs):
     """BPM Analyzer specific arguments extending base."""
 
-    bpm_min: int = 75
-    bpm_max: int = 175
+    bpm_min: int = DEFAULT_BPM_MIN
+    bpm_max: int = DEFAULT_BPM_MAX
     duration: int = DEFAULT_BPM_ANALYSIS_SECONDS
     parallel_mode: bool = False
     max_workers: int = field(default_factory=default_max_workers)
     recursive: bool = DEFAULT_RECURSIVE_SCAN
     clear_logs: bool = False
     parallel_run: bool = False
+    bpm_min_given: bool = field(default=False, repr=False, compare=False)
+    bpm_max_given: bool = field(default=False, repr=False, compare=False)
+    duration_given: bool = field(default=False, repr=False, compare=False)
+    parallel_mode_given: bool = field(default=False, repr=False, compare=False)
+    max_workers_given: bool = field(default=False, repr=False, compare=False)
+    recursive_given: bool = field(default=False, repr=False, compare=False)
 
 
 @dataclass

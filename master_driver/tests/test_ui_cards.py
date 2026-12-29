@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W3-5 BPM Analyzer card canonical range label, shared
+# workers slider, removed ProcessPoolExecutor caption and idempotent traces.
 # Changed in 4.1.0: W2-5 Music Format Converter card canonical labels, one-row
 # encoding, warning and overwrite note.
 # Changed in 4.1.0: W2-3 CD Ripper card labels, choices, notes and shared values.
@@ -870,6 +872,34 @@ class TestBpmCard:
         state.bpm_range_min.set("200")
         low.tk.call(str(low.cget("command")), "200")
         assert float(state.bpm_range_max.get()) >= float(state.bpm_range_min.get())
+
+    def test_the_labels_match_the_canonical_contract(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert texts.count("BPM Range (Min - Max):") == 1
+        assert "BPM Range:" not in texts
+        assert "Analysis Duration (s):" in texts
+        assert "Workers:" in texts
+        assert not any("ProcessPoolExecutor" in text for text in texts)
+
+    def test_rebuilding_card_does_not_stack_preference_traces(
+        self, parent, root, _import, monkeypatch
+    ):
+        from bpm_analyzer.utils import config as bpm_config
+
+        state = _make_state(root)
+        save = MagicMock()
+        monkeypatch.setitem(bpm_config.PREFERENCE_SAVERS, "bpm_min", save)
+        _import.build(parent, state)
+        second = tk.Frame(root)
+        try:
+            _import.build(second, state)
+            state.bpm_range_min.set("60")
+        finally:
+            destroy_tk_tree(second)
+
+        save.assert_called_once_with("60")
 
 
 # ---------------------------------------------------------------------------

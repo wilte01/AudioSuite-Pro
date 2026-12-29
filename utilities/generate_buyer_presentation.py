@@ -92,6 +92,12 @@ parameter parity (W3-4) (198,941 production lines, 258,459 test lines, 457,400
 total Python lines, 17,286 collected tests, 606 test modules, 62,292 Markdown
 lines, replacement range £294k - 858k, central ~457k) and keeps the commit
 card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after BPM Analyzer
+parameter parity (W3-5) (199,582 production lines, 259,599 test lines, 459,181
+total Python lines, 17,323 collected tests, 608 test modules, 62,357 Markdown
+lines, replacement range £295k - 861k, central ~459k) and keeps the commit
+card derived from git history.
 """
 
 from __future__ import annotations
@@ -125,22 +131,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "62,292"
+MARKDOWN_LINES_EXACT = "62,357"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "62,300"
+MARKDOWN_LINES = "62,400"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "199k"
-PRODUCTION_ROUND = "199,000"
-TEST_K = "258k"
-TEST_COUNT = "17,286"
-TEST_MODULES = "606"
+PRODUCTION_K = "200k"
+PRODUCTION_ROUND = "200,000"
+TEST_K = "260k"
+TEST_COUNT = "17,323"
+TEST_MODULES = "608"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£294k - 858k (central ~457k)"
+REPLACEMENT_RANGE = "£295k - 861k (central ~459k)"
 
 
 def _git_output(*args: str) -> str:

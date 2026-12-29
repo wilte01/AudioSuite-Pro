@@ -80,6 +80,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after Album Art Sync
 parameter parity (W3-4) (198,941 production lines, 258,459 test lines, 457,400
 total, 17,286 collected tests, 606 modules, 62,292 Markdown lines, replacement
 range £294k - 858k, central ~457k) and adds the superseded W3-3 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after BPM Analyzer
+parameter parity (W3-5) (199,582 production lines, 259,599 test lines, 459,181
+total, 17,323 collected tests, 608 modules, 62,357 Markdown lines, replacement
+range £295k - 861k, central ~459k) and adds the superseded W3-4 figures.
 """
 
 from __future__ import annotations
@@ -155,7 +160,7 @@ SUPERSEDED_FIGURES = (
     "£26k–£225k",
     "£26k–£226k",
     "£401k",
-    "£258k",
+    "£258,000",
     "£259k",
     "£402k",
     "£403k",
@@ -729,6 +734,35 @@ SUPERSEDED_FIGURES = (
     "£29k–£256k",
     "£68k–£113k",
     "8,285 hours",
+    "198,941",
+    "258,459",
+    "457,400",
+    "13,892",
+    "17,286",
+    "62,292",
+    "62,300",
+    "606",
+    "199k",
+    "199,000",
+    "294k",
+    "858k",
+    "457k",
+    "294,000",
+    "457,000",
+    "858,000",
+    "294,043",
+    "857,625",
+    "6,534",
+    "8,316",
+    "11,435",
+    "£457k",
+    "£294k",
+    "£858k",
+    "£294k–£858k",
+    "£294k - 858k (central ~457k)",
+    "£294k / £457k / £858k",
+    "£29k–£257k",
+    "8,316 hours",
 )
 
 

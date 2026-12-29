@@ -6,6 +6,10 @@ across most tools, plus shared preset-management helpers. Tools with unique
 requirements (ASX Extractor, ReplayGain, Album Art Sync) keep their own tab
 implementations.
 
+Changed in 4.1.0: ``cap_typed_workers`` takes ``write_back=False`` so a
+run-start check can cap the run's count without writing a saved preference
+(W3-5).
+
 Changed in 3.4.0: re-exports ``update_choice_slider`` from ``ui_rows`` so the
 Master Driver cards and tool setup panels share one in-place slider update.
 
@@ -858,6 +862,7 @@ def cap_typed_workers(
     slot_vars: object,
     *,
     unattended: bool = False,
+    write_back: bool = True,
 ) -> int:
     """Clamp a user-typed worker count to the slot grid and say so.
 
@@ -881,6 +886,9 @@ def cap_typed_workers(
         slot_vars: The slot display list (``_safe_slot_vars`` at run time).
         unattended: Suppress the modal warning and log it instead.  Set by
             callers for driver and auto-start launches.
+        write_back: Write the capped count into *max_workers* so the
+            persisted setting shows what ran.  Pass ``False`` when a run-start
+            check must not change a saved preference.
 
     Returns:
         The worker count the run will use — never above ``len(slot_vars)``.
@@ -898,7 +906,8 @@ def cap_typed_workers(
         _log.warning("Workers limited: %s", message)
     else:
         messagebox.showwarning("Workers Limited", message)
-    max_workers.set(capped)
+    if write_back:
+        max_workers.set(capped)
     return capped
 
 

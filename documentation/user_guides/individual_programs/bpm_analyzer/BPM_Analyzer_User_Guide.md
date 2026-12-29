@@ -27,15 +27,15 @@ The analyser uses the shared Audio Suite supported-format list, including MP3, F
 
 ## Setup
 
-Setup contains the directory picker, mode, BPM range, analysis duration, subfolder scope, optional parallel processing, worker count, presets, and the start button. The GUI restores the last directory and the subfolder scope, and saves parallel settings through shared suite configuration.
+Setup contains the directory picker, mode, BPM range, analysis duration, subfolder scope, optional parallel processing, worker count, presets, and the start button. The GUI restores the last directory and all six settings through shared suite configuration, and the Master Driver card shares the same labels, controls, bounds and saved values. A folder-only launch keeps the saved settings, while an explicit command-line flag overrides only its own setting for that run without changing the saved value.
 
 ![The Setup tab: the one-line run summary, source directory, Dry Run mode, BPM range, analysis duration, worker settings and presets](images/setup.png)
 
-- **BPM Range: **Two sliders on one row, with the minimum and maximum shown above their tracks and the span at the row's right. The minimum spans 40 to 300 BPM and the maximum 60 to 400, the same limits the run enforces. The ends cannot be dragged past each other. Defaults are 75 to 175.
+- **BPM Range (Min - Max): **Two sliders on one row, with the minimum and maximum shown above their tracks and the span at the row's right. The minimum spans 40 to 300 BPM and the maximum 60 to 400, the same limits the run enforces. The ends cannot be dragged past each other. Defaults are 75 to 175.
 - **Analysis Duration: **A slider from 10 to 300 seconds in 10-second steps, with the chosen length above its track and the span at its right. It defaults to 30 seconds in the GUI, the Master Driver and the command line, because 30 seconds is the window the beat-detection floor was calibrated on. A longer window analyses more of a track but lowers the periodicity score on music that changes feel, and can refuse a track that has a real beat.
 - **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is analysed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
-- **Parallel Processing: **When enabled, CPU-bound detection uses ProcessPoolExecutor to bypass the GIL. When disabled, the shared thread-based processing path is used.
-- **Workers: **Controls the maximum worker count and must be at least 1. The default is one worker per logical CPU, capped at 8.
+- **Parallel Processing: **When enabled, CPU-bound detection runs in separate processes. When disabled, the shared thread-based processing path is used.
+- **Workers: **A slider from 1 to 8 in whole-worker steps, with the chosen count above the track and the range at its right. The default is one worker per logical CPU, capped at 8. The Master Driver card offers the same slider with the same bounds and default.
 - **Presets: **Save and load BPM range, duration, subfolder scope, parallel mode, worker count, and run mode settings through shared configuration.
 
 ## Detection Behaviour
@@ -91,7 +91,7 @@ The command accepts --bpm-min, --bpm-max, --duration, --parallel/--no-parallel, 
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select BPM Analyzer. The driver passes the directory, mode, BPM range, duration, subfolder scope, worker settings, and orchestration flags through the launch handshake. Its card's Include subfolders switch says whether that batch scans subfolders. A driven launch can auto-start and displays inherited controls.
+From the Master Driver, open ENRICH and select BPM Analyzer. The card shows the window's six controls in the same order and with the same labels: **Include subfolders**, **BPM Range (Min - Max):**, **Analysis Duration (s):**, **Parallel Processing** and **Workers:**, all saved once and shared with the window so either surface opens on what the other last saved. The driver passes the directory, mode, BPM range, duration, subfolder scope, worker settings, and orchestration flags through the launch handshake. A driven launch can auto-start and displays inherited controls.
 
 ## Troubleshooting
 

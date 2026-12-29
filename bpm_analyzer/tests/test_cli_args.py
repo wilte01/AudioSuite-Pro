@@ -14,6 +14,8 @@ Covers:
 
 Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable (REC-2).
+Changed in 4.1.0: locks the per-setting given markers and their disabled state
+for defaults and invalid integers (W3-5).
 """
 
 from __future__ import annotations
@@ -348,3 +350,77 @@ class TestRecursiveHandshake:
             ]
         )
         assert args.recursive is False
+        assert args.recursive_given is True
+
+
+class TestGivenMarkers:
+    """W3-5: each parsed BPM setting records whether argv supplied it."""
+
+    def test_defaults_are_not_given(self):
+        args = parse([])
+        assert args.bpm_min_given is False
+        assert args.bpm_max_given is False
+        assert args.duration_given is False
+        assert args.parallel_mode_given is False
+        assert args.max_workers_given is False
+        assert args.recursive_given is False
+
+    def test_every_named_flag_marks_its_setting_given(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--start",
+                "--end",
+                "--bpm-min",
+                "60",
+                "--bpm-max",
+                "200",
+                "--duration",
+                "45",
+                "--parallel",
+                "--workers",
+                "6",
+                "--recursive",
+            ]
+        )
+        assert args.bpm_min == 60 and args.bpm_min_given is True
+        assert args.bpm_max == 200 and args.bpm_max_given is True
+        assert args.duration == 45 and args.duration_given is True
+        assert args.parallel_mode is True and args.parallel_mode_given is True
+        assert args.max_workers == 6 and args.max_workers_given is True
+        assert args.recursive is True and args.recursive_given is True
+
+    def test_negative_switches_are_marked_given(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "0",
+                "--live",
+                "--start",
+                "--end",
+                "--no-parallel",
+                "--no-recursive",
+            ]
+        )
+        assert args.parallel_mode is False and args.parallel_mode_given is True
+        assert args.recursive is False and args.recursive_given is True
+
+    def test_an_invalid_integer_does_not_mark_the_setting_given(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--bpm-min",
+                "notanumber",
+            ]
+        )
+        assert args.bpm_min == 75
+        assert args.bpm_min_given is False

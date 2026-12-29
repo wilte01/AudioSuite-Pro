@@ -1,6 +1,9 @@
 """
 Lock: one driver handshake, proven against each tool's real parser.
 
+Changed in 4.1.0: BPM Analyzer joins the driven table and its card options
+round-trip with their given flags (W3-5).
+
 Changed in 3.0.0: the Restoration state carries ``--mode`` and the de-crackle
 settings, so the builder's argv and the tool's parser are proven to agree on
 them too (F-M4 order #6).
@@ -118,6 +121,12 @@ class _DriverState:
         "art_res": "800",
         "art_min_dim": "500",
         "art_match_threshold": "0.85",
+        "bpm_range_min": "60",
+        "bpm_range_max": "200",
+        "bpm_duration": "45",
+        "bpm_parallel": False,
+        "bpm_workers": "2",
+        "bpm_recursive": True,
         "rg_lufs": "-16.0",
         "rg_tag_mode": "auto",
         "album_genre_coverage": "50",
@@ -253,7 +262,7 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "replaygain": ToolSpec("replaygain_analyzer.utils.cli_args"),
     "album_genre": ToolSpec("album_genre_tagger.utils.cli_args"),
     "genre_sync": ToolSpec(reason=_UNCHANGED),
-    "bpm": ToolSpec(reason=_UNCHANGED),
+    "bpm": ToolSpec("bpm_analyzer.utils.cli_args"),
     "tempo": ToolSpec(reason=_UNCHANGED),
     "key": ToolSpec(reason=_UNCHANGED),
     "mood_analyzer": ToolSpec(reason=_UNCHANGED),
@@ -352,12 +361,12 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        # Changed in 4.1.0: Album Genre Tagger joins the driven table (W3-3),
-        # so the table holds 33, 19 are driven and the exceptions 14.
+        # Changed in 4.1.0: BPM Analyzer joins the driven table (W3-5), so the
+        # table holds 33, 20 are driven and the exceptions 13.
         assert len(HANDSHAKE_TOOLS) == 33
-        assert len(DRIVEN_TOOLS) == 19, DRIVEN_TOOLS
+        assert len(DRIVEN_TOOLS) == 20, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
-        assert len(excluded) == 14
+        assert len(excluded) == 13
 
 
 class TestTheParserAgreesWithTheGrammar:
@@ -506,6 +515,45 @@ class TestTheParserAgreesWithTheGrammar:
             assert parsed.album_match_threshold == threshold
             assert parsed.min_art_dimension_given is True
             assert parsed.album_match_threshold_given is True
+
+    def test_bpm_card_options_survive_the_driver_argv(self, tmp_path: Path) -> None:
+        """W3-5: the card's six settings round-trip with their given flags."""
+        import bpm_analyzer.utils.cli_args as bpm_cli
+
+        state = _DriverState(tmp_path)
+        state.bpm_range_min = _Var("60")
+        state.bpm_range_max = _Var("200")
+        state.bpm_duration = _Var("45")
+        state.bpm_parallel = _Var(True)
+        state.bpm_workers = _Var("6")
+        state.bpm_recursive = _Var(True)
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_enrich_args(state)
+            if manifest.id == "bpm"
+        )
+
+        parsed = bpm_cli.parse(["BPM_Analyzer.pyw", *argv])
+
+        assert parsed.bpm_min == 60
+        assert parsed.bpm_max == 200
+        assert parsed.duration == 45
+        assert parsed.parallel_mode is True
+        assert parsed.max_workers == 6
+        assert parsed.recursive is True
+        assert parsed.bpm_min_given is True
+        assert parsed.bpm_max_given is True
+        assert parsed.duration_given is True
+        assert parsed.parallel_mode_given is True
+        assert parsed.max_workers_given is True
+        assert parsed.recursive_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
 
 
 class TestTheBuilderEmitsAHandshake:

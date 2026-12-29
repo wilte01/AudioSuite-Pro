@@ -6,6 +6,8 @@ Changed in 4.1.0: W3-2 shares the four ReplayGain Analyzer settings and
 locks the card-change, card-settings and legacy-migration paths.
 Changed in 4.1.0: W3-3 shares Album Genre Tagger's scope and coverage and
 locks the card-change, card-settings and legacy-migration paths.
+Changed in 4.1.0: W3-5 shares BPM Analyzer's six settings and locks their
+card-change, card-settings and legacy-migration paths.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
@@ -2316,5 +2318,119 @@ class TestAlbumArtSyncSharedPreferences:
             "art_min_dim",
             "art_match_threshold",
             "art_purge",
+        ):
+            assert key not in data["card_settings"]
+
+
+class TestBPMSharedPreferences:
+    """Changed in 4.1.0: W3-5 gives BPM Analyzer one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from bpm_analyzer.utils import config as bpm_config
+
+        suite_config._invalidate_cache()
+        bpm_config.save_recursive(True)
+        bpm_config.save_bpm_min("60")
+        bpm_config.save_bpm_max("200")
+        bpm_config.save_duration("50")
+        bpm_config.save_parallel(True)
+        bpm_config.save_workers("2")
+
+        fresh = AppState()
+
+        assert fresh.bpm_recursive.get() is True
+        assert fresh.bpm_range_min.get() == "60"
+        assert fresh.bpm_range_max.get() == "200"
+        assert fresh.bpm_duration.get() == "50"
+        assert fresh.bpm_parallel.get() is True
+        assert fresh.bpm_workers.get() == "2"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from bpm_analyzer.utils import config as bpm_config
+        from master_driver.ui.cards import bpm_card
+
+        frame = tk.Frame(root)
+        try:
+            bpm_card.build(frame, state)
+            state.bpm_recursive.set(True)
+            state.bpm_range_min.set("60")
+            state.bpm_range_max.set("200")
+            state.bpm_duration.set("50")
+            state.bpm_parallel.set(True)
+            state.bpm_workers.set("2")
+        finally:
+            frame.destroy()
+
+        assert bpm_config.load_recursive() is True
+        assert bpm_config.load_bpm_min() == "60"
+        assert bpm_config.load_bpm_max() == "200"
+        assert bpm_config.load_duration() == "50"
+        assert bpm_config.load_parallel() is True
+        assert bpm_config.load_workers() == "2"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from bpm_analyzer.core import parameters
+
+        state.bpm_recursive.set(True)
+        state.bpm_range_min.set("60")
+        state.bpm_range_max.set("200")
+        state.bpm_duration.set("50")
+        state.bpm_parallel.set(True)
+        state.bpm_workers.set("2")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "bpm_recursive": True,
+                        "bpm_range_min": "60",
+                        "bpm_range_max": "200",
+                        "bpm_duration": "50",
+                        "bpm_parallel": True,
+                        "bpm_workers": "2",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.bpm_recursive.get() is True
+        assert fresh.bpm_range_min.get() == "60"
+        assert fresh.bpm_range_max.get() == "200"
+        assert fresh.bpm_duration.get() == "50"
+        assert fresh.bpm_parallel.get() is True
+        assert fresh.bpm_workers.get() == "2"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["bpm_recursive"] is True
+        assert data["bpm_min"] == "60"
+        assert data["bpm_max"] == "200"
+        assert data["bpm_duration"] == "50"
+        assert data["bpm_parallel_mode"] is True
+        assert data["bpm_max_workers"] == "2"
+        for key in (
+            "bpm_recursive",
+            "bpm_range_min",
+            "bpm_range_max",
+            "bpm_duration",
+            "bpm_parallel",
+            "bpm_workers",
         ):
             assert key not in data["card_settings"]

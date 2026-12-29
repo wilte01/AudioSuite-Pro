@@ -39,6 +39,9 @@ header, so a batch's scope is visible after the fact (REC-2).
 
 Changed in 3.3.0: the BPM range and duration checks read the shared BPM bounds,
 the same constants the Setup sliders and the Master Driver card draw from.
+Changed in 4.1.0: all six settings seed from and save through the shared
+preference store, CLI overrides apply only when given and for the run only,
+and a run start no longer bulk-saves preferences (W3-5).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -50,7 +53,7 @@ import threading
 import tkinter as tk
 from queue import Queue
 from tkinter import messagebox
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared.audio_formats import is_supported_format
@@ -59,13 +62,6 @@ from audio_suite_shared.cli_helpers import (
     UniversalCLIHandler as UniversalCLIHandler,
 )
 from audio_suite_shared.constants import (
-    BPM_DURATION_CEILING,
-    BPM_DURATION_FLOOR,
-    BPM_MAX_CEILING,
-    BPM_MAX_FLOOR,
-    BPM_MIN_CEILING,
-    BPM_MIN_FLOOR,
-    DEFAULT_BPM_ANALYSIS_SECONDS,
     DEFAULT_MAX_WORKERS,
     DEFAULT_RECURSIVE_SCAN,
     cap_workers_to_slot_grid,
@@ -82,9 +78,11 @@ from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 from audio_suite_shared.ui_common import cap_typed_workers
 
-from .core import file_processor
+from .core import file_processor, parameters
+from .ui import rows as bpm_rows
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as bpm_config
 
 logger = logging.getLogger(__name__)
 
@@ -130,41 +128,17 @@ class BPMAnalyzerApp(SuiteApp):
         # The band and the analysis length are remembered like the parallel
         # settings, so a repeated task starts where it left off instead of at
         # the product default every time (2026-12-10, phase 2).
-        self.bpm_range_min: tk.IntVar = tk.IntVar(
-            value=int(cast(str, _suite_config.load_value("bpm_min", 75)) or 75)
-        )
-        self.bpm_range_max: tk.IntVar = tk.IntVar(
-            value=int(cast(str, _suite_config.load_value("bpm_max", 175)) or 175)
-        )
+        self.bpm_range_min: tk.IntVar = tk.IntVar(value=int(bpm_config.load_bpm_min()))
+        self.bpm_range_max: tk.IntVar = tk.IntVar(value=int(bpm_config.load_bpm_max()))
         self.analysis_duration: tk.IntVar = tk.IntVar(
-            value=int(
-                cast(
-                    str,
-                    _suite_config.load_value(
-                        "bpm_duration", DEFAULT_BPM_ANALYSIS_SECONDS
-                    ),
-                )
-                or DEFAULT_BPM_ANALYSIS_SECONDS
-            )
+            value=int(bpm_config.load_duration())
         )
-        saved_parallel: bool = cast(
-            bool, _suite_config.load_value("bpm_parallel_mode", False)
+        self.parallel_mode: tk.BooleanVar = tk.BooleanVar(
+            value=bpm_config.load_parallel()
         )
-        saved_workers: int = int(
-            cast(
-                str,
-                _suite_config.load_value("bpm_max_workers", default_max_workers()),
-            )
-        )
-        self.parallel_mode: tk.BooleanVar = tk.BooleanVar(value=saved_parallel)
-        self.max_workers: tk.IntVar = tk.IntVar(value=saved_workers)
-        #: Level B: this machine's remembered scope choice (REC-2).  A missing
-        #: key falls back to the product default.
-        self.recursive: tk.BooleanVar = tk.BooleanVar(
-            value=bool(
-                _suite_config.load_value("bpm_recursive", DEFAULT_RECURSIVE_SCAN)
-            )
-        )
+        self.max_workers: tk.IntVar = tk.IntVar(value=int(bpm_config.load_workers()))
+        #: Level B: this machine's remembered scope choice (REC-2).
+        self.recursive: tk.BooleanVar = tk.BooleanVar(value=bpm_config.load_recursive())
 
         # CLI attribute aliases for UniversalCLIHandler.
         self.bpm_min: tk.IntVar = self.bpm_range_min
@@ -200,8 +174,9 @@ class BPMAnalyzerApp(SuiteApp):
 
         self._refresh_preset_names()
 
-        # ── Apply CLI arguments ───────────────────────────────────────────────
+        # ── Apply CLI arguments (run-only) then trace user edits ─────────────
         self._apply_cli_args()
+        self._persist_preferences()
 
         # Force UI refresh so Entry widgets display current variable values.
         self.root.update_idletasks()
@@ -243,6 +218,49 @@ class BPMAnalyzerApp(SuiteApp):
 
     # ── CLI handling ──────────────────────────────────────────────────────────
 
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user edits it (D3, W3-5)."""
+        if getattr(self, "_bpm_preferences_traced", False) is True:
+            return
+        bpm_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+                if key != parameters.WORKERS.key
+            },
+            owner=self,
+            flag="_bpm_preferences_traced",
+        )
+        self.max_workers.trace_add("write", self._on_workers_changed)
+
+    def _on_workers_changed(self, *_args: object) -> None:
+        """Cap and save the worker count when the user moves its slider."""
+        self._cap_workers(save=True)
+
+    def _cap_workers(self, *, save: bool) -> int:
+        """Clamp the chosen worker count to the slot grid on the Tk thread.
+
+        Args:
+            save: Also write the capped count back to the variable and save
+                the shared preference.  Run starts pass ``False`` so a
+                launcher or CLI override stays run-only.
+
+        Returns:
+            The worker count the run will use.
+        """
+        capped = cap_typed_workers(
+            self.max_workers,
+            self._safe_slot_vars,
+            unattended=self._launched_from_driver,
+            write_back=save,
+        )
+        if save:
+            _suite_config.save_value(
+                parameters.WORKERS.saved_key,
+                parameters.normalize_workers(capped),
+            )
+        return capped
+
     def _apply_cli_args(self) -> None:
         """Parse and apply any command-line arguments supplied by the Master Driver."""
         parsed = cli_args.parse()
@@ -259,17 +277,27 @@ class BPMAnalyzerApp(SuiteApp):
         if not parsed.folder_path:
             return
 
-        # The scope switch is mirrored for a driver launch, whose argv always
-        # carries one side of the pair; a standalone launch keeps this
-        # machine's remembered choice.
-        self.recursive.set(bool(parsed.recursive))
-
-        # The band, the duration and the worker count reach the widgets by
-        # name: the handler matches its parsed fields against this window.
+        # Explicit launcher settings apply for this run only; a setting the
+        # argv did not give keeps this machine's saved choice.
         cli_handler = UniversalCLIHandler(self)
         should_auto_start = cli_handler.apply_cli_args(
-            parsed, folder_var=self.folder_path, auto_start_func=self.start_processing
+            parsed,
+            folder_var=self.folder_path,
+            auto_start_func=self.start_processing,
+            apply_app_specific=False,
         )
+        if parsed.recursive_given:
+            self.recursive.set(bool(parsed.recursive))
+        if parsed.bpm_min_given:
+            self.bpm_range_min.set(int(parsed.bpm_min))
+        if parsed.bpm_max_given:
+            self.bpm_range_max.set(int(parsed.bpm_max))
+        if parsed.duration_given:
+            self.analysis_duration.set(int(parsed.duration))
+        if parsed.parallel_mode_given:
+            self.parallel_mode.set(bool(parsed.parallel_mode))
+        if parsed.max_workers_given:
+            self.max_workers.set(int(parsed.max_workers))
 
         if should_auto_start:
             self.root.after(1500, self.start_processing)
@@ -341,65 +369,59 @@ class BPMAnalyzerApp(SuiteApp):
                 )
                 return
 
-            if not (BPM_MIN_FLOOR <= min_bpm <= BPM_MIN_CEILING):
+            min_floor = int(parameters.BPM_MIN.minimum or 0)
+            min_ceiling = int(parameters.BPM_MIN.maximum or 0)
+            max_floor = int(parameters.BPM_MAX.minimum or 0)
+            max_ceiling = int(parameters.BPM_MAX.maximum or 0)
+            if not (min_floor <= min_bpm <= min_ceiling):
                 messagebox.showerror(
                     "Invalid BPM Range",
-                    f"Minimum BPM must be between {BPM_MIN_FLOOR} and "
-                    f"{BPM_MIN_CEILING} (current: {min_bpm}).",
+                    f"Minimum BPM must be between {min_floor} and "
+                    f"{min_ceiling} (current: {min_bpm}).",
                 )
                 return
 
-            if not (BPM_MAX_FLOOR <= max_bpm <= BPM_MAX_CEILING):
+            if not (max_floor <= max_bpm <= max_ceiling):
                 messagebox.showerror(
                     "Invalid BPM Range",
-                    f"Maximum BPM must be between {BPM_MAX_FLOOR} and "
-                    f"{BPM_MAX_CEILING} (current: {max_bpm}).",
+                    f"Maximum BPM must be between {max_floor} and "
+                    f"{max_ceiling} (current: {max_bpm}).",
                 )
                 return
 
             duration: int = self.analysis_duration.get()
-            if not (BPM_DURATION_FLOOR <= duration <= BPM_DURATION_CEILING):
+            duration_floor = int(parameters.DURATION.minimum or 0)
+            duration_ceiling = int(parameters.DURATION.maximum or 0)
+            if not (duration_floor <= duration <= duration_ceiling):
                 messagebox.showerror(
                     "Invalid Duration",
-                    f"Analysis duration must be between {BPM_DURATION_FLOOR} and "
-                    f"{BPM_DURATION_CEILING} seconds (current: {duration}).",
+                    f"Analysis duration must be between {duration_floor} and "
+                    f"{duration_ceiling} seconds (current: {duration}).",
                 )
                 return
 
             workers: int = self.max_workers.get()
-            if workers < 1:
+            workers_floor = int(parameters.WORKERS.minimum or 0)
+            if workers < workers_floor:
                 messagebox.showerror(
                     "Invalid Workers",
-                    f"Number of workers must be at least 1 (current: {workers}).",
+                    f"Number of workers must be at least {workers_floor} "
+                    f"(current: {workers}).",
                 )
                 return
 
-            # A typed count above the fixed slot grid would hand a worker an
+            # A slider count above the fixed slot grid would hand a worker an
             # index past slot_vars and report each of those files as an
-            # unexplained per-file error; cap it before the run is persisted.
-            workers = cap_typed_workers(
-                self.max_workers,
-                self._safe_slot_vars,
-                unattended=self._launched_from_driver,
-            )
+            # unexplained per-file error; cap the run's count without writing
+            # the preference back on a run start.
+            workers = self._cap_workers(save=False)
 
-            # The scope switch is read here, on the Tk thread, and saved, so
-            # the next run on this machine starts where this one left off;
-            # the Master Driver's card is deliberately not persisted.
+            # The scope switch is read here, on the Tk thread.
             recursive: bool = self.recursive.get()
 
             # Changed in 3.4.0: ask before a live run writes.
             if not self._live_write_confirmed():
                 return
-
-            # Persist parallel processing settings
-            _suite_config.save_value("bpm_parallel_mode", self.parallel_mode.get())
-            _suite_config.save_value("bpm_max_workers", workers)
-            _suite_config.save_value("bpm_recursive", recursive)
-            # ... and the three settings that used to reset every launch.
-            _suite_config.save_value("bpm_min", self.bpm_range_min.get())
-            _suite_config.save_value("bpm_max", self.bpm_range_max.get())
-            _suite_config.save_value("bpm_duration", self.analysis_duration.get())
 
             # All validations passed — start processing.  The run rewrites
             # this album's tags, so it contends for the folder with every other
@@ -765,12 +787,22 @@ class BPMAnalyzerApp(SuiteApp):
 
     def _apply_preset(self, settings: dict[str, int | bool | str]) -> None:
         """Apply a preset dict to the UI variables."""
-        self.bpm_range_min.set(int(settings.get("bpm_min", 75)))
-        self.bpm_range_max.set(int(settings.get("bpm_max", 175)))
-        self.analysis_duration.set(
-            int(settings.get("duration", DEFAULT_BPM_ANALYSIS_SECONDS))
+        self.bpm_range_min.set(
+            int(settings.get("bpm_min", int(parameters.BPM_MIN.default)))
         )
-        self.parallel_mode.set(bool(settings.get("parallel_mode", False)))
-        self.max_workers.set(int(settings.get("max_workers", default_max_workers())))
-        self.recursive.set(bool(settings.get("recursive", DEFAULT_RECURSIVE_SCAN)))
+        self.bpm_range_max.set(
+            int(settings.get("bpm_max", int(parameters.BPM_MAX.default)))
+        )
+        self.analysis_duration.set(
+            int(settings.get("duration", int(parameters.DURATION.default)))
+        )
+        self.parallel_mode.set(
+            bool(settings.get("parallel_mode", bool(parameters.PARALLEL.default)))
+        )
+        self.max_workers.set(
+            int(settings.get("max_workers", int(parameters.WORKERS.default)))
+        )
+        self.recursive.set(
+            bool(settings.get("recursive", bool(parameters.RECURSIVE.default)))
+        )
         self.run_mode.set(str(settings.get("run_mode", "Dry Run")))

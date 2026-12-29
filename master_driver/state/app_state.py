@@ -89,6 +89,9 @@ Changed in 4.1.0: Album Art Sync's scope, embedded resolution, minimum image
 dimension, album match threshold and purge switch seed from the tool's shared
 store and are declared externally saved with aliases for their old nested card
 settings (W3-4).
+Changed in 4.1.0: BPM Analyzer's range, duration, parallel switch, worker count
+and scope seed from the tool's shared store and are declared externally saved
+with aliases for their old nested card settings (W3-5).
 """
 
 from __future__ import annotations
@@ -124,11 +127,17 @@ from audio_fingerprinter.utils import api_key as fingerprinter_api_key_store
 from audio_fingerprinter.utils import prefs as fingerprinter_prefs
 from audio_suite_shared.constants import (
     DEFAULT_ANALYSIS_SECONDS,
-    DEFAULT_BPM_ANALYSIS_SECONDS,
     DEFAULT_RECURSIVE_SCAN,
     default_max_workers,
 )
 from audio_suite_shared.tool_plugin import get_registry
+from bpm_analyzer.core.parameters import (
+    CARD_SETTING_ALIASES as BPM_CARD_SETTING_ALIASES,
+)
+from bpm_analyzer.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as BPM_EXTERNAL_CARD_SETTINGS,
+)
+from bpm_analyzer.utils import config as bpm_config
 from cd_ripper.core import cd_ripper_config
 from cd_ripper.core.parameters import (
     EXTERNAL_CARD_SETTINGS as CD_RIPPER_EXTERNAL_CARD_SETTINGS,
@@ -377,6 +386,7 @@ class AppState:
     external_card_setting_names: tuple[str, ...] = (
         ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS
         + ALBUM_ART_SYNC_EXTERNAL_CARD_SETTINGS
+        + BPM_EXTERNAL_CARD_SETTINGS
         + ALBUM_GENRE_EXTERNAL_CARD_SETTINGS
         + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
@@ -390,6 +400,7 @@ class AppState:
     external_card_setting_aliases: dict[str, str] = {
         **ALBUM_ART_SYNC_CARD_SETTING_ALIASES,
         **ALBUM_GENRE_CARD_SETTING_ALIASES,
+        **BPM_CARD_SETTING_ALIASES,
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
@@ -543,11 +554,13 @@ class AppState:
         self.rg_apply_gain = tk.BooleanVar(
             master, value=replaygain_config.load_apply_lossless_gain()
         )
-        self.bpm_range_min = tk.StringVar(master, value="75")
-        self.bpm_range_max = tk.StringVar(master, value="175")
-        self.bpm_duration = tk.StringVar(
-            master, value=str(DEFAULT_BPM_ANALYSIS_SECONDS)
-        )
+        # Changed in 4.1.0: W3-5 seeds all six BPM settings from the shared
+        # saved store.
+        self.bpm_range_min = tk.StringVar(master, value=bpm_config.load_bpm_min())
+        self.bpm_range_max = tk.StringVar(master, value=bpm_config.load_bpm_max())
+        self.bpm_duration = tk.StringVar(master, value=bpm_config.load_duration())
+        self.bpm_parallel = tk.BooleanVar(master, value=bpm_config.load_parallel())
+        self.bpm_workers = tk.StringVar(master, value=bpm_config.load_workers())
 
         self.lyrics_provider = tk.StringVar(master, value="lrclib")
         self.lyrics_request_timeout = tk.StringVar(master, value="10.0")
@@ -558,10 +571,7 @@ class AppState:
 
         self.key_duration = tk.StringVar(master, value=str(DEFAULT_ANALYSIS_SECONDS))
 
-        self.bpm_parallel = tk.BooleanVar(master, value=False)
         default_workers = str(default_max_workers())
-        self.bpm_workers = tk.StringVar(master, value=default_workers)
-
         self.lyrics_parallel = tk.BooleanVar(master, value=False)
         self.lyrics_workers = tk.StringVar(master, value=default_workers)
 
@@ -949,7 +959,8 @@ class AppState:
         # scan, and the default is whatever the constant says at launch.
         self.mood_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         # The same choice for the other three analysis tools (REC-2).
-        self.bpm_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W3-5 seeds BPM's scope from the shared saved store.
+        self.bpm_recursive = tk.BooleanVar(master, value=bpm_config.load_recursive())
         self.key_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         self.tempo_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         self.genre_sync_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)

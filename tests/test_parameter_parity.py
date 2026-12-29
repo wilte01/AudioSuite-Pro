@@ -19,6 +19,9 @@ Changed in 4.1.0: W3-3 makes Album Genre Tagger live and adds the canonical
 Minimum Coverage (%): label shared by both surfaces.
 Changed in 4.1.0: W3-4 makes Album Art Sync live and adds the canonical
 Embedded Res: and Purge Hidden System Art controls shared by both surfaces.
+Changed in 4.1.0: W3-5 makes BPM Analyzer live and adds the canonical BPM
+Range (Min - Max):, Analysis Duration (s):, Parallel Processing and Workers:
+controls shared by both surfaces.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ import pytest
 
 import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared import channel_ops
+from audio_suite_shared.constants import default_max_workers
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from channel_tools.app import ChannelToolsApp
 from channel_tools.core import parameters
@@ -75,7 +79,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Album Genre Tagger", "§4.4", "live"),
     Surface("Genre Sync", "§4.5", "deferred", "Phase 3 wave not started"),
     Surface("Album Art Sync", "§4.6", "live"),
-    Surface("BPM Analyzer", "§4.7", "deferred", "Phase 3 wave not started"),
+    Surface("BPM Analyzer", "§4.7", "live"),
     Surface("Tempo Analyzer", "§4.8", "deferred", "Phase 3 wave not started"),
     Surface("Key Detector", "§4.9", "deferred", "Phase 3 wave not started"),
     Surface("Mood Analyzer", "§4.10", "deferred", "Phase 3 wave not started"),
@@ -410,6 +414,45 @@ EXPECTED_ALBUM_ART_SYNC: tuple[Control, ...] = (
         value_text="0.85",
     ),
     Control(kind="switch", label="Purge Hidden System Art", default=True),
+)
+
+
+#: The canonical BPM Analyzer contract from the plan's W3-5 row.
+EXPECTED_BPM: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="slider",
+        label="BPM Range (Min - Max):",
+        bounds=(40.0, 300.0),
+        step=1.0,
+        default=75.0,
+        value_text="",
+    ),
+    Control(
+        kind="slider",
+        label="BPM Range (Min - Max):",
+        bounds=(60.0, 400.0),
+        step=1.0,
+        default=175.0,
+        value_text="",
+    ),
+    Control(
+        kind="slider",
+        label="Analysis Duration (s):",
+        bounds=(10.0, 300.0),
+        step=10.0,
+        default=30.0,
+        value_text="",
+    ),
+    Control(kind="switch", label="Parallel Processing", default=False),
+    Control(
+        kind="slider",
+        label="Workers:",
+        bounds=(1.0, 8.0),
+        step=1.0,
+        default=float(default_max_workers()),
+        value_text="",
+    ),
 )
 
 
@@ -760,6 +803,7 @@ class TestRegistry:
             "ReplayGain Analyzer",
             "Album Genre Tagger",
             "Album Art Sync",
+            "BPM Analyzer",
             "Album Art Normalizer",
             "CD Ripper",
             "Music Format Converter",
@@ -1280,6 +1324,128 @@ class TestAlbumArtSyncParity:
         _build_album_art_sync_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_ALBUM_ART_SYNC)
+
+
+def _build_bpm_window(parent: tk.Frame, monkeypatch: pytest.MonkeyPatch) -> tk.Toplevel:
+    """Build the BPM Analyzer window under the shared test parent."""
+    from bpm_analyzer.app import BPMAnalyzerApp
+
+    monkeypatch.setattr(sys, "argv", ["bpm_analyzer"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    BPMAnalyzerApp(top)
+    return top
+
+
+def _build_bpm_card(parent: tk.Frame) -> None:
+    """Build the BPM Analyzer card with the state it reads."""
+    from master_driver.ui.cards import bpm_card
+
+    toggle = tk.BooleanVar(master=parent, value=True)
+    state = SimpleNamespace(
+        module_toggles={"bpm": toggle},
+        bpm_recursive=tk.BooleanVar(master=parent, value=False),
+        bpm_range_min=tk.StringVar(master=parent, value="75"),
+        bpm_range_max=tk.StringVar(master=parent, value="175"),
+        bpm_duration=tk.StringVar(master=parent, value="30"),
+        bpm_parallel=tk.BooleanVar(master=parent, value=False),
+        bpm_workers=tk.StringVar(master=parent, value=str(default_max_workers())),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    bpm_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestBPMParity:
+    """W3-5: the BPM Analyzer window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from bpm_analyzer.core import parameters as bpm_parameters
+
+        specs = bpm_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_BPM
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_BPM
+        ]
+        assert [spec.default for spec in specs] == [
+            False,
+            75,
+            175,
+            30,
+            False,
+            default_max_workers(),
+        ]
+        assert [
+            (spec.minimum, spec.maximum, spec.step)
+            for spec in specs
+            if spec.kind == "slider"
+        ] == [(40, 300, 1), (60, 400, 1), (10, 300, 10), (1, 8, 1)]
+        assert [spec.saved_key for spec in specs] == [
+            "bpm_recursive",
+            "bpm_min",
+            "bpm_max",
+            "bpm_duration",
+            "bpm_parallel_mode",
+            "bpm_max_workers",
+        ]
+        assert bpm_parameters.RANGE_LABEL == "BPM Range (Min - Max):"
+        assert bpm_parameters.EXTERNAL_CARD_SETTINGS == (
+            "bpm_recursive",
+            "bpm_range_min",
+            "bpm_range_max",
+            "bpm_duration",
+            "bpm_parallel",
+            "bpm_workers",
+        )
+        assert bpm_parameters.CARD_SETTING_ALIASES == {
+            "bpm_recursive": "bpm_recursive",
+            "bpm_range_min": "bpm_min",
+            "bpm_range_max": "bpm_max",
+            "bpm_duration": "bpm_duration",
+            "bpm_parallel": "bpm_parallel_mode",
+            "bpm_workers": "bpm_max_workers",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from audio_suite_shared.cli_dataclasses import BPMArgs
+        from bpm_analyzer.cli import bpm as bpm_command
+        from bpm_analyzer.core import parameters as bpm_parameters
+
+        args = BPMArgs()
+        assert args.bpm_min == int(bpm_parameters.BPM_MIN.default)
+        assert args.bpm_max == int(bpm_parameters.BPM_MAX.default)
+        assert args.duration == int(bpm_parameters.DURATION.default)
+        assert args.parallel_mode is bool(bpm_parameters.PARALLEL.default)
+        assert args.max_workers == int(bpm_parameters.WORKERS.default)
+        assert args.recursive is bool(bpm_parameters.RECURSIVE.default)
+        click_defaults = {param.name: param.default for param in bpm_command.params}
+        assert click_defaults["bpm_min"] == int(bpm_parameters.BPM_MIN.default)
+        assert click_defaults["bpm_max"] == int(bpm_parameters.BPM_MAX.default)
+        assert click_defaults["duration"] == int(bpm_parameters.DURATION.default)
+        assert click_defaults["workers"] == int(bpm_parameters.WORKERS.default)
+        assert click_defaults["parallel"] is bool(bpm_parameters.PARALLEL.default)
+        assert click_defaults["recursive"] is bool(bpm_parameters.RECURSIVE.default)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_bpm_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_BPM)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_bpm_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_BPM)
 
 
 def _build_fingerprinter_window(
@@ -1979,6 +2145,7 @@ class TestLiveToolExternalCardSettings:
             ("replaygain_analyzer.core.parameters", set()),
             ("album_genre_tagger.core.parameters", set()),
             ("album_art_sync.core.parameters", set()),
+            ("bpm_analyzer.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),
             ("file_reorganizer.core.parameters", set()),

@@ -5,6 +5,9 @@ No tkinter imports — pure argument extraction.
 
 Changed in 3.2.0: the record carries the driver's ``--recursive`` /
 ``--no-recursive`` choice, so the window can mirror the batch's scope (REC-2).
+Changed in 4.1.0: each parsed BPM setting is marked as given, so the window
+applies explicit launcher flags for the run only and keeps saved preferences
+otherwise (W3-5).
 """
 
 from __future__ import annotations
@@ -86,12 +89,16 @@ def parse(argv: Optional[list[str]] = None) -> BPMArgs:
                 value: int = int(raw_value)
                 if token == "--bpm-min":
                     args.bpm_min = value
+                    args.bpm_min_given = True
                 elif token == "--bpm-max":
                     args.bpm_max = value
+                    args.bpm_max_given = True
                 elif token == "--duration":
                     args.duration = value
+                    args.duration_given = True
                 elif token == "--workers":
                     args.max_workers = value
+                    args.max_workers_given = True
             except ValueError:
                 logger.warning(
                     "cli_args: invalid integer value '%s' for flag '%s' - ignored",
@@ -101,15 +108,19 @@ def parse(argv: Optional[list[str]] = None) -> BPMArgs:
             i += 2
         elif token == "--parallel":
             args.parallel_mode = True
+            args.parallel_mode_given = True
             i += 1
         elif token == "--no-parallel":
             args.parallel_mode = False
+            args.parallel_mode_given = True
             i += 1
         elif token == "--recursive":
             args.recursive = True
+            args.recursive_given = True
             i += 1
         elif token == "--no-recursive":
             args.recursive = False
+            args.recursive_given = True
             i += 1
         elif consume_handshake_token(token, args, accepted=ACCEPTED_HANDSHAKE) is True:
             i += 1

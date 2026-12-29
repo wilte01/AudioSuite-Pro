@@ -11,6 +11,8 @@ cannot be turned off at all.
 Changed in 3.3.0: the set shrinks to ``cue_sheet`` - Album Art Sync gained its
 own album grouping (Q-2's follow-up, ``PLAN_2026-12-06_3.3.0_album_grouping.md``)
 and joins the driver-variable and command-parameter lists.
+Changed in 4.1.0: BPM Analyzer's card scope reads its shared preference loader
+instead of a direct constant (W3-5).
 
 Three layers, the shape ``tests/test_analysis_duration.py`` already uses for the
 key/mood window (D139/D140):
@@ -333,7 +335,6 @@ class TestEverySurfaceFollowsIt:
             "artwork_recursive",
             "asx_recursive",
             "mood_recursive",
-            "bpm_recursive",
             "key_recursive",
             "tempo_recursive",
             "genre_sync_recursive",
@@ -501,6 +502,39 @@ class TestEverySurfaceFollowsIt:
                 f"{attr} =",
             )
             assert f"album_art_sync_config.{loader}()" in statement
+
+    def test_the_bpm_scope_reads_the_loader_with_the_default(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from bpm_analyzer.utils import config as bpm_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        assert bpm_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        source = inspect.getsource(bpm_config.load_recursive)
+        assert "parameters.RECURSIVE" in source
+        statement = _statement(
+            inspect.getsource(AppState._init_tool_option_vars),
+            "bpm_recursive =",
+        )
+        assert "bpm_config.load_recursive()" in statement
+        for attr, loader in (
+            ("bpm_range_min", "load_bpm_min"),
+            ("bpm_range_max", "load_bpm_max"),
+            ("bpm_duration", "load_duration"),
+            ("bpm_parallel", "load_parallel"),
+            ("bpm_workers", "load_workers"),
+        ):
+            statement = _statement(
+                inspect.getsource(AppState.__init__),
+                f"self.{attr} =",
+            )
+            assert f"bpm_config.{loader}()" in statement
 
     def test_the_refinery_window_and_tab_both_read_it(self) -> None:
         from audio_refinery.app import AudioRefineryApp

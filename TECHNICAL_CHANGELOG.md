@@ -17,6 +17,57 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **BPM Analyzer parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-5).** New
+  `bpm_analyzer/core/parameters.py` holds the six ordered specs (`RECURSIVE`,
+  `BPM_MIN`, `BPM_MAX`, `DURATION`, `PARALLEL`, `WORKERS`), the shared saved
+  keys, `RANGE_LABEL`, `STATE_VARIABLES`, `WINDOW_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES` and the normaliser
+  functions. The canonical labels are `Include subfolders`,
+  `BPM Range (Min - Max):`, `Analysis Duration (s):`, `Parallel Processing` and
+  `Workers:`, with defaults `False`, `75`, `175`, `30`, `False` and the machine
+  worker default capped at 8. Both surfaces save the settings under
+  `bpm_recursive`, `bpm_min`, `bpm_max`, `bpm_duration`, `bpm_parallel_mode`
+  and `bpm_max_workers`. New `bpm_analyzer/utils/config.py` loads and saves the
+  six settings through `suite_config.load_shared_preference` with the old
+  nested card keys (`bpm_recursive`, `bpm_range_min`, `bpm_range_max`,
+  `bpm_duration`, `bpm_parallel`, `bpm_workers`) as fallbacks and exposes
+  `PREFERENCE_SAVERS`; new `bpm_analyzer/ui/rows.py` shares
+  `range_pair_row()`, `parallel_row()` and the idempotent
+  `trace_preferences()`. `ui/setup_tab.py` builds the canonical rows from the
+  specs, replaces the worker Entry with the shared 1-8 slider and drops the
+  ProcessPoolExecutor caption. `app.py` seeds all six variables from the
+  shared store, installs write traces after `_apply_cli_args` so user edits
+  persist and CLI/driver overrides stay run-only, applies each value only when
+  the parser records its given flag, passes `apply_app_specific=False` to
+  `UniversalCLIHandler`, removes the run-start scope save, schedules any
+  auto-start from the handler's `should_auto_start`, and passes
+  `write_back=False` to `cap_typed_workers` at run start so capping cannot
+  change or save a preference. `utils/cli_args.py` adds `bpm_min_given`,
+  `bpm_max_given`, `duration_given`, `parallel_mode_given`,
+  `max_workers_given` and `recursive_given`, sets each only on a successful
+  parse, and takes its defaults from the specs; `cli.py` derives its defaults
+  and help from the same specs, declares its own `--workers` option with the
+  spec default; `audio_suite_shared/cli_dataclasses.py` builds `BPMArgs`
+  defaults from the shared constants and adds the six given fields;
+  `audio_suite_shared/constants.py` adds `DEFAULT_BPM_MIN` and
+  `DEFAULT_BPM_MAX`; `audio_suite_shared/ui_common.py` adds
+  `write_back: bool = True` to `cap_typed_workers`. The card is rebuilt from
+  the shared rows and specs with idempotent shared-store traces;
+  `master_driver/state/app_state.py` seeds all six variables from the shared
+  config and declares them external with aliases for the old nested keys. The
+  tool joins the driven table in `tests/test_driver_handshake_contract.py`
+  with a real builder-to-parser round trip for all six options and display
+  mirrors, bringing the contract to 33 tools (20 driven, 13 excluded).
+  `tests/test_parameter_parity.py` adds `EXPECTED_BPM`, `TestBPMParity` and
+  the `bpm_analyzer.core.parameters` external-card-setting entry, and makes
+  BPM Analyzer live. New tests: `bpm_analyzer/tests/` `test_parameters.py` and
+  `test_config.py`; expanded setup-tab, CLI, CLI-args, app, card, AppState,
+  recursive-default and handshake locks cover shared saved values, legacy
+  migration, folder-only launches, CLI overrides that leave saved JSON
+  unchanged through the deferred auto-start and user edits after launch.
+  Guides, the Setup figure, buyer figures, the changed-in baseline and the
+  plan decision log are updated.
 - **Album Art Sync parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-4).** New
   `album_art_sync/core/parameters.py` holds the five ordered specs

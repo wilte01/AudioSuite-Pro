@@ -23,20 +23,29 @@ reported in the run header (REC-2).
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 4.1.0: locks the real window against an isolated shared config:
+saved-value seeding, folder-only launches, run-only CLI overrides, deferred
+auto-start and user edits after launch (W3-5).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
 import tempfile
+import time
+from collections.abc import Iterator
+from pathlib import Path
 from queue import Queue
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+import audio_suite_shared.suite_config as suite_config
+from audio_suite_shared import suite_app
 from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS, is_supported_format
 from audio_suite_shared.run_outcome import read_outcome
 from tests.tk_cleanup import destroy_tk_tree
@@ -56,6 +65,11 @@ def _make_shell_app():
     app.clear_logs_var = MagicMock()
     app.parallel_var = MagicMock()
     app.recursive = MagicMock()
+    app.bpm_range_min = MagicMock()
+    app.bpm_range_max = MagicMock()
+    app.analysis_duration = MagicMock()
+    app.parallel_mode = MagicMock()
+    app.max_workers = MagicMock()
 
     handler = MagicMock()
     handler.apply_cli_args.return_value = False
@@ -106,7 +120,10 @@ class TestApplyCliArgsDriven:
         parsed = BPMArgs(folder_path="D:/Music")
         app, handler = self._run(parsed)
         handler.apply_cli_args.assert_called_once_with(
-            parsed, folder_var=app.folder_path, auto_start_func=app.start_processing
+            parsed,
+            folder_var=app.folder_path,
+            auto_start_func=app.start_processing,
+            apply_app_specific=False,
         )
 
     def test_auto_start_schedules_processing(self):
@@ -295,7 +312,7 @@ class TestStartProcessingD3:
         assert thread.kwargs["args"][1] is True  # is_dry_run from "Dry Run"
         assert thread.kwargs["args"][2] == 60
         assert thread.kwargs["args"][3] == 200
-        assert saves
+        assert saves == []
 
     def test_missing_folder_shows_error(self, monkeypatch):
 
@@ -359,8 +376,8 @@ class TestStartProcessingD3:
         app.start_processing()
 
         dialogs.showwarning.assert_called_once()
-        app.max_workers.set.assert_called_once_with(2)
-        assert ("bpm_max_workers", 2) in saves
+        app.max_workers.set.assert_not_called()
+        assert saves == []
         thread_args = fake_threading.Thread.call_args.kwargs["args"]
         assert thread_args[6] == 2
 
@@ -397,8 +414,8 @@ class TestStartProcessingD3:
 
         dialogs.showwarning.assert_not_called()
         assert any("Workers limited" in record.message for record in caplog.records)
-        app.max_workers.set.assert_called_once_with(2)
-        assert ("bpm_max_workers", 2) in saves
+        app.max_workers.set.assert_not_called()
+        assert saves == []
         thread_args = fake_threading.Thread.call_args.kwargs["args"]
         assert thread_args[6] == 2
 
@@ -1031,7 +1048,7 @@ class TestRecursiveScope:
         assert "Sub-folders: yes\n" in header
         assert mock_run.call_args.kwargs["recursive"] is True
 
-    def test_start_processing_snapshots_and_saves_the_scope(
+    def test_start_processing_snapshots_the_scope_without_saving(
         self, monkeypatch, tmp_path
     ) -> None:
         app = self._shell(tmp_path)
@@ -1067,10 +1084,12 @@ class TestRecursiveScope:
         ):
             app.start_processing()
 
-        assert ("bpm_recursive", True) in saves
+        assert saves == []
         assert thread.call_args.kwargs["args"][-1] is True
 
     def test_a_driver_launch_mirrors_the_scope(self) -> None:
+        from audio_suite_shared.cli_dataclasses import BPMArgs
+
         app = object.__new__(self._app())
         app.root = MagicMock()
         app.folder_path = MagicMock()
@@ -1080,14 +1099,7 @@ class TestRecursiveScope:
         app.clear_logs_var = MagicMock()
         app.parallel_var = MagicMock()
         app.recursive = MagicMock()
-        parsed = MagicMock()
-        parsed.folder_path = "C:/music"
-        parsed.live_mode = False
-        parsed.auto_start = False
-        parsed.auto_end = False
-        parsed.clear_logs = False
-        parsed.parallel_run = False
-        parsed.recursive = True
+        parsed = BPMArgs(folder_path="C:/music", recursive=True, recursive_given=True)
         with (
             patch("bpm_analyzer.app.cli_args.parse", return_value=parsed),
             patch("bpm_analyzer.app.UniversalCLIHandler"),
@@ -1095,3 +1107,327 @@ class TestRecursiveScope:
             app._apply_cli_args()
 
         app.recursive.set.assert_called_once_with(True)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_preferences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """Keep every test away from the developer's shared suite config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
+
+
+class TestSharedPreferencesAndCliWiring:
+    """Changed in 4.1.0: W3-5 shares all six settings and keeps overrides run-only."""
+
+    @staticmethod
+    def _snapshot(cfg_path: Path) -> dict[str, Any]:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        data.pop("last_directory", None)
+        data.pop("bpm_analyzer_window", None)
+        return data
+
+    @staticmethod
+    def _save_all(
+        recursive: bool = True,
+        bpm_min: str = "60",
+        bpm_max: str = "200",
+        duration: str = "50",
+        parallel: bool = True,
+        workers: str = "2",
+    ) -> None:
+        from bpm_analyzer.utils import config as bpm_config
+
+        bpm_config.save_recursive(recursive)
+        bpm_config.save_bpm_min(bpm_min)
+        bpm_config.save_bpm_max(bpm_max)
+        bpm_config.save_duration(duration)
+        bpm_config.save_parallel(parallel)
+        bpm_config.save_workers(workers)
+
+    @staticmethod
+    def _pinned_app(app_root: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+        from bpm_analyzer.app import BPMAnalyzerApp
+
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        monkeypatch.setattr(sys, "argv", ["bpm_analyzer"])
+        return BPMAnalyzerApp(app_root)
+
+    def test_window_opens_on_saved_preferences(
+        self,
+        _isolated_preferences: Path,
+        app_root: Any,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self._save_all()
+        before = self._snapshot(_isolated_preferences)
+
+        app = self._pinned_app(app_root, monkeypatch)
+
+        assert app.recursive.get() is True
+        assert app.bpm_range_min.get() == 60
+        assert app.bpm_range_max.get() == 200
+        assert app.analysis_duration.get() == 50
+        assert app.parallel_mode.get() is True
+        assert app.max_workers.get() == 2
+        assert self._snapshot(_isolated_preferences) == before
+
+    def test_folder_only_launch_keeps_saved_preferences_with_real_handler(
+        self,
+        _isolated_preferences: Path,
+        app_root: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from bpm_analyzer.app import BPMAnalyzerApp
+
+        self._save_all()
+        before = self._snapshot(_isolated_preferences)
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        monkeypatch.setattr(sys, "argv", ["bpm_analyzer", str(tmp_path)])
+
+        app = BPMAnalyzerApp(app_root)
+        app_root.update()
+
+        assert app.folder_path.get() == str(tmp_path)
+        assert app.recursive.get() is True
+        assert app.bpm_range_min.get() == 60
+        assert app.bpm_range_max.get() == 200
+        assert app.analysis_duration.get() == 50
+        assert app.parallel_mode.get() is True
+        assert app.max_workers.get() == 2
+        assert self._snapshot(_isolated_preferences) == before
+
+    def test_a_partial_override_keeps_the_other_saved_settings(
+        self,
+        _isolated_preferences: Path,
+        app_root: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from bpm_analyzer.app import BPMAnalyzerApp
+
+        self._save_all()
+        before = self._snapshot(_isolated_preferences)
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "bpm_analyzer",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--bpm-min",
+                "90",
+            ],
+        )
+
+        app = BPMAnalyzerApp(app_root)
+        app_root.update()
+
+        assert app.bpm_range_min.get() == 90
+        assert app.bpm_range_max.get() == 200
+        assert app.analysis_duration.get() == 50
+        assert app.parallel_mode.get() is True
+        assert app.max_workers.get() == 2
+        assert app.recursive.get() is True
+        assert self._snapshot(_isolated_preferences) == before
+
+    def test_cli_flags_override_run_without_saving_and_user_edits_persist(
+        self,
+        _isolated_preferences: Path,
+        app_root: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from bpm_analyzer.app import BPMAnalyzerApp
+        from bpm_analyzer.utils import config as bpm_config
+
+        self._save_all(
+            recursive=False,
+            bpm_min="75",
+            bpm_max="175",
+            duration="30",
+            parallel=False,
+            workers="2",
+        )
+        before = self._snapshot(_isolated_preferences)
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "bpm_analyzer",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--bpm-min",
+                "60",
+                "--bpm-max",
+                "200",
+                "--duration",
+                "50",
+                "--parallel",
+                "--workers",
+                "6",
+                "--recursive",
+            ],
+        )
+
+        app = BPMAnalyzerApp(app_root)
+
+        assert app.bpm_range_min.get() == 60
+        assert app.bpm_range_max.get() == 200
+        assert app.analysis_duration.get() == 50
+        assert app.parallel_mode.get() is True
+        assert app.max_workers.get() == 6
+        assert app.recursive.get() is True
+
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:
+            app_root.update()
+            time.sleep(0.01)
+
+        assert self._snapshot(_isolated_preferences) == before
+
+        app.bpm_range_min.set(90)
+        app.bpm_range_max.set(220)
+        app.analysis_duration.set(60)
+        app.parallel_mode.set(False)
+        app.max_workers.set(3)
+        app.recursive.set(False)
+        app_root.update()
+
+        assert bpm_config.load_bpm_min() == "90"
+        assert bpm_config.load_bpm_max() == "220"
+        assert bpm_config.load_duration() == "60"
+        assert bpm_config.load_parallel() is False
+        assert bpm_config.load_workers() == "3"
+        assert bpm_config.load_recursive() is False
+
+    def test_deferred_auto_start_keeps_explicit_cli_values_without_saving(
+        self,
+        _isolated_preferences: Path,
+        app_root: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        import bpm_analyzer.app as bpm_app
+        from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+        from bpm_analyzer.app import BPMAnalyzerApp
+
+        self._save_all(
+            recursive=False,
+            bpm_min="75",
+            bpm_max="175",
+            duration="30",
+            parallel=False,
+            workers="2",
+        )
+        before = self._snapshot(_isolated_preferences)
+        (tmp_path / "track.mp3").write_bytes(b"\x00" * 8)
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        monkeypatch.setattr(
+            suite_app.SuiteApp, "claim_folder_run", MagicMock(return_value=True)
+        )
+        fake_thread = MagicMock()
+        monkeypatch.setattr(bpm_app.threading, "Thread", fake_thread)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "bpm_analyzer",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--start",
+                "--no-end",
+                "--bpm-min",
+                "60",
+                "--bpm-max",
+                "200",
+                "--duration",
+                "50",
+                "--parallel",
+                "--workers",
+                "3",
+                "--recursive",
+            ],
+        )
+
+        app = BPMAnalyzerApp(app_root)
+        deadline = time.monotonic() + 1.9
+        while time.monotonic() < deadline and fake_thread.call_count == 0:
+            app_root.update()
+            time.sleep(0.01)
+        app_root.update()
+
+        assert fake_thread.call_count == 1
+        args = fake_thread.call_args.kwargs["args"]
+        assert args[1] is True
+        assert args[2:5] == (60, 200, 50)
+        assert args[5] is True
+        assert args[6] == min(3, DEFAULT_MAX_WORKERS)
+        assert args[7] is True
+        assert app.bpm_range_min.get() == 60
+        assert app.bpm_range_max.get() == 200
+        assert app.analysis_duration.get() == 50
+        assert app.parallel_mode.get() is True
+        assert app.max_workers.get() == 3
+        assert app.recursive.get() is True
+        assert self._snapshot(_isolated_preferences) == before
+
+    def test_run_start_does_not_bulk_save_preferences(
+        self,
+        _isolated_preferences: Path,
+        app_root: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        import bpm_analyzer.app as bpm_app
+        from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
+        from bpm_analyzer.app import BPMAnalyzerApp
+
+        self._save_all()
+        before = self._snapshot(_isolated_preferences)
+        (tmp_path / "track.mp3").write_bytes(b"\x00" * 8)
+        monkeypatch.setattr(suite_config, "load_last_directory", lambda: "")
+        monkeypatch.setattr(
+            suite_app.SuiteApp, "claim_folder_run", MagicMock(return_value=True)
+        )
+        fake_thread = MagicMock()
+        monkeypatch.setattr(bpm_app.threading, "Thread", fake_thread)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "bpm_analyzer",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--workers",
+                "8",
+            ],
+        )
+
+        app = BPMAnalyzerApp(app_root)
+        app.start_processing()
+
+        assert fake_thread.call_count == 1
+        assert fake_thread.call_args.kwargs["args"][6] == min(8, DEFAULT_MAX_WORKERS)
+        assert app.max_workers.get() == 8
+        assert self._snapshot(_isolated_preferences) == before

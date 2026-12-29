@@ -70,6 +70,14 @@ not the floor, moved (PLAN D139).
 """
 
 
+# Changed in 4.1.0: shared default BPM range bounds for the window, card,
+# CLI, launcher and BPMArgs (W3-5).
+DEFAULT_BPM_MIN: int = 75
+"""Default lower bound of the BPM search range."""
+
+DEFAULT_BPM_MAX: int = 175
+"""Default upper bound of the BPM search range."""
+
 BPM_MIN_FLOOR: int = 40
 """Lowest minimum BPM a run accepts."""
 

@@ -30,6 +30,8 @@ and a different tool over the same folder is refused too.
 
 Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
 pair, so a whole tree can be analysed in one pass (REC-2).
+Changed in 4.1.0: the BPM range, duration and worker defaults come from the
+shared parameter definitions (W3-5).
 """
 
 from __future__ import annotations
@@ -46,13 +48,12 @@ from audio_suite_shared.cli_base import (
     _opt_json,
     _opt_parallel,
     _opt_recursive,
-    _opt_workers,
     _run_tool,
     cli,
     finish_run,
     folder_run_lock,
 )
-from audio_suite_shared.constants import DEFAULT_BPM_ANALYSIS_SECONDS
+from bpm_analyzer.core import parameters
 
 
 @cli.command()
@@ -60,25 +61,38 @@ from audio_suite_shared.constants import DEFAULT_BPM_ANALYSIS_SECONDS
 @_opt_dry_run
 @_opt_json
 @_opt_parallel
-@_opt_workers
+@click.option(
+    "--workers",
+    default=int(parameters.WORKERS.default),
+    type=int,
+    help=(f"Number of parallel workers (default: {int(parameters.WORKERS.default)})."),
+)
 @_opt_recursive
 @click.option(
     "--bpm-min",
-    default=75,
+    default=int(parameters.BPM_MIN.default),
     type=int,
-    help="Lower bound for choosing between octave readings (default 75).",
+    help=(
+        "Lower bound for choosing between octave readings "
+        f"(default {int(parameters.BPM_MIN.default)})."
+    ),
 )
 @click.option(
     "--bpm-max",
-    default=175,
+    default=int(parameters.BPM_MAX.default),
     type=int,
-    help="Upper bound for choosing between octave readings (default 175).",
+    help=(
+        "Upper bound for choosing between octave readings "
+        f"(default {int(parameters.BPM_MAX.default)})."
+    ),
 )
 @click.option(
     "--duration",
-    default=DEFAULT_BPM_ANALYSIS_SECONDS,
+    default=int(parameters.DURATION.default),
     type=int,
-    help=(f"Analysis duration in seconds (default {DEFAULT_BPM_ANALYSIS_SECONDS})."),
+    help=(
+        f"Analysis duration in seconds (default {int(parameters.DURATION.default)})."
+    ),
 )
 @folder_run_lock
 def bpm(
