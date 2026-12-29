@@ -30,8 +30,9 @@ Changed in 4.1.0: Channel Tools' scope preference now falls back to
 AppState check moves from the direct-constant list to a loader check
 (PLAN_2026-12-26_parameter_consistency.md CT-5).  Album Art Normalizer's
 scope preference does the same through ``album_art_normalizer.utils.config``
-(W2-4), and Metadata Scrubber's through ``metadata_scrubber.utils.config``
-(W3-1).
+(W2-4), Metadata Scrubber's through ``metadata_scrubber.utils.config``
+(W3-1), and ReplayGain Analyzer's through ``replaygain_analyzer.utils.config``
+(W3-2).
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
@@ -388,6 +389,26 @@ class TestEverySurfaceFollowsIt:
             "art_normalizer_recursive =",
         )
         assert "album_art_normalizer_config.load_recursive()" in statement
+
+    def test_the_replaygain_scope_reads_the_loader_with_the_default(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from replaygain_analyzer.utils import config as replaygain_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        assert replaygain_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        source = inspect.getsource(replaygain_config.load_recursive)
+        assert "parameters.RECURSIVE" in source
+        statement = _statement(inspect.getsource(AppState.__init__), "rg_recursive =")
+        assert "replaygain_config.load_recursive()" in statement
+        statement = _statement(inspect.getsource(AppState.__init__), "rg_apply_gain =")
+        assert "replaygain_config.load_apply_lossless_gain()" in statement
 
     def test_the_metadata_scrubber_scope_reads_the_loader_with_the_default(
         self, tmp_path, monkeypatch

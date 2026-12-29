@@ -28,18 +28,53 @@ stubbed worker never reaches the release, so a real claim would hold the
 case's literal folder and refuse the next case in this process.
 Changed in 3.8.0: the shell carries the Tag format variable and snapshots it
 (plan WP-11).
+Changed in 4.1.0: covers the four shared preferences, the run-only CLI
+overrides and the deferred auto-start that must keep the explicit values
+without writing the saved store (PLAN_2026-12-26_parameter_consistency.md
+W3-2).
 """
 
 from __future__ import annotations
 
+import json
+import sys
+import time
+import tkinter as tk
 from pathlib import Path
 from queue import Queue
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared import suite_app
 from replaygain_analyzer.app import ReplayGainAnalyzerApp
+from replaygain_analyzer.utils import config as replaygain_config
+from tests.tk_cleanup import destroy_tk_tree
+
+
+@pytest.fixture()
+def app_root(root: tk.Tk) -> Any:
+    top = tk.Toplevel(root)
+    top.withdraw()
+    try:
+        yield top
+    finally:
+        destroy_tk_tree(top)
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep every test away from the developer's suite config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 def _completion_shell(log_path: Path) -> ReplayGainAnalyzerApp:
@@ -434,6 +469,9 @@ class TestApplyCliArgsDriven:
                 clear_logs=True,
                 parallel_run=True,
                 apply_lossless_gain=True,
+                apply_lossless_gain_given=True,
+                recursive_given=True,
+                tag_mode_given=True,
             )
         )
         app.run_mode.set.assert_called_once_with("Live Update")
@@ -448,7 +486,9 @@ class TestApplyCliArgsDriven:
     def test_inherited_tag_mode_is_shown_as_a_label(self):
         from replaygain_analyzer.utils.cli_args import ReplayGainArgs
 
-        app, _ = self._run(ReplayGainArgs(folder_path="D:/Music", tag_mode="r128"))
+        app, _ = self._run(
+            ReplayGainArgs(folder_path="D:/Music", tag_mode="r128", tag_mode_given=True)
+        )
 
         app.tag_mode.set.assert_called_once_with("R128")
 
@@ -461,7 +501,30 @@ class TestApplyCliArgsDriven:
             parsed,
             folder_var=app.folder_path,
             auto_start_func=app.start_processing,
+            apply_app_specific=False,
         )
+
+    def test_inherited_target_lufs_is_applied_only_when_given(self):
+        from replaygain_analyzer.utils.cli_args import ReplayGainArgs
+
+        app, _ = self._run(
+            ReplayGainArgs(
+                folder_path="D:/Music",
+                target_lufs=-14.0,
+                target_lufs_given=True,
+            )
+        )
+        app.target_lufs.set.assert_called_once_with("-14.0")
+
+    def test_fallback_target_lufs_is_not_written_over_the_saved_value(self):
+        from replaygain_analyzer.utils.cli_args import ReplayGainArgs
+
+        app, _ = self._run(ReplayGainArgs(folder_path="D:/Music"))
+
+        app.target_lufs.set.assert_not_called()
+        app.apply_lossless_gain_var.set.assert_not_called()
+        app.recursive.set.assert_not_called()
+        app.tag_mode.set.assert_not_called()
 
     def test_auto_start_schedules_processing(self):
         from replaygain_analyzer.utils.cli_args import ReplayGainArgs
@@ -513,8 +576,9 @@ class TestApplyCliArgsStandalone:
         app.auto_end_var.set.assert_called_once_with(False)
         app.clear_logs_var.set.assert_called_once_with(False)
         app.parallel_var.set.assert_called_once_with(False)
-        app.apply_lossless_gain_var.set.assert_called_once_with(False)
-        app.tag_mode.set.assert_called_once_with("Auto")
+        app.apply_lossless_gain_var.set.assert_not_called()
+        app.tag_mode.set.assert_not_called()
+        app.target_lufs.set.assert_not_called()
 
     def test_no_handler_or_scheduling_without_folder(self):
         from replaygain_analyzer.utils.cli_args import ReplayGainArgs
@@ -681,6 +745,20 @@ class TestStartProcessingValidation:
 
         assert app._run_tag_mode == "r128"
 
+    def test_start_processing_does_not_save_preferences(self) -> None:
+        app = _make_processing_app()
+        app.folder_path.get.return_value = "/music"
+        with (
+            patch("replaygain_analyzer.app.os.path.exists", return_value=True),
+            patch("replaygain_analyzer.app.os.path.isdir", return_value=True),
+            patch("replaygain_analyzer.app.find_audio_files", return_value=["a.mp3"]),
+            patch("replaygain_analyzer.app.suite_config.save_value") as save_value,
+            patch("replaygain_analyzer.app.threading.Thread"),
+        ):
+            app.start_processing()
+
+        save_value.assert_not_called()
+
     def test_success_resets_the_processing_tab(self) -> None:
         app = _make_processing_app()
         app.folder_path.get.return_value = "/music"
@@ -700,3 +778,190 @@ class TestStartProcessingValidation:
         mock_thread.assert_called_once()
         assert mock_thread.call_args[1]["daemon"] is True
         assert mock_thread.call_args[1]["target"] == app._run
+
+
+# ── Shared preferences and run-only CLI overrides (W3-2) ─────────────────
+
+
+class TestSharedPreferencesAndCliWiring:
+    """Changed in 4.1.0: W3-2 shares the four settings and keeps overrides run-only."""
+
+    @staticmethod
+    def _snapshot(cfg_path: Path) -> dict[str, Any]:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        data.pop("last_directory", None)
+        data.pop("replaygain_analyzer_window", None)
+        return data
+
+    @staticmethod
+    def _pinned_app(app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch) -> Any:
+        from replaygain_analyzer.app import ReplayGainAnalyzerApp
+
+        monkeypatch.setattr(
+            "replaygain_analyzer.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["replaygain_analyzer"])
+        return ReplayGainAnalyzerApp(app_root)
+
+    def test_window_opens_on_all_saved_preferences(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        replaygain_config.save_recursive(True)
+        replaygain_config.save_target_lufs("-23.0")
+        replaygain_config.save_tag_mode("r128")
+        replaygain_config.save_apply_lossless_gain(True)
+        before = self._snapshot(isolated_preferences)
+
+        app = self._pinned_app(app_root, monkeypatch)
+
+        assert app.recursive.get() is True
+        assert app.target_lufs.get() == "-23.0"
+        assert app.tag_mode.get() == "R128"
+        assert app.apply_lossless_gain_var.get() is True
+        assert self._snapshot(isolated_preferences) == before
+
+    def test_folder_only_launch_keeps_saved_preferences_with_real_handler(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        replaygain_config.save_recursive(True)
+        replaygain_config.save_target_lufs("-23.0")
+        replaygain_config.save_tag_mode("replaygain")
+        replaygain_config.save_apply_lossless_gain(True)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "replaygain_analyzer.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["replaygain_analyzer", str(tmp_path)])
+
+        app = ReplayGainAnalyzerApp(app_root)
+        app_root.update()
+
+        assert app.folder_path.get() == str(tmp_path)
+        assert app.recursive.get() is True
+        assert app.target_lufs.get() == "-23.0"
+        assert app.tag_mode.get() == "ReplayGain"
+        assert app.apply_lossless_gain_var.get() is True
+        assert self._snapshot(isolated_preferences) == before
+
+    def test_cli_flags_override_run_without_saving_and_user_edits_persist(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        replaygain_config.save_recursive(False)
+        replaygain_config.save_target_lufs("-16.0")
+        replaygain_config.save_tag_mode("auto")
+        replaygain_config.save_apply_lossless_gain(False)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "replaygain_analyzer.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "replaygain_analyzer",
+                str(tmp_path),
+                "-14.0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--clear-logs",
+                "--parallel-run",
+                "--apply-gain",
+                "--recursive",
+                "--tag-mode",
+                "r128",
+            ],
+        )
+
+        app = ReplayGainAnalyzerApp(app_root)
+
+        assert app.target_lufs.get() == "-14.0"
+        assert app.apply_lossless_gain_var.get() is True
+        assert app.recursive.get() is True
+        assert app.tag_mode.get() == "R128"
+
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:
+            app_root.update()
+            time.sleep(0.01)
+
+        assert self._snapshot(isolated_preferences) == before
+
+        app.target_lufs.set("-23.0")
+        app.apply_lossless_gain_var.set(False)
+        app.recursive.set(False)
+        app.tag_mode.set("ReplayGain")
+        app_root.update()
+
+        assert replaygain_config.load_target_lufs() == "-23.0"
+        assert replaygain_config.load_apply_lossless_gain() is False
+        assert replaygain_config.load_recursive() is False
+        assert replaygain_config.load_tag_mode() == "replaygain"
+
+    def test_deferred_auto_start_keeps_explicit_cli_values_without_saving(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        replaygain_config.save_recursive(False)
+        replaygain_config.save_target_lufs("-16.0")
+        replaygain_config.save_tag_mode("auto")
+        replaygain_config.save_apply_lossless_gain(False)
+        _write_silent_wav(tmp_path)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "replaygain_analyzer.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            suite_app.SuiteApp, "claim_folder_run", MagicMock(return_value=True)
+        )
+        showerror = MagicMock()
+        monkeypatch.setattr("replaygain_analyzer.app.messagebox.showerror", showerror)
+        fake_thread = MagicMock()
+        monkeypatch.setattr("replaygain_analyzer.app.threading.Thread", fake_thread)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "replaygain_analyzer",
+                str(tmp_path),
+                "-14.0",
+                "--dry",
+                "--start",
+                "--no-end",
+                "--clear-logs",
+                "--parallel-run",
+                "--apply-gain",
+                "--recursive",
+                "--tag-mode",
+                "r128",
+            ],
+        )
+
+        app = ReplayGainAnalyzerApp(app_root)
+        deadline = time.monotonic() + 1.9
+        while time.monotonic() < deadline and fake_thread.call_count == 0:
+            app_root.update()
+            time.sleep(0.01)
+        app_root.update()
+
+        showerror.assert_not_called()
+        assert fake_thread.call_count == 1
+        assert app._run_target_lufs == -14.0
+        assert app._run_apply_lossless_gain is True
+        assert app._run_recursive is True
+        assert app._run_tag_mode == "r128"
+        assert self._snapshot(isolated_preferences) == before

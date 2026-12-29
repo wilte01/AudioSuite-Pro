@@ -32,7 +32,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 1. Choose a **Target LUFS Level** with the slider (the window opens on -16.0 LUFS). Tick **Include subfolders** when the albums live in sub-folders of the selected folder; off by default, only that folder is measured.
 1. Leave **Tag format** on **Auto** unless you need the older Opus ReplayGain comments (**ReplayGain**) or Opus-only R128 enforcement (**R128**).
 1. Leave **Mode** on Dry Run for the first pass.
-1. Tick **Apply track gain losslessly to MP3 files (MP3Gain-style)** only when you explicitly want MP3 audio gain adjusted.
+1. Tick **Apply track gain losslessly to MP3 files** only when you explicitly want MP3 audio gain adjusted.
 1. Click **BEGIN REPLAYGAIN ANALYSIS** and review the folder/file results.
 1. Run again with **Mode** set to Live Update when the calculated values are acceptable.
 
@@ -40,7 +40,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in the order a run needs it: the Run Controls strip, the Include subfolders switch, the Presets row, the loudness target, the Tag format choice, the optional MP3 gain switch, then BEGIN REPLAYGAIN ANALYSIS. The application validates the directory and target before starting.
+The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in the order a run needs it: the Run Controls strip, the Include subfolders switch, the Presets row, the Target LUFS Level slider, the Tag format choice, the optional MP3 gain switch, then BEGIN REPLAYGAIN ANALYSIS. The application validates the directory and target before starting. The scan scope, Target LUFS Level, Tag format and lossless MP3 gain switch are saved once and shared with the Master Driver card, so either surface opens on the value the other last saved.
 
 - **Source Music Directory: **The folder to scan, in the Run Controls strip; **Browse** opens the folder dialog.
 - **Mode: **Dry Run measures and previews values without tag writes; Live Update writes ReplayGain tags.
@@ -49,7 +49,7 @@ The tab is headed **ReplayGain Analyzer & Tagger** and reads top to bottom in th
 - **Presets: **The combobox lists saved presets, **Save** stores the current settings under a name, and **Delete** removes the selected one. A preset stores the target LUFS and the run mode.
 - **Target LUFS Level: **A slider with five stops: -12, -14, -16, -18 and -23 LUFS; the window opens on -16.0. The values mean -23.0 LUFS = broadcast standard and -14.0 LUFS = streaming loudness. Track gain is target LUFS minus measured LUFS. Album gain uses the integrated loudness of the folder's tracks measured as one continuous signal, which is the standard ReplayGain album definition.
 - **Tag format: **Auto (the default) writes R128 gain tags for Opus files and the four ReplayGain tags for every other format. ReplayGain writes the four ReplayGain tags for every format, including Opus, for compatibility with older files. R128 writes R128 gain tags for Opus and refuses non-Opus files with a named message.
-- **Apply track gain losslessly to MP3 files (MP3Gain-style): **Off by default. After tagging, bakes track gain into MP3 files losslessly; it applies only to MP3 files and is not a re-encode.
+- **Apply track gain losslessly to MP3 files: **Off by default. After tagging, bakes track gain into MP3 files losslessly; it applies only to MP3 files and is not a re-encode.
 - **Include subfolders: **Off by default. When ticked, the run also scans sub-folders and gives each one its own album gain; when unticked, only the selected folder is measured.
 - **BEGIN REPLAYGAIN ANALYSIS: **Starts the run with the target and options currently shown.
 
@@ -113,14 +113,14 @@ The CLI accepts --recursive/--no-recursive (walk sub-folders; off by default), -
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select ReplayGain Analyzer. The driver passes the directory, target LUFS, Tag format, run mode, the card's **Include subfolders** switch, start/end behaviour, and inherited orchestration controls.
+From the Master Driver, open ENRICH and select ReplayGain Analyzer. The card shows the window's four controls in the same order and with the same labels: **Include subfolders**, **Target LUFS Level:**, **Tag format:** and **Apply track gain losslessly to MP3 files**. Every setting is saved once and shared with the window, so either surface opens on what the other last saved. The driver passes the directory, target LUFS, Tag format, run mode, the card's **Include subfolders** switch, the lossless MP3 gain switch, start/end behaviour, and inherited orchestration controls.
 
 ## Troubleshooting
 
 - **No audio files found: **Select a directory containing supported audio files or check that the files are accessible.
 - **A folder's album gain looks unexpected: **Album gain is calculated per folder from the loudness of the folder's tracks measured as one continuous signal, using only the files that measured successfully. If that combined measurement cannot be read, the app falls back to weighting each file's energy by its duration, and the folder's log header says which route was used. A file whose duration cannot be read is reported as an error rather than counted as zero, so check the folder's error count before judging the album value.
 - **Tags did not change: **Confirm Live Update was selected. Dry Run never writes ReplayGain metadata.
-- **MP3 loudness changed unexpectedly: **Apply track gain losslessly to MP3 files (MP3Gain-style) is the switch that changes MP3 frame gain after tagging; untick it to write tags only.
+- **MP3 loudness changed unexpectedly: **Apply track gain losslessly to MP3 files is the switch that changes MP3 frame gain after tagging; untick it to write tags only.
 - **A file errors: **Review the per-file status and replaygain log for FFmpeg measurement, tag-writing, or gain-application details.
 - **Target rejected: **Use one of the suite's permitted target LUFS values.
 - **R128 mode refuses a file: **R128 gain tags exist only for Opus. Choose Auto or ReplayGain for FLAC, MP3, M4A and the other formats, or limit an R128 run to Opus files.

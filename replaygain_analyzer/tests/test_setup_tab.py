@@ -13,6 +13,8 @@ and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
 Changed in 3.2.0: covers the shared *Include subfolders* switch.
 Changed in 3.8.0: covers the Tag format choice and its label mapping (WP-11).
+Changed in 4.1.0: covers the shared parameter rows, Target LUFS Level label,
+the five slider stops and the lossless MP3 switch label (W3-2).
 """
 
 import tkinter as tk
@@ -294,3 +296,52 @@ class TestRecursiveSwitch:
         assert len(buttons) == 1
         assert str(buttons[0].cget("variable")) == str(kwargs["recursive"])
         assert "Include subfolders" in texts
+
+
+class TestSharedParameterRows:
+    """W3-2: the window rows come from the shared ReplayGain parameters."""
+
+    def test_target_lufs_row_has_the_canonical_label_stops_and_span(
+        self, parent
+    ) -> None:
+        from replaygain_analyzer.core import parameters
+
+        container = _container(parent)
+        kwargs, controls, _ = _build(container)
+        frame = controls["controls_panel"].master
+        texts = _descendant_texts(container)
+        assert texts.count("Target LUFS Level:") == 1
+        assert "Reference LUFS:" not in texts
+        assert parameters.TARGET_LUFS_RANGE_TEXT in texts
+
+        scale = next(child for child in _walk(frame) if isinstance(child, tk.Scale))
+        assert str(scale.cget("variable")) != str(kwargs["target_lufs"])
+        assert getattr(scale, "_bound_stored_variable", None) is kwargs["target_lufs"]
+        assert tuple(float(scale.cget(key)) for key in ("from", "to")) == (0.0, 4.0)
+        assert float(scale.cget("resolution")) == 1.0
+        assert kwargs["target_lufs"].get() == "-16.0"
+        block = scale.master.master
+        value_label = block.winfo_children()[0]
+        assert isinstance(value_label, tk.Label)
+        shown = value_label.cget("textvariable")
+        assert str(container.getvar(str(shown))) == "-16.0"
+
+        container.tk.call(scale.cget("command"), "4")
+        assert kwargs["target_lufs"].get() == "-23.0"
+        assert str(container.getvar(str(shown))) == "-23.0"
+
+    def test_lossless_switch_uses_the_shared_label(self, parent) -> None:
+        from replaygain_analyzer.core import parameters
+
+        container = _container(parent)
+        kwargs, controls, _ = _build(container)
+        buttons = [
+            child
+            for child in _walk(controls["controls_panel"].master)
+            if isinstance(child, tk.Checkbutton)
+            and str(child.cget("text")) == parameters.APPLY_GAIN.label
+        ]
+        assert len(buttons) == 1
+        assert str(buttons[0].cget("variable")) == str(
+            kwargs["apply_lossless_gain_var"]
+        )

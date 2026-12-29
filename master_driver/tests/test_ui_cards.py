@@ -81,6 +81,9 @@ Auto, ReplayGain and R128 labels while the state keeps the lowercase CLI
 values (WP-11).
 Changed in 4.1.0: TestScrubberCard locks the canonical switch labels, their
 order and the custom-tag window-only note (W3-1).
+Changed in 4.1.0: TestReplayGainCard locks the canonical Target LUFS Level row,
+its five stops and span, the Tag format row and the lossless MP3 gain switch
+(W3-2).
 """
 
 import sys
@@ -192,6 +195,7 @@ def _make_state(root_widget):
     state.rg_lufs = tk.StringVar(root_widget, value="-16.0")
     state.rg_recursive = tk.BooleanVar(root_widget)
     state.rg_tag_mode = tk.StringVar(root_widget, value="auto")
+    state.rg_apply_gain = tk.BooleanVar(root_widget)
     state.bpm_range_min = tk.StringVar(root_widget, value="75")
     state.bpm_range_max = tk.StringVar(root_widget, value="175")
     state.bpm_duration = tk.StringVar(root_widget, value="90")
@@ -679,26 +683,89 @@ class TestReplayGainCard:
     def test_slider_and_readout_present(self, parent, root, _import):
         state = _make_state(root)
         _import.build(parent, state)
-        # Find Scale widgets
-        scales = _find_widgets_by_class(parent, tk.Scale)
-        assert len(scales) >= 1
-        # Find Labels with textvariable referencing state.rg_lufs
-        labels = _find_labels(parent)
-        var_names = [str(label.cget("textvariable")) for label in labels]
-        assert any(str(state.rg_lufs) in v for v in var_names)
+        scale = next(
+            widget
+            for widget in _find_widgets_by_class(parent, tk.Scale)
+            if getattr(widget, "_bound_stored_variable", None) is state.rg_lufs
+        )
+        block = scale.master.master
+        value_label = block.winfo_children()[0]
+        assert isinstance(value_label, tk.Label)
+        shown = value_label.cget("textvariable")
+        assert state.rg_lufs.get() == "-16.0"
+        assert str(parent.getvar(str(shown))) == "-16.0"
 
     def test_slider_movement_updates_rg_lufs(self, parent, root, _import):
-        """Moving the Scale slider updates state.rg_lufs via LUFS_OPTIONS."""
+        """Moving the Scale slider updates state.rg_lufs via the shared stops."""
         state = _make_state(root)
         _import.build(parent, state)
-        scales = _find_widgets_by_class(parent, tk.Scale)
-        assert len(scales) >= 1
-        scale = scales[0]
-        # LUFS_OPTIONS = (-12.0, -14.0, -16.0, -18.0, -23.0)
-        # index 4 => -23.0
-        cmd = scale.cget("command")
-        scale.tk.call(cmd, "4")
+        scale = next(
+            widget
+            for widget in _find_widgets_by_class(parent, tk.Scale)
+            if getattr(widget, "_bound_stored_variable", None) is state.rg_lufs
+        )
+        block = scale.master.master
+        shown = block.winfo_children()[0].cget("textvariable")
+        scale.tk.call(scale.cget("command"), "4")
         assert state.rg_lufs.get() == "-23.0"
+        assert str(parent.getvar(str(shown))) == "-23.0"
+        scale.tk.call(scale.cget("command"), "0")
+        assert state.rg_lufs.get() == "-12.0"
+        state.rg_lufs.set("-14.0")
+        assert str(parent.getvar(str(shown))) == "-14.0"
+
+    def test_controls_use_the_window_labels_and_stops(self, parent, root, _import):
+        from replaygain_analyzer.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert "Target LUFS Level:" in labels
+        assert "Reference LUFS:" not in labels
+        assert "Tag format:" in labels
+        assert parameters.TARGET_LUFS_RANGE_TEXT in labels
+        scale = next(
+            widget
+            for widget in _find_widgets_by_class(parent, tk.Scale)
+            if getattr(widget, "_bound_stored_variable", None) is state.rg_lufs
+        )
+        assert tuple(float(scale.cget(key)) for key in ("from", "to")) == (0.0, 4.0)
+        assert float(scale.cget("resolution")) == 1.0
+
+    def test_lossless_gain_switch_bound(self, parent, root, _import):
+        from replaygain_analyzer.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        buttons = [
+            button
+            for button in _find_checkbuttons(parent)
+            if str(button.cget("text")) == parameters.APPLY_GAIN.label
+        ]
+        assert len(buttons) == 1
+        assert str(buttons[0].cget("variable")) == str(state.rg_apply_gain)
+        buttons[0].invoke()
+        assert state.rg_apply_gain.get() is True
+        buttons[0].invoke()
+        assert state.rg_apply_gain.get() is False
+
+    def test_rebuilding_card_does_not_stack_preference_traces(
+        self, parent, root, _import, monkeypatch
+    ):
+        from replaygain_analyzer.utils import config as replaygain_config
+
+        state = _make_state(root)
+        save = MagicMock()
+        monkeypatch.setitem(replaygain_config.PREFERENCE_SAVERS, "target_lufs", save)
+        _import.build(parent, state)
+        second = tk.Frame(root)
+        try:
+            _import.build(second, state)
+            state.rg_lufs.set("-23.0")
+        finally:
+            destroy_tk_tree(second)
+
+        save.assert_called_once_with("-23.0")
 
     def test_include_subfolders_checkbutton_bound(self, parent, root, _import):
         state = _make_state(root)
@@ -3327,6 +3394,7 @@ _SLIDER_CARDS: dict[str, tuple[str, ...]] = {
     "lyrics_manager": ("lyrics_request_timeout", "lyrics_workers"),
     "mood_analyzer": ("mood_duration", "mood_workers"),
     "pitch_time": ("pitch_time_rate", "pitch_time_semitones"),
+    "replaygain": ("rg_lufs",),
     "restoration": (
         "restore_threshold",
         "restore_max_run",

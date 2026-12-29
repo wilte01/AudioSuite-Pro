@@ -17,6 +17,50 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **ReplayGain Analyzer parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-2).** New
+  `replaygain_analyzer/core/parameters.py` holds the four ordered specs
+  (`RECURSIVE`, `TARGET_LUFS`, `TAG_MODE`, `APPLY_GAIN`), the shared saved
+  keys, `TARGET_LUFS_CHOICES`, `TARGET_LUFS_RANGE_TEXT`,
+  `TARGET_LUFS_DEFAULT_VALUE`, `STATE_VARIABLES`, `WINDOW_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES`,
+  `normalize_target_lufs()` and `normalize_tag_mode()`. New
+  `replaygain_analyzer/utils/config.py` loads and saves the four settings
+  through `suite_config.load_shared_preference` with the old nested card keys
+  (`rg_recursive`, `rg_lufs`, `rg_tag_mode`, `rg_apply_gain`) as fallbacks and
+  exposes `PREFERENCE_SAVERS`. New `replaygain_analyzer/ui/rows.py` adds
+  `switch_button()` and `trace_preferences()`, used by the Setup tab and the
+  card. `setup_tab.py` builds the Target LUFS Level slider, Tag format choice
+  and lossless MP3 switch from the shared specs; `app.py` seeds all four
+  variables from the shared store, installs write traces after
+  `_apply_cli_args` so user edits persist and CLI/driver overrides stay
+  run-only, applies each setting only when the parser records its given flag,
+  passes `apply_app_specific=False` to `UniversalCLIHandler`, and removes the
+  run-start scope save. `utils/cli_args.py` adds `target_lufs_given`,
+  `recursive_given`, `apply_lossless_gain_given` and `tag_mode_given`, takes
+  its defaults from the specs and reads the display-only Clear Logs and
+  Parallel flags wherever they appear (the driver appends them after the
+  card's options); `cli.py` derives its defaults, choices and help from the
+  same specs. `master_driver/ui/cards/replaygain_card.py` rebuilds the card
+  from the shared rows with the spec-owned scope label, the `Target LUFS
+  Level:` label, the five stops and span, the lossless MP3 gain switch and
+  idempotent shared-store traces; `master_driver/state/app_state.py` adds
+  `rg_apply_gain`, seeds all four variables from the shared config and
+  declares them external with aliases for the old nested keys;
+  `master_driver/runner/arg_builder.py` emits `--apply-gain` or
+  `--no-apply-gain`. ReplayGain Analyzer joins the driven table in
+  `tests/test_driver_handshake_contract.py`, with a real builder-to-parser
+  round trip for all four card settings and the display mirrors.
+  `tests/test_parameter_parity.py`
+  adds `EXPECTED_REPLAYGAIN`, `TestReplayGainParity` and the
+  `replaygain_analyzer.core.parameters` external-card-setting entry, and makes
+  ReplayGain Analyzer live. New tests: `replaygain_analyzer/tests/`
+  `test_parameters.py` and `test_config.py`; expanded app, CLI, CLI-args,
+  setup-tab, card, AppState, runner, recursive-default and handshake locks
+  cover saved-value sharing, legacy migration, folder-only launches, CLI
+  overrides that leave saved JSON unchanged through the deferred auto-start
+  and user edits after launch. Guides, the Setup figure, buyer figures, the
+  changed-in baseline and the plan decision log are updated.
 - **Metadata Scrubber parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-1).** New
   `metadata_scrubber/core/parameters.py` holds the four ordered switch specs

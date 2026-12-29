@@ -18,24 +18,29 @@ global-options stage every Setup tab opens with.
 
 Changed in 3.8.0: adds the Tag format choice (Auto, ReplayGain, R128) under
 the LUFS target so the Opus R128 mode is a visible option (plan WP-11).
+
+Changed in 4.1.0: the target slider, Tag format combobox and lossless MP3
+switch are built from the shared parameter definitions and row builders, so
+the window shows the same Target LUFS Level label and controls as the card
+(PLAN_2026-12-26_parameter_consistency.md W3-2).
 """
 
 import tkinter as tk
-from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import replaygain_tags as _replaygain_tags
 from audio_suite_shared import styles
-from audio_suite_shared.replaygain_tags import TAG_MODE_LABELS
-from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, discrete_slider_row
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 from audio_suite_shared.ui_driver_controls import (
     DriverControlsPanel as DriverControlsPanel,
 )
+from audio_suite_shared.ui_rows import spec_choice_row, spec_choice_slider_row
+
+from ..core import parameters
+from . import rows as replaygain_rows
 
 tag_mode_argument = _replaygain_tags.tag_mode_argument
 tag_mode_label = _replaygain_tags.tag_mode_label
-
-_LUFS_VALUES: list[float] = [-12.0, -14.0, -16.0, -18.0, -23.0]
 
 
 def build(
@@ -151,19 +156,12 @@ class _SetupFrame(BaseSetupFrame):
         combo.set(values[0] if values else "")
 
     def _build_options(self) -> None:
-        # ── Target LUFS ───────────────────────────────────────────────────────
-        tk.Label(
+        # ── Target of the loudness measurement ──────────────────────────────
+        spec_choice_slider_row(
             self,
-            text="Target LUFS Level:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(15, 0))
-        discrete_slider_row(
-            self,
-            label="",
-            var=self._target_lufs,
-            values=_LUFS_VALUES,
+            parameters.TARGET_LUFS,
+            self._target_lufs,
+            range_text=parameters.TARGET_LUFS_RANGE_TEXT,
         )
         GuideLink(
             self,
@@ -173,38 +171,16 @@ class _SetupFrame(BaseSetupFrame):
         ).pack(anchor="w")
 
         if self._tag_mode is not None:
-            tag_row = tk.Frame(self, bg=styles.BG_WHITE)
-            tag_row.pack(fill="x", pady=(10, 0))
-            tk.Label(
-                tag_row,
-                text="Tag format:",
-                font=styles.FONT_BODY,
-                fg=styles.FG_MAIN,
-                bg=styles.BG_WHITE,
-            ).pack(side=tk.LEFT)
-            ttk.Combobox(
-                tag_row,
-                textvariable=self._tag_mode,
-                values=TAG_MODE_LABELS,
-                state="readonly",
-                width=12,
-                font=styles.FONT_BODY,
-            ).pack(side=tk.LEFT, padx=(6, 0))
+            spec_choice_row(self, parameters.TAG_MODE, self._tag_mode)
 
         if self._apply_lossless_gain_var is not None:
             mp3_row = tk.Frame(self, bg=styles.BG_WHITE)
             mp3_row.pack(fill="x", pady=(10, 0))
-            tk.Checkbutton(
+            replaygain_rows.switch_button(
                 mp3_row,
-                text="Apply track gain losslessly to MP3 files",
+                parameters.APPLY_GAIN,
+                self._apply_lossless_gain_var,
                 font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                disabledforeground=styles.FG_SUB,
-                variable=self._apply_lossless_gain_var,
             ).pack(side=tk.LEFT)
             GuideLink(
                 mp3_row,

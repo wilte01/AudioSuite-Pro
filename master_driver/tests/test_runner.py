@@ -1,4 +1,4 @@
-# Changed in 4.1.0: W2-2 destination message; UNDO args lock (3.5.1).
+# Changed in 4.1.0: W2-2 destination message; W3-2 apply-gain; UNDO args lock (3.5.1).
 # Changed in 3.5.1: the Album Art Normalizer batch step follows the UTIL Mode.
 # Changed in 3.2.0: the Channel Tools entry's sub-folder pair (REC-2).
 # Changed in 3.2.0: the Restoration entry's sub-folder pair (REC-2).
@@ -202,6 +202,7 @@ def _make_state(
         setattr(state, name, _bool_var(value))
     state.rg_lufs = _str_var("-16.0")
     state.rg_tag_mode = _str_var("auto")
+    state.rg_apply_gain = _bool_var(False)
     state.album_genre_coverage = _str_var("50")
     state.album_genre_recursive = _bool_var(False)
     state.bpm_range_min = _str_var("40")
@@ -3251,3 +3252,19 @@ class TestEnrichRecursiveScope:
 
         args = self._args(state, "replaygain")
         assert args[args.index("--tag-mode") + 1] == "auto"
+
+    def test_replaygain_apply_gain_is_off_by_default(self):
+        state = _make_state()
+        state.rg_apply_gain = _bool_var(False)
+
+        args = self._args(state, "replaygain")
+        assert "--no-apply-gain" in args
+        assert "--apply-gain" not in args
+
+    def test_replaygain_apply_gain_is_passed(self):
+        state = _make_state()
+        state.rg_apply_gain = _bool_var(True)
+
+        args = self._args(state, "replaygain")
+        assert "--apply-gain" in args
+        assert "--no-apply-gain" not in args

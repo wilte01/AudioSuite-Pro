@@ -33,6 +33,10 @@ This file holds the contract:
 
 Changed in 2.4.1: new contract over the shared driver grammar (plan WP-4).
 Changed in 3.8.0: the handshake state carries rg_tag_mode (WP-11).
+Changed in 4.1.0: the handshake state carries rg_apply_gain so the ReplayGain
+Analyzer entry emits its lossless MP3 gain pair, and ReplayGain Analyzer joins
+the driven table so the real builder argv and parser are locked together
+(W3-2).
 Changed in 2.5.0: the handshake table gains the Track Splitter (F-E4).
 Changed in 2.6.0: the table gains the CUE Sheet Generator as a driven tool.
 Its window fronts the shared `cue generate` builder, and its arg-builder entry
@@ -112,6 +116,7 @@ class _DriverState:
         "art_match_threshold": "0.85",
         "rg_lufs": "-16.0",
         "rg_tag_mode": "auto",
+        "rg_apply_gain": False,
         "tempo_scheme": "Italian",
         "duplicate_threshold": "0.9",
         "duplicate_exact_mode": "off",
@@ -240,7 +245,7 @@ _UNCHANGED = (
 HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "scrubber": ToolSpec(reason=_UNCHANGED),
     "fingerprinter": ToolSpec(reason=_UNCHANGED),
-    "replaygain": ToolSpec(reason=_UNCHANGED),
+    "replaygain": ToolSpec("replaygain_analyzer.utils.cli_args"),
     "album_genre": ToolSpec(reason=_UNCHANGED),
     "genre_sync": ToolSpec(reason=_UNCHANGED),
     "bpm": ToolSpec(reason=_UNCHANGED),
@@ -342,12 +347,12 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        # Changed in 3.6.0: the Waveform Editor joins as a driven tool
-        # (WP-1), so the table holds 33 and the exceptions 16.
+        # Changed in 4.1.0: ReplayGain Analyzer joins the driven table (W3-2),
+        # so the table holds 33 and the exceptions 15.
         assert len(HANDSHAKE_TOOLS) == 33
-        assert len(DRIVEN_TOOLS) == 17, DRIVEN_TOOLS
+        assert len(DRIVEN_TOOLS) == 18, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
-        assert len(excluded) == 16
+        assert len(excluded) == 15
 
 
 class TestTheParserAgreesWithTheGrammar:
@@ -373,6 +378,41 @@ class TestTheParserAgreesWithTheGrammar:
         assert args.auto_start is reading.auto_start, f"{tool_id}: auto-start"
         assert args.auto_end is reading.auto_end, f"{tool_id}: auto-end"
         assert args.clear_logs is bool(reading.clear_logs), f"{tool_id}: logs"
+
+    def test_replaygain_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W3-2: the card's four settings and display mirrors round-trip."""
+        import replaygain_analyzer.utils.cli_args as replaygain_cli
+
+        state = _DriverState(tmp_path)
+        state.rg_lufs = _Var("-23.0")
+        state.rg_recursive = _Var(True)
+        state.rg_tag_mode = _Var("r128")
+        state.rg_apply_gain = _Var(True)
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_enrich_args(state)
+            if manifest.id == "replaygain"
+        )
+
+        parsed = replaygain_cli.parse(["ReplayGain_Analyzer.pyw", *argv])
+
+        assert parsed.target_lufs == -23.0
+        assert parsed.recursive is True
+        assert parsed.tag_mode == "r128"
+        assert parsed.apply_lossless_gain is True
+        assert parsed.target_lufs_given is True
+        assert parsed.recursive_given is True
+        assert parsed.tag_mode_given is True
+        assert parsed.apply_lossless_gain_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
 
 
 class TestTheBuilderEmitsAHandshake:

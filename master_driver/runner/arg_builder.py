@@ -68,6 +68,9 @@ and output options (WP-1).
 Changed in 3.7.0: the Stem Separator entry emits the model's stem list (six
 for htdemucs_6s, four for the other models), ``--two-stem`` in two-stem mode,
 and the format, bit-depth and sample-rate choices (WP-6).
+
+Changed in 4.1.0: the ReplayGain Analyzer entry emits the card's lossless MP3
+gain switch as ``--apply-gain`` or ``--no-apply-gain`` (W3-2).
 """
 
 from __future__ import annotations
@@ -230,6 +233,7 @@ def _build_enrich_tool_args(
             "--recursive" if state.rg_recursive.get() else "--no-recursive",
             "--tag-mode",
             state.rg_tag_mode.get(),
+            "--apply-gain" if state.rg_apply_gain.get() else "--no-apply-gain",
         ],
         "album_genre": lambda: [
             path,

@@ -28,6 +28,9 @@ default, so the run scans the selected folder unless sub-folders are asked for
 Changed in 3.8.0: offers ``--tag-mode auto|replaygain|r128``, defaulting to
 ``auto`` (R128 for Opus, ReplayGain elsewhere), and passes it to the run (plan
 WP-11).
+
+Changed in 4.1.0: option defaults and tag-mode choices come from
+``core.parameters``, the one definition both surfaces also build from (W3-2).
 """
 
 from __future__ import annotations
@@ -50,7 +53,8 @@ from audio_suite_shared.cli_base import (
     folder_run_lock,
 )
 from audio_suite_shared.cli_dataclasses import validate_lufs_callback
-from audio_suite_shared.replaygain_tags import TAG_MODES
+
+from .core import parameters
 
 
 def _format_tag_result(result: Any) -> str:
@@ -86,24 +90,27 @@ def _format_tag_result(result: Any) -> str:
 @_opt_recursive
 @click.option(
     "--target-lufs",
-    default=-16.0,
+    default=float(parameters.TARGET_LUFS.default),
     type=float,
     callback=validate_lufs_callback,
-    help="Target LUFS (default -16; one of -12, -14, -16, -18, -23).",
+    help=(
+        f"Target LUFS (default {parameters.TARGET_LUFS.default}; one of "
+        f"{', '.join(parameters.TARGET_LUFS.stored_values())})."
+    ),
 )
 @click.option(
     "--apply-gain/--no-apply-gain",
-    default=False,
+    default=bool(parameters.APPLY_GAIN.default),
     help="Bake the track gain into MP3 files losslessly after tagging.",
 )
 @click.option(
     "--tag-mode",
-    type=click.Choice(list(TAG_MODES), case_sensitive=False),
-    default="auto",
+    type=click.Choice(list(parameters.TAG_MODE.stored_values()), case_sensitive=False),
+    default=str(parameters.TAG_MODE.default),
     help=(
         "Tag format: auto writes R128 for Opus and ReplayGain elsewhere; "
         "replaygain keeps old Opus ReplayGain comments; r128 is Opus-only "
-        "(default: auto)."
+        f"(default: {parameters.TAG_MODE.default})."
     ),
 )
 @folder_run_lock

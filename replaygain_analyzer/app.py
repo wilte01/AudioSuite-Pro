@@ -47,6 +47,11 @@ is no longer refused as empty; the run report names the scan scope (REC-2).
 Changed in 3.8.0: the Setup tab's Tag format choice is snapshotted for the
 run, named in the report header and passed to the processor; a refused or
 failed tag row prints its message (plan WP-11).
+
+Changed in 4.1.0: all four settings load from and trace ReplayGain Analyzer's
+shared preference store; explicit CLI/driver flags override them for that run
+only, installed traces save later user edits, and start_processing no longer
+bulk-saves the scope (PLAN_2026-12-26_parameter_consistency.md W3-2).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -64,7 +69,7 @@ from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_dataclasses import validate_target_lufs
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -75,9 +80,11 @@ from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
-from .core import file_processor
+from .core import file_processor, parameters
+from .ui import rows as replaygain_rows
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as replaygain_config
 
 logger = logging.getLogger(__name__)
 TOOL_ID = "replaygain_analyzer"
@@ -105,19 +112,19 @@ class ReplayGainAnalyzerApp(SuiteApp):
     def __init__(self, root: tk.Tk) -> None:
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path = tk.StringVar()
-        self.target_lufs = tk.StringVar(value="-16.0")
+        self.target_lufs = tk.StringVar(value=replaygain_config.load_target_lufs())
         self.run_mode = tk.StringVar(value="Dry Run")
-        self.tag_mode = tk.StringVar(value="Auto")
+        self.tag_mode = tk.StringVar(
+            value=setup_tab.tag_mode_label(replaygain_config.load_tag_mode())
+        )
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
-        self.apply_lossless_gain_var = tk.BooleanVar(value=False)
-        self.recursive = tk.BooleanVar(
-            value=bool(
-                suite_config.load_value("replaygain_recursive", DEFAULT_RECURSIVE_SCAN)
-            )
+        self.apply_lossless_gain_var = tk.BooleanVar(
+            value=replaygain_config.load_apply_lossless_gain()
         )
+        self.recursive = tk.BooleanVar(value=replaygain_config.load_recursive())
 
         # Master Driver handshake: any CLI argument means driver-launched,
         # in which case the Run Controls panel is locked to inherited values.
@@ -131,8 +138,8 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self._run_mode: str = ""
         self._run_target_lufs: float = 0.0
         self._run_apply_lossless_gain: bool = False
-        self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
-        self._run_tag_mode: str = "auto"
+        self._run_recursive: bool = bool(parameters.RECURSIVE.default)
+        self._run_tag_mode: str = str(parameters.TAG_MODE.default)
 
         # ── Worker slot pool ──────────────────────────────────────────────────
         # Built before super().__init__: the shell renders the grid from it.
@@ -147,7 +154,10 @@ class ReplayGainAnalyzerApp(SuiteApp):
         super().__init__(root)
 
         # ── Apply CLI arguments ───────────────────────────────────────────────
+        # Apply explicit CLI overrides before installing the preference traces,
+        # so a run-only override never writes back to the saved store.
         self._apply_cli_args()
+        self._persist_preferences()
 
         # ── Restore last-used directory (if not set by CLI) ───────────────────
         if not self.folder_path.get():
@@ -183,6 +193,15 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self._refresh_preset_list = widgets["refresh_preset_list"]
         self.controls_panel = widgets["controls_panel"]
 
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user changes it (D3, W3-2)."""
+        replaygain_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            }
+        )
+
     # ── CLI handling ──────────────────────────────────────────────────────────
 
     def _apply_cli_args(self) -> None:
@@ -196,22 +215,30 @@ class ReplayGainAnalyzerApp(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-        self.apply_lossless_gain_var.set(parsed.apply_lossless_gain)
-        self.recursive.set(bool(parsed.recursive))
-        self.tag_mode.set(setup_tab.tag_mode_label(parsed.tag_mode))
 
         if not parsed.folder_path:
             return
+
+        # Only a value the launcher actually passed overrides the saved value;
+        # a folder-only launch keeps what the window or card last saved (W3-2).
+        if getattr(parsed, "target_lufs_given", False):
+            self.target_lufs.set(parameters.normalize_target_lufs(parsed.target_lufs))
+        if getattr(parsed, "apply_lossless_gain_given", False):
+            self.apply_lossless_gain_var.set(bool(parsed.apply_lossless_gain))
+        if getattr(parsed, "recursive_given", False):
+            self.recursive.set(bool(parsed.recursive))
+        if getattr(parsed, "tag_mode_given", False):
+            self.tag_mode.set(setup_tab.tag_mode_label(parsed.tag_mode))
 
         cli_handler = UniversalCLIHandler(self)
         should_auto_start = cli_handler.apply_cli_args(
             cast(argparse.Namespace, parsed),
             folder_var=self.folder_path,
             auto_start_func=self.start_processing,
+            apply_app_specific=False,
         )
-        # target_lufs and auto_end are applied generically by
-        # UniversalCLIHandler.apply_cli_args() above (it detects the
-        # folder_path pattern and matches attributes on self by name).
+        # target_lufs is applied above only when the launch supplied it, so a
+        # folder-only launch keeps the saved target (W3-2).
 
         if should_auto_start:
             self.root.after(1500, self.start_processing)
@@ -302,7 +329,6 @@ class ReplayGainAnalyzerApp(SuiteApp):
             self._run_apply_lossless_gain = self.apply_lossless_gain_var.get()
             self._run_recursive = recursive
             self._run_tag_mode = setup_tab.tag_mode_argument(self.tag_mode.get())
-            suite_config.save_value("replaygain_recursive", recursive)
 
             threading.Thread(target=self._run, daemon=True).start()
 

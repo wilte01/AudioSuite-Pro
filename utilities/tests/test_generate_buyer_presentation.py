@@ -65,6 +65,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after Metadata Scrubber
 parameter parity (W3-1) (197,757 production lines, 255,287 test lines, 453,044
 total, 17,154 collected tests, 599 modules, 62,118 Markdown lines, replacement
 range £291k - 849k, central ~453k) and adds the superseded audit figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after ReplayGain Analyzer
+parameter parity (W3-2) (198,181 production lines, 256,374 test lines, 454,555
+total, 17,206 collected tests, 601 modules, 62,179 Markdown lines, replacement
+range £292k - 852k, central ~455k) and adds the superseded W3-1 figures.
 """
 
 from __future__ import annotations
@@ -638,7 +643,39 @@ SUPERSEDED_FIGURES = (
     "£847,000",
     "£29k–£254k",
     "£67k–£112k",
+    "197,757",
+    "255,287",
+    "453,044",
+    "13,770",
+    "17,154",
+    "62,118",
+    "599",
+    "197k",
+    "197,000",
+    "255k",
+    "6,472",
+    "8,237",
+    "11,326",
+    "291,243",
+    "849,458",
+    "£453k",
+    "£849k",
+    "£291k–£849k",
+    "£291,000 – £849,000",
+    "£291k / £453k / £849k",
+    "£291k - 849k (central ~453k)",
+    "£453,000",
+    "£849,000",
+    "£29k–£255k",
+    "£67k–£113k",
 )
+
+
+def _quotes_figure(text: str, figure: str) -> bool:
+    """Return whether *figure* stands alone, not inside a larger number."""
+    pattern = rf"(?<![\d,]){re.escape(figure)}(?![\d,])"
+    return re.search(pattern, text) is not None
+
 
 #: Sale sources that must each quote the live commit count.
 _COMMIT_COUNT_SOURCES = (
@@ -1793,7 +1830,7 @@ def _sale_pack_problems(
     for path in sorted(sale_dir.glob("*.md")):
         text = path.read_text(encoding="utf-8")
         for stale in SUPERSEDED_FIGURES:
-            if stale in text:
+            if _quotes_figure(text, stale):
                 problems.append(f"{path.name}: superseded figure {stale!r}")
     problems.extend(
         _sale_figure_problems(figures, sale_dir, require_matches=require_matches)
@@ -1844,7 +1881,9 @@ def test_generator_measured_figures_match_the_tree(figures: TreeFigures) -> None
     texts = _slide_texts(gen.build_deck())
     assert f"{gen.TEST_K} lines of tests alongside" in texts[1]
     deck_text = "\n".join(texts)
-    stale = [figure for figure in SUPERSEDED_FIGURES if figure in deck_text]
+    stale = [
+        figure for figure in SUPERSEDED_FIGURES if _quotes_figure(deck_text, figure)
+    ]
     assert not stale, f"superseded figures in deck: {stale}"
 
 

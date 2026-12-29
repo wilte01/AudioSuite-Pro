@@ -19,6 +19,8 @@ to print ``[n/total]`` and ``Folder done: <path>`` and nothing else.
 Changed in 3.2.0: covers the shared ``--recursive`` / ``--no-recursive`` pair.
 Changed in 3.8.0: covers ``--tag-mode`` defaults, forwarding and the named
 R128 refusal on a non-Opus file (plan WP-11).
+Changed in 4.1.0: locks the Click defaults and choices to core.parameters
+(W3-2).
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from click.testing import CliRunner
 from pydub import AudioSegment
 
 from replaygain_analyzer.cli import replaygain
+from replaygain_analyzer.core import parameters
 
 
 @pytest.fixture
@@ -79,6 +82,17 @@ class TestTargetLufsDefault:
     def test_click_target_lufs_default_is_minus_16(self) -> None:
         param = next(p for p in replaygain.params if "--target-lufs" in p.opts)
         assert param.default == -16.0
+
+    def test_click_defaults_and_choices_come_from_the_shared_specs(self) -> None:
+        defaults = {param.name: param.default for param in replaygain.params}
+        assert defaults["target_lufs"] == float(parameters.TARGET_LUFS.default)
+        assert defaults["recursive"] is parameters.RECURSIVE.default
+        assert defaults["apply_gain"] is parameters.APPLY_GAIN.default
+        assert defaults["tag_mode"] == parameters.TAG_MODE.default
+        tag_param = next(
+            param for param in replaygain.params if param.name == "tag_mode"
+        )
+        assert tuple(tag_param.type.choices) == parameters.TAG_MODE.stored_values()
 
 
 class TestTextOutput:

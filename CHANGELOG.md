@@ -23,6 +23,23 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **ReplayGain Analyzer card and window now show the same parameters on the
+  same rows with the same wording and saved values.** Both surfaces label the
+  loudness slider `Target LUFS Level:` (the card's old `Reference LUFS:` label
+  is gone), offer the five stops `-12, -14, -16, -18, -23` with `-16.0` as the
+  start and the `-23 to -12` span caption, use the shared `Auto`, `ReplayGain`
+  and `R128` Tag format labels, and carry `Apply track gain losslessly to MP3
+  files` (the card gains the window's lossless MP3 gain switch, off by
+  default). The scan scope, Target LUFS Level, Tag format and lossless MP3
+  gain switch are saved once and shared between the window and the card, so
+  either surface opens on the value the other last saved; an old card-only
+  saved value is read until a shared value is saved, after which the shared
+  value wins. A folder-only launch keeps the saved settings, and an explicit
+  command-line flag overrides only its own setting for that run without
+  changing the saved value; the driver passes the card's lossless gain switch
+  as `--apply-gain` or `--no-apply-gain`, and the window now mirrors the
+  driver's Clear Logs and Parallel flags correctly when they follow the card's
+  options.
 - **Metadata Scrubber card and window now show the same parameters on the
   same rows with the same wording and saved values.** Both surfaces label the
   four switches `Include subfolders`, `Preserve Lyrics (USLT/SYLT)`,

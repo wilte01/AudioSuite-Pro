@@ -79,6 +79,9 @@ seed from the tool's shared store and are declared externally saved (audit).
 Changed in 4.1.0: the four Metadata Scrubber switches seed from the tool's
 shared store and are declared externally saved, with aliases for their old
 nested card settings (PLAN_2026-12-26_parameter_consistency.md W3-1).
+Changed in 4.1.0: the four ReplayGain Analyzer settings seed from the tool's
+shared store, gain the ``rg_apply_gain`` switch and are declared externally
+saved with aliases for their old nested card settings (W3-2).
 """
 
 from __future__ import annotations
@@ -141,6 +144,13 @@ from music_format_converter.core.parameters import (
     EXTERNAL_CARD_SETTINGS as CONVERTER_EXTERNAL_CARD_SETTINGS,
 )
 from music_format_converter.utils import config as converter_config
+from replaygain_analyzer.core.parameters import (
+    CARD_SETTING_ALIASES as REPLAYGAIN_CARD_SETTING_ALIASES,
+)
+from replaygain_analyzer.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as REPLAYGAIN_EXTERNAL_CARD_SETTINGS,
+)
+from replaygain_analyzer.utils import config as replaygain_config
 from spectral_viewer.core.spectrogram import DEFAULT_CMAP
 from stem_separator.core.models import (
     DEFAULT_BIT_DEPTH as STEM_BIT_DEPTH,
@@ -172,6 +182,7 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "rg_lufs",
     "rg_recursive",
     "rg_tag_mode",
+    "rg_apply_gain",
     "bpm_range_min",
     "bpm_range_max",
     "bpm_duration",
@@ -352,12 +363,14 @@ class AppState:
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
+        + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
     external_card_setting_aliases: dict[str, str] = {
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
+        **REPLAYGAIN_CARD_SETTING_ALIASES,
     }
     """All tkinter variables for the Master Driver, grouped logically.
 
@@ -493,10 +506,16 @@ class AppState:
 
         self.album_genre_coverage = tk.StringVar(master, value="50")
 
-        self.rg_lufs = tk.StringVar(master, value="-16.0")
-        self.rg_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
-        self.rg_tag_mode = tk.StringVar(master, value="auto")
-
+        # Changed in 4.1.0: W3-2 seeds all four ReplayGain settings from the
+        # shared saved store and adds the lossless MP3 gain switch.
+        self.rg_lufs = tk.StringVar(master, value=replaygain_config.load_target_lufs())
+        self.rg_recursive = tk.BooleanVar(
+            master, value=replaygain_config.load_recursive()
+        )
+        self.rg_tag_mode = tk.StringVar(master, value=replaygain_config.load_tag_mode())
+        self.rg_apply_gain = tk.BooleanVar(
+            master, value=replaygain_config.load_apply_lossless_gain()
+        )
         self.bpm_range_min = tk.StringVar(master, value="75")
         self.bpm_range_max = tk.StringVar(master, value="175")
         self.bpm_duration = tk.StringVar(

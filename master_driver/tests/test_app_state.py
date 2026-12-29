@@ -2,6 +2,8 @@
 Changed in 4.1.0: W2-4, W2-3, W2-2 and W2-1 shared saved preferences.
 Changed in 4.1.0: W3-1 shares the four Metadata Scrubber switch saved values
 and locks the card-change, card-settings and legacy-migration paths.
+Changed in 4.1.0: W3-2 shares the four ReplayGain Analyzer settings and
+locks the card-change, card-settings and legacy-migration paths.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
@@ -163,6 +165,9 @@ class TestAppStateAttributeExistence:
 
     def test_rg_tag_mode_exists(self, state):
         assert hasattr(state, "rg_tag_mode")
+
+    def test_rg_apply_gain_exists(self, state):
+        assert hasattr(state, "rg_apply_gain")
 
     def test_bpm_range_min_exists(self, state):
         assert hasattr(state, "bpm_range_min")
@@ -438,6 +443,9 @@ class TestAppStateDefaults:
 
     def test_rg_tag_mode_default(self, state):
         assert state.rg_tag_mode.get() == "auto"
+
+    def test_rg_apply_gain_default(self, state):
+        assert state.rg_apply_gain.get() is False
 
     def test_bpm_range_min_default(self, state):
         assert state.bpm_range_min.get() == "75"
@@ -2036,4 +2044,95 @@ class TestScrubberSharedPreferences:
             "scrubber_preserve_album_artist",
             "scrubber_preserve_embedded_art",
         ):
+            assert key not in data["card_settings"]
+
+
+class TestReplayGainSharedPreferences:
+    """Changed in 4.1.0: W3-2 gives ReplayGain Analyzer one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from replaygain_analyzer.utils import config as replaygain_config
+
+        suite_config._invalidate_cache()
+        replaygain_config.save_recursive(True)
+        replaygain_config.save_target_lufs("-23.0")
+        replaygain_config.save_tag_mode("r128")
+        replaygain_config.save_apply_lossless_gain(True)
+
+        fresh = AppState()
+
+        assert fresh.rg_recursive.get() is True
+        assert fresh.rg_lufs.get() == "-23.0"
+        assert fresh.rg_tag_mode.get() == "r128"
+        assert fresh.rg_apply_gain.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import replaygain_card
+        from replaygain_analyzer.utils import config as replaygain_config
+
+        frame = tk.Frame(root)
+        try:
+            replaygain_card.build(frame, state)
+            state.rg_recursive.set(True)
+            state.rg_lufs.set("-23.0")
+            state.rg_tag_mode.set("r128")
+            state.rg_apply_gain.set(True)
+        finally:
+            frame.destroy()
+
+        assert replaygain_config.load_recursive() is True
+        assert replaygain_config.load_target_lufs() == "-23.0"
+        assert replaygain_config.load_tag_mode() == "r128"
+        assert replaygain_config.load_apply_lossless_gain() is True
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from replaygain_analyzer.core import parameters
+
+        state.rg_recursive.set(True)
+        state.rg_lufs.set("-23.0")
+        state.rg_tag_mode.set("r128")
+        state.rg_apply_gain.set(True)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "rg_recursive": True,
+                        "rg_lufs": "-23.0",
+                        "rg_tag_mode": "r128",
+                        "rg_apply_gain": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.rg_recursive.get() is True
+        assert fresh.rg_lufs.get() == "-23.0"
+        assert fresh.rg_tag_mode.get() == "r128"
+        assert fresh.rg_apply_gain.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["replaygain_recursive"] is True
+        assert data["replaygain_target_lufs"] == "-23.0"
+        assert data["replaygain_tag_mode"] == "r128"
+        assert data["replaygain_apply_gain"] is True
+        for key in ("rg_recursive", "rg_lufs", "rg_tag_mode", "rg_apply_gain"):
             assert key not in data["card_settings"]

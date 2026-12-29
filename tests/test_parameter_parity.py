@@ -12,6 +12,9 @@ stays window-only because a batch cannot prompt, and the card offers
 `Replace`, `Skip` and `Rename` with `Replace` as its default.
 Changed in 4.1.0: W3-1 makes Metadata Scrubber live and adds its four-switch
 contract, the custom-tag card note and its external card-setting entry.
+Changed in 4.1.0: W3-2 makes ReplayGain Analyzer live and adds the canonical
+Target LUFS Level, Tag format and lossless MP3 gain controls shared by both
+surfaces.
 """
 
 from __future__ import annotations
@@ -64,7 +67,7 @@ class Surface:
 SURFACES: tuple[Surface, ...] = (
     Surface("Metadata Scrubber", "§4.1", "live"),
     Surface("Audio Fingerprinter", "§4.2", "live"),
-    Surface("ReplayGain Analyzer", "§4.3", "deferred", "Phase 3 wave not started"),
+    Surface("ReplayGain Analyzer", "§4.3", "live"),
     Surface("Album Genre Tagger", "§4.4", "deferred", "Phase 3 wave not started"),
     Surface("Genre Sync", "§4.5", "deferred", "Phase 3 wave not started"),
     Surface("Album Art Sync", "§4.6", "deferred", "Phase 3 wave not started"),
@@ -333,6 +336,31 @@ EXPECTED_METADATA_SCRUBBER: tuple[Control, ...] = (
         kind="switch",
         label="Preserve Embedded Art (APIC)",
         default=True,
+    ),
+)
+
+
+#: The canonical ReplayGain Analyzer contract from the plan's W3-2 row.
+EXPECTED_REPLAYGAIN: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="slider",
+        label="Target LUFS Level:",
+        bounds=(0.0, 4.0),
+        step=1.0,
+        default=2.0,
+        value_text="-16.0",
+    ),
+    Control(
+        kind="choice",
+        label="Tag format:",
+        choices=("Auto", "ReplayGain", "R128"),
+        default="Auto",
+    ),
+    Control(
+        kind="switch",
+        label="Apply track gain losslessly to MP3 files",
+        default=False,
     ),
 )
 
@@ -681,6 +709,7 @@ class TestRegistry:
         assert live == [
             "Metadata Scrubber",
             "Audio Fingerprinter",
+            "ReplayGain Analyzer",
             "Album Art Normalizer",
             "CD Ripper",
             "Music Format Converter",
@@ -847,6 +876,123 @@ class TestMetadataScrubberParity:
         _build_metadata_scrubber_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert scrubber_parameters.CUSTOM_TAGS_CARD_NOTE in _label_texts(card)
+
+
+def _build_replaygain_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the ReplayGain Analyzer window under the shared test parent."""
+    from replaygain_analyzer.app import ReplayGainAnalyzerApp
+
+    monkeypatch.setattr(sys, "argv", ["replaygain_analyzer"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    ReplayGainAnalyzerApp(top)
+    return top
+
+
+def _build_replaygain_card(parent: tk.Frame) -> None:
+    """Build the ReplayGain Analyzer card with the state it reads."""
+    from master_driver.ui.cards import replaygain_card
+
+    state = SimpleNamespace(
+        module_toggles={"replaygain": tk.BooleanVar(master=parent, value=True)},
+        rg_recursive=tk.BooleanVar(master=parent, value=False),
+        rg_lufs=tk.StringVar(master=parent, value="-16.0"),
+        rg_tag_mode=tk.StringVar(master=parent, value="auto"),
+        rg_apply_gain=tk.BooleanVar(master=parent, value=False),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    replaygain_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestReplayGainParity:
+    """W3-2: the ReplayGain window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from replaygain_analyzer.core import parameters as rg_parameters
+
+        specs = rg_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_REPLAYGAIN
+        ]
+        assert [spec.kind for spec in specs] == [
+            "switch",
+            "choice_slider",
+            "choice",
+            "switch",
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "replaygain_recursive",
+            "replaygain_target_lufs",
+            "replaygain_tag_mode",
+            "replaygain_apply_gain",
+        ]
+        assert specs[1].display_values() == (
+            "-12.0",
+            "-14.0",
+            "-16.0",
+            "-18.0",
+            "-23.0",
+        )
+        assert specs[1].stored_values() == specs[1].display_values()
+        assert specs[1].default == "-16.0"
+        assert specs[2].display_values() == ("Auto", "ReplayGain", "R128")
+        assert specs[2].stored_values() == ("auto", "replaygain", "r128")
+        assert specs[2].default == "auto"
+        assert rg_parameters.TARGET_LUFS_RANGE_TEXT == "-23 to -12"
+        assert rg_parameters.EXTERNAL_CARD_SETTINGS == (
+            "rg_recursive",
+            "rg_lufs",
+            "rg_tag_mode",
+            "rg_apply_gain",
+        )
+        assert rg_parameters.CARD_SETTING_ALIASES == {
+            "rg_recursive": "replaygain_recursive",
+            "rg_lufs": "replaygain_target_lufs",
+            "rg_tag_mode": "replaygain_tag_mode",
+            "rg_apply_gain": "replaygain_apply_gain",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from replaygain_analyzer.cli import replaygain
+        from replaygain_analyzer.core import parameters as rg_parameters
+        from replaygain_analyzer.utils.cli_args import ReplayGainArgs
+
+        args = ReplayGainArgs()
+        assert args.target_lufs == float(rg_parameters.TARGET_LUFS.default)
+        assert args.recursive is rg_parameters.RECURSIVE.default
+        assert args.tag_mode == rg_parameters.TAG_MODE.default
+        assert args.apply_lossless_gain is rg_parameters.APPLY_GAIN.default
+        click_defaults = {param.name: param.default for param in replaygain.params}
+        assert click_defaults["target_lufs"] == float(rg_parameters.TARGET_LUFS.default)
+        assert click_defaults["recursive"] is rg_parameters.RECURSIVE.default
+        assert click_defaults["tag_mode"] == rg_parameters.TAG_MODE.default
+        assert click_defaults["apply_gain"] is rg_parameters.APPLY_GAIN.default
+        tag_param = next(
+            param for param in replaygain.params if param.name == "tag_mode"
+        )
+        assert tuple(tag_param.type.choices) == rg_parameters.TAG_MODE.stored_values()
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_replaygain_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_REPLAYGAIN)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_replaygain_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_REPLAYGAIN)
 
 
 def _build_fingerprinter_window(
@@ -1543,6 +1689,7 @@ class TestLiveToolExternalCardSettings:
         [
             ("track_splitter.core.parameters", set()),
             ("metadata_scrubber.core.parameters", set()),
+            ("replaygain_analyzer.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),
             ("file_reorganizer.core.parameters", set()),

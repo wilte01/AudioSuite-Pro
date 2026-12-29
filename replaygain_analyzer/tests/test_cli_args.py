@@ -13,10 +13,13 @@ Changed in 3.2.0: the scan-scope cases pin last-wins parsing of
 --recursive/--no-recursive (REC-2).
 Changed in 3.8.0: covers the --tag-mode choice and its named validation error
 (plan WP-11).
+Changed in 4.1.0: covers defaults derived from core.parameters and the given
+markers that keep CLI overrides run-only (W3-2).
 """
 
 import pytest
 
+from replaygain_analyzer.core import parameters
 from replaygain_analyzer.utils.cli_args import (
     ReplayGainArgs,
     parse,
@@ -57,6 +60,69 @@ class TestValidateArgs:
 
 
 # ── parse — happy path ────────────────────────────────────────────────────────
+
+
+class TestGivenMarkers:
+    """W3-2: only flags the launcher supplied may override saved values."""
+
+    def test_no_args_marks_nothing_given(self):
+        args = parse([])
+
+        assert args.target_lufs_given is False
+        assert args.recursive_given is False
+        assert args.apply_lossless_gain_given is False
+        assert args.tag_mode_given is False
+
+    def test_folder_only_marks_nothing_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+
+        assert args.target_lufs_given is False
+        assert args.recursive_given is False
+        assert args.apply_lossless_gain_given is False
+        assert args.tag_mode_given is False
+
+    def test_positional_target_marks_target_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "-14.0"])
+
+        assert args.target_lufs_given is True
+
+    def test_non_numeric_positional_target_is_not_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "abc"])
+
+        assert args.target_lufs_given is False
+
+    @pytest.mark.parametrize(
+        ("flag", "attribute"),
+        [
+            ("--apply-gain", "apply_lossless_gain"),
+            ("--no-apply-gain", "apply_lossless_gain"),
+        ],
+    )
+    def test_apply_gain_flags_mark_the_switch_given(self, tmp_path, flag, attribute):
+        args = parse(["prog", str(tmp_path), flag])
+
+        assert getattr(args, f"{attribute}_given") is True
+
+    @pytest.mark.parametrize(
+        ("flag", "attribute"),
+        [("--recursive", "recursive"), ("--no-recursive", "recursive")],
+    )
+    def test_recursive_flags_mark_the_scope_given(self, tmp_path, flag, attribute):
+        args = parse(["prog", str(tmp_path), flag])
+
+        assert getattr(args, f"{attribute}_given") is True
+
+    def test_tag_mode_spellings_mark_it_given(self, tmp_path):
+        assert parse(["prog", str(tmp_path), "--tag-mode", "r128"]).tag_mode_given
+        assert parse(["prog", str(tmp_path), "--tag-mode=r128"]).tag_mode_given
+
+    def test_dataclass_defaults_come_from_the_shared_specs(self):
+        args = ReplayGainArgs()
+
+        assert args.target_lufs == float(parameters.TARGET_LUFS.default)
+        assert args.recursive is bool(parameters.RECURSIVE.default)
+        assert args.apply_lossless_gain is bool(parameters.APPLY_GAIN.default)
+        assert args.tag_mode == parameters.TAG_MODE.default
 
 
 class TestParseHappyPath:
@@ -181,6 +247,30 @@ class TestDriverDisplayFlags:
         )
         assert args.clear_logs is False
         assert args.parallel_run is False
+
+    def test_flags_after_tool_options_are_read(self, tmp_path):
+        """The driver appends display flags after the card's own options."""
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "-16.0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--recursive",
+                "--tag-mode",
+                "r128",
+                "--apply-gain",
+                "--clear-logs",
+                "--parallel-run",
+            ]
+        )
+        assert args.clear_logs is True
+        assert args.parallel_run is True
+        assert args.recursive is True
+        assert args.tag_mode == "r128"
+        assert args.apply_lossless_gain is True
 
 
 class TestApplyGainFlag:
