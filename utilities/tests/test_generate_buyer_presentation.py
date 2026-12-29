@@ -85,6 +85,17 @@ Changed in 4.1.0: refreshes the sale-pack figures after BPM Analyzer
 parameter parity (W3-5) (199,582 production lines, 259,599 test lines, 459,181
 total, 17,323 collected tests, 608 modules, 62,357 Markdown lines, replacement
 range £295k - 861k, central ~459k) and adds the superseded W3-4 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Key Detector
+parameter parity (W3-6) (200,222 production lines, 260,576 test lines, 460,798
+total, 17,366 collected tests, 610 modules, 62,420 Markdown lines, replacement
+range £296k - 864k, central ~461k) and adds the superseded W3-5 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after the W3-6 audit and
+the audit-after-each-step rule (200,255 production lines, 260,601 test lines,
+460,856 total, 17,366 collected tests, 610 modules, 62,430 Markdown lines,
+replacement range £296k - 864k, central ~461k) and adds the superseded W3-6
+figures.
 """
 
 from __future__ import annotations
@@ -161,7 +172,7 @@ SUPERSEDED_FIGURES = (
     "£26k–£226k",
     "£401k",
     "£258,000",
-    "£259k",
+    # £259k is a live current fraction (30% of the high band).
     "£402k",
     "£403k",
     "£753k",
@@ -763,6 +774,39 @@ SUPERSEDED_FIGURES = (
     "£294k / £457k / £858k",
     "£29k–£257k",
     "8,316 hours",
+    "199,582",
+    "259,599",
+    "459,181",
+    "13,927",
+    "17,323",
+    "62,357",
+    "608",
+    "199k",
+    "199,000",
+    "260k",
+    "295k",
+    "861k",
+    "459k",
+    "295,000",
+    "861,000",
+    "459,000",
+    "295,188",
+    "860,964",
+    "£295k",
+    "£861k",
+    "£459k",
+    "£295k–£861k",
+    "£295k - 861k (central ~459k)",
+    "£295k / £459k / £861k",
+    "200,222",
+    "260,576",
+    "460,798",
+    "62,420",
+    "296,227",
+    "863,996",
+    "6,583",
+    "8,378",
+    "11,520",
 )
 
 

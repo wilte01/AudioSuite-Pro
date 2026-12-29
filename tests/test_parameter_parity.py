@@ -22,6 +22,9 @@ Embedded Res: and Purge Hidden System Art controls shared by both surfaces.
 Changed in 4.1.0: W3-5 makes BPM Analyzer live and adds the canonical BPM
 Range (Min - Max):, Analysis Duration (s):, Parallel Processing and Workers:
 controls shared by both surfaces.
+Changed in 4.1.0: W3-6 makes Key Detector live and adds the canonical Include
+subfolders, Analysis Duration (s):, Parallel Processing and Workers: controls
+shared by both surfaces, with its own duration and worker bounds.
 """
 
 from __future__ import annotations
@@ -81,7 +84,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Album Art Sync", "§4.6", "live"),
     Surface("BPM Analyzer", "§4.7", "live"),
     Surface("Tempo Analyzer", "§4.8", "deferred", "Phase 3 wave not started"),
-    Surface("Key Detector", "§4.9", "deferred", "Phase 3 wave not started"),
+    Surface("Key Detector", "§4.9", "live"),
     Surface("Mood Analyzer", "§4.10", "deferred", "Phase 3 wave not started"),
     Surface("Lyrics Manager", "§4.11", "deferred", "Phase 3 wave not started"),
     Surface("Album Art Normalizer", "§5.1", "live"),
@@ -456,6 +459,29 @@ EXPECTED_BPM: tuple[Control, ...] = (
 )
 
 
+#: The canonical Key Detector contract from the plan's W3-6 row.
+EXPECTED_KEY: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="slider",
+        label="Analysis Duration (s):",
+        bounds=(10.0, 600.0),
+        step=10.0,
+        default=90.0,
+        value_text="",
+    ),
+    Control(kind="switch", label="Parallel Processing", default=False),
+    Control(
+        kind="slider",
+        label="Workers:",
+        bounds=(1.0, 8.0),
+        step=1.0,
+        default=float(default_max_workers()),
+        value_text="",
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -804,6 +830,7 @@ class TestRegistry:
             "Album Genre Tagger",
             "Album Art Sync",
             "BPM Analyzer",
+            "Key Detector",
             "Album Art Normalizer",
             "CD Ripper",
             "Music Format Converter",
@@ -1446,6 +1473,112 @@ class TestBPMParity:
         _build_bpm_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_BPM)
+
+
+def _build_key_window(parent: tk.Frame, monkeypatch: pytest.MonkeyPatch) -> tk.Toplevel:
+    """Build the Key Detector window under the shared test parent."""
+    from key_detector.app import KeyDetectorApp
+
+    monkeypatch.setattr(sys, "argv", ["key_detector"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    KeyDetectorApp(top)
+    return top
+
+
+def _build_key_card(parent: tk.Frame) -> None:
+    """Build the Key Detector card with the state it reads."""
+    from master_driver.ui.cards import key_card
+
+    state = SimpleNamespace(
+        module_toggles={"key": tk.BooleanVar(master=parent, value=True)},
+        key_recursive=tk.BooleanVar(master=parent, value=False),
+        key_duration=tk.StringVar(master=parent, value="90"),
+        key_parallel=tk.BooleanVar(master=parent, value=False),
+        key_workers=tk.StringVar(master=parent, value=str(default_max_workers())),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    key_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestKeyParity:
+    """W3-6: the Key Detector window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from key_detector.core import parameters as key_parameters
+
+        specs = key_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_KEY
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_KEY
+        ]
+        assert [spec.default for spec in specs] == [
+            False,
+            90,
+            False,
+            default_max_workers(),
+        ]
+        assert [
+            (spec.minimum, spec.maximum, spec.step)
+            for spec in specs
+            if spec.kind == "slider"
+        ] == [(10, 600, 10), (1, 8, 1)]
+        assert [spec.saved_key for spec in specs] == [
+            "key_recursive",
+            "key_duration",
+            "key_parallel_mode",
+            "key_max_workers",
+        ]
+        assert key_parameters.EXTERNAL_CARD_SETTINGS == (
+            "key_recursive",
+            "key_duration",
+            "key_parallel",
+            "key_workers",
+        )
+        assert key_parameters.CARD_SETTING_ALIASES == {
+            "key_recursive": "key_recursive",
+            "key_duration": "key_duration",
+            "key_parallel": "key_parallel_mode",
+            "key_workers": "key_max_workers",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from key_detector.cli import key as key_command
+        from key_detector.core import parameters as key_parameters
+        from key_detector.utils.cli_args import KeyDetectorArgs
+
+        args = KeyDetectorArgs()
+        assert args.analysis_duration == int(key_parameters.DURATION.default)
+        assert args.parallel_mode is bool(key_parameters.PARALLEL.default)
+        assert args.max_workers == int(key_parameters.WORKERS.default)
+        assert args.recursive is bool(key_parameters.RECURSIVE.default)
+        click_defaults = {param.name: param.default for param in key_command.params}
+        assert click_defaults["duration"] == int(key_parameters.DURATION.default)
+        assert click_defaults["workers"] == int(key_parameters.WORKERS.default)
+        assert click_defaults["parallel"] is bool(key_parameters.PARALLEL.default)
+        assert click_defaults["recursive"] is bool(key_parameters.RECURSIVE.default)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_key_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_KEY)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_key_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_KEY)
 
 
 def _build_fingerprinter_window(
@@ -2146,6 +2279,7 @@ class TestLiveToolExternalCardSettings:
             ("album_genre_tagger.core.parameters", set()),
             ("album_art_sync.core.parameters", set()),
             ("bpm_analyzer.core.parameters", set()),
+            ("key_detector.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),
             ("file_reorganizer.core.parameters", set()),

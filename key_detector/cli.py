@@ -14,6 +14,8 @@ run over one folder is refused before it reads a file.
 
 Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
 pair, so a whole tree can be analysed in one pass (REC-2).
+Changed in 4.1.0: duration, workers, parallel and recursive defaults and
+bounds come from the shared parameter definitions (W3-6).
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from collections.abc import Callable
 from typing import Any
 
 from audio_suite_shared.analysis_cli import analysis_command
+from key_detector.core import parameters
 
 
 def _processor() -> Callable[..., Any]:
@@ -39,4 +42,8 @@ key = analysis_command(
     summary="Detect and tag musical key.",
     processor=_processor,
     recursive_scan=True,
+    recursive_default=bool(parameters.RECURSIVE.default),
+    duration_spec=parameters.DURATION,
+    parallel_default=bool(parameters.PARALLEL.default),
+    workers_spec=parameters.WORKERS,
 )

@@ -1,15 +1,17 @@
 """ui/rows.py — BPM Analyzer controls shared by both surfaces.
 
 Changed in 4.1.0: new module (PLAN_2026-12-26_parameter_consistency.md W3-5).
-The BPM range pair, the parallel-processing row and the preference write
-traces are built here once, so the standalone window and the Master Driver
-card show the same labels, controls and bounds and save every parameter
-through the same saver table.
+The BPM range pair is built here once, and the parallel-processing row and
+preference write traces delegate to the shared builders in
+``audio_suite_shared.ui_rows``, so the standalone window and the Master
+Driver card show the same labels, controls and bounds and save every
+parameter through the same saver table.
 """
 
 from __future__ import annotations
 
 import tkinter as tk
+from collections.abc import Mapping
 from typing import Any
 
 from audio_suite_shared import styles
@@ -18,7 +20,9 @@ from audio_suite_shared.ui_rows import (
     level_label,
     ordered_pair_command,
     slider_block,
+    spec_parallel_row,
 )
+from audio_suite_shared.ui_rows import trace_preferences as _trace_preferences
 
 from ..core import parameters
 from ..utils import config as bpm_config
@@ -103,72 +107,29 @@ def parallel_row(
     length: int = 220,
     pady: int | tuple[int, int] = (10, 0),
 ) -> tk.Scale:
-    """Pack the shared parallel-processing switch and workers slider.
-
-    Args:
-        parent: Container widget.
-        parallel_var: BooleanVar the switch writes.
-        workers_var: Numeric variable the workers slider writes.
-        font: Font tuple for the switch and label.
-        length: Track length of the workers slider in pixels.
-        pady: Pack padding for the row.
-
-    Returns:
-        The workers Scale.
-    """
-    row = tk.Frame(parent, bg=styles.BG_WHITE)
-    row.pack(fill="x", pady=pady)
-    tk.Checkbutton(
-        row,
-        text=parameters.PARALLEL.label,
-        variable=parallel_var,
-        font=font,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        selectcolor=styles.BG_WHITE,
-        activebackground=styles.BG_WHITE,
-        activeforeground=styles.FG_MAIN,
-        disabledforeground=styles.FG_SUB,
-    ).pack(side=tk.LEFT)
-    tk.Label(
-        row,
-        text=parameters.WORKERS.label,
-        font=font,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        anchor="e",
-    ).pack(side=tk.LEFT, padx=(12, 2), anchor="n")
-    return slider_block(
-        row,
+    """Pack BPM Analyzer's shared parallel-processing switch and workers slider."""
+    return spec_parallel_row(
+        parent,
+        parameters.PARALLEL,
+        parameters.WORKERS,
+        parallel_var,
         workers_var,
-        float(parameters.WORKERS.minimum or 0),
-        float(parameters.WORKERS.maximum or 0),
-        1.0 if parameters.WORKERS.step is None else float(parameters.WORKERS.step),
+        font=font,
         length=length,
+        pady=pady,
     )
 
 
 def trace_preferences(
-    variables: dict[str, tk.Variable],
+    variables: Mapping[str, tk.Variable],
     *,
     owner: object | None = None,
     flag: str = "",
 ) -> None:
-    """Save each shared parameter when the user changes it (D3, W3-5).
-
-    Args:
-        variables: Parameter key -> the variable bound to that surface's
-            control.
-        owner: Object that remembers whether the traces are already installed.
-        flag: Attribute name marking that *owner* has been traced.
-    """
-    if owner is not None and flag:
-        if getattr(owner, flag, False) is True:
-            return
-        setattr(owner, flag, True)
-    for key, variable in variables.items():
-        saver = bpm_config.PREFERENCE_SAVERS[key]
-        variable.trace_add(
-            "write",
-            lambda *_args, _v=variable, _s=saver: _s(_v.get()),
-        )
+    """Save each shared parameter when the user changes it (D3, W3-5)."""
+    _trace_preferences(
+        variables,
+        bpm_config.PREFERENCE_SAVERS,
+        owner=owner,
+        flag=flag,
+    )

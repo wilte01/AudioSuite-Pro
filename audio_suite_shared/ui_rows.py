@@ -34,10 +34,11 @@ two-ended range from the same pieces as the standalone tools.
 # slider can show labels while writing stored ids through
 # ``spec_choice_slider_row`` (W2-4).  A typed whole value on a slider with a
 # whole-number step stays integer text, so the Audio Fingerprinter's
-# whole-second length parser accepts it.
+# whole-second length parser accepts it.  The parallel-processing row and the
+# preference write trace are shared by the analysis tools (W3-5, W3-6).
 
 import tkinter as tk
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from tkinter import ttk
 from typing import Any, Callable, cast
@@ -1257,3 +1258,89 @@ def discrete_slider_row(
         label_width=label_width,
         length=length,
     )
+
+
+def spec_parallel_row(
+    parent: tk.Misc,
+    parallel_spec: ParameterSpec,
+    workers_spec: ParameterSpec,
+    parallel_var: tk.BooleanVar,
+    workers_var: tk.Variable,
+    *,
+    font: tuple[Any, ...],
+    length: int = 220,
+    pady: int | tuple[int, int] = (10, 0),
+) -> tk.Scale:
+    """Pack the shared Parallel Processing switch and Workers slider.
+
+    Args:
+        parent: Container widget.
+        parallel_spec: Shared description of the parallel-processing switch.
+        workers_spec: Shared description of the workers slider.
+        parallel_var: BooleanVar the switch writes.
+        workers_var: Numeric variable the workers slider writes.
+        font: Font tuple for the switch and label.
+        length: Track length of the workers slider in pixels.
+        pady: Pack padding for the row.
+
+    Returns:
+        The workers Scale.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=pady)
+    tk.Checkbutton(
+        row,
+        text=parallel_spec.label,
+        variable=parallel_var,
+        font=font,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        selectcolor=styles.BG_WHITE,
+        activebackground=styles.BG_WHITE,
+        activeforeground=styles.FG_MAIN,
+        disabledforeground=styles.FG_SUB,
+    ).pack(side=tk.LEFT)
+    tk.Label(
+        row,
+        text=workers_spec.label,
+        font=font,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN,
+        anchor="e",
+    ).pack(side=tk.LEFT, padx=(12, 2), anchor="n")
+    return slider_block(
+        row,
+        workers_var,
+        float(workers_spec.minimum or 0),
+        float(workers_spec.maximum or 0),
+        1.0 if workers_spec.step is None else float(workers_spec.step),
+        length=length,
+    )
+
+
+def trace_preferences(
+    variables: Mapping[str, tk.Variable],
+    savers: Mapping[str, Callable[[object], None]],
+    *,
+    owner: object | None = None,
+    flag: str = "",
+) -> None:
+    """Save each shared parameter when the user changes it.
+
+    Args:
+        variables: Parameter key -> the variable bound to that surface's
+            control.
+        savers: Parameter key -> callable that persists that value.
+        owner: Object that remembers whether the traces are already installed.
+        flag: Attribute name marking that *owner* has been traced.
+    """
+    if owner is not None and flag:
+        if getattr(owner, flag, False) is True:
+            return
+        setattr(owner, flag, True)
+    for key, variable in variables.items():
+        saver = savers[key]
+        variable.trace_add(
+            "write",
+            lambda *_args, _v=variable, _s=saver: _s(_v.get()),
+        )

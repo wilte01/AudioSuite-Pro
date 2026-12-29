@@ -45,9 +45,9 @@ CHANGELOG.md and TECHNICAL_CHANGELOG.md).
 Changed in 2.5.0: the help listing covers 30 tools (F-E4 splitter, F-E5 joiner,
 F-E6 channel tools).
 Changed in 2.7.0: the discoverability lock counts 33 tools and 30 commands (F-S4).
-
 Changed in 2.8.0: the documented-command locks follow the 32-tool registry.
-
+Changed in 4.1.0: W3-6 keeps the Key dry-run smoke on a valid 10-second
+duration after the command began refusing off-range values.
 Changed in 2.9.0: this file's first change in the window that opened at
 c50e533; the per-file note lock names that window 2.9.0, and the 2.9.1 note
 below records what changed.
@@ -204,7 +204,9 @@ class TestDryRunInvocations:
         self._assert_reported_errors(result)
 
     def test_key_dry_run(self, runner: CliRunner, temp_music_dir: str) -> None:
-        result = runner.invoke(cli, ["key", temp_music_dir, "--dry", "--duration", "5"])
+        result = runner.invoke(
+            cli, ["key", temp_music_dir, "--dry", "--duration", "10"]
+        )
         self._assert_reported_errors(result)
 
     def test_tempo_dry_run(self, runner: CliRunner, temp_music_dir: str) -> None:

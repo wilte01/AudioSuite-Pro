@@ -30,6 +30,11 @@ which reads both the driver's flag and the checkbox (D60).
 
 Changed in 3.2.0: the window carries the sub-folder switch, snapshots it
 into the run, saves it, and states the scope in the report header (REC-2).
+Changed in 4.1.0: all four settings seed from and save through the shared
+preference store when the user edits them, CLI overrides apply only when given
+and for the run only, and a run start no longer saves preferences
+(PLAN_2026-12-26_parameter_consistency.md W3-6).  The run mode likewise
+changes only when the handshake gave it.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -42,18 +47,15 @@ from typing import Any, ClassVar
 
 from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
-from audio_suite_shared.constants import (
-    DEFAULT_ANALYSIS_SECONDS,
-    DEFAULT_MAX_WORKERS,
-    DEFAULT_RECURSIVE_SCAN,
-    default_max_workers,
-)
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
 from audio_suite_shared.exceptions import handle_audio_errors
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
-from .core import file_processor
+from .core import file_processor, parameters
+from .ui import rows as key_rows
 from .ui import setup_tab
+from .utils import config as key_config
 from .utils.cli_args import parse as parse_cli
 from .utils.cli_args import was_launched_from_driver
 
@@ -85,6 +87,9 @@ class KeyDetectorApp(SuiteApp):
     #: The command recorded in the folder run lock.  The run tags files in
     #: place, so the shell's ``start_processing`` claims the folder for it.
     FOLDER_RUN_COMMAND: ClassVar[str] = "key"
+    #: Preferences save on user edit; a run start (including a CLI override)
+    #: changes no saved value (W3-6).
+    SAVE_RUN_SETTINGS_ON_START: ClassVar[bool] = False
 
     STARTING_STATUS: ClassVar[str] = "Detecting musical keys..."
     REPORT_HEADER: ClassVar[str] = "KEY DETECTION REPORT"
@@ -101,28 +106,15 @@ class KeyDetectorApp(SuiteApp):
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path = tk.StringVar()
         self.run_mode = tk.StringVar(value="Dry Run")
-        self.analysis_duration = tk.IntVar(value=DEFAULT_ANALYSIS_SECONDS)
-        saved_parallel = bool(
-            suite_config.load_value(self._setting_key("parallel_mode"), False)
-        )
-        workers_saved = suite_config.load_value(
-            self._setting_key("max_workers"), default_max_workers()
-        )
-        saved_workers = (
-            workers_saved if isinstance(workers_saved, int) else default_max_workers()
-        )
-        self.parallel_mode = tk.BooleanVar(value=saved_parallel)
-        self.max_workers = tk.IntVar(value=saved_workers)
+        # Changed in 4.1.0: the four settings seed from the shared saved store,
+        # so a fresh window opens on what the card or last run left (W3-6).
+        self.analysis_duration = tk.IntVar(value=int(key_config.load_duration()))
+        self.parallel_mode = tk.BooleanVar(value=key_config.load_parallel())
+        self.max_workers = tk.IntVar(value=int(key_config.load_workers()))
         #: Level B: this machine's remembered scope choice (REC-2).  A missing
         #: key falls back to the product default, so a Level-C flip reaches a
         #: fresh install and never overrides a choice the user already made.
-        self.recursive = tk.BooleanVar(
-            value=bool(
-                suite_config.load_value(
-                    self._setting_key("recursive"), DEFAULT_RECURSIVE_SCAN
-                )
-            )
-        )
+        self.recursive = tk.BooleanVar(value=key_config.load_recursive())
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
         self.auto_start_var = tk.BooleanVar(value=False)
@@ -134,10 +126,10 @@ class KeyDetectorApp(SuiteApp):
         # ── The run's settings, snapshotted by start_processing ───────────────
         self._dir_path: str = ""
         self._is_dry_run: bool = True
-        self._analysis_seconds: int = DEFAULT_ANALYSIS_SECONDS
-        self._parallel: bool = False
-        self._workers: int = default_max_workers()
-        self._recursive: bool = DEFAULT_RECURSIVE_SCAN
+        self._analysis_seconds: int = int(parameters.DURATION.default)
+        self._parallel: bool = bool(parameters.PARALLEL.default)
+        self._workers: int = int(parameters.WORKERS.default)
+        self._recursive: bool = bool(parameters.RECURSIVE.default)
         #: The driver's Auto End flag.  The Setup-tab checkbox is the other half:
         #: either one closes the window, because a driver launch cannot click it.
         self.auto_end: bool = False
@@ -154,8 +146,9 @@ class KeyDetectorApp(SuiteApp):
 
         super().__init__(root)
 
-        # ── CLI arguments ─────────────────────────────────────────────────────
+        # ── CLI arguments (run-only), then trace user edits ───────────────────
         self._apply_cli_args()
+        self._persist_preferences()
 
         # ── Restore last-used directory (if not set by CLI) ───────────────────
         if not self.folder_path.get():
@@ -193,12 +186,47 @@ class KeyDetectorApp(SuiteApp):
 
     # ── Launcher handshake ────────────────────────────────────────────────────
 
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user edits it (D3, W3-6)."""
+        if getattr(self, "_key_preferences_traced", False) is True:
+            return
+        key_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            },
+            owner=self,
+            flag="_key_preferences_traced",
+        )
+
     def _apply_cli_args(self) -> None:
-        """Mirror the Master Driver's handshake onto the Setup tab."""
+        """Apply only the settings the Master Driver's handshake gave.
+
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the edit traces are installed after
+        this method, and a run start saves nothing.
+        """
         parsed = parse_cli()
-        self._mirror_cli_args(parsed)
-        if parsed.folder_path:
+        if not parsed.folder_path:
+            return
+        self.folder_path.set(parsed.folder_path)
+        if getattr(parsed, "mode_given", False):
+            self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
+        self.auto_start_var.set(parsed.auto_start)
+        self.auto_end_var.set(parsed.auto_end)
+        self.clear_logs_var.set(parsed.clear_logs)
+        self.parallel_var.set(parsed.parallel_run)
+        self.auto_end = parsed.auto_end
+        if getattr(parsed, "recursive_given", False):
             self.recursive.set(bool(parsed.recursive))
+        if getattr(parsed, "duration_given", False):
+            self.analysis_duration.set(int(parsed.analysis_duration))
+        if getattr(parsed, "parallel_mode_given", False):
+            self.parallel_mode.set(bool(parsed.parallel_mode))
+        if getattr(parsed, "max_workers_given", False):
+            self.max_workers.set(int(parsed.max_workers))
+        if parsed.auto_start:
+            self.root.after(1500, self.start_processing)
 
     # ── User actions ──────────────────────────────────────────────────────────
 
@@ -217,10 +245,11 @@ class KeyDetectorApp(SuiteApp):
         """Snapshot the scope switch, then start the run's worker.
 
         Called by ``start_processing`` on the Tk thread after its validation, so
-        the checkbox is read here and never by the worker.
+        the checkbox is read here and never by the worker.  The snapshot is
+        not saved: a launcher or CLI override stays run-only, while a user
+        edit saves through the preference trace (W3-6).
         """
         self._recursive = self.recursive.get()
-        suite_config.save_value(self._setting_key("recursive"), self._recursive)
         self._start_worker(self._run, ())
 
     # ── Background thread ─────────────────────────────────────────────────────

@@ -54,6 +54,16 @@ also driven from Git Bash, where the equivalents are `ruff check .`,
 Pick the dialect that matches the shell you are actually in; the *flags* above
 are the contract.
 
+### Audit after each step
+
+Every plan step or other change set gets one independent audit before it is
+marked done. Spawn `freebuff-auditor` once on the step's changes, wait for its
+report, fix every finding worth fixing, and re-check the affected work. Do not
+spawn a second auditor for the same step. Record the audit outcome in the
+governing plan's decision log. A turn that only answers a question or explains
+something changes no files, so it needs no audit. (Maintainer decision,
+2026-12-29.)
+
 ### Defects and failing checks
 
 - **Failing tests must be resolved — never shipped.** A red suite is silently

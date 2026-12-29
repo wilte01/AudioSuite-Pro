@@ -1,6 +1,9 @@
 """
 Lock: one driver handshake, proven against each tool's real parser.
 
+Changed in 4.1.0: Key Detector joins the driven table, its four card options
+round-trip with given flags, and the table holds 33 tools (21 driven, 12
+exceptions) (W3-6).
 Changed in 4.1.0: BPM Analyzer joins the driven table and its card options
 round-trip with their given flags (W3-5).
 
@@ -127,6 +130,10 @@ class _DriverState:
         "bpm_parallel": False,
         "bpm_workers": "2",
         "bpm_recursive": True,
+        "key_duration": "90",
+        "key_parallel": False,
+        "key_workers": "2",
+        "key_recursive": True,
         "rg_lufs": "-16.0",
         "rg_tag_mode": "auto",
         "album_genre_coverage": "50",
@@ -264,7 +271,7 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "genre_sync": ToolSpec(reason=_UNCHANGED),
     "bpm": ToolSpec("bpm_analyzer.utils.cli_args"),
     "tempo": ToolSpec(reason=_UNCHANGED),
-    "key": ToolSpec(reason=_UNCHANGED),
+    "key": ToolSpec("key_detector.utils.cli_args"),
     "mood_analyzer": ToolSpec(reason=_UNCHANGED),
     "art": ToolSpec("album_art_sync.utils.cli_args"),
     "lyrics_manager": ToolSpec(reason=_UNCHANGED),
@@ -361,12 +368,12 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        # Changed in 4.1.0: BPM Analyzer joins the driven table (W3-5), so the
-        # table holds 33, 20 are driven and the exceptions 13.
+        # Changed in 4.1.0: Key Detector joins the driven table (W3-6), so the
+        # table holds 33, 21 are driven and the exceptions 12.
         assert len(HANDSHAKE_TOOLS) == 33
-        assert len(DRIVEN_TOOLS) == 20, DRIVEN_TOOLS
+        assert len(DRIVEN_TOOLS) == 21, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
-        assert len(excluded) == 13
+        assert len(excluded) == 12
 
 
 class TestTheParserAgreesWithTheGrammar:
@@ -545,6 +552,39 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.recursive is True
         assert parsed.bpm_min_given is True
         assert parsed.bpm_max_given is True
+        assert parsed.duration_given is True
+        assert parsed.parallel_mode_given is True
+        assert parsed.max_workers_given is True
+        assert parsed.recursive_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_key_card_options_survive_the_driver_argv(self, tmp_path: Path) -> None:
+        """W3-6: the card's four settings round-trip with their given flags."""
+        import key_detector.utils.cli_args as key_cli
+
+        state = _DriverState(tmp_path)
+        state.key_duration = _Var("120")
+        state.key_parallel = _Var(True)
+        state.key_workers = _Var("6")
+        state.key_recursive = _Var(False)
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_enrich_args(state)
+            if manifest.id == "key"
+        )
+
+        parsed = key_cli.parse(["Key_Detector.pyw", *argv])
+
+        assert parsed.analysis_duration == 120
+        assert parsed.parallel_mode is True
+        assert parsed.max_workers == 6
+        assert parsed.recursive is False
         assert parsed.duration_given is True
         assert parsed.parallel_mode_given is True
         assert parsed.max_workers_given is True

@@ -15,6 +15,8 @@ Changed in 3.5.1: the *Include subfolders* switch links to its guide section.
 
 Changed in 3.5.1: Phase 4 locks the parallel row Guide link and asserts the
 old caption is gone.
+Changed in 4.1.0: a duration Guide link and the shared slider controls for
+duration and workers are asserted alongside the parallel row (W3-6).
 """
 
 import tkinter as tk
@@ -216,6 +218,38 @@ class TestScopeGuideLink:
         )
         texts = _descendant_texts(parent)
         assert "(ProcessPoolExecutor bypasses GIL for chroma CQT)" not in texts
+
+
+class TestDurationGuideAndSharedSliders:
+    def test_duration_row_uses_the_canonical_label_and_guide(self, parent) -> None:
+        _build(parent)
+        links: list[GuideLink] = []
+        scales: list[tk.Scale] = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, GuideLink):
+                    links.append(child)
+                if isinstance(child, tk.Scale):
+                    scales.append(child)
+                _walk(child)
+
+        _walk(parent)
+        assert any(
+            link.target_key == "key_detector.setup.duration"
+            and str(link.cget("text")) == "Guide: Analysis Duration"
+            for link in links
+        )
+        assert "Analysis Duration (s):" in _descendant_texts(parent)
+        assert len(scales) == 2
+        assert [
+            (
+                float(scale.cget("from")),
+                float(scale.cget("to")),
+                float(scale.cget("resolution")),
+            )
+            for scale in scales
+        ] == [(10.0, 600.0, 10.0), (1.0, 8.0, 1.0)]
 
 
 class TestLegacyRowsRemoved:

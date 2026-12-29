@@ -64,7 +64,8 @@ shared parameter specification with the same label text, colon rule, choice
 order and bounds as the standalone window (parameter consistency P0-3).
 ``add_spec_choice_slider_row`` renders a shared ``choice_slider`` specification
 so a card slider shows the window's labels while storing the ids behind them
-(W2-4).
+(W2-4). ``add_scope_row`` takes an optional label so a card can take the
+scope wording from its tool's shared parameter spec (W3-6).
 """
 
 from __future__ import annotations
@@ -573,6 +574,7 @@ def add_scope_row(
     var_attr: str,
     *,
     pady: int | tuple[int, int] = (0, 6),
+    text: str = SCOPE_TEXT,
 ) -> tk.Checkbutton:
     """Pack the card's *Include subfolders* switch as the body's first row.
 
@@ -585,13 +587,15 @@ def add_scope_row(
         state: The Master Driver state holding the card variables.
         var_attr: Name of the ``BooleanVar`` the switch is bound to.
         pady: Pack padding below the row.
+        text: Label text; defaults to the shared *Include subfolders*
+            wording.
 
     Returns:
         The Checkbutton, for a test that asserts its position.
     """
     scope = tk.Checkbutton(
         body,
-        text=SCOPE_TEXT,
+        text=text,
         variable=getattr(state, var_attr),
         font=styles.FONT_CAPTION,
         bg=styles.BG_WHITE,

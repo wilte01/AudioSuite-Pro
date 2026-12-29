@@ -8,12 +8,20 @@ window's own variable so the choice is restored, preset and mirrored (REC-2).
 
 Changed in 3.5.1: Phase 4 replaces the parallel caption with a Guide link to
 Setup > Parallel Processing.
+Changed in 4.1.0: the duration and worker controls come from the shared
+parameter definitions, both are sliders with the same labels and bounds as the
+card, and the ProcessPoolExecutor caption stays gone (W3-6).
 """
 
 import tkinter as tk
 from typing import Any, Callable
 
-from audio_suite_shared.ui_common import AnalysisSetupFrame
+from audio_suite_shared import styles, ui_common
+from audio_suite_shared.ui_common import BaseSetupFrame
+from audio_suite_shared.ui_rows import spec_slider_row
+
+from ..core import parameters
+from . import rows as key_rows
 
 
 def build(
@@ -42,7 +50,7 @@ def build(
         Dict with keys: start_btn, refresh_preset_list, preset_combo,
         controls_panel.
     """
-    frame = AnalysisSetupFrame(
+    frame = _SetupFrame(
         parent,
         title="Key Detector & Tagger",
         start_text="BEGIN KEY DETECTION",
@@ -60,11 +68,68 @@ def build(
         on_delete_preset=on_delete_preset,
         on_preset_selected=on_preset_selected,
         analysis_duration=analysis_duration,
-        duration_target="key_detector.setup.duration",
         parallel_mode=parallel_mode,
         max_workers=max_workers,
-        recursive_var=recursive,
-        recursive_target="key_detector.setup.recursive",
-        parallel_target="key_detector.setup.parallel",
+        recursive=recursive,
     )
     return frame.get_widgets()
+
+
+class _SetupFrame(BaseSetupFrame):
+    """Key Detector Setup tab skeleton on the shared BaseSetupFrame."""
+
+    def __init__(
+        self,
+        parent: tk.Frame,
+        *,
+        analysis_duration: tk.IntVar,
+        parallel_mode: tk.BooleanVar | None = None,
+        max_workers: tk.IntVar | None = None,
+        recursive: tk.BooleanVar | None = None,
+        **kwargs: Any,
+    ) -> None:
+        # Tool-specific option state must be bound before super().__init__,
+        # which calls _layout() -> _build_options() during construction.
+        self._analysis_duration = analysis_duration
+        self._parallel_mode = parallel_mode
+        self._max_workers = max_workers
+        super().__init__(
+            parent,
+            recursive_var=recursive,
+            recursive_label=parameters.RECURSIVE.label,
+            recursive_target="key_detector.setup.recursive",
+            **kwargs,
+        )
+
+    def _build_options(self) -> None:
+        # --- Analysis duration ---
+        spec_slider_row(
+            self.options_target,
+            parameters.DURATION,
+            self._analysis_duration,
+            label_width=24,
+            length=220,
+        )
+        ui_common.GuideLink(
+            self.options_target,
+            "key_detector.setup.duration",
+            text="Guide: Analysis Duration",
+            bg=styles.BG_WHITE,
+        ).pack(anchor="w")
+
+        # --- Parallel processing (tool-specific worker setting) ---
+        if self._parallel_mode is not None and self._max_workers is not None:
+            key_rows.parallel_row(
+                self.options_target,
+                self._parallel_mode,
+                self._max_workers,
+                font=styles.FONT_BODY,
+                length=220,
+                pady=(10, 0),
+            )
+            ui_common.GuideLink(
+                self.options_target,
+                "key_detector.setup.parallel",
+                text="Guide: Parallel Processing",
+                bg=styles.BG_WHITE,
+            ).pack(anchor="w")

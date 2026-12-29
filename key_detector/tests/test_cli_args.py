@@ -9,6 +9,8 @@ Covers:
 
 Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable (REC-2).
+Changed in 4.1.0: given flags are marked, and off-step or out-of-range values
+are refused with the shared slider message without clamping (W3-6).
 """
 
 import pytest
@@ -136,6 +138,79 @@ class TestParseHappyPath:
 # ── parse — invalid folder path (regression) ─────────────────────────────────
 
 
+class TestGivenFlagsAndSliderValidation:
+    """W3-6: the record says which options came from the launcher."""
+
+    def test_no_given_flags_by_default(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "ignored", "--dry"])
+        assert args.mode_given is True
+        assert args.duration_given is False
+        assert args.parallel_mode_given is False
+        assert args.max_workers_given is False
+        assert args.recursive_given is False
+
+    def test_explicit_options_are_marked_given(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "ignored",
+                "--live",
+                "--no-start",
+                "--no-end",
+                "--duration",
+                "50",
+                "--parallel",
+                "--workers",
+                "6",
+                "--recursive",
+            ]
+        )
+        assert args.mode_given is True
+        assert args.duration_given is True
+        assert args.parallel_mode_given is True
+        assert args.max_workers_given is True
+        assert args.recursive_given is True
+
+    @pytest.mark.parametrize("value", ["45", "0", "610", "-10"])
+    def test_bad_duration_is_refused_not_clamped(self, tmp_path, value, capsys):
+        with pytest.raises(SystemExit):
+            parse(
+                [
+                    "prog",
+                    str(tmp_path),
+                    "ignored",
+                    "--dry",
+                    "--no-start",
+                    "--no-end",
+                    "--duration",
+                    value,
+                ]
+            )
+        captured = capsys.readouterr()
+        assert "Key Detector:" in captured.err
+        assert "Analysis Duration" in captured.err
+
+    @pytest.mark.parametrize("value", ["0", "9"])
+    def test_bad_workers_is_refused_not_clamped(self, tmp_path, value, capsys):
+        with pytest.raises(SystemExit):
+            parse(
+                [
+                    "prog",
+                    str(tmp_path),
+                    "ignored",
+                    "--dry",
+                    "--no-start",
+                    "--no-end",
+                    "--workers",
+                    value,
+                ]
+            )
+        captured = capsys.readouterr()
+        assert "Key Detector:" in captured.err
+        assert "Workers" in captured.err
+
+
 class TestParseInvalidFolderPath:
     def test_nonexistent_folder_raises_systemexit(self, tmp_path):
         missing = tmp_path / "does_not_exist"
@@ -189,14 +264,14 @@ class TestDriverDisplayFlags:
                 "--start",
                 "--end",
                 "--duration",
-                "45",
+                "50",
                 "--clear-logs",
                 "--parallel-run",
             ]
         )
         assert args.clear_logs is True
         assert args.parallel_run is True
-        assert args.analysis_duration == 45
+        assert args.analysis_duration == 50
 
     def test_negative_flags_parsed(self, tmp_path):
         args = parse(

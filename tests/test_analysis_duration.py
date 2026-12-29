@@ -15,6 +15,9 @@ Changed in 2.9.0: Key Detector owns its duration widget, so the lock follows the
 widget onto the window (C1, D53).
 Changed in 2.9.0: Mood Analyzer follows it off the shared base, so both windows
 are checked the same way (C1 stage 3, D54).
+Changed in 4.1.0: Key Detector's window, AppState variable and loader take the
+default from its shared parameter definition, so the lock reads the loader and
+checks that its spec default is DEFAULT_ANALYSIS_SECONDS (W3-6).
 """
 
 from __future__ import annotations
@@ -101,9 +104,18 @@ class TestEveryEntryPointUsesIt:
         cls = getattr(app_module, window)
 
         source = inspect.getsource(cls.__init__)
-        assert "DEFAULT_ANALYSIS_SECONDS" in source, (
-            f"the {window} duration widget no longer reads the shared constant"
-        )
+        if window == "KeyDetectorApp":
+            from key_detector.core import parameters as key_parameters
+
+            assert key_parameters.DURATION.default == DEFAULT_ANALYSIS_SECONDS
+            assert "key_config.load_duration()" in source, (
+                "the KeyDetectorApp duration widget no longer reads its shared "
+                "preference loader"
+            )
+        else:
+            assert "DEFAULT_ANALYSIS_SECONDS" in source, (
+                f"the {window} duration widget no longer reads the shared constant"
+            )
         assert "value=90" not in source, (
             f"the {window} duration widget is a bare 90 again instead of "
             "the shared constant"
@@ -118,6 +130,11 @@ class TestEveryEntryPointUsesIt:
                 if name in line and "StringVar" in line
             ]
             assert lines, f"{name} is no longer created in AppState.__init__"
-            assert "DEFAULT_ANALYSIS_SECONDS" in lines[0], (
-                f"AppState.{name} is a literal again: {lines[0].strip()}"
-            )
+            if name == "key_duration":
+                assert "key_config.load_duration()" in lines[0], (
+                    f"AppState.{name} is a literal again: {lines[0].strip()}"
+                )
+            else:
+                assert "DEFAULT_ANALYSIS_SECONDS" in lines[0], (
+                    f"AppState.{name} is a literal again: {lines[0].strip()}"
+                )

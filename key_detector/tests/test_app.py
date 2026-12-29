@@ -29,8 +29,16 @@ validation cases patch ``messagebox`` where the shell reads it; the
 
 Changed in 3.2.0: the window's scope snapshot, save, mirror and report
 header are asserted (REC-2).
+Changed in 4.1.0: W3-6 adds real-window isolated-config lifecycle tests for
+the shared saved settings, folder-only launches, run-only CLI overrides,
+error-free deferred auto-start and user-edit traces, and the scope snapshot
+no longer saves at run start.  The saved-config snapshot covers the whole
+shared file minus geometry and last directory, and the run mode applies only
+when the handshake gave it.
 """
 
+import json
+import sys
 import tkinter as tk
 from collections.abc import Callable
 from queue import Queue, SimpleQueue
@@ -168,6 +176,12 @@ class TestApplyCliArgsDriven:
         app.auto_end_var.set.assert_called_once_with(True)
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
+
+        silent = _make_parsed(live_mode=False, mode_given=False)
+        other = _make_cli_app()
+        with patch("key_detector.app.parse_cli", return_value=silent):
+            other._apply_cli_args()
+        other.run_mode.set.assert_not_called()
 
     def test_auto_start_schedules_processing(self):
         parsed = _make_parsed(auto_start=True)
@@ -563,6 +577,186 @@ class TestStartProcessingValidation:
         assert app._workers == 6
 
 
+@pytest.mark.gui
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W3-6: real-window isolated-config lifecycle for Key Detector."""
+
+    @staticmethod
+    def _build(root, monkeypatch, argv):
+        top = tk.Toplevel(root)
+        top.withdraw()
+        scheduled = []
+        monkeypatch.setattr(
+            top,
+            "after",
+            lambda delay, fn, *args, **kwargs: scheduled.append(fn) or "after#0",
+        )
+        monkeypatch.setattr(sys, "argv", argv)
+        try:
+            app = KeyDetectorApp(top)
+        except Exception:
+            top.destroy()
+            raise
+        return top, app, scheduled
+
+    @staticmethod
+    def _saved_snapshot() -> dict[str, object]:
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        data: dict[str, object] = json.loads(
+            suite_config.CONFIG_PATH.read_text(encoding="utf-8")
+        )
+        for key in ("last_directory", "key_detector_window"):
+            data.pop(key, None)
+        return data
+
+    def test_fresh_window_defaults_and_saved_values_are_isolated(
+        self, root, monkeypatch
+    ) -> None:
+        top, app, _ = self._build(root, monkeypatch, ["key_detector"])
+        try:
+            assert app.analysis_duration.get() == DEFAULT_ANALYSIS_SECONDS
+            assert app.parallel_mode.get() is False
+            assert app.max_workers.get() == default_max_workers()
+            assert app.recursive.get() is False
+        finally:
+            top.destroy()
+
+    def test_user_edits_save_all_four_settings_and_card_opens_on_them(
+        self, root, monkeypatch
+    ) -> None:
+        from key_detector.utils import config as key_config
+        from master_driver.state.app_state import AppState
+
+        top, app, _ = self._build(root, monkeypatch, ["key_detector"])
+        try:
+            app.analysis_duration.set(150)
+            app.parallel_mode.set(True)
+            app.max_workers.set(2)
+            app.recursive.set(True)
+            suite_config._invalidate_cache()
+
+            assert key_config.load_duration() == "150"
+            assert key_config.load_parallel() is True
+            assert key_config.load_workers() == "2"
+            assert key_config.load_recursive() is True
+            data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+            assert data["key_duration"] == "150"
+            assert data["key_parallel_mode"] is True
+            assert data["key_max_workers"] == "2"
+            assert data["key_recursive"] is True
+
+            state = AppState(master=top)
+            assert state.key_duration.get() == "150"
+            assert state.key_parallel.get() is True
+            assert state.key_workers.get() == "2"
+            assert state.key_recursive.get() is True
+        finally:
+            top.destroy()
+
+    def test_folder_only_launch_keeps_saved_settings(
+        self, root, monkeypatch, tmp_path
+    ) -> None:
+        from key_detector.utils import config as key_config
+
+        key_config.save_duration("120")
+        key_config.save_parallel(True)
+        key_config.save_workers(2)
+        key_config.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        argv = [
+            "Key_Detector.pyw",
+            str(tmp_path),
+            "0",
+            "--dry",
+            "--no-start",
+            "--no-end",
+        ]
+        top, app, _ = self._build(root, monkeypatch, argv)
+        try:
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.analysis_duration.get() == 120
+            assert app.parallel_mode.get() is True
+            assert app.max_workers.get() == 2
+            assert app.recursive.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            top.destroy()
+
+    def test_cli_override_applies_given_values_for_the_run_only(
+        self, root, monkeypatch, tmp_path
+    ) -> None:
+        from key_detector.utils import config as key_config
+
+        key_config.save_duration("120")
+        key_config.save_parallel(True)
+        key_config.save_workers(2)
+        key_config.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        argv = [
+            "Key_Detector.pyw",
+            str(tmp_path),
+            "0",
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--duration",
+            "300",
+            "--no-parallel",
+            "--workers",
+            "1",
+            "--no-recursive",
+        ]
+        top, app, _ = self._build(root, monkeypatch, argv)
+        try:
+            assert app.analysis_duration.get() == 300
+            assert app.parallel_mode.get() is False
+            assert app.max_workers.get() == 1
+            assert app.recursive.get() is False
+            assert self._saved_snapshot() == before
+        finally:
+            top.destroy()
+
+    def test_deferred_auto_start_keeps_cli_values_without_saving(
+        self, root, monkeypatch, tmp_path
+    ) -> None:
+        before = self._saved_snapshot()
+        argv = [
+            "Key_Detector.pyw",
+            str(tmp_path),
+            "0",
+            "--dry",
+            "--start",
+            "--end",
+            "--duration",
+            "300",
+            "--parallel",
+            "--workers",
+            "1",
+            "--recursive",
+        ]
+        monkeypatch.setattr(
+            KeyDetectorApp, "claim_folder_run", lambda self, *a, **k: True
+        )
+        monkeypatch.setattr(KeyDetectorApp, "_start_worker", lambda self, *a, **k: None)
+        top, app, scheduled = self._build(root, monkeypatch, argv)
+        try:
+            assert app.start_processing in scheduled
+            scheduled[-1]()
+            assert app._analysis_seconds == 300
+            assert app._parallel is True
+            assert app._workers == 1
+            assert app._recursive is True
+            assert self._saved_snapshot() == before
+        finally:
+            top.destroy()
+
+
 def test_module_exports_the_app_under_its_historical_name():
     """The launcher and the driver both import ``key_detector.KeyDetectorApp``."""
     import key_detector
@@ -579,18 +773,15 @@ def real_app(root):
     """
     baseline = set(root.winfo_children())
 
-    def _make(parsed=None, last_directory="", load_value=None) -> KeyDetectorApp:
+    def _make(parsed=None, last_directory="", saved=None) -> KeyDetectorApp:
         if parsed is None:
             parsed = _make_parsed(folder_path="")
+        for saved_key, saved_value in (saved or {}).items():
+            suite_config.save_value(saved_key, saved_value)
+            suite_config._invalidate_cache()
         with patch("audio_suite_shared.suite_app.bootstrap_tool_app") as bootstrap:
             bootstrap.return_value = (MagicMock(), None)
-
-            def _load_default(_key: str, default: object) -> object:
-                return default
-
-            load = load_value if load_value is not None else _load_default
             with patch("key_detector.app.suite_config") as config:
-                config.load_value.side_effect = load
                 config.load_last_directory.return_value = last_directory
                 config.list_presets.return_value = []
                 with patch("key_detector.app.parse_cli", return_value=parsed):
@@ -659,13 +850,18 @@ class TestRealConstruction:
 
     def test_saved_parallel_settings_are_reloaded(self, real_app, root) -> None:
         """The worker settings survive a restart via the shared config."""
-
-        def _load(key: str, default):
-            return {"key_parallel_mode": True, "key_max_workers": 8}.get(key, default)
-
-        app = real_app(load_value=_load)
+        app = real_app(
+            saved={
+                "key_parallel_mode": True,
+                "key_max_workers": "8",
+                "key_duration": "120",
+                "key_recursive": True,
+            }
+        )
         assert app.parallel_mode.get() is True
         assert app.max_workers.get() == 8
+        assert app.analysis_duration.get() == 120
+        assert app.recursive.get() is True
 
 
 def test_no_widget_is_touched_from_the_worker_thread() -> None:
@@ -686,7 +882,7 @@ def test_no_widget_is_touched_from_the_worker_thread() -> None:
 class TestRecursiveScope:
     """The scope switch is snapshotted, saved, mirrored and reported (REC-2)."""
 
-    def test_the_scope_is_snapshotted_and_saved(self, tmp_path) -> None:
+    def test_the_scope_is_snapshotted_without_saving(self, tmp_path) -> None:
         app = _make_batch_app(tmp_path)
         app.recursive = MagicMock(**{"get.return_value": True})
         app._start_worker = MagicMock()
@@ -698,7 +894,7 @@ class TestRecursiveScope:
             app._start_run()
 
         assert app._recursive is True
-        assert ("key_recursive", True) in saves
+        assert saves == []
         app._start_worker.assert_called_once()
 
     def test_the_report_header_states_the_scope(self, tmp_path) -> None:

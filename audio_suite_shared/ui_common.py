@@ -9,6 +9,9 @@ implementations.
 Changed in 4.1.0: ``cap_typed_workers`` takes ``write_back=False`` so a
 run-start check can cap the run's count without writing a saved preference
 (W3-5).
+Changed in 4.1.0: ``BaseSetupFrame`` and ``add_recursive_row`` accept a
+scope label override, so a live tool's scope switch takes its text from its
+shared parameter spec (W3-6).
 
 Changed in 3.4.0: re-exports ``update_choice_slider`` from ``ui_rows`` so the
 Master Driver cards and tool setup panels share one in-place slider update.
@@ -326,6 +329,7 @@ class BaseSetupFrame(tk.Frame):
         preset_row_always: bool = False,
         recursive_var: tk.BooleanVar | None = None,
         recursive_caption: str | None = None,
+        recursive_label: str | None = None,
         recursive_target: str = "",
         browse_text: str = "Browse...",
         modes: tuple[str, ...] | None = None,
@@ -367,6 +371,8 @@ class BaseSetupFrame(tk.Frame):
             recursive_caption: Optional literal caption beside the scope switch;
                 None renders the shared Guide link when ``recursive_target`` is
                 given, or the switch alone when it is not.
+            recursive_label: Optional label override for the scope switch;
+                None keeps the shared *Include subfolders* wording.
             recursive_target: Guide target key for the scope switch's shared
                 explanation; the tool supplies its own key.
             browse_text: Text for the Browse button.
@@ -406,6 +412,7 @@ class BaseSetupFrame(tk.Frame):
         self._preset_row_always = preset_row_always
         self._recursive_var = recursive_var
         self._recursive_caption = recursive_caption
+        self._recursive_label = recursive_label
         self._recursive_target = recursive_target
         self._browse_text = browse_text
         self._modes = modes
@@ -451,6 +458,7 @@ class BaseSetupFrame(tk.Frame):
                 self._recursive_var,
                 self._recursive_caption,
                 self._recursive_target,
+                label=self._recursive_label,
             )
         self._add_preset_row()
 
@@ -667,6 +675,8 @@ class BaseSetupFrame(tk.Frame):
         recursive_var: tk.BooleanVar,
         caption: str | None = None,
         target: str = "",
+        *,
+        label: str | None = None,
     ) -> None:
         """Add the standard *Include subfolders* switch.
 
@@ -675,14 +685,17 @@ class BaseSetupFrame(tk.Frame):
             caption:       Optional literal caption shown to the right.
             target:        Guide target key shown as a Guide link when
                 *caption* is None; neither renders the switch alone.
+            label:         Optional switch text; None keeps the shared
+                *Include subfolders* wording.
         """
         # The scan scope is a run-level choice, so it stays outside the
         # scrolling settings column and is always visible (3.3.0).
         row = tk.Frame(self, bg=styles.BG_WHITE)
         row.pack(fill="x", pady=(10, 0))
+        scope_text = "Include subfolders" if label is None else label
         tk.Checkbutton(
             row,
-            text="Include subfolders",
+            text=scope_text,
             variable=recursive_var,
             font=styles.FONT_BODY,
             bg=styles.BG_WHITE,

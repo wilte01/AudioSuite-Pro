@@ -92,6 +92,9 @@ settings (W3-4).
 Changed in 4.1.0: BPM Analyzer's range, duration, parallel switch, worker count
 and scope seed from the tool's shared store and are declared externally saved
 with aliases for their old nested card settings (W3-5).
+Changed in 4.1.0: Key Detector's scope, duration, parallel switch and worker
+count seed from the tool's shared store and are declared externally saved with
+aliases for their old nested card settings (W3-6).
 """
 
 from __future__ import annotations
@@ -153,6 +156,13 @@ from file_reorganizer.core.parameters import (
     EXTERNAL_CARD_SETTINGS as FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS,
 )
 from file_reorganizer.utils import config as file_reorganizer_config
+from key_detector.core.parameters import (
+    CARD_SETTING_ALIASES as KEY_CARD_SETTING_ALIASES,
+)
+from key_detector.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as KEY_EXTERNAL_CARD_SETTINGS,
+)
+from key_detector.utils import config as key_config
 from library_stats.utils.cli_args import INCREMENTAL_SCAN
 from metadata_scrubber.core.parameters import (
     CARD_SETTING_ALIASES as METADATA_SCRUBBER_CARD_SETTING_ALIASES,
@@ -393,6 +403,7 @@ class AppState:
         + CONVERTER_EXTERNAL_CARD_SETTINGS
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
+        + KEY_EXTERNAL_CARD_SETTINGS
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
@@ -403,6 +414,7 @@ class AppState:
         **BPM_CARD_SETTING_ALIASES,
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
+        **KEY_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
         **REPLAYGAIN_CARD_SETTING_ALIASES,
     }
@@ -569,14 +581,16 @@ class AppState:
 
         self.tempo_scheme = tk.StringVar(master, value="Italian")
 
-        self.key_duration = tk.StringVar(master, value=str(DEFAULT_ANALYSIS_SECONDS))
+        # Changed in 4.1.0: W3-6 seeds Key Detector's four settings from the
+        # shared saved store, so the card opens on what the window saved.
+        self.key_duration = tk.StringVar(master, value=key_config.load_duration())
 
         default_workers = str(default_max_workers())
         self.lyrics_parallel = tk.BooleanVar(master, value=False)
         self.lyrics_workers = tk.StringVar(master, value=default_workers)
 
-        self.key_parallel = tk.BooleanVar(master, value=False)
-        self.key_workers = tk.StringVar(master, value=default_workers)
+        self.key_parallel = tk.BooleanVar(master, value=key_config.load_parallel())
+        self.key_workers = tk.StringVar(master, value=key_config.load_workers())
 
         self.mood_duration = tk.StringVar(master, value=str(DEFAULT_ANALYSIS_SECONDS))
         self.mood_parallel = tk.BooleanVar(master, value=False)
@@ -961,7 +975,7 @@ class AppState:
         # The same choice for the other three analysis tools (REC-2).
         # Changed in 4.1.0: W3-5 seeds BPM's scope from the shared saved store.
         self.bpm_recursive = tk.BooleanVar(master, value=bpm_config.load_recursive())
-        self.key_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        self.key_recursive = tk.BooleanVar(master, value=key_config.load_recursive())
         self.tempo_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         self.genre_sync_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 

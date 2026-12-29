@@ -6,6 +6,8 @@ Changed in 4.1.0: W3-2 shares the four ReplayGain Analyzer settings and
 locks the card-change, card-settings and legacy-migration paths.
 Changed in 4.1.0: W3-3 shares Album Genre Tagger's scope and coverage and
 locks the card-change, card-settings and legacy-migration paths.
+Changed in 4.1.0: W3-6 shares Key Detector's four settings and locks their
+window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-5 shares BPM Analyzer's six settings and locks their
 card-change, card-settings and legacy-migration paths.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
@@ -2432,5 +2434,101 @@ class TestBPMSharedPreferences:
             "bpm_duration",
             "bpm_parallel",
             "bpm_workers",
+        ):
+            assert key not in data["card_settings"]
+
+
+class TestKeySharedPreferences:
+    """Changed in 4.1.0: W3-6 gives Key Detector one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from key_detector.utils import config as key_config
+
+        suite_config._invalidate_cache()
+        key_config.save_recursive(True)
+        key_config.save_duration("120")
+        key_config.save_parallel(True)
+        key_config.save_workers("2")
+
+        fresh = AppState()
+
+        assert fresh.key_recursive.get() is True
+        assert fresh.key_duration.get() == "120"
+        assert fresh.key_parallel.get() is True
+        assert fresh.key_workers.get() == "2"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from key_detector.utils import config as key_config
+        from master_driver.ui.cards import key_card
+
+        frame = tk.Frame(root)
+        try:
+            key_card.build(frame, state)
+            state.key_recursive.set(True)
+            state.key_duration.set("120")
+            state.key_parallel.set(True)
+            state.key_workers.set("2")
+        finally:
+            frame.destroy()
+
+        assert key_config.load_recursive() is True
+        assert key_config.load_duration() == "120"
+        assert key_config.load_parallel() is True
+        assert key_config.load_workers() == "2"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from key_detector.core import parameters
+
+        state.key_recursive.set(True)
+        state.key_duration.set("120")
+        state.key_parallel.set(True)
+        state.key_workers.set("2")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "key_recursive": True,
+                        "key_duration": "120",
+                        "key_parallel": True,
+                        "key_workers": "2",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.key_recursive.get() is True
+        assert fresh.key_duration.get() == "120"
+        assert fresh.key_parallel.get() is True
+        assert fresh.key_workers.get() == "2"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["key_recursive"] is True
+        assert data["key_duration"] == "120"
+        assert data["key_parallel_mode"] is True
+        assert data["key_max_workers"] == "2"
+        for key in (
+            "key_recursive",
+            "key_duration",
+            "key_parallel",
+            "key_workers",
         ):
             assert key not in data["card_settings"]

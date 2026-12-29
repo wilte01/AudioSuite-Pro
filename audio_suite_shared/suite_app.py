@@ -52,6 +52,9 @@ what this repository forbids.  ``music_format_converter`` is the worked
 example.
 
 Changed in 2.4.3: adds SuiteApp (PLAN_2026-11-03_2.4.3_structure.md, WP-8).
+Changed in 4.1.0: a window can set ``SAVE_RUN_SETTINGS_ON_START = False`` to
+keep the run-start worker cap from writing preferences back, so every setting
+saves on user edit and a CLI or launcher override stays run-only (W3-6).
 Changed in 3.8.0: ``render_completion`` takes ``show_results`` (default True),
 so a tool can refresh the Results tab after a run without moving the user away
 from the tab they are on (the Tag Editor's in-place scan).
@@ -791,15 +794,21 @@ class SuiteApp(UIHelperMixin, AuditionMixin):
         # A typed worker count can exceed the fixed slot grid; cap it on the
         # main thread (with a visible warning) before anything is persisted,
         # so the saved setting matches the run that actually happens (D66).
+        # Changed in 4.1.0: a window that saves each setting on user edit
+        # opts out of the run-start bulk save, so CLI overrides stay run-only
+        # (W3-6).
+        persist_run_settings = bool(getattr(self, "SAVE_RUN_SETTINGS_ON_START", True))
         workers = cap_typed_workers(
             self.max_workers,
             getattr(self, "slot_vars", None),
             unattended=self._launched_from_driver,
+            write_back=persist_run_settings,
         )
-        suite_config.save_value(
-            self._setting_key("parallel_mode"), self.parallel_mode.get()
-        )
-        suite_config.save_value(self._setting_key("max_workers"), workers)
+        if persist_run_settings:
+            suite_config.save_value(
+                self._setting_key("parallel_mode"), self.parallel_mode.get()
+            )
+            suite_config.save_value(self._setting_key("max_workers"), workers)
 
         self._dir_path = folder
         self._is_dry_run = self.run_mode.get() == "Dry Run"
