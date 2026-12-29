@@ -19,6 +19,8 @@ program — including the ones with no Setup-tab test of their own.
 Changed in 3.3.0: new module.  The scan is AST-only, asserts it saw a non-empty
 set of launch buttons and names every tool it expects, so a renamed variable
 fails rather than silently passing over nothing.
+Changed in 4.1.0: Album Art Sync's Setup tab moves onto ``BaseSetupFrame``, so
+its hand-built entry leaves the list (plan W3-4).
 """
 
 from __future__ import annotations
@@ -61,7 +63,6 @@ EXPECTED_HAND_BUILT = {
     Path("pitch_time/app.py"),
     Path("track_splitter/app.py"),
     Path("cd_ripper/ui/rip_tab.py"),
-    Path("album_art_sync/ui/main_tabs.py"),
     Path("metadata_scrubber/ui/setup_tab.py"),
     Path("audio_refinery/ui/setup_tab.py"),
 }

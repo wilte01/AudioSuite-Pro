@@ -17,6 +17,8 @@ Target LUFS Level, Tag format and lossless MP3 gain controls shared by both
 surfaces.
 Changed in 4.1.0: W3-3 makes Album Genre Tagger live and adds the canonical
 Minimum Coverage (%): label shared by both surfaces.
+Changed in 4.1.0: W3-4 makes Album Art Sync live and adds the canonical
+Embedded Res: and Purge Hidden System Art controls shared by both surfaces.
 """
 
 from __future__ import annotations
@@ -72,7 +74,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("ReplayGain Analyzer", "§4.3", "live"),
     Surface("Album Genre Tagger", "§4.4", "live"),
     Surface("Genre Sync", "§4.5", "deferred", "Phase 3 wave not started"),
-    Surface("Album Art Sync", "§4.6", "deferred", "Phase 3 wave not started"),
+    Surface("Album Art Sync", "§4.6", "live"),
     Surface("BPM Analyzer", "§4.7", "deferred", "Phase 3 wave not started"),
     Surface("Tempo Analyzer", "§4.8", "deferred", "Phase 3 wave not started"),
     Surface("Key Detector", "§4.9", "deferred", "Phase 3 wave not started"),
@@ -377,6 +379,37 @@ EXPECTED_ALBUM_GENRE: tuple[Control, ...] = (
         step=1.0,
         default=50.0,
     ),
+)
+
+
+#: The canonical Album Art Sync contract from the plan's W3-4 row.
+EXPECTED_ALBUM_ART_SYNC: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="slider",
+        label="Embedded Res:",
+        bounds=(0.0, 3.0),
+        step=1.0,
+        default=1.0,
+        value_text="800",
+    ),
+    Control(
+        kind="slider",
+        label="Min Image Dimension (px):",
+        bounds=(0.0, 6.0),
+        step=1.0,
+        default=3.0,
+        value_text="500",
+    ),
+    Control(
+        kind="slider",
+        label="Album Match Threshold:",
+        bounds=(0.0, 7.0),
+        step=1.0,
+        default=4.0,
+        value_text="0.85",
+    ),
+    Control(kind="switch", label="Purge Hidden System Art", default=True),
 )
 
 
@@ -726,6 +759,7 @@ class TestRegistry:
             "Audio Fingerprinter",
             "ReplayGain Analyzer",
             "Album Genre Tagger",
+            "Album Art Sync",
             "Album Art Normalizer",
             "CD Ripper",
             "Music Format Converter",
@@ -1108,6 +1142,144 @@ class TestAlbumGenreParity:
         _build_album_genre_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_ALBUM_GENRE)
+
+
+def _build_album_art_sync_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Album Art Sync window under the shared test parent."""
+    from album_art_sync import app as album_art_app
+    from album_art_sync.app import AudioSuiteV6
+
+    monkeypatch.setattr(album_art_app, "load_config", lambda: {"fanart": {}})
+    monkeypatch.setattr(
+        album_art_app.AudioSuiteV6, "_migrate_legacy_presets", lambda self: None
+    )
+    monkeypatch.setattr(sys, "argv", ["album_art_sync"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    AudioSuiteV6(top)
+    return top
+
+
+def _build_album_art_sync_card(parent: tk.Frame) -> None:
+    """Build the Album Art Sync card with the state it reads."""
+    from master_driver.ui.cards import art_card
+
+    toggle = tk.BooleanVar(master=parent, value=True)
+    state = SimpleNamespace(
+        module_toggles={"art": toggle},
+        art_res=tk.StringVar(master=parent, value="800"),
+        art_min_dim=tk.StringVar(master=parent, value="500"),
+        art_match_threshold=tk.StringVar(master=parent, value="0.85"),
+        art_purge=tk.BooleanVar(master=parent, value=True),
+        art_sync_recursive=tk.BooleanVar(master=parent, value=False),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    art_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestAlbumArtSyncParity:
+    """W3-4: the Album Art Sync window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from album_art_sync.core import parameters as art_parameters
+
+        specs = art_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_ALBUM_ART_SYNC
+        ]
+        assert [spec.kind for spec in specs] == [
+            "switch",
+            "choice_slider",
+            "choice_slider",
+            "choice_slider",
+            "switch",
+        ]
+        assert [spec.default for spec in specs] == [
+            False,
+            "800",
+            "500",
+            "0.85",
+            True,
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            (),
+            ("600", "800", "1000", "1200"),
+            ("200", "300", "400", "500", "600", "800", "1000"),
+            ("0.50", "0.60", "0.70", "0.80", "0.85", "0.90", "0.95", "1.00"),
+            (),
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "album_art_sync_recursive",
+            "album_art_sync_embed_size",
+            "album_art_sync_min_dimension",
+            "album_art_sync_match_threshold",
+            "album_art_sync_purge",
+        ]
+        assert art_parameters.EMBED_SIZE_RANGE_TEXT == "600 to 1200 px"
+        assert art_parameters.MIN_DIMENSION_FLOOR == 200
+        assert art_parameters.MIN_DIMENSION_CEILING == 2000
+        assert art_parameters.MATCH_THRESHOLD_FLOOR == 0.0
+        assert art_parameters.MATCH_THRESHOLD_CEILING == 1.0
+        assert art_parameters.EXTERNAL_CARD_SETTINGS == (
+            "art_sync_recursive",
+            "art_res",
+            "art_min_dim",
+            "art_match_threshold",
+            "art_purge",
+        )
+        assert art_parameters.CARD_SETTING_ALIASES == {
+            "art_sync_recursive": "album_art_sync_recursive",
+            "art_res": "album_art_sync_embed_size",
+            "art_min_dim": "album_art_sync_min_dimension",
+            "art_match_threshold": "album_art_sync_match_threshold",
+            "art_purge": "album_art_sync_purge",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from album_art_sync.cli import album_art
+        from album_art_sync.core import parameters as art_parameters
+        from album_art_sync.utils.cli_args import ArtArgs
+
+        args = ArtArgs()
+        assert args.embed_size == str(art_parameters.EMBED_SIZE.default)
+        assert args.purge is bool(art_parameters.PURGE.default)
+        assert args.min_art_dimension == int(art_parameters.MIN_DIMENSION.default)
+        assert args.album_match_threshold == float(
+            art_parameters.MATCH_THRESHOLD.default
+        )
+        assert args.recursive is bool(art_parameters.RECURSIVE.default)
+        click_defaults = {param.name: param.default for param in album_art.params}
+        assert click_defaults["size"] == int(art_parameters.EMBED_SIZE.default)
+        assert click_defaults["purge"] is bool(art_parameters.PURGE.default)
+        assert click_defaults["min_dimension"] == int(
+            art_parameters.MIN_DIMENSION.default
+        )
+        assert click_defaults["match_threshold"] == float(
+            art_parameters.MATCH_THRESHOLD.default
+        )
+        assert click_defaults["recursive"] is bool(art_parameters.RECURSIVE.default)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_album_art_sync_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_ALBUM_ART_SYNC)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_album_art_sync_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_ALBUM_ART_SYNC)
 
 
 def _build_fingerprinter_window(
@@ -1806,6 +1978,7 @@ class TestLiveToolExternalCardSettings:
             ("metadata_scrubber.core.parameters", set()),
             ("replaygain_analyzer.core.parameters", set()),
             ("album_genre_tagger.core.parameters", set()),
+            ("album_art_sync.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),
             ("file_reorganizer.core.parameters", set()),

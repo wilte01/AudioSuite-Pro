@@ -28,6 +28,10 @@ tree. A folder whose identity cannot be read or whose lookup fails is reported
 and skipped while the others run, and a flat run keeps its whole-call failure
 contract.
 
+Changed in 4.1.0: the embedded resolution, purge, minimum dimension and album
+match defaults come from ``core.parameters`` instead of repeating literal
+values in the signature (W3-4).
+
 """
 
 from __future__ import annotations
@@ -53,6 +57,7 @@ from audio_suite_shared.tag_helper import SUPPORTED_EXTENSIONS
 
 from ..api import source_resolver
 from ..config.settings import CONFIG, load_config
+from . import parameters
 from .artwork_applier import apply as apply_artwork
 from .ranker import RankedCandidate
 
@@ -124,12 +129,12 @@ def _download_image(url: str) -> bytes | None:
 def resolve_and_apply(
     directory: str | os.PathLike[str],
     *,
-    embed_size: int = 800,
-    purge: bool = True,
+    embed_size: int = int(parameters.EMBED_SIZE.default),
+    purge: bool = bool(parameters.PURGE.default),
     auto_select: bool = True,
     dry_run: bool = False,
-    min_art_dimension: int = 500,
-    album_match_threshold: float = 0.85,
+    min_art_dimension: int = int(parameters.MIN_DIMENSION.default),
+    album_match_threshold: float = float(parameters.MATCH_THRESHOLD.default),
     recursive: bool | None = None,
     progress_callback: Callable[..., Any] | None = None,
     log_callback: Callable[..., Any] | None = None,

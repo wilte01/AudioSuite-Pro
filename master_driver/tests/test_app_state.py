@@ -2213,3 +2213,108 @@ class TestAlbumGenreSharedPreferences:
         assert data["album_genre_coverage"] == "75"
         for key in ("album_genre_recursive", "album_genre_coverage"):
             assert key not in data["card_settings"]
+
+
+class TestAlbumArtSyncSharedPreferences:
+    """Changed in 4.1.0: W3-4 gives Album Art Sync one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from album_art_sync.utils import config as album_art_sync_config
+
+        suite_config._invalidate_cache()
+        album_art_sync_config.save_recursive(True)
+        album_art_sync_config.save_embed_size("1200")
+        album_art_sync_config.save_min_dimension("800")
+        album_art_sync_config.save_match_threshold("0.90")
+        album_art_sync_config.save_purge(False)
+
+        fresh = AppState()
+
+        assert fresh.art_sync_recursive.get() is True
+        assert fresh.art_res.get() == "1200"
+        assert fresh.art_min_dim.get() == "800"
+        assert fresh.art_match_threshold.get() == "0.90"
+        assert fresh.art_purge.get() is False
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from album_art_sync.utils import config as album_art_sync_config
+        from master_driver.ui.cards import art_card
+
+        frame = tk.Frame(root)
+        try:
+            art_card.build(frame, state)
+            state.art_sync_recursive.set(True)
+            state.art_res.set("1200")
+            state.art_min_dim.set("800")
+            state.art_match_threshold.set("0.90")
+            state.art_purge.set(False)
+        finally:
+            frame.destroy()
+
+        assert album_art_sync_config.load_recursive() is True
+        assert album_art_sync_config.load_embed_size() == "1200"
+        assert album_art_sync_config.load_min_dimension() == "800"
+        assert album_art_sync_config.load_match_threshold() == "0.90"
+        assert album_art_sync_config.load_purge() is False
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from album_art_sync.core import parameters
+
+        state.art_sync_recursive.set(True)
+        state.art_res.set("1200")
+        state.art_min_dim.set("800")
+        state.art_match_threshold.set("0.90")
+        state.art_purge.set(False)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "art_sync_recursive": True,
+                        "art_res": "1200",
+                        "art_min_dim": "800",
+                        "art_match_threshold": "0.90",
+                        "art_purge": False,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.art_sync_recursive.get() is True
+        assert fresh.art_res.get() == "1200"
+        assert fresh.art_min_dim.get() == "800"
+        assert fresh.art_match_threshold.get() == "0.90"
+        assert fresh.art_purge.get() is False
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["album_art_sync_recursive"] is True
+        assert data["album_art_sync_embed_size"] == "1200"
+        assert data["album_art_sync_min_dimension"] == "800"
+        assert data["album_art_sync_match_threshold"] == "0.90"
+        assert data["album_art_sync_purge"] is False
+        for key in (
+            "art_sync_recursive",
+            "art_res",
+            "art_min_dim",
+            "art_match_threshold",
+            "art_purge",
+        ):
+            assert key not in data["card_settings"]

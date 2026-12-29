@@ -75,6 +75,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after Album Genre Tagger
 parameter parity (W3-3) (198,472 production lines, 257,218 test lines, 455,690
 total, 17,246 collected tests, 603 modules, 62,226 Markdown lines, replacement
 range £293k - 854k, central ~456k) and adds the superseded W3-2 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Album Art Sync
+parameter parity (W3-4) (198,941 production lines, 258,459 test lines, 457,400
+total, 17,286 collected tests, 606 modules, 62,292 Markdown lines, replacement
+range £294k - 858k, central ~457k) and adds the superseded W3-3 figures.
 """
 
 from __future__ import annotations
@@ -694,6 +699,36 @@ SUPERSEDED_FIGURES = (
     "£292k - 852k (central ~455k)",
     "£455,000",
     "£852,000",
+    "198,472",
+    "257,218",
+    "455,690",
+    "13,853",
+    "17,246",
+    "62,226",
+    "62,200",
+    "603",
+    "198k",
+    "198,000",
+    "293k",
+    "854k",
+    "456k",
+    "293,000",
+    "456,000",
+    "854,000",
+    "292,944",
+    "854,419",
+    "6,510",
+    "8,285",
+    "11,392",
+    "£456k",
+    "£293k",
+    "£854k",
+    "£293k–£854k",
+    "£293k - 854k (central ~456k)",
+    "£293k / £456k / £854k",
+    "£29k–£256k",
+    "£68k–£113k",
+    "8,285 hours",
 )
 
 

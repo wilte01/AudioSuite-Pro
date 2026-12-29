@@ -17,6 +17,9 @@ and a different tool over the same folder is refused too.
 Changed in 3.3.0: offers the shared ``--recursive/--no-recursive`` pair, off by
 default (Q-2's album-grouping item). With it on, every folder holding audio is
 resolved and written as its own album.
+
+Changed in 4.1.0: option defaults come from ``core.parameters``, the one
+definition both surfaces also build from (W3-4).
 """
 
 from __future__ import annotations
@@ -41,16 +44,18 @@ from audio_suite_shared.cli_base import (
     folder_run_lock,
 )
 
+from .core import parameters
+
 logger = logging.getLogger(__name__)
 
 
 def run_cli_art_sync(
     dir_path: str,
     is_dry_run: bool = False,
-    size: int = 800,
-    purge: bool = True,
-    min_dimension: int = 500,
-    match_threshold: float = 0.85,
+    size: int = int(parameters.EMBED_SIZE.default),
+    purge: bool = bool(parameters.PURGE.default),
+    min_dimension: int = int(parameters.MIN_DIMENSION.default),
+    match_threshold: float = float(parameters.MATCH_THRESHOLD.default),
     recursive: bool | None = None,
     on_progress: Callable[..., Any] | None = None,
     on_complete: Callable[..., Any] | None = None,
@@ -118,18 +123,26 @@ def run_cli_art_sync(
 @cli.command("album-art")
 @_opt_dir
 @click.option(
-    "--embed-size", "size", default=800, type=int, help="Embedded resolution (px)"
+    "--embed-size",
+    "size",
+    default=int(parameters.EMBED_SIZE.default),
+    type=int,
+    help="Embedded resolution (px)",
 )
-@click.option("--purge/--no-purge", default=True, help="Purge hidden thumbnails")
+@click.option(
+    "--purge/--no-purge",
+    default=bool(parameters.PURGE.default),
+    help="Purge hidden thumbnails",
+)
 @click.option(
     "--min-dimension",
-    default=500,
+    default=int(parameters.MIN_DIMENSION.default),
     type=int,
     help="Minimum image dimension (px); smaller candidates rejected",
 )
 @click.option(
     "--match-threshold",
-    default=0.85,
+    default=float(parameters.MATCH_THRESHOLD.default),
     type=float,
     help="Album name fuzzy-match threshold (0.0–1.0)",
 )

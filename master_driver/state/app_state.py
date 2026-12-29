@@ -85,6 +85,10 @@ saved with aliases for their old nested card settings (W3-2).
 Changed in 4.1.0: Album Genre Tagger's coverage and scope seed from the tool's
 shared store and are declared externally saved with aliases for their old
 nested card settings (W3-3).
+Changed in 4.1.0: Album Art Sync's scope, embedded resolution, minimum image
+dimension, album match threshold and purge switch seed from the tool's shared
+store and are declared externally saved with aliases for their old nested card
+settings (W3-4).
 """
 
 from __future__ import annotations
@@ -96,6 +100,13 @@ from album_art_normalizer.core.parameters import (
     EXTERNAL_CARD_SETTINGS as ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS,
 )
 from album_art_normalizer.utils import config as album_art_normalizer_config
+from album_art_sync.core.parameters import (
+    CARD_SETTING_ALIASES as ALBUM_ART_SYNC_CARD_SETTING_ALIASES,
+)
+from album_art_sync.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as ALBUM_ART_SYNC_EXTERNAL_CARD_SETTINGS,
+)
+from album_art_sync.utils import config as album_art_sync_config
 from album_genre_tagger.core.parameters import (
     CARD_SETTING_ALIASES as ALBUM_GENRE_CARD_SETTING_ALIASES,
 )
@@ -365,6 +376,7 @@ class AppState:
     card_setting_names: tuple[str, ...] = CARD_SETTING_NAMES
     external_card_setting_names: tuple[str, ...] = (
         ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS
+        + ALBUM_ART_SYNC_EXTERNAL_CARD_SETTINGS
         + ALBUM_GENRE_EXTERNAL_CARD_SETTINGS
         + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
@@ -376,6 +388,7 @@ class AppState:
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
     external_card_setting_aliases: dict[str, str] = {
+        **ALBUM_ART_SYNC_CARD_SETTING_ALIASES,
         **ALBUM_GENRE_CARD_SETTING_ALIASES,
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
@@ -559,10 +572,18 @@ class AppState:
         self.mood_parallel = tk.BooleanVar(master, value=False)
         self.mood_workers = tk.StringVar(master, value=default_workers)
 
-        self.art_res = tk.StringVar(master, value="800")
-        self.art_purge = tk.BooleanVar(master, value=True)
-        self.art_min_dim = tk.StringVar(master, value="500")
-        self.art_match_threshold = tk.StringVar(master, value="0.85")
+        # Changed in 4.1.0: W3-4 seeds Album Art Sync's four card settings from
+        # the shared saved store.
+        self.art_res = tk.StringVar(
+            master, value=album_art_sync_config.load_embed_size()
+        )
+        self.art_purge = tk.BooleanVar(master, value=album_art_sync_config.load_purge())
+        self.art_min_dim = tk.StringVar(
+            master, value=album_art_sync_config.load_min_dimension()
+        )
+        self.art_match_threshold = tk.StringVar(
+            master, value=album_art_sync_config.load_match_threshold()
+        )
 
         # ── Utilities window controls ─────────────────────────────────────────
         self.converter_output_format = tk.StringVar(
@@ -843,9 +864,11 @@ class AppState:
             master, value=album_genre_config.load_recursive()
         )
         # Changed in 3.3.0: Album Art Sync's scope on the ENRICH card (Q-2's
-        # album-grouping item); read from the shared default and never
-        # persisted, so a flip of the constant moves it like the rest.
-        self.art_sync_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # album-grouping item).
+        # Changed in 4.1.0: W3-4 seeds the scope from the shared saved store.
+        self.art_sync_recursive = tk.BooleanVar(
+            master, value=album_art_sync_config.load_recursive()
+        )
 
         # Changed in 2.5.0: the Track Splitter's gap settings (F-E4).  Its
         # module toggle comes from the registry like every other tool's.

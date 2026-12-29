@@ -19,6 +19,9 @@ the legacy files left untouched for manual recovery.
 Changed in 2.5.0: the legacy locations resolve through
 ``suite_paths.suite_path`` instead of this file's own ascent, so a packaged
 build still finds them (D-44).
+
+Changed in 4.1.0: the minimum candidate dimension and album match threshold
+defaults live in ``core.parameters`` instead of being repeated here (W3-4).
 """
 
 import json
@@ -41,10 +44,6 @@ CONFIG = {
     "FOLDER_IMAGE_SIZE": 1000,
     "PROGRESS_BATCH_SIZE": 10,
 }
-
-# Universal guardrails (applied in all run modes)
-MIN_ART_DIMENSION: int = 500  # px; smaller candidates are rejected
-ALBUM_MATCH_THRESHOLD: float = 0.85  # 0.0–1.0; below this → rejected
 
 #: The config file name; the encryption key sits beside it as ``.key``.
 CONFIG_FILENAME = "album_art_config.json"

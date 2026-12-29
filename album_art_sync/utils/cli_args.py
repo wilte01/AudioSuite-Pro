@@ -26,11 +26,16 @@ argv into ``ArtArgs.recursive``, the Master Driver's *Include subfolders*
 choice. The last occurrence wins, like the purge pair.  Also reads the valid
 embed sizes from the shared choice list every artwork surface offers, instead
 of a second copy of the four values.
+Changed in 4.1.0: the dataclass defaults and validation bounds come from
+``core.parameters`` and the parser records ``embed_size_given``,
+``purge_given``, ``min_art_dimension_given``, ``album_match_threshold_given``
+and ``recursive_given`` so the window keeps saved values unless a flag was
+passed (PLAN_2026-12-26_parameter_consistency.md W3-4).
 """
 
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs
 from audio_suite_shared.cli_helpers import (
@@ -41,16 +46,17 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from audio_suite_shared.constants import ART_EMBED_SIZE_CHOICES, DEFAULT_RECURSIVE_SCAN
 
-from ..config.settings import ALBUM_MATCH_THRESHOLD, MIN_ART_DIMENSION
+from ..core import parameters
 
 # ---------------------------------------------------------------------------
 # Valid embedded artwork pixel dimensions — the shared stops the window's slider
 # and the Master Driver card both offer, so the three cannot disagree.
 # ---------------------------------------------------------------------------
 
-VALID_EMBED_SIZES: frozenset[int] = frozenset(ART_EMBED_SIZE_CHOICES)
+VALID_EMBED_SIZES: frozenset[int] = frozenset(
+    int(choice.stored) for choice in parameters.EMBED_SIZE.choices
+)
 
 #: The options that consume the token following them, read by the shared
 #: scanner so an option placed before the folder cannot be read as the path.
@@ -65,13 +71,18 @@ _VALUE_OPTIONS: tuple[str, ...] = (
 class ArtArgs(BaseCLIArgs):
     """CLI arguments for Album Art Sync."""
 
-    embed_size: str = "800"
-    purge: bool = True
-    min_art_dimension: int = MIN_ART_DIMENSION
-    album_match_threshold: float = ALBUM_MATCH_THRESHOLD
-    recursive: bool = DEFAULT_RECURSIVE_SCAN
+    embed_size: str = str(parameters.EMBED_SIZE.default)
+    purge: bool = bool(parameters.PURGE.default)
+    min_art_dimension: int = int(parameters.MIN_DIMENSION.default)
+    album_match_threshold: float = float(parameters.MATCH_THRESHOLD.default)
+    recursive: bool = bool(parameters.RECURSIVE.default)
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
+    embed_size_given: bool = field(default=False, repr=False, compare=False)
+    purge_given: bool = field(default=False, repr=False, compare=False)
+    min_art_dimension_given: bool = field(default=False, repr=False, compare=False)
+    album_match_threshold_given: bool = field(default=False, repr=False, compare=False)
+    recursive_given: bool = field(default=False, repr=False, compare=False)
 
 
 def validate_args(args: ArtArgs) -> list[str]:
@@ -99,14 +110,19 @@ def validate_args(args: ArtArgs) -> list[str]:
                 )
         except ValueError:
             errors.append(f"Embed size must be numeric, got: {args.embed_size}")
-    if not (200 <= args.min_art_dimension <= 2000):
+    min_floor = parameters.MIN_DIMENSION_FLOOR
+    min_ceiling = parameters.MIN_DIMENSION_CEILING
+    if not (min_floor <= args.min_art_dimension <= min_ceiling):
         errors.append(
-            f"Min dimension must be between 200 and 2000, got: {args.min_art_dimension}"
+            f"Min dimension must be between {min_floor} and {min_ceiling}, "
+            f"got: {args.min_art_dimension}"
         )
-    if not (0.0 < args.album_match_threshold <= 1.0):
+    threshold_floor = parameters.MATCH_THRESHOLD_FLOOR
+    threshold_ceiling = parameters.MATCH_THRESHOLD_CEILING
+    if not (threshold_floor < args.album_match_threshold <= threshold_ceiling):
         errors.append(
-            "Match threshold must be between 0.0 and 1.0, got: "
-            f"{args.album_match_threshold}"
+            f"Match threshold must be between {threshold_floor} and "
+            f"{threshold_ceiling}, got: {args.album_match_threshold}"
         )
     return errors
 
@@ -145,19 +161,28 @@ def parse(argv: list[str] | None = None) -> ArtArgs:
         return args
     args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
     values, _ = scan_value_options(argv[1:], _VALUE_OPTIONS)
-    args.purge = "--no-purge" not in argv
     for token in argv[1:]:
-        if token == "--recursive":
+        if token == "--purge":
+            args.purge = True
+            args.purge_given = True
+        elif token == "--no-purge":
+            args.purge = False
+            args.purge_given = True
+        elif token == "--recursive":
             args.recursive = True
+            args.recursive_given = True
         elif token == "--no-recursive":
             args.recursive = False
+            args.recursive_given = True
     embed_size = values.get("--embed-size")
     if embed_size is not None:
         args.embed_size = embed_size
+        args.embed_size_given = True
     raw_min_dim = values.get("--min-dimension")
     if raw_min_dim is not None:
         try:
             args.min_art_dimension = int(raw_min_dim)
+            args.min_art_dimension_given = True
         except ValueError:
             print_tool_usage_error(
                 "Album Art Sync",
@@ -168,6 +193,7 @@ def parse(argv: list[str] | None = None) -> ArtArgs:
     if raw_threshold is not None:
         try:
             args.album_match_threshold = float(raw_threshold)
+            args.album_match_threshold_given = True
         except ValueError:
             print_tool_usage_error(
                 "Album Art Sync",

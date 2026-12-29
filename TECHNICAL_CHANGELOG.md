@@ -17,6 +17,56 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Album Art Sync parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-4).** New
+  `album_art_sync/core/parameters.py` holds the five ordered specs
+  (`RECURSIVE`, `EMBED_SIZE`, `MIN_DIMENSION`, `MATCH_THRESHOLD`, `PURGE`), the
+  shared saved keys, `EMBED_SIZE_RANGE_TEXT`, the numeric validation bounds,
+  `STATE_VARIABLES`, `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`,
+  `CARD_SETTING_ALIASES` and the normaliser functions. The canonical labels are
+  `Include subfolders`, `Embedded Res:`, `Min Image Dimension (px):`,
+  `Album Match Threshold:` and `Purge Hidden System Art`, with default values
+  `False`, `800`, `500`, `0.85` and `True`; both surfaces save the settings under
+  `album_art_sync_recursive`, `album_art_sync_embed_size`,
+  `album_art_sync_min_dimension`, `album_art_sync_match_threshold` and
+  `album_art_sync_purge`. New `album_art_sync/utils/config.py` loads and saves
+  the five settings through `suite_config.load_shared_preference` with the old
+  nested card keys (`art_sync_recursive`, `art_res`, `art_min_dim`,
+  `art_match_threshold`, `art_purge`) as fallbacks and exposes
+  `PREFERENCE_SAVERS`; new `album_art_sync/ui/rows.py` shares
+  `switch_button()` and the idempotent `trace_preferences()`. `ui/main_tabs.py`
+  is rebuilt on `BaseSetupFrame` with flat rows, spec-backed choice sliders and
+  the purge switch, and no Configuration group. `app.py` seeds all five
+  variables from the shared store, installs write traces after `_apply_cli_args`
+  so user edits persist and CLI/driver overrides stay run-only, applies each
+  value only when the parser records its given flag, keeps validated
+  minimum-dimension and threshold flags between or beyond the slider stops for
+  the run via `min_dimension_text()` / `match_threshold_text()`, passes
+  `apply_app_specific=False` to `UniversalCLIHandler`, removes the run-start
+  scope save, and schedules any auto-start from the handler's
+  `should_auto_start`. `utils/cli_args.py` adds `embed_size_given`, `purge_given`,
+  `min_art_dimension_given`, `album_match_threshold_given` and
+  `recursive_given`, takes its defaults and validation bounds from the specs,
+  and keeps the last purge spelling; `cli.py` derives its defaults and help
+  from the same specs; `config/settings.py` and `core/pipeline.py` take their
+  remaining defaults from the specs instead of repeating them.
+  `master_driver/ui/cards/art_card.py` rebuilds the card from the shared rows
+  with the spec-owned scope label, canonical labels, purge `switch_button` and
+  idempotent shared-store traces; `master_driver/state/app_state.py` seeds all
+  five variables from the shared config and declares them external with
+  aliases for the old nested keys. Album Art Sync joins the driven table in
+  `tests/test_driver_handshake_contract.py`, with a real builder-to-parser
+  round trip for all five options and the display mirrors.
+  `tests/test_parameter_parity.py` adds `EXPECTED_ALBUM_ART_SYNC`,
+  `TestAlbumArtSyncParity` and the `album_art_sync.core.parameters`
+  external-card-setting entry, and makes Album Art Sync live. New tests:
+  `album_art_sync/tests/` `test_parameters.py`, `test_config.py` and
+  `test_app.py`; expanded app, CLI, CLI-args, setup-tab, card, AppState,
+  recursive-default and handshake locks cover shared saved values, legacy
+  migration, folder-only launches, CLI overrides that leave saved JSON
+  unchanged through the deferred auto-start and user edits after launch.
+  Guides, the Setup figure, buyer figures, the changed-in baseline and the
+  plan decision log are updated.
 - **Album Genre Tagger parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-3).** New
   `album_genre_tagger/core/parameters.py` holds the two ordered specs

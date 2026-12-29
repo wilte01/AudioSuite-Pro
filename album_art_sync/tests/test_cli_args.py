@@ -9,11 +9,13 @@ Covers:
 
 Changed in 3.3.0: locks the ``--recursive`` | ``--no-recursive`` pair and its
 shared default (Q-2's album-grouping item).
+Changed in 4.1.0: locks the given markers, last-spelling purge parsing and the
+defaults read from the shared parameter specs (W3-4).
 """
 
 import pytest
 
-from album_art_sync.config.settings import ALBUM_MATCH_THRESHOLD, MIN_ART_DIMENSION
+from album_art_sync.core import parameters
 from album_art_sync.utils.cli_args import ArtArgs, parse, validate_args
 
 # ── validate_args ─────────────────────────────────────────────────────────────
@@ -103,8 +105,8 @@ class TestParseHappyPath:
         assert args.live_mode is False
         assert args.auto_start is False
         assert args.auto_end is False
-        assert args.min_art_dimension == MIN_ART_DIMENSION
-        assert args.album_match_threshold == ALBUM_MATCH_THRESHOLD
+        assert args.min_art_dimension == int(parameters.MIN_DIMENSION.default)
+        assert args.album_match_threshold == float(parameters.MATCH_THRESHOLD.default)
 
     def test_min_dimension_flag_captures_value(self, tmp_path):
         args = parse(["prog", str(tmp_path), "--min-dimension", "600"])
@@ -218,6 +220,74 @@ class TestParseRecursive:
             ["prog", str(tmp_path), "--recursive", "--no-recursive", "--recursive"]
         )
         assert args.recursive is True
+
+
+# ── parse — given markers and last-spelling purge (4.1.0) ───────────────────
+
+
+class TestGivenMarkers:
+    def test_defaults_come_from_the_shared_specs(self):
+        args = ArtArgs()
+        assert args.embed_size == str(parameters.EMBED_SIZE.default)
+        assert args.purge is bool(parameters.PURGE.default)
+        assert args.min_art_dimension == int(parameters.MIN_DIMENSION.default)
+        assert args.album_match_threshold == float(parameters.MATCH_THRESHOLD.default)
+        assert args.recursive is bool(parameters.RECURSIVE.default)
+
+    def test_every_given_marker_defaults_false(self):
+        args = ArtArgs()
+        assert args.embed_size_given is False
+        assert args.purge_given is False
+        assert args.min_art_dimension_given is False
+        assert args.album_match_threshold_given is False
+        assert args.recursive_given is False
+
+    def test_no_flags_leaves_every_marker_false(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+        assert args.embed_size_given is False
+        assert args.purge_given is False
+        assert args.min_art_dimension_given is False
+        assert args.album_match_threshold_given is False
+        assert args.recursive_given is False
+
+    def test_each_option_sets_only_its_own_marker(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--min-dimension", "600"])
+        assert args.min_art_dimension == 600
+        assert args.min_art_dimension_given is True
+        assert args.embed_size_given is False
+        assert args.purge_given is False
+        assert args.album_match_threshold_given is False
+        assert args.recursive_given is False
+
+    def test_all_flags_set_every_marker(self, tmp_path):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--embed-size",
+                "1000",
+                "--no-purge",
+                "--min-dimension",
+                "600",
+                "--match-threshold",
+                "0.90",
+                "--recursive",
+            ]
+        )
+        assert args.embed_size_given is True
+        assert args.purge_given is True
+        assert args.min_art_dimension_given is True
+        assert args.album_match_threshold_given is True
+        assert args.recursive_given is True
+
+    def test_purge_last_spelling_wins(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--purge", "--no-purge", "--purge"])
+        assert args.purge is True
+        assert args.purge_given is True
+
+        args = parse(["prog", str(tmp_path), "--no-purge", "--purge", "--no-purge"])
+        assert args.purge is False
+        assert args.purge_given is True
 
 
 # ── parse — invalid folder path (regression) ──────────────────────────────────

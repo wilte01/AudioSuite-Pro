@@ -39,6 +39,8 @@ the driven table so the real builder argv and parser are locked together
 (W3-2).
 Changed in 4.1.0: Album Genre Tagger joins the driven table, and its coverage
 and scope options round-trip through the real builder and parser (W3-3).
+Changed in 4.1.0: Album Art Sync's five card settings round-trip through the
+real builder and parser, with every given flag set (W3-4).
 Changed in 2.5.0: the handshake table gains the Track Splitter (F-E4).
 Changed in 2.6.0: the table gains the CUE Sheet Generator as a driven tool.
 Its window fronts the shared `cue generate` builder, and its arg-builder entry
@@ -445,6 +447,65 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.auto_end is True
         assert parsed.clear_logs is True
         assert parsed.parallel_run is True
+
+    def test_album_art_sync_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W3-4: the card's five settings round-trip with their given flags."""
+        import album_art_sync.utils.cli_args as album_art_cli
+
+        state = _DriverState(tmp_path)
+        state.art_res = _Var("1200")
+        state.art_purge = _Var(False)
+        state.art_min_dim = _Var("800")
+        state.art_match_threshold = _Var("0.90")
+        state.art_sync_recursive = _Var(True)
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_enrich_args(state)
+            if manifest.id == "art"
+        )
+
+        parsed = album_art_cli.parse(["Album_Art_Synch.pyw", *argv])
+
+        assert parsed.embed_size == "1200"
+        assert parsed.purge is False
+        assert parsed.min_art_dimension == 800
+        assert parsed.album_match_threshold == 0.90
+        assert parsed.recursive is True
+        assert parsed.embed_size_given is True
+        assert parsed.purge_given is True
+        assert parsed.min_art_dimension_given is True
+        assert parsed.album_match_threshold_given is True
+        assert parsed.recursive_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_album_art_sync_accepts_non_stop_valid_values(self, tmp_path: Path) -> None:
+        """W3-4: valid handshake values between or beyond slider stops survive."""
+        import album_art_sync.utils.cli_args as album_art_cli
+
+        cases = ((750, 0.88), (200, 0.01), (2000, 1.0))
+        for min_dim, threshold in cases:
+            parsed = album_art_cli.parse(
+                [
+                    "Album_Art_Synch.pyw",
+                    str(tmp_path),
+                    "--min-dimension",
+                    str(min_dim),
+                    "--match-threshold",
+                    str(threshold),
+                ]
+            )
+            assert parsed.min_art_dimension == min_dim
+            assert parsed.album_match_threshold == threshold
+            assert parsed.min_art_dimension_given is True
+            assert parsed.album_match_threshold_given is True
 
 
 class TestTheBuilderEmitsAHandshake:

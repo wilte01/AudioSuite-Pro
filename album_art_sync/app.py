@@ -50,6 +50,13 @@ and writes every folder holding audio as its own album, and the report states
 dimension and the album match threshold are tab sliders bound to window
 variables, prefilled from the driver's argv and snapshotted with the other run
 inputs, so the tab shows every option the card passes.
+Changed in 4.1.0: all five settings open on the shared saved preferences and
+install write traces after the CLI overrides are applied, so user edits save
+and a folder-only launch or explicit flag stays run-only.  The parser's
+``*_given`` markers decide which values override, no run-start bulk save runs,
+explicit minimum-dimension and threshold flags keep valid values between the
+slider stops for the run, and the Setup tab uses the shared parameter rows
+(W3-4).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -66,7 +73,6 @@ from typing import Any, Optional
 from audio_suite_shared import styles, suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
@@ -89,11 +95,14 @@ from audio_suite_shared.tag_helper_reader import read_musicbrainz_ids
 from audio_suite_shared.ui_common import delete_preset_action, save_preset_dialog
 
 from .api import source_resolver
-from .config.settings import ALBUM_MATCH_THRESHOLD, MIN_ART_DIMENSION, load_config
+from .config.settings import load_config
+from .core import parameters
 from .core.artwork_applier import apply as apply_artwork
 from .ui import main_tabs
+from .ui import rows as album_art_rows
 from .ui.picker_dialog import PickerDialog
 from .utils import cli_args
+from .utils import config as album_art_config
 
 logger = logging.getLogger(__name__)
 TOOL_ID = "album_art_sync"
@@ -128,24 +137,16 @@ class AudioSuiteV6(SuiteApp):
     def __init__(self, root: tk.Tk, pre_parsed: cli_args.ArtArgs | None = None) -> None:
         # Tk variables
         self.folder_path = tk.StringVar()
-        self.size_var = tk.StringVar(value="800")
+        # Changed in 4.1.0: all five settings open on the shared saved store
+        # (D3, W3-4).
+        self.size_var = tk.StringVar(value=album_art_config.load_embed_size())
         self.run_mode = tk.StringVar(value="Dry Run")
-        self.purge_var = tk.BooleanVar(value=True)
-        # Changed in 3.3.0: the two search settings the Master Driver card
-        # passes are window controls here, so a driver launch shows the values
-        # the run will use and a standalone launch can change them.
-        self.min_dim_var = tk.StringVar(value=str(MIN_ART_DIMENSION))
-        self.match_threshold_var = tk.StringVar(value=f"{ALBUM_MATCH_THRESHOLD:.2f}")
-        # Changed in 3.3.0: the scope is a saved preference, so a window opened
-        # after a tree run still shows the choice; the driver's value is
-        # applied only on a driver launch (``_apply_cli_args``).
-        self.recursive = tk.BooleanVar(
-            value=bool(
-                suite_config.load_value(
-                    "album_art_sync_recursive", DEFAULT_RECURSIVE_SCAN
-                )
-            )
+        self.purge_var = tk.BooleanVar(value=album_art_config.load_purge())
+        self.min_dim_var = tk.StringVar(value=album_art_config.load_min_dimension())
+        self.match_threshold_var = tk.StringVar(
+            value=album_art_config.load_match_threshold()
         )
+        self.recursive = tk.BooleanVar(value=album_art_config.load_recursive())
 
         # CLI argument attributes for UniversalCLIHandler
         self.embed_size = self.size_var
@@ -175,7 +176,10 @@ class AudioSuiteV6(SuiteApp):
         self._pre_parsed_cli: cli_args.ArtArgs | None = pre_parsed
 
         super().__init__(root)
+        # Apply explicit CLI overrides before installing the preference traces,
+        # so a run-only override never writes back to the saved store.
         self._apply_cli_args()
+        self._persist_preferences()
 
         # ── Restore last-used directory (if not set by CLI) ───────────────────
         if not self.folder_path.get():
@@ -186,7 +190,7 @@ class AudioSuiteV6(SuiteApp):
     # ── Shell tabs ────────────────────────────────────────────────────────────
 
     def _build_setup_tab(self, parent: tk.Frame) -> None:
-        """Emit the run controls, configuration and presets into *parent*."""
+        """Emit the shared rows, run controls and presets into *parent*."""
         widgets = main_tabs.build_setup_tab(
             parent,
             title=self.title,
@@ -205,8 +209,8 @@ class AudioSuiteV6(SuiteApp):
             driver_locked=self._launched_from_driver,
             on_browse=self._browse_folder,
             preset_names=self._preset_names(),
-            on_save_preset=self._on_save_preset,
-            on_delete_preset=self._on_delete_preset,
+            on_save_preset=self.store_preset,
+            on_delete_preset=self.remove_preset,
             on_preset_selected=self.use_preset,
         )
         self.start_btn = widgets["start_btn"]
@@ -228,6 +232,17 @@ class AudioSuiteV6(SuiteApp):
         )
         self.cancel_btn.pack(fill="x", pady=5)
 
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user changes it (D3, W3-4)."""
+        album_art_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            },
+            owner=self,
+            flag="_album_art_sync_preferences_traced",
+        )
+
     # ── CLI handling ──────────────────────────────────────────────────────────
 
     def _apply_cli_args(self) -> None:
@@ -245,21 +260,36 @@ class AudioSuiteV6(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-        if self._launched_from_driver:
+        # Only a value the launcher actually passed overrides the saved value;
+        # a folder-only launch keeps what the window or card last saved (W3-4).
+        if getattr(parsed, "embed_size_given", False):
+            self.size_var.set(parameters.normalize_embed_size(parsed.embed_size))
+        if getattr(parsed, "min_art_dimension_given", False):
+            # Keep the validated CLI value for this run even when it falls
+            # between slider stops; the traces only write on later edits.
+            self.min_dim_var.set(
+                parameters.min_dimension_text(parsed.min_art_dimension)
+            )
+        if getattr(parsed, "album_match_threshold_given", False):
+            self.match_threshold_var.set(
+                parameters.match_threshold_text(parsed.album_match_threshold)
+            )
+        if getattr(parsed, "purge_given", False):
+            self.purge_var.set(bool(parsed.purge))
+        if getattr(parsed, "recursive_given", False):
             self.recursive.set(bool(parsed.recursive))
-        # Changed in 3.3.0: the card passes both search settings on every run,
-        # so the window holds the values that run will use.
-        self.min_dim_var.set(str(parsed.min_art_dimension))
-        self.match_threshold_var.set(f"{parsed.album_match_threshold:.2f}")
 
         # Universal CLI handling
         cli_handler = UniversalCLIHandler(self)
-        cli_handler.apply_cli_args(
-            parsed, folder_var=self.folder_path, auto_start_func=self.start_thread
+        should_auto_start = cli_handler.apply_cli_args(
+            parsed,
+            folder_var=self.folder_path,
+            auto_start_func=self.start_thread,
+            apply_app_specific=False,
         )
 
         # Auto-start if instructed by Master Driver (schedule after mainloop starts)
-        if getattr(parsed, "auto_start", False):
+        if should_auto_start:
             self.root.after(0, self.start_thread)
 
     # ── Presets ───────────────────────────────────────────────────────────────
@@ -359,10 +389,10 @@ class AudioSuiteV6(SuiteApp):
         # because _run_logic may not read a Tk variable off the main thread.
         self._run_min_dim = int(self.min_dim_var.get())
         self._run_match_threshold = float(self.match_threshold_var.get())
-        # Changed in 3.3.0: the scope is snapshotted with the other Tk inputs and
-        # saved before the worker reads it (the Refinery's rule, D-25 C).
+        # Changed in 3.3.0: the scope is snapshotted with the other Tk inputs.
+        # Changed in 4.1.0: no run-start bulk save writes preferences; the
+        # window's write traces (W3-4) save only what the user changes.
         self._run_recursive = self.recursive.get()
-        suite_config.save_value("album_art_sync_recursive", self._run_recursive)
         # Auto End's arming is a Tk read like the four above: _maybe_auto_end
         # runs on the worker, which may not call .get() on the checkbox.
         self._run_auto_end = self.auto_end_requested()

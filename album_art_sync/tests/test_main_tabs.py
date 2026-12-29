@@ -16,6 +16,8 @@ album match threshold are sliders over their own valid stops, so the tab shows
 every option the Master Driver card passes.
 
 Changed in 3.5.1: the *Include subfolders* switch links to its guide section.
+Changed in 4.1.0: the tab sits on the shared BaseSetupFrame with flat rows,
+the canonical labels and no Configuration group (W3-4).
 """
 
 import tkinter as tk
@@ -114,11 +116,26 @@ class TestWiredWidgets:
         assert list(widgets["preset_combo"]["values"]) == ["X", "Y"]
 
     def test_embed_size_and_purge_controls_present(self, parent: tk.Frame) -> None:
-        """Tool-specific Configuration controls must survive the rollout."""
+        """Tool-specific flat controls must survive the rollout."""
         _, _ = _build(parent)
         texts = _descendant_texts(parent)
         assert "Embedded Res:" in texts
         assert "Purge Hidden System Art" in texts
+
+    def test_no_configuration_group_and_canonical_labels(
+        self, parent: tk.Frame
+    ) -> None:
+        _, _ = _build(parent)
+        texts = _descendant_texts(parent)
+        assert " Configuration " not in texts
+        assert "Configuration" not in texts
+        assert "Presets:" in texts
+        assert "Max Resolution:" not in texts
+        assert "Purge existing artwork first" not in texts
+        frame = parent.winfo_children()[0]
+        assert not any(
+            isinstance(child, tk.LabelFrame) for child in frame.winfo_children()
+        )
 
     def test_embedded_resolution_is_a_slider_over_the_four_sizes(
         self, parent: tk.Frame

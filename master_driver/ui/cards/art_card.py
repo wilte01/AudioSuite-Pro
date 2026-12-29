@@ -5,6 +5,11 @@
 # the scope switch leads the body.
 # Changed in 3.3.0: the three numeric drop-downs are sliders over the same
 # stops, read from the shared choice lists the tool's own tab offers.
+# Changed in 4.1.0: all five controls come from Album Art Sync's shared
+# parameter definitions and row builders, use the window's labels and order,
+# and save through the shared preference store when the user changes them
+# (PLAN_2026-12-26_parameter_consistency.md W3-4).  Rebuilding the card does
+# not stack duplicate preference traces.
 """Album Art Sync card for Master Driver UI."""
 
 import tkinter as tk
@@ -13,63 +18,60 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
+from album_art_sync.core import parameters
+from album_art_sync.ui import rows as album_art_rows
 from audio_suite_shared import styles
-from audio_suite_shared.constants import (
-    ART_EMBED_SIZE_TEXT,
-    ART_MATCH_THRESHOLD_CHOICES,
-    ART_MIN_DIMENSION_CHOICES,
-)
 from master_driver.ui.cards._card_base import (
-    add_choice_slider_row,
-    add_discrete_slider_row,
     add_scope_row,
+    add_spec_choice_slider_row,
     build_card_shell,
 )
 
 
+def _persist_preferences(state: "AppState") -> None:
+    """Save each shared parameter when the card changes it (D3, W3-4).
+
+    Args:
+        state: The Master Driver state holding the card variables.
+    """
+    album_art_rows.trace_preferences(
+        {key: getattr(state, attr) for key, attr in parameters.STATE_VARIABLES.items()},
+        owner=state,
+        flag="_album_art_sync_preferences_traced",
+    )
+
+
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        add_scope_row(body, state, "art_sync_recursive")
+        scope = add_scope_row(body, state, "art_sync_recursive")
+        scope.configure(text=parameters.RECURSIVE.label)
 
-        add_choice_slider_row(
+        add_spec_choice_slider_row(
             body,
             state,
-            "Max Resolution",
-            "art_res",
-            ART_EMBED_SIZE_TEXT,
-            range_text="600 to 1200 px",
+            parameters.EMBED_SIZE,
+            parameters.STATE_VARIABLES["embed_size"],
+            range_text=parameters.EMBED_SIZE_RANGE_TEXT,
         )
-        add_discrete_slider_row(
+        add_spec_choice_slider_row(
             body,
             state,
-            "Min Image Dimension (px)",
-            "art_min_dim",
-            [float(size) for size in ART_MIN_DIMENSION_CHOICES],
-            value_format="{:.0f}",
+            parameters.MIN_DIMENSION,
+            parameters.STATE_VARIABLES["min_dimension"],
         )
-        add_discrete_slider_row(
+        add_spec_choice_slider_row(
             body,
             state,
-            "Album Match Threshold",
-            "art_match_threshold",
-            list(ART_MATCH_THRESHOLD_CHOICES),
-            value_format="{:.2f}",
+            parameters.MATCH_THRESHOLD,
+            parameters.STATE_VARIABLES["match_threshold"],
         )
-
-        # -- Purge toggle --
-        r1 = tk.Frame(body, bg=styles.BG_WHITE)
-        r1.pack(fill="x", pady=1)
-        tk.Checkbutton(
-            r1,
-            text="Purge existing artwork first",
-            variable=state.art_purge,
+        album_art_rows.switch_button(
+            body,
+            parameters.PURGE,
+            getattr(state, parameters.STATE_VARIABLES["purge"]),
             font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
+        ).pack(anchor="w", pady=(4, 1))
+        _persist_preferences(state)
 
     build_card_shell(
         parent,

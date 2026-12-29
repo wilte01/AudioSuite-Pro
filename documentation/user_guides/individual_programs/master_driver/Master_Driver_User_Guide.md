@@ -104,7 +104,7 @@ These controls appear on REFINE, ENRICH and UTIL. The UNDO tab has none of them.
 - **Tempo Analyzer: **Derives tempo markings from BPM tags using the selected naming scheme.
 - **Key Detector: **Detects musical key for each file, with analysis duration and optional worker parallelism.
 - **Mood Analyzer: **Performs signal-based mood tagging with configurable duration and worker parallelism.
-- **Album Art Sync: **Embeds and synchronises artwork using maximum resolution, minimum dimension, purge, and album-match settings.
+- **Album Art Sync: **Embeds and synchronises artwork. The card shows the window's five controls in the same order and with the same labels: **Include subfolders**, **Embedded Res:**, **Min Image Dimension (px):**, **Album Match Threshold:** and **Purge Hidden System Art**. Embedded Res: runs from 600 to 1200 px and opens at 800, and every setting is saved once and shared with the window, so either surface opens on what the other last saved.
 - **Lyrics Manager: **Imports and exports synced (LRC) lyrics for a single audio file: MP3, WAV and AIFF use the ID3 SYLT frame while FLAC, OGG and Opus store the text in a SYNCEDLYRICS Vorbis comment.
 
 ## Utility Tools

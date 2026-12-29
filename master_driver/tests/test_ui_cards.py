@@ -910,6 +910,21 @@ class TestArtCard:
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.art_sync_recursive) in v for v in variables)
 
+    def test_controls_use_the_window_labels_and_order(self, parent, root, _import):
+        from album_art_sync.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert "Embedded Res:" in labels
+        assert "Max Resolution:" not in labels
+        assert "Min Image Dimension (px):" in labels
+        assert "Album Match Threshold:" in labels
+        button_texts = [str(btn.cget("text")) for btn in _find_checkbuttons(parent)]
+        assert parameters.PURGE.label in button_texts
+        assert "Purge existing artwork first" not in button_texts
+        assert parameters.RECURSIVE.label in button_texts
+
     def test_numeric_options_are_sliders_over_the_same_stops(
         self, parent, root, _import
     ):
@@ -931,6 +946,24 @@ class TestArtCard:
         assert state.art_min_dim.get() == "200"
         parent.tk.call(scales[2].cget("command"), "0")
         assert state.art_match_threshold.get() == "0.50"
+
+    def test_rebuilding_card_does_not_stack_preference_traces(
+        self, parent, root, _import, monkeypatch
+    ):
+        from album_art_sync.utils import config as album_art_config
+
+        state = _make_state(root)
+        save = MagicMock()
+        monkeypatch.setitem(album_art_config.PREFERENCE_SAVERS, "embed_size", save)
+        _import.build(parent, state)
+        second = tk.Frame(root)
+        try:
+            _import.build(second, state)
+            state.art_res.set("1200")
+        finally:
+            destroy_tk_tree(second)
+
+        save.assert_called_once_with("1200")
 
 
 # ---------------------------------------------------------------------------

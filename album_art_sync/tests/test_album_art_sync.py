@@ -57,6 +57,10 @@ Changed in 2.9.0: the worker's UI bridge is the shell's queue and poller, so
 the run is driven and then drained through ``_dispatch_ui_message`` - the
 worker itself schedules nothing on the root, and the picker's request rides
 the same queue (D63).
+Changed in 4.1.0: CLI application uses real parsed arguments with given flags,
+and start_thread no longer writes the scope preference (W3-4). The stubbed-Tk
+classes drop their stubbed tool modules on teardown so later real-window tests
+reload them against real tkinter.
 """
 
 from __future__ import annotations
@@ -223,6 +227,16 @@ def _ensure_shared_available() -> None:
 
 
 _ensure_shared_available()
+
+
+def _purge_stub_imported_tool_modules() -> None:
+    """Drop tool modules imported under a Tk stub before the next test suite."""
+    for mod_name in list(sys.modules):
+        if mod_name in ("album_art_sync.app", "master_driver.ui.cards.art_card"):
+            sys.modules.pop(mod_name, None)
+        elif mod_name.startswith("album_art_sync.ui"):
+            sys.modules.pop(mod_name, None)
+
 
 # ---------------------------------------------------------------------------
 # Now safe to import album_art_sync sub-modules.
@@ -2097,6 +2111,7 @@ class TestPickerDialogThreadSafety:
                         delattr(mod, "styles")
                     except AttributeError:
                         pass
+        _purge_stub_imported_tool_modules()
 
     def test_show_threadsafe_blocks_until_event_set(self) -> None:
         """
@@ -2399,6 +2414,7 @@ class TestPickerDialogShowInternals:
                         delattr(mod, "styles")
                     except AttributeError:
                         pass
+        _purge_stub_imported_tool_modules()
 
     @staticmethod
     def _jpeg_bytes(color: tuple) -> bytes:
@@ -2861,6 +2877,7 @@ class TestAppRunLogic:
         # real tkinter.messagebox/ttk/filedialog are re-imported by later suites.
         for name in ("tkinter.ttk", "tkinter.messagebox", "tkinter.filedialog"):
             sys.modules.pop(name, None)
+        _purge_stub_imported_tool_modules()
 
     # ---- early-exit branches -----------------------------------------------
 
@@ -3358,10 +3375,10 @@ class TestAppRunLogic:
 
         assert app._run_path == str(tmp_path)
         assert app._run_auto_end is True
-        # Changed in 3.3.0: the scope is snapshotted and saved on the main
-        # thread before the worker reads it.
+        # Changed in 4.1.0: the scope is snapshotted, but no run-start bulk
+        # save runs; the window's write traces (W3-4) save user edits.
         assert app._run_recursive is False
-        mock_save.assert_called_once_with("album_art_sync_recursive", False)
+        mock_save.assert_not_called()
         assert app._run_mode == "Update Artwork"
         assert app._run_embed_size == 1200
         assert app._run_purge is False
@@ -3482,6 +3499,9 @@ class TestAppGuiMethods:
         app.purge_var = Mock()
         app.purge_var.get = Mock(return_value=True)
         app.purge_var.set = Mock()
+        app.recursive = Mock()
+        app.recursive.get = Mock(return_value=False)
+        app.recursive.set = Mock()
         app._log_entries = []
         app._ui_updates = queue.SimpleQueue()
         app._cancel_requested = False
@@ -3528,21 +3548,23 @@ class TestAppGuiMethods:
             "tkinter.simpledialog",
         ):
             sys.modules.pop(name, None)
+        _purge_stub_imported_tool_modules()
 
     # ---- _apply_cli_args ----------------------------------------------------
 
     def test_apply_cli_args_sets_run_mode_live(self, tmp_path: Path) -> None:
         AudioSuiteV6 = self._import_app_class()
         app = self._make_bare_app(AudioSuiteV6, tmp_path)
-        parsed = Mock()
-        parsed.folder_path = str(tmp_path)
-        parsed.live_mode = True
-        parsed.auto_start = False
-        parsed.auto_end = False
-        parsed.clear_logs = False
-        parsed.parallel_run = False
-        parsed.min_art_dimension = 400
-        parsed.album_match_threshold = 0.70
+        parsed = ArtArgs(
+            folder_path=str(tmp_path),
+            live_mode=True,
+            auto_start=False,
+            auto_end=False,
+            clear_logs=False,
+            parallel_run=False,
+            min_art_dimension=400,
+            album_match_threshold=0.70,
+        )
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
@@ -3552,19 +3574,30 @@ class TestAppGuiMethods:
             app._apply_cli_args()
 
         app.run_mode.set.assert_called_once_with("Live Update")
+        app.min_dim_var.set.assert_not_called()
+        app.match_threshold_var.set.assert_not_called()
 
     def test_apply_cli_args_sets_run_mode_dry(self, tmp_path: Path) -> None:
         AudioSuiteV6 = self._import_app_class()
         app = self._make_bare_app(AudioSuiteV6, tmp_path)
-        parsed = Mock()
-        parsed.folder_path = str(tmp_path)
-        parsed.live_mode = False
-        parsed.auto_start = False
-        parsed.auto_end = False
-        parsed.clear_logs = True
-        parsed.parallel_run = True
-        parsed.min_art_dimension = 500
-        parsed.album_match_threshold = 0.85
+        parsed = ArtArgs(
+            folder_path=str(tmp_path),
+            live_mode=False,
+            auto_start=False,
+            auto_end=False,
+            clear_logs=True,
+            parallel_run=True,
+            embed_size="1000",
+            purge=False,
+            min_art_dimension=500,
+            album_match_threshold=0.85,
+            recursive=True,
+            embed_size_given=True,
+            purge_given=True,
+            min_art_dimension_given=True,
+            album_match_threshold_given=True,
+            recursive_given=True,
+        )
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
@@ -3576,20 +3609,47 @@ class TestAppGuiMethods:
         app.run_mode.set.assert_called_once_with("Dry Run")
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
-        # Changed in 3.3.0: the tab shows the search settings the driver passed.
+        # Changed in 4.1.0: only values the launcher explicitly passed are
+        # applied (W3-4).
+        app.size_var.set.assert_called_once_with("1000")
+        app.purge_var.set.assert_called_once_with(False)
         app.min_dim_var.set.assert_called_once_with("500")
         app.match_threshold_var.set.assert_called_once_with("0.85")
+        app.recursive.set.assert_called_once_with(True)
+
+    def test_apply_cli_args_keeps_non_stop_cli_values_for_the_run(
+        self, tmp_path: Path
+    ) -> None:
+        AudioSuiteV6 = self._import_app_class()
+        app = self._make_bare_app(AudioSuiteV6, tmp_path)
+        parsed = ArtArgs(
+            folder_path=str(tmp_path),
+            min_art_dimension=750,
+            album_match_threshold=0.88,
+            min_art_dimension_given=True,
+            album_match_threshold_given=True,
+        )
+        app._pre_parsed_cli = parsed
+
+        with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
+            mock_handler = MagicMock()
+            mock_handler.apply_cli_args.return_value = False
+            mock_handler_cls.return_value = mock_handler
+            app._apply_cli_args()
+
+        app.min_dim_var.set.assert_called_once_with("750")
+        app.match_threshold_var.set.assert_called_once_with("0.88")
 
     def test_apply_cli_args_returns_early_when_no_folder(self, tmp_path: Path) -> None:
         AudioSuiteV6 = self._import_app_class()
         app = self._make_bare_app(AudioSuiteV6, tmp_path)
-        parsed = Mock()
-        parsed.folder_path = ""
-        parsed.min_art_dimension = 500
-        parsed.album_match_threshold = 0.85
+        parsed = ArtArgs(folder_path="")
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
+            mock_handler = MagicMock()
+            mock_handler.apply_cli_args.return_value = False
+            mock_handler_cls.return_value = mock_handler
             app._apply_cli_args()
             mock_handler_cls.assert_not_called()
             app.run_mode.set.assert_not_called()
@@ -3601,20 +3661,21 @@ class TestAppGuiMethods:
     def test_apply_cli_args_auto_starts_when_flag_set(self, tmp_path: Path) -> None:
         AudioSuiteV6 = self._import_app_class()
         app = self._make_bare_app(AudioSuiteV6, tmp_path)
-        parsed = Mock()
-        parsed.folder_path = str(tmp_path)
-        parsed.live_mode = False
-        parsed.auto_start = True
-        parsed.auto_end = False
-        parsed.clear_logs = False
-        parsed.parallel_run = False
-        parsed.min_art_dimension = 500
-        parsed.album_match_threshold = 0.85
+        parsed = ArtArgs(
+            folder_path=str(tmp_path),
+            live_mode=False,
+            auto_start=True,
+            auto_end=False,
+            clear_logs=False,
+            parallel_run=False,
+            min_art_dimension=500,
+            album_match_threshold=0.85,
+        )
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
             mock_handler = MagicMock()
-            mock_handler.apply_cli_args.return_value = False
+            mock_handler.apply_cli_args.return_value = True
             mock_handler_cls.return_value = mock_handler
             app._apply_cli_args()
 
@@ -3623,15 +3684,16 @@ class TestAppGuiMethods:
     def test_apply_cli_args_passes_handler_params(self, tmp_path: Path) -> None:
         AudioSuiteV6 = self._import_app_class()
         app = self._make_bare_app(AudioSuiteV6, tmp_path)
-        parsed = Mock()
-        parsed.folder_path = str(tmp_path)
-        parsed.live_mode = False
-        parsed.auto_start = False
-        parsed.auto_end = False
-        parsed.clear_logs = False
-        parsed.parallel_run = False
-        parsed.min_art_dimension = 500
-        parsed.album_match_threshold = 0.85
+        parsed = ArtArgs(
+            folder_path=str(tmp_path),
+            live_mode=False,
+            auto_start=False,
+            auto_end=False,
+            clear_logs=False,
+            parallel_run=False,
+            min_art_dimension=500,
+            album_match_threshold=0.85,
+        )
         app._pre_parsed_cli = parsed
 
         with patch("album_art_sync.app.UniversalCLIHandler") as mock_handler_cls:
@@ -3642,7 +3704,10 @@ class TestAppGuiMethods:
 
         mock_handler_cls.assert_called_once_with(app)
         mock_handler.apply_cli_args.assert_called_once_with(
-            parsed, folder_var=app.folder_path, auto_start_func=app.start_thread
+            parsed,
+            folder_var=app.folder_path,
+            auto_start_func=app.start_thread,
+            apply_app_specific=False,
         )
 
     # ---- select / save / delete ---------------------------------------------

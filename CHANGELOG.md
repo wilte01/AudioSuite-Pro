@@ -23,6 +23,22 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Album Art Sync card and window now show the same controls on the same rows
+  with the same wording and saved values.** Both surfaces label embedded
+  artwork size `Embedded Res:` (the card's old `Max Resolution:` label is gone),
+  offer the same 600 to 1200 px range with 800 as the start value, and use the
+  canonical `Include subfolders`, `Min Image Dimension (px):`,
+  `Album Match Threshold:` and `Purge Hidden System Art` labels; the card's old
+  `Purge existing artwork first` wording is gone, and the window's
+  Configuration group box is removed so the controls sit in flat rows. All
+  five settings are saved once and shared between the window and the card, so
+  either surface opens on the value the other last saved; an old card-only
+  saved value is read until a shared value is saved, after which the shared
+  value wins. A folder-only launch keeps the saved settings, and an explicit
+  command-line flag overrides only its own setting for that run without
+  changing the saved value; minimum-dimension and album-match-threshold flags
+  can use any value the command accepts, including values between the slider
+  stops.
 - **Album Genre Tagger card and window now show the same controls on the
   same rows with the same wording and saved values**. Both surfaces label the
   coverage slider `Minimum Coverage (%):` (the card's old `Min. Coverage %:`
