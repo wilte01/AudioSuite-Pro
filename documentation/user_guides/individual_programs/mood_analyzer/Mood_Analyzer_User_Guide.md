@@ -29,12 +29,12 @@ The analyser uses the shared Audio Suite supported audio extensions, including M
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the directory picker, run mode, analysis duration, scope switch, parallel worker controls, presets, and shared run controls. The last-used directory, the scope switch and the parallel settings are stored in shared suite configuration.
+Setup contains the directory picker, run mode, analysis duration, scope switch, parallel worker controls, presets, and shared run controls. The last-used directory and all four settings are restored through shared suite configuration. The subfolder scope, analysis duration, parallel switch and worker count are saved once and shared with the Master Driver card, so either surface opens on the value the other last saved.
 
-- **Analysis Duration: **Defaults to 90 seconds in the GUI, the Master Driver and the command line. The Master Driver's slider, the command line and the GUI accept 10 through 600 seconds; a value outside that range shows a message and the run does not start. Shorter values are faster but sample less of each track.
+- **Analysis Duration (s): **A slider from 10 to 600 seconds in steps of 10. It defaults to 90 seconds in the GUI, the Master Driver and the command line. Shorter values are faster but sample less of each track. The command line refuses a value outside the range or off the 10-second step; it never clamps the value.
 - **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is analysed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
-- **Parallel Processing: **When enabled, CPU-bound mood analysis uses ProcessPoolExecutor to bypass the Python GIL for CQT / FFT work; otherwise the thread-based path is used.
-- **Workers: **Sets the maximum worker count; the default is one worker per logical CPU, capped at 8.
+- **Parallel Processing: **When enabled, CPU-bound mood analysis uses ProcessPoolExecutor to bypass the Python GIL for CQT / FFT work; otherwise the thread-based path is used. The switch is remembered on this machine and shared with the Master Driver card.
+- **Workers: **A slider from 1 to 8 workers; the default is one worker per logical CPU, capped at 8. The chosen count is remembered on this machine and shared with the Master Driver card.
 - **Presets: **Save and restore directory, mode, duration, subfolder scope, parallel mode, and worker count.
 - **Dry Run / Live Update: **Dry Run reports without writing. Live Update writes the derived values to files.
 
@@ -89,11 +89,11 @@ python -m audio_suite_shared.cli_app mood-analyzer <folder> --parallel --workers
 python -m audio_suite_shared.cli_app mood-analyzer <folder> --recursive\
 python -m audio_suite_shared.cli_app mood-analyzer <folder> --live --json
 
-The CLI accepts --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run/live option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level. Its text summary reports processed, skipped, errors, and elapsed time. With --json the payload carries `model` (`russell-circumplex-heuristic-v1`) and `results`, one record per analysed file with mood, confidence, energy and model; the confidence is the same value written to `MOOD_CONFIDENCE`.
+The CLI analyses 90 seconds by default, the same window as the GUI and the Master Driver. It accepts --duration, --parallel/--no-parallel, --workers, --recursive/--no-recursive, the shared dry-run/live option, and --json. --recursive scans sub-folders and --no-recursive keeps to one level. The duration must be 10 through 600 seconds in steps of 10, and --workers must be 1 through 8; an invalid value is refused with a message and is never clamped. Its text summary reports processed, skipped, errors, and elapsed time. With --json the payload carries `model` (`russell-circumplex-heuristic-v1`) and `results`, one record per analysed file with mood, confidence, energy and model; the confidence is the same value written to `MOOD_CONFIDENCE`.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Mood Analyzer. The driver passes the directory, mode, duration, subfolder scope, worker settings, start/end behaviour, and orchestration flags through the launch handshake. Its card's Include subfolders switch says whether that batch scans subfolders. A driven launch can auto-start and displays inherited controls.
+From the Master Driver, open ENRICH and select Mood Analyzer. The driver passes the directory, run mode, duration, subfolder scope, worker settings, start/end behaviour, and orchestration flags through the launch handshake. The card shows the window's four controls in the same order and with the same labels: **Include subfolders**, **Analysis Duration (s):** (10-600 seconds in 10-second steps, starting at 90), **Parallel Processing** and **Workers:** (a 1-8 slider starting at the machine default). The card's scope switch says whether that batch scans subfolders. All four settings are saved once and shared with the window, so either surface opens on what the other last saved. A folder-only launch keeps the saved settings, and an explicit command-line flag overrides only its own setting for that run without changing the saved value. A driven launch can auto-start and displays inherited controls.
 
 ## Troubleshooting
 

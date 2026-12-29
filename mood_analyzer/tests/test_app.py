@@ -36,8 +36,15 @@ header (REC-2).
 
 Changed in 3.5.1: the duration cases use the module's top-level tkinter import
 instead of a redundant local import and assertion.
+
+Changed in 4.1.0: Mood Analyzer shares one saved store and honours run-only
+CLI overrides (W3-7).  The old typed-duration validation class is gone because
+the field is now a bounded slider whose range the setup-tab and parity locks
+assert.
 """
 
+import json
+import sys
 import tkinter as tk
 from collections.abc import Callable
 from queue import Queue, SimpleQueue
@@ -178,6 +185,12 @@ class TestApplyCliArgsDriven:
         app.auto_end_var.set.assert_called_once_with(True)
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
+
+        silent = _make_parsed(live_mode=False, mode_given=False)
+        other = _make_cli_app()
+        with patch("mood_analyzer.app.parse_cli", return_value=silent):
+            other._apply_cli_args()
+        other.run_mode.set.assert_not_called()
 
     def test_auto_start_schedules_processing(self):
         parsed = _make_parsed(auto_start=True)
@@ -642,6 +655,213 @@ class TestStartProcessingValidation:
         assert app._workers == 6
 
 
+@pytest.mark.gui
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W3-7: real-window isolated-config lifecycle for Mood Analyzer."""
+
+    @staticmethod
+    def _build(root, monkeypatch, argv):
+        top = tk.Toplevel(root)
+        top.withdraw()
+        scheduled = []
+        monkeypatch.setattr(
+            top,
+            "after",
+            lambda delay, fn, *args, **kwargs: scheduled.append(fn) or "after#0",
+        )
+        monkeypatch.setattr(sys, "argv", argv)
+        try:
+            app = MoodAnalyzerApp(top)
+        except Exception:
+            top.destroy()
+            raise
+        root.update()
+        return top, app, scheduled
+
+    @staticmethod
+    def _saved_snapshot() -> dict[str, object]:
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        data: dict[str, object] = json.loads(
+            suite_config.CONFIG_PATH.read_text(encoding="utf-8")
+        )
+        for key in ("last_directory", "mood_analyzer_window"):
+            data.pop(key, None)
+        return data
+
+    def test_fresh_window_defaults_and_saved_values_are_isolated(
+        self, root, monkeypatch
+    ) -> None:
+        top, app, _ = self._build(root, monkeypatch, ["mood_analyzer"])
+        try:
+            assert app.analysis_duration.get() == DEFAULT_ANALYSIS_SECONDS
+            assert app.parallel_mode.get() is False
+            assert app.max_workers.get() == default_max_workers()
+            assert app.recursive.get() is False
+        finally:
+            top.destroy()
+
+    def test_a_standalone_launch_restores_saved_values_without_saving(
+        self, root, monkeypatch
+    ) -> None:
+        """W3-7: no-argument launch opens on the saved values and writes nothing."""
+        from mood_analyzer.utils import config as mood_config
+
+        mood_config.save_duration("120")
+        mood_config.save_parallel(True)
+        mood_config.save_workers(2)
+        mood_config.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        top, app, _ = self._build(root, monkeypatch, ["Mood_Analyzer.pyw"])
+        try:
+            assert app.folder_path.get() == ""
+            assert app.analysis_duration.get() == 120
+            assert app.parallel_mode.get() is True
+            assert app.max_workers.get() == 2
+            assert app.recursive.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            top.destroy()
+
+    def test_user_edits_save_all_four_settings_and_card_opens_on_them(
+        self, root, monkeypatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from mood_analyzer.utils import config as mood_config
+
+        top, app, _ = self._build(root, monkeypatch, ["mood_analyzer"])
+        try:
+            app.analysis_duration.set(150)
+            app.parallel_mode.set(True)
+            app.max_workers.set(2)
+            app.recursive.set(True)
+            suite_config._invalidate_cache()
+
+            assert mood_config.load_duration() == "150"
+            assert mood_config.load_parallel() is True
+            assert mood_config.load_workers() == "2"
+            assert mood_config.load_recursive() is True
+            data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+            assert data["mood_duration"] == "150"
+            assert data["mood_parallel_mode"] is True
+            assert data["mood_max_workers"] == "2"
+            assert data["mood_recursive"] is True
+
+            state = AppState(master=top)
+            assert state.mood_duration.get() == "150"
+            assert state.mood_parallel.get() is True
+            assert state.mood_workers.get() == "2"
+            assert state.mood_recursive.get() is True
+        finally:
+            top.destroy()
+
+    def test_folder_only_launch_keeps_saved_settings(
+        self, root, monkeypatch, tmp_path
+    ) -> None:
+        from mood_analyzer.utils import config as mood_config
+
+        mood_config.save_duration("120")
+        mood_config.save_parallel(True)
+        mood_config.save_workers(2)
+        mood_config.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        argv = [
+            "Mood_Analyzer.pyw",
+            str(tmp_path),
+            "0",
+            "--dry",
+            "--no-start",
+            "--no-end",
+        ]
+        top, app, _ = self._build(root, monkeypatch, argv)
+        try:
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.analysis_duration.get() == 120
+            assert app.parallel_mode.get() is True
+            assert app.max_workers.get() == 2
+            assert app.recursive.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            top.destroy()
+
+    def test_cli_override_applies_given_values_for_the_run_only(
+        self, root, monkeypatch, tmp_path
+    ) -> None:
+        from mood_analyzer.utils import config as mood_config
+
+        mood_config.save_duration("120")
+        mood_config.save_parallel(True)
+        mood_config.save_workers(2)
+        mood_config.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        argv = [
+            "Mood_Analyzer.pyw",
+            str(tmp_path),
+            "0",
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--duration",
+            "300",
+            "--no-parallel",
+            "--workers",
+            "1",
+            "--no-recursive",
+        ]
+        top, app, _ = self._build(root, monkeypatch, argv)
+        try:
+            assert app.analysis_duration.get() == 300
+            assert app.parallel_mode.get() is False
+            assert app.max_workers.get() == 1
+            assert app.recursive.get() is False
+            assert self._saved_snapshot() == before
+        finally:
+            top.destroy()
+
+    def test_deferred_auto_start_keeps_cli_values_without_saving(
+        self, root, monkeypatch, tmp_path
+    ) -> None:
+        before = self._saved_snapshot()
+        argv = [
+            "Mood_Analyzer.pyw",
+            str(tmp_path),
+            "0",
+            "--dry",
+            "--start",
+            "--end",
+            "--duration",
+            "300",
+            "--parallel",
+            "--workers",
+            "1",
+            "--recursive",
+        ]
+        monkeypatch.setattr(
+            MoodAnalyzerApp, "claim_folder_run", lambda self, *a, **k: True
+        )
+        monkeypatch.setattr(
+            MoodAnalyzerApp, "_start_worker", lambda self, *a, **k: None
+        )
+        top, app, scheduled = self._build(root, monkeypatch, argv)
+        try:
+            assert app.start_processing in scheduled
+            scheduled[-1]()
+            assert app._analysis_seconds == 300
+            assert app._parallel is True
+            assert app._workers == 1
+            assert app._recursive is True
+            assert self._saved_snapshot() == before
+        finally:
+            top.destroy()
+
+
 def test_module_exports_the_app_under_its_historical_name():
     """The launcher and the driver both import ``mood_analyzer.MoodAnalyzerApp``."""
     import mood_analyzer
@@ -658,18 +878,15 @@ def real_app(root):
     """
     baseline = set(root.winfo_children())
 
-    def _make(parsed=None, last_directory="", load_value=None) -> MoodAnalyzerApp:
+    def _make(parsed=None, last_directory="", saved=None) -> MoodAnalyzerApp:
         if parsed is None:
             parsed = _make_parsed(folder_path="")
+        for saved_key, saved_value in (saved or {}).items():
+            suite_config.save_value(saved_key, saved_value)
+            suite_config._invalidate_cache()
         with patch("audio_suite_shared.suite_app.bootstrap_tool_app") as bootstrap:
             bootstrap.return_value = (MagicMock(), None)
-
-            def _load_default(_key: str, default: object) -> object:
-                return default
-
-            load = load_value if load_value is not None else _load_default
             with patch("mood_analyzer.app.suite_config") as config:
-                config.load_value.side_effect = load
                 config.load_last_directory.return_value = last_directory
                 config.list_presets.return_value = []
                 with patch("mood_analyzer.app.parse_cli", return_value=parsed):
@@ -738,11 +955,7 @@ class TestRealConstruction:
 
     def test_a_saved_scope_choice_is_restored(self, real_app, root) -> None:
         """The remembered choice outranks a new product default (Level B)."""
-
-        def _load(key: str, default):
-            return {"mood_recursive": True}.get(key, default)
-
-        app = real_app(load_value=_load)
+        app = real_app(saved={"mood_recursive": True})
         assert app.recursive.get() is True
 
     def test_a_preset_round_trips_the_scope_switch(self, real_app, root) -> None:
@@ -756,13 +969,18 @@ class TestRealConstruction:
 
     def test_saved_parallel_settings_are_reloaded(self, real_app, root) -> None:
         """The worker settings survive a restart via the shared config."""
-
-        def _load(key: str, default):
-            return {"mood_parallel_mode": True, "mood_max_workers": 8}.get(key, default)
-
-        app = real_app(load_value=_load)
+        app = real_app(
+            saved={
+                "mood_parallel_mode": True,
+                "mood_max_workers": "8",
+                "mood_duration": "120",
+                "mood_recursive": True,
+            }
+        )
         assert app.parallel_mode.get() is True
         assert app.max_workers.get() == 8
+        assert app.analysis_duration.get() == 120
+        assert app.recursive.get() is True
 
 
 # ---------------------------------------------------------------------------
@@ -883,64 +1101,20 @@ class TestSubfolderScope:
     def test_a_recursive_run_states_its_scope(self, tmp_path):
         assert "Sub-folders: yes" in self._report(tmp_path, recursive=True)
 
-    def test_the_choice_is_snapshotted_and_remembered(self, tmp_path):
+    def test_the_choice_is_snapshotted_without_saving(self, tmp_path) -> None:
         app = _make_batch_app(tmp_path)
         app.recursive = MagicMock(**{"get.return_value": True})
-        with patch.object(MoodAnalyzerApp, "_start_worker"):
-            app.start_processing()
+        app._start_worker = MagicMock()
+        saves: list[tuple[str, object]] = []
+        with patch(
+            "mood_analyzer.app.suite_config.save_value",
+            lambda key, value: saves.append((key, value)),
+        ):
+            app._start_run()
 
         assert app._recursive is True
-        assert suite_config.load_value("mood_recursive", None) is True
+        assert saves == []
+        app._start_worker.assert_called_once()
 
     def test_a_preset_carries_the_switch(self):
         assert "recursive" in MoodAnalyzerApp.PRESET_FIELDS
-
-
-# Changed in 3.4.0: the GUI checks Analysis Duration against the 10-600 range.
-class TestAnalysisDurationValidation:
-    """A typed duration outside 10-600 seconds must not start a run."""
-
-    def _app(self, duration) -> MoodAnalyzerApp:
-        app = object.__new__(MoodAnalyzerApp)
-        app.analysis_duration = MagicMock()
-        if isinstance(duration, Exception):
-            app.analysis_duration.get.side_effect = duration
-        else:
-            app.analysis_duration.get.return_value = duration
-        return app
-
-    @pytest.mark.parametrize("duration", [9, 601, 0, 1000])
-    def test_out_of_range_duration_shows_reason_and_does_not_start(
-        self, duration, monkeypatch
-    ):
-        import mood_analyzer.app as module
-
-        app = self._app(duration)
-        shown = MagicMock()
-        monkeypatch.setattr(module.messagebox, "showerror", shown)
-        assert app._validate_extra_start_inputs() is False
-        shown.assert_called_once()
-        assert shown.call_args.args[0] == "Invalid Duration"
-        assert "between 10 and 600" in shown.call_args.args[1]
-        assert str(duration) in shown.call_args.args[1]
-
-    @pytest.mark.parametrize("duration", [10, 600])
-    def test_boundary_durations_start_the_run(self, duration, monkeypatch):
-        import mood_analyzer.app as module
-
-        app = self._app(duration)
-        shown = MagicMock()
-        monkeypatch.setattr(module.messagebox, "showerror", shown)
-        assert app._validate_extra_start_inputs() is True
-        shown.assert_not_called()
-
-    def test_a_non_numeric_duration_shows_reason_and_does_not_start(self, monkeypatch):
-        import mood_analyzer.app as module
-
-        app = self._app(tk.TclError("expected floating-point number"))
-        shown = MagicMock()
-        monkeypatch.setattr(module.messagebox, "showerror", shown)
-        assert app._validate_extra_start_inputs() is False
-        shown.assert_called_once()
-        assert shown.call_args.args[0] == "Invalid Duration"
-        assert "whole number" in shown.call_args.args[1]

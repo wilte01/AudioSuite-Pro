@@ -23,6 +23,22 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Mood Analyzer card and window now show the same controls on the same rows
+  with the same wording and saved values.** Both surfaces label the analysis
+  length `Analysis Duration (s):` (the window's old
+  `Analysis Duration (seconds):` label is gone) and offer the same 10 to 600
+  second slider in 10-second steps starting at 90, alongside the canonical
+  `Include subfolders`, `Parallel Processing` and `Workers:` controls in the
+  same order. The window's duration and worker number boxes become sliders
+  matching the card's bounds (workers 1 to 8, default one per logical CPU
+  capped at 8). All four settings are saved once and shared between the window
+  and the card, so either surface opens on the value the other last saved; an
+  old card-only saved value is read until a shared value is saved, after which
+  the shared value wins. A folder-only launch keeps the saved settings, and an
+  explicit command-line flag overrides only its own setting for that run
+  without changing the saved value. The command line refuses a duration that
+  is off the 10-second step or outside 10 to 600 seconds, and a worker count
+  outside 1 to 8, with a message instead of clamping it.
 - **Key Detector card and window now show the same controls on the same rows
   with the same wording and saved values.** Both surfaces label the analysis
   length `Analysis Duration (s):` (the window's old

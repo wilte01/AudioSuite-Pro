@@ -6,6 +6,8 @@ Changed in 4.1.0: W3-2 shares the four ReplayGain Analyzer settings and
 locks the card-change, card-settings and legacy-migration paths.
 Changed in 4.1.0: W3-3 shares Album Genre Tagger's scope and coverage and
 locks the card-change, card-settings and legacy-migration paths.
+Changed in 4.1.0: W3-7 shares Mood Analyzer's four settings and locks their
+window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-6 shares Key Detector's four settings and locks their
 window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-5 shares BPM Analyzer's six settings and locks their
@@ -2530,5 +2532,101 @@ class TestKeySharedPreferences:
             "key_duration",
             "key_parallel",
             "key_workers",
+        ):
+            assert key not in data["card_settings"]
+
+
+class TestMoodSharedPreferences:
+    """Changed in 4.1.0: W3-7 gives Mood Analyzer one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from mood_analyzer.utils import config as mood_config
+
+        suite_config._invalidate_cache()
+        mood_config.save_recursive(True)
+        mood_config.save_duration("120")
+        mood_config.save_parallel(True)
+        mood_config.save_workers("2")
+
+        fresh = AppState()
+
+        assert fresh.mood_recursive.get() is True
+        assert fresh.mood_duration.get() == "120"
+        assert fresh.mood_parallel.get() is True
+        assert fresh.mood_workers.get() == "2"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import mood_analyzer_card
+        from mood_analyzer.utils import config as mood_config
+
+        frame = tk.Frame(root)
+        try:
+            mood_analyzer_card.build(frame, state)
+            state.mood_recursive.set(True)
+            state.mood_duration.set("120")
+            state.mood_parallel.set(True)
+            state.mood_workers.set("2")
+        finally:
+            frame.destroy()
+
+        assert mood_config.load_recursive() is True
+        assert mood_config.load_duration() == "120"
+        assert mood_config.load_parallel() is True
+        assert mood_config.load_workers() == "2"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from mood_analyzer.core import parameters
+
+        state.mood_recursive.set(True)
+        state.mood_duration.set("120")
+        state.mood_parallel.set(True)
+        state.mood_workers.set("2")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "mood_recursive": True,
+                        "mood_duration": "120",
+                        "mood_parallel": True,
+                        "mood_workers": "2",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.mood_recursive.get() is True
+        assert fresh.mood_duration.get() == "120"
+        assert fresh.mood_parallel.get() is True
+        assert fresh.mood_workers.get() == "2"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["mood_recursive"] is True
+        assert data["mood_duration"] == "120"
+        assert data["mood_parallel_mode"] is True
+        assert data["mood_max_workers"] == "2"
+        for key in (
+            "mood_recursive",
+            "mood_duration",
+            "mood_parallel",
+            "mood_workers",
         ):
             assert key not in data["card_settings"]

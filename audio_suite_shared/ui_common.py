@@ -12,6 +12,9 @@ run-start check can cap the run's count without writing a saved preference
 Changed in 4.1.0: ``BaseSetupFrame`` and ``add_recursive_row`` accept a
 scope label override, so a live tool's scope switch takes its text from its
 shared parameter spec (W3-6).
+Changed in 4.1.0: removes the unused ``AnalysisSetupFrame``; every analysis
+tool now builds its setup tab on ``BaseSetupFrame`` with the shared spec
+slider rows, so no shared code renders the old free-text duration field (W3-7).
 
 Changed in 3.4.0: re-exports ``update_choice_slider`` from ``ui_rows`` so the
 Master Driver cards and tool setup panels share one in-place slider update.
@@ -761,113 +764,6 @@ class BaseSetupFrame(tk.Frame):
             widgets["preset_combo"] = self.preset_combo
             widgets["refresh_preset_list"] = self.refresh_preset_list
         return widgets
-
-
-class AnalysisSetupFrame(BaseSetupFrame):
-    """Setup tab for the analyse-and-tag tools.
-
-    Builds the shared *Include subfolders* switch above the tab's settings, the
-    shared analysis-duration widget block, the optional Parallel Processing /
-    Workers row with a Guide link, and an optional help Guide link. Only the
-    labels, ranges, defaults and targets differ per tool — the geometry lives
-    here once
-    (iteration-7 B3: third shared-seam customer after noise/pop and
-    key/mood file processors).
-
-    Subclasses stay data-thin; tool-specific extras that don't fit the
-    shared shape may still extend ``_build_options()``.
-    """
-
-    def __init__(
-        self,
-        parent: tk.Frame,
-        *,
-        analysis_duration: tk.IntVar,
-        recursive_var: tk.BooleanVar | None = None,
-        parallel_mode: tk.BooleanVar | None = None,
-        max_workers: tk.IntVar | None = None,
-        parallel_target: str = "",
-        duration_target: str = "",
-        recursive_target: str = "",
-        help_target: str = "",
-        help_target_text: str = "Guide",
-        **kwargs: Any,
-    ) -> None:
-        """Populate the analysis Setup tab.
-
-        Args:
-            analysis_duration: IntVar bound to the duration Entry.
-            recursive_var: BooleanVar bound to the *Include subfolders*
-                switch; the switch is rendered only when this is supplied, so
-                a tool that cannot scan sub-folders never shows one.
-            parallel_mode: BooleanVar toggling parallel processing; the
-                parallel row is rendered only when both this and
-                ``max_workers`` are supplied.
-            max_workers: IntVar holding the worker count.
-            parallel_target: Guide target key for the parallel row; renders a
-                Guide link when given.
-            duration_target: Guide target key for the shared analysis-duration
-                explanation; empty renders no link beside the entry.
-            recursive_target: Guide target key for the shared *Include
-                subfolders* explanation; empty renders the switch alone.
-            help_target: Guide target key for a section link below the settings.
-            help_target_text: Label for the help section link.
-            **kwargs: Forwarded to :class:`BaseSetupFrame`.
-        """
-        self._analysis_duration = analysis_duration
-        self._parallel_mode = parallel_mode
-        self._max_workers = max_workers
-        self._parallel_target = parallel_target
-        self._duration_target = duration_target
-        self._help_target = help_target
-        self._help_target_text = help_target_text
-        super().__init__(
-            parent,
-            recursive_var=recursive_var,
-            recursive_caption=None,
-            recursive_target=recursive_target,
-            **kwargs,
-        )
-
-    def _add_analysis_duration(self) -> None:
-        """The standard Analysis Duration label / entry / Guide link block."""
-        tk.Label(
-            self,
-            text="Analysis Duration (seconds):",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(15, 0))
-        tk.Entry(
-            self,
-            textvariable=self._analysis_duration,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-            width=10,
-        ).pack(anchor="w", pady=5)
-        if self._duration_target:
-            GuideLink(self, self._duration_target, bg=styles.BG_WHITE).pack(anchor="w")
-
-    def _build_options(self) -> None:
-        """Duration block, optional parallel row, help block."""
-        self._add_analysis_duration()
-
-        if self._parallel_mode is not None and self._max_workers is not None:
-            self.add_parallel_row(
-                self._parallel_mode,
-                self._max_workers,
-                target=self._parallel_target,
-            )
-
-        if self._help_target:
-            GuideLink(
-                self,
-                self._help_target,
-                text=self._help_target_text,
-                bg=styles.BG_WHITE,
-            ).pack(anchor="w", pady=(20, 2))
 
 
 def cap_typed_workers(

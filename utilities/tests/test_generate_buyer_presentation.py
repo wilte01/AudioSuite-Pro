@@ -96,6 +96,11 @@ the audit-after-each-step rule (200,255 production lines, 260,601 test lines,
 460,856 total, 17,366 collected tests, 610 modules, 62,430 Markdown lines,
 replacement range £296k - 864k, central ~461k) and adds the superseded W3-6
 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Mood Analyzer
+parameter parity (W3-7) (200,617 production lines, 261,556 test lines, 462,173
+total, 17,402 collected tests, 612 modules, 62,492 Markdown lines, replacement
+range £297k - 867k, central ~462k) and adds the superseded W3-6 audit figures.
 """
 
 from __future__ import annotations
@@ -783,7 +788,7 @@ SUPERSEDED_FIGURES = (
     "608",
     "199k",
     "199,000",
-    "260k",
+    # 260k is a live 10-30% fraction of the high band.
     "295k",
     "861k",
     "459k",
@@ -807,6 +812,43 @@ SUPERSEDED_FIGURES = (
     "6,583",
     "8,378",
     "11,520",
+    "200,255",
+    "260,601",
+    "460,856",
+    "62,430",
+    "62,400",
+    "17,366",
+    "610",
+    "13,964",
+    "£259k",
+    # 200k is also a legitimate unrelated valuation band (£100k–£200k).
+    "200,000",
+    "296k",
+    "864k",
+    "461k",
+    "296,000",
+    "864,000",
+    "461,000",
+    "296,265",
+    "864,105",
+    "6,584",
+    "8,379",
+    "11,521",
+    "£296k",
+    "£864k",
+    "£461k",
+    "£296k–£864k",
+    "£296k - 864k (central ~461k)",
+    "£296k / £461k / £864k",
+    "200,720",
+    "261,530",
+    "462,250",
+    "62,490",
+    "297,161",
+    "866,719",
+    "6,604",
+    "8,405",
+    "11,556",
 )
 
 
@@ -2087,7 +2129,7 @@ def test_sale_pack_figures_match_the_tree(figures: TreeFigures) -> None:
 def test_stale_sale_figures_are_reported(tmp_path: Path) -> None:
     """The sale check fails when a source keeps an old count."""
     figures = TreeFigures(
-        production_lines=120_000,
+        production_lines=121_000,
         test_lines=80_000,
         test_functions=9_000,
         test_modules=250,

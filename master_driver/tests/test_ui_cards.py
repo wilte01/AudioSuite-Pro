@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W3-7 Mood Analyzer card canonical labels, shared sliders and
+# idempotent preference traces.
 # Changed in 4.1.0: W3-6 Key Detector card canonical labels, shared sliders and
 # idempotent preference traces.
 # Changed in 4.1.0: W3-5 BPM Analyzer card canonical range label, shared
@@ -1160,13 +1162,61 @@ class TestMoodAnalyzerCard:
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.mood_parallel) in v for v in variables)
 
-    def test_scope_checkbutton_wired_to_state(self, parent, root, _import):
-        """The batch's Include subfolders reads the driver's own variable."""
+    def test_scope_and_parallel_checkbuttons_wired_to_state(
+        self, parent, root, _import
+    ):
         state = _make_state(root)
         _import.build(parent, state)
-        btns = _find_checkbuttons(parent)
-        variables = [str(b.cget("variable")) for b in btns]
+        variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.mood_recursive) in v for v in variables)
+        assert any(str(state.mood_parallel) in v for v in variables)
+
+    def test_the_labels_and_bounds_match_the_canonical_contract(
+        self, parent, root, _import
+    ):
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        switch_texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        assert "Include subfolders" in switch_texts
+        assert "Parallel Processing" in switch_texts
+        assert "Analysis Duration (s):" in texts
+        assert "Workers:" in texts
+        assert "Analysis Duration (seconds):" not in texts
+        assert not any("ProcessPoolExecutor" in text for text in switch_texts)
+        assert not any("ProcessPoolExecutor" in text for text in texts)
+        scales = _find_widgets_by_class(parent, tk.Scale)
+        by_var = {str(scale.cget("variable")): scale for scale in scales}
+        duration = by_var[str(state.mood_duration)]
+        workers = by_var[str(state.mood_workers)]
+        assert (
+            float(duration.cget("from")),
+            float(duration.cget("to")),
+            float(duration.cget("resolution")),
+        ) == (10.0, 600.0, 10.0)
+        assert (
+            float(workers.cget("from")),
+            float(workers.cget("to")),
+            float(workers.cget("resolution")),
+        ) == (1.0, 8.0, 1.0)
+
+    def test_rebuilding_card_does_not_stack_preference_traces(
+        self, parent, root, _import, monkeypatch
+    ):
+        from mood_analyzer.utils import config as mood_config
+
+        state = _make_state(root)
+        save = MagicMock()
+        monkeypatch.setitem(mood_config.PREFERENCE_SAVERS, "duration", save)
+        _import.build(parent, state)
+        second = tk.Frame(root)
+        try:
+            _import.build(second, state)
+            state.mood_duration.set("150")
+        finally:
+            destroy_tk_tree(second)
+
+        save.assert_called_once_with("150")
 
 
 # ---------------------------------------------------------------------------

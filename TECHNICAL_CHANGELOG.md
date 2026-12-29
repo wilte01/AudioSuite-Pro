@@ -17,6 +17,52 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Mood Analyzer parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-7).** New
+  `mood_analyzer/core/parameters.py` holds the four ordered specs (`RECURSIVE`,
+  `DURATION`, `PARALLEL`, `WORKERS`), the shared saved keys
+  (`mood_recursive`, `mood_duration`, `mood_parallel_mode`,
+  `mood_max_workers`), `STATE_VARIABLES`, `WINDOW_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES` and the normaliser
+  functions. The canonical labels are `Include subfolders`,
+  `Analysis Duration (s):`, `Parallel Processing` and `Workers:`, with defaults
+  `False`, `90`, `False` and the machine worker default capped at 8; duration
+  is a 10-600 step-10 slider and workers a 1-8 step-1 slider on both surfaces.
+  New `mood_analyzer/utils/config.py` loads and saves the settings through
+  `suite_config.load_shared_preference` with the old nested card keys
+  (`mood_recursive`, `mood_duration`, `mood_parallel`, `mood_workers`) as
+  fallbacks and exposes `PREFERENCE_SAVERS`; new `mood_analyzer/ui/rows.py`
+  shares `parallel_row()` and the idempotent `trace_preferences()`.
+  `ui/setup_tab.py` is rebuilt on `BaseSetupFrame` with `spec_slider_row`, the
+  shared parallel row and a duration Guide link, so the window's free-text entries
+  and old duration label are gone. `audio_suite_shared/ui_common.py` drops the
+  now-unused `AnalysisSetupFrame`, so no shared code renders that old field.
+  `master_driver/ui/cards/mood_analyzer_card.py` rebuilds the card from the
+  shared rows and specs with idempotent preference traces. `mood_analyzer/app.py`
+  seeds all four variables from the shared
+  store, installs write traces after `_apply_cli_args` so user edits save while
+  CLI and launcher overrides stay run-only, applies each value only when the
+  parser records its given flag, removes the run-start scope save, and sets
+  `SAVE_RUN_SETTINGS_ON_START = False` so `SuiteApp.start_processing` caps
+  workers with `write_back=False` and writes no preference at run start.
+  `mood_analyzer/cli.py` and `mood_analyzer/utils/cli_args.py` pass the Mood
+  specs to `analysis_cli` so defaults, bounds, step validation and Click
+  callbacks derive from the shared definitions. `master_driver/state/app_state.py`
+  seeds all four card variables from the shared store and declares them
+  external with aliases for the old nested keys. Mood Analyzer joins the
+  driven table in `tests/test_driver_handshake_contract.py` with a real
+  builder-to-parser round trip for all four options and display mirrors,
+  bringing the contract to 33 tools (22 driven, 11 excluded).
+  `tests/test_parameter_parity.py` adds `EXPECTED_MOOD`, `TestMoodParity` and
+  the `mood_analyzer.core.parameters` external-card-setting entry, and makes
+  Mood Analyzer live. New tests: `mood_analyzer/tests/test_parameters.py` and
+  `test_config.py`; expanded setup-tab, CLI, CLI-args, app, card, AppState,
+  parity, analysis-duration, recursive-default and handshake locks cover shared
+  saved values, legacy fallback, isolated-config real-window lifecycles,
+  folder-only launches, run-only CLI overrides that leave saved JSON unchanged
+  through deferred auto-start, user edits and builder-to-parser round trips.
+  Guides, the Setup figure, buyer figures, the changed-in baseline and the plan
+  decision log are updated.
 - **Key Detector parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-6).** New
   `key_detector/core/parameters.py` holds the four ordered specs (`RECURSIVE`,

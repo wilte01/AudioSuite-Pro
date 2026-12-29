@@ -18,6 +18,8 @@ are checked the same way (C1 stage 3, D54).
 Changed in 4.1.0: Key Detector's window, AppState variable and loader take the
 default from its shared parameter definition, so the lock reads the loader and
 checks that its spec default is DEFAULT_ANALYSIS_SECONDS (W3-6).
+Changed in 4.1.0: Mood Analyzer's window, AppState variable and loader follow
+the same shared definition lock (W3-7).
 """
 
 from __future__ import annotations
@@ -105,17 +107,17 @@ class TestEveryEntryPointUsesIt:
 
         source = inspect.getsource(cls.__init__)
         if window == "KeyDetectorApp":
-            from key_detector.core import parameters as key_parameters
+            from key_detector.core import parameters as window_parameters
 
-            assert key_parameters.DURATION.default == DEFAULT_ANALYSIS_SECONDS
-            assert "key_config.load_duration()" in source, (
-                "the KeyDetectorApp duration widget no longer reads its shared "
-                "preference loader"
-            )
+            loader = "key_config.load_duration()"
         else:
-            assert "DEFAULT_ANALYSIS_SECONDS" in source, (
-                f"the {window} duration widget no longer reads the shared constant"
-            )
+            from mood_analyzer.core import parameters as window_parameters
+
+            loader = "mood_config.load_duration()"
+        assert window_parameters.DURATION.default == DEFAULT_ANALYSIS_SECONDS
+        assert loader in source, (
+            f"the {window} duration widget no longer reads its shared preference loader"
+        )
         assert "value=90" not in source, (
             f"the {window} duration widget is a bare 90 again instead of "
             "the shared constant"
@@ -130,11 +132,11 @@ class TestEveryEntryPointUsesIt:
                 if name in line and "StringVar" in line
             ]
             assert lines, f"{name} is no longer created in AppState.__init__"
-            if name == "key_duration":
-                assert "key_config.load_duration()" in lines[0], (
-                    f"AppState.{name} is a literal again: {lines[0].strip()}"
-                )
-            else:
-                assert "DEFAULT_ANALYSIS_SECONDS" in lines[0], (
-                    f"AppState.{name} is a literal again: {lines[0].strip()}"
-                )
+            loader = (
+                "key_config.load_duration()"
+                if name == "key_duration"
+                else "mood_config.load_duration()"
+            )
+            assert loader in lines[0], (
+                f"AppState.{name} is a literal again: {lines[0].strip()}"
+            )

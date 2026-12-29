@@ -95,6 +95,9 @@ with aliases for their old nested card settings (W3-5).
 Changed in 4.1.0: Key Detector's scope, duration, parallel switch and worker
 count seed from the tool's shared store and are declared externally saved with
 aliases for their old nested card settings (W3-6).
+Changed in 4.1.0: Mood Analyzer's scope, duration, parallel switch and worker
+count seed from the tool's shared store and are declared externally saved with
+aliases for their old nested card settings (W3-7).
 """
 
 from __future__ import annotations
@@ -129,7 +132,6 @@ from audio_fingerprinter.core.parameters import (
 from audio_fingerprinter.utils import api_key as fingerprinter_api_key_store
 from audio_fingerprinter.utils import prefs as fingerprinter_prefs
 from audio_suite_shared.constants import (
-    DEFAULT_ANALYSIS_SECONDS,
     DEFAULT_RECURSIVE_SCAN,
     default_max_workers,
 )
@@ -171,6 +173,13 @@ from metadata_scrubber.core.parameters import (
     EXTERNAL_CARD_SETTINGS as METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS,
 )
 from metadata_scrubber.utils import config as metadata_scrubber_config
+from mood_analyzer.core.parameters import (
+    CARD_SETTING_ALIASES as MOOD_CARD_SETTING_ALIASES,
+)
+from mood_analyzer.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as MOOD_EXTERNAL_CARD_SETTINGS,
+)
+from mood_analyzer.utils import config as mood_config
 from music_format_converter.core.formats import (
     ALL_OUTPUT_FORMATS as CONVERTER_ALL_OUTPUT_FORMATS,
 )
@@ -405,6 +414,7 @@ class AppState:
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
         + KEY_EXTERNAL_CARD_SETTINGS
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
+        + MOOD_EXTERNAL_CARD_SETTINGS
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
@@ -416,6 +426,7 @@ class AppState:
         **FINGERPRINTER_CARD_SETTING_ALIASES,
         **KEY_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
+        **MOOD_CARD_SETTING_ALIASES,
         **REPLAYGAIN_CARD_SETTING_ALIASES,
     }
     """All tkinter variables for the Master Driver, grouped logically.
@@ -592,9 +603,11 @@ class AppState:
         self.key_parallel = tk.BooleanVar(master, value=key_config.load_parallel())
         self.key_workers = tk.StringVar(master, value=key_config.load_workers())
 
-        self.mood_duration = tk.StringVar(master, value=str(DEFAULT_ANALYSIS_SECONDS))
-        self.mood_parallel = tk.BooleanVar(master, value=False)
-        self.mood_workers = tk.StringVar(master, value=default_workers)
+        # Changed in 4.1.0: W3-7 seeds Mood Analyzer's four settings from the
+        # shared saved store, so the card opens on what the window saved.
+        self.mood_duration = tk.StringVar(master, value=mood_config.load_duration())
+        self.mood_parallel = tk.BooleanVar(master, value=mood_config.load_parallel())
+        self.mood_workers = tk.StringVar(master, value=mood_config.load_workers())
 
         # Changed in 4.1.0: W3-4 seeds Album Art Sync's four card settings from
         # the shared saved store.
@@ -968,10 +981,9 @@ class AppState:
         # top-level-only discovery until the user asks for a library sweep.
         self.asx_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
-        # The batch's own scope choice for Mood Analyzer (REC-2).  Like the
-        # two above it is never persisted: every batch shows what it will
-        # scan, and the default is whatever the constant says at launch.
-        self.mood_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W3-7 seeds Mood Analyzer's scope from the shared
+        # saved store, so the card opens on what the window saved.
+        self.mood_recursive = tk.BooleanVar(master, value=mood_config.load_recursive())
         # The same choice for the other three analysis tools (REC-2).
         # Changed in 4.1.0: W3-5 seeds BPM's scope from the shared saved store.
         self.bpm_recursive = tk.BooleanVar(master, value=bpm_config.load_recursive())

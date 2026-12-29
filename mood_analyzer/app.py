@@ -39,6 +39,11 @@ from this machine's saved choice, falling back to
 ``DEFAULT_RECURSIVE_SCAN``; a driver launch mirrors the batch's own choice, a
 run snapshots it with the other settings, and the report's header states it
 (REC-2).
+Changed in 4.1.0: all four settings seed from and save through the shared
+preference store when the user edits them, CLI overrides apply only when given
+and for the run only, and a run start no longer saves preferences
+(PLAN_2026-12-26_parameter_consistency.md W3-7).  The run mode likewise
+changes only when the handshake gave it.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -47,25 +52,20 @@ from __future__ import annotations
 import os
 import tkinter as tk
 from queue import Queue
-from tkinter import messagebox
 from typing import Any, ClassVar
 
 from audio_suite_shared import suite_config
-from audio_suite_shared.analysis_cli import MAX_DURATION_SECONDS, MIN_DURATION_SECONDS
 from audio_suite_shared.batch_undo import active_batch
-from audio_suite_shared.constants import (
-    DEFAULT_ANALYSIS_SECONDS,
-    DEFAULT_MAX_WORKERS,
-    DEFAULT_RECURSIVE_SCAN,
-    default_max_workers,
-)
+from audio_suite_shared.constants import DEFAULT_MAX_WORKERS
 from audio_suite_shared.exceptions import handle_audio_errors
 from audio_suite_shared.run_outcome import record_caveats, shortfall
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
-from .core import file_processor
+from .core import file_processor, parameters
+from .ui import rows as mood_rows
 from .ui import setup_tab
+from .utils import config as mood_config
 from .utils.cli_args import parse as parse_cli
 from .utils.cli_args import was_launched_from_driver
 
@@ -104,6 +104,9 @@ class MoodAnalyzerApp(SuiteApp):
     #: The command recorded in the folder run lock.  The run tags files in
     #: place, so the shell's ``start_processing`` claims the folder for it.
     FOLDER_RUN_COMMAND: ClassVar[str] = "mood-analyzer"
+    #: Preferences save on user edit; a run start (including a CLI override)
+    #: changes no saved value (W3-7).
+    SAVE_RUN_SETTINGS_ON_START: ClassVar[bool] = False
 
     STARTING_STATUS: ClassVar[str] = "Detecting mood from the audio signal..."
     REPORT_HEADER: ClassVar[str] = "MOOD DETECTION REPORT"
@@ -120,28 +123,15 @@ class MoodAnalyzerApp(SuiteApp):
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path = tk.StringVar()
         self.run_mode = tk.StringVar(value="Dry Run")
-        self.analysis_duration = tk.IntVar(value=DEFAULT_ANALYSIS_SECONDS)
-        saved_parallel = bool(
-            suite_config.load_value(self._setting_key("parallel_mode"), False)
-        )
-        workers_saved = suite_config.load_value(
-            self._setting_key("max_workers"), default_max_workers()
-        )
-        saved_workers = (
-            workers_saved if isinstance(workers_saved, int) else default_max_workers()
-        )
-        self.parallel_mode = tk.BooleanVar(value=saved_parallel)
-        self.max_workers = tk.IntVar(value=saved_workers)
-        #: Level B: this machine's remembered scope choice.  A missing key falls
-        #: back to the product default, so a Level-C flip reaches a fresh
-        #: install and never overrides a choice the user already made.
-        self.recursive = tk.BooleanVar(
-            value=bool(
-                suite_config.load_value(
-                    self._setting_key("recursive"), DEFAULT_RECURSIVE_SCAN
-                )
-            )
-        )
+        # Changed in 4.1.0: the four settings seed from the shared saved store,
+        # so a fresh window opens on what the card or last run left (W3-7).
+        self.analysis_duration = tk.IntVar(value=int(mood_config.load_duration()))
+        self.parallel_mode = tk.BooleanVar(value=mood_config.load_parallel())
+        self.max_workers = tk.IntVar(value=int(mood_config.load_workers()))
+        #: Level B: this machine's remembered scope choice (REC-2).  A missing
+        #: key falls back to the product default, so a Level-C flip reaches a
+        #: fresh install and never overrides a choice the user already made.
+        self.recursive = tk.BooleanVar(value=mood_config.load_recursive())
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
         self.auto_start_var = tk.BooleanVar(value=False)
@@ -153,10 +143,10 @@ class MoodAnalyzerApp(SuiteApp):
         # ── The run's settings, snapshotted by start_processing ───────────────
         self._dir_path: str = ""
         self._is_dry_run: bool = True
-        self._analysis_seconds: int = DEFAULT_ANALYSIS_SECONDS
-        self._parallel: bool = False
-        self._workers: int = default_max_workers()
-        self._recursive: bool = DEFAULT_RECURSIVE_SCAN
+        self._analysis_seconds: int = int(parameters.DURATION.default)
+        self._parallel: bool = bool(parameters.PARALLEL.default)
+        self._workers: int = int(parameters.WORKERS.default)
+        self._recursive: bool = bool(parameters.RECURSIVE.default)
         #: The driver's Auto End flag.  The Setup-tab checkbox is the other half:
         #: either one closes the window, because a driver launch cannot click it.
         self.auto_end: bool = False
@@ -173,8 +163,9 @@ class MoodAnalyzerApp(SuiteApp):
 
         super().__init__(root)
 
-        # ── CLI arguments ─────────────────────────────────────────────────────
+        # ── CLI arguments (run-only), then trace user edits ───────────────────
         self._apply_cli_args()
+        self._persist_preferences()
 
         # ── Restore last-used directory (if not set by CLI) ───────────────────
         if not self.folder_path.get():
@@ -212,17 +203,47 @@ class MoodAnalyzerApp(SuiteApp):
 
     # ── Launcher handshake ────────────────────────────────────────────────────
 
-    def _apply_cli_args(self) -> None:
-        """Mirror the Master Driver's handshake onto the Setup tab.
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user edits it (D3, W3-7)."""
+        if getattr(self, "_mood_preferences_traced", False) is True:
+            return
+        mood_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            },
+            owner=self,
+            flag="_mood_preferences_traced",
+        )
 
-        The scope switch is mirrored only for a driver launch, whose argv always
-        carries one side of the pair: a standalone launch keeps the value its
-        own ``__init__`` restored, which is this machine's remembered choice.
+    def _apply_cli_args(self) -> None:
+        """Apply only the settings the Master Driver's handshake gave.
+
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the edit traces are installed after
+        this method, and a run start saves nothing.
         """
         parsed = parse_cli()
-        self._mirror_cli_args(parsed)
-        if parsed.folder_path:
+        if not parsed.folder_path:
+            return
+        self.folder_path.set(parsed.folder_path)
+        if getattr(parsed, "mode_given", False):
+            self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
+        self.auto_start_var.set(parsed.auto_start)
+        self.auto_end_var.set(parsed.auto_end)
+        self.clear_logs_var.set(parsed.clear_logs)
+        self.parallel_var.set(parsed.parallel_run)
+        self.auto_end = parsed.auto_end
+        if getattr(parsed, "recursive_given", False):
             self.recursive.set(bool(parsed.recursive))
+        if getattr(parsed, "duration_given", False):
+            self.analysis_duration.set(int(parsed.analysis_duration))
+        if getattr(parsed, "parallel_mode_given", False):
+            self.parallel_mode.set(bool(parsed.parallel_mode))
+        if getattr(parsed, "max_workers_given", False):
+            self.max_workers.set(int(parsed.max_workers))
+        if parsed.auto_start:
+            self.root.after(1500, self.start_processing)
 
     # ── User actions ──────────────────────────────────────────────────────────
 
@@ -237,37 +258,15 @@ class MoodAnalyzerApp(SuiteApp):
         """Open the source folder, since this tool processes files in-place."""
         self._open_source_folder_standard()
 
-    # Changed in 3.4.0: the typed duration is checked against the shared range.
-    def _validate_extra_start_inputs(self) -> bool:
-        """Reject an Analysis Duration outside 10-600 seconds before starting."""
-        try:
-            duration = self.analysis_duration.get()
-        except (tk.TclError, ValueError):
-            messagebox.showerror(
-                "Invalid Duration",
-                "Analysis duration must be a whole number of seconds between "
-                f"{MIN_DURATION_SECONDS} and {MAX_DURATION_SECONDS}.",
-            )
-            return False
-        if duration < MIN_DURATION_SECONDS or duration > MAX_DURATION_SECONDS:
-            messagebox.showerror(
-                "Invalid Duration",
-                f"Analysis duration must be between {MIN_DURATION_SECONDS} and "
-                f"{MAX_DURATION_SECONDS} seconds (current: {duration}).",
-            )
-            return False
-        return True
-
     def _start_run(self) -> None:
         """Snapshot the scope switch, then start the run's worker.
 
         Called by ``start_processing`` on the Tk thread after its validation, so
-        the checkbox is read here and never by the worker.  The choice is also
-        saved, so the next run on this machine starts where this one left off;
-        the Master Driver's card is deliberately not persisted.
+        the checkbox is read here and never by the worker.  The snapshot is
+        not saved: a launcher or CLI override stays run-only, while a user
+        edit saves through the preference trace (W3-7).
         """
         self._recursive = self.recursive.get()
-        suite_config.save_value(self._setting_key("recursive"), self._recursive)
         self._start_worker(self._run, ())
 
     # ── Background thread ─────────────────────────────────────────────────────

@@ -36,8 +36,9 @@ scope preference does the same through ``album_art_normalizer.utils.config``
 (W3-1), ReplayGain Analyzer's through ``replaygain_analyzer.utils.config``
 (W3-2), Album Genre Tagger's through
 ``album_genre_tagger.utils.config`` (W3-3), Album Art Sync's through
-``album_art_sync.utils.config`` (W3-4), and Key Detector's through
-``key_detector.utils.config`` (W3-6).
+``album_art_sync.utils.config`` (W3-4), Key Detector's through
+``key_detector.utils.config`` (W3-6), and Mood Analyzer's through
+``mood_analyzer.utils.config`` (W3-7).
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
@@ -335,7 +336,6 @@ class TestEverySurfaceFollowsIt:
         for name in (
             "artwork_recursive",
             "asx_recursive",
-            "mood_recursive",
             "tempo_recursive",
             "genre_sync_recursive",
             "stem_recursive",
@@ -566,6 +566,37 @@ class TestEverySurfaceFollowsIt:
                 f"self.{attr} =",
             )
             assert f"key_config.{loader}()" in statement
+
+    def test_the_mood_scope_reads_the_loader_with_the_default(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from mood_analyzer.utils import config as mood_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        assert mood_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        source = inspect.getsource(mood_config.load_recursive)
+        assert "parameters.RECURSIVE" in source
+        statement = _statement(
+            inspect.getsource(AppState._init_tool_option_vars),
+            "mood_recursive =",
+        )
+        assert "mood_config.load_recursive()" in statement
+        for attr, loader in (
+            ("mood_duration", "load_duration"),
+            ("mood_parallel", "load_parallel"),
+            ("mood_workers", "load_workers"),
+        ):
+            statement = _statement(
+                inspect.getsource(AppState.__init__),
+                f"self.{attr} =",
+            )
+            assert f"mood_config.{loader}()" in statement
 
     def test_the_refinery_window_and_tab_both_read_it(self) -> None:
         from audio_refinery.app import AudioRefineryApp

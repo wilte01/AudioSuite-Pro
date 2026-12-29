@@ -25,6 +25,9 @@ controls shared by both surfaces.
 Changed in 4.1.0: W3-6 makes Key Detector live and adds the canonical Include
 subfolders, Analysis Duration (s):, Parallel Processing and Workers: controls
 shared by both surfaces, with its own duration and worker bounds.
+Changed in 4.1.0: W3-7 makes Mood Analyzer live and adds the canonical Include
+subfolders, Analysis Duration (s):, Parallel Processing and Workers: controls
+shared by both surfaces, with the same duration and worker bounds.
 """
 
 from __future__ import annotations
@@ -85,7 +88,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("BPM Analyzer", "§4.7", "live"),
     Surface("Tempo Analyzer", "§4.8", "deferred", "Phase 3 wave not started"),
     Surface("Key Detector", "§4.9", "live"),
-    Surface("Mood Analyzer", "§4.10", "deferred", "Phase 3 wave not started"),
+    Surface("Mood Analyzer", "§4.10", "live"),
     Surface("Lyrics Manager", "§4.11", "deferred", "Phase 3 wave not started"),
     Surface("Album Art Normalizer", "§5.1", "live"),
     Surface("Artwork Extractor", "§5.2", "deferred", "Phase 4 wave not started"),
@@ -482,6 +485,29 @@ EXPECTED_KEY: tuple[Control, ...] = (
 )
 
 
+#: The canonical Mood Analyzer contract from the plan's W3-7 row.
+EXPECTED_MOOD: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="slider",
+        label="Analysis Duration (s):",
+        bounds=(10.0, 600.0),
+        step=10.0,
+        default=90.0,
+        value_text="",
+    ),
+    Control(kind="switch", label="Parallel Processing", default=False),
+    Control(
+        kind="slider",
+        label="Workers:",
+        bounds=(1.0, 8.0),
+        step=1.0,
+        default=float(default_max_workers()),
+        value_text="",
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -831,6 +857,7 @@ class TestRegistry:
             "Album Art Sync",
             "BPM Analyzer",
             "Key Detector",
+            "Mood Analyzer",
             "Album Art Normalizer",
             "CD Ripper",
             "Music Format Converter",
@@ -1581,6 +1608,114 @@ class TestKeyParity:
         assert _controls(card) == list(EXPECTED_KEY)
 
 
+def _build_mood_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Mood Analyzer window under the shared test parent."""
+    from mood_analyzer.app import MoodAnalyzerApp
+
+    monkeypatch.setattr(sys, "argv", ["mood_analyzer"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    MoodAnalyzerApp(top)
+    return top
+
+
+def _build_mood_card(parent: tk.Frame) -> None:
+    """Build the Mood Analyzer card with the state it reads."""
+    from master_driver.ui.cards import mood_analyzer_card
+
+    state = SimpleNamespace(
+        module_toggles={"mood_analyzer": tk.BooleanVar(master=parent, value=True)},
+        mood_recursive=tk.BooleanVar(master=parent, value=False),
+        mood_duration=tk.StringVar(master=parent, value="90"),
+        mood_parallel=tk.BooleanVar(master=parent, value=False),
+        mood_workers=tk.StringVar(master=parent, value=str(default_max_workers())),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    mood_analyzer_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestMoodParity:
+    """W3-7: the Mood Analyzer window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from mood_analyzer.core import parameters as mood_parameters
+
+        specs = mood_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_MOOD
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_MOOD
+        ]
+        assert [spec.default for spec in specs] == [
+            False,
+            90,
+            False,
+            default_max_workers(),
+        ]
+        assert [
+            (spec.minimum, spec.maximum, spec.step)
+            for spec in specs
+            if spec.kind == "slider"
+        ] == [(10, 600, 10), (1, 8, 1)]
+        assert [spec.saved_key for spec in specs] == [
+            "mood_recursive",
+            "mood_duration",
+            "mood_parallel_mode",
+            "mood_max_workers",
+        ]
+        assert mood_parameters.EXTERNAL_CARD_SETTINGS == (
+            "mood_recursive",
+            "mood_duration",
+            "mood_parallel",
+            "mood_workers",
+        )
+        assert mood_parameters.CARD_SETTING_ALIASES == {
+            "mood_recursive": "mood_recursive",
+            "mood_duration": "mood_duration",
+            "mood_parallel": "mood_parallel_mode",
+            "mood_workers": "mood_max_workers",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from mood_analyzer.cli import mood_analyzer as mood_command
+        from mood_analyzer.core import parameters as mood_parameters
+        from mood_analyzer.utils.cli_args import MoodAnalyzerArgs
+
+        args = MoodAnalyzerArgs()
+        assert args.analysis_duration == int(mood_parameters.DURATION.default)
+        assert args.parallel_mode is bool(mood_parameters.PARALLEL.default)
+        assert args.max_workers == int(mood_parameters.WORKERS.default)
+        assert args.recursive is bool(mood_parameters.RECURSIVE.default)
+        click_defaults = {param.name: param.default for param in mood_command.params}
+        assert click_defaults["duration"] == int(mood_parameters.DURATION.default)
+        assert click_defaults["workers"] == int(mood_parameters.WORKERS.default)
+        assert click_defaults["parallel"] is bool(mood_parameters.PARALLEL.default)
+        assert click_defaults["recursive"] is bool(mood_parameters.RECURSIVE.default)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_mood_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_MOOD)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_mood_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_MOOD)
+
+
 def _build_fingerprinter_window(
     parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
 ) -> tk.Toplevel:
@@ -2280,6 +2415,7 @@ class TestLiveToolExternalCardSettings:
             ("album_art_sync.core.parameters", set()),
             ("bpm_analyzer.core.parameters", set()),
             ("key_detector.core.parameters", set()),
+            ("mood_analyzer.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),
             ("file_reorganizer.core.parameters", set()),

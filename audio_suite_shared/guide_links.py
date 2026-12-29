@@ -1,3 +1,5 @@
+# Changed in 4.1.0: the duration Guide targets serve the per-tool duration
+# sliders now that AnalysisSetupFrame is gone (W3-7).
 # Changed in 4.1.0: the Music Format Converter encoding, MP3 loudness and dither
 # targets point at the shared window/card labels (W2-5).
 # Changed in 3.5.1: adds the master_driver.undo guide target.
@@ -281,8 +283,7 @@ _RECURSIVE_HEADINGS: dict[str, str] = {
     "tempo_analyzer": "1. Setup",
 }
 
-#: Tools that show the shared analysis-duration caption in
-#: ``AnalysisSetupFrame``.
+#: Tools that show the shared analysis-duration Guide target.
 _DURATION_HEADINGS: dict[str, str] = {
     "key_detector": "Setup",
     "mood_analyzer": "Setup",

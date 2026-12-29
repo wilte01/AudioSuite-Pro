@@ -7,6 +7,8 @@ Changed in 2.9.1: an empty folder is the reported abort, so the run cases
 assert status 1 and the reason in the JSON document.
 Changed in 3.2.0: the command's sub-folder pair is asserted to reach
 ``run_analysis``, and off is the default (REC-2).
+Changed in 4.1.0: the command refuses an off-step or out-of-range duration or
+worker count with the shared slider message and never clamps it (W3-7).
 """
 
 from __future__ import annotations
@@ -105,7 +107,7 @@ class TestMoodAnalyzerRun:
 
         result = runner.invoke(
             cli,
-            ["mood-analyzer", str(library), "--dry", "--json", "--duration", "3"],
+            ["mood-analyzer", str(library), "--dry", "--json", "--duration", "10"],
         )
 
         assert result.exit_code == 0, result.output
@@ -151,3 +153,51 @@ class TestRecursiveScanOption:
 
     def test_the_negative_flag_is_forwarded(self, audio_dir: Path) -> None:
         assert self._delivered(audio_dir, "--no-recursive")["recursive"] is False
+
+
+class TestSliderBoundsOnTheCommand:
+    """W3-7: the command refuses bad duration and worker values, no clamping."""
+
+    def test_off_step_duration_is_refused(self, audio_dir) -> None:
+        from mood_analyzer.core import file_processor
+
+        with patch.object(file_processor, "run_analysis") as fake_run:
+            result = CliRunner().invoke(
+                cli, ["mood-analyzer", str(audio_dir), "--dry", "--duration", "45"]
+            )
+        assert result.exit_code != 0
+        assert "steps of 10" in result.output
+        fake_run.assert_not_called()
+
+    def test_out_of_range_duration_is_refused(self, audio_dir) -> None:
+        from mood_analyzer.core import file_processor
+
+        with patch.object(file_processor, "run_analysis") as fake_run:
+            result = CliRunner().invoke(
+                cli, ["mood-analyzer", str(audio_dir), "--dry", "--duration", "610"]
+            )
+        assert result.exit_code != 0
+        assert "between 10 and 600" in result.output
+        fake_run.assert_not_called()
+
+    def test_workers_above_the_ceiling_is_refused(self, audio_dir) -> None:
+        from mood_analyzer.core import file_processor
+
+        with patch.object(file_processor, "run_analysis") as fake_run:
+            result = CliRunner().invoke(
+                cli, ["mood-analyzer", str(audio_dir), "--dry", "--workers", "9"]
+            )
+        assert result.exit_code != 0
+        assert "between 1 and 8" in result.output
+        fake_run.assert_not_called()
+
+    def test_workers_below_one_is_refused(self, audio_dir) -> None:
+        from mood_analyzer.core import file_processor
+
+        with patch.object(file_processor, "run_analysis") as fake_run:
+            result = CliRunner().invoke(
+                cli, ["mood-analyzer", str(audio_dir), "--dry", "--workers", "0"]
+            )
+        assert result.exit_code != 0
+        assert "between 1 and 8" in result.output
+        fake_run.assert_not_called()
