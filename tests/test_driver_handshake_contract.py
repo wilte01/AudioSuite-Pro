@@ -37,6 +37,8 @@ Changed in 4.1.0: the handshake state carries rg_apply_gain so the ReplayGain
 Analyzer entry emits its lossless MP3 gain pair, and ReplayGain Analyzer joins
 the driven table so the real builder argv and parser are locked together
 (W3-2).
+Changed in 4.1.0: Album Genre Tagger joins the driven table, and its coverage
+and scope options round-trip through the real builder and parser (W3-3).
 Changed in 2.5.0: the handshake table gains the Track Splitter (F-E4).
 Changed in 2.6.0: the table gains the CUE Sheet Generator as a driven tool.
 Its window fronts the shared `cue generate` builder, and its arg-builder entry
@@ -116,6 +118,7 @@ class _DriverState:
         "art_match_threshold": "0.85",
         "rg_lufs": "-16.0",
         "rg_tag_mode": "auto",
+        "album_genre_coverage": "50",
         "rg_apply_gain": False,
         "tempo_scheme": "Italian",
         "duplicate_threshold": "0.9",
@@ -246,7 +249,7 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "scrubber": ToolSpec(reason=_UNCHANGED),
     "fingerprinter": ToolSpec(reason=_UNCHANGED),
     "replaygain": ToolSpec("replaygain_analyzer.utils.cli_args"),
-    "album_genre": ToolSpec(reason=_UNCHANGED),
+    "album_genre": ToolSpec("album_genre_tagger.utils.cli_args"),
     "genre_sync": ToolSpec(reason=_UNCHANGED),
     "bpm": ToolSpec(reason=_UNCHANGED),
     "tempo": ToolSpec(reason=_UNCHANGED),
@@ -347,12 +350,12 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        # Changed in 4.1.0: ReplayGain Analyzer joins the driven table (W3-2),
-        # so the table holds 33 and the exceptions 15.
+        # Changed in 4.1.0: Album Genre Tagger joins the driven table (W3-3),
+        # so the table holds 33, 19 are driven and the exceptions 14.
         assert len(HANDSHAKE_TOOLS) == 33
-        assert len(DRIVEN_TOOLS) == 18, DRIVEN_TOOLS
+        assert len(DRIVEN_TOOLS) == 19, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
-        assert len(excluded) == 15
+        assert len(excluded) == 14
 
 
 class TestTheParserAgreesWithTheGrammar:
@@ -408,6 +411,35 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.recursive_given is True
         assert parsed.tag_mode_given is True
         assert parsed.apply_lossless_gain_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_album_genre_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W3-3: the card's coverage and scope round-trip with the mirrors."""
+        import album_genre_tagger.utils.cli_args as album_genre_cli
+
+        state = _DriverState(tmp_path)
+        state.album_genre_coverage = _Var("75")
+        state.album_genre_recursive = _Var(True)
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_enrich_args(state)
+            if manifest.id == "album_genre"
+        )
+
+        parsed = album_genre_cli.parse(["Album_Genre_Tagger.pyw", *argv])
+
+        assert parsed.min_coverage == 75
+        assert parsed.recursive is True
+        assert parsed.min_coverage_given is True
+        assert parsed.recursive_given is True
         assert parsed.live_mode is True
         assert parsed.auto_start is True
         assert parsed.auto_end is True

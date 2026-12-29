@@ -70,6 +70,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after ReplayGain Analyzer
 parameter parity (W3-2) (198,181 production lines, 256,374 test lines, 454,555
 total, 17,206 collected tests, 601 modules, 62,179 Markdown lines, replacement
 range £292k - 852k, central ~455k) and adds the superseded W3-1 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Album Genre Tagger
+parameter parity (W3-3) (198,472 production lines, 257,218 test lines, 455,690
+total, 17,246 collected tests, 603 modules, 62,226 Markdown lines, replacement
+range £293k - 854k, central ~456k) and adds the superseded W3-2 figures.
 """
 
 from __future__ import annotations
@@ -668,6 +673,27 @@ SUPERSEDED_FIGURES = (
     "£849,000",
     "£29k–£255k",
     "£67k–£113k",
+    "198,181",
+    "256,374",
+    "454,555",
+    "13,816",
+    "17,206",
+    "62,179",
+    "601",
+    "256,000",
+    "6,494",
+    "8,265",
+    "11,364",
+    "292,214",
+    "852,291",
+    "£455k",
+    "£852k",
+    "£292k–£852k",
+    "£292,000 – £852,000",
+    "£292k / £455k / £852k",
+    "£292k - 852k (central ~455k)",
+    "£455,000",
+    "£852,000",
 )
 
 

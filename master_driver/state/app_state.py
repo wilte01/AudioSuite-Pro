@@ -82,6 +82,9 @@ nested card settings (PLAN_2026-12-26_parameter_consistency.md W3-1).
 Changed in 4.1.0: the four ReplayGain Analyzer settings seed from the tool's
 shared store, gain the ``rg_apply_gain`` switch and are declared externally
 saved with aliases for their old nested card settings (W3-2).
+Changed in 4.1.0: Album Genre Tagger's coverage and scope seed from the tool's
+shared store and are declared externally saved with aliases for their old
+nested card settings (W3-3).
 """
 
 from __future__ import annotations
@@ -93,6 +96,13 @@ from album_art_normalizer.core.parameters import (
     EXTERNAL_CARD_SETTINGS as ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS,
 )
 from album_art_normalizer.utils import config as album_art_normalizer_config
+from album_genre_tagger.core.parameters import (
+    CARD_SETTING_ALIASES as ALBUM_GENRE_CARD_SETTING_ALIASES,
+)
+from album_genre_tagger.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as ALBUM_GENRE_EXTERNAL_CARD_SETTINGS,
+)
+from album_genre_tagger.utils import config as album_genre_config
 from audio_fingerprinter.core.parameters import (
     CARD_SETTING_ALIASES as FINGERPRINTER_CARD_SETTING_ALIASES,
 )
@@ -177,8 +187,6 @@ CARD_SETTING_NAMES: tuple[str, ...] = (
     "scrubber_preserve_album_artist",
     "scrubber_preserve_embedded_art",
     "scrubber_recursive",
-    "album_genre_coverage",
-    "album_genre_recursive",
     "rg_lufs",
     "rg_recursive",
     "rg_tag_mode",
@@ -357,6 +365,7 @@ class AppState:
     card_setting_names: tuple[str, ...] = CARD_SETTING_NAMES
     external_card_setting_names: tuple[str, ...] = (
         ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS
+        + ALBUM_GENRE_EXTERNAL_CARD_SETTINGS
         + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
         + CONVERTER_EXTERNAL_CARD_SETTINGS
@@ -367,6 +376,7 @@ class AppState:
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
     external_card_setting_aliases: dict[str, str] = {
+        **ALBUM_GENRE_CARD_SETTING_ALIASES,
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
@@ -504,7 +514,11 @@ class AppState:
             master, value=metadata_scrubber_config.load_preserve_embedded_art()
         )
 
-        self.album_genre_coverage = tk.StringVar(master, value="50")
+        # Changed in 4.1.0: W3-3 seeds Album Genre Tagger's coverage from the
+        # shared saved store.
+        self.album_genre_coverage = tk.StringVar(
+            master, value=album_genre_config.load_min_coverage()
+        )
 
         # Changed in 4.1.0: W3-2 seeds all four ReplayGain settings from the
         # shared saved store and adds the lossless MP3 gain switch.
@@ -823,9 +837,11 @@ class AppState:
         # windows show; it is never persisted, like every other card's.
         self.refinery_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
         # Changed in 3.2.0: the Album Genre Tagger's scope (Q-2 follow-up);
-        # each visited folder stays its own album, and the card is never
-        # persisted, so a flip of the constant moves it like the rest.
-        self.album_genre_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # each visited folder stays its own album.
+        # Changed in 4.1.0: W3-3 seeds the scope from the shared saved store.
+        self.album_genre_recursive = tk.BooleanVar(
+            master, value=album_genre_config.load_recursive()
+        )
         # Changed in 3.3.0: Album Art Sync's scope on the ENRICH card (Q-2's
         # album-grouping item); read from the shared default and never
         # persisted, so a flip of the constant moves it like the rest.

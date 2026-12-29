@@ -15,6 +15,8 @@ contract, the custom-tag card note and its external card-setting entry.
 Changed in 4.1.0: W3-2 makes ReplayGain Analyzer live and adds the canonical
 Target LUFS Level, Tag format and lossless MP3 gain controls shared by both
 surfaces.
+Changed in 4.1.0: W3-3 makes Album Genre Tagger live and adds the canonical
+Minimum Coverage (%): label shared by both surfaces.
 """
 
 from __future__ import annotations
@@ -68,7 +70,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Metadata Scrubber", "§4.1", "live"),
     Surface("Audio Fingerprinter", "§4.2", "live"),
     Surface("ReplayGain Analyzer", "§4.3", "live"),
-    Surface("Album Genre Tagger", "§4.4", "deferred", "Phase 3 wave not started"),
+    Surface("Album Genre Tagger", "§4.4", "live"),
     Surface("Genre Sync", "§4.5", "deferred", "Phase 3 wave not started"),
     Surface("Album Art Sync", "§4.6", "deferred", "Phase 3 wave not started"),
     Surface("BPM Analyzer", "§4.7", "deferred", "Phase 3 wave not started"),
@@ -361,6 +363,19 @@ EXPECTED_REPLAYGAIN: tuple[Control, ...] = (
         kind="switch",
         label="Apply track gain losslessly to MP3 files",
         default=False,
+    ),
+)
+
+
+#: The canonical Album Genre Tagger contract from the plan's W3-3 row.
+EXPECTED_ALBUM_GENRE: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="slider",
+        label="Minimum Coverage (%):",
+        bounds=(0.0, 100.0),
+        step=1.0,
+        default=50.0,
     ),
 )
 
@@ -710,6 +725,7 @@ class TestRegistry:
             "Metadata Scrubber",
             "Audio Fingerprinter",
             "ReplayGain Analyzer",
+            "Album Genre Tagger",
             "Album Art Normalizer",
             "CD Ripper",
             "Music Format Converter",
@@ -993,6 +1009,105 @@ class TestReplayGainParity:
         _build_replaygain_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_REPLAYGAIN)
+
+
+def _build_album_genre_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Album Genre Tagger window under the shared test parent."""
+    from album_genre_tagger.app import GenreConsolidatorApp
+
+    monkeypatch.setattr(sys, "argv", ["album_genre_tagger"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    GenreConsolidatorApp(top)
+    return top
+
+
+def _build_album_genre_card(parent: tk.Frame) -> None:
+    """Build the Album Genre Tagger card with the state it reads."""
+    from master_driver.ui.cards import album_genre_card
+
+    state = SimpleNamespace(
+        module_toggles={"album_genre": tk.BooleanVar(master=parent, value=True)},
+        album_genre_recursive=tk.BooleanVar(master=parent, value=False),
+        album_genre_coverage=tk.StringVar(master=parent, value="50"),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    album_genre_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestAlbumGenreParity:
+    """W3-3: the Album Genre Tagger window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from album_genre_tagger.core import parameters as genre_parameters
+
+        specs = genre_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_ALBUM_GENRE
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_ALBUM_GENRE
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_ALBUM_GENRE
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_ALBUM_GENRE
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "album_genre_recursive",
+            "album_genre_coverage",
+        ]
+        assert genre_parameters.MIN_COVERAGE.minimum == 0
+        assert genre_parameters.MIN_COVERAGE.maximum == 100
+        assert genre_parameters.MIN_COVERAGE.step == 1
+        assert genre_parameters.EXTERNAL_CARD_SETTINGS == (
+            "album_genre_recursive",
+            "album_genre_coverage",
+        )
+        assert genre_parameters.CARD_SETTING_ALIASES == {
+            "album_genre_recursive": "album_genre_recursive",
+            "album_genre_coverage": "album_genre_coverage",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from album_genre_tagger.cli import album_genre
+        from album_genre_tagger.core import parameters as genre_parameters
+        from album_genre_tagger.utils.cli_args import GenreTaggerArgs
+
+        args = GenreTaggerArgs()
+        assert args.min_coverage == int(genre_parameters.MIN_COVERAGE.default)
+        assert args.recursive is bool(genre_parameters.RECURSIVE.default)
+        click_defaults = {param.name: param.default for param in album_genre.params}
+        assert click_defaults["coverage"] == int(genre_parameters.MIN_COVERAGE.default)
+        assert click_defaults["recursive"] is bool(genre_parameters.RECURSIVE.default)
+        coverage_param = next(
+            param for param in album_genre.params if param.name == "coverage"
+        )
+        assert coverage_param.type.min == genre_parameters.MIN_COVERAGE.minimum
+        assert coverage_param.type.max == genre_parameters.MIN_COVERAGE.maximum
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_album_genre_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_ALBUM_GENRE)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_album_genre_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_ALBUM_GENRE)
 
 
 def _build_fingerprinter_window(
@@ -1690,6 +1805,7 @@ class TestLiveToolExternalCardSettings:
             ("track_splitter.core.parameters", set()),
             ("metadata_scrubber.core.parameters", set()),
             ("replaygain_analyzer.core.parameters", set()),
+            ("album_genre_tagger.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),
             ("file_reorganizer.core.parameters", set()),

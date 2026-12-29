@@ -4,6 +4,8 @@ Changed in 4.1.0: W3-1 shares the four Metadata Scrubber switch saved values
 and locks the card-change, card-settings and legacy-migration paths.
 Changed in 4.1.0: W3-2 shares the four ReplayGain Analyzer settings and
 locks the card-change, card-settings and legacy-migration paths.
+Changed in 4.1.0: W3-3 shares Album Genre Tagger's scope and coverage and
+locks the card-change, card-settings and legacy-migration paths.
 Changed in 3.8.0: WP-9 CD Ripper archival tests/contracts.
 Tests for master_driver.state.app_state (AppState) and
          audio_suite_shared.suite_config (replaces former master_driver.state.config)
@@ -2135,4 +2137,79 @@ class TestReplayGainSharedPreferences:
         assert data["replaygain_tag_mode"] == "r128"
         assert data["replaygain_apply_gain"] is True
         for key in ("rg_recursive", "rg_lufs", "rg_tag_mode", "rg_apply_gain"):
+            assert key not in data["card_settings"]
+
+
+class TestAlbumGenreSharedPreferences:
+    """Changed in 4.1.0: W3-3 gives Album Genre Tagger one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from album_genre_tagger.utils import config as album_genre_config
+
+        suite_config._invalidate_cache()
+        album_genre_config.save_recursive(True)
+        album_genre_config.save_min_coverage(75)
+
+        fresh = AppState()
+
+        assert fresh.album_genre_recursive.get() is True
+        assert fresh.album_genre_coverage.get() == "75"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from album_genre_tagger.utils import config as album_genre_config
+        from master_driver.ui.cards import album_genre_card
+
+        frame = tk.Frame(root)
+        try:
+            album_genre_card.build(frame, state)
+            state.album_genre_recursive.set(True)
+            state.album_genre_coverage.set("75")
+        finally:
+            frame.destroy()
+
+        assert album_genre_config.load_recursive() is True
+        assert album_genre_config.load_min_coverage() == "75"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from album_genre_tagger.core import parameters
+
+        state.album_genre_recursive.set(True)
+        state.album_genre_coverage.set("75")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "album_genre_recursive": True,
+                        "album_genre_coverage": "75",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.album_genre_recursive.get() is True
+        assert fresh.album_genre_coverage.get() == "75"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["album_genre_recursive"] is True
+        assert data["album_genre_coverage"] == "75"
+        for key in ("album_genre_recursive", "album_genre_coverage"):
             assert key not in data["card_settings"]

@@ -84,6 +84,8 @@ order and the custom-tag window-only note (W3-1).
 Changed in 4.1.0: TestReplayGainCard locks the canonical Target LUFS Level row,
 its five stops and span, the Tag format row and the lossless MP3 gain switch
 (W3-2).
+Changed in 4.1.0: TestAlbumGenreCard locks the canonical Minimum Coverage (%):
+label shared with the window (W3-3).
 """
 
 import sys
@@ -634,6 +636,15 @@ class TestAlbumGenreCard:
         assert any(
             str(state.album_genre_coverage) in v for v in _scale_variables(parent)
         )
+
+    def test_coverage_label_uses_canonical_window_wording(self, parent, root, _import):
+        from album_genre_tagger.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert parameters.MIN_COVERAGE.label in texts
+        assert "Min. Coverage %:" not in texts
 
     def test_expand_button_present(self, parent, root, _import):
         state = _make_state(root)

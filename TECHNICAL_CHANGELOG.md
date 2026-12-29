@@ -17,6 +17,42 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Album Genre Tagger parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-3).** New
+  `album_genre_tagger/core/parameters.py` holds the two ordered specs
+  (`RECURSIVE`, `MIN_COVERAGE`), the shared saved keys,
+  `STATE_VARIABLES`, `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`,
+  `CARD_SETTING_ALIASES` and `normalize_min_coverage()`. The coverage label is
+  the window wording `Minimum Coverage (%):`, with bounds 0-100 and default 50,
+  and both surfaces save the settings under `album_genre_recursive` and
+  `album_genre_coverage`. New `album_genre_tagger/utils/config.py` loads and
+  saves the settings through `suite_config.load_shared_preference` with the old
+  nested card keys as fallbacks and exposes `PREFERENCE_SAVERS`; new
+  `album_genre_tagger/ui/rows.py` shares the write-trace helper. `app.py` loads
+  both settings from the shared store, installs write traces after
+  `_apply_cli_args` so user edits persist and CLI/driver overrides stay
+  run-only, applies each value only when the parser records its given flag,
+  passes `apply_app_specific=False` to `UniversalCLIHandler`, and removes the
+  run-start scope save. `utils/cli_args.py` adds `min_coverage_given` and
+  `recursive_given`, takes its defaults and validation from the specs;
+  `cli.py` derives its default, range and help from the same specs. The
+  standalone Setup tab uses `spec_slider_row()`. `master_driver/ui/cards/`
+  `album_genre_card.py` rebuilds the card from the shared rows with the
+  spec-owned scope label, the canonical coverage label and idempotent
+  shared-store traces; `master_driver/state/app_state.py` seeds both variables
+  from the shared config and declares them external with aliases for the old
+  nested keys. Album Genre Tagger joins the driven table in
+  `tests/test_driver_handshake_contract.py`, with a real builder-to-parser
+  round trip for its coverage and scope options. `tests/test_parameter_parity.py`
+  adds `EXPECTED_ALBUM_GENRE`, `TestAlbumGenreParity` and the
+  `album_genre_tagger.core.parameters` external-card-setting entry, and makes
+  Album Genre Tagger live. New tests: `album_genre_tagger/tests/`
+  `test_parameters.py` and `test_config.py`; expanded app, CLI, CLI-args,
+  setup-tab, card, AppState, recursive-default and handshake locks cover
+  shared saved values, legacy migration, folder-only launches, CLI overrides
+  that leave saved JSON unchanged through the deferred auto-start and user
+  edits after launch. Guides, buyer figures, the changed-in baseline and the
+  plan decision log are updated.
 - **ReplayGain Analyzer parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-2).** New
   `replaygain_analyzer/core/parameters.py` holds the four ordered specs

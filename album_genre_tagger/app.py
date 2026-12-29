@@ -33,6 +33,10 @@ Changed in 3.2.0: the Setup tab carries the batch's *Include subfolders*
 switch, off by default and remembered in the suite config.  A recursive run
 keeps each folder as its own album, so the switch is album grouping as much as
 scan scope (Q-2's follow-up); the run report states the scope.
+Changed in 4.1.0: both settings load from and trace Album Genre Tagger's shared
+preference store; explicit CLI/driver flags override them for that run only,
+installed traces save later user edits, and start_processing no longer
+bulk-saves the scope (PLAN_2026-12-26_parameter_consistency.md W3-3).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -46,17 +50,19 @@ from typing import Any
 from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.parameter_spec import slider_value_error
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 
-from .core import consolidator
+from .core import consolidator, parameters
+from .ui import rows as album_genre_rows
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as album_genre_config
 from .utils.cli_args import GenreTaggerArgs
 
 TOOL_ID = "album_genre_tagger"
@@ -108,15 +114,16 @@ class GenreConsolidatorApp(SuiteApp):
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path: tk.StringVar = tk.StringVar()
         self.run_mode: tk.StringVar = tk.StringVar(value=DRY_RUN)
-        self.min_coverage: tk.IntVar = tk.IntVar(value=50)
+        # Changed in 4.1.0: both settings open on the shared saved value (D3).
+        self.min_coverage: tk.IntVar = tk.IntVar(
+            value=int(album_genre_config.load_min_coverage())
+        )
         self.auto_start_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.auto_end_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.clear_logs_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.parallel_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.recursive: tk.BooleanVar = tk.BooleanVar(
-            value=bool(
-                suite_config.load_value("album_genre_recursive", DEFAULT_RECURSIVE_SCAN)
-            )
+            value=album_genre_config.load_recursive()
         )
 
         # Master Driver handshake: any CLI argument means driver-launched,
@@ -129,11 +136,14 @@ class GenreConsolidatorApp(SuiteApp):
         # Snapshotted on the Tk thread by start_processing; the worker reads
         # these, never the Tk vars.
         self._is_dry_run: bool = True
-        self._min_coverage: int = 50
-        self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
+        self._min_coverage: int = int(parameters.MIN_COVERAGE.default)
+        self._run_recursive: bool = bool(parameters.RECURSIVE.default)
         super().__init__(root)
 
+        # Apply explicit CLI overrides before installing the preference traces,
+        # so a run-only override never writes back to the saved store.
         self._apply_cli_args()
+        self._persist_preferences()
 
         if not self.folder_path.get():
             last: str = suite_config.load_last_directory()
@@ -166,6 +176,15 @@ class GenreConsolidatorApp(SuiteApp):
         self._refresh_preset_list = widgets["refresh_preset_list"]
         self.controls_panel = widgets["controls_panel"]
 
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user changes it (D3, W3-3)."""
+        album_genre_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            }
+        )
+
     # ── CLI handling ──────────────────────────────────────────────────────────
 
     def _apply_cli_args(self) -> None:
@@ -184,18 +203,24 @@ class GenreConsolidatorApp(SuiteApp):
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-        if self._launched_from_driver:
-            self.recursive.set(bool(parsed.recursive))
 
         if not parsed.folder_path:
             return
 
-        # UniversalCLIHandler applies folder_path, run_mode, auto_end, and
-        # all app-specific args (including min_coverage) via
-        # _apply_app_specific_args.
+        # Only a value the launcher actually passed overrides the saved value;
+        # a folder-only launch keeps what the window or card last saved (W3-3).
+        if getattr(parsed, "min_coverage_given", False):
+            self.min_coverage.set(
+                int(parameters.normalize_min_coverage(parsed.min_coverage))
+            )
+        if getattr(parsed, "recursive_given", False):
+            self.recursive.set(bool(parsed.recursive))
+
         cli_handler = UniversalCLIHandler(self)
         should_auto_start = cli_handler.apply_cli_args(
-            parsed, folder_var=self.folder_path
+            parsed,
+            folder_var=self.folder_path,
+            apply_app_specific=False,
         )
 
         if should_auto_start:
@@ -220,10 +245,9 @@ class GenreConsolidatorApp(SuiteApp):
             messagebox.showerror("Error", "Selected path is not a valid directory.")
             return
         coverage = self.min_coverage.get()
-        if coverage < 0 or coverage > 100:
-            messagebox.showerror(
-                "Error", "Coverage percentage must be between 0 and 100."
-            )
+        coverage_error = slider_value_error(parameters.MIN_COVERAGE, coverage)
+        if coverage_error:
+            messagebox.showerror("Error", coverage_error)
             return
 
         # Changed in 3.4.0: ask before a live run writes.
@@ -246,7 +270,6 @@ class GenreConsolidatorApp(SuiteApp):
         self._is_dry_run = self.run_mode.get() == DRY_RUN
         self._min_coverage = coverage
         self._run_recursive = self.recursive.get()
-        suite_config.save_value("album_genre_recursive", self._run_recursive)
         self._log_path = os.path.join(self._dir_path, LOG_NAME)
 
         self._start_worker(self._run, ())

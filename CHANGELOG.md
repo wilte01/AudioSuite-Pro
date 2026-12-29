@@ -23,6 +23,17 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Album Genre Tagger card and window now show the same controls on the
+  same rows with the same wording and saved values**. Both surfaces label the
+  coverage slider `Minimum Coverage (%):` (the card's old `Min. Coverage %:`
+  label is gone), use the same 0 to 100 range with 50 as the start value, and
+  show the same **Include subfolders** switch above it. The scan scope and
+  Minimum Coverage are saved once and shared between the window and the card,
+  so either surface opens on the value the other last saved; an old card-only
+  saved value is read until a shared value is saved, after which the shared
+  value wins. A folder-only launch keeps the saved settings, and an explicit
+  command-line flag overrides only its own setting for that run without
+  changing the saved value.
 - **ReplayGain Analyzer card and window now show the same parameters on the
   same rows with the same wording and saved values.** Both surfaces label the
   loudness slider `Target LUFS Level:` (the card's old `Reference LUFS:` label

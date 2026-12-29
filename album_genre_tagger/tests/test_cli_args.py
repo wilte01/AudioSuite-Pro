@@ -1,4 +1,6 @@
 # Changed in 3.2.0: locks the sub-folder pair in the named-pair tail.
+# Changed in 4.1.0: covers defaults derived from core.parameters and the given
+# markers that keep CLI overrides run-only (W3-3).
 """
 Tests for album_genre_tagger.utils.cli_args
 Covers parse() argument mapping and validate_args() error detection.
@@ -395,3 +397,60 @@ class TestParseRecursive:
             ]
         )
         assert args.recursive is False
+
+
+class TestGivenMarkers:
+    """W3-3: only flags the launcher supplied may override saved values."""
+
+    def test_no_args_marks_nothing_given(self):
+        args = parse(["prog"])
+
+        assert args.min_coverage_given is False
+        assert args.recursive_given is False
+
+    def test_folder_only_marks_nothing_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+
+        assert args.min_coverage_given is False
+        assert args.recursive_given is False
+
+    def test_valid_coverage_marks_min_coverage_given(self, tmp_path):
+        args = parse(
+            ["prog", str(tmp_path), "--dry", "--start", "--end", "--coverage", "75"]
+        )
+
+        assert args.min_coverage == 75
+        assert args.min_coverage_given is True
+
+    def test_non_integer_coverage_is_not_given(self, tmp_path):
+        args = parse(
+            ["prog", str(tmp_path), "--dry", "--start", "--end", "--coverage", "abc"]
+        )
+
+        assert args.min_coverage == 50
+        assert args.min_coverage_given is False
+
+    def test_dangling_coverage_is_not_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--dry", "--start", "--end", "--coverage"])
+
+        assert args.min_coverage == 50
+        assert args.min_coverage_given is False
+
+    @pytest.mark.parametrize(
+        ("flag", "attribute"),
+        [("--recursive", "recursive"), ("--no-recursive", "recursive")],
+    )
+    def test_recursive_flags_mark_the_scope_given(self, tmp_path, flag, attribute):
+        args = parse(["prog", str(tmp_path), "--dry", "--start", "--end", flag])
+
+        assert getattr(args, f"{attribute}_given") is True
+
+    def test_dataclass_defaults_come_from_the_shared_specs(self):
+        from album_genre_tagger.core import parameters
+
+        args = GenreTaggerArgs()
+
+        assert args.min_coverage == int(parameters.MIN_COVERAGE.default)
+        assert args.recursive is bool(parameters.RECURSIVE.default)
+        assert args.min_coverage_given is False
+        assert args.recursive_given is False

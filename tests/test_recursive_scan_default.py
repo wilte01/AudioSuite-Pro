@@ -31,8 +31,9 @@ AppState check moves from the direct-constant list to a loader check
 (PLAN_2026-12-26_parameter_consistency.md CT-5).  Album Art Normalizer's
 scope preference does the same through ``album_art_normalizer.utils.config``
 (W2-4), Metadata Scrubber's through ``metadata_scrubber.utils.config``
-(W3-1), and ReplayGain Analyzer's through ``replaygain_analyzer.utils.config``
-(W3-2).
+(W3-1), ReplayGain Analyzer's through ``replaygain_analyzer.utils.config``
+(W3-2), and Album Genre Tagger's through
+``album_genre_tagger.utils.config`` (W3-3).
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
@@ -339,7 +340,6 @@ class TestEverySurfaceFollowsIt:
             "lyrics_recursive",
             "restoration_recursive",
             "refinery_recursive",
-            "album_genre_recursive",
             "art_sync_recursive",
         ):
             statement = _statement(source, f"{name} =")
@@ -430,6 +430,34 @@ class TestEverySurfaceFollowsIt:
             "scrubber_recursive =",
         )
         assert "metadata_scrubber_config.load_recursive()" in statement
+
+    def test_the_album_genre_scope_and_coverage_read_the_loaders_with_defaults(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from album_genre_tagger.utils import config as album_genre_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        assert album_genre_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        assert album_genre_config.load_min_coverage() == "50"
+        recursive_source = inspect.getsource(album_genre_config.load_recursive)
+        assert "parameters.RECURSIVE" in recursive_source
+        coverage_source = inspect.getsource(album_genre_config.load_min_coverage)
+        assert "parameters.MIN_COVERAGE" in coverage_source
+        recursive_statement = _statement(
+            inspect.getsource(AppState._init_tool_option_vars),
+            "album_genre_recursive =",
+        )
+        assert "album_genre_config.load_recursive()" in recursive_statement
+        coverage_statement = _statement(
+            inspect.getsource(AppState.__init__), "album_genre_coverage ="
+        )
+        assert "album_genre_config.load_min_coverage()" in coverage_statement
 
     def test_the_refinery_window_and_tab_both_read_it(self) -> None:
         from audio_refinery.app import AudioRefineryApp

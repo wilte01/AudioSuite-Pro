@@ -24,6 +24,9 @@ and a different tool over the same folder is refused too.
 Changed in 3.2.0: offers the shared ``--recursive/--no-recursive`` pair, off by
 default, so the run tags the selected folder unless sub-folders are asked for.
 Each visited folder stays its own album (Q-2's album-grouping follow-up).
+
+Changed in 4.1.0: option defaults and coverage bounds come from
+``core.parameters``, the one definition both surfaces also build from (W3-3).
 """
 
 from __future__ import annotations
@@ -47,6 +50,8 @@ from audio_suite_shared.cli_base import (
     folder_run_lock,
 )
 
+from .core import parameters
+
 
 def _no_op(**kwargs: Any) -> None:
     pass
@@ -59,7 +64,7 @@ def _no_op_error(msg: str) -> None:
 def run_cli_analysis(
     dir_path: str,
     is_dry_run: bool = False,
-    min_coverage: int = 50,
+    min_coverage: int = int(parameters.MIN_COVERAGE.default),
     recursive: bool | None = None,
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
@@ -158,9 +163,16 @@ def run_cli_analysis(
 @_opt_recursive
 @click.option(
     "--coverage",
-    default=50,
-    type=click.IntRange(0, 100),
-    help="Minimum coverage percentage (0-100) before writing.",
+    default=int(parameters.MIN_COVERAGE.default),
+    type=click.IntRange(
+        int(parameters.MIN_COVERAGE.minimum or 0),
+        int(parameters.MIN_COVERAGE.maximum or 0),
+    ),
+    help=(
+        "Minimum coverage percentage "
+        f"({int(parameters.MIN_COVERAGE.minimum or 0)}-"
+        f"{int(parameters.MIN_COVERAGE.maximum or 0)}) before writing."
+    ),
 )
 @folder_run_lock
 def album_genre(

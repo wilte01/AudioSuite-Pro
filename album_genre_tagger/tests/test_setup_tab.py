@@ -11,6 +11,8 @@ and the fixture destroys it after each test, so the module no longer declares
 
 Changed in 3.3.0: the coverage gate is locked to a slider, not a typed field.
 Changed in 3.5.1: the moved explanations are locked as Guide links (Phase 2).
+Changed in 4.1.0: the coverage row comes from the shared parameter definition
+(W3-3).
 """
 
 import tkinter as tk
@@ -283,3 +285,14 @@ class TestCoverageSlider:
         )
         assert int(float(scale.cget("from"))) == 0
         assert int(float(scale.cget("to"))) == 100
+        assert float(scale.cget("resolution")) == 1.0
+
+    def test_the_coverage_row_uses_the_shared_parameter_label(
+        self, parent: tk.Frame
+    ) -> None:
+        from album_genre_tagger.core import parameters
+
+        _build(parent)
+        texts = _descendant_texts(parent)
+        assert texts.count(parameters.MIN_COVERAGE.label) == 1
+        assert "Min. Coverage %:" not in texts

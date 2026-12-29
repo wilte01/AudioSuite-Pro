@@ -1,4 +1,6 @@
 # Changed in 3.2.0: locks the sub-folder option and its forwarding.
+# Changed in 4.1.0: the command defaults derive from the shared parameter specs
+# (W3-3).
 """Tests for album_genre_tagger CLI commands.
 
 Changed in 2.9.0: this file's first change in the window that opened at
@@ -98,6 +100,18 @@ class TestAlbumGenreCoverageOption:
         # out-of-range value is a usage error, not a run that always fails.
         assert result.exit_code == 2
         assert "--coverage" in result.output
+
+
+class TestAlbumGenreSharedSpecs:
+    def test_command_defaults_come_from_the_shared_parameters(self):
+        from album_genre_tagger.cli import album_genre
+        from album_genre_tagger.core import parameters
+
+        params = {param.name: param for param in album_genre.params}
+        assert params["coverage"].default == int(parameters.MIN_COVERAGE.default)
+        assert params["coverage"].type.min == parameters.MIN_COVERAGE.minimum
+        assert params["coverage"].type.max == parameters.MIN_COVERAGE.maximum
+        assert params["recursive"].default is bool(parameters.RECURSIVE.default)
 
 
 class TestAlbumGenreUndoBatch:

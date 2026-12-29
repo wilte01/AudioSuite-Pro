@@ -23,9 +23,15 @@ case's literal folder and refuse the next case in this process.
 Changed in 3.3.0: the window it builds is torn down through
 ``tests.tk_cleanup.destroy_tk_tree`` - one Tcl call instead of one per widget -
 so suite teardown is shorter and nothing a test asserts changes.
+Changed in 4.1.0: W3-3 covers the two shared preferences, the run-only CLI
+overrides and the deferred auto-start that keeps the explicit values without
+writing the saved store.
 """
 
+import json
 import os
+import sys
+import time
 import tkinter as tk
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -34,6 +40,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared import suite_app
 from tests.tk_cleanup import destroy_tk_tree
 
@@ -41,10 +48,27 @@ from tests.tk_cleanup import destroy_tk_tree
 PHASE1_HEADER = "=== PHASE 1: READING TITLEGENRE TAGS ==="
 
 
+@pytest.fixture()
+def app_root(root: tk.Tk) -> Any:
+    top = tk.Toplevel(root)
+    top.withdraw()
+    try:
+        yield top
+    finally:
+        destroy_tk_tree(top)
+
+
 @pytest.fixture(autouse=True)
-def _keep_the_scope_off_disk(monkeypatch):
-    """start_processing saves the scope; never into the developer config."""
-    monkeypatch.setattr("album_genre_tagger.app.suite_config.save_value", MagicMock())
+def isolated_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep every test away from the developer's suite config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 def _make_shell_app(parsed):
@@ -129,7 +153,10 @@ class TestApplyCliArgsDriven:
             auto_end=True,
             clear_logs=True,
             parallel_run=True,
+            min_coverage=75,
             recursive=True,
+            min_coverage_given=True,
+            recursive_given=True,
         )
         app, _, handler_cls = _make_shell_app(parsed)
         app._launched_from_driver = True
@@ -140,6 +167,7 @@ class TestApplyCliArgsDriven:
         app.auto_end_var.set.assert_called_once_with(True)
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
+        app.min_coverage.set.assert_called_once_with(75)
         app.recursive.set.assert_called_once_with(True)
 
     def test_handler_invoked_with_folder(self, tmp_path):
@@ -150,7 +178,7 @@ class TestApplyCliArgsDriven:
         _run_apply(app, handler_cls)
 
         handler.apply_cli_args.assert_called_once_with(
-            parsed, folder_var=app.folder_path
+            parsed, folder_var=app.folder_path, apply_app_specific=False
         )
 
     def test_auto_start_schedules_processing(self, tmp_path):
@@ -180,7 +208,21 @@ class TestApplyCliArgsStandalone:
         app.auto_end_var.set.assert_called_once_with(False)
         app.clear_logs_var.set.assert_called_once_with(False)
         app.parallel_var.set.assert_called_once_with(False)
+        app.min_coverage.set.assert_not_called()
         app.recursive.set.assert_not_called()
+
+    def test_folder_only_launch_keeps_saved_values(self, tmp_path):
+        from album_genre_tagger.utils.cli_args import GenreTaggerArgs
+
+        parsed = GenreTaggerArgs(folder_path=str(tmp_path))
+        app, handler, handler_cls = _make_shell_app(parsed)
+        _run_apply(app, handler_cls)
+
+        app.min_coverage.set.assert_not_called()
+        app.recursive.set.assert_not_called()
+        handler.apply_cli_args.assert_called_once_with(
+            parsed, folder_var=app.folder_path, apply_app_specific=False
+        )
 
     def test_no_handler_or_scheduling_without_folder(self):
         from album_genre_tagger.utils.cli_args import GenreTaggerArgs
@@ -280,7 +322,7 @@ class TestQueuedMarshalling:
         assert app._is_dry_run is False
         assert app._min_coverage == 72
         assert app._run_recursive is True
-        save.assert_called_once_with("album_genre_recursive", True)
+        save.assert_not_called()
         assert app._log_path == str(tmp_path / "AlbumGenre_Tagger_Log.txt")
         app._start_worker.assert_called_once_with(app._run, ())
 
@@ -571,7 +613,7 @@ class TestStartProcessingValidation:
         app.start_processing()
 
         mock_mb.showerror.assert_called_once_with(
-            "Error", "Coverage percentage must be between 0 and 100."
+            "Error", "Minimum Coverage (%) must be between 0 and 100."
         )
         app._start_worker.assert_not_called()
 
@@ -586,7 +628,7 @@ class TestStartProcessingValidation:
         app.start_processing()
 
         mock_mb.showerror.assert_called_once_with(
-            "Error", "Coverage percentage must be between 0 and 100."
+            "Error", "Minimum Coverage (%) must be between 0 and 100."
         )
         app._start_worker.assert_not_called()
 
@@ -1097,3 +1139,246 @@ class TestCompletionSeam:
 
         assert field in str(caught.value)
         assert not (tmp_path / "AlbumGenre_Tagger_Log.txt").exists()
+
+
+# ── Shared preferences and run-only CLI overrides (W3-3) ─────────────────
+
+
+class TestSharedPreferencesAndCliWiring:
+    """Changed in 4.1.0: W3-3 shares both settings and keeps overrides run-only."""
+
+    @staticmethod
+    def _snapshot(cfg_path: Path) -> dict[str, Any]:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        data.pop("last_directory", None)
+        data.pop("album_genre_tagger_window", None)
+        return data
+
+    @staticmethod
+    def _pinned_app(app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch) -> Any:
+        from album_genre_tagger.app import GenreConsolidatorApp
+
+        monkeypatch.setattr(
+            "album_genre_tagger.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["album_genre_tagger"])
+        return GenreConsolidatorApp(app_root)
+
+    def test_window_opens_on_both_saved_preferences(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from album_genre_tagger.utils import config as album_genre_config
+
+        album_genre_config.save_recursive(True)
+        album_genre_config.save_min_coverage(75)
+        before = self._snapshot(isolated_preferences)
+
+        app = self._pinned_app(app_root, monkeypatch)
+
+        assert app.recursive.get() is True
+        assert app.min_coverage.get() == 75
+        assert self._snapshot(isolated_preferences) == before
+
+    def test_folder_only_launch_keeps_saved_preferences_with_real_handler(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from album_genre_tagger.app import GenreConsolidatorApp
+        from album_genre_tagger.utils import config as album_genre_config
+
+        album_genre_config.save_recursive(True)
+        album_genre_config.save_min_coverage(75)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "album_genre_tagger.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(sys, "argv", ["album_genre_tagger", str(tmp_path)])
+
+        app = GenreConsolidatorApp(app_root)
+        app_root.update()
+
+        assert app.folder_path.get() == str(tmp_path)
+        assert app.recursive.get() is True
+        assert app.min_coverage.get() == 75
+        assert self._snapshot(isolated_preferences) == before
+
+    def test_a_coverage_only_override_keeps_the_saved_scope(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from album_genre_tagger.app import GenreConsolidatorApp
+        from album_genre_tagger.utils import config as album_genre_config
+
+        album_genre_config.save_recursive(True)
+        album_genre_config.save_min_coverage(75)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "album_genre_tagger.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "album_genre_tagger",
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--coverage",
+                "40",
+            ],
+        )
+
+        app = GenreConsolidatorApp(app_root)
+        app_root.update()
+
+        assert app.min_coverage.get() == 40
+        assert app.recursive.get() is True
+        assert self._snapshot(isolated_preferences) == before
+
+    def test_a_scope_only_override_keeps_the_saved_coverage(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from album_genre_tagger.app import GenreConsolidatorApp
+        from album_genre_tagger.utils import config as album_genre_config
+
+        album_genre_config.save_recursive(True)
+        album_genre_config.save_min_coverage(75)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "album_genre_tagger.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "album_genre_tagger",
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--no-recursive",
+            ],
+        )
+
+        app = GenreConsolidatorApp(app_root)
+        app_root.update()
+
+        assert app.recursive.get() is False
+        assert app.min_coverage.get() == 75
+        assert self._snapshot(isolated_preferences) == before
+
+    def test_cli_flags_override_run_without_saving_and_user_edits_persist(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from album_genre_tagger.app import GenreConsolidatorApp
+        from album_genre_tagger.utils import config as album_genre_config
+
+        album_genre_config.save_recursive(False)
+        album_genre_config.save_min_coverage(50)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "album_genre_tagger.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "album_genre_tagger",
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--coverage",
+                "75",
+                "--recursive",
+                "--clear-logs",
+                "--parallel-run",
+            ],
+        )
+
+        app = GenreConsolidatorApp(app_root)
+
+        assert app.min_coverage.get() == 75
+        assert app.recursive.get() is True
+
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:
+            app_root.update()
+            time.sleep(0.01)
+
+        assert self._snapshot(isolated_preferences) == before
+
+        app.min_coverage.set(80)
+        app.recursive.set(False)
+        app_root.update()
+
+        assert album_genre_config.load_min_coverage() == "80"
+        assert album_genre_config.load_recursive() is False
+
+    def test_deferred_auto_start_keeps_explicit_cli_values_without_saving(
+        self,
+        isolated_preferences: Path,
+        app_root: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        from album_genre_tagger.app import GenreConsolidatorApp
+        from album_genre_tagger.utils import config as album_genre_config
+
+        album_genre_config.save_recursive(False)
+        album_genre_config.save_min_coverage(50)
+        before = self._snapshot(isolated_preferences)
+        monkeypatch.setattr(
+            "album_genre_tagger.app.suite_config.load_last_directory", lambda: ""
+        )
+        monkeypatch.setattr(
+            suite_app.SuiteApp, "claim_folder_run", MagicMock(return_value=True)
+        )
+        fake_start = MagicMock()
+        monkeypatch.setattr(suite_app.SuiteApp, "_start_worker", fake_start)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "album_genre_tagger",
+                str(tmp_path),
+                "--dry",
+                "--start",
+                "--no-end",
+                "--coverage",
+                "75",
+                "--recursive",
+                "--clear-logs",
+                "--parallel-run",
+            ],
+        )
+
+        app = GenreConsolidatorApp(app_root)
+        deadline = time.monotonic() + 1.9
+        while time.monotonic() < deadline and fake_start.call_count == 0:
+            app_root.update()
+            time.sleep(0.01)
+        app_root.update()
+
+        assert fake_start.call_count == 1
+        assert app._min_coverage == 75
+        assert app._run_recursive is True
+        assert self._snapshot(isolated_preferences) == before

@@ -15,13 +15,19 @@ Changed in 3.3.0: the switch packs above the coverage field, in the shared
 global-options stage every Setup tab opens with.  The coverage gate is a
 slider over the 0-100 percent range the command accepts, showing its value
 above the track and the span to its right.
+Changed in 4.1.0: the coverage row comes from the shared parameter definition,
+so the window and card show the same label and bounds
+(PLAN_2026-12-26_parameter_consistency.md W3-3).
 """
 
 import tkinter as tk
 from typing import Any, Callable
 
-from audio_suite_shared import styles, ui_common
+from audio_suite_shared import styles
 from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
+from audio_suite_shared.ui_rows import spec_slider_row
+
+from ..core import parameters
 
 
 def build(
@@ -49,7 +55,7 @@ def build(
         parent:            Container frame provided by the notebook.
         folder_path:       Tk variable bound to the directory entry field.
         run_mode:          Tk variable bound to the mode combobox.
-        min_coverage:      Tk variable bound to the coverage entry.
+        min_coverage:      Tk variable bound to the coverage slider.
         recursive:         Optional Tk variable bound to the *Include
                            subfolders* switch (``None`` renders none).
         auto_start_var:    Tk variable bound to the Auto Start checkbox.
@@ -114,13 +120,11 @@ class _SetupFrame(BaseSetupFrame):
 
     def _build_options(self) -> None:
         # Minimum coverage
-        ui_common.slider_row(
+        spec_slider_row(
             self,
-            "Minimum Coverage (%)",
+            parameters.MIN_COVERAGE,
             self._min_coverage,
-            0,
-            100,
-            1,
+            label_width=28,
         )
         GuideLink(
             self,

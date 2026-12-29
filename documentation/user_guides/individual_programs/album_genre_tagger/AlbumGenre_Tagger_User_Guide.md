@@ -48,10 +48,10 @@ A file without tags, without TITLEGENRE, or with an unreadable tag is counted as
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the directory picker, run mode, the Minimum Coverage slider, shared run controls, presets, and the start button. The selected path must exist and be a directory. The last-used directory is restored from shared suite configuration when no path is supplied.
+Setup contains the directory picker, run mode, the Minimum Coverage slider, shared run controls, presets, and the start button. The selected path must exist and be a directory. The last-used directory is restored from shared suite configuration when no path is supplied. The scan scope and Minimum Coverage are saved once and shared with the Master Driver card, so either surface opens on the value the other last saved.
 
 - **Minimum Coverage (%): **A slider over the integers from 0 through 100, showing the chosen percentage above its track and the span at its right. The default is 50, meaning at least half of the audio files must have TITLEGENRE.
-- **Include subfolders: **Off by default. When ticked, each folder below the selected one is processed as its own album: Phase 1, the coverage gate and the Phase 2 write all apply per folder, and a folder that fails the gate is skipped while the others continue. The choice is remembered for the next run.
+- **Include subfolders: **Off by default. When ticked, each folder below the selected one is processed as its own album: Phase 1, the coverage gate and the Phase 2 write all apply per folder, and a folder that fails the gate is skipped while the others continue.
 - **Dry Run: **Reads and consolidates the data and reports what would be written without changing tags.
 - **Live Update: **Writes ALBUMGENRE and ALBUMDERIVED to the supported audio files after the coverage gate passes.
 - **Presets: **Save and reload the current run mode and minimum coverage through the shared suite configuration, or delete a saved preset.
@@ -100,7 +100,7 @@ The --coverage option accepts 0 through 100 and defaults to 50. The --recursive 
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Album Genre Tagger. The driver passes the shared directory, Dry Run or Live Update mode, start and end flags, the configured coverage value, and its Include subfolders switch. A driven launch can auto-start, while the child window displays inherited orchestration controls.
+From the Master Driver, open ENRICH and select Album Genre Tagger. The card shows the window's two controls in the same order and with the same labels: **Include subfolders** and **Minimum Coverage (%):**. Both settings are saved once and shared with the window, so either surface opens on what the other last saved. The driver passes the shared directory, Dry Run or Live Update mode, start and end flags, the configured coverage value, and its Include subfolders switch. A driven launch can auto-start, while the child window displays inherited orchestration controls.
 
 ## Troubleshooting
 
