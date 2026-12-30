@@ -19,6 +19,10 @@ applies only when nothing is saved.
 
 Changed in 3.2.0: the command takes the shared ``--recursive`` /
 ``--no-recursive`` pair; omitting it uses the scope the window last saved.
+Changed in 4.1.0: every option's default, type and bounds come from the shared
+parameter definitions, an out-of-range or off-step value is refused through
+the shared slider check, and omitting ``--parallel`` or ``--workers`` uses the
+saved setting too (W3-8).
 """
 
 from __future__ import annotations
@@ -33,28 +37,57 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
-    _opt_parallel,
-    _opt_workers,
     _run_tool,
     cli,
     finish_run,
     folder_run_lock,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+from audio_suite_shared.parameter_spec import ParameterSpec, slider_value_error
 
+from .core import parameters
 from .core.providers import get_provider_names
 from .utils import config as prefs
+
+
+def _slider_callback(spec: ParameterSpec) -> object:
+    """Return a Click callback that refuses a bad shared slider value."""
+
+    def _validate(ctx: click.Context, param: click.Parameter, value: object) -> object:
+        error = slider_value_error(spec, value)
+        if error:
+            raise click.BadParameter(error, ctx=ctx, param=param)
+        return value
+
+    return _validate
 
 
 @cli.command()
 @_opt_dir
 @_opt_dry_run
 @_opt_json
-@_opt_parallel
-@_opt_workers
+@click.option(
+    "--parallel/--no-parallel",
+    default=bool(parameters.PARALLEL.default),
+    help=(
+        "Use parallel network lookups. Omitting the flag uses the saved "
+        "setting; this value is the fallback."
+    ),
+)
+@click.option(
+    "--workers",
+    default=int(parameters.WORKERS.default),
+    type=int,
+    callback=_slider_callback(parameters.WORKERS),
+    help=(
+        f"Number of parallel workers ({int(parameters.WORKERS.minimum or 0)}-"
+        f"{int(parameters.WORKERS.maximum or 0)}; default: "
+        f"{int(parameters.WORKERS.default)}). Omitting the flag uses the saved "
+        "setting; this value is the fallback."
+    ),
+)
 @click.option(
     "--provider",
-    default=prefs.DEFAULT_PROVIDER,
+    default=parameters.PROVIDER.default,
     show_default=True,
     help=(
         "Lyric source provider. Choices: "
@@ -64,17 +97,22 @@ from .utils import config as prefs
 )
 @click.option(
     "--request-timeout",
-    default=prefs.DEFAULT_REQUEST_TIMEOUT,
+    default=float(parameters.TIMEOUT.default),
     type=float,
+    callback=_slider_callback(parameters.TIMEOUT),
     show_default=True,
     help=(
-        "Per-request timeout in seconds. Omitting the flag uses the saved "
-        "timeout; this value is the fallback."
+        "Per-request timeout in seconds ("
+        f"{int(parameters.TIMEOUT.minimum or 0)}-"
+        f"{int(parameters.TIMEOUT.maximum or 0)} in steps of "
+        f"{int(parameters.TIMEOUT.step or 1)}; default "
+        f"{float(parameters.TIMEOUT.default):g}). Omitting the flag uses the "
+        "saved timeout; this value is the fallback."
     ),
 )
 @click.option(
     "--skip-existing/--no-skip-existing",
-    default=prefs.DEFAULT_SKIP_EXISTING,
+    default=bool(parameters.SKIP_EXISTING.default),
     show_default=True,
     help=(
         "Skip files that already contain lyrics. Omitting the flag uses the "
@@ -83,7 +121,7 @@ from .utils import config as prefs
 )
 @click.option(
     "--plain-fallback/--no-plain-fallback",
-    default=prefs.DEFAULT_PLAIN_FALLBACK,
+    default=bool(parameters.PLAIN_FALLBACK.default),
     show_default=True,
     help=(
         "Store unsynced lyrics when no synced lyrics are available. Omitting "
@@ -93,7 +131,7 @@ from .utils import config as prefs
 @click.option(
     "--recursive/--no-recursive",
     "recursive",
-    default=DEFAULT_RECURSIVE_SCAN,
+    default=bool(parameters.RECURSIVE.default),
     help=(
         "Also read the selected folder's sub-folders. Omitting the flag "
         "uses the saved setting; this value is the fallback."
@@ -129,13 +167,17 @@ def lyrics(
     if ctx.get_parameter_source("provider") is ParameterSource.DEFAULT:
         provider = prefs.load_provider()
     if ctx.get_parameter_source("request_timeout") is ParameterSource.DEFAULT:
-        request_timeout = prefs.load_request_timeout()
+        request_timeout = float(prefs.load_request_timeout())
     if ctx.get_parameter_source("skip_existing") is ParameterSource.DEFAULT:
         skip_existing = prefs.load_skip_existing()
     if ctx.get_parameter_source("plain_fallback") is ParameterSource.DEFAULT:
         plain_fallback = prefs.load_plain_fallback()
     if ctx.get_parameter_source("recursive") is ParameterSource.DEFAULT:
         recursive = prefs.load_recursive()
+    if ctx.get_parameter_source("parallel") is ParameterSource.DEFAULT:
+        parallel = prefs.load_parallel()
+    if ctx.get_parameter_source("workers") is ParameterSource.DEFAULT:
+        workers = int(prefs.load_workers())
 
     try:
         get_provider(provider)

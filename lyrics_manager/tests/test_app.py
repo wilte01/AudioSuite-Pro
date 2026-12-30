@@ -15,10 +15,16 @@ Changed in 2.9.0: the _open_folder tests patch the shared helper (A1).
 Changed in 2.9.0: the window composes ``SuiteApp``, so the shell's widget names
 and ``_on_error`` replace the base's, the run mode is the ``_run_mode`` snapshot
 and the presets are the shared ``ui_presets`` store (C1 stage 2).
+Changed in 4.1.0: locks the shared preference lifecycle, given-only run-only
+CLI overrides, run-start snapshot without saving and the shared slider
+validation (W3-8).
 """
 
 from __future__ import annotations
 
+import json
+import sys
+import tkinter as tk
 from pathlib import Path
 from queue import Queue
 from typing import Any
@@ -28,6 +34,21 @@ import pytest
 
 from audio_suite_shared.cli_dataclasses import LyricsArgs
 from lyrics_manager.app import LyricsManagerApp
+
+
+@pytest.fixture(autouse=True)
+def _isolated_suite_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep preference reads and writes away from the developer's config."""
+    import audio_suite_shared.suite_config as suite_config
+
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 def _make_shell_app():
@@ -80,7 +101,7 @@ class TestApplyCliArgsDriven:
             app._apply_cli_args()
         return app, handler, parsed
 
-    def test_inherited_values_applied_to_panel_vars(self):
+    def test_given_values_applied_to_panel_vars(self):
         app, _, _ = self._run(
             LyricsArgs(
                 folder_path="D:/Music",
@@ -93,6 +114,17 @@ class TestApplyCliArgsDriven:
                 request_timeout=15.0,
                 skip_existing=True,
                 plain_fallback=True,
+                parallel_mode=True,
+                max_workers=3,
+                recursive=True,
+                mode_given=True,
+                provider_given=True,
+                request_timeout_given=True,
+                skip_existing_given=True,
+                plain_fallback_given=True,
+                parallel_mode_given=True,
+                max_workers_given=True,
+                recursive_given=True,
             )
         )
         app.run_mode.set.assert_called_once_with("Live Update")
@@ -101,31 +133,72 @@ class TestApplyCliArgsDriven:
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
         app.provider.set.assert_called_once_with("lrclib")
-        app.request_timeout.set.assert_called_once_with("15.0")
+        app.request_timeout.set.assert_called_once_with("15")
         app.skip_existing.set.assert_called_once_with(True)
         app.plain_fallback.set.assert_called_once_with(True)
+        app.parallel_mode.set.assert_called_once_with(True)
+        app.max_workers.set.assert_called_once_with(3)
+        app.recursive.set.assert_called_once_with(True)
+        assert app.auto_end is True
 
-    def test_lyrics_options_applied_before_early_return(self):
-        """Tool options must be mirrored even with no folder argument."""
+    def test_ungiven_options_keep_saved_values(self):
+        app, _, _ = self._run(
+            LyricsArgs(
+                folder_path="D:/Music",
+                provider="sidecar",
+                provider_given=True,
+            )
+        )
+        app.provider.set.assert_called_once_with("sidecar")
+        for attr in (
+            "run_mode",
+            "request_timeout",
+            "skip_existing",
+            "plain_fallback",
+            "parallel_mode",
+            "max_workers",
+            "recursive",
+        ):
+            getattr(app, attr).set.assert_not_called()
+        app.auto_start_var.set.assert_called_once_with(False)
+        app.auto_end_var.set.assert_called_once_with(False)
+        app.clear_logs_var.set.assert_called_once_with(False)
+        app.parallel_var.set.assert_called_once_with(False)
+
+    def test_no_folder_applies_nothing(self):
         app = _make_shell_app()
         handler = MagicMock()
         handler_cls = MagicMock(return_value=handler)
         parsed = LyricsArgs(
-            provider="lrclib",
+            provider="sidecar",
             request_timeout=20.0,
             skip_existing=False,
             plain_fallback=False,
+            provider_given=True,
+            request_timeout_given=True,
+            skip_existing_given=True,
+            plain_fallback_given=True,
         )
         with (
             patch("lyrics_manager.utils.cli_args.parse", return_value=parsed),
             patch("lyrics_manager.app.UniversalCLIHandler", handler_cls),
         ):
             app._apply_cli_args()
-        app.provider.set.assert_called_once_with("lrclib")
-        app.request_timeout.set.assert_called_once_with("20.0")
-        app.skip_existing.set.assert_called_once_with(False)
-        app.plain_fallback.set.assert_called_once_with(False)
+        for attr in (
+            "folder_path",
+            "run_mode",
+            "provider",
+            "request_timeout",
+            "skip_existing",
+            "plain_fallback",
+            "auto_start_var",
+            "auto_end_var",
+            "clear_logs_var",
+            "parallel_var",
+        ):
+            getattr(app, attr).set.assert_not_called()
         handler.apply_cli_args.assert_not_called()
+        app.root.after.assert_not_called()
 
     def test_handler_invoked_with_folder_and_auto_start(self):
         app, handler, parsed = self._run(LyricsArgs(folder_path="D:/Music"))
@@ -133,6 +206,7 @@ class TestApplyCliArgsDriven:
             parsed,
             folder_var=app.folder_path,
             auto_start_func=app.start_processing,
+            apply_app_specific=False,
         )
 
     def test_auto_start_schedules_processing(self):
@@ -153,21 +227,6 @@ class TestApplyCliArgsDriven:
 
 
 class TestApplyCliArgsStandalone:
-    def test_defaults_applied_to_panel_vars(self):
-        app = _make_shell_app()
-        handler_cls = MagicMock(return_value=MagicMock())
-        with (
-            patch("lyrics_manager.utils.cli_args.parse", return_value=LyricsArgs()),
-            patch("lyrics_manager.app.UniversalCLIHandler", handler_cls),
-        ):
-            app._apply_cli_args()
-        app.run_mode.set.assert_called_once_with("Dry Run")
-        app.auto_start_var.set.assert_called_once_with(False)
-        app.auto_end_var.set.assert_called_once_with(False)
-        app.clear_logs_var.set.assert_called_once_with(False)
-        app.parallel_var.set.assert_called_once_with(False)
-        app.provider.set.assert_called_with("lrclib")
-
     def test_no_handler_or_scheduling_without_folder(self):
         app = _make_shell_app()
         handler = MagicMock()
@@ -177,8 +236,9 @@ class TestApplyCliArgsStandalone:
             patch("lyrics_manager.app.UniversalCLIHandler", handler_cls),
         ):
             app._apply_cli_args()
-        app.run_mode.set.assert_called_once_with("Dry Run")
-        handler.apply_cli_args.assert_not_called()
+        app.run_mode.set.assert_not_called()
+        app.provider.set.assert_not_called()
+        handler_cls.assert_not_called()
         app.root.after.assert_not_called()
 
 
@@ -315,7 +375,21 @@ class TestStartProcessingValidation:
             patch("lyrics_manager.app.messagebox.showerror") as showerror,
         ):
             app.start_processing()
-        assert "greater than zero" in str(showerror.call_args)
+        assert "between 1 and 60" in str(showerror.call_args)
+
+    def test_off_step_timeout_rejected(self, tmp_path: Path):
+        (tmp_path / "track.mp3").touch()
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        app.provider.get.return_value = "lrclib"
+        app.request_timeout.get.return_value = "15.5"
+        with (
+            patch("lyrics_manager.app.is_supported_format", return_value=True),
+            patch("lyrics_manager.app.get_provider"),
+            patch("lyrics_manager.app.messagebox.showerror") as showerror,
+        ):
+            app.start_processing()
+        assert "steps of 1" in str(showerror.call_args)
 
     def test_zero_workers_rejected(self, tmp_path: Path):
         (tmp_path / "track.mp3").touch()
@@ -331,6 +405,23 @@ class TestStartProcessingValidation:
         ):
             app.start_processing()
         assert "Invalid Workers" in str(showerror.call_args)
+        assert "between 1 and 8" in str(showerror.call_args)
+
+    def test_workers_above_the_shared_ceiling_rejected(self, tmp_path: Path):
+        (tmp_path / "track.mp3").touch()
+        app = _make_shell_app()
+        app.folder_path.get.return_value = str(tmp_path)
+        app.provider.get.return_value = "lrclib"
+        app.request_timeout.get.return_value = "10"
+        app.max_workers.get.return_value = 9
+        with (
+            patch("lyrics_manager.app.is_supported_format", return_value=True),
+            patch("lyrics_manager.app.get_provider"),
+            patch("lyrics_manager.app.messagebox.showerror") as showerror,
+        ):
+            app.start_processing()
+        assert "Invalid Workers" in str(showerror.call_args)
+        assert "between 1 and 8" in str(showerror.call_args)
 
 
 class TestStartProcessingSuccess:
@@ -347,7 +438,7 @@ class TestStartProcessingSuccess:
         app.max_workers.get.return_value = 4
         return app
 
-    def test_persists_settings(self, tmp_path: Path):
+    def test_run_start_saves_nothing(self, tmp_path: Path):
         from contextlib import ExitStack
 
         app = self._valid_app(tmp_path)
@@ -362,9 +453,7 @@ class TestStartProcessingSuccess:
             stack.enter_context(patch("lyrics_manager.app.threading.Thread"))
             stack.enter_context(patch("lyrics_manager.app.logger"))
             app.start_processing()
-        save.assert_any_call("lyrics_provider", "lrclib")
-        save.assert_any_call("lyrics_request_timeout", 10.0)
-        save.assert_any_call("lyrics_max_workers", 4)
+        save.assert_not_called()
 
     def test_spawns_background_thread(self, tmp_path: Path):
         from contextlib import ExitStack
@@ -421,11 +510,11 @@ class TestTypedWorkersAboveTheSlotGrid:
         app.skip_existing.get.return_value = True
         app.plain_fallback.get.return_value = True
         app.parallel_mode.get.return_value = False
-        app.max_workers.get.return_value = 12
+        app.max_workers.get.return_value = 4
         app._safe_slot_vars = [MagicMock(), MagicMock()]
         return app
 
-    def test_start_processing_caps_warns_and_persists(self, tmp_path: Path):
+    def test_start_processing_caps_and_warns_without_saving(self, tmp_path: Path):
         from contextlib import ExitStack
 
         app = self._app_above_the_grid(tmp_path)
@@ -437,7 +526,9 @@ class TestTypedWorkersAboveTheSlotGrid:
             save = stack.enter_context(
                 patch("lyrics_manager.app._suite_config.save_value")
             )
-            stack.enter_context(patch("lyrics_manager.app.threading.Thread"))
+            thread_cls = stack.enter_context(
+                patch("lyrics_manager.app.threading.Thread")
+            )
             stack.enter_context(patch("lyrics_manager.app.logger"))
             dialogs = stack.enter_context(
                 patch("audio_suite_shared.ui_common.messagebox")
@@ -445,8 +536,9 @@ class TestTypedWorkersAboveTheSlotGrid:
             app.start_processing()
 
         dialogs.showwarning.assert_called_once()
-        app.max_workers.set.assert_called_once_with(2)
-        save.assert_any_call("lyrics_max_workers", 2)
+        app.max_workers.set.assert_not_called()
+        save.assert_not_called()
+        assert thread_cls.call_args.kwargs["args"][7] == 2
 
     def test_run_fetch_caps_workers_set_outside_start_processing(self, tmp_path: Path):
         app = _make_shell_app()
@@ -603,11 +695,13 @@ class TestPresets:
         app.plain_fallback.get.return_value = False
         app.parallel_mode.get.return_value = True
         app.max_workers.get.return_value = 6
+        app.recursive.get.return_value = True
         app.run_mode.get.return_value = "Dry Run"
         settings = app._collect_settings()
         assert settings["provider"] == "lrclib"
         assert settings["request_timeout"] == "15"
         assert settings["max_workers"] == 6
+        assert settings["recursive"] is True
 
     def test_apply_preset_sets_vars(self):
         app = _make_shell_app()
@@ -619,6 +713,7 @@ class TestPresets:
                 "plain_fallback": True,
                 "parallel_mode": True,
                 "max_workers": 8,
+                "recursive": True,
                 "run_mode": "Live Update",
             }
         )
@@ -627,6 +722,7 @@ class TestPresets:
         app.skip_existing.set.assert_called_once_with(False)
         app.plain_fallback.set.assert_called_once_with(True)
         app.max_workers.set.assert_called_once_with(8)
+        app.recursive.set.assert_called_once_with(True)
 
     def test_preset_selected_loads_the_stored_settings(self):
         app = _make_shell_app()
@@ -725,12 +821,14 @@ class TestConstruction:
         app, before = self._build(root)
         try:
             assert app.provider.get() == "lrclib"
+            assert app.request_timeout.get() == "10"
             assert app.parallel_mode.get() is False
             from audio_suite_shared.constants import default_max_workers
 
             assert app.max_workers.get() == default_max_workers()
             assert app.skip_existing.get() is True
             assert app.plain_fallback.get() is True
+            assert app.recursive.get() is False
             assert app.run_mode.get() == "Dry Run"
         finally:
             for w in set(root.winfo_children()) - before:
@@ -930,7 +1028,9 @@ class TestRecursiveScope:
         app.recursive.get.return_value = True
         return app
 
-    def test_the_choice_is_saved_and_handed_to_the_worker(self, tmp_path: Path) -> None:
+    def test_the_choice_is_snapshotted_and_handed_to_the_worker(
+        self, tmp_path: Path
+    ) -> None:
         from contextlib import ExitStack
 
         app = self._app(tmp_path)
@@ -947,7 +1047,7 @@ class TestRecursiveScope:
             )
             stack.enter_context(patch("lyrics_manager.app.logger"))
             app.start_processing()
-        save.assert_any_call("lyrics_recursive", True)
+        save.assert_not_called()
         assert thread_cls.call_args.kwargs["args"][8] is True
 
     @pytest.mark.parametrize(
@@ -984,3 +1084,249 @@ class TestRecursiveScope:
             )
         report = Path(app._log_path).read_text(encoding="utf-8")
         assert line in report
+
+
+def _build_real_window(
+    root: tk.Misc, monkeypatch: pytest.MonkeyPatch, argv: list[str]
+) -> tuple[LyricsManagerApp, tk.Toplevel]:
+    """Construct the real window on a hidden Toplevel with *argv*."""
+    top = tk.Toplevel(root)
+    top.withdraw()
+    monkeypatch.setattr(sys, "argv", argv)
+    with (
+        patch(
+            "audio_suite_shared.suite_app.bootstrap_tool_app",
+            return_value=(MagicMock(), None),
+        ),
+        patch(
+            "lyrics_manager.app._suite_config.load_last_directory",
+            return_value="",
+        ),
+        patch(
+            "lyrics_manager.app.cli_args.was_launched_from_driver",
+            return_value=False,
+        ),
+    ):
+        app = LyricsManagerApp(top)
+    return app, top
+
+
+def _close_window(top: tk.Toplevel) -> None:
+    """Cancel pending Tk timers, then destroy the test window."""
+    for timer_id in top.tk.call("after", "info"):
+        top.after_cancel(str(timer_id))
+    top.destroy()
+
+
+def _saved_snapshot() -> dict[str, Any]:
+    """Return the saved config without window geometry or last directory."""
+    import audio_suite_shared.suite_config as suite_config
+
+    suite_config._invalidate_cache()
+    if not suite_config.CONFIG_PATH.exists():
+        return {}
+    data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+    return {
+        key: value
+        for key, value in data.items()
+        if key not in {"lyrics_manager_window", "last_directory"}
+    }
+
+
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W3-8: edits save, and CLI overrides never rewrite the saved store."""
+
+    def test_fresh_window_opens_on_the_saved_defaults(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared.constants import default_max_workers
+
+        app, top = _build_real_window(root, monkeypatch, ["lyrics_manager"])
+        try:
+            assert app.provider.get() == "lrclib"
+            assert app.request_timeout.get() == "10"
+            assert app.skip_existing.get() is True
+            assert app.plain_fallback.get() is True
+            assert app.recursive.get() is False
+            assert app.parallel_mode.get() is False
+            assert app.max_workers.get() == default_max_workers()
+        finally:
+            _close_window(top)
+
+    def test_user_edits_save_all_seven_for_the_card(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from lyrics_manager.utils import config as prefs
+        from master_driver.state.app_state import AppState
+
+        app, top = _build_real_window(root, monkeypatch, ["lyrics_manager"])
+        try:
+            app.provider.set("sidecar")
+            app.request_timeout.set("15")
+            app.skip_existing.set(False)
+            app.plain_fallback.set(False)
+            app.parallel_mode.set(True)
+            app.max_workers.set(3)
+            app.recursive.set(True)
+
+            assert prefs.load_provider() == "sidecar"
+            assert prefs.load_request_timeout() == "15"
+            assert prefs.load_skip_existing() is False
+            assert prefs.load_plain_fallback() is False
+            assert prefs.load_parallel() is True
+            assert prefs.load_workers() == "3"
+            assert prefs.load_recursive() is True
+
+            card = AppState(master=top)
+            assert card.lyrics_provider.get() == "sidecar"
+            assert card.lyrics_request_timeout.get() == "15"
+            assert card.lyrics_skip_existing.get() is False
+            assert card.lyrics_plain_fallback.get() is False
+            assert card.lyrics_parallel.get() is True
+            assert card.lyrics_workers.get() == "3"
+            assert card.lyrics_recursive.get() is True
+        finally:
+            _close_window(top)
+
+    def test_folder_only_launch_keeps_saved_settings(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from lyrics_manager.utils import config as prefs
+
+        prefs.save_provider("sidecar")
+        prefs.save_request_timeout(20)
+        prefs.save_skip_existing(False)
+        prefs.save_plain_fallback(False)
+        prefs.save_parallel(True)
+        prefs.save_workers(3)
+        prefs.save_recursive(True)
+        before = _saved_snapshot()
+
+        app, top = _build_real_window(
+            root,
+            monkeypatch,
+            [
+                "Lyrics_Manager.pyw",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+            ],
+        )
+        try:
+            assert app.provider.get() == "sidecar"
+            assert app.request_timeout.get() == "20"
+            assert app.skip_existing.get() is False
+            assert app.plain_fallback.get() is False
+            assert app.recursive.get() is True
+            assert app.parallel_mode.get() is True
+            assert app.max_workers.get() == 3
+            assert _saved_snapshot() == before
+        finally:
+            _close_window(top)
+
+    def test_given_cli_overrides_apply_for_the_run_only(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from lyrics_manager.utils import config as prefs
+
+        prefs.save_provider("sidecar")
+        prefs.save_request_timeout(20)
+        prefs.save_skip_existing(False)
+        prefs.save_plain_fallback(False)
+        prefs.save_parallel(True)
+        prefs.save_workers(4)
+        prefs.save_recursive(True)
+        before = _saved_snapshot()
+
+        app, top = _build_real_window(
+            root,
+            monkeypatch,
+            [
+                "Lyrics_Manager.pyw",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--provider",
+                "lrclib",
+                "--request-timeout",
+                "30",
+                "--skip-existing",
+                "--plain-fallback",
+                "--no-parallel",
+                "--workers",
+                "1",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.provider.get() == "lrclib"
+            assert app.request_timeout.get() == "30"
+            assert app.skip_existing.get() is True
+            assert app.plain_fallback.get() is True
+            assert app.parallel_mode.get() is False
+            assert app.max_workers.get() == 1
+            assert app.recursive.get() is False
+            assert _saved_snapshot() == before
+        finally:
+            _close_window(top)
+
+    def test_deferred_auto_start_keeps_cli_values_without_saving(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from lyrics_manager.utils import config as prefs
+
+        (tmp_path / "track.mp3").touch()
+        prefs.save_provider("sidecar")
+        prefs.save_request_timeout(12)
+        prefs.save_skip_existing(False)
+        prefs.save_plain_fallback(True)
+        prefs.save_parallel(False)
+        prefs.save_workers(4)
+        prefs.save_recursive(True)
+        before = _saved_snapshot()
+
+        app, top = _build_real_window(
+            root,
+            monkeypatch,
+            [
+                "Lyrics_Manager.pyw",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--start",
+                "--no-end",
+                "--request-timeout",
+                "25",
+                "--workers",
+                "3",
+                "--parallel",
+                "--skip-existing",
+            ],
+        )
+        try:
+            with (
+                patch.object(app, "claim_folder_run", return_value=True),
+                patch("lyrics_manager.app.is_supported_format", return_value=True),
+                patch("lyrics_manager.app.get_provider"),
+                patch("lyrics_manager.app.threading.Thread") as thread_cls,
+                patch("lyrics_manager.app.logger"),
+            ):
+                app.start_processing()
+
+            args = thread_cls.call_args.kwargs["args"]
+            assert args[2] == "sidecar"  # saved provider, not given
+            assert args[3] == 25.0
+            assert args[4] is True
+            assert args[5] is True
+            assert args[6] is True
+            assert args[7] == 3
+            assert args[8] is True
+            assert app.request_timeout.get() == "25"
+            assert app.max_workers.get() == 3
+            assert _saved_snapshot() == before
+        finally:
+            _close_window(top)

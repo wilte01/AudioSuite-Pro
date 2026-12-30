@@ -26,7 +26,9 @@ two-ended range from the same pieces as the standalone tools.
 # instead of rebuilding its widgets on every format change.
 # Changed in 3.6.0: slider tracks use ``styles.BG_TROUGH`` so they stay visible
 # in both themes.
-# Changed in 4.1.0: rows can be built from a shared ``ParameterSpec``, a card
+# Changed in 4.1.0: a spec choice combobox carries the theme foreground and
+# background so its text follows Dark and System(Dark) themes (W3-8).  Rows can
+# be built from a shared ``ParameterSpec``, a card
 # combobox can bind its displayed labels to a stored-id variable, and both
 # surfaces can build a multi-line pattern box from the same spec
 # (PLAN_2026-12-26_parameter_consistency.md P0-3, CT-3, W2-2).  A folder field
@@ -219,6 +221,8 @@ def _spec_choice_row_base(
         state="readonly",
         width=combo_width,
         font=styles.FONT_BODY,
+        foreground=styles.FG_MAIN,
+        background=styles.BG_WHITE,
     )
     combo.pack(side=tk.LEFT, padx=6)
     return combo

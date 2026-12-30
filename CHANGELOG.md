@@ -23,6 +23,26 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Lyrics Manager card and window now show the same controls on the same
+  rows with the same wording and saved values.** Both surfaces label the
+  timeout `Request Timeout (s):`, offer the same read-only **Lyric Source:**
+  combobox listing registered providers (currently `lrclib`/`sidecar`; the
+  card's free-text box is gone), and use the
+  canonical `Include subfolders`, `Skip files that already have lyrics`,
+  `Store unsynced lyrics when no synced lyrics are available`,
+  `Parallel Processing` and `Workers:` controls in the same order. The card's
+  old plain-lyrics wording and the window's ThreadPoolExecutor caption are
+  gone. The timeout is a 1 to 60 second slider in 1-second steps starting at
+  10, and workers is a 1 to 8 slider starting at one per logical CPU capped at
+  8. All seven settings are saved once and shared between the window and the
+  card, so either surface opens on the value the other last saved; an old
+  card-only saved value is read until a shared value is saved, after which the
+  shared value wins. A folder-only launch keeps the saved settings, and an
+  explicit command-line flag overrides only its own setting for that run
+  without changing the saved value; omitting `--parallel` or `--workers` now
+  uses the saved setting too. The command line refuses a timeout off the
+  1-second step or outside 1 to 60 seconds, and a worker count outside 1 to
+  8, with a message instead of clamping it.
 - **Mood Analyzer card and window now show the same controls on the same rows
   with the same wording and saved values.** Both surfaces label the analysis
   length `Analysis Duration (s):` (the window's old

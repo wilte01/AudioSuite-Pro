@@ -1,6 +1,9 @@
 """
 Lock: one driver handshake, proven against each tool's real parser.
 
+Changed in 4.1.0: Lyrics Manager joins the driven table, its seven card options
+round-trip with given flags, and the table holds 33 tools (23 driven, 10
+exceptions) (W3-8).
 Changed in 4.1.0: Mood Analyzer joins the driven table, its four card options
 round-trip with given flags, and the table holds 33 tools (22 driven, 11
 exceptions) (W3-7).
@@ -141,6 +144,13 @@ class _DriverState:
         "mood_parallel": False,
         "mood_workers": "2",
         "mood_recursive": True,
+        "lyrics_provider": "sidecar",
+        "lyrics_request_timeout": "30",
+        "lyrics_skip_existing": False,
+        "lyrics_plain_fallback": False,
+        "lyrics_parallel": True,
+        "lyrics_workers": "2",
+        "lyrics_recursive": True,
         "rg_lufs": "-16.0",
         "rg_tag_mode": "auto",
         "album_genre_coverage": "50",
@@ -281,7 +291,7 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "key": ToolSpec("key_detector.utils.cli_args"),
     "mood_analyzer": ToolSpec("mood_analyzer.utils.cli_args"),
     "art": ToolSpec("album_art_sync.utils.cli_args"),
-    "lyrics_manager": ToolSpec(reason=_UNCHANGED),
+    "lyrics_manager": ToolSpec("lyrics_manager.utils.cli_args"),
     "converter": ToolSpec(reason=_UNCHANGED),
     "pitch_time": ToolSpec("pitch_time.utils.cli_args"),
     "cue_sheet": ToolSpec("cue_sheet.utils.cli_args"),
@@ -375,12 +385,12 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        # Changed in 4.1.0: Mood Analyzer joins the driven table (W3-7), so the
-        # table holds 33, 22 are driven and the exceptions 11.
+        # Changed in 4.1.0: Lyrics Manager joins the driven table (W3-8), so
+        # the table holds 33, 23 are driven and the exceptions 10.
         assert len(HANDSHAKE_TOOLS) == 33
-        assert len(DRIVEN_TOOLS) == 22, DRIVEN_TOOLS
+        assert len(DRIVEN_TOOLS) == 23, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
-        assert len(excluded) == 11
+        assert len(excluded) == 10
 
 
 class TestTheParserAgreesWithTheGrammar:
@@ -629,6 +639,49 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.parallel_mode_given is True
         assert parsed.max_workers_given is True
         assert parsed.recursive_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_lyrics_card_options_survive_the_driver_argv(self, tmp_path: Path) -> None:
+        """W3-8: the card's seven settings round-trip with their given flags."""
+        import lyrics_manager.utils.cli_args as lyrics_cli
+
+        state = _DriverState(tmp_path)
+        state.lyrics_provider = _Var("sidecar")
+        state.lyrics_request_timeout = _Var("30")
+        state.lyrics_skip_existing = _Var(False)
+        state.lyrics_plain_fallback = _Var(False)
+        state.lyrics_parallel = _Var(True)
+        state.lyrics_workers = _Var("6")
+        state.lyrics_recursive = _Var(False)
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_enrich_args(state)
+            if manifest.id == "lyrics_manager"
+        )
+
+        parsed = lyrics_cli.parse(["Lyrics_Manager.pyw", *argv])
+
+        assert parsed.provider == "sidecar"
+        assert parsed.request_timeout == 30.0
+        assert parsed.skip_existing is False
+        assert parsed.plain_fallback is False
+        assert parsed.parallel_mode is True
+        assert parsed.max_workers == 6
+        assert parsed.recursive is False
+        assert parsed.provider_given is True
+        assert parsed.request_timeout_given is True
+        assert parsed.skip_existing_given is True
+        assert parsed.plain_fallback_given is True
+        assert parsed.parallel_mode_given is True
+        assert parsed.max_workers_given is True
+        assert parsed.recursive_given is True
+        assert parsed.mode_given is True
         assert parsed.live_mode is True
         assert parsed.auto_start is True
         assert parsed.auto_end is True

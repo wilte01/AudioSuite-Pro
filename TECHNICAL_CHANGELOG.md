@@ -17,6 +17,64 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Lyrics Manager parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-8).** New
+  `lyrics_manager/core/parameters.py` holds the seven ordered specs
+  (`RECURSIVE`, `PROVIDER`, `TIMEOUT`, `SKIP_EXISTING`, `PLAIN_FALLBACK`,
+  `PARALLEL`, `WORKERS`), the shared saved keys (`lyrics_recursive`,
+  `lyrics_provider`, `lyrics_request_timeout`, `lyrics_skip_existing`,
+  `lyrics_plain_fallback`, `lyrics_parallel_mode`, `lyrics_max_workers`),
+  `STATE_VARIABLES`, `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`,
+  `CARD_SETTING_ALIASES` and the normaliser functions. The canonical labels
+  are `Include subfolders`, `Lyric Source:`, `Request Timeout (s):`,
+  `Skip files that already have lyrics`, `Store unsynced lyrics when no
+  synced lyrics are available`, `Parallel Processing` and `Workers:`, with
+  defaults `False`, `lrclib`, `10.0`, `True`, `True`, `False` and the machine
+  worker default capped at 8; the provider choices come from the live
+  provider registry (currently `lrclib` and `sidecar`), the timeout is a
+  1-60 step-1 slider and workers a 1-8 step-1
+  slider on both surfaces. `lyrics_manager/utils/config.py` loads and saves
+  all seven settings through `suite_config.load_shared_preference` with the
+  old nested card keys as fallbacks and exposes `PREFERENCE_SAVERS`; new
+  `lyrics_manager/ui/rows.py` shares `parallel_row()` and the idempotent
+  `trace_preferences()`. `ui/setup_tab.py` is rebuilt on `BaseSetupFrame` with
+  `spec_choice_row`, `spec_slider_row`, the shared parallel row and the
+  canonical labels, so the old ThreadPoolExecutor caption is gone;
+  `audio_suite_shared/ui_rows.py` gives spec choice comboboxes the theme
+  foreground and background so the new card control passes the contrast lock.
+  `master_driver/ui/cards/lyrics_manager_card.py` replaces the free-text
+  provider entry with `add_spec_choice_row`, rebuilds the card from the
+  shared rows and specs and adds idempotent preference traces.
+  `lyrics_manager/app.py` seeds all seven variables from the shared store,
+  installs write traces after `_apply_cli_args` so user edits save while CLI
+  and launcher overrides stay run-only, applies each value only when the
+  parser records its given flag, removes the run-start saves, adds the
+  recursive field to presets, sets `SAVE_RUN_SETTINGS_ON_START = False` and
+  caps workers in `_cap_workers`, with run starts passing `save=False` and
+  slider edits saving through `_on_workers_changed`.
+  `lyrics_manager/cli.py` derives every
+  option default and type from the specs, refuses out-of-range or off-step
+  timeout/worker values through `slider_value_error` in Click callbacks, and
+  reads saved parallel and worker values when those flags are omitted.
+  `audio_suite_shared/cli_dataclasses.py` adds the given flags and
+  `mode_given` to `LyricsArgs`; `lyrics_manager/utils/cli_args.py` sets them
+  and validates parsed timeout/worker values with the shared helper.
+  `master_driver/state/app_state.py` seeds all seven card variables from the
+  shared store and declares them external with aliases for the old nested
+  keys. Lyrics Manager joins the driven table in
+  `tests/test_driver_handshake_contract.py` with a real builder-to-parser
+  round trip for all seven options and display mirrors, bringing the contract
+  to 33 tools (23 driven, 10 excluded). `tests/test_parameter_parity.py` adds
+  `EXPECTED_LYRICS`, `TestLyricsParity` and the
+  `lyrics_manager.core.parameters` external-card-setting entry, and makes
+  Lyrics Manager live. New tests: `lyrics_manager/tests/test_parameters.py`
+  and `test_config.py`; expanded setup-tab, CLI, CLI-args, app, card,
+  AppState, parity, recursive-default, preference-lock and handshake tests
+  cover shared saved values, legacy fallback, isolated-config real-window
+  lifecycles, folder-only launches, run-only CLI overrides that leave saved
+  JSON unchanged through deferred auto-start, user edits and builder-to-parser
+  round trips. Guides, the Setup figure, buyer figures, the changed-in
+  baseline and the plan decision log are updated.
 - **Mood Analyzer parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-7).** New
   `mood_analyzer/core/parameters.py` holds the four ordered specs (`RECURSIVE`,

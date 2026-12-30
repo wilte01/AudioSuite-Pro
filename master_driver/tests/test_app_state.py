@@ -6,6 +6,8 @@ Changed in 4.1.0: W3-2 shares the four ReplayGain Analyzer settings and
 locks the card-change, card-settings and legacy-migration paths.
 Changed in 4.1.0: W3-3 shares Album Genre Tagger's scope and coverage and
 locks the card-change, card-settings and legacy-migration paths.
+Changed in 4.1.0: W3-8 shares Lyrics Manager's seven settings and locks their
+window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-7 shares Mood Analyzer's four settings and locks their
 window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-6 shares Key Detector's four settings and locks their
@@ -471,7 +473,7 @@ class TestAppStateDefaults:
         assert state.lyrics_provider.get() == "lrclib"
 
     def test_lyrics_request_timeout_default(self, state):
-        assert state.lyrics_request_timeout.get() == "10.0"
+        assert state.lyrics_request_timeout.get() == "10"
 
     def test_lyrics_skip_existing_default_true(self, state):
         assert state.lyrics_skip_existing.get() is True
@@ -2628,5 +2630,128 @@ class TestMoodSharedPreferences:
             "mood_duration",
             "mood_parallel",
             "mood_workers",
+        ):
+            assert key not in data["card_settings"]
+
+
+class TestLyricsSharedPreferences:
+    """Changed in 4.1.0: W3-8 gives Lyrics Manager one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from lyrics_manager.utils import config as lyrics_config
+
+        suite_config._invalidate_cache()
+        lyrics_config.save_provider("sidecar")
+        lyrics_config.save_request_timeout("15")
+        lyrics_config.save_skip_existing(False)
+        lyrics_config.save_plain_fallback(False)
+        lyrics_config.save_recursive(True)
+        lyrics_config.save_parallel(True)
+        lyrics_config.save_workers("2")
+
+        fresh = AppState()
+
+        assert fresh.lyrics_provider.get() == "sidecar"
+        assert fresh.lyrics_request_timeout.get() == "15"
+        assert fresh.lyrics_skip_existing.get() is False
+        assert fresh.lyrics_plain_fallback.get() is False
+        assert fresh.lyrics_recursive.get() is True
+        assert fresh.lyrics_parallel.get() is True
+        assert fresh.lyrics_workers.get() == "2"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from lyrics_manager.utils import config as lyrics_config
+        from master_driver.ui.cards import lyrics_manager_card
+
+        frame = tk.Frame(root)
+        try:
+            lyrics_manager_card.build(frame, state)
+            state.lyrics_provider.set("sidecar")
+            state.lyrics_request_timeout.set("15")
+            state.lyrics_skip_existing.set(False)
+            state.lyrics_plain_fallback.set(False)
+            state.lyrics_recursive.set(True)
+            state.lyrics_parallel.set(True)
+            state.lyrics_workers.set("2")
+        finally:
+            frame.destroy()
+
+        assert lyrics_config.load_provider() == "sidecar"
+        assert lyrics_config.load_request_timeout() == "15"
+        assert lyrics_config.load_skip_existing() is False
+        assert lyrics_config.load_plain_fallback() is False
+        assert lyrics_config.load_recursive() is True
+        assert lyrics_config.load_parallel() is True
+        assert lyrics_config.load_workers() == "2"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from lyrics_manager.core import parameters
+
+        state.lyrics_provider.set("sidecar")
+        state.lyrics_request_timeout.set("15")
+        state.lyrics_skip_existing.set(False)
+        state.lyrics_plain_fallback.set(False)
+        state.lyrics_recursive.set(True)
+        state.lyrics_parallel.set(True)
+        state.lyrics_workers.set("2")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "lyrics_provider": "sidecar",
+                        "lyrics_request_timeout": "15",
+                        "lyrics_skip_existing": False,
+                        "lyrics_plain_fallback": False,
+                        "lyrics_recursive": True,
+                        "lyrics_parallel": True,
+                        "lyrics_workers": "2",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.lyrics_provider.get() == "sidecar"
+        assert fresh.lyrics_request_timeout.get() == "15"
+        assert fresh.lyrics_skip_existing.get() is False
+        assert fresh.lyrics_plain_fallback.get() is False
+        assert fresh.lyrics_recursive.get() is True
+        assert fresh.lyrics_parallel.get() is True
+        assert fresh.lyrics_workers.get() == "2"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["lyrics_provider"] == "sidecar"
+        assert data["lyrics_request_timeout"] == "15"
+        assert data["lyrics_skip_existing"] is False
+        assert data["lyrics_plain_fallback"] is False
+        assert data["lyrics_recursive"] is True
+        assert data["lyrics_parallel_mode"] is True
+        assert data["lyrics_max_workers"] == "2"
+        for key in (
+            "lyrics_provider",
+            "lyrics_request_timeout",
+            "lyrics_skip_existing",
+            "lyrics_plain_fallback",
+            "lyrics_recursive",
+            "lyrics_parallel",
+            "lyrics_workers",
         ):
             assert key not in data["card_settings"]

@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W3-8 builds the setup controls from the shared parameter
+# definitions, using the same labels, order and bounds as the Master Driver card.
 # Changed in 3.5.1: the shared caption becomes a Guide link to this tool's
 # guide (Phase 1).
 """
@@ -17,13 +19,14 @@ to its right.
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
 from typing import Any, Callable
 
-from audio_suite_shared import styles, ui_common
+from audio_suite_shared import styles
 from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, load_preset_names
+from audio_suite_shared.ui_rows import spec_choice_row, spec_slider_row
 
-from ..core.providers import get_provider_names
+from ..core import parameters
+from . import rows as lyrics_rows
 
 
 def build(
@@ -137,49 +140,41 @@ class _SetupFrame(BaseSetupFrame):
         super().__init__(
             parent,
             recursive_var=recursive,
+            recursive_label=parameters.RECURSIVE.label,
             recursive_target="lyrics_manager.setup.recursive",
             **kwargs,
         )
 
     def _build_options(self) -> None:
         # --- Lyric source (provider) ---
-        tk.Label(
-            self,
-            text="Lyric Source:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(15, 0))
-        provider_combo = ttk.Combobox(
-            self,
-            textvariable=self._provider,
-            state="readonly",
-            values=get_provider_names(),
-            font=styles.FONT_BODY,
-            width=25,
+        spec_choice_row(
+            self.options_target,
+            parameters.provider_spec(str(self._provider.get())),
+            self._provider,
+            label_width=24,
+            combo_width=25,
+            pady=(15, 0),
         )
-        provider_combo.pack(anchor="w", pady=5)
         GuideLink(
-            self,
+            self.options_target,
             "lyrics_manager.setup.lyric_source",
             text="Guide: Lyric matching",
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
         # --- Request timeout ---
-        ui_common.slider_row(
-            self,
-            "Request Timeout (s)",
+        spec_slider_row(
+            self.options_target,
+            parameters.TIMEOUT,
             self._request_timeout,
-            1,
-            60,
-            1,
+            label_width=24,
+            length=220,
         )
 
         # --- Skip existing lyrics ---
         tk.Checkbutton(
-            self,
-            text="Skip files that already have lyrics",
+            self.options_target,
+            text=parameters.SKIP_EXISTING.label,
             variable=self._skip_existing,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -189,7 +184,7 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY_B,
         ).pack(anchor="w", pady=(15, 0))
         GuideLink(
-            self,
+            self.options_target,
             "lyrics_manager.setup.skip_existing",
             text="Guide: Skip existing",
             bg=styles.BG_WHITE,
@@ -197,8 +192,8 @@ class _SetupFrame(BaseSetupFrame):
 
         # --- Plain-text fallback ---
         tk.Checkbutton(
-            self,
-            text="Store unsynced lyrics when no synced lyrics are available",
+            self.options_target,
+            text=parameters.PLAIN_FALLBACK.label,
             variable=self._plain_fallback,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -208,7 +203,7 @@ class _SetupFrame(BaseSetupFrame):
             font=styles.FONT_BODY_B,
         ).pack(anchor="w", pady=(15, 0))
         GuideLink(
-            self,
+            self.options_target,
             "lyrics_manager.setup.plain_fallback",
             text="Guide: Plain-text storage",
             bg=styles.BG_WHITE,
@@ -216,8 +211,11 @@ class _SetupFrame(BaseSetupFrame):
 
         # --- Parallel processing (tool-specific worker setting) ---
         if self._parallel_mode is not None and self._max_workers is not None:
-            self.add_parallel_row(
+            lyrics_rows.parallel_row(
+                self.options_target,
                 self._parallel_mode,
                 self._max_workers,
-                "(ThreadPoolExecutor for concurrent network lookups)",
+                font=styles.FONT_BODY,
+                length=220,
+                pady=(10, 0),
             )

@@ -28,6 +28,9 @@ shared by both surfaces, with its own duration and worker bounds.
 Changed in 4.1.0: W3-7 makes Mood Analyzer live and adds the canonical Include
 subfolders, Analysis Duration (s):, Parallel Processing and Workers: controls
 shared by both surfaces, with the same duration and worker bounds.
+Changed in 4.1.0: W3-8 makes Lyrics Manager live and adds the canonical
+Include subfolders, Lyric Source:, Request Timeout (s):, both write switches,
+Parallel Processing and Workers: controls shared by both surfaces.
 """
 
 from __future__ import annotations
@@ -89,7 +92,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Tempo Analyzer", "§4.8", "deferred", "Phase 3 wave not started"),
     Surface("Key Detector", "§4.9", "live"),
     Surface("Mood Analyzer", "§4.10", "live"),
-    Surface("Lyrics Manager", "§4.11", "deferred", "Phase 3 wave not started"),
+    Surface("Lyrics Manager", "§4.11", "live"),
     Surface("Album Art Normalizer", "§5.1", "live"),
     Surface("Artwork Extractor", "§5.2", "deferred", "Phase 4 wave not started"),
     Surface("ASX Playlist Extractor", "§5.3", "deferred", "Phase 4 wave not started"),
@@ -508,6 +511,45 @@ EXPECTED_MOOD: tuple[Control, ...] = (
 )
 
 
+#: The canonical Lyrics Manager contract from the plan's W3-8 row.
+EXPECTED_LYRICS: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="choice",
+        label="Lyric Source:",
+        choices=("lrclib", "sidecar"),
+        default="lrclib",
+    ),
+    Control(
+        kind="slider",
+        label="Request Timeout (s):",
+        bounds=(1.0, 60.0),
+        step=1.0,
+        default=10.0,
+        value_text="",
+    ),
+    Control(
+        kind="switch",
+        label="Skip files that already have lyrics",
+        default=True,
+    ),
+    Control(
+        kind="switch",
+        label="Store unsynced lyrics when no synced lyrics are available",
+        default=True,
+    ),
+    Control(kind="switch", label="Parallel Processing", default=False),
+    Control(
+        kind="slider",
+        label="Workers:",
+        bounds=(1.0, 8.0),
+        step=1.0,
+        default=float(default_max_workers()),
+        value_text="",
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -858,6 +900,7 @@ class TestRegistry:
             "BPM Analyzer",
             "Key Detector",
             "Mood Analyzer",
+            "Lyrics Manager",
             "Album Art Normalizer",
             "CD Ripper",
             "Music Format Converter",
@@ -1716,6 +1759,144 @@ class TestMoodParity:
         assert _controls(card) == list(EXPECTED_MOOD)
 
 
+def _build_lyrics_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Lyrics Manager window under the shared test parent."""
+    from lyrics_manager.app import LyricsManagerApp
+
+    monkeypatch.setattr(sys, "argv", ["lyrics_manager"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    LyricsManagerApp(top)
+    return top
+
+
+def _build_lyrics_card(parent: tk.Frame) -> None:
+    """Build the Lyrics Manager card with the state it reads."""
+    from master_driver.ui.cards import lyrics_manager_card
+
+    state = SimpleNamespace(
+        module_toggles={"lyrics_manager": tk.BooleanVar(master=parent, value=True)},
+        lyrics_recursive=tk.BooleanVar(master=parent, value=False),
+        lyrics_provider=tk.StringVar(master=parent, value="lrclib"),
+        lyrics_request_timeout=tk.StringVar(master=parent, value="10"),
+        lyrics_skip_existing=tk.BooleanVar(master=parent, value=True),
+        lyrics_plain_fallback=tk.BooleanVar(master=parent, value=True),
+        lyrics_parallel=tk.BooleanVar(master=parent, value=False),
+        lyrics_workers=tk.StringVar(master=parent, value=str(default_max_workers())),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    lyrics_manager_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestLyricsParity:
+    """W3-8: the Lyrics Manager window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from lyrics_manager.core import parameters as lyrics_parameters
+
+        specs = lyrics_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_LYRICS
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_LYRICS
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_LYRICS
+        ]
+        assert [spec.default for spec in specs] == [
+            False,
+            "lrclib",
+            10.0,
+            True,
+            True,
+            False,
+            default_max_workers(),
+        ]
+        assert [
+            (spec.minimum, spec.maximum, spec.step)
+            for spec in specs
+            if spec.kind == "slider"
+        ] == [(1, 60, 1), (1, 8, 1)]
+        assert [spec.saved_key for spec in specs] == [
+            "lyrics_recursive",
+            "lyrics_provider",
+            "lyrics_request_timeout",
+            "lyrics_skip_existing",
+            "lyrics_plain_fallback",
+            "lyrics_parallel_mode",
+            "lyrics_max_workers",
+        ]
+        assert lyrics_parameters.EXTERNAL_CARD_SETTINGS == (
+            "lyrics_recursive",
+            "lyrics_provider",
+            "lyrics_request_timeout",
+            "lyrics_skip_existing",
+            "lyrics_plain_fallback",
+            "lyrics_parallel",
+            "lyrics_workers",
+        )
+        assert lyrics_parameters.CARD_SETTING_ALIASES == {
+            "lyrics_recursive": "lyrics_recursive",
+            "lyrics_provider": "lyrics_provider",
+            "lyrics_request_timeout": "lyrics_request_timeout",
+            "lyrics_skip_existing": "lyrics_skip_existing",
+            "lyrics_plain_fallback": "lyrics_plain_fallback",
+            "lyrics_parallel": "lyrics_parallel_mode",
+            "lyrics_workers": "lyrics_max_workers",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from audio_suite_shared.cli_dataclasses import LyricsArgs
+        from lyrics_manager.cli import lyrics as lyrics_command
+        from lyrics_manager.core import parameters as lyrics_parameters
+
+        args = LyricsArgs()
+        assert args.recursive is bool(lyrics_parameters.RECURSIVE.default)
+        assert args.provider == str(lyrics_parameters.PROVIDER.default)
+        assert args.request_timeout == float(lyrics_parameters.TIMEOUT.default)
+        assert args.skip_existing is bool(lyrics_parameters.SKIP_EXISTING.default)
+        assert args.plain_fallback is bool(lyrics_parameters.PLAIN_FALLBACK.default)
+        assert args.parallel_mode is bool(lyrics_parameters.PARALLEL.default)
+        assert args.max_workers == int(lyrics_parameters.WORKERS.default)
+        click_defaults = {param.name: param.default for param in lyrics_command.params}
+        assert click_defaults["provider"] == str(lyrics_parameters.PROVIDER.default)
+        assert click_defaults["request_timeout"] == float(
+            lyrics_parameters.TIMEOUT.default
+        )
+        assert click_defaults["skip_existing"] is bool(
+            lyrics_parameters.SKIP_EXISTING.default
+        )
+        assert click_defaults["plain_fallback"] is bool(
+            lyrics_parameters.PLAIN_FALLBACK.default
+        )
+        assert click_defaults["parallel"] is bool(lyrics_parameters.PARALLEL.default)
+        assert click_defaults["workers"] == int(lyrics_parameters.WORKERS.default)
+        assert click_defaults["recursive"] is bool(lyrics_parameters.RECURSIVE.default)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_lyrics_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_LYRICS)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_lyrics_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_LYRICS)
+
+
 def _build_fingerprinter_window(
     parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
 ) -> tk.Toplevel:
@@ -2415,6 +2596,7 @@ class TestLiveToolExternalCardSettings:
             ("album_art_sync.core.parameters", set()),
             ("bpm_analyzer.core.parameters", set()),
             ("key_detector.core.parameters", set()),
+            ("lyrics_manager.core.parameters", set()),
             ("mood_analyzer.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),

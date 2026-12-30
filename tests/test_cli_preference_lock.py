@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W3-8 adds Lyrics Manager's parallel and worker reads.
 # Changed in 4.1.0: treats legacy-migration adopt_* helpers as writers rather
 # than preference reads (parameter-consistency audit).
 """Lock every saved-preference read in a CLI module to an explicit option.
@@ -48,6 +49,8 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_skip_existing": (("--skip-existing", "--no-skip-existing"),),
     "load_plain_fallback": (("--plain-fallback", "--no-plain-fallback"),),
     "load_recursive": (("--recursive", "--no-recursive"),),
+    "load_parallel": (("--parallel", "--no-parallel"),),
+    "load_workers": (("--workers",),),
     "load_embed_size": (("--embed-size",),),
     "load_min_dimension": (("--min-dimension",),),
     "load_match_threshold": (("--match-threshold",),),
@@ -318,6 +321,8 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("lyrics_manager/cli.py", "load_plain_fallback"),
         ("lyrics_manager/cli.py", "load_provider"),
         ("lyrics_manager/cli.py", "load_recursive"),
+        ("lyrics_manager/cli.py", "load_parallel"),
+        ("lyrics_manager/cli.py", "load_workers"),
         ("lyrics_manager/cli.py", "load_request_timeout"),
         ("lyrics_manager/cli.py", "load_skip_existing"),
         ("metadata_scrubber/cli.py", "load_kept_tags"),

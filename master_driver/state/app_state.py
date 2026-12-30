@@ -98,6 +98,10 @@ aliases for their old nested card settings (W3-6).
 Changed in 4.1.0: Mood Analyzer's scope, duration, parallel switch and worker
 count seed from the tool's shared store and are declared externally saved with
 aliases for their old nested card settings (W3-7).
+Changed in 4.1.0: Lyrics Manager's scope, provider, timeout, skip-existing
+rule, unsynced fallback, parallel switch and worker count seed from the tool's
+shared store and are declared externally saved with aliases for their old
+nested card settings (W3-8).
 """
 
 from __future__ import annotations
@@ -131,10 +135,7 @@ from audio_fingerprinter.core.parameters import (
 )
 from audio_fingerprinter.utils import api_key as fingerprinter_api_key_store
 from audio_fingerprinter.utils import prefs as fingerprinter_prefs
-from audio_suite_shared.constants import (
-    DEFAULT_RECURSIVE_SCAN,
-    default_max_workers,
-)
+from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.tool_plugin import get_registry
 from bpm_analyzer.core.parameters import (
     CARD_SETTING_ALIASES as BPM_CARD_SETTING_ALIASES,
@@ -166,6 +167,13 @@ from key_detector.core.parameters import (
 )
 from key_detector.utils import config as key_config
 from library_stats.utils.cli_args import INCREMENTAL_SCAN
+from lyrics_manager.core.parameters import (
+    CARD_SETTING_ALIASES as LYRICS_CARD_SETTING_ALIASES,
+)
+from lyrics_manager.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as LYRICS_EXTERNAL_CARD_SETTINGS,
+)
+from lyrics_manager.utils import config as lyrics_config
 from metadata_scrubber.core.parameters import (
     CARD_SETTING_ALIASES as METADATA_SCRUBBER_CARD_SETTING_ALIASES,
 )
@@ -413,6 +421,7 @@ class AppState:
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
         + KEY_EXTERNAL_CARD_SETTINGS
+        + LYRICS_EXTERNAL_CARD_SETTINGS
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
         + MOOD_EXTERNAL_CARD_SETTINGS
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
@@ -425,6 +434,7 @@ class AppState:
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
         **KEY_CARD_SETTING_ALIASES,
+        **LYRICS_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
         **MOOD_CARD_SETTING_ALIASES,
         **REPLAYGAIN_CARD_SETTING_ALIASES,
@@ -585,10 +595,18 @@ class AppState:
         self.bpm_parallel = tk.BooleanVar(master, value=bpm_config.load_parallel())
         self.bpm_workers = tk.StringVar(master, value=bpm_config.load_workers())
 
-        self.lyrics_provider = tk.StringVar(master, value="lrclib")
-        self.lyrics_request_timeout = tk.StringVar(master, value="10.0")
-        self.lyrics_skip_existing = tk.BooleanVar(master, value=True)
-        self.lyrics_plain_fallback = tk.BooleanVar(master, value=True)
+        # Changed in 4.1.0: W3-8 seeds all seven Lyrics Manager settings from
+        # the shared saved store, so the card opens on what the window saved.
+        self.lyrics_provider = tk.StringVar(master, value=lyrics_config.load_provider())
+        self.lyrics_request_timeout = tk.StringVar(
+            master, value=lyrics_config.load_request_timeout()
+        )
+        self.lyrics_skip_existing = tk.BooleanVar(
+            master, value=lyrics_config.load_skip_existing()
+        )
+        self.lyrics_plain_fallback = tk.BooleanVar(
+            master, value=lyrics_config.load_plain_fallback()
+        )
 
         self.tempo_scheme = tk.StringVar(master, value="Italian")
 
@@ -596,9 +614,10 @@ class AppState:
         # shared saved store, so the card opens on what the window saved.
         self.key_duration = tk.StringVar(master, value=key_config.load_duration())
 
-        default_workers = str(default_max_workers())
-        self.lyrics_parallel = tk.BooleanVar(master, value=False)
-        self.lyrics_workers = tk.StringVar(master, value=default_workers)
+        self.lyrics_parallel = tk.BooleanVar(
+            master, value=lyrics_config.load_parallel()
+        )
+        self.lyrics_workers = tk.StringVar(master, value=lyrics_config.load_workers())
 
         self.key_parallel = tk.BooleanVar(master, value=key_config.load_parallel())
         self.key_workers = tk.StringVar(master, value=key_config.load_workers())
@@ -878,7 +897,10 @@ class AppState:
         )
         # Changed in 3.2.0: the Lyrics Manager's card reads the same
         # default (REC-2).
-        self.lyrics_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W3-8 seeds the scope from the shared saved store.
+        self.lyrics_recursive = tk.BooleanVar(
+            master, value=lyrics_config.load_recursive()
+        )
         # Changed in 3.2.0: the Restoration card reads the same default
         # (REC-2).
         self.restoration_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)

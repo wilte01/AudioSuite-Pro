@@ -23,6 +23,9 @@ and its window share, so a driver launch mirrors the batch's scope (REC-2).
 Changed in 4.1.0: ``BPMArgs`` defaults to the shared BPM bounds (W3-5) and
 records which BPM settings the launcher argv explicitly gave, so the window can
 apply those overrides for the run without writing them to saved preferences.
+Changed in 4.1.0: ``LyricsArgs`` records which Lyrics Manager settings the
+launcher argv explicitly gave and whether the handshake gave the mode, so the
+window keeps saved choices for every omitted option (W3-8).
 """
 
 from collections.abc import Collection, Sequence
@@ -184,6 +187,14 @@ class LyricsArgs(BaseCLIArgs):
     max_workers: int = field(default_factory=default_max_workers)
     clear_logs: bool = False
     parallel_run: bool = False
+    mode_given: bool = field(default=False, repr=False, compare=False)
+    recursive_given: bool = field(default=False, repr=False, compare=False)
+    provider_given: bool = field(default=False, repr=False, compare=False)
+    request_timeout_given: bool = field(default=False, repr=False, compare=False)
+    skip_existing_given: bool = field(default=False, repr=False, compare=False)
+    plain_fallback_given: bool = field(default=False, repr=False, compare=False)
+    parallel_mode_given: bool = field(default=False, repr=False, compare=False)
+    max_workers_given: bool = field(default=False, repr=False, compare=False)
 
 
 def validate_folder_path(folder_path: str) -> list[str]:

@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W3-8 shared provider combobox, slider bounds, labels and
+# preference-trace coverage.
 # Changed in 3.2.0: the *Include subfolders* switch (REC-2).
 # Changed in 3.3.0: the request timeout is a slider (REC-2 follow-up).
 """tests/test_setup_tab.py — Lyrics Manager Setup tab wiring under a hidden Tk root.
@@ -11,8 +13,10 @@ session root for the shell contract to count and the module no longer declares
 from __future__ import annotations
 
 import tkinter as tk
+from tkinter import ttk
 from unittest.mock import MagicMock
 
+from lyrics_manager.core import parameters
 from lyrics_manager.ui.setup_tab import build
 
 
@@ -173,3 +177,80 @@ class TestTimeoutSlider:
         )
         assert float(scale.cget("from")) == 1
         assert float(scale.cget("to")) == 60
+        assert float(scale.cget("resolution")) == 1
+
+
+def _find_comboboxes(widget: tk.Widget) -> list[ttk.Combobox]:
+    found: list[ttk.Combobox] = []
+    for child in widget.winfo_children():
+        if isinstance(child, ttk.Combobox):
+            found.append(child)
+        found.extend(_find_comboboxes(child))
+    return found
+
+
+class TestCanonicalControls:
+    """The Setup tab matches the Master Driver card's labels and controls."""
+
+    def test_labels_match_the_shared_specs(self, parent: tk.Frame) -> None:
+        _build_tab(parent)
+        texts = _descendant_texts(parent)
+        for label in (
+            "Include subfolders",
+            "Lyric Source:",
+            "Request Timeout (s):",
+            parameters.SKIP_EXISTING.label,
+            parameters.PLAIN_FALLBACK.label,
+            "Parallel Processing",
+            "Workers:",
+        ):
+            assert label in texts
+        assert "Store plain lyrics when no synced lyrics are available" not in texts
+        assert not any("ThreadPoolExecutor" in text for text in texts)
+
+    def test_provider_is_the_shared_readonly_combobox(self, parent: tk.Frame) -> None:
+        provider = tk.StringVar(value="lrclib")
+        _build_tab(parent, provider=provider)
+        combos = _find_comboboxes(parent)
+        combo = next(
+            box for box in combos if str(box.cget("textvariable")) == str(provider)
+        )
+        assert tuple(combo.cget("values")) == ("lrclib", "sidecar")
+        assert str(combo.cget("state")) == "readonly"
+        assert str(provider) not in {
+            str(entry.cget("textvariable"))
+            for entry in _find_entries(parent)
+            if not isinstance(entry, ttk.Combobox)
+        }
+
+    def test_provider_combobox_lists_registered_providers(
+        self, parent: tk.Frame, monkeypatch
+    ) -> None:
+        from lyrics_manager.core.providers.registry import _registry
+
+        monkeypatch.setitem(_registry, "fake_probe", object)
+        provider = tk.StringVar(value="lrclib")
+        _build_tab(parent, provider=provider)
+        combo = next(
+            box
+            for box in _find_comboboxes(parent)
+            if str(box.cget("textvariable")) == str(provider)
+        )
+        assert tuple(combo.cget("values")) == ("fake_probe", "lrclib", "sidecar")
+        combo.current(0)
+        assert provider.get() == "fake_probe"
+
+    def test_workers_is_the_shared_slider_not_an_entry(self, parent: tk.Frame) -> None:
+        workers = tk.IntVar(value=4)
+        _build_tab(parent, max_workers=workers)
+        scale = next(
+            widget
+            for widget in _find_scales(parent)
+            if str(widget.cget("variable")) == str(workers)
+        )
+        assert float(scale.cget("from")) == 1
+        assert float(scale.cget("to")) == 8
+        assert float(scale.cget("resolution")) == 1
+        assert str(workers) not in {
+            str(entry.cget("textvariable")) for entry in _find_entries(parent)
+        }

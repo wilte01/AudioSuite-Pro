@@ -31,19 +31,19 @@ The window has three tabs mirroring the other batch tools in the suite.
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup reads top to bottom in the order a run needs it: the Run Controls strip, the Include subfolders switch, the Presets row, the tool's own lookup options, then BEGIN LYRIC LOOKUP. The last directory and every option below are saved in the shared suite configuration and restored next launch.
+Setup reads top to bottom in the order a run needs it: the Run Controls strip, the Include subfolders switch, the Presets row, the tool's own lookup options, then BEGIN LYRIC LOOKUP. The last directory and every option below are saved in the shared suite configuration and restored next launch. The window and the Master Driver card show the same seven controls in the same order with the same labels and saved values, and editing either one saves immediately. A folder-only command-line launch keeps the saved settings, and an explicit command-line flag overrides only its own setting for that run without changing the saved value.
 
 - **Source Music Directory: **The folder to scan, in the Run Controls strip; **Browse...** opens the folder dialog. Audio Suite's supported formats are scanned (MP3, FLAC, OGG, M4A, Opus, WAV, AIFF and variants).
 - **Mode: **Dry Run or Live Update.
 - **Auto Start / Auto End: **Honoured when the Master Driver passes them. **Auto Start** is greyed out in a standalone launch because only the driver can request an automatic start; **Auto End** stays editable there, but only a driver launch acts on it.
 - **Clear Logs / Parallel: **Marked **"(driver only)"** and greyed out; they mirror the driver's orchestration state. The tool's own concurrency switch is **Parallel Processing** further down the tab.
-- **Presets: **The combobox lists saved presets, **Save** stores the current options under a name, and **Delete** removes the selected one. A preset stores the lyric source, the request timeout, both toggles, the parallel setting, the worker count and the run mode.
-- **Lyric Source: **The lyric source used for every lookup. Two providers are available: lrclib (default, queries the public LRCLIB API over the network) and sidecar (reads a local .lrc file next to each audio file — no network required). Files are matched by their artist and title tags.
-- **Request Timeout (s): **A slider from 1 to 60 seconds, showing the chosen timeout above its track and the span at its right. It sets how long to wait per lookup before the file is counted as an error; the default is 10 seconds.
+- **Presets: **The combobox lists saved presets, **Save** stores the current options under a name, and **Delete** removes the selected one. A preset stores the sub-folder scope, lyric source, request timeout, both toggles, the parallel setting, the worker count and the run mode.
+- **Lyric Source: **The lyric source used for every lookup, chosen from a read-only combobox listing lrclib and sidecar on both the Setup tab and the Master Driver card. Two providers are available: lrclib (default, queries the public LRCLIB API over the network) and sidecar (reads a local .lrc file next to each audio file — no network required). Files are matched by their artist and title tags.
+- **Request Timeout (s): **A slider from 1 to 60 seconds in 1-second steps, showing the chosen timeout above its track and the span at its right. It sets how long to wait per lookup before the file is counted as an error; the default is 10 seconds, and the count is saved and shared with the Master Driver card.
 - **Skip files that already have lyrics: **On by default. Most tracks already contain lyrics; untick to overwrite. Re-runs that leave it ticked are fast and idempotent; untick it to refresh lyrics.
 - **Store unsynced lyrics when no synced lyrics are available: **On by default. Plain text is stored via USLT / LYRICS / ©lyr; M4A/MP4 cannot hold synced LRC text.
 - **Include subfolders: **Also reads the selected folder's sub-folders. Off (the default) scans the selected folder only. The choice is saved with the other Setup preferences, and the run report header states `Sub-folders: yes` or `Sub-folders: no`.
-- **Parallel Processing / Workers: **Tick Parallel Processing to look up several files concurrently with a thread pool (network-bound lookups benefit, unlike CPU-bound BPM analysis); **Workers:** sets the maximum number of concurrent files. Parallel is off by default, and the worker count defaults to one per logical CPU, capped at 8.
+- **Parallel Processing / Workers: **Tick Parallel Processing to look up several files concurrently with a thread pool (network-bound lookups benefit, unlike CPU-bound BPM analysis). **Workers:** is a slider from 1 to 8 in whole-worker steps, showing its value above the track and the span at its right; it sets the maximum number of concurrent files. Parallel is off by default, and the worker count defaults to one per logical CPU, capped at 8. Both settings are saved and shared with the Master Driver card.
 - **BEGIN LYRIC LOOKUP: **Starts the run with the options currently shown.
 
 ### Processing
@@ -88,6 +88,8 @@ Lyrics Manager ships two lyric sources. The source is chosen in **Lyric Source**
 
 Lyrics Manager is registered as an enrich tool in the Master Driver, so it can be selected alongside other tools and run via LAUNCH ENRICH PROCESS, run concurrently in parallel mode, and appear in each run's queue progress. The batch runs it after tag-dependent tools so artist/title lookups see up-to-date metadata.
 
+The Lyrics Manager card shows the window's seven controls in the same order and with the same labels: **Include subfolders**, **Lyric Source:** (a read-only lrclib/sidecar combobox), **Request Timeout (s):** (a 1-60 second slider in 1-second steps starting at 10), **Skip files that already have lyrics**, **Store unsynced lyrics when no synced lyrics are available**, **Parallel Processing** and **Workers:** (a 1-8 slider starting at the machine default). The card's scope switch says whether that batch scans subfolders. All seven settings are saved once and shared with the window, so either surface opens on what the other last saved. A folder-only launch keeps the saved settings, and an explicit command-line flag overrides only its own setting for that run without changing the saved value; a driven launch can auto-start and displays inherited controls.
+
 ## Troubleshooting
 
 "No supported audio files found in directory": The selected folder contains no MP3/FLAC/OGG/M4A/Opus/WAV/AIFF files. Pick the folder that holds your music.
@@ -107,7 +109,7 @@ audiosuite lyrics MUSIC_DIR --live --parallel --workers 8\
 audiosuite lyrics MUSIC_DIR --provider sidecar --live\
 audiosuite lyrics MUSIC_DIR --json
 
-Options mirror the Setup tab: --provider (lrclib or sidecar), --request-timeout, --skip-existing/--no-skip-existing, --plain-fallback/--no-plain-fallback, --recursive/--no-recursive, --parallel/--no-parallel and --workers. Omitting one of them uses the value the Setup tab last saved, so a headless run makes the same choices as a window run. Runs record an undo batch so tags can be reverted with the undo utility.
+Options mirror the Setup tab: --provider (lrclib or sidecar), --request-timeout, --skip-existing/--no-skip-existing, --plain-fallback/--no-plain-fallback, --recursive/--no-recursive, --parallel/--no-parallel and --workers. Omitting one of them uses the value the Setup tab or Master Driver card last saved, so a headless run makes the same choices as a window run. An explicit flag overrides only its own setting for that run without changing the saved value. The timeout must be 1 through 60 seconds in whole seconds, and --workers must be 1 through 8; an invalid value is refused with a message and never clamped. Runs record an undo batch so tags can be reverted with the undo utility.
 
 ## Stop, Help and Reports
 

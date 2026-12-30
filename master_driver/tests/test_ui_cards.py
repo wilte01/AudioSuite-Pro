@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W3-8 Lyrics Manager card canonical labels, provider
+# combobox, shared sliders and idempotent preference traces.
 # Changed in 4.1.0: W3-7 Mood Analyzer card canonical labels, shared sliders and
 # idempotent preference traces.
 # Changed in 4.1.0: W3-6 Key Detector card canonical labels, shared sliders and
@@ -228,7 +230,7 @@ def _make_state(root_widget):
 
     state.art_sync_recursive = tk.BooleanVar(root_widget, value=DEFAULT_RECURSIVE_SCAN)
     state.lyrics_provider = tk.StringVar(root_widget, value="lrclib")
-    state.lyrics_request_timeout = tk.StringVar(root_widget, value="10.0")
+    state.lyrics_request_timeout = tk.StringVar(root_widget, value="10")
     state.lyrics_skip_existing = tk.BooleanVar(root_widget, value=True)
     state.lyrics_plain_fallback = tk.BooleanVar(root_widget, value=True)
     state.lyrics_parallel = tk.BooleanVar(root_widget, value=False)
@@ -2196,12 +2198,45 @@ class TestLyricsManagerCard:
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.module_toggles["lyrics_manager"]) in v for v in variables)
 
-    def test_provider_entry_wired_to_state(self, parent, root, _import):
+    def test_provider_combobox_wired_to_state(self, parent, root, _import):
+        from tkinter import ttk
+
         state = _make_state(root)
         _import.build(parent, state)
-        entries = _find_entries(parent)
-        var_names = [str(e.cget("textvariable")) for e in entries]
-        assert any(str(state.lyrics_provider) in v for v in var_names)
+        combo = next(
+            box
+            for box in _find_widgets_by_class(parent, ttk.Combobox)
+            if tuple(box.cget("values")) == ("lrclib", "sidecar")
+        )
+        assert str(combo.cget("state")) == "readonly"
+        assert combo.get() == "lrclib"
+        combo.current(1)
+        combo.event_generate("<<ComboboxSelected>>")
+        root.update_idletasks()
+        assert state.lyrics_provider.get() == "sidecar"
+
+    def test_provider_combobox_lists_registered_providers(
+        self, parent, root, _import, monkeypatch
+    ):
+        from tkinter import ttk
+
+        from lyrics_manager.core.providers.registry import _registry
+
+        monkeypatch.setitem(_registry, "fake_probe", object)
+        state = _make_state(root)
+        state.lyrics_provider.set("fake_probe")
+        _import.build(parent, state)
+        combo = next(
+            box
+            for box in _find_widgets_by_class(parent, ttk.Combobox)
+            if "fake_probe" in tuple(box.cget("values"))
+        )
+        assert tuple(combo.cget("values")) == ("fake_probe", "lrclib", "sidecar")
+        assert combo.get() == "fake_probe"
+        combo.current(1)
+        combo.event_generate("<<ComboboxSelected>>")
+        root.update_idletasks()
+        assert state.lyrics_provider.get() == "lrclib"
 
     def test_timeout_slider_wired_to_state(self, parent, root, _import):
         state = _make_state(root)
@@ -2229,6 +2264,57 @@ class TestLyricsManagerCard:
         _import.build(parent, state)
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.lyrics_recursive) in v for v in variables)
+
+    def test_the_labels_and_bounds_match_the_canonical_contract(
+        self, parent, root, _import
+    ):
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(label.cget("text")) for label in _find_labels(parent)]
+        switch_texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        assert "Include subfolders" in switch_texts
+        assert "Skip files that already have lyrics" in switch_texts
+        assert (
+            "Store unsynced lyrics when no synced lyrics are available" in switch_texts
+        )
+        assert "Parallel Processing" in switch_texts
+        assert "Store plain lyrics when no synced lyrics are available" not in texts
+        assert "Lyric Source:" in texts
+        assert "Request Timeout (s):" in texts
+        assert "Workers:" in texts
+        assert "Request Timeout (s)" not in texts
+        scales = _find_widgets_by_class(parent, tk.Scale)
+        by_var = {str(scale.cget("variable")): scale for scale in scales}
+        timeout = by_var[str(state.lyrics_request_timeout)]
+        workers = by_var[str(state.lyrics_workers)]
+        assert (
+            float(timeout.cget("from")),
+            float(timeout.cget("to")),
+            float(timeout.cget("resolution")),
+        ) == (1.0, 60.0, 1.0)
+        assert (
+            float(workers.cget("from")),
+            float(workers.cget("to")),
+            float(workers.cget("resolution")),
+        ) == (1.0, 8.0, 1.0)
+
+    def test_rebuilding_card_does_not_stack_preference_traces(
+        self, parent, root, _import, monkeypatch
+    ):
+        from lyrics_manager.utils import config as lyrics_config
+
+        state = _make_state(root)
+        save = MagicMock()
+        monkeypatch.setitem(lyrics_config.PREFERENCE_SAVERS, "provider", save)
+        _import.build(parent, state)
+        second = tk.Frame(root)
+        try:
+            _import.build(second, state)
+            state.lyrics_provider.set("sidecar")
+        finally:
+            destroy_tk_tree(second)
+
+        save.assert_called_once_with("sidecar")
 
     def test_build_idempotent(self, root, _import):
         state = _make_state(root)

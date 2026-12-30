@@ -328,13 +328,14 @@ whose tags are missing or contain "Unknown" are skipped.
 audiosuite lyrics <directory> [--provider NAME] [--request-timeout SEC]
                    [--skip-existing/--no-skip-existing]
                    [--plain-fallback/--no-plain-fallback]
-                   [--recursive/--no-recursive] [OPTIONS]
+                   [--recursive/--no-recursive]
+                   [--parallel/--no-parallel] [--workers N] [OPTIONS]
 ```
 
 **Options:**
 
-- `--provider NAME` — lyric source: `lrclib` or `sidecar` (default: lrclib)
-- `--request-timeout SEC` — per-request timeout in seconds (default: 10.0)
+- `--provider NAME` — lyric source: any registered provider, currently `lrclib` or `sidecar` (default: lrclib)
+- `--request-timeout SEC` — per-request timeout in seconds, 1–60 in 1-second steps (default: 10.0)
 - `--skip-existing` / `--no-skip-existing` — Skip files that already contain lyrics (default: skip-existing)
 - `--plain-fallback` / `--no-plain-fallback` — Store unsynced lyrics when no synced lyrics are available (default: plain-fallback)
 - `--recursive` / `--no-recursive` — also read the selected folder's
@@ -342,7 +343,10 @@ audiosuite lyrics <directory> [--provider NAME] [--request-timeout SEC]
 
 An omitted option uses the value the Lyrics Manager window last saved, so a
 headless run and a window run make the same choices; the stated default is the
-fallback used when nothing has been saved.
+fallback used when nothing has been saved. This includes `--parallel` and
+`--workers`, which otherwise use the saved parallel switch and up to 8 worker
+slots. An out-of-range or off-step timeout or worker value is refused with an
+error instead of being clamped.
 
 Synced lyrics are embedded as an ID3 `SYLT` frame for MP3/WAV/AIFF and in the
 `SYNCEDLYRICS` Vorbis comment for FLAC/OGG/Opus. Unsynced lyrics (the fallback)

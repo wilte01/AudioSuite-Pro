@@ -1,5 +1,13 @@
 """Lyrics Manager card for Master Driver UI.
 
+Changed in 4.1.0: all seven controls come from Lyrics Manager's shared
+parameter definitions and row builders, use the window's labels and order,
+offer the same provider combobox as the window, and save through the shared
+preference store when the user changes them
+(PLAN_2026-12-26_parameter_consistency.md W3-8).  Rebuilding the card does not
+stack duplicate preference traces.  The scope switch takes its label straight
+from the shared spec.
+
 Changed in 3.2.0: the card carries the batch's *Include subfolders* switch
 (REC-2), built from the shared default.
 
@@ -23,20 +31,32 @@ if TYPE_CHECKING:
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
+from lyrics_manager.core import parameters
+from lyrics_manager.ui import rows as lyrics_rows
 from master_driver.ui.cards._card_base import (
-    add_check_slider_row,
     add_scope_row,
-    add_slider_row,
+    add_spec_choice_row,
+    add_spec_slider_row,
     build_card_shell,
 )
 
-#: ``MAX_WORKERS_CEILING`` in ``audio_suite_shared.constants``.
-_WORKERS_CEILING = 8
+
+def _persist_preferences(state: "AppState") -> None:
+    """Save each shared parameter when the card changes it (D3, W3-8).
+
+    Args:
+        state: The Master Driver state holding the card variables.
+    """
+    lyrics_rows.trace_preferences(
+        {key: getattr(state, attr) for key, attr in parameters.STATE_VARIABLES.items()},
+        owner=state,
+        flag="_lyrics_preferences_traced",
+    )
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        add_scope_row(body, state, "lyrics_recursive")
+        add_scope_row(body, state, "lyrics_recursive", text=parameters.RECURSIVE.label)
 
         GuideLink(
             body,
@@ -45,41 +65,29 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
 
-        r0 = tk.Frame(body, bg=styles.BG_WHITE)
-        r0.pack(fill="x", pady=1)
-        tk.Label(
-            r0,
-            text="Lyric Source:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            r0,
-            textvariable=state.lyrics_provider,
-            width=16,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        add_slider_row(
+        provider_var = getattr(state, parameters.STATE_VARIABLES["provider"])
+        add_spec_choice_row(
             body,
             state,
-            "Request Timeout (s):",
-            "lyrics_request_timeout",
-            from_=1,
-            to=60,
-            resolution=1,
+            parameters.provider_spec(str(provider_var.get())),
+            parameters.STATE_VARIABLES["provider"],
+            label_width=26,
+            combo_width=16,
+            pady=1,
+        )
+
+        add_spec_slider_row(
+            body,
+            state,
+            parameters.TIMEOUT,
+            parameters.STATE_VARIABLES["request_timeout"],
+            label_width=26,
         )
 
         tk.Checkbutton(
             body,
             variable=state.lyrics_skip_existing,
-            text="Skip files that already have lyrics",
+            text=parameters.SKIP_EXISTING.label,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -92,7 +100,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         tk.Checkbutton(
             body,
             variable=state.lyrics_plain_fallback,
-            text="Store plain lyrics when no synced lyrics are available",
+            text=parameters.PLAIN_FALLBACK.label,
             font=styles.FONT_CAPTION,
             bg=styles.BG_WHITE,
             fg=styles.FG_MAIN,
@@ -102,16 +110,15 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             disabledforeground=styles.FG_SUB,
         ).pack(anchor="w", pady=1)
 
-        add_check_slider_row(
+        lyrics_rows.parallel_row(
             body,
-            state,
-            "Parallel Processing",
-            "lyrics_parallel",
-            "Workers:",
-            "lyrics_workers",
-            from_=1,
-            to=_WORKERS_CEILING,
+            getattr(state, parameters.STATE_VARIABLES["parallel_mode"]),
+            getattr(state, parameters.STATE_VARIABLES["max_workers"]),
+            font=styles.FONT_CAPTION,
+            length=150,
+            pady=4,
         )
+        _persist_preferences(state)
 
     build_card_shell(
         parent,

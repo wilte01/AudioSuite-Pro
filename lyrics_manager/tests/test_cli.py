@@ -18,6 +18,8 @@ tags, and its ``--json`` run still delivers the fatal document.
 Changed in 3.1.0: covers the saved preferences: each omitted option takes the window's
 value, an explicit flag still wins, and the production defaults apply when nothing is
 saved.
+Changed in 4.1.0: covers saved parallel and worker values and the shared
+slider validation of timeout and worker options (W3-8).
 """
 
 from __future__ import annotations
@@ -420,7 +422,7 @@ class TestSavedPreferences:
             json.dumps(
                 {
                     "lyrics_provider": "fake_cli_provider",
-                    "lyrics_request_timeout": 7.5,
+                    "lyrics_request_timeout": 12,
                     "lyrics_skip_existing": False,
                     "lyrics_plain_fallback": False,
                 }
@@ -435,9 +437,46 @@ class TestSavedPreferences:
 
         assert result.exit_code == 0, result.output
         assert call["provider_name"] == "fake_cli_provider"
-        assert call["request_timeout"] == 7.5
+        assert call["request_timeout"] == 12.0
         assert call["skip_existing"] is False
         assert call["plain_fallback"] is False
+
+    def test_saved_parallel_and_workers_are_the_defaults(
+        self, runner: CliRunner, tmp_path: Path, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "lyrics_parallel_mode": True,
+                    "lyrics_max_workers": "2",
+                }
+            ),
+            encoding="utf-8",
+        )
+        import audio_suite_shared.suite_config as suite_config
+
+        suite_config._invalidate_cache()
+
+        result, call = self._run(runner, tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert call["parallel_mode"] is True
+        assert call["max_workers"] == 2
+
+    def test_saved_timeout_is_canonicalised(
+        self, runner: CliRunner, tmp_path: Path, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps({"lyrics_request_timeout": 7.5}), encoding="utf-8"
+        )
+        import audio_suite_shared.suite_config as suite_config
+
+        suite_config._invalidate_cache()
+
+        result, call = self._run(runner, tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert call["request_timeout"] == 7.0
 
     def test_explicit_flags_beat_the_saved_preferences(
         self, runner: CliRunner, tmp_path: Path, isolated_config: Path
@@ -449,6 +488,8 @@ class TestSavedPreferences:
                     "lyrics_request_timeout": 30.0,
                     "lyrics_skip_existing": False,
                     "lyrics_plain_fallback": False,
+                    "lyrics_parallel_mode": True,
+                    "lyrics_max_workers": "2",
                 }
             ),
             encoding="utf-8",
@@ -466,6 +507,9 @@ class TestSavedPreferences:
             "3",
             "--skip-existing",
             "--plain-fallback",
+            "--no-parallel",
+            "--workers",
+            "5",
         )
 
         assert result.exit_code == 0, result.output
@@ -473,6 +517,38 @@ class TestSavedPreferences:
         assert call["request_timeout"] == 3.0
         assert call["skip_existing"] is True
         assert call["plain_fallback"] is True
+        assert call["parallel_mode"] is False
+        assert call["max_workers"] == 5
+
+
+class TestSliderValidation:
+    """Out-of-range and off-step CLI values are refused through the shared helper."""
+
+    @pytest.mark.parametrize(
+        ("flag", "value", "message"),
+        [
+            ("--request-timeout", "15.5", "Request Timeout (s) must be in steps of 1."),
+            ("--request-timeout", "0", "Request Timeout (s) must be between 1 and 60."),
+            (
+                "--request-timeout",
+                "61",
+                "Request Timeout (s) must be between 1 and 60.",
+            ),
+            ("--workers", "0", "Workers must be between 1 and 8."),
+            ("--workers", "9", "Workers must be between 1 and 8."),
+        ],
+    )
+    def test_bad_slider_value_is_refused(
+        self,
+        runner: CliRunner,
+        tmp_path: Path,
+        flag: str,
+        value: str,
+        message: str,
+    ) -> None:
+        result = runner.invoke(cli, ["lyrics", flag, value, str(tmp_path), "--dry"])
+        assert result.exit_code == 2, result.output
+        assert message in result.output
 
 
 class TestUndoBatchIsolation:

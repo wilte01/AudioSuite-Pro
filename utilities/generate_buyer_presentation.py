@@ -116,6 +116,12 @@ parameter parity (W3-7) (200,617 production lines, 261,556 test lines, 462,173
 total Python lines, 17,402 collected tests, 612 test modules, 62,492 Markdown
 lines, replacement range £297k - 867k, central ~462k) and keeps the commit
 card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after Lyrics Manager
+parameter parity (W3-8) and its audit (201,199 production lines, 263,031 test
+lines, 464,230 total Python lines, 17,481 collected tests, 614 test modules,
+62,576 Markdown lines, replacement range £298k - 870k, central ~464k) and keeps
+the commit card derived from git history.
 """
 
 from __future__ import annotations
@@ -149,22 +155,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "62,492"
+MARKDOWN_LINES_EXACT = "62,576"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "62,500"
+MARKDOWN_LINES = "62,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "201k"
 PRODUCTION_ROUND = "201,000"
-TEST_K = "262k"
-TEST_COUNT = "17,402"
-TEST_MODULES = "612"
+TEST_K = "263k"
+TEST_COUNT = "17,481"
+TEST_MODULES = "614"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£297k - 867k (central ~462k)"
+REPLACEMENT_RANGE = "£298k - 870k (central ~464k)"
 
 
 def _git_output(*args: str) -> str:

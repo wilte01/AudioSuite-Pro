@@ -34,6 +34,12 @@ saved value.
 Changed in 3.2.0: the window offers *Include subfolders*, saves the choice
 through ``utils/config.py`` and states the scope its run used in the report
 header (REC-2).
+
+Changed in 4.1.0: all seven settings seed from and save through the shared
+preference store when the user edits them; CLI overrides apply only when given
+and for the run only; a run start no longer saves preferences
+(PLAN_2026-12-26_parameter_consistency.md W3-8).  The timeout and worker
+validation use the shared parameter specifications.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -45,7 +51,7 @@ import threading
 import tkinter as tk
 from queue import Queue
 from tkinter import messagebox
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared.audio_formats import is_supported_format
@@ -63,13 +69,15 @@ from audio_suite_shared.exceptions import (
     map_to_audio_error,
     user_message_for,
 )
+from audio_suite_shared.parameter_spec import slider_value_error
 from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 from audio_suite_shared.ui_common import cap_typed_workers
 
-from .core import file_processor
+from .core import file_processor, parameters
 from .core.providers import get_provider
+from .ui import rows as lyrics_rows
 from .ui import setup_tab
 from .utils import cli_args
 from .utils import config as prefs
@@ -102,6 +110,9 @@ class LyricsManagerApp(SuiteApp):
     completion_text: str = DRY_COMPLETE_LABEL
     #: The preset keys this tool has always written (``lyrics_preset_<name>``).
     PRESET_KEY_PREFIX: ClassVar[str] = "lyrics"
+    #: Preferences save on user edit; a run start (including a CLI override)
+    #: changes no saved value (W3-8).
+    SAVE_RUN_SETTINGS_ON_START: ClassVar[bool] = False
 
     #: Set from argv in ``__init__``.  The default keeps an ``object.__new__``
     #: test shell on the interactive (modal-warning) path.
@@ -113,9 +124,11 @@ class LyricsManagerApp(SuiteApp):
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path: tk.StringVar = tk.StringVar()
         self.run_mode: tk.StringVar = tk.StringVar(value="Dry Run")
+        # Changed in 4.1.0: all seven settings seed from the shared saved
+        # store, so the window opens on what the card or last edit left (W3-8).
         self.provider: tk.StringVar = tk.StringVar(value=prefs.load_provider())
         self.request_timeout: tk.StringVar = tk.StringVar(
-            value=str(prefs.load_request_timeout())
+            value=prefs.load_request_timeout()
         )
         self.skip_existing: tk.BooleanVar = tk.BooleanVar(
             value=prefs.load_skip_existing()
@@ -124,17 +137,8 @@ class LyricsManagerApp(SuiteApp):
             value=prefs.load_plain_fallback()
         )
         self.recursive: tk.BooleanVar = tk.BooleanVar(value=prefs.load_recursive())
-        saved_parallel: bool = cast(
-            bool, _suite_config.load_value("lyrics_parallel_mode", False)
-        )
-        saved_workers: int = int(
-            cast(
-                str,
-                _suite_config.load_value("lyrics_max_workers", default_max_workers()),
-            )
-        )
-        self.parallel_mode: tk.BooleanVar = tk.BooleanVar(value=saved_parallel)
-        self.max_workers: tk.IntVar = tk.IntVar(value=saved_workers)
+        self.parallel_mode: tk.BooleanVar = tk.BooleanVar(value=prefs.load_parallel())
+        self.max_workers: tk.IntVar = tk.IntVar(value=int(prefs.load_workers()))
 
         # Run Controls panel variables (driver handshake display state).
         self.auto_start_var: tk.BooleanVar = tk.BooleanVar(value=False)
@@ -167,8 +171,9 @@ class LyricsManagerApp(SuiteApp):
 
         self._refresh_preset_names()
 
-        # ── Apply CLI arguments ───────────────────────────────────────────────
+        # ── CLI arguments (run-only), then trace user edits ───────────────────
         self._apply_cli_args()
+        self._persist_preferences()
 
         # Force UI refresh so Entry widgets display current variable values.
         self.root.update_idletasks()
@@ -211,30 +216,90 @@ class LyricsManagerApp(SuiteApp):
 
     # ── CLI handling ──────────────────────────────────────────────────────────
 
-    def _apply_cli_args(self) -> None:
-        """Parse and apply any command-line arguments supplied by the Master Driver."""
-        parsed = cli_args.parse()
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user edits it (D3, W3-8)."""
+        if getattr(self, "_lyrics_preferences_traced", False) is True:
+            return
+        lyrics_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+                if key != parameters.WORKERS.key
+            },
+            owner=self,
+            flag="_lyrics_preferences_traced",
+        )
+        self.max_workers.trace_add("write", self._on_workers_changed)
 
-        # Mirror the inherited driver arguments onto the Run Controls panel
-        # before any early return so the display always reflects exactly what
-        # the Master Driver passed, then the tool's own options.
-        self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
+    def _on_workers_changed(self, *_args: object) -> None:
+        """Cap and save the worker count when the user moves its slider."""
+        self._cap_workers(save=True)
+
+    def _cap_workers(self, *, save: bool) -> int:
+        """Clamp the chosen worker count to the slot grid on the Tk thread.
+
+        Args:
+            save: Also write the capped count back to the variable and save
+                the shared preference.  Run starts pass ``False`` so a
+                launcher or CLI override stays run-only.
+
+        Returns:
+            The worker count the run will use.
+        """
+        capped = cap_typed_workers(
+            self.max_workers,
+            self._safe_slot_vars,
+            unattended=self._launched_from_driver,
+            write_back=save,
+        )
+        if save:
+            _suite_config.save_value(
+                parameters.WORKERS.saved_key,
+                parameters.normalize_workers(capped),
+            )
+        return capped
+
+    def _apply_cli_args(self) -> None:
+        """Apply only the settings the Master Driver's handshake gave.
+
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the edit traces are installed after
+        this method, and a run start saves nothing.
+        """
+        parsed = cli_args.parse()
+        if not parsed.folder_path:
+            return
+        self.folder_path.set(parsed.folder_path)
+        if getattr(parsed, "mode_given", False):
+            self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
         self.auto_start_var.set(parsed.auto_start)
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-        self.provider.set(parsed.provider)
-        self.request_timeout.set(str(parsed.request_timeout))
-        self.skip_existing.set(parsed.skip_existing)
-        self.plain_fallback.set(parsed.plain_fallback)
-        self.recursive.set(parsed.recursive)
-
-        if not parsed.folder_path:
-            return
+        self.auto_end = parsed.auto_end
+        if getattr(parsed, "recursive_given", False):
+            self.recursive.set(bool(parsed.recursive))
+        if getattr(parsed, "provider_given", False):
+            self.provider.set(str(parsed.provider))
+        if getattr(parsed, "request_timeout_given", False):
+            self.request_timeout.set(
+                parameters.normalize_timeout(parsed.request_timeout)
+            )
+        if getattr(parsed, "skip_existing_given", False):
+            self.skip_existing.set(bool(parsed.skip_existing))
+        if getattr(parsed, "plain_fallback_given", False):
+            self.plain_fallback.set(bool(parsed.plain_fallback))
+        if getattr(parsed, "parallel_mode_given", False):
+            self.parallel_mode.set(bool(parsed.parallel_mode))
+        if getattr(parsed, "max_workers_given", False):
+            self.max_workers.set(int(parsed.max_workers))
 
         cli_handler = UniversalCLIHandler(self)
         should_auto_start = cli_handler.apply_cli_args(
-            parsed, folder_var=self.folder_path, auto_start_func=self.start_processing
+            parsed,
+            folder_var=self.folder_path,
+            auto_start_func=self.start_processing,
+            apply_app_specific=False,
         )
 
         if should_auto_start:
@@ -320,52 +385,28 @@ class LyricsManagerApp(SuiteApp):
                 )
                 return
 
-            try:
-                timeout: float = float(self.request_timeout.get().strip())
-            except ValueError:
-                messagebox.showerror(
-                    "Invalid Timeout",
-                    "Request Timeout must be a number of seconds.",
-                )
+            timeout_text = str(self.request_timeout.get()).strip()
+            timeout_error = slider_value_error(parameters.TIMEOUT, timeout_text)
+            if timeout_error:
+                messagebox.showerror("Invalid Timeout", timeout_error)
                 return
-            if timeout <= 0:
-                messagebox.showerror(
-                    "Invalid Timeout",
-                    "Request Timeout must be greater than zero.",
-                )
-                return
+            timeout = float(timeout_text)
 
-            workers: int = self.max_workers.get()
-            if workers < 1:
-                messagebox.showerror(
-                    "Invalid Workers",
-                    f"Number of workers must be at least 1 (current: {workers}).",
-                )
-                return
-
-            # A typed count above the fixed slot grid would hand a worker an
-            # index past slot_vars and report each of those files as an
-            # unexplained per-file error; cap it before the run is persisted.
-            workers = cap_typed_workers(
-                self.max_workers,
-                self._safe_slot_vars,
-                unattended=self._launched_from_driver,
+            workers_error = slider_value_error(
+                parameters.WORKERS, self.max_workers.get()
             )
+            if workers_error:
+                messagebox.showerror("Invalid Workers", workers_error)
+                return
+
+            # A count above the fixed slot grid would hand a worker an index
+            # past slot_vars and report each of those files as an unexplained
+            # per-file error; a run start caps it without saving a preference.
+            workers = self._cap_workers(save=False)
 
             # Changed in 3.4.0: ask before a live run writes.
             if not self._live_write_confirmed():
                 return
-
-            # Persist settings
-            _suite_config.save_value(prefs.PROVIDER_KEY, self.provider.get())
-            _suite_config.save_value(prefs.REQUEST_TIMEOUT_KEY, timeout)
-            _suite_config.save_value(prefs.SKIP_EXISTING_KEY, self.skip_existing.get())
-            _suite_config.save_value(
-                prefs.PLAIN_FALLBACK_KEY, self.plain_fallback.get()
-            )
-            _suite_config.save_value("lyrics_parallel_mode", self.parallel_mode.get())
-            _suite_config.save_value("lyrics_max_workers", workers)
-            _suite_config.save_value(prefs.RECURSIVE_KEY, self.recursive.get())
 
             # All validations passed — start processing.  The run writes lyrics
             # tags in place, so it claims the album before its worker starts.
@@ -646,15 +687,35 @@ class LyricsManagerApp(SuiteApp):
             "plain_fallback": self.plain_fallback.get(),
             "parallel_mode": self.parallel_mode.get(),
             "max_workers": self.max_workers.get(),
+            "recursive": self.recursive.get(),
             "run_mode": self.run_mode.get(),
         }
 
     def _apply_preset(self, settings: dict[str, int | bool | str]) -> None:
         """Apply a preset dict to the UI variables."""
-        self.provider.set(str(settings.get("provider", "lrclib")))
-        self.request_timeout.set(str(settings.get("request_timeout", 10.0)))
-        self.skip_existing.set(bool(settings.get("skip_existing", True)))
-        self.plain_fallback.set(bool(settings.get("plain_fallback", True)))
-        self.parallel_mode.set(bool(settings.get("parallel_mode", False)))
-        self.max_workers.set(int(settings.get("max_workers", default_max_workers())))
+        self.provider.set(
+            parameters.normalize_provider(
+                settings.get("provider", parameters.PROVIDER.default)
+            )
+        )
+        self.request_timeout.set(
+            parameters.normalize_timeout(
+                settings.get("request_timeout", parameters.TIMEOUT.default)
+            )
+        )
+        self.skip_existing.set(
+            bool(settings.get("skip_existing", parameters.SKIP_EXISTING.default))
+        )
+        self.plain_fallback.set(
+            bool(settings.get("plain_fallback", parameters.PLAIN_FALLBACK.default))
+        )
+        self.parallel_mode.set(
+            bool(settings.get("parallel_mode", parameters.PARALLEL.default))
+        )
+        self.max_workers.set(
+            int(settings.get("max_workers", parameters.WORKERS.default))
+        )
+        self.recursive.set(
+            bool(settings.get("recursive", parameters.RECURSIVE.default))
+        )
         self.run_mode.set(str(settings.get("run_mode", "Dry Run")))

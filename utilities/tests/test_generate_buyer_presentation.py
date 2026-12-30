@@ -101,6 +101,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after Mood Analyzer
 parameter parity (W3-7) (200,617 production lines, 261,556 test lines, 462,173
 total, 17,402 collected tests, 612 modules, 62,492 Markdown lines, replacement
 range £297k - 867k, central ~462k) and adds the superseded W3-6 audit figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Lyrics Manager
+parameter parity (W3-8) and its audit (201,199 production lines, 263,031 test
+lines, 464,230 total, 17,481 collected tests, 614 modules, 62,576 Markdown
+lines, replacement range £298k - 870k, central ~464k) and adds superseded W3-8.
 """
 
 from __future__ import annotations
@@ -849,6 +854,49 @@ SUPERSEDED_FIGURES = (
     "6,604",
     "8,405",
     "11,556",
+    "200,617",
+    "261,556",
+    "462,173",
+    "62,492",
+    "62,500",
+    "17,402",
+    "612",
+    "13,998",
+    "1.30 : 1",
+    "262k",
+    # 261k is a live 10-30% fraction of the high band.
+    "260k",
+    "297k",
+    "867k",
+    "462k",
+    "297,000",
+    "867,000",
+    "462,000",
+    "297,111",
+    "866,574",
+    "6,602",
+    "8,403",
+    "11,554",
+    "£297k",
+    "£867k",
+    "£462k",
+    "£297k–£867k",
+    "£297k - 867k (central ~462k)",
+    "£297k / £462k / £867k",
+    "£30k–£260k",
+    "£69k–£115k",
+    "1,800",
+    "201,160",
+    "262,964",
+    "464,124",
+    "17,477",
+    "14,047",
+    "62,568",
+    "298,365",
+    "870,232",
+    "6,630",
+    "8,439",
+    "11,603",
 )
 
 
