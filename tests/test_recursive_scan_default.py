@@ -43,6 +43,8 @@ scope preference does the same through ``album_art_normalizer.utils.config``
 ``tempo_analyzer.utils.config`` (W3-9).
 Changed in 4.1.0: Lyrics Manager and Tempo Analyzer join the loader lock
 (W3-8, W3-9).
+Changed in 4.1.0: Genre Sync moves from the direct-constant list to the
+``genre_sync.utils.config`` loader (W3-10).
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
@@ -340,7 +342,6 @@ class TestEverySurfaceFollowsIt:
         for name in (
             "artwork_recursive",
             "asx_recursive",
-            "genre_sync_recursive",
             "stem_recursive",
             "restoration_recursive",
             "refinery_recursive",
@@ -461,6 +462,25 @@ class TestEverySurfaceFollowsIt:
             inspect.getsource(AppState.__init__), "album_genre_coverage ="
         )
         assert "album_genre_config.load_min_coverage()" in coverage_statement
+
+    def test_the_genre_sync_scope_reads_the_loader_with_the_default(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from genre_sync.utils import config as genre_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        assert genre_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        statement = _statement(
+            inspect.getsource(AppState._init_tool_option_vars),
+            "genre_sync_recursive =",
+        )
+        assert "genre_sync_config.load_recursive()" in statement
 
     def test_the_album_art_sync_settings_read_the_loaders_with_defaults(
         self, tmp_path, monkeypatch

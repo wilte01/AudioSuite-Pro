@@ -17,6 +17,44 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Genre Sync parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-10).** New
+  `genre_sync/core/parameters.py` holds the shared `RECURSIVE` spec
+  (`Include subfolders`, switch, off default, saved key
+  `genre_sync_recursive`), `PARAMETERS`, `STATE_VARIABLES`,
+  `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS` and `CARD_SETTING_ALIASES`.
+  New `genre_sync/ui/rows.py` shares the idempotent `trace_preferences()`
+  helper. New `genre_sync/utils/config.py` reads and saves the scope through
+  `suite_config.load_shared_preference` with the old nested card key as
+  fallback, keeps a failed write non-fatal and exposes `PREFERENCE_SAVERS`.
+  `genre_sync/utils/cli_args.py` derives its default from the shared spec and
+  records `mode_given` and `recursive_given`. `genre_sync/cli.py` builds
+  `--recursive/--no-recursive` from the spec and uses the saved scope when the
+  flag is omitted. `genre_sync/ui/setup_tab.py` takes the switch label from the
+  spec. `genre_sync/app.py` seeds the scope from the shared store, sets
+  `SAVE_RUN_SETTINGS_ON_START = False`, applies only CLI-given mode and scope
+  values without saving, installs write traces after `_apply_cli_args`
+  through `_persist_preferences` and removes the run-start scope save and the
+  `UniversalCLIHandler` path. `master_driver/ui/cards/genre_sync_card.py`
+  rebuilds on `build_card_shell`, `add_scope_row` and `GuideLink` with the
+  shared label and idempotent preference traces.
+  `master_driver/state/app_state.py` seeds `genre_sync_recursive` from the
+  shared store and declares it external with its legacy alias.
+  `tests/test_parameter_parity.py` adds `EXPECTED_GENRE_SYNC`,
+  `TestGenreSyncParity` and the `genre_sync.core.parameters` external-card
+  setting entry, and makes Genre Sync live.
+  `tests/test_driver_handshake_contract.py` makes
+  `genre_sync.utils.cli_args` driven with a card-to-parser round trip (33
+  tools, 25 driven, 8 excluded). `tests/test_cli_preference_lock.py` adds
+  `load_recursive`, and `tests/test_recursive_scan_default.py` reads Genre
+  Sync's scope through the loader. New
+  `genre_sync/tests/test_parameters.py` and `test_config.py`; expanded CLI,
+  CLI-args, setup-tab, app (including isolated-config real-window lifecycle,
+  folder-only, user-edit and deferred auto-start tests), card, AppState,
+  parity, recursive-default, preference-lock and handshake tests cover the
+  shared store, legacy fallback, run-only overrides and user edits. Guides,
+  DOCX files, buyer figures, the changed-in baseline and the plan decision log
+  are updated; the real `audio_suite_config.json` was not edited.
 - **Tempo Analyzer parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-9).** New
   `tempo_analyzer/core/parameters.py` holds the two ordered specs (`RECURSIVE`,

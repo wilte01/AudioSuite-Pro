@@ -33,6 +33,8 @@ Include subfolders, Lyric Source:, Request Timeout (s):, both write switches,
 Parallel Processing and Workers: controls shared by both surfaces.
 Changed in 4.1.0: W3-9 makes Tempo Analyzer live and adds the canonical
 Include subfolders and Tempo Naming Scheme: controls shared by both surfaces.
+Changed in 4.1.0: W3-10 makes Genre Sync live and adds its Include subfolders
+control shared by both surfaces.
 """
 
 from __future__ import annotations
@@ -88,7 +90,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Audio Fingerprinter", "§4.2", "live"),
     Surface("ReplayGain Analyzer", "§4.3", "live"),
     Surface("Album Genre Tagger", "§4.4", "live"),
-    Surface("Genre Sync", "§4.5", "deferred", "Phase 3 wave not started"),
+    Surface("Genre Sync", "§4.5", "live"),
     Surface("Album Art Sync", "§4.6", "live"),
     Surface("BPM Analyzer", "§4.7", "live"),
     Surface("Tempo Analyzer", "§4.8", "live"),
@@ -572,6 +574,12 @@ EXPECTED_TEMPO: tuple[Control, ...] = (
 )
 
 
+#: The canonical Genre Sync contract from the plan's W3-10 row.
+EXPECTED_GENRE_SYNC: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -918,6 +926,7 @@ class TestRegistry:
             "Audio Fingerprinter",
             "ReplayGain Analyzer",
             "Album Genre Tagger",
+            "Genre Sync",
             "Album Art Sync",
             "BPM Analyzer",
             "Tempo Analyzer",
@@ -2014,6 +2023,85 @@ class TestTempoParity:
         assert _controls(card) == list(EXPECTED_TEMPO)
 
 
+def _build_genre_sync_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Genre Sync window under the shared test parent."""
+    from genre_sync.app import GenreSetterApp
+
+    monkeypatch.setattr(sys, "argv", ["genre_sync"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    GenreSetterApp(top)
+    return top
+
+
+def _build_genre_sync_card(parent: tk.Frame) -> None:
+    """Build the Genre Sync card with the state it reads."""
+    from master_driver.ui.cards import genre_sync_card
+
+    state = SimpleNamespace(
+        module_toggles={"genre_sync": tk.BooleanVar(master=parent, value=True)},
+        genre_sync_recursive=tk.BooleanVar(master=parent, value=False),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    genre_sync_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestGenreSyncParity:
+    """W3-10: the Genre Sync window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from genre_sync.core import parameters as genre_parameters
+
+        specs = genre_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_GENRE_SYNC
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_GENRE_SYNC
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_GENRE_SYNC
+        ]
+        assert [spec.default for spec in specs] == [False]
+        assert [spec.saved_key for spec in specs] == ["genre_sync_recursive"]
+        assert genre_parameters.EXTERNAL_CARD_SETTINGS == ("genre_sync_recursive",)
+        assert genre_parameters.CARD_SETTING_ALIASES == {
+            "genre_sync_recursive": "genre_sync_recursive"
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from genre_sync.cli import genre_sync as genre_command
+        from genre_sync.core import parameters as genre_parameters
+        from genre_sync.utils.cli_args import GenreSyncArgs
+
+        args = GenreSyncArgs()
+        assert args.recursive is bool(genre_parameters.RECURSIVE.default)
+        click_defaults = {param.name: param.default for param in genre_command.params}
+        assert click_defaults["recursive"] is bool(genre_parameters.RECURSIVE.default)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_genre_sync_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_GENRE_SYNC)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_genre_sync_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_GENRE_SYNC)
+
+
 def _build_fingerprinter_window(
     parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
 ) -> tk.Toplevel:
@@ -2710,6 +2798,7 @@ class TestLiveToolExternalCardSettings:
             ("metadata_scrubber.core.parameters", set()),
             ("replaygain_analyzer.core.parameters", set()),
             ("album_genre_tagger.core.parameters", set()),
+            ("genre_sync.core.parameters", set()),
             ("album_art_sync.core.parameters", set()),
             ("bpm_analyzer.core.parameters", set()),
             ("key_detector.core.parameters", set()),

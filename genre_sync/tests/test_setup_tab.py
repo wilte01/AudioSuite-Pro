@@ -10,6 +10,8 @@ and the fixture destroys it after each test, so the module no longer declares
 
 Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable.
+Changed in 4.1.0: W3-10 takes the switch label from the shared parameter
+definition, so its wording cannot drift from the card.
 """
 
 import tkinter as tk
@@ -206,3 +208,11 @@ class TestIncludeSubfolders:
         _build(parent)
         texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
         assert "Include subfolders" not in texts
+
+    def test_the_label_comes_from_the_shared_spec(self, parent) -> None:
+        from genre_sync.core import parameters
+
+        scope = tk.BooleanVar(master=parent, value=False)
+        _build(parent, recursive=scope)
+        texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        assert parameters.RECURSIVE.label in texts

@@ -10,6 +10,8 @@ window's own variable so the choice is restored, preset and mirrored.
 
 Changed in 3.3.0: the switch packs above the priority-rules text, in the shared
 global-options stage every Setup tab opens with.
+Changed in 4.1.0: W3-10 takes the switch label from the shared parameter
+definition, so the window and card show the same wording.
 """
 
 import tkinter as tk
@@ -20,6 +22,8 @@ from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 from audio_suite_shared.ui_driver_controls import (
     DriverControlsPanel as DriverControlsPanel,
 )
+
+from ..core import parameters
 
 
 def build(
@@ -97,6 +101,7 @@ class _SetupFrame(BaseSetupFrame):
         super().__init__(
             parent,
             recursive_var=kwargs.pop("recursive", None),
+            recursive_label=parameters.RECURSIVE.label,
             recursive_target="genre_sync.setup.recursive",
             **kwargs,
         )

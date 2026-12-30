@@ -1,6 +1,9 @@
 """
 Lock: one driver handshake, proven against each tool's real parser.
 
+Changed in 4.1.0: Genre Sync joins the driven table, its scope round-trips
+with its given flag, and the table holds 33 tools (25 driven, 8 exceptions)
+(W3-10).
 Changed in 4.1.0: Tempo Analyzer joins the driven table, its scheme and scope
 round-trip with given flags, and the table holds 33 tools (24 driven, 9
 exceptions) (W3-9).
@@ -288,7 +291,7 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "fingerprinter": ToolSpec(reason=_UNCHANGED),
     "replaygain": ToolSpec("replaygain_analyzer.utils.cli_args"),
     "album_genre": ToolSpec("album_genre_tagger.utils.cli_args"),
-    "genre_sync": ToolSpec(reason=_UNCHANGED),
+    "genre_sync": ToolSpec("genre_sync.utils.cli_args"),
     "bpm": ToolSpec("bpm_analyzer.utils.cli_args"),
     "tempo": ToolSpec("tempo_analyzer.utils.cli_args"),
     "key": ToolSpec("key_detector.utils.cli_args"),
@@ -388,12 +391,12 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        # Changed in 4.1.0: Tempo Analyzer joins the driven table (W3-9), so
-        # the table holds 33, 24 are driven and the exceptions 9.
+        # Changed in 4.1.0: Genre Sync joins the driven table (W3-10), so
+        # the table holds 33, 25 are driven and the exceptions 8.
         assert len(HANDSHAKE_TOOLS) == 33
-        assert len(DRIVEN_TOOLS) == 24, DRIVEN_TOOLS
+        assert len(DRIVEN_TOOLS) == 25, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
-        assert len(excluded) == 9
+        assert len(excluded) == 8
 
 
 class TestTheParserAgreesWithTheGrammar:
@@ -711,6 +714,33 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.scheme == "English"
         assert parsed.recursive is True
         assert parsed.scheme_given is True
+        assert parsed.recursive_given is True
+        assert parsed.mode_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_genre_sync_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W3-10: the card's scope round-trips with its given flag."""
+        import genre_sync.utils.cli_args as genre_cli
+
+        state = _DriverState(tmp_path)
+        state.genre_sync_recursive = _Var(True)
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_enrich_args(state)
+            if manifest.id == "genre_sync"
+        )
+
+        parsed = genre_cli.parse(["Genre_Sync.pyw", *argv])
+
+        assert parsed.recursive is True
         assert parsed.recursive_given is True
         assert parsed.mode_given is True
         assert parsed.live_mode is True

@@ -6,6 +6,8 @@ Changed in 4.1.0: W3-2 shares the four ReplayGain Analyzer settings and
 locks the card-change, card-settings and legacy-migration paths.
 Changed in 4.1.0: W3-3 shares Album Genre Tagger's scope and coverage and
 locks the card-change, card-settings and legacy-migration paths.
+Changed in 4.1.0: W3-10 shares Genre Sync's scope and locks its window/card
+round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-9 shares Tempo Analyzer's naming scheme and scope and
 locks their window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-8 shares Lyrics Manager's seven settings and locks their
@@ -2148,6 +2150,66 @@ class TestReplayGainSharedPreferences:
         assert data["replaygain_apply_gain"] is True
         for key in ("rg_recursive", "rg_lufs", "rg_tag_mode", "rg_apply_gain"):
             assert key not in data["card_settings"]
+
+
+class TestGenreSyncSharedPreferences:
+    """Changed in 4.1.0: W3-10 gives Genre Sync one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from genre_sync.utils import config as genre_sync_config
+
+        suite_config._invalidate_cache()
+        genre_sync_config.save_recursive(True)
+
+        fresh = AppState()
+
+        assert fresh.genre_sync_recursive.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from genre_sync.utils import config as genre_sync_config
+        from master_driver.ui.cards import genre_sync_card
+
+        frame = tk.Frame(root)
+        try:
+            genre_sync_card.build(frame, state)
+            state.genre_sync_recursive.set(True)
+        finally:
+            frame.destroy()
+
+        assert genre_sync_config.load_recursive() is True
+
+    def test_card_settings_do_not_store_the_shared_key(self, state, cfg_path) -> None:
+        from genre_sync.core import parameters
+
+        state.genre_sync_recursive.set(True)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_value_is_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps({"card_settings": {"genre_sync_recursive": True}}),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.genre_sync_recursive.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["genre_sync_recursive"] is True
+        assert "genre_sync_recursive" not in data["card_settings"]
 
 
 class TestAlbumGenreSharedPreferences:

@@ -4,6 +4,8 @@ Covers: GenreSyncArgs, validate_args(), parse()
 
 Changed in 3.2.0: the sub-folder scope pair is asserted to reach the
 record the window mirrors.
+Changed in 4.1.0: W3-10 marks explicit scope and mode tokens as given so
+overrides stay run-only.
 """
 
 import pytest
@@ -268,3 +270,39 @@ class TestRecursiveHandshake:
 
     def test_the_negative_token_turns_it_off(self, tmp_path):
         assert parse(self._argv(tmp_path, "--no-recursive")).recursive is False
+
+
+class TestGivenFlags:
+    def test_nothing_is_marked_given_by_default(self):
+        args = GenreSyncArgs()
+        assert args.recursive_given is False
+        assert args.mode_given is False
+
+    def test_folder_only_launch_is_not_marked_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path)])
+        assert args.recursive_given is False
+        assert args.mode_given is False
+
+    @pytest.mark.parametrize("token", ["--recursive", "--no-recursive"])
+    def test_either_scope_token_marks_scope_given(self, tmp_path, token):
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--clear-logs",
+                "--parallel-run",
+                token,
+            ]
+        )
+        assert args.recursive is (token == "--recursive")
+        assert args.recursive_given is True
+        assert args.mode_given is True
+
+    @pytest.mark.parametrize("token", ["--live", "--dry"])
+    def test_either_mode_token_marks_mode_given(self, tmp_path, token):
+        args = parse(["prog", str(tmp_path), "0", token])
+        assert args.mode_given is True

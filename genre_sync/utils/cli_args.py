@@ -15,16 +15,21 @@ BaseCLIArgs provides: folder_path, live_mode, auto_start, auto_end.
 
 Changed in 3.2.0: the record carries the driver's ``--recursive`` /
 ``--no-recursive`` choice, so the window mirrors the batch's scan scope.
+
+Changed in 4.1.0: W3-10 derives the scope default from the shared parameter
+definition and records which options the launcher actually gave so overrides
+stay run-only.
 """
 
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs
 from audio_suite_shared.cli_helpers import (
     consume_handshake_token,
+    mode_flag_given,
     print_tool_usage_error,
     read_display_flag_slots,
     read_positional_handshake,
@@ -32,16 +37,19 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+from ..core import parameters
 
 
 @dataclass
 class GenreSyncArgs(BaseCLIArgs):
     """CLI arguments for Genre Sync (no tool-specific extras)."""
 
-    recursive: bool = DEFAULT_RECURSIVE_SCAN
+    recursive: bool = bool(parameters.RECURSIVE.default)
     clear_logs: bool = False
     parallel_run: bool = False
+    mode_given: bool = field(default=False, repr=False, compare=False)
+    recursive_given: bool = field(default=False, repr=False, compare=False)
 
 
 def validate_args(args: GenreSyncArgs) -> list[str]:
@@ -62,12 +70,15 @@ def parse(argv: Optional[list[str]] = None) -> GenreSyncArgs:
     if len(argv) < 2:
         return args
     args.folder_path = argv[1]
+    args.mode_given = mode_flag_given(argv)
     read_positional_handshake(argv, args, mode_idx=3, start_idx=4, end_idx=5)
 
     # Display-only driver orchestration state (controls stay inert).
     read_display_flag_slots(argv, args, logs_idx=6, parallel_run_idx=7)
     # The scope pair is a named token after the fixed positional block.
     for token in argv[8:]:
+        if token in {"--recursive", "--no-recursive"}:
+            args.recursive_given = True
         consume_handshake_token(token, args)
 
     errors = validate_args(args)

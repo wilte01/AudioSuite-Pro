@@ -20,6 +20,8 @@ module joins the patched cascade and the two delegate tab modules are gone. The
 factory form lets a test build the app with a folder restored from config, and
 the mocked root runs ``after`` callbacks inline so the handlers' marshalled
 widget writes are observable.
+Changed in 4.1.0: W3-10 drops the removed UniversalCLIHandler path and gives
+the parsed-args stand-in the given flags the run-only override checks read.
 """
 
 from contextlib import contextmanager
@@ -56,6 +58,9 @@ def _fake_parsed_args(folder_path=None):
     return MagicMock(
         folder_path=folder_path,
         live_mode=False,
+        mode_given=False,
+        recursive=False,
+        recursive_given=False,
         auto_start=False,
         auto_end=False,
         clear_logs=False,
@@ -118,7 +123,6 @@ def _mocked_app(last_directory: str = "") -> Iterator[Any]:
             patch("genre_sync.app.suite_config") as mock_config,
             patch("genre_sync.app.cli_args") as mock_cli,
             patch("genre_sync.app.messagebox"),
-            patch("genre_sync.app.UniversalCLIHandler"),
             patch("genre_sync.app.logger"),
             # DriverControlsPanel builds real tkinter widgets — replace it
             # while the rest of tkinter is mocked in this fixture.

@@ -16,11 +16,17 @@ and a different tool over the same folder is refused too.
 
 Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
 pair, so a whole tree is synced in one pass.
+
+Changed in 4.1.0: W3-10 derives the recursive default from the shared parameter
+definition, and omitting ``--recursive`` uses the scope the window or card
+last saved; off applies only when nothing is saved.
 """
 
 from __future__ import annotations
 
 import json as _json_mod
+
+import click
 
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_base import (
@@ -28,23 +34,40 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
-    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
     folder_run_lock,
 )
 
+from .core import parameters
+
 
 @cli.command(name="genre-sync")
 @_opt_dir
 @_opt_dry_run
 @_opt_json
-@_opt_recursive
+@click.option(
+    "--recursive/--no-recursive",
+    "recursive",
+    default=bool(parameters.RECURSIVE.default),
+    help=(
+        "Also scan sub-folders, keeping each file's path relative to the "
+        "scanned folder. Omitting the flag uses the saved setting; this value "
+        "is the fallback."
+    ),
+)
 @folder_run_lock
 def genre_sync(directory: str, dry_run: bool, json: bool, recursive: bool) -> None:
     """Sync genre tags from custom field hierarchy."""
+    from click.core import ParameterSource
+
     from genre_sync.core.file_processor import run_processing
+    from genre_sync.utils.config import load_recursive
+
+    ctx = click.get_current_context()
+    if ctx.get_parameter_source("recursive") is ParameterSource.DEFAULT:
+        recursive = load_recursive()
 
     with active_batch("genre_sync", "tag_edit"):
         result = _run_tool(

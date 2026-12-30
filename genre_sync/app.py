@@ -32,6 +32,10 @@ the Setup tab's checkbox arms it exactly as the driver's flag does (D60).
 Changed in 3.2.0: the window holds the *Include subfolders* switch, snapshots
 it on the Tk thread, carries it through a preset and states it in the run
 report, so a batch's scope is visible after the fact.
+Changed in 4.1.0: the scope loads from and traces Genre Sync's shared
+preference store; explicit CLI/driver flags override it for that run only,
+installed traces save later user edits, and start_processing no longer
+bulk-saves the scope (PLAN_2026-12-26_parameter_consistency.md W3-10).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -45,7 +49,6 @@ from typing import Any
 
 from audio_suite_shared import suite_config
 from audio_suite_shared.batch_undo import active_batch
-from audio_suite_shared.cli_helpers import UniversalCLIHandler
 from audio_suite_shared.constants import (
     DEFAULT_MAX_WORKERS,
     DEFAULT_RECURSIVE_SCAN,
@@ -58,9 +61,11 @@ from audio_suite_shared.exceptions import (
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
-from .core import file_processor, log_builder
+from .core import file_processor, log_builder, parameters
+from .ui import rows as genre_sync_rows
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as genre_sync_config
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +89,8 @@ class GenreSetterApp(SuiteApp):
     TOOL_ID = TOOL_ID
     #: The settings a preset carries, in the order it has always stored them.
     PRESET_FIELDS = ("run_mode", "recursive")
+    #: Changed in 4.1.0: a run start must not save over a saved preference.
+    SAVE_RUN_SETTINGS_ON_START = False
 
     def __init__(self, root: tk.Tk):
         # Declared here so the worker never reads an unset snapshot.
@@ -96,11 +103,7 @@ class GenreSetterApp(SuiteApp):
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
-        self.recursive = tk.BooleanVar(
-            value=bool(
-                suite_config.load_value("genre_sync_recursive", DEFAULT_RECURSIVE_SCAN)
-            )
-        )
+        self.recursive = tk.BooleanVar(value=genre_sync_config.load_recursive())
 
         # Master Driver handshake: any CLI argument means driver-launched,
         # in which case the Run Controls panel is locked to inherited values.
@@ -124,7 +127,11 @@ class GenreSetterApp(SuiteApp):
             self.slot_queue.put(i)
 
         super().__init__(root)
+
+        # Apply explicit CLI overrides before installing the preference traces,
+        # so a run-only override never writes back to the saved store.
         self._apply_cli_args()
+        self._persist_preferences()
 
         # ── Restore last-used directory (if not set by CLI) ───────────────────
         if not self.folder_path.get():
@@ -160,33 +167,38 @@ class GenreSetterApp(SuiteApp):
 
     # ── CLI handling ──────────────────────────────────────────────────────────
 
-    def _apply_cli_args(self) -> None:
-        parsed = cli_args.parse()
+    def _persist_preferences(self) -> None:
+        """Save the shared parameter when the user changes it (D3, W3-10)."""
+        genre_sync_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            },
+            owner=self,
+            flag="_genre_sync_preferences_traced",
+        )
 
-        # Mirror the inherited driver arguments onto the Run Controls
-        # panel before any early return so the display always reflects
-        # exactly what the Master Driver passed.
-        self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
+    def _apply_cli_args(self) -> None:
+        """Apply only the settings the Master Driver's handshake gave.
+
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the edit traces are installed after
+        this method, and a run start saves nothing.
+        """
+        parsed = cli_args.parse()
+        if not parsed.folder_path:
+            return
+        self.folder_path.set(parsed.folder_path)
+        if parsed.mode_given:
+            self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
         self.auto_start_var.set(parsed.auto_start)
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-
-        if not parsed.folder_path:
-            return
-
-        # A driver launch mirrors the batch's own scan scope; a standalone
-        # launch keeps this machine's remembered choice.
-        self.recursive.set(bool(parsed.recursive))
-
-        # Universal CLI handling
-        cli_handler = UniversalCLIHandler(self)
-        should_auto_start = cli_handler.apply_cli_args(
-            parsed, folder_var=self.folder_path, auto_start_func=self.start_processing
-        )
-
-        # Auto-start if instructed by Master Driver
-        if should_auto_start:
+        self.auto_end = parsed.auto_end
+        if parsed.recursive_given:
+            self.recursive.set(bool(parsed.recursive))
+        if parsed.auto_start:
             self.root.after(1500, self.start_processing)
 
     # ── User actions ──────────────────────────────────────────────────────────
@@ -236,10 +248,9 @@ class GenreSetterApp(SuiteApp):
         # the completion may call .get() on a Tk variable (see _run).
         self._run_path = folder
         self._run_mode = self.run_mode.get()
-        # Read on the Tk thread and saved, so the next run on this machine
-        # starts where this one left off.
         self._run_recursive = bool(self.recursive.get())
-        suite_config.save_value("genre_sync_recursive", self._run_recursive)
+        # Changed in 4.1.0: W3-10 keeps a run-only override out of the saved
+        # store; user edits already saved through the trace.
 
         threading.Thread(target=self._run, daemon=True).start()
 

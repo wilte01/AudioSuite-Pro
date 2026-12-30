@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W3-10 Genre Sync card uses the shared scope spec, row
+# builder and idempotent preference trace.
 # Changed in 4.1.0: W3-9 Tempo Analyzer card uses the shared parameter specs,
 # row builders and idempotent preference traces.
 # Changed in 4.1.0: W3-8 Lyrics Manager card canonical labels, provider
@@ -1035,6 +1037,34 @@ class TestGenreSyncCard:
         btns = _find_checkbuttons(parent)
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.genre_sync_recursive) in v for v in variables)
+
+    def test_scope_switch_uses_the_shared_label(self, parent, root, _import):
+        from genre_sync.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        switch_texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        assert parameters.RECURSIVE.label in switch_texts
+
+    def test_rebuilding_card_does_not_stack_preference_traces(
+        self, parent, root, _import, monkeypatch
+    ):
+        from genre_sync.utils import config as genre_sync_config
+
+        state = _make_state(root)
+        recursive_save = MagicMock()
+        monkeypatch.setitem(
+            genre_sync_config.PREFERENCE_SAVERS, "recursive", recursive_save
+        )
+        _import.build(parent, state)
+        second = tk.Frame(root)
+        try:
+            _import.build(second, state)
+            state.genre_sync_recursive.set(True)
+        finally:
+            destroy_tk_tree(second)
+
+        recursive_save.assert_called_once_with(True)
 
 
 # ---------------------------------------------------------------------------

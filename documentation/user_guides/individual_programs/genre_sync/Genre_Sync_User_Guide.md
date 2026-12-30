@@ -33,7 +33,7 @@ Setup contains the directory picker, mode, shared run controls, presets, a Guide
 - **Dry Run: **Analyse and report the selected genre without writing metadata.
 - **Live Update: **Write the standard Genre field and the derived marker when a usable source is resolved.
 - **Presets: **Save, load, and delete the run mode and subfolder scope through shared suite preset storage.
-- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is processed in one pass and each result is labelled with its path relative to the selected folder. The choice is remembered for the next run on this machine and saved with a preset.
+- **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is processed in one pass and each result is labelled with its path relative to the selected folder. The choice is saved once and shared with the Master Driver card, so either surface opens on what the other last saved, and a preset also carries it.
 - **Auto Start / Auto End: **A Master Driver launch can start automatically and close the window after completion when configured.
 - **Clear Logs / Parallel: **These values mirror Master Driver orchestration state; the tool's own worker processing remains managed by its processor.
 
@@ -93,11 +93,11 @@ python -m audio_suite_shared.cli_app genre-sync <folder> --live\
 python -m audio_suite_shared.cli_app genre-sync <folder> --recursive --dry\
 python -m audio_suite_shared.cli_app genre-sync <folder> --json
 
-The CLI accepts the shared directory, dry-run/live, sub-folder scope, and JSON options. It validates that the supplied path exists and is a directory. Text output reports files, updated, skipped, no-genre, errors, and elapsed time.
+The CLI accepts the shared directory, dry-run/live, sub-folder scope, and JSON options. It validates that the supplied path exists and is a directory. Text output reports files, updated, skipped, no-genre, errors, and elapsed time. Omitting `--recursive`/`--no-recursive` uses the scope the window or card last saved, else off; an explicit flag overrides the saved scope for that run without changing the saved value.
 
 ## Master Driver Use
 
-From the Master Driver, open ENRICH and select Genre Sync. The driver passes the directory, Dry Run or Live Update mode, subfolder scope, Auto Start, Auto End, and display-only orchestration state. A driven launch can auto-start and locks inherited controls in the child window.
+From the Master Driver, open ENRICH and select Genre Sync. The card shows the window's **Include subfolders** control with the same label, and the setting is saved once and shared with the window, so either surface opens on what the other last saved. The driver passes the directory, Dry Run or Live Update mode, subfolder scope, Auto Start, Auto End, and display-only orchestration state. A driven launch can auto-start and locks inherited controls in the child window.
 
 ## Troubleshooting
 

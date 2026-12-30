@@ -180,7 +180,9 @@ audiosuite genre-sync "D:\Music\Library"
 
 **Options:**
 
-- `--recursive` / `--no-recursive` - also scan sub-folders (default: off)
+- `--recursive` / `--no-recursive` - also scan sub-folders (default: off).
+  Omitting the flag uses the scope the window or card last saved, else off; an
+  explicit flag overrides the saved scope for that run.
 
 ### BPM Analyzer
 

@@ -61,6 +61,8 @@ Changed in 3.6.0: adds the Restoration card's ordered ``restore_stages`` field
 (WP-3).
 Changed in 3.7.0: adds the Stem Separator card's guitar, piano, two-stem,
 format, bit-depth and sample-rate controls (WP-6).
+Changed in 4.1.0: W3-10 seeds Genre Sync's scope from the shared store and
+declares it externally saved with its legacy card alias.
 Changed in 4.1.0: the five Channel Tools, four File Reorganizer, seven Track
 Splitter, nine CD Ripper and two Album Art Normalizer variables are seeded from
 each tool's shared saved preferences and declared externally persisted, so the
@@ -162,6 +164,13 @@ from file_reorganizer.core.parameters import (
     EXTERNAL_CARD_SETTINGS as FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS,
 )
 from file_reorganizer.utils import config as file_reorganizer_config
+from genre_sync.core.parameters import (
+    CARD_SETTING_ALIASES as GENRE_SYNC_CARD_SETTING_ALIASES,
+)
+from genre_sync.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as GENRE_SYNC_EXTERNAL_CARD_SETTINGS,
+)
+from genre_sync.utils import config as genre_sync_config
 from key_detector.core.parameters import (
     CARD_SETTING_ALIASES as KEY_CARD_SETTING_ALIASES,
 )
@@ -430,6 +439,7 @@ class AppState:
         + CONVERTER_EXTERNAL_CARD_SETTINGS
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
+        + GENRE_SYNC_EXTERNAL_CARD_SETTINGS
         + KEY_EXTERNAL_CARD_SETTINGS
         + LYRICS_EXTERNAL_CARD_SETTINGS
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
@@ -444,6 +454,7 @@ class AppState:
         **BPM_CARD_SETTING_ALIASES,
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
+        **GENRE_SYNC_CARD_SETTING_ALIASES,
         **KEY_CARD_SETTING_ALIASES,
         **LYRICS_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
@@ -1029,7 +1040,11 @@ class AppState:
         self.tempo_recursive = tk.BooleanVar(
             master, value=tempo_config.load_recursive()
         )
-        self.genre_sync_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W3-10 seeds Genre Sync's scope from the shared
+        # saved store, so the card opens on what the window saved.
+        self.genre_sync_recursive = tk.BooleanVar(
+            master, value=genre_sync_config.load_recursive()
+        )
 
         # ── Restoration controls ─────────────────────────────────────────────
         # 0.98 of the file's own peak is the ceiling a clipped sample sits at;

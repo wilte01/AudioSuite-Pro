@@ -23,6 +23,15 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Genre Sync card and window now show the same control with the same
+  wording and saved value.** Both surfaces label the scope `Include subfolders`.
+  The setting is saved once and shared between the window and the card, so
+  either surface opens on the value the other last saved; an old card-only
+  saved value is read until a shared value is saved, after which the shared
+  value wins. A folder-only launch keeps the saved scope, and an explicit
+  command-line flag overrides the scope for that run without changing the
+  saved value; omitting `--recursive`/`--no-recursive` now uses the saved
+  scope too.
 - **Tempo Analyzer card and window now show the same controls with the same
   wording and saved values.** Both surfaces label the scope `Include subfolders`
   and the scheme `Tempo Naming Scheme:` with the same read-only list of seven

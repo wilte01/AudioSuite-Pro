@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W3-10 adds Genre Sync's saved-scope read.
 # Changed in 4.1.0: W3-9 adds Tempo Analyzer's saved-scope read.
 # Changed in 4.1.0: W3-8 adds Lyrics Manager's parallel and worker reads.
 # Changed in 4.1.0: treats legacy-migration adopt_* helpers as writers rather
@@ -319,6 +320,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("audio_fingerprinter/cli.py", "load_mbid_region"),
         ("channel_tools/cli.py", "load_operation"),
         ("file_reorganizer/cli.py", "load_settings"),
+        ("genre_sync/cli.py", "load_recursive"),
         ("lyrics_manager/cli.py", "load_plain_fallback"),
         ("lyrics_manager/cli.py", "load_provider"),
         ("lyrics_manager/cli.py", "load_recursive"),

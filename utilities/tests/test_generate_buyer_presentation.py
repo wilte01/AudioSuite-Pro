@@ -111,6 +111,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after Tempo Analyzer
 parameter parity (W3-9) (201,447 production lines, 263,740 test lines, 465,187
 total, 17,523 collected tests, 615 modules, 62,635 Markdown lines, replacement
 range £299k - 872k, central ~465k) and adds superseded W3-9 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Genre Sync parameter
+parity (W3-10) (201,689 production lines, 264,415 test lines, 466,104 total,
+17,565 collected tests, 617 modules, 62,684 Markdown lines, replacement range
+£300k - 874k, central ~466k) and adds superseded W3-9 figures.
 """
 
 from __future__ import annotations
@@ -922,6 +927,20 @@ SUPERSEDED_FIGURES = (
     "11,606",
     "261k",
     "1,804",
+    "201,447",
+    "263,740",
+    "465,187",
+    "62,635",
+    "17,523",
+    "615",
+    "14,085",
+    "6,646",
+    "8,458",
+    "11,630",
+    "299,049",
+    "872,226",
+    "£299k - 872k (central ~465k)",
+    "1,807",
 )
 
 

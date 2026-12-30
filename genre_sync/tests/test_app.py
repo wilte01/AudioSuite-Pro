@@ -19,14 +19,36 @@ the status sentence it shows, and a checkbox-only launch (D60).
 
 Changed in 3.2.0: the scope switch is snapshotted, saved, mirrored and
 stated in the report header.
+Changed in 4.1.0: W3-10 seeds the scope from the shared store, saves it on user
+edit after the CLI is applied, removes the run-start scope save, and covers the
+isolated-config real-window lifecycle.
 """
 
+import json
+import sys
+import tkinter as tk
 from pathlib import Path
 from queue import Queue
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+import audio_suite_shared.suite_config as suite_config
+from genre_sync.app import GenreSetterApp
+
+
+@pytest.fixture(autouse=True)
+def _isolated_config(tmp_path, monkeypatch):
+    """Keep every ``suite_config`` save out of the developer's real file."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 class TestGenreSetterAppInit:
@@ -389,35 +411,26 @@ class TestShellIdentity:
 
 
 class TestGenreSetterAppApplyCliArgs:
-    def test_apply_cli_args_delegates_to_universal_handler(self, mock_tk_app):
-        with patch("genre_sync.app.cli_args") as mock_cli:
-            parsed = MagicMock(folder_path="/cli/music")
-            mock_cli.parse.return_value = parsed
-            with patch("genre_sync.app.UniversalCLIHandler") as mock_handler_cls:
-                mock_handler = MagicMock()
-                mock_handler.apply_cli_args.return_value = False
-                mock_handler_cls.return_value = mock_handler
-                mock_tk_app._apply_cli_args()
-                mock_handler_cls.assert_called_once_with(mock_tk_app)
-                mock_handler.apply_cli_args.assert_called_once_with(
-                    parsed,
-                    folder_var=mock_tk_app.folder_path,
-                    auto_start_func=mock_tk_app.start_processing,
-                )
+    def test_apply_cli_args_sets_the_folder(self, mock_tk_app):
+        from genre_sync.utils.cli_args import GenreSyncArgs
+
+        parsed = GenreSyncArgs(folder_path="/cli/music")
+        with patch("genre_sync.app.cli_args.parse", return_value=parsed):
+            mock_tk_app._apply_cli_args()
+        assert mock_tk_app.folder_path.get() == "/cli/music"
 
     def test_apply_cli_args_triggers_auto_start(self, mock_tk_app):
-        with patch("genre_sync.app.cli_args") as mock_cli:
-            parsed = MagicMock(folder_path="/cli/music")
-            mock_cli.parse.return_value = parsed
-            with patch("genre_sync.app.UniversalCLIHandler") as mock_handler_cls:
-                mock_handler = MagicMock()
-                mock_handler.apply_cli_args.return_value = True
-                mock_handler_cls.return_value = mock_handler
-                with patch.object(mock_tk_app.root, "after") as mock_after:
-                    mock_tk_app._apply_cli_args()
-                    mock_after.assert_called_once_with(
-                        1500, mock_tk_app.start_processing
-                    )
+        from genre_sync.utils.cli_args import GenreSyncArgs
+
+        parsed = GenreSyncArgs(
+            folder_path="/cli/music", auto_start=True, mode_given=True
+        )
+        with (
+            patch("genre_sync.app.cli_args.parse", return_value=parsed),
+            patch.object(mock_tk_app.root, "after") as mock_after,
+        ):
+            mock_tk_app._apply_cli_args()
+        mock_after.assert_called_once_with(1500, mock_tk_app.start_processing)
 
 
 class TestGenreSetterAppActions:
@@ -462,8 +475,6 @@ class TestGenreSetterAppActions:
 
 def _make_shell_app():
     """Build a GenreSetterApp shell with mock attributes."""
-    from genre_sync.app import GenreSetterApp
-
     app = object.__new__(GenreSetterApp)
     app.root = MagicMock()
     app.folder_path = MagicMock()
@@ -474,30 +485,17 @@ def _make_shell_app():
     app.clear_logs_var = MagicMock()
     app.parallel_var = MagicMock()
     app.recursive = MagicMock()
-
-    handler = MagicMock()
-    handler.apply_cli_args.return_value = False
-    handler_cls = MagicMock(return_value=handler)
-    return app, handler, handler_cls
+    return app
 
 
 class TestApplyCliArgsDriven:
-    """A driver launch populates the Run Controls values before applying."""
+    """A driver launch applies the inherited values the handshake gave."""
 
-    def _run(self, parsed, driven=True):
-        from genre_sync.utils.cli_args import was_launched_from_driver  # noqa: F401
-
-        app, handler, handler_cls = _make_shell_app()
-        with (
-            patch("genre_sync.utils.cli_args.parse", return_value=parsed),
-            patch(
-                "genre_sync.utils.cli_args.was_launched_from_driver",
-                return_value=driven,
-            ),
-            patch("genre_sync.app.UniversalCLIHandler", handler_cls),
-        ):
+    def _run(self, parsed):
+        app = _make_shell_app()
+        with patch("genre_sync.app.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
-        return app, handler
+        return app
 
     def test_inherited_values_applied_to_panel_vars(self):
         from genre_sync.utils.cli_args import GenreSyncArgs
@@ -505,95 +503,83 @@ class TestApplyCliArgsDriven:
         parsed = GenreSyncArgs(
             folder_path="D:/Music",
             live_mode=True,
+            mode_given=True,
             auto_start=True,
             auto_end=True,
             clear_logs=True,
             parallel_run=True,
         )
-        app, _ = self._run(parsed)
+        app = self._run(parsed)
+        app.folder_path.set.assert_called_once_with("D:/Music")
         app.run_mode.set.assert_called_once_with("Live Update")
         app.auto_start_var.set.assert_called_once_with(True)
         app.auto_end_var.set.assert_called_once_with(True)
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
-
-    def test_handler_invoked_with_folder_and_auto_start(self):
-        from genre_sync.utils.cli_args import GenreSyncArgs
-
-        parsed = GenreSyncArgs(folder_path="D:/Music")
-        app, handler = self._run(parsed)
-        handler.apply_cli_args.assert_called_once_with(
-            parsed, folder_var=app.folder_path, auto_start_func=app.start_processing
-        )
+        assert app.auto_end is True
 
     def test_auto_start_schedules_processing(self):
         from genre_sync.utils.cli_args import GenreSyncArgs
 
-        app, _, handler_cls = _make_shell_app()
-        handler_cls.return_value.apply_cli_args.return_value = True
-        with (
-            patch(
-                "genre_sync.utils.cli_args.parse",
-                return_value=GenreSyncArgs(folder_path="D:/Music"),
-            ),
-            patch(
-                "genre_sync.utils.cli_args.was_launched_from_driver",
-                return_value=True,
-            ),
-            patch("genre_sync.app.UniversalCLIHandler", handler_cls),
-        ):
-            app._apply_cli_args()
-
-        after_delays = [call.args[0] for call in app.root.after.call_args_list]
-        assert 1500 in after_delays
+        app = self._run(
+            GenreSyncArgs(folder_path="D:/Music", auto_start=True, mode_given=True)
+        )
+        app.root.after.assert_called_once_with(1500, app.start_processing)
 
 
 class TestApplyCliArgsStandalone:
-    """Standalone start: defaults applied, no handler/after scheduling."""
+    """A launch without a folder leaves every value untouched."""
 
-    def test_defaults_applied_to_panel_vars(self):
+    def test_no_folder_path_returns_before_mirroring(self):
         from genre_sync.utils.cli_args import GenreSyncArgs
 
-        app, _, handler_cls = _make_shell_app()
-        with (
-            patch(
-                "genre_sync.utils.cli_args.parse",
-                return_value=GenreSyncArgs(),
-            ),
-            patch(
-                "genre_sync.utils.cli_args.was_launched_from_driver",
-                return_value=False,
-            ),
-            patch("genre_sync.app.UniversalCLIHandler", handler_cls),
-        ):
+        app = _make_shell_app()
+        parsed = GenreSyncArgs(folder_path="", live_mode=True, mode_given=True)
+        with patch("genre_sync.app.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
-
-        app.run_mode.set.assert_called_once_with("Dry Run")
-        app.auto_start_var.set.assert_called_once_with(False)
-        app.auto_end_var.set.assert_called_once_with(False)
-        app.clear_logs_var.set.assert_called_once_with(False)
-        app.parallel_var.set.assert_called_once_with(False)
-
-    def test_no_handler_or_scheduling_without_folder(self):
-        from genre_sync.utils.cli_args import GenreSyncArgs
-
-        app, handler, handler_cls = _make_shell_app()
-        with (
-            patch(
-                "genre_sync.utils.cli_args.parse",
-                return_value=GenreSyncArgs(),
-            ),
-            patch(
-                "genre_sync.utils.cli_args.was_launched_from_driver",
-                return_value=False,
-            ),
-            patch("genre_sync.app.UniversalCLIHandler", handler_cls),
-        ):
-            app._apply_cli_args()
-
-        app.run_mode.set.assert_called_once_with("Dry Run")
-        handler.apply_cli_args.assert_not_called()
+        app.run_mode.set.assert_not_called()
+        app.clear_logs_var.set.assert_not_called()
         app.root.after.assert_not_called()
+
+    def test_given_scope_applies(self):
+        from genre_sync.utils.cli_args import GenreSyncArgs
+
+        app = _make_shell_app()
+        parsed = GenreSyncArgs(
+            folder_path="D:/Music", recursive=True, recursive_given=True
+        )
+        with patch("genre_sync.app.cli_args.parse", return_value=parsed):
+            app._apply_cli_args()
+        app.recursive.set.assert_called_once_with(True)
+
+    def test_scope_not_given_keeps_the_saved_value(self):
+        from genre_sync.utils.cli_args import GenreSyncArgs
+
+        app = _make_shell_app()
+        parsed = GenreSyncArgs(
+            folder_path="D:/Music", recursive=False, recursive_given=False
+        )
+        with patch("genre_sync.app.cli_args.parse", return_value=parsed):
+            app._apply_cli_args()
+        app.recursive.set.assert_not_called()
+
+    def test_mode_not_given_keeps_the_window_default(self):
+        from genre_sync.utils.cli_args import GenreSyncArgs
+
+        app = _make_shell_app()
+        parsed = GenreSyncArgs(folder_path="D:/Music", live_mode=True, mode_given=False)
+        with patch("genre_sync.app.cli_args.parse", return_value=parsed):
+            app._apply_cli_args()
+        app.run_mode.set.assert_not_called()
+
+    def test_dry_run_mode_string(self):
+        from genre_sync.utils.cli_args import GenreSyncArgs
+
+        app = _make_shell_app()
+        parsed = GenreSyncArgs(folder_path="D:/Music", live_mode=False, mode_given=True)
+        with patch("genre_sync.app.cli_args.parse", return_value=parsed):
+            app._apply_cli_args()
+        app.run_mode.set.assert_called_once_with("Dry Run")
 
 
 # ---------------------------------------------------------------------------
@@ -753,9 +739,7 @@ class TestRecursiveScope:
         report = (tmp_path / "genre_dry_run_log.txt").read_text(encoding="utf-8")
         assert "Sub-folders: yes\n" in report
 
-    def test_start_processing_snapshots_and_saves_the_scope(self, tmp_path):
-        from genre_sync.app import GenreSetterApp
-
+    def test_start_processing_snapshots_the_scope_without_saving(self, tmp_path):
         app = object.__new__(GenreSetterApp)
         app.folder_path = MagicMock(**{"get.return_value": str(tmp_path)})
         app.run_mode = MagicMock(**{"get.return_value": "Dry Run"})
@@ -769,34 +753,225 @@ class TestRecursiveScope:
         app.processing_frame = MagicMock()
         app.claim_folder_run = MagicMock(return_value=True)
 
-        saves = []
         with (
             patch("genre_sync.app.os.path.isdir", return_value=True),
             patch("genre_sync.app.threading.Thread") as thread,
-            patch(
-                "genre_sync.app.suite_config.save_value",
-                lambda key, value: saves.append((key, value)),
-            ),
+            patch("genre_sync.app.suite_config.save_value") as save_value,
         ):
             app.start_processing()
 
-        assert ("genre_sync_recursive", True) in saves
+        save_value.assert_not_called()
         assert app._run_recursive is True
         assert thread.call_args.kwargs["target"] == app._run
 
-    def test_a_driver_launch_mirrors_the_scope(self):
+    def test_a_given_driver_scope_overrides_the_window_value(self):
         from genre_sync.utils.cli_args import GenreSyncArgs
 
-        app, _, handler_cls = _make_shell_app()
-        parsed = GenreSyncArgs(folder_path="D:/Music", recursive=True)
-        with (
-            patch("genre_sync.utils.cli_args.parse", return_value=parsed),
-            patch(
-                "genre_sync.utils.cli_args.was_launched_from_driver",
-                return_value=True,
-            ),
-            patch("genre_sync.app.UniversalCLIHandler", handler_cls),
-        ):
+        app = _make_shell_app()
+        parsed = GenreSyncArgs(
+            folder_path="D:/Music", recursive=True, recursive_given=True
+        )
+        with patch("genre_sync.app.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
 
         app.recursive.set.assert_called_once_with(True)
+
+
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W3-10: edits save, and CLI overrides never rewrite the saved store."""
+
+    @staticmethod
+    def _build(root, monkeypatch, argv):
+        top = tk.Toplevel(root)
+        top.withdraw()
+        scheduled = []
+        monkeypatch.setattr(
+            top,
+            "after",
+            lambda delay, fn, *args, **kwargs: scheduled.append(fn) or "after#0",
+        )
+        monkeypatch.setattr(sys, "argv", argv)
+        with (
+            patch(
+                "audio_suite_shared.suite_app.bootstrap_tool_app",
+                return_value=(MagicMock(), None),
+            ),
+            patch(
+                "genre_sync.app.suite_config.load_last_directory",
+                return_value="",
+            ),
+        ):
+            try:
+                app = GenreSetterApp(top)
+            except Exception:
+                top.destroy()
+                raise
+        root.update()
+        return app, top, scheduled
+
+    @staticmethod
+    def _close_window(top: tk.Toplevel) -> None:
+        for timer_id in top.tk.call("after", "info"):
+            top.after_cancel(str(timer_id))
+        top.destroy()
+
+    @staticmethod
+    def _saved_snapshot() -> dict[str, object]:
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        data: dict[str, object] = json.loads(
+            suite_config.CONFIG_PATH.read_text(encoding="utf-8")
+        )
+        for key in ("genre_sync_window", "last_directory"):
+            data.pop(key, None)
+        return data
+
+    def test_fresh_window_opens_on_the_saved_default(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app, top, _ = self._build(root, monkeypatch, ["genre_sync"])
+        try:
+            assert app.recursive.get() is False
+            assert app.run_mode.get() == "Dry Run"
+        finally:
+            self._close_window(top)
+
+    def test_standalone_launch_restores_saved_value_without_saving(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from genre_sync.utils import config as prefs
+
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(root, monkeypatch, ["Genre_Sync.pyw"])
+        try:
+            assert app.recursive.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_user_edits_save_the_scope_for_the_card(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from genre_sync.utils import config as prefs
+        from master_driver.state.app_state import AppState
+
+        app, top, _ = self._build(root, monkeypatch, ["genre_sync"])
+        try:
+            app.recursive.set(True)
+
+            assert prefs.load_recursive() is True
+            data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+            assert data["genre_sync_recursive"] is True
+
+            card = AppState(master=top)
+            assert card.genre_sync_recursive.get() is True
+        finally:
+            self._close_window(top)
+
+    def test_folder_only_launch_keeps_saved_scope(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from genre_sync.utils import config as prefs
+
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "Genre_Sync.pyw",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+            ],
+        )
+        try:
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.recursive.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_given_cli_overrides_apply_for_the_run_only(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from genre_sync.utils import config as prefs
+
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "Genre_Sync.pyw",
+                str(tmp_path),
+                "0",
+                "--live",
+                "--no-start",
+                "--no-end",
+                "--clear-logs",
+                "--parallel-run",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.run_mode.get() == "Live Update"
+            assert app.recursive.get() is False
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_deferred_auto_start_keeps_cli_values_without_saving(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from genre_sync.utils import config as prefs
+
+        (tmp_path / "track.mp3").touch()
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, scheduled = self._build(
+            root,
+            monkeypatch,
+            [
+                "Genre_Sync.pyw",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.start_processing in scheduled
+            with (
+                patch.object(app, "claim_folder_run", return_value=True),
+                patch("genre_sync.app.threading.Thread"),
+            ):
+                scheduled[-1]()
+
+            assert app._run_path == str(tmp_path)
+            assert app._run_mode == "Dry Run"
+            assert app._run_recursive is False
+            assert app.run_mode.get() == "Dry Run"
+            assert app.recursive.get() is False
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
