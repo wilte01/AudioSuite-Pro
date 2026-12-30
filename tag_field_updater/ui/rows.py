@@ -16,9 +16,15 @@ from collections.abc import Callable, Mapping
 from tkinter import ttk
 
 from audio_suite_shared import styles
+from audio_suite_shared.ui_rows import (
+    bind_text_and_variable,
+    caption_label,
+    preference_tracer,
+)
 from audio_suite_shared.ui_rows import trace_preferences as _trace_preferences
 
 from ..core import parameters
+from ..core.parameters import split_pattern_lines as split_pattern_lines
 from ..utils import config as tag_config
 
 __all__ = [
@@ -32,7 +38,9 @@ __all__ = [
     "save_group",
     "saved_group_row",
     "split_pattern_lines",
+    "trace_card_preferences",
     "trace_preferences",
+    "trace_window_preferences",
 ]
 
 
@@ -51,26 +59,16 @@ def trace_preferences(
     )
 
 
-def _caption(
-    row: tk.Misc,
-    text: str,
-    *,
-    width: int | None = None,
-    fg: str | None = None,
-) -> tk.Label:
-    """Return a caption label packed into *row*."""
-    label_kwargs: dict[str, object] = {
-        "text": text,
-        "font": styles.FONT_CAPTION,
-        "bg": styles.BG_WHITE,
-        "fg": styles.FG_MAIN if fg is None else fg,
-        "anchor": "w",
-    }
-    if width is not None:
-        label_kwargs["width"] = width
-    label = tk.Label(row, **label_kwargs)  # type: ignore[arg-type]
-    label.pack(side=tk.LEFT)
-    return label
+trace_window_preferences = preference_tracer(
+    parameters.WINDOW_VARIABLES,
+    tag_config.PREFERENCE_SAVERS,
+    flag="_tag_field_updater_preferences_traced",
+)
+trace_card_preferences = preference_tracer(
+    parameters.STATE_VARIABLES,
+    tag_config.PREFERENCE_SAVERS,
+    flag="_tag_field_updater_preferences_traced",
+)
 
 
 def rule_template_row(
@@ -101,7 +99,7 @@ def rule_template_row(
     """
     row = tk.Frame(parent, bg=styles.BG_WHITE)
     row.pack(fill="x", pady=pady)
-    _caption(row, parameters.RULE_TEMPLATE.label, width=label_width)
+    caption_label(row, parameters.RULE_TEMPLATE.label, width=label_width)
     combo = ttk.Combobox(
         row,
         textvariable=variable,
@@ -144,7 +142,7 @@ def saved_group_row(
     """
     row = tk.Frame(parent, bg=styles.BG_WHITE)
     row.pack(fill="x", pady=pady)
-    _caption(row, parameters.ACTION_GROUP.label, width=label_width)
+    caption_label(row, parameters.ACTION_GROUP.label, width=label_width)
     combo = ttk.Combobox(
         row,
         textvariable=variable,
@@ -292,7 +290,7 @@ def pattern_editor(
         row.pack(fill="both", expand=True, pady=pady)
     else:
         row.pack(fill="x", pady=pady)
-    label = _caption(row, parameters.PATTERNS.label, width=label_width)
+    label = caption_label(row, parameters.PATTERNS.label, width=label_width)
     label.pack_configure(anchor="n")
     box = tk.Text(
         row,
@@ -312,70 +310,8 @@ def pattern_editor(
     box.edit_modified(False)
     box.pack(side=tk.LEFT, fill="both", expand=True, padx=(6, 0))
     scroll.pack(side=tk.RIGHT, fill="y")
-    _bind_pattern_box(box, variable)
+    bind_text_and_variable(box, variable)
     return box
-
-
-def _bind_pattern_box(box: tk.Text, variable: tk.StringVar) -> None:
-    """Keep the pattern box and its variable equal, detaching on destroy.
-
-    A card can be rebuilt against the same long-lived variables.  Without
-    removing the variable trace when the box dies, the next edit calls a
-    destroyed Text widget and Tk reports ``invalid command name`` (W4-3).
-    """
-    syncing = [False]
-
-    def _from_box(_event: object = None) -> None:
-        if syncing[0]:
-            return
-        try:
-            text = box.get("1.0", "end-1c")
-        except tk.TclError:
-            return
-        if text == variable.get():
-            return
-        syncing[0] = True
-        try:
-            variable.set(text)
-        finally:
-            syncing[0] = False
-
-    def _from_var(*_args: object) -> None:
-        if syncing[0]:
-            return
-        try:
-            current = box.get("1.0", "end-1c")
-        except tk.TclError:
-            return
-        text = variable.get()
-        if current == text:
-            return
-        syncing[0] = True
-        try:
-            box.delete("1.0", tk.END)
-            box.insert("1.0", text)
-            box.edit_modified(False)
-        finally:
-            syncing[0] = False
-
-    def _on_modified(_event: object) -> None:
-        if box.edit_modified():
-            box.edit_modified(False)
-            _from_box()
-
-    box.bind("<<Modified>>", _on_modified)
-    trace_id = variable.trace_add("write", _from_var)
-
-    def _detach(event: tk.Event) -> None:
-        if event.widget is not box:
-            return
-        try:
-            variable.trace_remove("write", trace_id)
-        except (tk.TclError, ValueError):
-            pass
-
-    box.bind("<Destroy>", _detach, add="+")
-    _from_var()
 
 
 def only_fill_blanks_row(
@@ -460,11 +396,6 @@ def load_group_values(
     only_fill_blanks.set(group.only_fill_blanks)
     rule_template.set(parameters.DEFAULT_RULE_TEMPLATE)
     filename_mode.set(True)
-
-
-def split_pattern_lines(value: object) -> tuple[str, ...]:
-    """Return the box's non-blank pattern lines, in order."""
-    return parameters.split_pattern_lines(value)
 
 
 def save_group(

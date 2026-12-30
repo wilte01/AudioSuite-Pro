@@ -10,12 +10,11 @@ the nine settings.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.parameter_spec import (
     Choice,
     ParameterSpec,
+    slider_normalizer,
 )
 from audio_suite_shared.parameter_spec import (
     canonical_slider_text as canonical_slider_text,
@@ -256,21 +255,12 @@ def normalize_stages(value: object) -> str:
     return ",".join(names)
 
 
-def _slider_normalizer(spec: ParameterSpec) -> Callable[[object], str]:
-    """Return a normalizer that keeps *spec*'s value on canonical text."""
-
-    def _normalize(value: object) -> str:
-        return canonical_slider_text(spec, value)
-
-    return _normalize
-
-
-normalize_threshold = _slider_normalizer(THRESHOLD)
-normalize_max_run = _slider_normalizer(MAX_RUN)
-normalize_crackle_ratio = _slider_normalizer(CRACKLE_RATIO)
-normalize_crackle_max_ms = _slider_normalizer(CRACKLE_MAX_MS)
-normalize_wow_drift = _slider_normalizer(WOW_DRIFT)
-normalize_dereverb_rt60 = _slider_normalizer(DEREVERB_RT60)
+normalize_threshold = slider_normalizer(THRESHOLD)
+normalize_max_run = slider_normalizer(MAX_RUN)
+normalize_crackle_ratio = slider_normalizer(CRACKLE_RATIO)
+normalize_crackle_max_ms = slider_normalizer(CRACKLE_MAX_MS)
+normalize_wow_drift = slider_normalizer(WOW_DRIFT)
+normalize_dereverb_rt60 = slider_normalizer(DEREVERB_RT60)
 
 #: Slider specification -> its normalizer, for the launcher and config.
 SLIDER_NORMALIZERS = {

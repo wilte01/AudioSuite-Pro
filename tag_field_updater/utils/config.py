@@ -297,9 +297,8 @@ def delete_rule_template(name: str) -> bool:
 
 def _load_stored(spec: ParameterSpec) -> object:
     """Return a saved surface setting from the shared or legacy store."""
-    legacy_name = parameters.STATE_VARIABLES[spec.key]
-    return suite_config.load_shared_preference(
-        spec.saved_key, None, legacy_key=legacy_name
+    return suite_config.load_tool_preference(
+        spec.saved_key, parameters.STATE_VARIABLES[spec.key]
     )
 
 
@@ -307,10 +306,9 @@ def _save_value(
     spec: ParameterSpec, value: object, normalizer: Callable[[object], object]
 ) -> None:
     """Persist one normalized surface setting, keeping a failed write non-fatal."""
-    try:
-        suite_config.save_value(spec.saved_key, normalizer(value))
-    except Exception as exc:  # noqa: BLE001 - a failed preference write is harmless
-        logger.warning("Could not save %s config: %s", spec.key, exc, exc_info=True)
+    suite_config.save_tool_preference(
+        spec.saved_key, normalizer(value), label=spec.key, logger=logger
+    )
 
 
 def load_selected_template() -> str:

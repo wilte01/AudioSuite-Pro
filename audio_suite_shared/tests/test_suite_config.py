@@ -14,6 +14,7 @@ PLAN_audit_2026-10-24_deferred_p2p3.md).
 """
 
 import json
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -662,6 +663,39 @@ class TestSharedPreferenceMigration:
         )
         sc._invalidate_cache()
         assert sc.load_shared_preference("demo_key", "fallback") == "shared value"
+
+    def test_tool_preference_helpers_read_legacy_and_save_shared(
+        self, isolated_config
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps({"card_settings": {"old_name": "legacy"}}),
+            encoding="utf-8",
+        )
+        sc._invalidate_cache()
+        assert sc.load_tool_preference("new_name", "old_name") == "legacy"
+        sc.save_tool_preference(
+            "new_name",
+            "shared",
+            label="demo",
+            logger=logging.getLogger("test.tool"),
+        )
+        assert sc.load_tool_preference("new_name", "old_name") == "shared"
+
+    def test_tool_preference_save_logs_a_failed_write(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        def _fail(key: str, value: object) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(sc, "save_value", _fail)
+        with caplog.at_level(logging.WARNING):
+            sc.save_tool_preference(
+                "demo_key",
+                "value",
+                label="demo_key",
+                logger=logging.getLogger("demo.tool"),
+            )
+        assert "Could not save demo_key config" in caplog.text
 
     def test_save_card_settings_copies_the_legacy_external_value(
         self, isolated_config

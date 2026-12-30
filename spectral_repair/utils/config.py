@@ -21,15 +21,10 @@ from ..core import parameters
 logger = logging.getLogger(__name__)
 
 
-def _legacy_card_name(spec: ParameterSpec) -> str:
-    """Return the old nested ``card_settings`` name for *spec*."""
-    return parameters.STATE_VARIABLES[spec.key]
-
-
 def _load_stored(spec: ParameterSpec) -> object:
     """Return a saved value from the shared or legacy store."""
-    return suite_config.load_shared_preference(
-        spec.saved_key, None, legacy_key=_legacy_card_name(spec)
+    return suite_config.load_tool_preference(
+        spec.saved_key, parameters.STATE_VARIABLES[spec.key]
     )
 
 
@@ -37,10 +32,9 @@ def _save_text(
     spec: ParameterSpec, value: object, normalizer: Callable[[object], str]
 ) -> None:
     """Persist one normalized setting, keeping a failed write non-fatal."""
-    try:
-        suite_config.save_value(spec.saved_key, normalizer(value))
-    except Exception as exc:  # noqa: BLE001 - a failed preference write is harmless
-        logger.warning("Could not save %s config: %s", spec.key, exc, exc_info=True)
+    suite_config.save_tool_preference(
+        spec.saved_key, normalizer(value), label=spec.key, logger=logger
+    )
 
 
 def load_operation() -> str:

@@ -306,7 +306,7 @@ guide already explains the same run in full). Setup keeps a single compact
 | MD-49 | `master_driver/ui/cards/plugin_card.py:53` | "Plugin card (generic): this tool ships no UI entry, so the driver renders this one. Installed from {origin}." | B/trust note | K | Master Driver > `Plugins`; **G14** |
 | MD-50 | `master_driver/ui/cards/duplicate_finder_card.py:76` | Dynamic disposition hint (the `LABELS` text for the chosen On duplicate action) | Safety/state hint | K | Duplicate Finder > `Handling Duplicates` (guide already covers) |
 | MD-51 | `master_driver/ui/cards/channel_tools_card.py:97` | Dynamic rule line restating the chosen channel rule | Live control state | K | Channel Tools > `The rule line` (guide already covers) |
-| MD-52 | `master_driver/ui/cards/tag_field_updater_card.py:192` | "A filename parse runs as a dry run until the Mode row is Live Update." | Safety/state hint | K | Tag Field Updater > `Using the GUI > 1. Setup tab` (guide already covers) |
+| MD-52 | `master_driver/ui/cards/tag_field_updater_card.py:30` | "A filename parse runs as a dry run until the Mode row is Live Update." | Safety/state hint | K | Tag Field Updater > `Using the GUI > 1. Setup tab` (guide already covers) |
 
 ## 2. Gap list
 

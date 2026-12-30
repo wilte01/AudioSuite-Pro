@@ -30,6 +30,8 @@ one-time fallback to its old nested ``card_settings`` copy; card variables a
 state declares in ``external_card_setting_names`` are skipped by card-settings
 save and load, and a card-settings save copies their legacy nested values to
 the shared keys before rewriting the nested block (parameter consistency P0-5).
+``load_tool_preference`` and ``save_tool_preference`` share the Phase 4 tool
+fallback and warning behaviour.
 Changed in 2.1.6: ``_save``'s promise to swallow write failures is restored on
 a host where the config directory is unreadable. Two sites escaped it:
 ``_cleanup_stale_tmps`` globbed the directory outside any handler, and the
@@ -361,6 +363,40 @@ def save_value(key: str, value: object) -> None:
         data = _load()
         data[key] = value
         _save(data)
+
+
+def load_tool_preference(saved_key: str, legacy_key: str) -> object:
+    """Return a tool preference, or its old nested card copy, or None.
+
+    Args:
+        saved_key: Shared top-level config key.
+        legacy_key: Legacy nested ``card_settings`` key to fall back to.
+
+    Returns:
+        The shared value, the legacy nested value, or ``None``.
+    """
+    return load_shared_preference(saved_key, None, legacy_key=legacy_key)
+
+
+def save_tool_preference(
+    saved_key: str,
+    value: object,
+    *,
+    label: str,
+    logger: logging.Logger,
+) -> None:
+    """Persist one tool preference, logging a failed write instead of raising.
+
+    Args:
+        saved_key: Shared top-level config key.
+        value: Normalized value to store.
+        label: Parameter key named in the warning.
+        logger: Tool logger that receives the warning.
+    """
+    try:
+        save_value(saved_key, value)
+    except Exception as exc:  # noqa: BLE001 - a failed preference write is harmless
+        logger.warning("Could not save %s config: %s", label, exc, exc_info=True)
 
 
 def load_shared_preference(

@@ -153,7 +153,7 @@ class SpectralRepairApp(UIHelperMixin):
         if cli is not None:
             self._apply_cli_args(cli)
         # Installed after the CLI override, so a launcher flag never saves.
-        self._persist_preferences()
+        spectral_rows.trace_window_preferences(self)
 
         if self.path_var.get().strip():
             self._open_path(self.path_var.get().strip())
@@ -262,17 +262,6 @@ class SpectralRepairApp(UIHelperMixin):
             guide_file=self.HELP_GUIDE,
             open_help=lambda: self._open_help_standard(self.HELP_GUIDE),
             open_glossary=self._open_glossary_standard,
-        )
-
-    def _persist_preferences(self) -> None:
-        """Save each shared parameter when the user changes it (D3, W4-2)."""
-        spectral_rows.trace_preferences(
-            {
-                key: getattr(self, attr)
-                for key, attr in parameters.WINDOW_VARIABLES.items()
-            },
-            owner=self,
-            flag="_spectral_preferences_traced",
         )
 
     def _apply_cli_args(self, parsed: cli_args.SpectralRepairArgs) -> None:

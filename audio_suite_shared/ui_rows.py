@@ -39,7 +39,9 @@ two-ended range from the same pieces as the standalone tools.
 # whole-second length parser accepts it.  The parallel-processing row and the
 # preference write trace are shared by the analysis tools (W3-5, W3-6).  A
 # labelled ordered-list row is shared by the Restoration window and card
-# (W4-1).
+# (W4-1).  The multi-line text binding detaches on destroy, and a shared
+# caption label plus object preference tracer serve the Phase 4 rows (W4-1 to
+# W4-3).
 
 import tkinter as tk
 from collections.abc import Mapping, Sequence
@@ -354,13 +356,46 @@ def spec_bound_choice_row(
     return combo
 
 
-def _sync_text_and_variable(box: tk.Text, var: tk.StringVar) -> None:
+def caption_label(
+    row: tk.Misc,
+    text: str,
+    *,
+    width: int | None = None,
+    fg: str | None = None,
+) -> tk.Label:
+    """Pack a caption label into *row* and return it.
+
+    Args:
+        row: Container widget the label is packed into.
+        text: Caption text.
+        width: Optional character width reserved for the label column.
+        fg: Text colour; the main theme colour when omitted.
+
+    Returns:
+        The packed Label.
+    """
+    label = tk.Label(
+        row,
+        text=text,
+        font=styles.FONT_CAPTION,
+        bg=styles.BG_WHITE,
+        fg=styles.FG_MAIN if fg is None else fg,
+        anchor="w",
+    )
+    if width is not None:
+        label.configure(width=width)
+    label.pack(side=tk.LEFT)
+    return label
+
+
+def bind_text_and_variable(box: tk.Text, var: tk.StringVar) -> None:
     """Keep a multi-line box and a StringVar equal in both directions.
 
     Typing in the box writes the variable, and an external change of the
     variable (a saved restore, a preset or a driver value) rewrites the box.
     The re-entrancy flag stops one direction's write bouncing back through
-    the other.
+    the other.  The variable trace is removed when the box is destroyed, so a
+    rebuilt card against long-lived variables never calls a dead widget.
 
     Args:
         box: The Text widget holding the pattern text.
@@ -372,7 +407,10 @@ def _sync_text_and_variable(box: tk.Text, var: tk.StringVar) -> None:
         """Write the box's text to the variable when the user edited it."""
         if syncing[0]:
             return
-        text = box.get("1.0", "end-1c")
+        try:
+            text = box.get("1.0", "end-1c")
+        except tk.TclError:
+            return
         if text == var.get():
             return
         syncing[0] = True
@@ -385,8 +423,12 @@ def _sync_text_and_variable(box: tk.Text, var: tk.StringVar) -> None:
         """Rewrite the box when the variable changes elsewhere."""
         if syncing[0]:
             return
+        try:
+            current = box.get("1.0", "end-1c")
+        except tk.TclError:
+            return
         text = var.get()
-        if box.get("1.0", "end-1c") == text:
+        if current == text:
             return
         syncing[0] = True
         try:
@@ -403,7 +445,18 @@ def _sync_text_and_variable(box: tk.Text, var: tk.StringVar) -> None:
             _from_box()
 
     box.bind("<<Modified>>", _on_modified)
-    var.trace_add("write", _from_var)
+    trace_id = var.trace_add("write", _from_var)
+
+    def _detach(event: tk.Event) -> None:
+        """Drop the variable trace when this box is destroyed."""
+        if event.widget is not box:
+            return
+        try:
+            var.trace_remove("write", trace_id)
+        except (tk.TclError, ValueError):
+            pass
+
+    box.bind("<Destroy>", _detach, add="+")
     _from_var()
 
 
@@ -462,7 +515,7 @@ def spec_multiline_row(
     box.insert("1.0", str(spec.default) if var is None else var.get())
     box.edit_modified(False)
     if var is not None:
-        _sync_text_and_variable(box, var)
+        bind_text_and_variable(box, var)
     return box
 
 
@@ -1401,3 +1454,50 @@ def trace_preferences(
             "write",
             lambda *_args, _v=variable, _s=saver: _s(_v.get()),
         )
+
+
+def trace_object_preferences(
+    target: object,
+    variables: Mapping[str, str],
+    savers: Mapping[str, Callable[[object], None]],
+    *,
+    flag: str,
+) -> None:
+    """Trace the variables named in *variables* on *target* through *savers*.
+
+    Args:
+        target: Window or card state that holds the Tk variables.
+        variables: Parameter key -> attribute name on *target*.
+        savers: Parameter key -> callable that persists that value.
+        flag: Attribute name marking that *target* has been traced.
+    """
+    trace_preferences(
+        {key: getattr(target, attr) for key, attr in variables.items()},
+        savers,
+        owner=target,
+        flag=flag,
+    )
+
+
+def preference_tracer(
+    variables: Mapping[str, str],
+    savers: Mapping[str, Callable[[object], None]],
+    *,
+    flag: str,
+) -> Callable[[object], None]:
+    """Return a callable that traces *variables* on a window or card state.
+
+    Args:
+        variables: Parameter key -> attribute name on the target state.
+        savers: Parameter key -> callable that persists that value.
+        flag: Attribute name marking the target as traced.
+
+    Returns:
+        A callable that takes the window or card state and installs the
+        idempotent preference traces.
+    """
+
+    def _install(target: object) -> None:
+        trace_object_preferences(target, variables, savers, flag=flag)
+
+    return _install

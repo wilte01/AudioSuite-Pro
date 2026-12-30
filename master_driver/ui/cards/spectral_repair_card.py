@@ -40,19 +40,6 @@ from spectral_repair.core import parameters
 from spectral_repair.ui import rows as spectral_rows
 
 
-def _persist_preferences(state: "AppState") -> None:
-    """Save each shared parameter when the card changes it (D3, W4-2).
-
-    Args:
-        state: The Master Driver state holding the card variables.
-    """
-    spectral_rows.trace_preferences(
-        {key: getattr(state, attr) for key, attr in parameters.STATE_VARIABLES.items()},
-        owner=state,
-        flag="_spectral_repair_preferences_traced",
-    )
-
-
 def build(parent: tk.Frame, state: "AppState") -> None:
     """Build the Spectral Repair card body.
 
@@ -113,7 +100,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             label_width=26,
         )
         add_wrapping_caption(body, parameters.REGIONS_CARD_NOTE, pady=(2, 4))
-        _persist_preferences(state)
+        spectral_rows.trace_card_preferences(state)
 
     build_card_shell(
         parent,

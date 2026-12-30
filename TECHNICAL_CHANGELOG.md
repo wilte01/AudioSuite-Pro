@@ -865,6 +865,31 @@ used once, and every bullet belongs to exactly one of them.
   slider text through the shared helper. Real-window regression tests build
   both windows with the real `UniversalCLIHandler`.
 
+### Changed
+- **Phase 4 parameter-consistency code review
+  (PLAN_2026-12-26_parameter_consistency.md).** Removes duplication across the
+  Restoration, Spectral Repair and Tag Field Updater surfaces without changing
+  what a user sees or types. `audio_suite_shared.ui_rows` now owns the
+  TclError-safe, destroy-detaching multi-line text binding
+  (`bind_text_and_variable`), a shared `caption_label` helper and an object
+  preference tracer (`trace_object_preferences`); the three tool `ui/rows.py`
+  modules delegate their window and card traces to shared `preference_tracer`
+  callables, and the duplicated `_persist_preferences` helpers are removed
+  from the Spectral Repair and Tag Field Updater windows and all three Master
+  Driver cards. `suite_config` gains `load_tool_preference` and
+  `save_tool_preference`, which own the legacy card-key fallback and non-fatal
+  warning used by the three Phase 4 config modules. The Tag Field Updater
+  pattern editor uses the shared text binding, re-exports `split_pattern_lines`
+  instead of wrapping it, and shares the caption helper with Spectral Repair.
+  `parameter_spec` gains the shared `slider_normalizer` factory used by
+  Restoration and Spectral Repair, and Restoration's `parameters.py` merges its
+  repeated import blocks. Restoration's `ui/setup_tab.py` builds omitted Tk
+  variables with plain `if` defaults. New shared tests lock the caption label,
+  text binding and detach, preference tracer, slider normaliser and preference
+  store helpers. No window, card, CLI text, guide or screen shot changes. Buyer
+  figures, the changed-in baseline and the plan decision log are refreshed; the
+  real `audio_suite_config.json` was not edited.
+
 ## [4.0.0] - 2026-12-25
 
 ### Added

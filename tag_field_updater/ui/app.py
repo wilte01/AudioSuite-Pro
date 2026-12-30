@@ -94,7 +94,6 @@ from audio_suite_shared.run_outcome import record_caveats, shortfall
 from audio_suite_shared.styles import bootstrap_theme
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 
-from ..core import parameters
 from ..core.filename_patterns import PatternError
 from ..core.processor import TagProcessor, run_scan
 from ..utils import cli_args
@@ -229,7 +228,7 @@ class TagFieldUpdaterApp(SuiteApp):
         if apply_argv:
             self._apply_cli_args(cli_args.parse())
         # Installed after the launcher override, so a launch flag never saves.
-        self._persist_preferences()
+        rows.trace_window_preferences(self)
 
         # Force UI refresh so Entry widgets display current variable values.
         self.root.update_idletasks()
@@ -286,17 +285,6 @@ class TagFieldUpdaterApp(SuiteApp):
             title="Select Music Directory",
             path_variable=self.folder_path,
             save_last_dir=True,
-        )
-
-    def _persist_preferences(self) -> None:
-        """Save each shared setting when the user changes it (D3, W4-3)."""
-        rows.trace_preferences(
-            {
-                key: getattr(self, attr)
-                for key, attr in parameters.WINDOW_VARIABLES.items()
-            },
-            owner=self,
-            flag="_tag_field_updater_preferences_traced",
         )
 
     # ── CLI handling ──────────────────────────────────────────────────────────

@@ -41,23 +41,9 @@ if TYPE_CHECKING:
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import build_card_shell
-from tag_field_updater.core import parameters
 from tag_field_updater.ui import rows
 from tag_field_updater.ui.rule_template_dialog import RuleTemplateDialog
 from tag_field_updater.utils import config as action_config
-
-
-def _persist_preferences(state: "AppState") -> None:
-    """Save each shared setting when the card changes it (D3, W4-3).
-
-    Args:
-        state: The Master Driver state holding the card variables.
-    """
-    rows.trace_preferences(
-        {key: getattr(state, attr) for key, attr in parameters.STATE_VARIABLES.items()},
-        owner=state,
-        flag="_tag_field_updater_preferences_traced",
-    )
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -193,7 +179,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
 
         rows.dry_run_note(body)
 
-        _persist_preferences(state)
+        rows.trace_card_preferences(state)
 
     build_card_shell(
         parent,

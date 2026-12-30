@@ -122,6 +122,11 @@ parameter parity (W4-3) (203,824 production lines, 268,969 test lines,
 472,793 total, 17,770 collected tests, 624 modules, 62,917 Markdown lines,
 replacement range £304k - 886k, central ~473k) and adds the superseded W4-2
 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after the Phase 4 code
+review (203,822 production lines, 269,088 test lines, 472,910 total, 17,776
+collected tests, 624 modules, 62,942 Markdown lines, replacement range
+£304k - 887k, central ~473k) and adds the superseded W4-3 figures.
 """
 
 from __future__ import annotations
@@ -974,6 +979,23 @@ SUPERSEDED_FIGURES = (
     "£302k / £471k / £882k",
     "£30k–£265k",
     "£70k–£117k",
+    "203,824",
+    "268,969",
+    "472,793",
+    "62,917",
+    "14,272",
+    "17,770",
+    "6,754",
+    "8,596",
+    "11,820",
+    "303,938",
+    "886,487",
+    "886,000",
+    "886k",
+    "£886k",
+    "£304k–£886k",
+    "£304k - 886k (central ~473k)",
+    "£304k / £473k / £886k",
 )
 
 

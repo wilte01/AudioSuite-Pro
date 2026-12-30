@@ -312,14 +312,7 @@ class RestorationApp(SuiteApp):
 
     def _persist_preferences(self) -> None:
         """Save each shared parameter when the user changes it (D3, W4-1)."""
-        restoration_rows.trace_preferences(
-            {
-                key: getattr(self, attr)
-                for key, attr in parameters.WINDOW_VARIABLES.items()
-            },
-            owner=self,
-            flag="_restoration_preferences_traced",
-        )
+        restoration_rows.trace_window_preferences(self)
         if not self.__dict__.get("_mode_stage_traced"):
             self.mode_var.trace_add("write", self._sync_stage_mode)
             self._mode_stage_traced = True

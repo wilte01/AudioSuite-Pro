@@ -17,7 +17,7 @@ import tkinter as tk
 
 import pytest
 
-from audio_suite_shared import ui_rows
+from audio_suite_shared import styles, ui_rows
 from audio_suite_shared.parameter_spec import Choice, ParameterSpec
 
 
@@ -234,3 +234,59 @@ class TestSpecChoiceSliderRow:
             ui_rows.spec_choice_slider_row(
                 parent, spec, tk.StringVar(parent, value="0")
             )
+
+
+class TestSharedRowHelpers:
+    """Changed in 4.1.0: Phase 4 review helpers lock their real behaviour."""
+
+    def test_caption_label_uses_shared_caption_style(self, parent: tk.Frame) -> None:
+        label = ui_rows.caption_label(parent, "Time (s):", width=12, fg=styles.FG_SUB)
+
+        assert str(label.cget("text")) == "Time (s):"
+        assert int(label.cget("width")) == 12
+        assert str(label.cget("fg")) == styles.FG_SUB
+        assert str(label.cget("anchor")) == "w"
+        assert str(label.pack_info()["side"]) == "left"
+
+    def test_bound_text_box_syncs_and_detaches_on_destroy(self) -> None:
+        top = tk.Toplevel()
+        errors: list[tuple[object, ...]] = []
+        top.report_callback_exception = lambda *exc: errors.append(exc)
+        try:
+            frame = tk.Frame(top)
+            frame.pack()
+            var = tk.StringVar(master=top, value="first")
+            box = tk.Text(frame)
+            box.pack()
+            ui_rows.bind_text_and_variable(box, var)
+            assert box.get("1.0", "end-1c") == "first"
+            var.set("second")
+            assert box.get("1.0", "end-1c") == "second"
+            box.delete("1.0", tk.END)
+            box.insert("1.0", "typed")
+            box.edit_modified(True)
+            box.event_generate("<<Modified>>")
+            assert var.get() == "typed"
+            frame.destroy()
+            var.set("after")
+            top.update()
+            assert errors == []
+        finally:
+            top.destroy()
+
+    def test_preference_tracer_saves_once_per_owner(self, parent: tk.Frame) -> None:
+        class _Owner:
+            value: tk.StringVar
+
+        owner = _Owner()
+        owner.value = tk.StringVar(parent, value="old")
+        saved: list[object] = []
+        tracer = ui_rows.preference_tracer(
+            {"value": "value"}, {"value": saved.append}, flag="_traced"
+        )
+
+        tracer(owner)
+        tracer(owner)
+        owner.value.set("new")
+
+        assert saved == ["new"]

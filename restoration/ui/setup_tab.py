@@ -114,6 +114,16 @@ def build(
     Returns:
         The widget dict from ``BaseSetupFrame.get_widgets`` plus ``setup_frame``.
     """
+    if mode is None:
+        mode = tk.StringVar(value=str(parameters.MODE.default))
+    if crackle_ratio is None:
+        crackle_ratio = tk.DoubleVar(value=float(parameters.CRACKLE_RATIO.default))
+    if crackle_max is None:
+        crackle_max = tk.DoubleVar(value=float(parameters.CRACKLE_MAX_MS.default))
+    if wow_drift is None:
+        wow_drift = tk.DoubleVar(value=float(parameters.WOW_DRIFT.default))
+    if dereverb_rt60 is None:
+        dereverb_rt60 = tk.DoubleVar(value=float(parameters.DEREVERB_RT60.default))
     frame = _SetupFrame(
         parent,
         title="Restoration (Declip)",
@@ -133,21 +143,11 @@ def build(
         on_preset_selected=on_preset_selected,
         threshold=threshold,
         max_run=max_run,
-        mode=mode
-        if mode is not None
-        else tk.StringVar(value=str(parameters.MODE.default)),
-        crackle_ratio=crackle_ratio
-        if crackle_ratio is not None
-        else tk.DoubleVar(value=float(parameters.CRACKLE_RATIO.default)),
-        crackle_max=crackle_max
-        if crackle_max is not None
-        else tk.DoubleVar(value=float(parameters.CRACKLE_MAX_MS.default)),
-        wow_drift=wow_drift
-        if wow_drift is not None
-        else tk.DoubleVar(value=float(parameters.WOW_DRIFT.default)),
-        dereverb_rt60=dereverb_rt60
-        if dereverb_rt60 is not None
-        else tk.DoubleVar(value=float(parameters.DEREVERB_RT60.default)),
+        mode=mode,
+        crackle_ratio=crackle_ratio,
+        crackle_max=crackle_max,
+        wow_drift=wow_drift,
+        dereverb_rt60=dereverb_rt60,
         recursive=recursive,
         chain_ui=chain_ui,
         on_stage_add=on_stage_add,

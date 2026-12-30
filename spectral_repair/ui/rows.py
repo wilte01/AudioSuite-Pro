@@ -15,6 +15,8 @@ from collections.abc import Mapping
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_rows import (
+    caption_label,
+    preference_tracer,
     spec_choice_row,
     spec_slider_row,
     spec_text_row,
@@ -29,7 +31,9 @@ __all__ = [
     "spec_slider_row",
     "spec_text_row",
     "time_range_row",
+    "trace_card_preferences",
     "trace_preferences",
+    "trace_window_preferences",
 ]
 
 
@@ -48,17 +52,16 @@ def trace_preferences(
     )
 
 
-def _caption(row: tk.Frame, text: str, *, fg: str | None = None) -> tk.Label:
-    """Return a caption label packed into *row*."""
-    label = tk.Label(
-        row,
-        text=text,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN if fg is None else fg,
-    )
-    label.pack(side=tk.LEFT)
-    return label
+trace_window_preferences = preference_tracer(
+    parameters.WINDOW_VARIABLES,
+    spectral_config.PREFERENCE_SAVERS,
+    flag="_spectral_preferences_traced",
+)
+trace_card_preferences = preference_tracer(
+    parameters.STATE_VARIABLES,
+    spectral_config.PREFERENCE_SAVERS,
+    flag="_spectral_repair_preferences_traced",
+)
 
 
 def time_range_row(
@@ -90,11 +93,10 @@ def time_range_row(
     """
     row = tk.Frame(parent, bg=styles.BG_WHITE)
     row.pack(fill="x", pady=pady)
-    label = _caption(row, parameters.TIME_START.label)
-    label.config(width=label_width, anchor="w")
+    caption_label(row, parameters.TIME_START.label, width=label_width)
     entries: list[tk.Entry] = []
     for text, variable in (("start", start_var), ("end", end_var)):
-        _caption(row, text, fg=styles.FG_SUB)
+        caption_label(row, text, fg=styles.FG_SUB)
         entry = tk.Entry(
             row,
             textvariable=variable,
@@ -106,5 +108,5 @@ def time_range_row(
         )
         entry.pack(side=tk.LEFT, padx=(2, 6))
         entries.append(entry)
-    _caption(row, parameters.TIME_RANGE_HINT, fg=styles.FG_SUB)
+    caption_label(row, parameters.TIME_RANGE_HINT, fg=styles.FG_SUB)
     return entries[0], entries[1]

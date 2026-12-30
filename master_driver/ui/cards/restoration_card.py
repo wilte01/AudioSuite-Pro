@@ -50,19 +50,6 @@ from restoration.core import parameters
 from restoration.ui import rows as restoration_rows
 
 
-def _persist_preferences(state: "AppState") -> None:
-    """Save each shared parameter when the card changes it (D3, W4-1).
-
-    Args:
-        state: The Master Driver state holding the card variables.
-    """
-    restoration_rows.trace_preferences(
-        {key: getattr(state, attr) for key, attr in parameters.STATE_VARIABLES.items()},
-        owner=state,
-        flag="_restoration_preferences_traced",
-    )
-
-
 def _selected_index(listbox: tk.Listbox, count: int) -> int:
     """Return the selected row index, or the last row when none is selected."""
     selection = listbox.curselection()
@@ -226,7 +213,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         )
 
         add_wrapping_caption(body, parameters.DIAGNOSE_CARD_NOTE, pady=(2, 4))
-        _persist_preferences(state)
+        restoration_rows.trace_card_preferences(state)
 
     build_card_shell(
         parent,

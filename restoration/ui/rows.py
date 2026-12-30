@@ -13,11 +13,13 @@ from collections.abc import Callable, Mapping, Sequence
 from audio_suite_shared import styles
 from audio_suite_shared.ui_rows import (
     ordered_list_row,
+    preference_tracer,
     spec_choice_row,
     spec_slider_row,
 )
 from audio_suite_shared.ui_rows import trace_preferences as _trace
 
+from ..core import parameters
 from ..utils import config as restoration_config
 
 __all__ = [
@@ -29,7 +31,9 @@ __all__ = [
     "spec_slider_row",
     "stage_names_text",
     "sync_listbox",
+    "trace_card_preferences",
     "trace_preferences",
+    "trace_window_preferences",
 ]
 
 
@@ -98,3 +102,15 @@ def trace_preferences(
         owner=owner,
         flag=flag,
     )
+
+
+trace_window_preferences = preference_tracer(
+    parameters.WINDOW_VARIABLES,
+    restoration_config.PREFERENCE_SAVERS,
+    flag="_restoration_preferences_traced",
+)
+trace_card_preferences = preference_tracer(
+    parameters.STATE_VARIABLES,
+    restoration_config.PREFERENCE_SAVERS,
+    flag="_restoration_preferences_traced",
+)

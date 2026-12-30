@@ -18,7 +18,7 @@ from collections.abc import Callable
 from audio_suite_shared.parameter_spec import (
     Choice,
     ParameterSpec,
-    canonical_slider_text,
+    slider_normalizer,
 )
 
 from .file_processor import OPERATIONS, RepairSettings, parse_band
@@ -216,21 +216,12 @@ def _time_normalizer(default: str) -> Callable[[object], str]:
     return _normalize
 
 
-def _slider_normalizer(spec: ParameterSpec) -> Callable[[object], str]:
-    """Return a normalizer that keeps *spec*'s value on canonical text."""
-
-    def _normalize(value: object) -> str:
-        return canonical_slider_text(spec, value)
-
-    return _normalize
-
-
 normalize_operation = _choice_normalizer(OPERATION)
 normalize_method = _choice_normalizer(METHOD)
 normalize_start = _time_normalizer(str(TIME_START.default))
 normalize_end = _time_normalizer(str(TIME_END.default))
-normalize_attenuation = _slider_normalizer(ATTENUATION)
-normalize_n_fft = _slider_normalizer(N_FFT)
+normalize_attenuation = slider_normalizer(ATTENUATION)
+normalize_n_fft = slider_normalizer(N_FFT)
 
 
 def normalize_band(value: object) -> str:

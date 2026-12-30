@@ -11,12 +11,14 @@ shown as a slider that snaps to its stops while storing each choice's id
 (W2-4).
 
 Changed in 4.1.0: adds the shared slider value checks and canonical text helper
-used by saved preferences, command-line arguments and launcher values.
+used by saved preferences, command-line arguments and launcher values, plus the
+slider normalizer factory shared by the Phase 4 tools.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from typing import Any
@@ -259,6 +261,22 @@ def canonical_slider_text(spec: ParameterSpec, value: object) -> str:
         stops = ((number - minimum) / step).to_integral_value(rounding=ROUND_HALF_EVEN)
         number = min(maximum, max(minimum, minimum + stops * step))
     return format(number.normalize(), "f")
+
+
+def slider_normalizer(spec: ParameterSpec) -> Callable[[object], str]:
+    """Return a normalizer that keeps *spec*'s value on canonical text.
+
+    Args:
+        spec: Slider specification that supplies bounds, step and default.
+
+    Returns:
+        A callable that maps a raw value to :func:`canonical_slider_text`.
+    """
+
+    def _normalize(value: object) -> str:
+        return canonical_slider_text(spec, value)
+
+    return _normalize
 
 
 def slider_value_error(spec: ParameterSpec, value: object) -> str:

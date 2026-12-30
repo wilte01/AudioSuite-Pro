@@ -14,6 +14,7 @@ from audio_suite_shared.parameter_spec import (
     Choice,
     ParameterSpec,
     canonical_slider_text,
+    slider_normalizer,
     slider_value_error,
 )
 
@@ -228,3 +229,9 @@ class TestSliderHelpers:
         assert "number" in slider_value_error(spec, "x")
         assert "between" in slider_value_error(spec, 99)
         assert "steps" in slider_value_error(spec, 925)
+
+    def test_slider_normalizer_uses_the_canonical_rule(self) -> None:
+        normalize = slider_normalizer(_slider_spec())
+        assert normalize("924") == "900"
+        assert normalize("926") == "950"
+        assert normalize("bad") == "700"
