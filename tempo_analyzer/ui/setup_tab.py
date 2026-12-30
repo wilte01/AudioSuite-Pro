@@ -17,6 +17,8 @@ shared global-options stage every Setup tab opens with.
 
 Changed in 3.5.1: Phase 4 replaces the explanatory subtitle with a Guide link
 to the Prerequisite - BPM tags required section.
+Changed in 4.1.0: W3-9 builds the scheme row from the shared parameter
+definition, so its label and choices cannot drift from the card.
 """
 
 import tkinter as tk
@@ -25,7 +27,10 @@ from typing import Any, Callable
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
-from tempo_analyzer.core.tempo_schemes import MarkingList
+from audio_suite_shared.ui_rows import spec_choice_row
+
+from ..core import parameters
+from ..core.tempo_schemes import MarkingList
 
 
 def build(
@@ -33,7 +38,6 @@ def build(
     folder_path: tk.StringVar,
     run_mode: tk.StringVar,
     tempo_scheme: tk.StringVar,
-    scheme_names: list[str],
     auto_start_var: tk.BooleanVar,
     auto_end_var: tk.BooleanVar,
     clear_logs_var: tk.BooleanVar,
@@ -83,7 +87,6 @@ def build(
         on_delete_preset=on_delete_preset,
         on_preset_selected=on_preset_select,
         tempo_scheme=tempo_scheme,
-        scheme_names=scheme_names,
         on_scheme_change=on_scheme_change,
     )
     return {
@@ -102,17 +105,16 @@ class _SetupFrame(BaseSetupFrame):
         self,
         parent: tk.Frame,
         tempo_scheme: tk.StringVar,
-        scheme_names: list[str],
         on_scheme_change: Callable[[], None],
         recursive: tk.BooleanVar | None = None,
         **kwargs: Any,
     ) -> None:
         self._tempo_scheme = tempo_scheme
-        self._scheme_names = scheme_names
         self._on_scheme_change = on_scheme_change
         super().__init__(
             parent,
             recursive_var=recursive,
+            recursive_label=parameters.RECURSIVE.label,
             recursive_target="tempo_analyzer.setup.recursive",
             **kwargs,
         )
@@ -135,28 +137,18 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 15))
 
-        # Scheme selector
-        scheme_frame = tk.Frame(self, bg=styles.BG_WHITE)
-        scheme_frame.pack(fill="x", pady=(10, 5))
-        tk.Label(
-            scheme_frame,
-            text="Tempo Naming Scheme:",
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-            font=styles.FONT_LABEL_B,
-        ).pack(side=tk.LEFT)
-        scheme_menu = ttk.Combobox(
-            scheme_frame,
-            textvariable=self._tempo_scheme,
-            font=styles.FONT_BODY,
-            state="readonly",
-            width=20,
+        # Scheme selector (shared label and choice order)
+        spec_choice_row(
+            self,
+            parameters.SCHEME,
+            self._tempo_scheme,
+            label_width=22,
+            combo_width=20,
+            pady=(10, 5),
         )
-        scheme_menu["values"] = self._scheme_names
-        scheme_menu.pack(side=tk.LEFT, padx=10)
 
-        # Bind scheme change — trace_add is called by app.py so the callback
-        # chain (update markings → save config → update reference) stays there.
+        # Bind scheme change — app.py updates marks and the reference table;
+        # its preference write trace saves the choice after the CLI is applied.
         self._tempo_scheme.trace_add("write", lambda *_: self._on_scheme_change())
 
         # Scrollable reference table

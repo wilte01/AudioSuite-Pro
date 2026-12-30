@@ -31,6 +31,8 @@ shared by both surfaces, with the same duration and worker bounds.
 Changed in 4.1.0: W3-8 makes Lyrics Manager live and adds the canonical
 Include subfolders, Lyric Source:, Request Timeout (s):, both write switches,
 Parallel Processing and Workers: controls shared by both surfaces.
+Changed in 4.1.0: W3-9 makes Tempo Analyzer live and adds the canonical
+Include subfolders and Tempo Naming Scheme: controls shared by both surfaces.
 """
 
 from __future__ import annotations
@@ -89,7 +91,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Genre Sync", "§4.5", "deferred", "Phase 3 wave not started"),
     Surface("Album Art Sync", "§4.6", "live"),
     Surface("BPM Analyzer", "§4.7", "live"),
-    Surface("Tempo Analyzer", "§4.8", "deferred", "Phase 3 wave not started"),
+    Surface("Tempo Analyzer", "§4.8", "live"),
     Surface("Key Detector", "§4.9", "live"),
     Surface("Mood Analyzer", "§4.10", "live"),
     Surface("Lyrics Manager", "§4.11", "live"),
@@ -550,6 +552,26 @@ EXPECTED_LYRICS: tuple[Control, ...] = (
 )
 
 
+#: The canonical Tempo Analyzer contract from the plan's W3-9 row.
+EXPECTED_TEMPO: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(
+        kind="choice",
+        label="Tempo Naming Scheme:",
+        choices=(
+            "Italian",
+            "English",
+            "Descriptive",
+            "Numeric",
+            "Simplified",
+            "Dance",
+            "Running",
+        ),
+        default="Italian",
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -898,6 +920,7 @@ class TestRegistry:
             "Album Genre Tagger",
             "Album Art Sync",
             "BPM Analyzer",
+            "Tempo Analyzer",
             "Key Detector",
             "Mood Analyzer",
             "Lyrics Manager",
@@ -1897,6 +1920,100 @@ class TestLyricsParity:
         assert _controls(card) == list(EXPECTED_LYRICS)
 
 
+def _build_tempo_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Tempo Analyzer window under the shared test parent."""
+    from tempo_analyzer.app import TempoAnalyzerApp
+
+    monkeypatch.setattr(sys, "argv", ["tempo_analyzer"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    TempoAnalyzerApp(top)
+    return top
+
+
+def _build_tempo_card(parent: tk.Frame) -> None:
+    """Build the Tempo Analyzer card with the state it reads."""
+    from master_driver.ui.cards import tempo_card
+
+    state = SimpleNamespace(
+        module_toggles={"tempo": tk.BooleanVar(master=parent, value=True)},
+        tempo_recursive=tk.BooleanVar(master=parent, value=False),
+        tempo_scheme=tk.StringVar(master=parent, value="Italian"),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    tempo_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestTempoParity:
+    """W3-9: the Tempo Analyzer window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from tempo_analyzer.core import parameters as tempo_parameters
+
+        specs = tempo_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_TEMPO
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_TEMPO
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_TEMPO
+        ]
+        assert [spec.default for spec in specs] == [False, "Italian"]
+        assert [spec.saved_key for spec in specs] == [
+            "tempo_recursive",
+            "tempo_scheme",
+        ]
+        assert tempo_parameters.EXTERNAL_CARD_SETTINGS == (
+            "tempo_recursive",
+            "tempo_scheme",
+        )
+        assert tempo_parameters.CARD_SETTING_ALIASES == {
+            "tempo_recursive": "tempo_recursive",
+            "tempo_scheme": "tempo_scheme",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from tempo_analyzer.cli import tempo as tempo_command
+        from tempo_analyzer.core import parameters as tempo_parameters
+        from tempo_analyzer.utils.cli_args import TempoAnalyzerArgs
+
+        args = TempoAnalyzerArgs()
+        assert args.recursive is bool(tempo_parameters.RECURSIVE.default)
+        assert args.scheme is None
+        click_defaults = {param.name: param.default for param in tempo_command.params}
+        assert click_defaults["recursive"] is bool(tempo_parameters.RECURSIVE.default)
+        assert click_defaults["scheme"] is None
+        scheme_param = next(
+            param for param in tempo_command.params if param.name == "scheme"
+        )
+        for choice in tempo_parameters.SCHEME.display_values():
+            assert choice in (scheme_param.help or "")
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_tempo_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_TEMPO)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_tempo_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_TEMPO)
+
+
 def _build_fingerprinter_window(
     parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
 ) -> tk.Toplevel:
@@ -2598,6 +2715,7 @@ class TestLiveToolExternalCardSettings:
             ("key_detector.core.parameters", set()),
             ("lyrics_manager.core.parameters", set()),
             ("mood_analyzer.core.parameters", set()),
+            ("tempo_analyzer.core.parameters", set()),
             ("channel_tools.core.parameters", set()),
             ("album_art_normalizer.core.parameters", set()),
             ("file_reorganizer.core.parameters", set()),

@@ -1,116 +1,139 @@
-"""
-tests/test_config.py
-Unit tests for tempo_analyzer.utils.config.
-
-``suite_config.load_value`` and ``suite_config.save_value`` are mocked so
-that tests never touch the real ``audio_suite_config.json`` on disk.
+"""Tests for tempo_analyzer.utils.config shared preferences.
 
 Changed in 2.4.3: C-I7 removed the ignored ``config_path`` argument from the
 calls under test.
+Changed in 4.1.0: W3-9 moves both settings to the shared store and reads an old
+nested ``card_settings`` copy until a shared key is saved.
 """
 
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
 from unittest.mock import patch
 
-from tempo_analyzer.utils.config import load_scheme, save_scheme
+import pytest
 
-VALID_SCHEMES = ["Italian", "German", "English"]
-DEFAULT = "Italian"
-
-
-# ---------------------------------------------------------------------------
-# load_scheme
-# ---------------------------------------------------------------------------
+import audio_suite_shared.suite_config as suite_config
+from tempo_analyzer.core import parameters
+from tempo_analyzer.utils import config as tempo_config
 
 
-class TestLoadScheme:
-    def test_returns_saved_scheme_when_valid(self):
-        with patch(
-            "tempo_analyzer.utils.config.suite_config.load_value", return_value="German"
-        ):
-            assert load_scheme(VALID_SCHEMES) == "German"
-
-    def test_returns_default_when_no_value_saved(self):
-        def mock_load(key, default=None):
-            return default
-
-        with patch(
-            "tempo_analyzer.utils.config.suite_config.load_value", side_effect=mock_load
-        ):
-            assert load_scheme(VALID_SCHEMES, default="English") == "English"
-
-    def test_returns_default_when_saved_value_not_in_valid_list(self):
-        with patch(
-            "tempo_analyzer.utils.config.suite_config.load_value",
-            return_value="Klingon",
-        ):
-            assert load_scheme(VALID_SCHEMES) == "Italian"
-
-    def test_returns_default_when_saved_value_is_not_string(self):
-        with patch(
-            "tempo_analyzer.utils.config.suite_config.load_value", return_value=42
-        ):
-            assert load_scheme(VALID_SCHEMES) == "Italian"
-
-    def test_returns_default_when_key_missing(self):
-        def mock_load(key, default=None):
-            return default
-
-        with patch(
-            "tempo_analyzer.utils.config.suite_config.load_value", side_effect=mock_load
-        ):
-            assert load_scheme(VALID_SCHEMES, default="German") == "German"
-
-    def test_never_raises_on_unreadable_file(self):
-        """The implementation delegates to suite_config which handles
-        errors silently."""
-        with patch(
-            "tempo_analyzer.utils.config.suite_config.load_value", return_value=DEFAULT
-        ):
-            result = load_scheme(VALID_SCHEMES)
-            assert result == "Italian"
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Keep every test away from the developer's suite config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
-# ---------------------------------------------------------------------------
-# save_scheme
-# ---------------------------------------------------------------------------
+class TestDefaults:
+    def test_fresh_config_reads_the_canonical_defaults(self) -> None:
+        assert tempo_config.load_scheme() == "Italian"
+        assert tempo_config.load_recursive() is False
+
+    def test_unusable_stored_values_fall_back_to_the_defaults(
+        self, isolated_config: Path
+    ) -> None:
+        suite_config.save_value(parameters.SCHEME.saved_key, "Klingon")
+        suite_config.save_value(parameters.RECURSIVE.saved_key, "not-a-boolean")
+        suite_config._invalidate_cache()
+
+        assert tempo_config.load_scheme() == "Italian"
+        assert tempo_config.load_recursive() is False
+
+    @pytest.mark.parametrize("stored", [None, 42, True, [], ""])
+    def test_non_text_schemes_degrade_to_italian(
+        self, stored: object, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps({"tempo_scheme": stored}), encoding="utf-8"
+        )
+        suite_config._invalidate_cache()
+        assert tempo_config.load_scheme() == "Italian"
 
 
-class TestSaveScheme:
-    def test_writes_scheme(self):
-        with patch("tempo_analyzer.utils.config.suite_config.save_value") as mock_save:
-            save_scheme("German")
-            mock_save.assert_called_once_with("tempo_scheme", "German")
+class TestSharedRoundTrip:
+    def test_every_setting_round_trips_under_its_shared_key(
+        self, isolated_config: Path
+    ) -> None:
+        tempo_config.save_scheme("English")
+        tempo_config.save_recursive(True)
 
-    def test_overwrites_existing(self):
-        with patch("tempo_analyzer.utils.config.suite_config.save_value") as mock_save:
-            save_scheme("English")
-            mock_save.assert_called_once_with("tempo_scheme", "English")
+        assert tempo_config.load_scheme() == "English"
+        assert tempo_config.load_recursive() is True
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["tempo_scheme"] == "English"
+        assert data["tempo_recursive"] is True
 
-    def test_does_not_raise_on_failure(self):
+    def test_an_unknown_scheme_saves_as_italian(self, isolated_config: Path) -> None:
+        tempo_config.save_scheme("Klingon")
+
+        assert tempo_config.load_scheme() == "Italian"
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["tempo_scheme"] == "Italian"
+
+    def test_a_failed_scheme_write_does_not_raise(self) -> None:
         with patch(
             "tempo_analyzer.utils.config.suite_config.save_value",
             side_effect=PermissionError("mock"),
         ):
-            save_scheme("Italian")  # must not raise
+            tempo_config.save_scheme("Italian")
 
-    def test_roundtrip_with_load_scheme(self):
-        store: dict = {}
+    def test_every_parameter_has_a_saver(self) -> None:
+        assert set(tempo_config.PREFERENCE_SAVERS) == {
+            spec.key for spec in parameters.PARAMETERS
+        }
+        for spec in parameters.PARAMETERS:
+            assert callable(tempo_config.PREFERENCE_SAVERS[spec.key])
 
-        def mock_load(key: str, default: object = None) -> object:
-            return store.get(key, default)
 
-        def mock_save(key: str, value: object) -> None:
-            store[key] = value
-
-        with (
-            patch(
-                "tempo_analyzer.utils.config.suite_config.load_value",
-                side_effect=mock_load,
+class TestLegacyCardFallback:
+    def test_old_nested_card_values_are_read_until_a_shared_key_saves(
+        self, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "tempo_scheme": "English",
+                        "tempo_recursive": True,
+                    }
+                }
             ),
-            patch(
-                "tempo_analyzer.utils.config.suite_config.save_value",
-                side_effect=mock_save,
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+        before = isolated_config.read_text(encoding="utf-8")
+
+        assert tempo_config.load_scheme() == "English"
+        assert tempo_config.load_recursive() is True
+        assert isolated_config.read_text(encoding="utf-8") == before
+        data = json.loads(before)
+        assert "tempo_scheme" not in data
+
+        tempo_config.save_scheme("Dance")
+        assert tempo_config.load_scheme() == "Dance"
+        assert tempo_config.load_recursive() is True
+
+    def test_shared_top_level_value_wins_over_a_stale_nested_copy(
+        self, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            json.dumps(
+                {
+                    "tempo_scheme": "English",
+                    "card_settings": {"tempo_scheme": "Italian"},
+                }
             ),
-        ):
-            save_scheme("English")
-            assert load_scheme(VALID_SCHEMES) == "English"
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        assert tempo_config.load_scheme() == "English"

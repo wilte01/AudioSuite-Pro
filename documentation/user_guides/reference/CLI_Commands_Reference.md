@@ -228,8 +228,12 @@ audiosuite tempo <directory> [--scheme NAME] [--dry] [--json] [--recursive | --n
 - `--scheme NAME` — tempo naming scheme: `Italian`, `English`, `Descriptive`, `Numeric`, `Simplified`, `Dance` or `Running` (default: Italian)
 - `--recursive` / `--no-recursive` — also scan sub-folders, keeping each file's path relative to the source (default: off)
 
-Omitting `--scheme` uses the scheme the Tempo Analyzer window last saved; Italian
-applies only when nothing has been saved.
+Omitting `--scheme` or `--recursive`/`--no-recursive` uses the value the
+Tempo Analyzer window or Master Driver card last saved, so a headless run and a
+window run make the same choices; Italian and off apply only when nothing has
+been saved. An explicit flag overrides only its own setting for that run
+without changing the saved value. An unknown scheme is refused with an error
+that lists the valid names.
 
 **Examples:**
 

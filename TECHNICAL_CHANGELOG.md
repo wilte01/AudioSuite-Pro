@@ -17,6 +17,49 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Tempo Analyzer parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W3-9).** New
+  `tempo_analyzer/core/parameters.py` holds the two ordered specs (`RECURSIVE`,
+  `SCHEME`), the shared saved keys (`tempo_recursive`, `tempo_scheme`),
+  `STATE_VARIABLES`, `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`,
+  `CARD_SETTING_ALIASES` and `normalize_scheme()` (an unknown value falls back
+  to `Italian`). New `tempo_analyzer/ui/rows.py` shares the idempotent
+  `trace_preferences()` helper. `tempo_analyzer/utils/config.py` reads both
+  settings through `suite_config.load_shared_preference` with the old nested
+  card keys as fallbacks, writes the scope as a boolean and the scheme in
+  normalised form, keeps failed preference writes non-fatal, and exposes
+  `PREFERENCE_SAVERS`. `tempo_analyzer/utils/cli_args.py` adds `mode_given`,
+  `scheme_given` and `recursive_given`, validates schemes from the shared spec
+  and records explicit scope and mode tokens. `tempo_analyzer/cli.py` derives
+  its scheme choices and recursive default from the specs, offers
+  `--recursive/--no-recursive`, reads the saved scheme and scope when those
+  flags are omitted, and keeps the existing `Unknown scheme` usage error.
+  `tempo_analyzer/app.py` seeds both variables from the shared store, sets
+  `SAVE_RUN_SETTINGS_ON_START = False`, applies only CLI-given scheme, scope
+  and mode values without saving, installs write traces after `_apply_cli_args`
+  through `_persist_preferences`, removes the direct scheme save from
+  `_on_scheme_change` and the run-start scope save, and drops the
+  `UniversalCLIHandler` path. `tempo_analyzer/ui/setup_tab.py` builds the scheme
+  row from `spec_choice_row` with the shared recursive label.
+  `master_driver/ui/cards/tempo_card.py` rebuilds on `build_card_shell`,
+  `add_scope_row` and `add_spec_choice_row` with the shared label and choices
+  and idempotent preference traces. `master_driver/state/app_state.py` seeds
+  `tempo_scheme` and `tempo_recursive` from the shared store and declares them
+  external with aliases for the legacy nested card keys.
+  `tests/test_parameter_parity.py` adds `EXPECTED_TEMPO`, `TestTempoParity` and
+  the `tempo_analyzer.core.parameters` external-card-setting entry, and makes
+  Tempo Analyzer live. `tests/test_driver_handshake_contract.py` makes
+  `tempo_analyzer.utils.cli_args` driven with a card-to-parser round trip (33
+  tools, 24 driven, 9 excluded). `tests/test_cli_preference_lock.py` adds
+  `load_recursive`, and `tests/test_recursive_scan_default.py` reads Tempo's
+  scope through the loader. New `tempo_analyzer/tests/test_parameters.py`;
+  rewritten `test_config.py`; expanded CLI, CLI-args, setup-tab, app (including
+  isolated-config real-window lifecycle and deferred auto-start), card,
+  AppState, parity, recursive-default, preference-lock and handshake tests cover
+  the shared store, legacy fallback, run-only overrides and user-edit saves.
+  Guides, DOCX files, Tempo's Setup figure and sidecars, buyer figures, the
+  changed-in baseline and the plan decision log are updated; the real
+  `audio_suite_config.json` was not edited.
 - **Lyrics Manager parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-8).** New
   `lyrics_manager/core/parameters.py` holds the seven ordered specs

@@ -6,6 +6,8 @@ Changed in 4.1.0: W3-2 shares the four ReplayGain Analyzer settings and
 locks the card-change, card-settings and legacy-migration paths.
 Changed in 4.1.0: W3-3 shares Album Genre Tagger's scope and coverage and
 locks the card-change, card-settings and legacy-migration paths.
+Changed in 4.1.0: W3-9 shares Tempo Analyzer's naming scheme and scope and
+locks their window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-8 shares Lyrics Manager's seven settings and locks their
 window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W3-7 shares Mood Analyzer's four settings and locks their
@@ -2754,4 +2756,79 @@ class TestLyricsSharedPreferences:
             "lyrics_parallel",
             "lyrics_workers",
         ):
+            assert key not in data["card_settings"]
+
+
+class TestTempoSharedPreferences:
+    """Changed in 4.1.0: W3-9 gives Tempo Analyzer one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from tempo_analyzer.utils import config as tempo_config
+
+        suite_config._invalidate_cache()
+        tempo_config.save_scheme("English")
+        tempo_config.save_recursive(True)
+
+        fresh = AppState()
+
+        assert fresh.tempo_scheme.get() == "English"
+        assert fresh.tempo_recursive.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import tempo_card
+        from tempo_analyzer.utils import config as tempo_config
+
+        frame = tk.Frame(root)
+        try:
+            tempo_card.build(frame, state)
+            state.tempo_scheme.set("English")
+            state.tempo_recursive.set(True)
+        finally:
+            frame.destroy()
+
+        assert tempo_config.load_scheme() == "English"
+        assert tempo_config.load_recursive() is True
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from tempo_analyzer.core import parameters
+
+        state.tempo_scheme.set("English")
+        state.tempo_recursive.set(True)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "tempo_scheme": "English",
+                        "tempo_recursive": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.tempo_scheme.get() == "English"
+        assert fresh.tempo_recursive.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["tempo_scheme"] == "English"
+        assert data["tempo_recursive"] is True
+        for key in ("tempo_scheme", "tempo_recursive"):
             assert key not in data["card_settings"]

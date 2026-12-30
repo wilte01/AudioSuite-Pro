@@ -1,5 +1,12 @@
 """Tempo Analyzer card for Master Driver UI.
 
+Changed in 4.1.0: both controls come from Tempo Analyzer's shared parameter
+definitions and row builders, use the window's labels and order, and save
+through the shared preference store when the user changes them
+(PLAN_2026-12-26_parameter_consistency.md W3-9).  Rebuilding the card does not
+stack duplicate preference traces.  The scope switch takes its label straight
+from the shared spec.
+
 Changed in 3.2.0: the card carries the batch's *Include subfolders* switch,
 built from the shared default (REC-2).
 
@@ -16,27 +23,49 @@ if TYPE_CHECKING:
     from ...state.app_state import AppState
 
 from master_driver.ui.cards._card_base import (
-    CardComboRow,
-    SimpleCardSpec,
-    build_simple_card,
+    add_scope_row,
+    add_spec_choice_row,
+    build_card_shell,
 )
-from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
+from tempo_analyzer.core import parameters
+from tempo_analyzer.ui import rows as tempo_rows
 
-_TEMPO_SPEC = SimpleCardSpec(
-    toggle="module_toggles:tempo",
-    title="Tempo Analyzer",
-    scope_attr="tempo_recursive",
-    rows=(
-        CardComboRow(
-            label="Tempo Naming Scheme:",
-            var_attr="tempo_scheme",
-            values=tuple(TEMPO_SCHEMES),
-            combo_width=15,
-            label_width=26,
-        ),
-    ),
-)
+
+def _persist_preferences(state: "AppState") -> None:
+    """Save each shared parameter when the card changes it (D3, W3-9).
+
+    Args:
+        state: The Master Driver state holding the card variables.
+    """
+    tempo_rows.trace_preferences(
+        {key: getattr(state, attr) for key, attr in parameters.STATE_VARIABLES.items()},
+        owner=state,
+        flag="_tempo_preferences_traced",
+    )
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
-    build_simple_card(parent, state, _TEMPO_SPEC)
+    def _body(body: tk.Frame) -> None:
+        add_scope_row(
+            body,
+            state,
+            "tempo_recursive",
+            text=parameters.RECURSIVE.label,
+        )
+        add_spec_choice_row(
+            body,
+            state,
+            parameters.SCHEME,
+            parameters.STATE_VARIABLES["scheme"],
+            label_width=26,
+            combo_width=15,
+            pady=1,
+        )
+        _persist_preferences(state)
+
+    build_card_shell(
+        parent,
+        title="Tempo Analyzer",
+        toggle_var=state.module_toggles["tempo"],
+        body_builder=_body,
+    )

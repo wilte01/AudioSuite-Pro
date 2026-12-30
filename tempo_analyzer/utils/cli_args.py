@@ -12,10 +12,16 @@ Master Driver handshake layout:
 
 Changed in 3.2.0: the record carries the driver's ``--recursive`` /
 ``--no-recursive`` choice, so the window can mirror the batch's scope (REC-2).
+
+Changed in 4.1.0: W3-9 derives the default and allowed schemes from the shared
+parameter definitions, validates the scope from them, and records which
+options the launcher actually gave so overrides stay run-only.
 """
 
+from __future__ import annotations
+
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from audio_suite_shared.cli_dataclasses import (
     BaseCLIArgs,
@@ -25,11 +31,13 @@ from audio_suite_shared.cli_dataclasses import (
 )
 from audio_suite_shared.cli_helpers import (
     consume_handshake_token,
+    mode_flag_given,
 )
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+from ..core import parameters
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -52,9 +60,12 @@ class TempoAnalyzerArgs(BaseCLIArgs):
     """CLI arguments for Tempo Analyzer."""
 
     scheme: str | None = None  # None = use saved config value
-    recursive: bool = DEFAULT_RECURSIVE_SCAN
+    recursive: bool = bool(parameters.RECURSIVE.default)
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
+    mode_given: bool = field(default=False, repr=False, compare=False)
+    scheme_given: bool = field(default=False, repr=False, compare=False)
+    recursive_given: bool = field(default=False, repr=False, compare=False)
 
 
 def validate_args(args: TempoAnalyzerArgs) -> list[str]:
@@ -72,9 +83,7 @@ def validate_args(args: TempoAnalyzerArgs) -> list[str]:
     errors.extend(validate_folder_path(args.folder_path))
 
     if args.scheme:
-        from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
-
-        valid_schemes = list(TEMPO_SCHEMES.keys())
+        valid_schemes = list(parameters.SCHEME.stored_values())
         errors.extend(validate_tempo_scheme(args.scheme, valid_schemes))
 
     return errors
@@ -101,6 +110,7 @@ def parse(argv: list[str] | None = None) -> TempoAnalyzerArgs:
         return args
 
     args.folder_path = argv[1]
+    args.mode_given = mode_flag_given(argv)
 
     i = 2
     while i < len(argv):
@@ -110,12 +120,15 @@ def parse(argv: list[str] | None = None) -> TempoAnalyzerArgs:
             i += 1
         elif arg == "--scheme" and i + 1 < len(argv):
             args.scheme = argv[i + 1]
+            args.scheme_given = True
             i += 2
         elif arg == "--recursive":
             args.recursive = True
+            args.recursive_given = True
             i += 1
         elif arg == "--no-recursive":
             args.recursive = False
+            args.recursive_given = True
             i += 1
         else:
             i += 1

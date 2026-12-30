@@ -6,6 +6,8 @@ audio_suite_shared is stubbed via conftest.py.
 
 Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable (REC-2).
+Changed in 4.1.0: W3-9 marks explicit scheme, scope and mode tokens as given so
+CLI and launcher overrides stay run-only.
 """
 
 import pytest
@@ -164,3 +166,32 @@ class TestRecursiveHandshake:
     def test_the_negative_token_turns_it_off(self, tmp_path):
         args = parse(["prog", str(tmp_path), "--no-recursive"])
         assert args.recursive is False
+
+
+class TestGivenFlags:
+    def test_nothing_is_marked_given_by_default(self):
+        args = TempoAnalyzerArgs()
+        assert args.scheme_given is False
+        assert args.recursive_given is False
+        assert args.mode_given is False
+
+    def test_scheme_marks_only_scheme_given(self, tmp_path):
+        args = parse(["prog", str(tmp_path), "--scheme", "English"])
+        assert args.scheme_given is True
+        assert args.recursive_given is False
+        assert args.mode_given is False
+
+    @pytest.mark.parametrize("token", ["--recursive", "--no-recursive"])
+    def test_either_scope_token_marks_scope_given(self, tmp_path, token):
+        args = parse(["prog", str(tmp_path), token])
+        assert args.recursive is (token == "--recursive")
+        assert args.recursive_given is True
+
+    @pytest.mark.parametrize("token", ["--live", "--dry"])
+    def test_either_mode_token_marks_mode_given(self, tmp_path, token):
+        args = parse(["prog", str(tmp_path), token])
+        assert args.mode_given is True
+
+    def test_unknown_scheme_is_refused(self, tmp_path):
+        with pytest.raises(CLIValidationError):
+            parse(["prog", str(tmp_path), "--scheme", "Klingon"])

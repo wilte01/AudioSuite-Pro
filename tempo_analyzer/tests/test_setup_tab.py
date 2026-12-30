@@ -13,6 +13,8 @@ bound and pre-filled from the window's own variable (REC-2).
 
 Changed in 3.5.1: Phase 4 locks the Prerequisite Guide link and asserts the
 subtitle is gone.
+Changed in 4.1.0: W3-9 builds the scheme row from the shared parameter
+definition, so its label and choices cannot drift from the card.
 """
 
 import tkinter as tk
@@ -46,7 +48,6 @@ def _build(parent: tk.Frame, **overrides):
         "folder_path": vars_["folder_path"],
         "run_mode": vars_["run_mode"],
         "tempo_scheme": vars_["tempo_scheme"],
-        "scheme_names": list(TEMPO_SCHEMES.keys()),
         "auto_start_var": vars_["auto_start"],
         "auto_end_var": vars_["auto_end"],
         "clear_logs_var": vars_["clear_logs"],
@@ -235,6 +236,22 @@ class TestIncludeSubfolders:
         _build(parent)
         texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
         assert "Include subfolders" not in texts
+
+
+class TestSharedSchemeSpec:
+    def test_the_label_and_choices_come_from_the_shared_spec(self, parent) -> None:
+        from tempo_analyzer.core import parameters
+
+        _build(parent)
+        assert parameters.SCHEME.label in _descendant_texts(parent)
+        combo = next(
+            widget
+            for widget in _descendants(parent)
+            if isinstance(widget, ttk.Combobox)
+            and tuple(widget.cget("values")) == parameters.SCHEME.display_values()
+            and widget.cget("textvariable") != ""
+        )
+        assert combo.get() == str(parameters.SCHEME.default)
 
 
 class TestPrerequisiteGuideLink:

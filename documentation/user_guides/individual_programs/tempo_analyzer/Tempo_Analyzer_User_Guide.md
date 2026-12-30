@@ -10,7 +10,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 ## Overview
 
-Tempo Analyzer & Tagger reads existing BPM tags from your music files and automatically adds human-readable tempo markings. Supported formats are MP3, FLAC, OGG, M4A, MP4, Opus, WAV, AIFF, and AIF. Musical terms like Allegro, Andante, and Presto convey both speed and character in a way that a bare number cannot. The program offers 7 built-in naming schemes - from traditional Italian classical terms to dance music genres and running paces - and saves your preferred scheme automatically between sessions.
+Tempo Analyzer & Tagger reads existing BPM tags from your music files and automatically adds human-readable tempo markings. Supported formats are MP3, FLAC, OGG, M4A, MP4, Opus, WAV, AIFF, and AIF. Musical terms like Allegro, Andante, and Presto convey both speed and character in a way that a bare number cannot. The program offers 7 built-in naming schemes - from traditional Italian classical terms to dance music genres and running paces - and saves your preferred scheme and subfolder scope automatically between sessions.
 
 ### What Are Tempo Markings?
 
@@ -21,7 +21,7 @@ Tempo markings are musical terms that describe the speed and character of a piec
 - **Reads existing BPM tags: **Reads existing BPM tags from MP3, FLAC, OGG, M4A, MP4, Opus, WAV, AIFF, and AIF files.
 - **7 built-in tempo naming schemes: **Italian, English, Descriptive, Numeric, Simplified, Dance, Running
 - **Format-correct tag writing: **Writes a custom TEMPO tag to each file - TXXX:TEMPO for MP3, WAV, and AIFF/AIF; a Vorbis tempo comment for FLAC, OGG, and Opus; an iTunes-style ----:com.apple.iTunes:TEMPO atom for M4A and MP4.
-- **Automatic scheme saving: **Your preferred scheme is stored in the shared suite configuration and restored automatically on the next run.
+- **Automatic preference saving: **Your preferred scheme and subfolder scope are stored in the shared suite configuration and restored automatically on the next run. The Master Driver card shares the same two controls and saved values.
 - **Re-tagging: **An existing TEMPO tag is updated when the BPM or the selected scheme has changed; the previous value is shown in the log.
 - **Parallel processing: **Up to 8 concurrent worker slots show live per-file progress.
 - **Dry Run mode: **Preview every assignment before writing tags.
@@ -52,7 +52,7 @@ The window has three tabs, in the order a run happens: **1. Setup**, **2. Proces
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Configure all parameters before starting.
+Configure all parameters before starting. The Master Driver card shows the same two controls in the same order with the same labels, **Include subfolders** and **Tempo Naming Scheme:**, and saves them in the same shared store. Editing either surface saves immediately; a folder-only command-line launch keeps the saved settings, and an explicit command-line flag overrides only its own setting for that run without changing the saved value.
 
 #### Run Controls Panel (Master Driver Options)
 
@@ -75,14 +75,14 @@ When the program is launched via the Master Driver, every inherited value is dis
 #### Subfolder Scope
 
 - **Include subfolders: **Off by default, which scans only the selected folder. When ticked, every supported file in every subfolder is processed in one pass and each result is labelled with its path relative to the selected folder
-- The choice is remembered for the next run on this machine and saved with a preset
+- The choice is saved once and shared with the Master Driver card and the command line, so either surface opens on what the other last saved; a preset also carries it
 - The run report header states `Sub-folders: yes` or `Sub-folders: no`, so a log always shows which scope produced it
 
 #### Tempo Naming Scheme
 
-- Choose your preferred scheme in the dropdown: Italian, English, Descriptive, Numeric, Simplified, Dance, Running
+- Choose your preferred scheme in the read-only dropdown: Italian, English, Descriptive, Numeric, Simplified, Dance, Running (default: Italian)
 - The BPM bands for every scheme, and what each is best for, are listed in **Tempo Naming Schemes** below
-- Your selection is saved to the shared suite configuration and restored automatically on the next launch
+- Your selection is saved once and shared with the Master Driver card and the command line, so either surface opens on what the other last saved
 
 #### Tempo Marking Reference
 
@@ -151,7 +151,7 @@ Displays the final summary after processing completes:
 
 ## Tempo Naming Schemes
 
-Choose the scheme that best fits your collection and use case. Your selection is saved to the shared suite configuration and restored automatically on the next run. The default is Italian.
+Choose the scheme that best fits your collection and use case. Your selection is saved once in the shared suite configuration, shared with the Master Driver card and restored automatically on the next run. The default is Italian.
 
 | Scheme | Best For |
 | --- | --- |
@@ -282,11 +282,11 @@ Tempo Analyzer stores its preferences in the suite-wide shared configuration fil
 | --- | --- |
 | Filename | audio_suite_config.json |
 | Location | The Audio Suite root directory (shared by all tools) |
-| Format | JSON - { "tempo_scheme": "Italian" } |
-| Written | Whenever you change the scheme selection |
-| Read | On every startup to restore the last-used scheme |
+| Format | JSON - { "tempo_scheme": "Italian", "tempo_recursive": false } |
+| Written | Whenever you change the scheme or Include subfolders in the window or the Master Driver card |
+| Read | On every startup to restore the last-used scheme and scope |
 
-If the value is missing, unreadable, or names a scheme that no longer exists, the program falls back to Italian. If the shared configuration cannot be written, the program still runs - the choice is simply not remembered.
+If a value is missing, unreadable, or names a scheme that no longer exists, the program falls back to Italian and one level. An old card-only saved copy is read until a shared value is saved. If the shared configuration cannot be written, the program still runs - the choice is simply not remembered.
 
 ## Log Files
 
@@ -324,8 +324,8 @@ python Tempo_Analyzer.pyw <folder> <unused>
 | 3 - mode | --live or --dry |
 | 4 - auto_start | --start or --no-start |
 | 5 - auto_end | --end or --no-end |
-| --scheme <name> | Override the saved scheme: Italian, English, Descriptive, Numeric, Simplified, Dance, Running. If omitted, the saved scheme is used. |
-| --recursive / --no-recursive | Also scan sub-folders, or keep to the selected folder (default: --no-recursive). |
+| --scheme <name> | Override the saved scheme for this run: Italian, English, Descriptive, Numeric, Simplified, Dance, Running. If omitted, the saved scheme is used; an unknown name is refused with an error. |
+| --recursive / --no-recursive | Also scan sub-folders, or keep to the selected folder, for this run. If omitted, the saved scope is used (default: --no-recursive when nothing is saved). |
 | --clear-logs / --parallel-run | Display-only flags mirrored from the driver; they are shown in the interface but not executed by this tool |
 
 ### Unified Suite Command
@@ -340,8 +340,8 @@ audiosuite tempo <directory> [--dry|--live] [--json|--text]
 | directory | Required positional path to the music directory. The directory must already exist. |
 | --dry / --live | Preview only, or write TEMPO tags. Omitting the flag is equivalent to --live. |
 | --json / --text | Emit machine-readable JSON (default) or a one-line text summary. |
-| --scheme <name> | Scheme to apply. Omitting the flag uses the saved scheme, else Italian. |
-| --recursive / --no-recursive | Also scan sub-folders (each file keeps its path relative to the selected folder), or keep to one level. Default: --no-recursive. |
+| --scheme <name> | Scheme to apply for this run. Omitting the flag uses the saved scheme, else Italian; an unknown name is refused with an error. |
+| --recursive / --no-recursive | Also scan sub-folders (each file keeps its path relative to the selected folder), or keep to one level, for this run. Omitting the flag uses the saved scope, else --no-recursive. |
 
 Examples:
 
@@ -352,8 +352,8 @@ audiosuite tempo "C:\Music\Library" --dry --recursive
 audiosuite tempo "C:\Music\Classical" --live --scheme Italian --text
 ```
 
-> One saved preference
-> Both entry points start from the scheme saved on the Setup tab and fall back to Italian only when nothing is saved, so a scheduled run and a window run write the same markings. Pass --scheme explicitly to override the saved choice for one run.
+> One shared preference
+> Both entry points and the Master Driver card start from the scheme and scope saved in the shared configuration, and fall back to Italian and one level only when nothing is saved, so a scheduled run and a window run use the same settings. Pass --scheme or --recursive/--no-recursive explicitly to override the saved choice for one run without changing the saved value.
 
 ### Undo
 
@@ -364,7 +364,7 @@ Live Update tag changes participate in the suite's batch undo context, so they c
 ### Scheme Not Remembered
 
 - The shared audio_suite_config.json lives in the Audio Suite root directory - confirm you are running the suite from its installed location and that the directory is writable
-- If the file exists but is read-only, the scheme change is not saved
+- If the file exists but is read-only, a changed scheme or scope is not saved
 - If the stored value is not a valid scheme name, the program falls back to Italian
 
 ### Wrong Tempo Scheme Applied

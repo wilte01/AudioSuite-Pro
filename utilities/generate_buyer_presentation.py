@@ -122,6 +122,12 @@ parameter parity (W3-8) and its audit (201,199 production lines, 263,031 test
 lines, 464,230 total Python lines, 17,481 collected tests, 614 test modules,
 62,576 Markdown lines, replacement range £298k - 870k, central ~464k) and keeps
 the commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after Tempo Analyzer
+parameter parity (W3-9) (201,447 production lines, 263,740 test lines, 465,187
+total Python lines, 17,523 collected tests, 615 test modules, 62,635 Markdown
+lines, replacement range £299k - 872k, central ~465k) and keeps the commit card
+derived from git history.
 """
 
 from __future__ import annotations
@@ -155,22 +161,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "62,576"
+MARKDOWN_LINES_EXACT = "62,635"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "62,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "201k"
 PRODUCTION_ROUND = "201,000"
-TEST_K = "263k"
-TEST_COUNT = "17,481"
-TEST_MODULES = "614"
+TEST_K = "264k"
+TEST_COUNT = "17,523"
+TEST_MODULES = "615"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£298k - 870k (central ~464k)"
+REPLACEMENT_RANGE = "£299k - 872k (central ~465k)"
 
 
 def _git_output(*args: str) -> str:

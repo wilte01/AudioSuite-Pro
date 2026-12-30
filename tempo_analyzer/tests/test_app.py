@@ -24,7 +24,7 @@ _apply_preset
 
 _on_scheme_change
   * Updates _active_markings from TEMPO_SCHEMES
-  * Persists preference via suite_config
+  * Does not save directly; the preference write trace saves it
   * Refreshes reference table
   * Ignores unknown scheme names
 Changed in 2.0.0: adds ``TestCompletionSeam``, which drives
@@ -44,21 +44,49 @@ case's literal folder and refuse the next case in this process.
 
 Changed in 3.2.0: the run's snapshotted scope, its save, the preset
 restore and the driver mirror are asserted (REC-2).
+Changed in 4.1.0: W3-9 seeds the scheme and scope from the shared store, saves
+them on user edit after the CLI is applied, removes the run-start scope save,
+and covers the isolated-config real-window lifecycle.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import sys
+import tkinter as tk
 from pathlib import Path
 from queue import Queue
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared import suite_app
 from audio_suite_shared.run_outcome import read_outcome
 from tempo_analyzer.app import TempoAnalyzerApp
 from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
+from tempo_analyzer.utils.cli_args import TempoAnalyzerArgs
+
+
+@pytest.fixture(autouse=True)
+def _isolated_config(tmp_path, monkeypatch):
+    """Keep every ``suite_config`` save out of the developer's real file.
+
+    A run that starts persists the last directory, and a user edit saves the
+    shared preferences; both rewrite the whole shared document.  The real
+    window lifecycle tests read and write this tmp path.
+    """
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    try:
+        yield config_file
+    finally:
+        suite_config._invalidate_cache()
 
 
 class TestOnComplete:
@@ -261,7 +289,7 @@ class TestApplyPreset:
 
 
 class TestOnSchemeChange:
-    """_on_scheme_change() updates markings, persists, and refreshes reference."""
+    """_on_scheme_change() updates markings and refreshes the reference."""
 
     @staticmethod
     @pytest.fixture
@@ -280,10 +308,10 @@ class TestOnSchemeChange:
             app._on_scheme_change()
         assert app._active_markings == TEMPO_SCHEMES["English"]
 
-    def test_persists_preference(self, app: TempoAnalyzerApp) -> None:
+    def test_does_not_save_the_preference_directly(self, app: TempoAnalyzerApp) -> None:
         with patch("tempo_analyzer.app.suite_config") as mock_cfg:
             app._on_scheme_change()
-            mock_cfg.save_value.assert_called_once_with("tempo_scheme", "English")
+        mock_cfg.save_value.assert_not_called()
 
     def test_refreshes_reference_table(self, app: TempoAnalyzerApp) -> None:
         with patch("tempo_analyzer.app.suite_config"):
@@ -332,84 +360,97 @@ def _make_cli_app(parsed) -> TempoAnalyzerApp:
     return app
 
 
-class TestApplyCliArgsDriven:
-    """Driver launch: run controls mirrored onto the Setup tab panel."""
+def _parsed(**overrides: object) -> TempoAnalyzerArgs:
+    """Return a parsed handshake record with only the requested overrides."""
+    defaults: dict[str, object] = {
+        "folder_path": "C:/music",
+        "live_mode": False,
+        "auto_start": False,
+        "auto_end": False,
+        "clear_logs": False,
+        "parallel_run": False,
+        "scheme": None,
+        "recursive": False,
+        "mode_given": True,
+    }
+    defaults.update(overrides)
+    return TempoAnalyzerArgs(**defaults)  # type: ignore[arg-type]
 
-    def test_mirrors_all_five_values(self):
-        parsed = MagicMock(
-            folder_path="C:/music",
+
+class TestApplyCliArgsDriven:
+    """Driver launch: run controls mirrored and given settings applied."""
+
+    def test_mirrors_run_controls_when_a_folder_is_given(self):
+        parsed = _parsed(
             live_mode=True,
             auto_start=True,
             auto_end=True,
             clear_logs=True,
             parallel_run=True,
-            scheme=None,
         )
         app = _make_cli_app(parsed)
-        with (
-            patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed),
-            patch("tempo_analyzer.app.UniversalCLIHandler") as handler_cls,
-        ):
-            handler_cls.return_value.apply_cli_args.return_value = False
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
+        app.folder_path.set.assert_called_once_with("C:/music")
         app.run_mode.set.assert_called_once_with("Live Update")
         app.auto_start_var.set.assert_called_once_with(True)
         app.auto_end_var.set.assert_called_once_with(True)
         app.clear_logs_var.set.assert_called_once_with(True)
         app.parallel_var.set.assert_called_once_with(True)
+        assert app.auto_end is True
 
     def test_auto_start_schedules_processing(self):
-        parsed = MagicMock(
-            folder_path="C:/music",
-            live_mode=False,
-            auto_start=True,
-            auto_end=True,
-            clear_logs=False,
-            parallel_run=False,
-            scheme=None,
-        )
+        parsed = _parsed(auto_start=True, auto_end=True)
         app = _make_cli_app(parsed)
-        with (
-            patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed),
-            patch("tempo_analyzer.app.UniversalCLIHandler") as handler_cls,
-        ):
-            handler_cls.return_value.apply_cli_args.return_value = True
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
         fn, args = app._scheduled[-1]
         assert fn == app.start_processing
         assert args == ()
 
-    def test_scheme_applied_when_valid(self):
-        parsed = MagicMock(
-            folder_path="C:/music",
-            live_mode=False,
-            auto_start=False,
-            auto_end=False,
-            clear_logs=False,
-            parallel_run=False,
-            scheme="English",
-        )
+    def test_scheme_applied_when_given(self):
+        parsed = _parsed(scheme="English", scheme_given=True)
         app = _make_cli_app(parsed)
-        with (
-            patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed),
-            patch("tempo_analyzer.app.UniversalCLIHandler") as handler_cls,
-        ):
-            handler_cls.return_value.apply_cli_args.return_value = False
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
         app.tempo_scheme.set.assert_called_once_with("English")
+
+    def test_scheme_not_given_keeps_the_saved_value(self):
+        parsed = _parsed(scheme=None, scheme_given=False)
+        app = _make_cli_app(parsed)
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
+            app._apply_cli_args()
+        app.tempo_scheme.set.assert_not_called()
+
+    def test_scope_applied_when_given(self):
+        parsed = _parsed(recursive=True, recursive_given=True)
+        app = _make_cli_app(parsed)
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
+            app._apply_cli_args()
+        app.recursive.set.assert_called_once_with(True)
+
+    def test_scope_not_given_keeps_the_saved_value(self):
+        parsed = _parsed(recursive=False, recursive_given=False)
+        app = _make_cli_app(parsed)
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
+            app._apply_cli_args()
+        app.recursive.set.assert_not_called()
+
+    def test_mode_not_given_keeps_the_window_default(self):
+        parsed = _parsed(live_mode=True, mode_given=False)
+        app = _make_cli_app(parsed)
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
+            app._apply_cli_args()
+        app.run_mode.set.assert_not_called()
 
 
 class TestApplyCliArgsStandalone:
     """Standalone launch: no folder arg leaves everything untouched."""
 
     def test_no_folder_path_returns_before_mirroring(self):
-        parsed = MagicMock(folder_path="", live_mode=True)
+        parsed = _parsed(folder_path="", live_mode=True, mode_given=True)
         app = _make_cli_app(parsed)
-        with (
-            patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed),
-            patch("tempo_analyzer.app.UniversalCLIHandler") as handler_cls,
-        ):
-            handler_cls.return_value.apply_cli_args.return_value = False
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
             app.run_mode.set.assert_not_called()
             app.clear_logs_var.set.assert_not_called()
@@ -418,21 +459,9 @@ class TestApplyCliArgsStandalone:
         app.run_mode.set.assert_called_once_with("Live Update")
 
     def test_dry_run_mode_string(self):
-        parsed = MagicMock(
-            folder_path="C:/music",
-            live_mode=False,
-            auto_start=False,
-            auto_end=False,
-            clear_logs=False,
-            parallel_run=False,
-            scheme=None,
-        )
+        parsed = _parsed(live_mode=False, mode_given=True)
         app = _make_cli_app(parsed)
-        with (
-            patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed),
-            patch("tempo_analyzer.app.UniversalCLIHandler") as handler_cls,
-        ):
-            handler_cls.return_value.apply_cli_args.return_value = False
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
         app.run_mode.set.assert_called_once_with("Dry Run")
 
@@ -991,7 +1020,7 @@ class TestCompletionSeam:
 
 
 class TestRecursiveScope:
-    """The scope switch is snapshotted, saved, mirrored and reported (REC-2)."""
+    """The scope switch is snapshotted, mirrored and reported (REC-2)."""
 
     def test_the_run_forwards_the_snapshotted_scope(self, tmp_path) -> None:
         app = object.__new__(TempoAnalyzerApp)
@@ -1014,7 +1043,9 @@ class TestRecursiveScope:
 
         assert mock_run.call_args.kwargs["recursive"] is True
 
-    def test_start_processing_snapshots_and_saves_the_scope(self, tmp_path) -> None:
+    def test_start_processing_snapshots_without_saving_the_scope(
+        self, tmp_path
+    ) -> None:
         app = object.__new__(TempoAnalyzerApp)
         app.folder_path = MagicMock(**{"get.return_value": str(tmp_path)})
         app.run_mode = MagicMock(**{"get.return_value": "Dry Run"})
@@ -1029,22 +1060,18 @@ class TestRecursiveScope:
         app.overall_status = MagicMock()
         app.claim_folder_run = MagicMock(return_value=True)
 
-        saves: list[tuple[str, object]] = []
         with (
             patch("tempo_analyzer.app.os.path.exists", return_value=True),
             patch("tempo_analyzer.app.os.path.isdir", return_value=True),
             patch("tempo_analyzer.app.os.listdir", return_value=["song.mp3"]),
             patch("tempo_analyzer.app.is_supported_format", return_value=True),
             patch("tempo_analyzer.app.threading.Thread"),
-            patch(
-                "tempo_analyzer.app.suite_config.save_value",
-                lambda key, value: saves.append((key, value)),
-            ),
+            patch("tempo_analyzer.app.suite_config.save_value") as mock_save,
         ):
             app.start_processing()
 
         assert app._run_recursive is True
-        assert ("tempo_recursive", True) in saves
+        mock_save.assert_not_called()
 
     def test_a_preset_restores_the_scope(self) -> None:
         app = object.__new__(TempoAnalyzerApp)
@@ -1055,29 +1082,219 @@ class TestRecursiveScope:
         app.recursive.set.assert_called_once_with(True)
 
     def test_a_driver_launch_mirrors_the_scope(self) -> None:
-        app = object.__new__(TempoAnalyzerApp)
-        app.root = MagicMock()
-        app.folder_path = MagicMock()
-        app.run_mode = MagicMock()
-        app.auto_start_var = MagicMock()
-        app.auto_end_var = MagicMock()
-        app.clear_logs_var = MagicMock()
-        app.parallel_var = MagicMock()
-        app.tempo_scheme = MagicMock()
-        app.recursive = MagicMock()
-        parsed = MagicMock()
-        parsed.folder_path = "C:/music"
-        parsed.live_mode = False
-        parsed.auto_start = False
-        parsed.auto_end = False
-        parsed.clear_logs = False
-        parsed.parallel_run = False
-        parsed.recursive = True
-        parsed.scheme = None
-        with (
-            patch("tempo_analyzer.app.cli_args.parse", return_value=parsed),
-            patch("tempo_analyzer.app.UniversalCLIHandler"),
-        ):
+        app = _make_cli_app(_parsed(recursive=True, recursive_given=True))
+        parsed = _parsed(recursive=True, recursive_given=True)
+        with patch("tempo_analyzer.utils.cli_args.parse", return_value=parsed):
             app._apply_cli_args()
 
         app.recursive.set.assert_called_once_with(True)
+
+
+@pytest.mark.gui
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W3-9: edits save, and CLI overrides never rewrite the saved store."""
+
+    @staticmethod
+    def _build(root, monkeypatch, argv):
+        top = tk.Toplevel(root)
+        top.withdraw()
+        scheduled = []
+        monkeypatch.setattr(
+            top,
+            "after",
+            lambda delay, fn, *args, **kwargs: scheduled.append(fn) or "after#0",
+        )
+        monkeypatch.setattr(sys, "argv", argv)
+        with (
+            patch(
+                "audio_suite_shared.suite_app.bootstrap_tool_app",
+                return_value=(MagicMock(), None),
+            ),
+            patch(
+                "tempo_analyzer.app.suite_config.load_last_directory",
+                return_value="",
+            ),
+        ):
+            try:
+                app = TempoAnalyzerApp(top)
+            except Exception:
+                top.destroy()
+                raise
+        root.update()
+        return app, top, scheduled
+
+    @staticmethod
+    def _close_window(top: tk.Toplevel) -> None:
+        for timer_id in top.tk.call("after", "info"):
+            top.after_cancel(str(timer_id))
+        top.destroy()
+
+    @staticmethod
+    def _saved_snapshot() -> dict[str, object]:
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        data: dict[str, object] = json.loads(
+            suite_config.CONFIG_PATH.read_text(encoding="utf-8")
+        )
+        for key in ("tempo_analyzer_window", "last_directory"):
+            data.pop(key, None)
+        return data
+
+    def test_fresh_window_opens_on_the_saved_defaults(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app, top, _ = self._build(root, monkeypatch, ["tempo_analyzer"])
+        try:
+            assert app.tempo_scheme.get() == "Italian"
+            assert app.recursive.get() is False
+        finally:
+            self._close_window(top)
+
+    def test_standalone_launch_restores_saved_values_without_saving(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tempo_analyzer.utils import config as prefs
+
+        prefs.save_scheme("English")
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(root, monkeypatch, ["Tempo_Analyzer.pyw"])
+        try:
+            assert app.tempo_scheme.get() == "English"
+            assert app.recursive.get() is True
+            assert app._active_markings == TEMPO_SCHEMES["English"]
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_user_edits_save_both_settings_for_the_card(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from tempo_analyzer.utils import config as prefs
+
+        app, top, _ = self._build(root, monkeypatch, ["tempo_analyzer"])
+        try:
+            app.tempo_scheme.set("English")
+            app.recursive.set(True)
+
+            assert prefs.load_scheme() == "English"
+            assert prefs.load_recursive() is True
+            data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+            assert data["tempo_scheme"] == "English"
+            assert data["tempo_recursive"] is True
+
+            card = AppState(master=top)
+            assert card.tempo_scheme.get() == "English"
+            assert card.tempo_recursive.get() is True
+        finally:
+            self._close_window(top)
+
+    def test_folder_only_launch_keeps_saved_settings(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tempo_analyzer.utils import config as prefs
+
+        prefs.save_scheme("English")
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "Tempo_Analyzer.pyw",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+            ],
+        )
+        try:
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.tempo_scheme.get() == "English"
+            assert app.recursive.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_given_cli_overrides_apply_for_the_run_only(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tempo_analyzer.utils import config as prefs
+
+        prefs.save_scheme("Dance")
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "Tempo_Analyzer.pyw",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--scheme",
+                "English",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.tempo_scheme.get() == "English"
+            assert app._active_markings == TEMPO_SCHEMES["English"]
+            assert app.recursive.get() is False
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_deferred_auto_start_keeps_cli_values_without_saving(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tempo_analyzer.utils import config as prefs
+
+        (tmp_path / "track.mp3").touch()
+        prefs.save_scheme("Dance")
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, scheduled = self._build(
+            root,
+            monkeypatch,
+            [
+                "Tempo_Analyzer.pyw",
+                str(tmp_path),
+                "0",
+                "--dry",
+                "--start",
+                "--no-end",
+                "--scheme",
+                "English",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.start_processing in scheduled
+            with (
+                patch.object(app, "claim_folder_run", return_value=True),
+                patch("tempo_analyzer.app.threading.Thread"),
+            ):
+                scheduled[-1]()
+
+            assert app._run_scheme == "English"
+            assert app._run_recursive is False
+            assert app._run_mode == "Dry Run"
+            assert app.tempo_scheme.get() == "English"
+            assert app.recursive.get() is False
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)

@@ -106,6 +106,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after Lyrics Manager
 parameter parity (W3-8) and its audit (201,199 production lines, 263,031 test
 lines, 464,230 total, 17,481 collected tests, 614 modules, 62,576 Markdown
 lines, replacement range £298k - 870k, central ~464k) and adds superseded W3-8.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Tempo Analyzer
+parameter parity (W3-9) (201,447 production lines, 263,740 test lines, 465,187
+total, 17,523 collected tests, 615 modules, 62,635 Markdown lines, replacement
+range £299k - 872k, central ~465k) and adds superseded W3-9 figures.
 """
 
 from __future__ import annotations
@@ -863,8 +868,7 @@ SUPERSEDED_FIGURES = (
     "612",
     "13,998",
     "1.30 : 1",
-    "262k",
-    # 261k is a live 10-30% fraction of the high band.
+    # 262k is a live 10-30% fraction of the high band.
     "260k",
     "297k",
     "867k",
@@ -897,6 +901,27 @@ SUPERSEDED_FIGURES = (
     "6,630",
     "8,439",
     "11,603",
+    "201,199",
+    "263,031",
+    "464,230",
+    "62,576",
+    "17,481",
+    "614",
+    "14,051",
+    "263k",
+    "298k",
+    "870k",
+    "464k",
+    "298,000",
+    "870,000",
+    "464,000",
+    "298,434",
+    "870,431",
+    "6,632",
+    "8,441",
+    "11,606",
+    "261k",
+    "1,804",
 )
 
 

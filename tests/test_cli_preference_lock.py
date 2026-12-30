@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W3-9 adds Tempo Analyzer's saved-scope read.
 # Changed in 4.1.0: W3-8 adds Lyrics Manager's parallel and worker reads.
 # Changed in 4.1.0: treats legacy-migration adopt_* helpers as writers rather
 # than preference reads (parameter-consistency audit).
@@ -332,6 +333,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("tag_field_updater/cli.py", "get_rule_template"),
         ("tag_field_updater/cli.py", "load_action_groups"),
         ("tag_field_updater/cli.py", "load_rule_templates"),
+        ("tempo_analyzer/cli.py", "load_recursive"),
         ("tempo_analyzer/cli.py", "load_scheme"),
     }
 )

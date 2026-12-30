@@ -6,10 +6,10 @@ app.py
 TempoAnalyzerApp — thin orchestrator.
 Wires UI, core logic, and utilities together. No business logic here.
 
-The scheme-change chain lives here because it touches three layers:
+The scheme-change chain lives here because it touches the core and UI layers:
   1. Update self._active_markings  (core)
-  2. Save preference to config     (utils)
-  3. Redraw reference table        (ui — via injected callable)
+  2. Redraw reference table        (ui — via injected callable)
+  Saving the user's choice is the shared preference trace's job (utils).
 
 Changed in 1.2.0: records tracks with no BPM tag to derive a marking from as
 a run note, so a batch report says so instead of only the tool's own log.
@@ -42,6 +42,9 @@ armed by either the driver's flag or the Setup tab's checkbox (D60).
 
 Changed in 3.2.0: the window carries the sub-folder switch, snapshots it
 into the run, saves it, and states the scope in the report header (REC-2).
+Changed in 4.1.0: W3-9 seeds the scheme and scope from the shared store,
+installs preference write traces after the CLI is applied so user edits save
+while launcher overrides stay run-only, and removes the run-start scope save.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -56,7 +59,6 @@ from typing import Any, Callable
 from audio_suite_shared import suite_config
 from audio_suite_shared.audio_formats import is_supported_format
 from audio_suite_shared.batch_undo import active_batch
-from audio_suite_shared.cli_helpers import UniversalCLIHandler
 from audio_suite_shared.constants import DEFAULT_MAX_WORKERS, DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import (
     handle_audio_errors,
@@ -68,10 +70,12 @@ from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
-from .core import file_processor
-from .core.tempo_schemes import DEFAULT_SCHEME, TEMPO_SCHEMES, MarkingList
+from .core import file_processor, parameters
+from .core.tempo_schemes import TEMPO_SCHEMES, MarkingList
+from .ui import rows as tempo_rows
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as tempo_config
 
 logger = logging.getLogger(__name__)
 TOOL_ID = "tempo_analyzer"
@@ -97,18 +101,20 @@ class TempoAnalyzerApp(SuiteApp):
     TOOL_ID = TOOL_ID
     #: The settings a preset carries, in the order it has always stored them.
     PRESET_FIELDS = ("tempo_scheme", "run_mode", "recursive")
+    #: Preferences save on user edit; a run start (including a CLI override)
+    #: changes no saved value (W3-9).
+    SAVE_RUN_SETTINGS_ON_START = False
 
     def __init__(self, root: tk.Tk):
         # ── Tk variables ──────────────────────────────────────────────────────
         self.folder_path = tk.StringVar()
         self.run_mode = tk.StringVar(value="Dry Run")
-        self.tempo_scheme = tk.StringVar()
+        # Changed in 4.1.0: W3-9 seeds both settings from the shared saved
+        # store, so a fresh window opens on what the card or last run left.
+        saved_scheme = tempo_config.load_scheme()
+        self.tempo_scheme = tk.StringVar(value=saved_scheme)
         #: Level B: this machine's remembered scope choice (REC-2).
-        self.recursive = tk.BooleanVar(
-            value=bool(
-                suite_config.load_value("tempo_recursive", DEFAULT_RECURSIVE_SCAN)
-            )
-        )
+        self.recursive = tk.BooleanVar(value=tempo_config.load_recursive())
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
         self.auto_start_var = tk.BooleanVar(value=False)
@@ -117,12 +123,8 @@ class TempoAnalyzerApp(SuiteApp):
         self.parallel_var = tk.BooleanVar(value=False)
         self._launched_from_driver = cli_args.was_launched_from_driver()
 
-        # ── Config + scheme state ─────────────────────────────────────────────
-        saved = suite_config.load_value("tempo_scheme", DEFAULT_SCHEME)
-        if not isinstance(saved, str) or saved not in TEMPO_SCHEMES:
-            saved = DEFAULT_SCHEME
-        self.tempo_scheme.set(saved)
-        self._active_markings = TEMPO_SCHEMES[saved]
+        # ── Scheme state ──────────────────────────────────────────────────────
+        self._active_markings = TEMPO_SCHEMES[saved_scheme]
 
         # ── State ─────────────────────────────────────────────────────────────
         self._log_path: str = ""
@@ -132,7 +134,7 @@ class TempoAnalyzerApp(SuiteApp):
         self._run_mode: str = ""
         self._run_scheme: str = ""
         self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
-        self._run_markings: MarkingList = TEMPO_SCHEMES[saved]
+        self._run_markings: MarkingList = self._active_markings
 
         # ── Worker slot pool ──────────────────────────────────────────────────
         # Built before super().__init__: the shell renders the grid from it.
@@ -152,8 +154,9 @@ class TempoAnalyzerApp(SuiteApp):
         # Populate reference table with initial scheme
         self._update_reference(self._active_markings)
 
-        # ── Apply CLI arguments ───────────────────────────────────────────────
+        # ── CLI arguments (run-only), then trace user edits ───────────────────
         self._apply_cli_args()
+        self._persist_preferences()
 
         # ── Restore last-used directory (if not set by CLI) ───────────────────
         if not self.folder_path.get():
@@ -170,7 +173,6 @@ class TempoAnalyzerApp(SuiteApp):
             folder_path=self.folder_path,
             run_mode=self.run_mode,
             tempo_scheme=self.tempo_scheme,
-            scheme_names=list(TEMPO_SCHEMES.keys()),
             auto_start_var=self.auto_start_var,
             auto_end_var=self.auto_end_var,
             clear_logs_var=self.clear_logs_var,
@@ -192,47 +194,53 @@ class TempoAnalyzerApp(SuiteApp):
     # ── Scheme change ─────────────────────────────────────────────────────────
 
     def _on_scheme_change(self) -> None:
-        """Update markings, persist preference, refresh reference table."""
+        """Update markings and refresh the reference table."""
         scheme = self.tempo_scheme.get()
         if scheme not in TEMPO_SCHEMES:
             return
         self._active_markings = TEMPO_SCHEMES[scheme]
-        suite_config.save_value("tempo_scheme", scheme)
         self._update_reference(self._active_markings)
 
     # ── CLI handling ──────────────────────────────────────────────────────────
 
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user edits it (D3, W3-9)."""
+        if getattr(self, "_tempo_preferences_traced", False) is True:
+            return
+        tempo_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            },
+            owner=self,
+            flag="_tempo_preferences_traced",
+        )
+
     def _apply_cli_args(self) -> None:
+        """Apply only the settings the Master Driver's handshake gave.
+
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the edit traces are installed after
+        this method, and a run start saves nothing.
+        """
         parsed = cli_args.parse()
         if not parsed.folder_path:
             return
-
-        # A driver launch always carries one side of the scope pair; a
-        # standalone launch keeps this machine's remembered choice.
-        self.recursive.set(bool(parsed.recursive))
-
-        # Mirror the driver's run controls onto the Setup tab panel.
-        self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
+        self.folder_path.set(parsed.folder_path)
+        if parsed.mode_given:
+            self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
         self.auto_start_var.set(parsed.auto_start)
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-
-        # Universal CLI handling
-        cli_handler = UniversalCLIHandler(self)
-        should_auto_start = cli_handler.apply_cli_args(
-            parsed, folder_var=self.folder_path, auto_start_func=self.start_processing
-        )
-
-        # Apply Tempo-specific scheme handling.
-        # Setting the StringVar fires the trace_add("write", ...) binding in
-        # setup_tab.py, which itself calls _on_scheme_change() — no need to
-        # call it again explicitly here.
-        if parsed.scheme and parsed.scheme in TEMPO_SCHEMES:
-            self.tempo_scheme.set(parsed.scheme)
-
-        # Auto-start if instructed by Master Driver
-        if should_auto_start:
+        self.auto_end = parsed.auto_end
+        if parsed.recursive_given:
+            self.recursive.set(bool(parsed.recursive))
+        if parsed.scheme_given:
+            scheme = parsed.scheme
+            if scheme in parameters.SCHEME.stored_values():
+                self.tempo_scheme.set(scheme)
+        if parsed.auto_start:
             self.root.after(1500, self.start_processing)
 
     # ── User actions ──────────────────────────────────────────────────────────
@@ -308,7 +316,8 @@ class TempoAnalyzerApp(SuiteApp):
             self._run_scheme = self.tempo_scheme.get()
             self._run_markings = self._active_markings
             self._run_recursive = self.recursive.get()
-            suite_config.save_value("tempo_recursive", self._run_recursive)
+            # Changed in 4.1.0: W3-9 keeps a run-only override out of the
+            # saved store; user edits already saved through the trace.
 
             threading.Thread(target=self._run, daemon=True).start()
 

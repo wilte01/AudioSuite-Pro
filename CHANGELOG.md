@@ -23,6 +23,18 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Tempo Analyzer card and window now show the same controls with the same
+  wording and saved values.** Both surfaces label the scope `Include subfolders`
+  and the scheme `Tempo Naming Scheme:` with the same read-only list of seven
+  schemes (Italian, English, Descriptive, Numeric, Simplified, Dance and
+  Running). Both settings are saved once and shared between the window and the
+  card, so either surface opens on the value the other last saved; an old
+  card-only saved value is read until a shared value is saved, after which the
+  shared value wins. A folder-only launch keeps the saved settings, and an
+  explicit command-line flag overrides only its own setting for that run
+  without changing the saved value; omitting `--recursive`/`--no-recursive`
+  now uses the saved scope too. The command line refuses an unknown scheme with
+  a message that lists the valid names.
 - **Lyrics Manager card and window now show the same controls on the same
   rows with the same wording and saved values.** Both surfaces label the
   timeout `Request Timeout (s):`, offer the same read-only **Lyric Source:**

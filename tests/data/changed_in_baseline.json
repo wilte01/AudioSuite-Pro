@@ -1,6 +1,6 @@
 {
   "_comment": "Note lines per version for utilities/changed_in_budget.py - do not edit by hand; run `python utilities/changed_in_budget.py --record` after deciding the new notes are wanted.",
-  "_recorded": "2026-12-29",
+  "_recorded": "2026-12-30",
   "versions": {
     "1.0.0": 1,
     "1.0.1": 91,
@@ -45,7 +45,7 @@
     "3.6.0": 205,
     "3.7.0": 145,
     "3.8.0": 233,
-    "4.1.0": 405
+    "4.1.0": 432
   },
-  "total": 4809
+  "total": 4836
 }

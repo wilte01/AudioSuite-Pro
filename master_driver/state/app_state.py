@@ -102,6 +102,9 @@ Changed in 4.1.0: Lyrics Manager's scope, provider, timeout, skip-existing
 rule, unsynced fallback, parallel switch and worker count seed from the tool's
 shared store and are declared externally saved with aliases for their old
 nested card settings (W3-8).
+Changed in 4.1.0: Tempo Analyzer's naming scheme and scope seed from the tool's
+shared store and are declared externally saved with aliases for their old
+nested card settings (W3-9).
 """
 
 from __future__ import annotations
@@ -220,6 +223,13 @@ from stem_separator.core.models import (
     DEFAULT_SAMPLE_RATE as STEM_SAMPLE_RATE,
 )
 from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
+from tempo_analyzer.core.parameters import (
+    CARD_SETTING_ALIASES as TEMPO_CARD_SETTING_ALIASES,
+)
+from tempo_analyzer.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as TEMPO_EXTERNAL_CARD_SETTINGS,
+)
+from tempo_analyzer.utils import config as tempo_config
 from track_splitter.core.parameters import (
     EXTERNAL_CARD_SETTINGS as TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS,
 )
@@ -425,6 +435,7 @@ class AppState:
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
         + MOOD_EXTERNAL_CARD_SETTINGS
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
+        + TEMPO_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
     external_card_setting_aliases: dict[str, str] = {
@@ -438,6 +449,7 @@ class AppState:
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
         **MOOD_CARD_SETTING_ALIASES,
         **REPLAYGAIN_CARD_SETTING_ALIASES,
+        **TEMPO_CARD_SETTING_ALIASES,
     }
     """All tkinter variables for the Master Driver, grouped logically.
 
@@ -608,7 +620,9 @@ class AppState:
             master, value=lyrics_config.load_plain_fallback()
         )
 
-        self.tempo_scheme = tk.StringVar(master, value="Italian")
+        # Changed in 4.1.0: W3-9 seeds Tempo Analyzer's naming scheme from the
+        # shared saved store, so the card opens on what the window saved.
+        self.tempo_scheme = tk.StringVar(master, value=tempo_config.load_scheme())
 
         # Changed in 4.1.0: W3-6 seeds Key Detector's four settings from the
         # shared saved store, so the card opens on what the window saved.
@@ -1010,7 +1024,11 @@ class AppState:
         # Changed in 4.1.0: W3-5 seeds BPM's scope from the shared saved store.
         self.bpm_recursive = tk.BooleanVar(master, value=bpm_config.load_recursive())
         self.key_recursive = tk.BooleanVar(master, value=key_config.load_recursive())
-        self.tempo_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W3-9 seeds Tempo Analyzer's scope from the shared
+        # saved store, so the card opens on what the window saved.
+        self.tempo_recursive = tk.BooleanVar(
+            master, value=tempo_config.load_recursive()
+        )
         self.genre_sync_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
 
         # ── Restoration controls ─────────────────────────────────────────────

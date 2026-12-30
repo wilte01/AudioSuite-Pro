@@ -1,6 +1,9 @@
 """
 Lock: one driver handshake, proven against each tool's real parser.
 
+Changed in 4.1.0: Tempo Analyzer joins the driven table, its scheme and scope
+round-trip with given flags, and the table holds 33 tools (24 driven, 9
+exceptions) (W3-9).
 Changed in 4.1.0: Lyrics Manager joins the driven table, its seven card options
 round-trip with given flags, and the table holds 33 tools (23 driven, 10
 exceptions) (W3-8).
@@ -287,7 +290,7 @@ HANDSHAKE_TOOLS: dict[str, ToolSpec] = {
     "album_genre": ToolSpec("album_genre_tagger.utils.cli_args"),
     "genre_sync": ToolSpec(reason=_UNCHANGED),
     "bpm": ToolSpec("bpm_analyzer.utils.cli_args"),
-    "tempo": ToolSpec(reason=_UNCHANGED),
+    "tempo": ToolSpec("tempo_analyzer.utils.cli_args"),
     "key": ToolSpec("key_detector.utils.cli_args"),
     "mood_analyzer": ToolSpec("mood_analyzer.utils.cli_args"),
     "art": ToolSpec("album_art_sync.utils.cli_args"),
@@ -385,12 +388,12 @@ class TestTheTableCoversTheRegistry:
         )
 
     def test_the_table_is_not_empty_and_records_its_exceptions(self) -> None:
-        # Changed in 4.1.0: Lyrics Manager joins the driven table (W3-8), so
-        # the table holds 33, 23 are driven and the exceptions 10.
+        # Changed in 4.1.0: Tempo Analyzer joins the driven table (W3-9), so
+        # the table holds 33, 24 are driven and the exceptions 9.
         assert len(HANDSHAKE_TOOLS) == 33
-        assert len(DRIVEN_TOOLS) == 23, DRIVEN_TOOLS
+        assert len(DRIVEN_TOOLS) == 24, DRIVEN_TOOLS
         excluded = {t for t, spec in HANDSHAKE_TOOLS.items() if spec.reason}
-        assert len(excluded) == 10
+        assert len(excluded) == 9
 
 
 class TestTheParserAgreesWithTheGrammar:
@@ -680,6 +683,34 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.plain_fallback_given is True
         assert parsed.parallel_mode_given is True
         assert parsed.max_workers_given is True
+        assert parsed.recursive_given is True
+        assert parsed.mode_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_tempo_card_options_survive_the_driver_argv(self, tmp_path: Path) -> None:
+        """W3-9: the card's scheme and scope round-trip with their given flags."""
+        import tempo_analyzer.utils.cli_args as tempo_cli
+
+        state = _DriverState(tmp_path)
+        state.tempo_scheme = _Var("English")
+        state.tempo_recursive = _Var(True)
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_enrich_args(state)
+            if manifest.id == "tempo"
+        )
+
+        parsed = tempo_cli.parse(["Tempo_Analyzer.pyw", *argv])
+
+        assert parsed.scheme == "English"
+        assert parsed.recursive is True
+        assert parsed.scheme_given is True
         assert parsed.recursive_given is True
         assert parsed.mode_given is True
         assert parsed.live_mode is True

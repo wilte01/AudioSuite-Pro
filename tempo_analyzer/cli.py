@@ -22,6 +22,10 @@ through ``utils/config.py``; Italian applies only when nothing is saved.
 
 Changed in 3.2.0: the command offers the shared ``--recursive/--no-recursive``
 pair, so a whole tree is scanned in one pass (REC-2).
+
+Changed in 4.1.0: W3-9 derives the scheme choices and the recursive default
+from the shared parameter definitions, and omitting ``--recursive`` uses the
+scope the window or card last saved; off applies only when nothing is saved.
 """
 
 from __future__ import annotations
@@ -36,25 +40,37 @@ from audio_suite_shared.cli_base import (
     _opt_dir,
     _opt_dry_run,
     _opt_json,
-    _opt_recursive,
     _run_tool,
     cli,
     finish_run,
     folder_run_lock,
 )
 
+from .core import parameters
+
 
 @cli.command()
 @_opt_dir
 @_opt_dry_run
 @_opt_json
-@_opt_recursive
+@click.option(
+    "--recursive/--no-recursive",
+    "recursive",
+    default=bool(parameters.RECURSIVE.default),
+    help=(
+        "Also scan sub-folders, keeping each file's path relative to the "
+        "scanned folder. Omitting the flag uses the saved setting; this value "
+        "is the fallback."
+    ),
+)
 @click.option(
     "--scheme",
     default=None,
     help=(
-        "Tempo scheme name. Omit it to use the scheme the window last chose, "
-        "else Italian."
+        "Tempo naming scheme: "
+        + ", ".join(parameters.SCHEME.display_values())
+        + ". Omit it to use the scheme the window or card last saved, else "
+        + f"{parameters.SCHEME.default}."
     ),
 )
 @folder_run_lock
@@ -66,16 +82,21 @@ def tempo(
     recursive: bool,
 ) -> None:
     """Derive tempo markings from existing BPM tags."""
-    from tempo_analyzer.core.file_processor import run_analysis
-    from tempo_analyzer.core.tempo_schemes import DEFAULT_SCHEME, TEMPO_SCHEMES
-    from tempo_analyzer.utils.config import load_scheme
+    from click.core import ParameterSource
 
-    scheme_name = scheme or load_scheme(list(TEMPO_SCHEMES), DEFAULT_SCHEME)
+    from tempo_analyzer.core.file_processor import run_analysis
+    from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
+    from tempo_analyzer.utils.config import load_recursive, load_scheme
+
+    ctx = click.get_current_context()
+    scheme_name = load_scheme() if scheme is None else scheme
+    if ctx.get_parameter_source("recursive") is ParameterSource.DEFAULT:
+        recursive = load_recursive()
     markings = TEMPO_SCHEMES.get(scheme_name)
     if not markings:
         # A bad ``--scheme`` value is a usage error, so ``--json`` gets the
         # schema's error document instead of an empty stdout (PLAN D91).
-        known = ", ".join(TEMPO_SCHEMES)
+        known = ", ".join(parameters.SCHEME.display_values())
         raise click.UsageError(f"Unknown scheme '{scheme_name}'. Known: {known}")
 
     with active_batch("tempo_analyzer", "tag_edit"):

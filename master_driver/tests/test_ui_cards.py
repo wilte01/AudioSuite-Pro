@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W3-9 Tempo Analyzer card uses the shared parameter specs,
+# row builders and idempotent preference traces.
 # Changed in 4.1.0: W3-8 Lyrics Manager card canonical labels, provider
 # combobox, shared sliders and idempotent preference traces.
 # Changed in 4.1.0: W3-7 Mood Analyzer card canonical labels, shared sliders and
@@ -1245,20 +1247,64 @@ class TestTempoCard:
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.module_toggles["tempo"]) in v for v in variables)
 
-    def test_the_scheme_list_is_the_tool_set(self, parent, root, _import):
-        """Changed in 3.4.0: the card offers the tool's own schemes."""
+    def test_the_scheme_row_matches_the_shared_spec(self, parent, root, _import):
+        """W3-9: the card offers the tool's schemes from the shared spec.
+
+        Changed in 3.4.0: the card offers the tool's own schemes.
+        """
         from tkinter import ttk
 
-        from tempo_analyzer.core.tempo_schemes import TEMPO_SCHEMES
+        from tempo_analyzer.core import parameters
 
         state = _make_state(root)
         _import.build(parent, state)
         combo = next(
             widget
             for widget in _find_widgets_by_class(parent, ttk.Combobox)
-            if str(widget.cget("textvariable")) == str(state.tempo_scheme)
+            if tuple(widget.cget("values")) == parameters.SCHEME.display_values()
         )
-        assert tuple(combo.cget("values")) == tuple(TEMPO_SCHEMES)
+        assert str(combo.cget("state")) == "readonly"
+        assert combo.get() == str(parameters.SCHEME.default)
+        assert parameters.SCHEME.label in [
+            str(label.cget("text")) for label in _find_labels(parent)
+        ]
+        combo.current(1)
+        combo.event_generate("<<ComboboxSelected>>")
+        root.update_idletasks()
+        assert state.tempo_scheme.get() == "English"
+        state.tempo_scheme.set("Dance")
+        root.update_idletasks()
+        assert combo.get() == "Dance"
+
+    def test_scope_switch_uses_the_shared_label(self, parent, root, _import):
+        from tempo_analyzer.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        switch_texts = [str(box.cget("text")) for box in _find_checkbuttons(parent)]
+        assert parameters.RECURSIVE.label in switch_texts
+
+    def test_rebuilding_card_does_not_stack_preference_traces(
+        self, parent, root, _import, monkeypatch
+    ):
+        from tempo_analyzer.utils import config as tempo_config
+
+        state = _make_state(root)
+        scheme_save = MagicMock()
+        recursive_save = MagicMock()
+        monkeypatch.setitem(tempo_config.PREFERENCE_SAVERS, "scheme", scheme_save)
+        monkeypatch.setitem(tempo_config.PREFERENCE_SAVERS, "recursive", recursive_save)
+        _import.build(parent, state)
+        second = tk.Frame(root)
+        try:
+            _import.build(second, state)
+            state.tempo_scheme.set("English")
+            state.tempo_recursive.set(True)
+        finally:
+            destroy_tk_tree(second)
+
+        scheme_save.assert_called_once_with("English")
+        recursive_save.assert_called_once_with(True)
 
 
 class TestTrackSplitterCard:

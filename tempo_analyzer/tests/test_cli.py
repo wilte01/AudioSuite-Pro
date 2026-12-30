@@ -6,6 +6,8 @@ headless run wrote different markings from the window for the same file.
 
 Changed in 3.2.0: the sub-folder scope switch is asserted to be offered,
 bound and pre-filled from the window's own variable (REC-2).
+Changed in 4.1.0: W3-9 makes an omitted --recursive use the shared saved scope
+while an explicit flag still overrides it for that run.
 """
 
 from __future__ import annotations
@@ -119,5 +121,25 @@ class TestRecursiveScanOption:
 
     def test_the_negative_flag_is_forwarded(self, tmp_path, isolated_config) -> None:
         result, calls = _invoke(tmp_path, "--no-recursive")
+        assert result.exit_code == 0, result.output
+        assert calls[0]["recursive"] is False
+
+    def test_the_saved_scope_is_the_default(self, tmp_path, isolated_config) -> None:
+        isolated_config.write_text('{"tempo_recursive": true}', encoding="utf-8")
+        suite_config._invalidate_cache()
+
+        result, calls = _invoke(tmp_path)
+
+        assert result.exit_code == 0, result.output
+        assert calls[0]["recursive"] is True
+
+    def test_an_explicit_scope_beats_the_saved_one(
+        self, tmp_path, isolated_config
+    ) -> None:
+        isolated_config.write_text('{"tempo_recursive": true}', encoding="utf-8")
+        suite_config._invalidate_cache()
+
+        result, calls = _invoke(tmp_path, "--no-recursive")
+
         assert result.exit_code == 0, result.output
         assert calls[0]["recursive"] is False
