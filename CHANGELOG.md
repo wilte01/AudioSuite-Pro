@@ -23,6 +23,23 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Spectral Repair card and window now show the same controls with the same
+  wording.** Both surfaces show `Operation:`, `Band (Hz):`, one `Time (s):` row
+  with inline `start` and `end` fields and the `0 = to end` rule,
+  `Attenuation (dB):`, `Heal method:` and `FFT size (samples):` in the same
+  order. The window loses its `Selection and operation` heading and keeps its
+  Regions list, Add Region and Remove Region controls. The card adds a note
+  that the Regions list, Add Region and Remove Region are available in the
+  window, because a batch run applies one selection to every file. The command
+  line takes its defaults and choices from the same definition, and refuses an
+  attenuation outside -60 to -1 dB or not a whole dB, and an FFT size outside
+  256 to 16384 samples or not a multiple of 256, with a message instead of
+  clamping it. The seven settings are saved once and shared between the
+  window, the card and the command line, so each surface opens on the value the
+  other last saved; a folder-only launch keeps the saved settings, and an
+  explicit command-line flag overrides only its own setting for that run
+  without changing the saved value; omitting a command-line option now uses
+  the saved value too.
 - **Restoration card and window now show the same controls with the same
   wording and saved values.** Both surfaces use `Mode:`, `Clipping threshold:`,
   `Max plateau width (ms):`, `Click ratio over median:`, `Max click width

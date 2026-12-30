@@ -68,8 +68,9 @@ thing:
 
 - **Drag** a rectangle on the spectrogram. Dragging in any direction works; the
   corners are sorted for you.
-- **Type** the band (`LOW-HIGH` in hertz) and the time window (start and end in
-  seconds) into the panel. Leave end at 0 to run to the end of the file.
+- **Type** the band (`LOW-HIGH` in hertz) and the time window into the panel's
+  one `Time (s):` row, which holds the `start` and `end` fields and prints the
+  rule `0 = to end` beside them. Leave end at 0 to run to the end of the file.
 
 Each drag adds a region to the Regions list, and the panel's fields follow the
 drag. To add a region from typed values, type its band and time and click Add
@@ -81,6 +82,17 @@ Apply always repairs the selection in the panel fields, so you can refine a
 region by editing the fields before Apply. Apply All repairs every region in the
 list, in order. Regions in the list must not overlap: Apply All reports an
 error and changes nothing if two regions share a cell.
+
+The Regions list, Add Region and Remove Region belong to the window only: a
+batch run, whether from the Master Driver card or the command, takes one saved
+selection and applies it to every file. The Master Driver card shows the same
+seven settings as the window, including the single `Time (s):` row and its
+`0 = to end` rule, and notes that the Regions editor stays in the window.
+
+The seven settings are saved in one shared store, so the window, the Master
+Driver card and a fresh run of the command open on the values last saved by
+any of them. A flag on a launch overrides only its own setting for that run
+and does not change the saved value.
 
 Scroll the mouse wheel over the picture to zoom around the pointer, and click
 Full view to return to the whole file. Zooming changes what is drawn, never the
@@ -103,9 +115,10 @@ An attenuation must be 0 dB or less: a boost in a band is a different
 operation with a different risk (clipping), and this tool does not offer it.
 
 The panel's Attenuation and FFT size are sliders: each prints its current value
-above the track and the range it accepts to its right (-60 to -1 dB, and 256 to
-16384 samples). The band (`LOW-HIGH`) and the time window stay typed, because
-they name a region of the file rather than choose from a fixed set of values.
+above the track and the range it accepts to its right. Attenuation runs from
+-60 to -1 dB in steps of 1, and FFT size from 256 to 16384 samples in steps of
+256. The band (`LOW-HIGH`) and the time window stay typed, because they name a
+region of the file rather than choose from a fixed set of values.
 
 The batch command also offers `replace`, which copies the selection from a
 donor file of the same length and sample rate (`--source`). The window does not
@@ -180,6 +193,13 @@ rather than reported as an error, and is never rewritten.
 | --hop-length N | 512 | Samples between frames. |
 | --dry / --live | live | --dry measures and reports; it writes nothing. |
 | --json / --text | text | Machine-readable summary on stdout. |
+
+The command uses the same bounds and steps as the sliders. An attenuation
+outside -60 to -1 dB or not a whole dB, and an FFT size outside 256 to 16384
+samples or not a multiple of 256, are refused as usage errors; the command
+never clamps a value. When an option is omitted, the command uses the saved
+value from the window or the card; an explicit flag overrides it for that run
+only. `--hop-length` is not saved and keeps its default of 512.
 
 A whole folder run is one undo batch: every file that was rewritten has its
 original bytes stored first, so one revert restores the folder exactly.

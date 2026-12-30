@@ -19,6 +19,11 @@ Changed in 3.6.0: the report and status strip is packed before the spectrogram
 so it is never squeezed off the bottom edge.  Adds the ordered region list,
 Apply All, per-region reports and the looped before/after selection preview
 (WP-2).
+
+Changed in 4.1.0: the seven settings come from the shared parameter definition
+and saved store (W4-2).  The window builds from the saved values, applies only
+the CLI flags the launcher gave for that run, then installs trace-driven saves
+so a launch never writes the override back.
 """
 
 from __future__ import annotations
@@ -40,6 +45,7 @@ from audio_suite_shared.exceptions import AudioSuiteError
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.ui_common import open_quick_help
 from audio_suite_shared.ui_helpers import UIHelperMixin, show_error_from_exception
+from spectral_repair.core import parameters
 from spectral_repair.core.file_processor import (
     RepairSettings,
     analyse_segment,
@@ -65,19 +71,16 @@ from spectral_repair.core.selection import (
 )
 from spectral_repair.core.stft import Spectrogram
 from spectral_repair.core.undo import EditHistory, EditStep, open_batch, restore
+from spectral_repair.ui import rows as spectral_rows
 from spectral_repair.ui.canvas import SpectrogramCanvas
 from spectral_repair.ui.results_tab import (
     ResultsPane,
     build_results,
     format_report,
 )
-from spectral_repair.ui.setup_tab import (
-    EDITOR_METHODS,
-    EDITOR_OPERATIONS,
-    EditorControls,
-    build_controls,
-)
+from spectral_repair.ui.setup_tab import EditorControls, build_controls
 from spectral_repair.utils import cli_args
+from spectral_repair.utils import config as spectral_config
 
 #: Pixel size asked of the renderer before the canvas has been laid out.
 DEFAULT_CANVAS_WIDTH = 960
@@ -101,14 +104,15 @@ class SpectralRepairApp(UIHelperMixin):
         root: tk.Tk,
         *,
         path: str = "",
-        settings: RepairSettings | None = None,
+        cli: cli_args.SpectralRepairArgs | None = None,
     ) -> None:
         """Build the window and open *path* when one was given.
 
         Args:
             root: The Tk root.
             path: An audio file to open at launch.
-            settings: The launch's saved repair, used to pre-fill the panel.
+            cli: The parsed launcher arguments; only the flags the launcher
+                gave override the saved settings, for this run only.
         """
         self.root = root
         self.error_logger, _ = bootstrap_tool_app(
@@ -120,23 +124,16 @@ class SpectralRepairApp(UIHelperMixin):
             height=880,
         )
 
-        chosen = settings or RepairSettings()
         self.path_var = tk.StringVar(value=path)
-        self.op_var = tk.StringVar(
-            value=chosen.operation
-            if chosen.operation in EDITOR_OPERATIONS
-            else EDITOR_OPERATIONS[0]
-        )
-        self.band_var = tk.StringVar(value=chosen.band_text)
-        self.start_var = tk.StringVar(value=f"{chosen.start_s:g}")
-        self.end_var = tk.StringVar(value=f"{chosen.end_s:g}")
-        self.db_var = tk.StringVar(value=f"{chosen.attenuation_db:g}")
-        self.method_var = tk.StringVar(
-            value=chosen.method
-            if chosen.method in EDITOR_METHODS
-            else EDITOR_METHODS[0]
-        )
-        self.n_fft_var = tk.StringVar(value=str(chosen.n_fft))
+        # Changed in 4.1.0: every control opens on the shared saved value
+        # (D3, W4-2).
+        self.op_var = tk.StringVar(value=spectral_config.load_operation())
+        self.band_var = tk.StringVar(value=spectral_config.load_band())
+        self.start_var = tk.StringVar(value=spectral_config.load_start())
+        self.end_var = tk.StringVar(value=spectral_config.load_end())
+        self.db_var = tk.StringVar(value=spectral_config.load_attenuation())
+        self.method_var = tk.StringVar(value=spectral_config.load_method())
+        self.n_fft_var = tk.StringVar(value=spectral_config.load_n_fft())
 
         self._source: str = ""
         self._audio: AudioSegment | None = None
@@ -153,6 +150,10 @@ class SpectralRepairApp(UIHelperMixin):
         self._canvas: SpectrogramCanvas
         self._results: ResultsPane
         self._build_ui()
+        if cli is not None:
+            self._apply_cli_args(cli)
+        # Installed after the CLI override, so a launcher flag never saves.
+        self._persist_preferences()
 
         if self.path_var.get().strip():
             self._open_path(self.path_var.get().strip())
@@ -263,6 +264,46 @@ class SpectralRepairApp(UIHelperMixin):
             open_glossary=self._open_glossary_standard,
         )
 
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user changes it (D3, W4-2)."""
+        spectral_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            },
+            owner=self,
+            flag="_spectral_preferences_traced",
+        )
+
+    def _apply_cli_args(self, parsed: cli_args.SpectralRepairArgs) -> None:
+        """Apply only the settings the Master Driver's handshake gave.
+
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the preference traces are installed
+        after this method, and opening the window saves nothing (D3, W4-2).
+
+        Args:
+            parsed: Parsed launcher arguments.
+        """
+        if parsed.operation_given:
+            self.op_var.set(parameters.normalize_operation(parsed.operation))
+        if parsed.band_given:
+            self.band_var.set(
+                parameters.normalize_band(
+                    f"{parsed.band_low_hz:g}-{parsed.band_high_hz:g}"
+                )
+            )
+        if parsed.attenuation_db_given:
+            self.db_var.set(parameters.normalize_attenuation(parsed.attenuation_db))
+        if parsed.start_s_given:
+            self.start_var.set(parameters.normalize_start(parsed.start_s))
+        if parsed.end_s_given:
+            self.end_var.set(parameters.normalize_end(parsed.end_s))
+        if parsed.method_given:
+            self.method_var.set(parameters.normalize_method(parsed.method))
+        if parsed.n_fft_given:
+            self.n_fft_var.set(parameters.normalize_n_fft(parsed.n_fft))
+
     # ── Opening ───────────────────────────────────────────────────────────────
 
     def _open(self) -> None:
@@ -331,14 +372,25 @@ class SpectralRepairApp(UIHelperMixin):
         Raises:
             ValueError: If a field is not a number or the band is malformed.
         """
-        attenuation_db = float(self.db_var.get().strip() or "-12")
-        n_fft = int(float(self.n_fft_var.get().strip() or "2048"))
+        attenuation_db = float(
+            self.db_var.get().strip() or f"{parameters.ATTENUATION.default:g}"
+        )
+        n_fft = int(
+            float(self.n_fft_var.get().strip() or f"{parameters.N_FFT.default:g}")
+        )
         if include_selection:
             low_hz, high_hz = parse_band(self.band_var.get().strip())
-            start_s = float(self.start_var.get().strip() or "0")
-            end_s = float(self.end_var.get().strip() or "0")
+            start_s = float(
+                self.start_var.get().strip() or parameters.TIME_START.default
+            )
+            end_s = float(self.end_var.get().strip() or parameters.TIME_END.default)
         else:
-            low_hz, high_hz, start_s, end_s = 50.0, 60.0, 0.0, 0.0
+            low_hz, high_hz, start_s, end_s = (
+                parameters.DEFAULT_BAND_LOW_HZ,
+                parameters.DEFAULT_BAND_HIGH_HZ,
+                parameters.DEFAULT_START_S,
+                parameters.DEFAULT_END_S,
+            )
         return RepairSettings(
             operation=self.op_var.get(),
             band_low_hz=low_hz,
@@ -793,5 +845,5 @@ def main() -> None:
     root = tk.Tk()
     bootstrap_theme()
     logger.info("Spectral Repair opened; diagnostics go to %s", PROGRAM_LOG_NAME)
-    SpectralRepairApp(root, path=args.folder_path, settings=args.settings())
+    SpectralRepairApp(root, path=args.folder_path, cli=args)
     root.mainloop()

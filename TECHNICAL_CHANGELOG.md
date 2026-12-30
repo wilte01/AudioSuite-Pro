@@ -17,6 +17,50 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Spectral Repair parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-2).** New
+  `spectral_repair/core/parameters.py` holds the seven ordered specs
+  (`OPERATION`, `BAND`, `TIME_START`, `TIME_END`, `ATTENUATION`, `METHOD`,
+  `N_FFT`), their shared labels, saved keys (`spectral_repair_op`,
+  `spectral_repair_band`, `spectral_repair_start`, `spectral_repair_end`,
+  `spectral_repair_db`, `spectral_repair_method`, `spectral_repair_n_fft`),
+  defaults taken from `RepairSettings()`, the `-60..-1` dB and `256..16384`
+  sample bounds and steps, `EDITOR_OPERATIONS`, `BATCH_OPERATIONS`,
+  `EDITOR_METHODS`, the `STATE_VARIABLES`, `WINDOW_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES` and `SLIDER_NORMALIZERS`
+  maps, the normalisers, `TIME_RANGE_HINT` and `REGIONS_CARD_NOTE`. New
+  `spectral_repair/utils/config.py` reads and saves the seven values through
+  `suite_config.load_shared_preference` on those top-level keys with the old
+  nested `card_settings` keys as fallback, keeps failed writes non-fatal and
+  exposes `PREFERENCE_SAVERS`. New `spectral_repair/ui/rows.py` re-exports the
+  shared spec row builders, adds `time_range_row()` (one `Time (s):` row with
+  inline start and end fields and the `0 = to end` rule) and the idempotent
+  `trace_preferences()` helper. `spectral_repair/ui/setup_tab.py` builds the
+  panel from the specs, drops the `Selection and operation` heading (D6) and
+  keeps the Regions list, Add Region and Remove Region window-only.
+  `spectral_repair/app.py` seeds the seven variables from the saved store,
+  applies only the CLI flags the launcher gave for that run, then installs
+  preference traces so a launch saves nothing; `_settings_from_widgets` and
+  `master_driver/runner/arg_builder.py` fall back to the spec defaults.
+  `master_driver/ui/cards/spectral_repair_card.py` builds the same seven rows,
+  adds the Regions card note and traces user edits idempotently.
+  `master_driver/state/app_state.py` seeds all seven variables from the shared
+  store and declares them externally saved with their legacy aliases.
+  `spectral_repair/utils/cli_args.py` derives defaults, choices and bounds
+  from the specs, records `*_given` flags and refuses out-of-range or off-step
+  values through `slider_value_error`; `spectral_repair/cli.py` uses the saved
+  value when an option is omitted and names the offending option on a refusal.
+  `tests/test_parameter_parity.py` adds `EXPECTED_SPECTRAL_REPAIR`,
+  `TestSpectralRepairParity` and makes Spectral Repair live.
+  `tests/test_cli_preference_lock.py` adds the seven reader mappings. New
+  `spectral_repair/tests/test_parameters.py`, `test_config.py` and
+  `test_rows.py`; expanded setup-tab, CLI-args, CLI and app tests (including
+  real-window isolated-config lifecycle, card round trip, run-only CLI
+  overrides and trace idempotence) and `TestSpectralRepairSharedPreferences`
+  in `master_driver/tests/test_app_state.py` cover the shared store, legacy
+  fallback and overrides. Guides, DOCX files and the Spectral Repair figure are
+  updated; buyer figures, the changed-in baseline and the plan decision log
+  are updated; the real `audio_suite_config.json` was not edited.
 - **Restoration parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-1).** New
   `restoration/core/parameters.py` holds the nine ordered specs (`RECURSIVE`,

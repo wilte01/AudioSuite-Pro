@@ -71,6 +71,9 @@ and the format, bit-depth and sample-rate choices (WP-6).
 
 Changed in 4.1.0: the ReplayGain Analyzer entry emits the card's lossless MP3
 gain switch as ``--apply-gain`` or ``--no-apply-gain`` (W3-2).
+
+Changed in 4.1.0: the Spectral Repair entry falls back to the shared parameter
+definition's defaults instead of copied literals (W4-2).
 """
 
 from __future__ import annotations
@@ -101,6 +104,7 @@ from noise_reduction.core.models import (
     SPECTRAL_ENGINE,
     normalise_broadband_engine,
 )
+from spectral_repair.core import parameters as spectral_parameters
 from stem_separator.core.models import selectable_stems
 
 from ..state.app_state import AppState
@@ -532,19 +536,21 @@ def _build_utility_tool_args(
             start_flag,
             end_flag,
             "--op",
-            state.spectral_repair_op.get() or "attenuate",
+            state.spectral_repair_op.get() or spectral_parameters.OPERATION.default,
             "--band",
-            state.spectral_repair_band.get() or "50-60",
+            state.spectral_repair_band.get() or spectral_parameters.BAND.default,
             "--db",
-            state.spectral_repair_db.get() or "-12",
+            state.spectral_repair_db.get()
+            or f"{spectral_parameters.ATTENUATION.default:g}",
             "--start-s",
-            state.spectral_repair_start.get() or "0",
+            state.spectral_repair_start.get() or spectral_parameters.TIME_START.default,
             "--end-s",
-            state.spectral_repair_end.get() or "0",
+            state.spectral_repair_end.get() or spectral_parameters.TIME_END.default,
             "--method",
-            state.spectral_repair_method.get() or "interpolate",
+            state.spectral_repair_method.get() or spectral_parameters.METHOD.default,
             "--n-fft",
-            state.spectral_repair_n_fft.get() or "2048",
+            state.spectral_repair_n_fft.get()
+            or f"{spectral_parameters.N_FFT.default:g}",
         ],
         # Changed in 3.4.0: a blank destination blocks the step, as the window's
         # own run does; it sends no ``--output-dir`` at all.

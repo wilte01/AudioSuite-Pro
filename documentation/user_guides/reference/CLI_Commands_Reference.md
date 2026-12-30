@@ -763,14 +763,22 @@ audiosuite spectral <directory> [--op attenuate] [--band 50-60] [OPTIONS]
 - `--dry` / `--live` — Measure and report only, or write the repairs (default: live)
 - `--op NAME` — `attenuate`, `heal` or `replace` (default: attenuate)
 - `--band LOW-HIGH` — the selection's frequency band in hertz (default: 50-60)
-- `--db DB` — how far `attenuate` lowers the band; 0 or less (default: -12)
-- `--start S` / `--end S` — the selection's time window in seconds; 0 for end runs to the end of each file
+- `--db DB` — how far `attenuate` lowers the band; -60 to -1 dB in steps of 1 (default: -12)
+- `--start S` / `--end S` — the selection's time window in seconds; 0 = to end for end, which runs to the end of each file
 - `--method NAME` — `heal`'s fill method: `interpolate` (across time), `spectral` (across frequency) or `harmonic` (steady partials continued through the region from the frames before and after it, then the rest filled by interpolation)
 - `--source FILE` — donor file `replace` copies the selected cells from; it must be the same length and sample rate
-- `--n-fft N` / `--hop-length N` — analysis window and hop in samples (defaults: 2048 and 512)
+- `--n-fft N` / `--hop-length N` — analysis window and hop in samples (defaults: 2048 and 512); `--n-fft` runs from 256 to 16384 in steps of 256, and `--hop-length` from 64 to 8192
 
-A reversed or malformed band, a positive attenuation and a `replace` without
-`--source` are refused as usage errors. Every file the run rewrites has its
+Omitted options use the values the window or the Master Driver card last
+saved for `--op`, `--band`, `--db`, `--start`, `--end`, `--method` and
+`--n-fft`; an explicit flag overrides its own setting for that run only and
+does not change the saved value. `--hop-length` is not saved and keeps its
+default of 512.
+
+A reversed or malformed band, a positive attenuation, an attenuation outside
+-60 to -1 dB or not a whole dB, an FFT size outside 256 to 16384 or not a
+multiple of 256, and a `replace` without `--source` are refused as usage
+errors. Every file the run rewrites has its
 original bytes stored in the undo log first, so one revert restores the folder
 exactly.
 

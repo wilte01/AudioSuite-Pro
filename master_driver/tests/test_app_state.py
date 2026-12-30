@@ -1,4 +1,6 @@
 """
+Changed in 4.1.0: W4-2 shares all seven Spectral Repair settings and locks
+their window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W2-4, W2-3, W2-2 and W2-1 shared saved preferences.
 Changed in 4.1.0: W3-1 shares the four Metadata Scrubber switch saved values
 and locks the card-change, card-settings and legacy-migration paths.
@@ -3034,5 +3036,123 @@ class TestRestorationSharedPreferences:
             "restore_crackle_max_ms",
             "restore_wow_drift",
             "restore_dereverb_rt60",
+        ):
+            assert key not in data["card_settings"]
+
+
+class TestSpectralRepairSharedPreferences:
+    """Changed in 4.1.0: W4-2 gives Spectral Repair one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from spectral_repair.utils import config as prefs
+
+        suite_config._invalidate_cache()
+        prefs.save_operation("heal")
+        prefs.save_band("400-480")
+        prefs.save_start("0.2")
+        prefs.save_end("0.8")
+        prefs.save_attenuation(-18)
+        prefs.save_method("harmonic")
+        prefs.save_n_fft(4096)
+
+        fresh = AppState()
+
+        assert fresh.spectral_repair_op.get() == "heal"
+        assert fresh.spectral_repair_band.get() == "400-480"
+        assert fresh.spectral_repair_start.get() == "0.2"
+        assert fresh.spectral_repair_end.get() == "0.8"
+        assert fresh.spectral_repair_db.get() == "-18"
+        assert fresh.spectral_repair_method.get() == "harmonic"
+        assert fresh.spectral_repair_n_fft.get() == "4096"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import spectral_repair_card
+        from spectral_repair.utils import config as prefs
+
+        frame = tk.Frame(root)
+        try:
+            spectral_repair_card.build(frame, state)
+            state.spectral_repair_op.set("heal")
+            state.spectral_repair_band.set("400-480")
+            state.spectral_repair_start.set("0.2")
+            state.spectral_repair_end.set("0.8")
+            state.spectral_repair_db.set("-18")
+            state.spectral_repair_method.set("harmonic")
+            state.spectral_repair_n_fft.set("4096")
+        finally:
+            frame.destroy()
+
+        assert prefs.load_operation() == "heal"
+        assert prefs.load_band() == "400-480"
+        assert prefs.load_start() == "0.2"
+        assert prefs.load_end() == "0.8"
+        assert prefs.load_attenuation() == "-18"
+        assert prefs.load_method() == "harmonic"
+        assert prefs.load_n_fft() == "4096"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from spectral_repair.core import parameters
+
+        state.spectral_repair_op.set("heal")
+        state.spectral_repair_db.set("-18")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "spectral_repair_op": "heal",
+                        "spectral_repair_band": "400-480",
+                        "spectral_repair_start": "0.2",
+                        "spectral_repair_end": "0.8",
+                        "spectral_repair_db": "-18",
+                        "spectral_repair_method": "harmonic",
+                        "spectral_repair_n_fft": "4096",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.spectral_repair_op.get() == "heal"
+        assert fresh.spectral_repair_band.get() == "400-480"
+        assert fresh.spectral_repair_start.get() == "0.2"
+        assert fresh.spectral_repair_end.get() == "0.8"
+        assert fresh.spectral_repair_db.get() == "-18"
+        assert fresh.spectral_repair_method.get() == "harmonic"
+        assert fresh.spectral_repair_n_fft.get() == "4096"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["spectral_repair_op"] == "heal"
+        assert data["spectral_repair_band"] == "400-480"
+        assert data["spectral_repair_start"] == "0.2"
+        assert data["spectral_repair_end"] == "0.8"
+        assert data["spectral_repair_db"] == "-18"
+        assert data["spectral_repair_method"] == "harmonic"
+        assert data["spectral_repair_n_fft"] == "4096"
+        for key in (
+            "spectral_repair_op",
+            "spectral_repair_band",
+            "spectral_repair_start",
+            "spectral_repair_end",
+            "spectral_repair_db",
+            "spectral_repair_method",
+            "spectral_repair_n_fft",
         ):
             assert key not in data["card_settings"]

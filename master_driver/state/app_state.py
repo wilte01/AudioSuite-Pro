@@ -63,6 +63,8 @@ Changed in 3.7.0: adds the Stem Separator card's guitar, piano, two-stem,
 format, bit-depth and sample-rate controls (WP-6).
 Changed in 4.1.0: W4-1 seeds all nine Restoration settings from the shared
 saved store and marks them external to the nested card settings.
+Changed in 4.1.0: W4-2 seeds all seven Spectral Repair settings from the
+shared saved store and marks them external to the nested card settings.
 Changed in 4.1.0: W3-10 seeds Genre Sync's scope from the shared store and
 declares it externally saved with its legacy card alias.
 Changed in 4.1.0: the five Channel Tools, four File Reorganizer, seven Track
@@ -229,6 +231,13 @@ from restoration.core.parameters import (
     EXTERNAL_CARD_SETTINGS as RESTORATION_EXTERNAL_CARD_SETTINGS,
 )
 from restoration.utils import config as restoration_config
+from spectral_repair.core.parameters import (
+    CARD_SETTING_ALIASES as SPECTRAL_REPAIR_CARD_SETTING_ALIASES,
+)
+from spectral_repair.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as SPECTRAL_REPAIR_EXTERNAL_CARD_SETTINGS,
+)
+from spectral_repair.utils import config as spectral_repair_config
 from spectral_viewer.core.spectrogram import DEFAULT_CMAP
 from stem_separator.core.models import (
     DEFAULT_BIT_DEPTH as STEM_BIT_DEPTH,
@@ -455,6 +464,7 @@ class AppState:
         + MOOD_EXTERNAL_CARD_SETTINGS
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
         + RESTORATION_EXTERNAL_CARD_SETTINGS
+        + SPECTRAL_REPAIR_EXTERNAL_CARD_SETTINGS
         + TEMPO_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
@@ -471,6 +481,7 @@ class AppState:
         **MOOD_CARD_SETTING_ALIASES,
         **REPLAYGAIN_CARD_SETTING_ALIASES,
         **RESTORATION_CARD_SETTING_ALIASES,
+        **SPECTRAL_REPAIR_CARD_SETTING_ALIASES,
         **TEMPO_CARD_SETTING_ALIASES,
     }
     """All tkinter variables for the Master Driver, grouped logically.
@@ -484,7 +495,7 @@ class AppState:
     """
 
     def _init_spectral_repair(self, master: tk.Misc | None) -> None:
-        """Create the Spectral Repair card's saved operation.
+        """Create the Spectral Repair card's saved settings.
 
         Kept out of ``__init__`` so that method stays inside its statement
         budget as tools are added.
@@ -493,21 +504,30 @@ class AppState:
             master: The Tk master the variables are bound to.
         """
         # Changed in 3.0.0: the editor's saved operation (F-M2 order #5).
-        self.spectral_repair_op = tk.StringVar(master, value="attenuate")
-        self.spectral_repair_band = tk.StringVar(master, value="50-60")
-        self.spectral_repair_db = tk.StringVar(master, value="-12")
         # Changed in 3.4.0: the selection the window shows — its edges, the
         # heal method and the analysis window — reaches the batch too.
-        (
-            self.spectral_repair_start,
-            self.spectral_repair_end,
-            self.spectral_repair_method,
-            self.spectral_repair_n_fft,
-        ) = (
-            tk.StringVar(master, value="0"),
-            tk.StringVar(master, value="0"),
-            tk.StringVar(master, value="interpolate"),
-            tk.StringVar(master, value="2048"),
+        # Changed in 4.1.0: W4-2 seeds all seven settings from the shared saved
+        # store, so the card opens on what the window saved.
+        self.spectral_repair_op = tk.StringVar(
+            master, value=spectral_repair_config.load_operation()
+        )
+        self.spectral_repair_band = tk.StringVar(
+            master, value=spectral_repair_config.load_band()
+        )
+        self.spectral_repair_db = tk.StringVar(
+            master, value=spectral_repair_config.load_attenuation()
+        )
+        self.spectral_repair_start = tk.StringVar(
+            master, value=spectral_repair_config.load_start()
+        )
+        self.spectral_repair_end = tk.StringVar(
+            master, value=spectral_repair_config.load_end()
+        )
+        self.spectral_repair_method = tk.StringVar(
+            master, value=spectral_repair_config.load_method()
+        )
+        self.spectral_repair_n_fft = tk.StringVar(
+            master, value=spectral_repair_config.load_n_fft()
         )
 
     def _init_waveform_editor(self, master: tk.Misc | None) -> None:

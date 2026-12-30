@@ -21,6 +21,10 @@ window accepts both.
 Changed in 3.0.0: new module — the spectral repair window's launch arguments
 (F-M2 order #5).
 Changed in 3.6.0: the handshake lists the harmonic heal method (WP-2).
+Changed in 4.1.0: every default, choice and bound comes from the shared
+parameter definition (W4-2); each saved setting records whether the argv gave
+it, and an out-of-range or off-step attenuation or FFT size is refused through
+the shared slider validator.
 """
 
 from __future__ import annotations
@@ -34,13 +38,9 @@ from audio_suite_shared.cli_helpers import parse_driver_handshake, scan_value_op
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from spectral_repair.core.file_processor import (
-    OPERATIONS,
-    RepairSettings,
-    parse_band,
-)
-from spectral_repair.core.ops import HEAL_METHODS
-from spectral_repair.core.stft import DEFAULT_N_FFT
+from audio_suite_shared.parameter_spec import slider_value_error
+from spectral_repair.core import parameters
+from spectral_repair.core.file_processor import RepairSettings, parse_band
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -75,25 +75,44 @@ _VALUE_OPTIONS: tuple[tuple[str, str, type], ...] = (
 #: ``--start-s``/``--end-s`` and cannot be confused with them.
 _VALUE_FLAGS: tuple[str, ...] = tuple(flag for flag, _attr, _caster in _VALUE_OPTIONS)
 
-MIN_N_FFT = 256
-MAX_N_FFT = 16384
+#: Option flag -> the dataclass field recording that the argv gave it.
+_GIVEN_FLAGS: dict[str, str] = {
+    "--op": "operation_given",
+    "--band": "band_given",
+    "--db": "attenuation_db_given",
+    "--start-s": "start_s_given",
+    "--end-s": "end_s_given",
+    "--method": "method_given",
+    "--n-fft": "n_fft_given",
+}
+
+#: Bounds re-exported for code that imported them from this module.
+MIN_N_FFT = parameters.MIN_N_FFT
+MAX_N_FFT = parameters.MAX_N_FFT
 
 
 @dataclass
 class SpectralRepairArgs(BaseCLIArgs):
     """Parsed Spectral Repair launcher arguments."""
 
-    operation: str = "attenuate"
-    band_low_hz: float = 50.0
-    band_high_hz: float = 60.0
-    attenuation_db: float = -12.0
-    start_s: float = 0.0
-    end_s: float = 0.0
-    method: str = "interpolate"
+    operation: str = str(parameters.OPERATION.default)
+    band_low_hz: float = float(parameters.DEFAULT_BAND_LOW_HZ)
+    band_high_hz: float = float(parameters.DEFAULT_BAND_HIGH_HZ)
+    attenuation_db: float = float(parameters.ATTENUATION.default)
+    start_s: float = float(parameters.DEFAULT_START_S)
+    end_s: float = float(parameters.DEFAULT_END_S)
+    method: str = str(parameters.METHOD.default)
     source_path: str = ""
-    n_fft: int = DEFAULT_N_FFT
+    n_fft: int = int(parameters.N_FFT.default)
     clear_logs: bool = False
     parallel_run: bool = False
+    operation_given: bool = False
+    band_given: bool = False
+    attenuation_db_given: bool = False
+    start_s_given: bool = False
+    end_s_given: bool = False
+    method_given: bool = False
+    n_fft_given: bool = False
 
     def settings(self) -> RepairSettings:
         """Return the repair these arguments describe.
@@ -129,19 +148,23 @@ def validate_args(args: SpectralRepairArgs) -> list[str]:
     errors: list[str] = []
     if args.folder_path and not Path(args.folder_path).exists():
         errors.append(f"Path does not exist: {args.folder_path}")
-    if args.operation not in OPERATIONS:
+    if args.operation not in parameters.BATCH_OPERATIONS:
         errors.append(
-            f"Unknown operation {args.operation!r}; use one of {', '.join(OPERATIONS)}."
+            f"Unknown operation {args.operation!r}; use one of "
+            f"{', '.join(parameters.BATCH_OPERATIONS)}."
         )
-    if args.method not in HEAL_METHODS:
+    if args.method not in parameters.EDITOR_METHODS:
         errors.append(
             f"Unknown heal method {args.method!r}; use one of "
-            f"{', '.join(HEAL_METHODS)}."
+            f"{', '.join(parameters.EDITOR_METHODS)}."
         )
-    if not MIN_N_FFT <= args.n_fft <= MAX_N_FFT:
-        errors.append(
-            f"FFT size must be between {MIN_N_FFT} and {MAX_N_FFT}, got {args.n_fft}"
-        )
+    for spec, value in (
+        (parameters.ATTENUATION, args.attenuation_db),
+        (parameters.N_FFT, args.n_fft),
+    ):
+        problem = slider_value_error(spec, value)
+        if problem:
+            errors.append(problem)
     try:
         args.settings()
     except ValueError as exc:
@@ -180,6 +203,7 @@ def parse(argv: list[str] | None = None) -> SpectralRepairArgs:
                 args.band_low_hz, args.band_high_hz = parse_band(raw)
             except ValueError as exc:
                 raise CLIValidationError(str(exc)) from exc
+            args.band_given = True
             continue
         try:
             setattr(args, attr, caster(raw))
@@ -187,6 +211,9 @@ def parse(argv: list[str] | None = None) -> SpectralRepairArgs:
             raise CLIValidationError(
                 f"{flag} expects a {caster.__name__}, got {raw!r}."
             ) from exc
+        given_attr = _GIVEN_FLAGS.get(flag)
+        if given_attr:
+            setattr(args, given_attr, True)
     errors = validate_args(args)
     if errors:
         raise CLIValidationError("; ".join(errors))
@@ -195,6 +222,8 @@ def parse(argv: list[str] | None = None) -> SpectralRepairArgs:
 
 __all__ = [
     "ACCEPTED_HANDSHAKE",
+    "MAX_N_FFT",
+    "MIN_N_FFT",
     "SpectralRepairArgs",
     "parse",
     "validate_args",

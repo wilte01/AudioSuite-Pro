@@ -12,6 +12,9 @@ Changed in 3.5.1: Phase 4 locks the Making a Selection Guide link.
 
 Changed in 3.6.0: locks that the panel takes its width from its widest row, so
 no control is clipped at increased display scaling.
+Changed in 4.1.0: locks the shared time row and its ``0 = to end`` rule, the
+missing ``Selection and operation`` heading, and the spec-driven row labels and
+order (W4-2).
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from __future__ import annotations
 import tkinter as tk
 
 from audio_suite_shared.ui_common import GuideLink
+from spectral_repair.core import parameters
 from spectral_repair.ui.setup_tab import (
     EDITOR_METHODS,
     EDITOR_OPERATIONS,
@@ -54,6 +58,20 @@ def _panel(parent) -> object:
         on_play_after=lambda: None,
         on_stop=lambda: None,
     )
+
+
+def _descendants(widget: tk.Misc) -> list[tk.Widget]:
+    """Return every descendant widget under *widget*, depth first."""
+    found: list[tk.Widget] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
+
+
+def _texts(widget: tk.Misc) -> list[str]:
+    """Return every widget text under *widget* in tree order."""
+    return [str(w.cget("text")) for w in _descendants(widget) if "text" in w.keys()]
 
 
 class TestPanel:
@@ -122,21 +140,52 @@ class TestPanel:
         assert isinstance(controls.start_entry, tk.Entry)
         assert isinstance(controls.end_entry, tk.Entry)
 
+    def test_the_selection_heading_is_gone(self, parent) -> None:
+        """D6: a plain group heading belongs on neither surface."""
+        _panel(parent)
+        assert "Selection and operation" not in _texts(parent)
+
+    def test_the_time_row_shows_the_start_end_fields_and_rule(self, parent) -> None:
+        """Both surfaces show one Time (s): row with the 0 = to end rule."""
+        controls = _panel(parent)
+        row = controls.start_entry.master
+        assert controls.end_entry.master is row
+        texts = [
+            str(child.cget("text"))
+            for child in row.winfo_children()
+            if isinstance(child, tk.Label)
+        ]
+        assert texts == [
+            parameters.TIME_START.label,
+            "start",
+            "end",
+            parameters.TIME_RANGE_HINT,
+        ]
+
+    def test_the_shared_rows_follow_the_canonical_order(self, parent) -> None:
+        """Every shared parameter row is present, in the spec order."""
+        controls = _panel(parent)
+        texts = _texts(parent)
+        wanted = [
+            parameters.OPERATION.label,
+            parameters.BAND.label,
+            parameters.TIME_START.label,
+            parameters.ATTENUATION.label,
+            parameters.METHOD.label,
+            parameters.N_FFT.label,
+        ]
+        indices = [texts.index(label) for label in wanted]
+        assert indices == sorted(indices)
+        assert isinstance(controls.op_combo["values"], tuple)
+
     def test_selection_hint_is_a_guide_link(self, parent) -> None:
         _panel(parent)
-        widgets: list[tk.Widget] = []
-
-        def _walk(widget: tk.Misc) -> None:
-            for child in widget.winfo_children():
-                widgets.append(child)
-                _walk(child)
-
-        _walk(parent)
+        widgets = _descendants(parent)
         links = [w for w in widgets if isinstance(w, GuideLink)]
         assert any(
             link.target_key == "spectral_repair.making_a_selection"
             and str(link.cget("text")) == "Guide: Making a Selection"
             for link in links
         )
-        texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
+        texts = _texts(parent)
         assert not any("Drag on the spectrogram" in text for text in texts)

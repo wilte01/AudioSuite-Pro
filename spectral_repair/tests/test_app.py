@@ -12,16 +12,21 @@ Quick Help button and its section index.
 Changed in 3.6.0: locks that the report strip is packed before the spectrogram
 so it is never squeezed off the bottom edge.  Adds locks for the ordered region
 list, Apply All, per-region reports and the looped preview (WP-2).
+Changed in 4.1.0: W4-2 locks the shared preferences, run-only CLI overrides and
+real-window/card lifecycle.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+import sys
 import tkinter as tk
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
@@ -620,3 +625,317 @@ class TestRegionsAndPreview:
         app.root.destroy.assert_called_once()
         assert not leftover.exists()
         assert app._preview_dir is None
+
+
+@pytest.fixture()
+def isolated_spectral_prefs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """Keep preference reads and writes away from the developer's config."""
+    from audio_suite_shared import suite_config
+
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
+
+
+def _tone_file(path: Path) -> Path:
+    """Write a short WAV the window can open."""
+    times = np.arange(11_025) / 44_100.0
+    samples = (0.2 * np.sin(2 * np.pi * 440.0 * times) * 32767.0).astype(np.int16)
+    AudioSegment(
+        data=samples.tobytes(),
+        sample_width=2,
+        frame_rate=44_100,
+        channels=1,
+    ).export(str(path), format="wav")
+    return path
+
+
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W4-2: edits save, and CLI overrides never rewrite the saved store."""
+
+    @pytest.fixture(autouse=True)
+    def _isolate(self, isolated_spectral_prefs: Path) -> None:
+        """Give every lifecycle test its own config file."""
+
+    @staticmethod
+    def _build(root: tk.Tk, monkeypatch: pytest.MonkeyPatch, argv: list[str]):
+        from spectral_repair.utils import cli_args
+
+        top = tk.Toplevel(root)
+        top.withdraw()
+        monkeypatch.setattr(sys, "argv", argv)
+        parsed = cli_args.parse(argv)
+        with patch(
+            "spectral_repair.app.bootstrap_tool_app",
+            return_value=(MagicMock(), None),
+        ):
+            try:
+                app = SpectralRepairApp(top, path=parsed.folder_path, cli=parsed)
+            except Exception:
+                top.destroy()
+                raise
+        root.update()
+        return app, top
+
+    @staticmethod
+    def _saved_snapshot() -> dict[str, object]:
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        return json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+
+    @staticmethod
+    def _values(app: SpectralRepairApp) -> dict[str, str]:
+        return {
+            "op": app.op_var.get(),
+            "band": app.band_var.get(),
+            "start": app.start_var.get(),
+            "end": app.end_var.get(),
+            "db": app.db_var.get(),
+            "method": app.method_var.get(),
+            "n_fft": app.n_fft_var.get(),
+        }
+
+    def test_fresh_window_opens_on_the_product_defaults(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app, top = self._build(root, monkeypatch, ["Spectral_Repair.pyw"])
+        try:
+            assert self._values(app) == {
+                "op": "attenuate",
+                "band": "50-60",
+                "start": "0",
+                "end": "0",
+                "db": "-12",
+                "method": "interpolate",
+                "n_fft": "2048",
+            }
+            assert self._saved_snapshot() == {}
+        finally:
+            destroy_tk_tree(top)
+
+    def test_standalone_launch_restores_saved_values_without_saving(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from spectral_repair.utils import config as prefs
+
+        prefs.save_operation("heal")
+        prefs.save_band("400-480")
+        prefs.save_start("0.2")
+        prefs.save_end("0.8")
+        prefs.save_attenuation(-18)
+        prefs.save_method("harmonic")
+        prefs.save_n_fft(4096)
+        before = self._saved_snapshot()
+
+        app, top = self._build(root, monkeypatch, ["Spectral_Repair.pyw"])
+        try:
+            assert self._values(app) == {
+                "op": "heal",
+                "band": "400-480",
+                "start": "0.2",
+                "end": "0.8",
+                "db": "-18",
+                "method": "harmonic",
+                "n_fft": "4096",
+            }
+            assert self._saved_snapshot() == before
+        finally:
+            destroy_tk_tree(top)
+
+    def test_user_edits_save_for_the_card(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from spectral_repair.utils import config as prefs
+
+        app, top = self._build(root, monkeypatch, ["Spectral_Repair.pyw"])
+        try:
+            app.op_var.set("heal")
+            app.band_var.set("1200-2600")
+            app.start_var.set("1.200")
+            app.end_var.set("1.650")
+            app.db_var.set("-18")
+            app.method_var.set("spectral")
+            app.n_fft_var.set("4096")
+
+            assert prefs.load_operation() == "heal"
+            assert prefs.load_band() == "1200-2600"
+            assert prefs.load_start() == "1.2"
+            assert prefs.load_end() == "1.65"
+            assert prefs.load_attenuation() == "-18"
+            assert prefs.load_method() == "spectral"
+            assert prefs.load_n_fft() == "4096"
+
+            state = AppState(master=top)
+            assert state.spectral_repair_op.get() == "heal"
+            assert state.spectral_repair_band.get() == "1200-2600"
+            assert state.spectral_repair_start.get() == "1.2"
+            assert state.spectral_repair_end.get() == "1.65"
+            assert state.spectral_repair_db.get() == "-18"
+            assert state.spectral_repair_method.get() == "spectral"
+            assert state.spectral_repair_n_fft.get() == "4096"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_given_cli_overrides_apply_for_the_run_only(
+        self, root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from spectral_repair.utils import config as prefs
+
+        prefs.save_operation("heal")
+        prefs.save_band("400-480")
+        prefs.save_start("0.2")
+        prefs.save_end("0.8")
+        prefs.save_attenuation(-18)
+        prefs.save_method("harmonic")
+        prefs.save_n_fft(4096)
+        before = self._saved_snapshot()
+        source = _tone_file(tmp_path / "tone.wav")
+
+        app, top = self._build(
+            root,
+            monkeypatch,
+            [
+                "Spectral_Repair.pyw",
+                str(source),
+                "--live",
+                "--no-start",
+                "--no-end",
+                "--clear-logs",
+                "--no-parallel-run",
+                "--op",
+                "attenuate",
+                "--band",
+                "900-1100",
+                "--db",
+                "-6",
+                "--start-s",
+                "0.1",
+                "--end-s",
+                "0.3",
+                "--method",
+                "interpolate",
+                "--n-fft",
+                "1024",
+            ],
+        )
+        try:
+            assert self._values(app) == {
+                "op": "attenuate",
+                "band": "900-1100",
+                "start": "0.1",
+                "end": "0.3",
+                "db": "-6",
+                "method": "interpolate",
+                "n_fft": "1024",
+            }
+            assert self._saved_snapshot() == before
+        finally:
+            destroy_tk_tree(top)
+
+    def test_a_partial_cli_override_keeps_the_other_saved_values(
+        self, root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from spectral_repair.utils import config as prefs
+
+        prefs.save_operation("heal")
+        prefs.save_band("400-480")
+        prefs.save_attenuation(-18)
+        before = self._saved_snapshot()
+        source = _tone_file(tmp_path / "tone.wav")
+
+        app, top = self._build(
+            root,
+            monkeypatch,
+            ["Spectral_Repair.pyw", str(source), "--db", "-6"],
+        )
+        try:
+            assert app.db_var.get() == "-6"
+            assert app.op_var.get() == "heal"
+            assert app.band_var.get() == "400-480"
+            assert app.method_var.get() == "interpolate"
+            assert self._saved_snapshot() == before
+        finally:
+            destroy_tk_tree(top)
+
+    def test_card_edits_save_for_a_fresh_window(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from master_driver.ui.cards import spectral_repair_card
+        from spectral_repair.utils import config as prefs
+
+        top = tk.Toplevel(root)
+        top.withdraw()
+        frame = tk.Frame(top)
+        try:
+            state = AppState(master=top)
+            spectral_repair_card.build(frame, state)
+            state.spectral_repair_op.set("heal")
+            state.spectral_repair_band.set("900-1100")
+            state.spectral_repair_db.set("-18")
+            state.spectral_repair_start.set("0.5")
+            state.spectral_repair_end.set("0.9")
+            state.spectral_repair_method.set("harmonic")
+            state.spectral_repair_n_fft.set("4096")
+            frame.destroy()
+
+            assert prefs.load_operation() == "heal"
+            assert prefs.load_band() == "900-1100"
+            assert prefs.load_attenuation() == "-18"
+            assert prefs.load_start() == "0.5"
+            assert prefs.load_end() == "0.9"
+            assert prefs.load_method() == "harmonic"
+            assert prefs.load_n_fft() == "4096"
+
+            app, window = self._build(root, monkeypatch, ["Spectral_Repair.pyw"])
+            try:
+                assert self._values(app) == {
+                    "op": "heal",
+                    "band": "900-1100",
+                    "start": "0.5",
+                    "end": "0.9",
+                    "db": "-18",
+                    "method": "harmonic",
+                    "n_fft": "4096",
+                }
+            finally:
+                destroy_tk_tree(window)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_card_rebuild_does_not_stack_preference_traces(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from master_driver.ui.cards import spectral_repair_card
+
+        top = tk.Toplevel(root)
+        top.withdraw()
+        try:
+            state = AppState(master=top)
+            frame = tk.Frame(top)
+            spectral_repair_card.build(frame, state)
+            frame.destroy()
+            frame = tk.Frame(top)
+            spectral_repair_card.build(frame, state)
+            calls: list[tuple[object, object]] = []
+            with patch(
+                "audio_suite_shared.suite_config.save_value",
+                side_effect=lambda key, value: calls.append((key, value)),
+            ):
+                state.spectral_repair_db.set("-18")
+            frame.destroy()
+            assert calls.count(("spectral_repair_db", "-18")) == 1
+        finally:
+            destroy_tk_tree(top)

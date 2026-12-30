@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W4-2 adds Spectral Repair's seven saved-setting reads.
 # Changed in 4.1.0: W4-1 adds Restoration's nine saved-setting reads.
 # Changed in 4.1.0: W3-10 adds Genre Sync's saved-scope read.
 # Changed in 4.1.0: W3-9 adds Tempo Analyzer's saved-scope read.
@@ -60,13 +61,19 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_crackle_max_ms": (("--crackle-max-ms",),),
     "load_wow_drift": (("--wow-drift-cents",),),
     "load_dereverb_rt60": (("--dereverb-rt60",),),
+    "load_band": (("--band",),),
+    "load_start": (("--start",),),
+    "load_end": (("--end",),),
+    "load_attenuation": (("--db",),),
+    "load_method": (("--method",),),
+    "load_n_fft": (("--n-fft",),),
     "load_parallel": (("--parallel", "--no-parallel"),),
     "load_workers": (("--workers",),),
     "load_embed_size": (("--embed-size",),),
     "load_min_dimension": (("--min-dimension",),),
     "load_match_threshold": (("--match-threshold",),),
     "load_purge": (("--purge", "--no-purge"),),
-    "load_operation": (("--operation",),),
+    "load_operation": (("--operation", "--op"),),
     "load_scheme": (("--scheme",),),
     "load_preset": (("--preset",),),
     "list_presets": (("--preset",),),
@@ -339,6 +346,13 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("restoration/cli.py", "load_stages"),
         ("restoration/cli.py", "load_threshold"),
         ("restoration/cli.py", "load_wow_drift"),
+        ("spectral_repair/cli.py", "load_attenuation"),
+        ("spectral_repair/cli.py", "load_band"),
+        ("spectral_repair/cli.py", "load_end"),
+        ("spectral_repair/cli.py", "load_method"),
+        ("spectral_repair/cli.py", "load_n_fft"),
+        ("spectral_repair/cli.py", "load_operation"),
+        ("spectral_repair/cli.py", "load_start"),
         ("lyrics_manager/cli.py", "load_plain_fallback"),
         ("lyrics_manager/cli.py", "load_provider"),
         ("lyrics_manager/cli.py", "load_recursive"),

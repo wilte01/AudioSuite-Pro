@@ -37,6 +37,10 @@ Changed in 4.1.0: W3-10 makes Genre Sync live and adds its Include subfolders
 control shared by both surfaces.
 Changed in 4.1.0: W4-1 makes Restoration (Declip) live and compares its ordered
 stage-list editor, mode choice and six sliders across both surfaces.
+Changed in 4.1.0: W4-2 makes Spectral Repair live and compares its single
+Time (s): row with the 0 = to end rule, its operation and heal choices and its
+attenuation and FFT sliders across both surfaces; the Regions editor stays
+window-only with a card note.
 """
 
 from __future__ import annotations
@@ -115,7 +119,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Spectral Viewer", "§5.9", "deferred", "Phase 4 wave not started"),
     Surface("Duplicate Finder", "§5.10", "deferred", "Phase 4 wave not started"),
     Surface("Restoration (Declip)", "§5.11", "live"),
-    Surface("Spectral Repair", "§5.12", "deferred", "Phase 4 wave not started"),
+    Surface("Spectral Repair", "§5.12", "live"),
     Surface("Tag-Based File Reorganizer", "§5.13", "live"),
     Surface("Tag Editor", "§5.14", "deferred", "Phase 4 wave not started"),
     Surface("Tag Field Updater", "§5.15", "deferred", "Phase 4 wave not started"),
@@ -643,6 +647,40 @@ EXPECTED_RESTORATION: tuple[Control, ...] = (
 )
 
 
+#: The canonical Spectral Repair contract from the plan's W4-2 row.
+EXPECTED_SPECTRAL_REPAIR: tuple[Control, ...] = (
+    Control(
+        kind="choice",
+        label="Operation:",
+        choices=("attenuate", "heal"),
+        default="attenuate",
+    ),
+    Control(kind="text", label="Band (Hz):", default="50-60"),
+    Control(kind="text", label="Time (s):", default="0"),
+    Control(kind="text", label="Time (s):", default="0"),
+    Control(
+        kind="slider",
+        label="Attenuation (dB):",
+        bounds=(-60.0, -1.0),
+        step=1.0,
+        default=-12.0,
+    ),
+    Control(
+        kind="choice",
+        label="Heal method:",
+        choices=("interpolate", "spectral", "harmonic"),
+        default="interpolate",
+    ),
+    Control(
+        kind="slider",
+        label="FFT size (samples):",
+        bounds=(256.0, 16384.0),
+        step=256.0,
+        default=2048.0,
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1034,6 +1072,7 @@ class TestRegistry:
             "Music Format Converter",
             "Channel Tools",
             "Restoration (Declip)",
+            "Spectral Repair",
             "Tag-Based File Reorganizer",
             "Track Splitter",
         ]
@@ -2343,6 +2382,195 @@ class TestRestorationParity:
         _build_restoration_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert restoration_parameters.DIAGNOSE_CARD_NOTE in _label_texts(card)
+
+
+def _build_spectral_repair_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Spectral Repair window under the shared test parent."""
+    from spectral_repair.app import SpectralRepairApp
+
+    monkeypatch.setattr(sys, "argv", ["spectral_repair"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    SpectralRepairApp(top)
+    return top
+
+
+def _button_texts(root_widget: tk.Misc) -> list[str]:
+    """Return every non-empty Button text under *root_widget*."""
+    texts: list[str] = []
+    for child in root_widget.winfo_children():
+        if isinstance(child, tk.Button):
+            text = str(child.cget("text"))
+            if text:
+                texts.append(text)
+        texts.extend(_button_texts(child))
+    return texts
+
+
+def _build_spectral_repair_card(parent: tk.Frame) -> None:
+    """Build the Spectral Repair card with the state it reads."""
+    from master_driver.ui.cards import spectral_repair_card
+
+    state = SimpleNamespace(
+        module_toggles={"spectral_repair": tk.BooleanVar(master=parent, value=True)},
+        spectral_repair_op=tk.StringVar(master=parent, value="attenuate"),
+        spectral_repair_band=tk.StringVar(master=parent, value="50-60"),
+        spectral_repair_db=tk.StringVar(master=parent, value="-12"),
+        spectral_repair_start=tk.StringVar(master=parent, value="0"),
+        spectral_repair_end=tk.StringVar(master=parent, value="0"),
+        spectral_repair_method=tk.StringVar(master=parent, value="interpolate"),
+        spectral_repair_n_fft=tk.StringVar(master=parent, value="2048"),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    spectral_repair_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestSpectralRepairParity:
+    """W4-2: the Spectral Repair window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from spectral_repair.core import parameters as repair_parameters
+
+        specs = repair_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_SPECTRAL_REPAIR
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_SPECTRAL_REPAIR
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_SPECTRAL_REPAIR
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_SPECTRAL_REPAIR
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "spectral_repair_op",
+            "spectral_repair_band",
+            "spectral_repair_start",
+            "spectral_repair_end",
+            "spectral_repair_db",
+            "spectral_repair_method",
+            "spectral_repair_n_fft",
+        ]
+        assert repair_parameters.STATE_VARIABLES == {
+            "operation": "spectral_repair_op",
+            "band": "spectral_repair_band",
+            "start_s": "spectral_repair_start",
+            "end_s": "spectral_repair_end",
+            "attenuation_db": "spectral_repair_db",
+            "method": "spectral_repair_method",
+            "n_fft": "spectral_repair_n_fft",
+        }
+        assert repair_parameters.EXTERNAL_CARD_SETTINGS == (
+            "spectral_repair_op",
+            "spectral_repair_band",
+            "spectral_repair_start",
+            "spectral_repair_end",
+            "spectral_repair_db",
+            "spectral_repair_method",
+            "spectral_repair_n_fft",
+        )
+        assert repair_parameters.CARD_SETTING_ALIASES == {
+            name: name for name in repair_parameters.EXTERNAL_CARD_SETTINGS
+        }
+        assert set(repair_parameters.SLIDER_NORMALIZERS) == {
+            "attenuation_db",
+            "n_fft",
+        }
+        assert repair_parameters.EDITOR_OPERATIONS == ("attenuate", "heal")
+        assert repair_parameters.EDITOR_METHODS == (
+            "interpolate",
+            "spectral",
+            "harmonic",
+        )
+        assert repair_parameters.TIME_RANGE_HINT == "0 = to end"
+        assert "Regions" in repair_parameters.REGIONS_CARD_NOTE
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from spectral_repair.cli import spectral
+        from spectral_repair.core import parameters as repair_parameters
+        from spectral_repair.utils.cli_args import SpectralRepairArgs
+
+        args = SpectralRepairArgs()
+        assert args.operation == repair_parameters.OPERATION.default
+        assert args.band_low_hz == repair_parameters.DEFAULT_BAND_LOW_HZ
+        assert args.band_high_hz == repair_parameters.DEFAULT_BAND_HIGH_HZ
+        assert args.attenuation_db == repair_parameters.ATTENUATION.default
+        assert args.start_s == repair_parameters.DEFAULT_START_S
+        assert args.end_s == repair_parameters.DEFAULT_END_S
+        assert args.method == repair_parameters.METHOD.default
+        assert args.n_fft == int(repair_parameters.N_FFT.default)
+        click_defaults = {param.name: param.default for param in spectral.params}
+        assert click_defaults["operation"] == repair_parameters.OPERATION.default
+        assert click_defaults["band"] == repair_parameters.BAND.default
+        assert click_defaults["attenuation_db"] == (
+            repair_parameters.ATTENUATION.default
+        )
+        assert click_defaults["start_s"] == repair_parameters.DEFAULT_START_S
+        assert click_defaults["end_s"] == repair_parameters.DEFAULT_END_S
+        assert click_defaults["method"] == repair_parameters.METHOD.default
+        assert click_defaults["n_fft"] == int(repair_parameters.N_FFT.default)
+        op_param = next(param for param in spectral.params if param.name == "operation")
+        method_param = next(
+            param for param in spectral.params if param.name == "method"
+        )
+        assert tuple(op_param.type.choices) == repair_parameters.BATCH_OPERATIONS
+        assert tuple(method_param.type.choices) == repair_parameters.EDITOR_METHODS
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from spectral_repair.core import parameters as repair_parameters
+
+        top = _build_spectral_repair_window(parent, monkeypatch)
+        try:
+            controls = _controls(top)
+            # The file picker has no row label; the Regions list is the
+            # window-only interactive editor (W4-2).
+            assert any(control.kind == "ordered_list" for control in controls)
+            shared = [
+                control
+                for control in controls
+                if control.label and control.kind != "ordered_list"
+            ]
+            assert shared == list(EXPECTED_SPECTRAL_REPAIR)
+            labels = _label_texts(top)
+            assert repair_parameters.TIME_RANGE_HINT in labels
+            assert "Regions" in labels
+            buttons = _button_texts(top)
+            assert "Add Region" in buttons
+            assert "Remove Region" in buttons
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_spectral_repair_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_SPECTRAL_REPAIR)
+        assert "Regions" not in _label_texts(card)
+        buttons = _button_texts(card)
+        assert "Add Region" not in buttons
+        assert "Remove Region" not in buttons
+
+    def test_the_card_states_that_regions_are_window_only(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from spectral_repair.core import parameters as repair_parameters
+
+        _build_spectral_repair_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        texts = _label_texts(card)
+        assert repair_parameters.REGIONS_CARD_NOTE in texts
+        assert repair_parameters.TIME_RANGE_HINT in texts
 
 
 def _build_fingerprinter_window(

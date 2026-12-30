@@ -22,6 +22,11 @@ fixed 340 px, so the sliders, range captions and Full view button stay visible
 at every display scaling.  Adds the region list with Add Region and Remove
 Region, Apply All, and the looped Play Before, Play After and Stop preview
 buttons (WP-2).
+
+Changed in 4.1.0: every control comes from the shared parameter definition
+(W4-2).  The selection is one ``Time (s):`` row with inline start and end
+fields and the shared ``0 = to end`` rule, and the ``Selection and operation``
+heading is gone (D6).  The Regions editor stays window-only.
 """
 
 from __future__ import annotations
@@ -33,13 +38,9 @@ from tkinter import ttk
 
 from audio_suite_shared import styles, ui_common
 
-#: The operations the window offers.  ``replace`` copies a donor file's cells,
-#: which needs a donor to be chosen; the batch command offers it (`--source`),
-#: and the window does not pretend to have a file picker for one.
-EDITOR_OPERATIONS: tuple[str, ...] = ("attenuate", "heal")
-
-#: Fill directions offered for ``heal``.
-EDITOR_METHODS: tuple[str, ...] = ("interpolate", "spectral", "harmonic")
+from ..core import parameters
+from ..core.parameters import EDITOR_METHODS, EDITOR_OPERATIONS
+from . import rows as spectral_rows
 
 
 @dataclass(frozen=True)
@@ -95,22 +96,6 @@ class EditorControls:
     play_before_button: tk.Button
     play_after_button: tk.Button
     stop_button: tk.Button
-
-
-def _row(parent: tk.Misc, text: str) -> tk.Frame:
-    """Return a labelled row frame with a right-aligned caption."""
-    row = tk.Frame(parent, bg=styles.BG_WHITE)
-    row.pack(fill="x", pady=1)
-    tk.Label(
-        row,
-        text=text,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=18,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    return row
 
 
 def _button(
@@ -212,93 +197,46 @@ def build_controls(
     open_button = _button(path_row, "Open", on_open, primary=True)
     open_button.pack(side=tk.LEFT, padx=(4, 0))
 
-    tk.Label(
+    op_combo = spectral_rows.spec_choice_row(
         panel,
-        text="Selection and operation",
-        font=styles.FONT_LABEL,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-    ).pack(anchor="w", pady=(6, 0))
-
-    op_row = _row(panel, "Operation:")
-    op_combo = ttk.Combobox(
-        op_row,
-        textvariable=op_var,
-        state="readonly",
-        values=EDITOR_OPERATIONS,
-        width=12,
-        font=styles.FONT_BODY,
+        parameters.OPERATION,
+        op_var,
+        label_width=26,
+        combo_width=12,
     )
-    op_combo.pack(side=tk.LEFT)
 
-    band_row = _row(panel, "Band (Hz):")
-    band_entry = tk.Entry(
-        band_row,
-        textvariable=band_var,
-        width=12,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-    )
-    band_entry.pack(side=tk.LEFT)
-
-    time_row = _row(panel, "Time (s):")
-    tk.Label(
-        time_row,
-        text="start",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-    ).pack(side=tk.LEFT)
-    start_entry = tk.Entry(
-        time_row,
-        textvariable=start_var,
-        width=6,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-    )
-    start_entry.pack(side=tk.LEFT, padx=(2, 6))
-    tk.Label(
-        time_row,
-        text="end",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-    ).pack(side=tk.LEFT)
-    end_entry = tk.Entry(
-        time_row,
-        textvariable=end_var,
-        width=6,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-    )
-    end_entry.pack(side=tk.LEFT, padx=(2, 6))
-
-    # Bounded by the command's zero-or-negative rule; the track leaves room for
-    # the value above it and the range caption beside it.
-    db_slider = ui_common.slider_row(
+    band_entry = spectral_rows.spec_text_row(
         panel,
-        "Attenuation (dB)",
+        parameters.BAND,
+        band_var,
+        label_width=26,
+        entry_width=12,
+    )
+
+    start_entry, end_entry = spectral_rows.time_range_row(
+        panel,
+        start_var,
+        end_var,
+        label_width=26,
+    )
+
+    # Bounded by the shared spec; the track leaves room for the value above it
+    # and the range caption beside it.
+    db_slider = spectral_rows.spec_slider_row(
+        panel,
+        parameters.ATTENUATION,
         db_var,
-        -60.0,
-        -1.0,
-        1.0,
-        label_width=18,
+        label_width=26,
         length=140,
     )
 
-    method_row = _row(panel, "Heal method:")
-    method_combo = ttk.Combobox(
-        method_row,
-        textvariable=method_var,
-        state="readonly",
-        values=EDITOR_METHODS,
-        width=12,
-        font=styles.FONT_BODY,
+    method_combo = spectral_rows.spec_choice_row(
+        panel,
+        parameters.METHOD,
+        method_var,
+        label_width=26,
+        combo_width=12,
     )
-    method_combo.pack(side=tk.LEFT)
 
     tk.Label(
         panel,
@@ -333,14 +271,11 @@ def build_controls(
     remove_region_button.pack(side=tk.LEFT, padx=(6, 0))
     remove_region_button.config(state="disabled")
 
-    n_fft_slider = ui_common.slider_row(
+    n_fft_slider = spectral_rows.spec_slider_row(
         panel,
-        "FFT size (samples)",
+        parameters.N_FFT,
         n_fft_var,
-        256,
-        16384,
-        256,
-        label_width=18,
+        label_width=26,
         length=140,
     )
 
