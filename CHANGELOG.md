@@ -23,6 +23,20 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Tag Field Updater window, card and command line now use the same controls
+  and one saved store.** Both surfaces show `Rule template:` with `Edit...`,
+  `Saved group:` with `Load` and `Save as...`, `Tag from filenames`, the
+  required hint, the multi-line `Filename patterns:` editor, `Only fill blank
+  tags` and the dry-run note in that order. Both open with the full default
+  pattern list, and the card now has the same Load, Save as... and Edit...
+  buttons as the window instead of a note. The five settings share one saved
+  value between the window, the card and the command line, so each surface
+  opens on the value the other last saved; a change saves at once, and opening
+  a window or starting a run saves nothing. An omitted command-line option now
+  uses the saved value: a saved template wins over a saved filename mode,
+  which wins over the slash rule, and a saved fill choice applies. An explicit
+  flag overrides only its own setting for that run without changing the saved
+  value, and a launcher launch passes the card's fill choice explicitly.
 - **Spectral Repair card and window now show the same controls with the same
   wording.** Both surfaces show `Operation:`, `Band (Hz):`, one `Time (s):` row
   with inline `start` and `end` fields and the `0 = to end` rule,

@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W4-3 adds Tag Field Updater's saved-setting reads.
 # Changed in 4.1.0: W4-2 adds Spectral Repair's seven saved-setting reads.
 # Changed in 4.1.0: W4-1 adds Restoration's nine saved-setting reads.
 # Changed in 4.1.0: W3-10 adds Genre Sync's saved-scope read.
@@ -86,6 +87,11 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_rule_templates": (("--list-templates", "--template"),),
     "get_rule_template": (("--template",),),
     "get_action_group": (("--action-group",),),
+    "load_selected_template": (("--template",),),
+    "load_selected_group": (("--action-group",),),
+    "load_filename_mode": (("--pattern", "--action-group"),),
+    "load_patterns": (("--pattern",),),
+    "load_only_fill_blanks": (("--only-fill-blanks", "--overwrite"),),
 }
 
 #: Shared cli_base decorators that add option flags without a literal
@@ -366,7 +372,11 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("tag_field_updater/cli.py", "get_action_group"),
         ("tag_field_updater/cli.py", "get_rule_template"),
         ("tag_field_updater/cli.py", "load_action_groups"),
+        ("tag_field_updater/cli.py", "load_filename_mode"),
+        ("tag_field_updater/cli.py", "load_only_fill_blanks"),
+        ("tag_field_updater/cli.py", "load_patterns"),
         ("tag_field_updater/cli.py", "load_rule_templates"),
+        ("tag_field_updater/cli.py", "load_selected_template"),
         ("tempo_analyzer/cli.py", "load_recursive"),
         ("tempo_analyzer/cli.py", "load_scheme"),
     }

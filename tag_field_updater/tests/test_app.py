@@ -46,10 +46,13 @@ Changed in 3.3.0: the window it builds is torn down through
 so suite teardown is shorter and nothing a test asserts changes.
 Changed in 3.7.0: locks the Action group selector above the filename switch,
 pattern box and blank-fill choice that it fills (D43).
+Changed in 4.1.0: locks the shared saved preferences, run-only CLI overrides
+and real-window/card lifecycle (W4-3).
 """
 
 from __future__ import annotations
 
+import json
 import threading
 import tkinter
 from collections.abc import Generator
@@ -95,6 +98,7 @@ def _make_shell_app() -> Any:
     app.only_fill_blanks = MagicMock()
     app.only_fill_blanks.get.return_value = True
     app.patterns_text = MagicMock()
+    app.patterns = MagicMock()
     app.action_group = MagicMock()
     app.rule_template = MagicMock()
     app.rule_template.get.return_value = ""
@@ -299,31 +303,32 @@ class TestConstructorWiring:
         )
 
     def test_action_group_precedes_the_fields_it_fills(self, app_root) -> None:
-        """Changed in 3.7.0: the saved group fills the controls below it (D43)."""
+        """Changed in 4.1.0: flat shared rows in the W4-3 order."""
         app = _ui_app_module().TagFieldUpdaterApp(app_root)
-        frame = next(
-            widget
-            for widget in _widgets(app.root, tkinter.LabelFrame)
-            if str(widget.cget("text")) == "Tag from Filenames"
+        texts = _labels(app.root)
+        expected_labels = [
+            "Rule template:",
+            "Saved group:",
+            "Filename patterns:",
+            "Only fill blank tags",
+        ]
+        # Only fill blank tags is a Checkbutton, not a Label.
+        expected_labels.remove("Only fill blank tags")
+        expected_labels.append(
+            "Filename parses and rule templates start in Dry Run; choose Live "
+            "Update to write."
         )
-        rows = frame.pack_slaves()
-
-        def row_texts(row: Any) -> list[str]:
-            texts: list[str] = []
-            for widget in [row, *row.winfo_children()]:
-                try:
-                    texts.append(str(widget.cget("text")))
-                except tkinter.TclError:
-                    pass
-            return texts
-
-        assert "Action group:" in row_texts(rows[0])
-        filename_row = next(
-            index
-            for index, row in enumerate(rows)
-            if "Tag from filenames" in row_texts(row)
+        positions = [texts.index(text) for text in expected_labels]
+        assert positions == sorted(positions)
+        checks = [
+            str(widget.cget("text"))
+            for widget in _widgets(app.root, tkinter.Checkbutton)
+        ]
+        assert "Tag from filenames" in checks
+        assert "Only fill blank tags" in checks
+        assert not _widgets(app.root, tkinter.LabelFrame), (
+            "the old filename and template groups are gone"
         )
-        assert filename_row > 0
 
 
 def _run_scheduled(app: Any, name: str) -> None:
@@ -1165,7 +1170,7 @@ def _filename_shell(patterns: str = "%artist% - %title%\n") -> Any:
     return app
 
 
-@pytest.fixture()
+@pytest.fixture(autouse=True)
 def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point the shared suite config at *tmp_path*, never the shipped file."""
     from audio_suite_shared import suite_config
@@ -1298,9 +1303,7 @@ class TestActionGroupsInTheGui:
 
         app.load_action_group()
 
-        app.patterns_text.insert.assert_called_once_with(
-            "1.0", "%track% %artist% - %title%"
-        )
+        app.patterns.set.assert_called_once_with("%track% %artist% - %title%")
         app.filename_mode.set.assert_called_once_with(True)
         app.run_mode.set.assert_called_once_with("Dry Run")
 
@@ -1314,4 +1317,430 @@ class TestActionGroupsInTheGui:
         app.load_action_group()
 
         messagebox.showwarning.assert_called_once()
-        app.patterns_text.insert.assert_not_called()
+        app.patterns.set.assert_not_called()
+
+
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W4-3: edits save, and CLI overrides never rewrite the saved store."""
+
+    @staticmethod
+    def _build(root, monkeypatch: pytest.MonkeyPatch, parsed: Any = None):
+        app_module = _ui_app_module()
+        top = tkinter.Toplevel(root)
+        top.withdraw()
+        if parsed is not None:
+            monkeypatch.setattr(app_module.cli_args, "parse", lambda: parsed)
+        try:
+            app = app_module.TagFieldUpdaterApp(top)
+        except Exception:
+            top.destroy()
+            raise
+        top.update()
+        return app, top
+
+    @staticmethod
+    def _args(**overrides: Any) -> Any:
+        args = _ui_app_module().cli_args.TagFieldUpdaterArgs()
+        for key, value in overrides.items():
+            setattr(args, key, value)
+        return args
+
+    @staticmethod
+    def _saved_snapshot() -> dict[str, object]:
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        # Geometry and last-directory keys are the shell's, not preferences.
+        return {
+            key: value
+            for key, value in data.items()
+            if key != "last_directory" and not key.endswith("_window")
+        }
+
+    @staticmethod
+    def _values(app: Any) -> dict[str, object]:
+        return {
+            "rule_template": app.rule_template.get(),
+            "action_group": app.action_group.get(),
+            "filename_mode": app.filename_mode.get(),
+            "patterns": app.patterns.get(),
+            "only_fill_blanks": app.only_fill_blanks.get(),
+        }
+
+    def test_fresh_window_opens_on_defaults_without_saving(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tag_field_updater.core import parameters
+
+        app, top = self._build(root, monkeypatch)
+        try:
+            assert self._values(app) == {
+                "rule_template": "",
+                "action_group": "",
+                "filename_mode": False,
+                "patterns": parameters.DEFAULT_PATTERNS_TEXT,
+                "only_fill_blanks": True,
+            }
+            assert self._saved_snapshot() == {}
+        finally:
+            destroy_tk_tree(top)
+
+    def test_saved_values_seed_the_window_without_saving(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tag_field_updater.utils import config as prefs
+
+        prefs.save_selected_template("GenreClean")
+        prefs.save_selected_group("Bandcamp")
+        prefs.save_filename_mode(False)
+        prefs.save_patterns("%artist% - %title%\n%track% %title%")
+        prefs.save_only_fill_blanks(False)
+        before = self._saved_snapshot()
+
+        app, top = self._build(root, monkeypatch)
+        try:
+            assert self._values(app) == {
+                "rule_template": "GenreClean",
+                "action_group": "Bandcamp",
+                "filename_mode": False,
+                "patterns": "%artist% - %title%\n%track% %title%",
+                "only_fill_blanks": False,
+            }
+            assert self._saved_snapshot() == before
+        finally:
+            destroy_tk_tree(top)
+
+    def test_user_edits_save_for_the_card(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from tag_field_updater.utils import config as prefs
+
+        app, top = self._build(root, monkeypatch)
+        try:
+            box = next(widget for widget in _widgets(top, tkinter.Text))
+            box.delete("1.0", "end")
+            box.insert("1.0", "%track% %title%")
+            box.edit_modified(True)
+            box.event_generate("<<Modified>>", when="now")
+            filename_check = next(
+                widget
+                for widget in _widgets(top, tkinter.Checkbutton)
+                if str(widget.cget("text")) == "Tag from filenames"
+            )
+            filename_check.invoke()
+            only_check = next(
+                widget
+                for widget in _widgets(top, tkinter.Checkbutton)
+                if str(widget.cget("text")) == "Only fill blank tags"
+            )
+            only_check.invoke()
+            app.action_group.set("Bandcamp")
+            top.update()
+
+            assert prefs.load_patterns() == "%track% %title%"
+            assert prefs.load_filename_mode() is True
+            assert prefs.load_only_fill_blanks() is False
+            assert prefs.load_selected_group() == "Bandcamp"
+
+            state = AppState(master=top)
+            assert state.tag_field_updater_patterns.get() == "%track% %title%"
+            assert state.tag_field_updater_filename_mode.get() is True
+            assert state.tag_field_updater_only_fill_blanks.get() is False
+            assert state.tag_field_updater_action_group.get() == "Bandcamp"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_selecting_a_template_saves_it_and_turns_filenames_off(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tag_field_updater.utils import config as prefs
+
+        prefs.save_filename_mode(True)
+        app, top = self._build(root, monkeypatch)
+        try:
+            combo = next(
+                widget
+                for widget in _widgets(top, ttk.Combobox)
+                if str(widget.cget("textvariable")) == str(app.rule_template)
+            )
+            app.rule_template.set("GenreClean")
+            combo.event_generate("<<ComboboxSelected>>", when="now")
+            top.update()
+            assert prefs.load_selected_template() == "GenreClean"
+            assert prefs.load_filename_mode() is False
+        finally:
+            destroy_tk_tree(top)
+
+    def test_given_cli_overrides_apply_for_the_run_only(
+        self, root, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from tag_field_updater.utils import config as prefs
+
+        prefs.save_selected_template("SavedTpl")
+        prefs.save_selected_group("SavedGroup")
+        prefs.save_patterns("saved pattern")
+        prefs.save_filename_mode(False)
+        prefs.save_only_fill_blanks(False)
+        before = self._saved_snapshot()
+        parsed = self._args(
+            folder_path=str(tmp_path),
+            live_mode=True,
+            auto_start=False,
+            auto_end=False,
+            patterns=("%artist% - %title%",),
+            patterns_given=True,
+            action_group="RunGroup",
+            action_group_given=True,
+            only_fill_blanks=True,
+            only_fill_blanks_given=True,
+        )
+
+        app, top = self._build(root, monkeypatch, parsed)
+        try:
+            assert self._values(app) == {
+                "rule_template": "",
+                "action_group": "RunGroup",
+                "filename_mode": True,
+                "patterns": "%artist% - %title%",
+                "only_fill_blanks": True,
+            }
+            assert app.run_mode.get() == "Live Update"
+            assert self._saved_snapshot() == before
+        finally:
+            destroy_tk_tree(top)
+
+    def test_partial_cli_override_keeps_the_saved_values(
+        self, root, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from tag_field_updater.utils import config as prefs
+
+        prefs.save_selected_template("SavedTpl")
+        prefs.save_selected_group("SavedGroup")
+        prefs.save_patterns("saved pattern")
+        prefs.save_filename_mode(False)
+        prefs.save_only_fill_blanks(False)
+        before = self._saved_snapshot()
+        parsed = self._args(
+            folder_path=str(tmp_path),
+            live_mode=False,
+            auto_start=False,
+            auto_end=False,
+            only_fill_blanks=True,
+            only_fill_blanks_given=True,
+        )
+
+        app, top = self._build(root, monkeypatch, parsed)
+        try:
+            assert self._values(app) == {
+                "rule_template": "SavedTpl",
+                "action_group": "SavedGroup",
+                "filename_mode": False,
+                "patterns": "saved pattern",
+                "only_fill_blanks": True,
+            }
+            assert self._saved_snapshot() == before
+        finally:
+            destroy_tk_tree(top)
+
+    def test_explicit_action_group_loads_its_patterns_for_the_run_only(
+        self, root, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from tag_field_updater.utils import config as prefs
+
+        prefs.save_action_group(
+            "RunGroup", ("%artist% - %title%",), only_fill_blanks=False
+        )
+        prefs.save_only_fill_blanks(True)
+        before = self._saved_snapshot()
+        parsed = self._args(
+            folder_path=str(tmp_path),
+            action_group="RunGroup",
+            action_group_given=True,
+        )
+
+        app, top = self._build(root, monkeypatch, parsed)
+        try:
+            assert app.patterns.get() == "%artist% - %title%"
+            assert app.only_fill_blanks.get() is False
+            assert app.filename_mode.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            destroy_tk_tree(top)
+
+    def test_explicit_template_clears_the_saved_filename_source(
+        self, root, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from tag_field_updater.utils import config as prefs
+
+        prefs.save_patterns("%artist% - %title%")
+        prefs.save_filename_mode(True)
+        prefs.save_only_fill_blanks(False)
+        before = self._saved_snapshot()
+        parsed = self._args(
+            folder_path=str(tmp_path),
+            rule_template="GenreClean",
+            rule_template_given=True,
+            auto_start=False,
+            auto_end=False,
+        )
+
+        app, top = self._build(root, monkeypatch, parsed)
+        try:
+            assert self._values(app) == {
+                "rule_template": "GenreClean",
+                "action_group": "",
+                "filename_mode": False,
+                "patterns": "%artist% - %title%",
+                "only_fill_blanks": False,
+            }
+            assert self._saved_snapshot() == before
+        finally:
+            destroy_tk_tree(top)
+
+    def test_card_edits_save_for_a_fresh_window(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from master_driver.ui.cards import tag_field_updater_card
+        from tag_field_updater.utils import config as prefs
+
+        top = tkinter.Toplevel(root)
+        top.withdraw()
+        frame = tkinter.Frame(top)
+        try:
+            state = AppState(master=top)
+            tag_field_updater_card.build(frame, state)
+            state.tag_field_updater_rule_template.set("")
+            state.tag_field_updater_action_group.set("Bandcamp")
+            state.tag_field_updater_filename_mode.set(True)
+            state.tag_field_updater_patterns.set(" %track% %title% \n")
+            state.tag_field_updater_only_fill_blanks.set(False)
+            frame.destroy()
+
+            assert prefs.load_selected_template() == ""
+            assert prefs.load_selected_group() == "Bandcamp"
+            assert prefs.load_filename_mode() is True
+            assert prefs.load_patterns() == "%track% %title%"
+            assert prefs.load_only_fill_blanks() is False
+
+            app, window = self._build(root, monkeypatch)
+            try:
+                assert self._values(app) == {
+                    "rule_template": "",
+                    "action_group": "Bandcamp",
+                    "filename_mode": True,
+                    "patterns": "%track% %title%",
+                    "only_fill_blanks": False,
+                }
+            finally:
+                destroy_tk_tree(window)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_card_rebuild_does_not_stack_preference_traces(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from master_driver.ui.cards import tag_field_updater_card
+
+        top = tkinter.Toplevel(root)
+        top.withdraw()
+        errors: list[tuple[object, ...]] = []
+        top.report_callback_exception = lambda *exc: errors.append(exc)
+        try:
+            state = AppState(master=top)
+            frame = tkinter.Frame(top)
+            tag_field_updater_card.build(frame, state)
+            frame.destroy()
+            frame = tkinter.Frame(top)
+            tag_field_updater_card.build(frame, state)
+            calls: list[tuple[object, object]] = []
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(
+                    "audio_suite_shared.suite_config.save_value",
+                    lambda key, value: calls.append((key, value)),
+                )
+                state.tag_field_updater_patterns.set("%track% %title%")
+                state.tag_field_updater_filename_mode.set(True)
+                state.tag_field_updater_only_fill_blanks.set(False)
+                top.update()
+            frame.destroy()
+            assert calls.count(("tag_field_updater_only_fill_blanks", False)) == 1
+            assert errors == []
+        finally:
+            destroy_tk_tree(top)
+
+    def test_card_management_buttons_load_save_and_edit(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from master_driver.ui.cards import tag_field_updater_card
+        from tag_field_updater.core.rule_templates import FieldRule
+        from tag_field_updater.utils import config as prefs
+
+        prefs.save_action_group(
+            "Bandcamp", ("%artist% - %title%",), only_fill_blanks=False
+        )
+        top = tkinter.Toplevel(root)
+        top.withdraw()
+        frame = tkinter.Frame(top)
+        try:
+            state = AppState(master=top)
+            tag_field_updater_card.build(frame, state)
+            state.tag_field_updater_action_group.set("Bandcamp")
+            buttons = {
+                str(button.cget("text")): button
+                for button in _widgets(frame, ttk.Button)
+            }
+
+            buttons["Load"].invoke()
+            assert state.tag_field_updater_patterns.get() == "%artist% - %title%"
+            assert state.tag_field_updater_filename_mode.get() is True
+            assert state.tag_field_updater_only_fill_blanks.get() is False
+
+            state.tag_field_updater_patterns.set(" %track% %title% ")
+            monkeypatch.setattr(
+                tag_field_updater_card.simpledialog,
+                "askstring",
+                lambda *_args, **_kwargs: "NewGroup",
+            )
+            buttons["Save as..."].invoke()
+            saved = prefs.get_action_group("NewGroup")
+            assert saved is not None
+            assert saved.patterns == ("%track% %title%",)
+            assert state.tag_field_updater_action_group.get() == "NewGroup"
+
+            opened: list[object] = []
+
+            class FakeDialog:
+                def __init__(self, _parent: object, *, on_saved: Any) -> None:
+                    opened.append(on_saved)
+                    prefs.save_rule_template(
+                        "Fresh", [FieldRule("set", "genre", "Rock")]
+                    )
+                    on_saved()
+
+            monkeypatch.setattr(
+                tag_field_updater_card, "RuleTemplateDialog", FakeDialog
+            )
+            buttons["Edit..."].invoke()
+            assert len(opened) == 1
+            template_combo = next(
+                widget
+                for widget in _widgets(frame, ttk.Combobox)
+                if str(widget.cget("textvariable"))
+                == str(state.tag_field_updater_rule_template)
+            )
+            assert "Fresh" in tuple(
+                template_combo.tk.splitlist(template_combo.cget("values"))
+            )
+            state.tag_field_updater_rule_template.set("Fresh")
+            template_combo.event_generate("<<ComboboxSelected>>", when="now")
+            assert state.tag_field_updater_filename_mode.get() is False
+            assert prefs.load_selected_template() == "Fresh"
+        finally:
+            destroy_tk_tree(top)

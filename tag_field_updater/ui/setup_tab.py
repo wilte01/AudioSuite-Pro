@@ -19,6 +19,12 @@ pattern box and blank-fill choice it fills (D43).
 
 Changed in 3.8.0: adds the Rule Templates selector and Edit... button for
 saved conditional field rule templates (plan WP-8).
+
+Changed in 4.1.0: the Setup tab is flat and uses the shared rows from
+``ui/rows.py`` in the same order as the Master Driver card: Rule template,
+Saved group, Tag from filenames, required hint, multi-line pattern editor,
+Only fill blank tags and the dry-run note (W4-3).  The pattern box shares its
+``patterns`` StringVar with the saved preference store.
 """
 
 from __future__ import annotations
@@ -30,7 +36,8 @@ from typing import Any, Callable
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
-from ..core.filename_patterns import DEFAULT_PATTERNS
+from ..core import parameters
+from . import rows
 
 
 def _noop() -> None:
@@ -61,6 +68,7 @@ def build(
     rule_template_names: list[str] | None = None,
     on_rule_template_selected: Callable[[], None] | None = None,
     on_edit_rule_templates: Callable[[], None] | None = None,
+    patterns: tk.StringVar | None = None,
 ) -> dict[str, Any]:
     """
     Populate the Setup tab.
@@ -94,19 +102,23 @@ def build(
         rule_template_names:     Saved rule-template names for the combobox.
         on_rule_template_selected: Callback when a rule template is chosen.
         on_edit_rule_templates:  Callback for the Edit... button.
+        patterns:                StringVar shared by the pattern box and the
+                                 saved preference store.
 
     Returns:
         Dict with keys: setup_frame, start_btn, controls_panel, stop_btn,
         patterns_text, group_combo, rule_template_combo.
     """
     if rule_template is None:
-        rule_template = tk.StringVar()
+        rule_template = tk.StringVar(value=parameters.DEFAULT_RULE_TEMPLATE)
     if rule_template_names is None:
         rule_template_names = []
     if on_rule_template_selected is None:
         on_rule_template_selected = _noop
     if on_edit_rule_templates is None:
         on_edit_rule_templates = _noop
+    if patterns is None:
+        patterns = tk.StringVar(value=parameters.DEFAULT_PATTERNS_TEXT)
     frame = _SetupFrame(
         parent,
         title="Tag Field Updater",
@@ -134,6 +146,7 @@ def build(
         rule_template_names=rule_template_names,
         on_rule_template_selected=on_rule_template_selected,
         on_edit_rule_templates=on_edit_rule_templates,
+        patterns=patterns,
     )
     widgets = frame.get_widgets()
     widgets["setup_frame"] = frame
@@ -159,6 +172,7 @@ class _SetupFrame(BaseSetupFrame):
         rule_template_names: list[str],
         on_rule_template_selected: Callable[[], None],
         on_edit_rule_templates: Callable[[], None],
+        patterns: tk.StringVar,
         **kwargs: Any,
     ) -> None:
         # Tool-specific option state must be bound before super().__init__,
@@ -166,6 +180,7 @@ class _SetupFrame(BaseSetupFrame):
         self._filename_mode = filename_mode
         self._only_fill_blanks = only_fill_blanks
         self._action_group = action_group
+        self._patterns = patterns
         self._on_stop = on_stop
         self._on_filename_mode_toggled = on_filename_mode_toggled
         self._on_load_group = on_load_group
@@ -196,9 +211,55 @@ class _SetupFrame(BaseSetupFrame):
         return widgets
 
     def _build_options(self) -> None:
-        """Emit the filename source, the field pointer and the Stop button."""
-        self._build_filename_frame()
-        self._build_rule_template_frame()
+        """Emit the shared source rows, the field pointer and the Stop button."""
+        self.rule_template_combo = rows.rule_template_row(
+            self,
+            self._rule_template,
+            names=self._rule_template_names,
+            on_selected=self._on_rule_template_selected,
+            on_edit=self._on_edit_rule_templates,
+        )
+        self.group_combo = rows.saved_group_row(
+            self,
+            self._action_group,
+            names=self._group_names,
+            on_load=self._on_load_group,
+            on_save=self._on_save_group,
+        )
+
+        filename_row, _filename_check = rows.filename_switch(
+            self,
+            self._filename_mode,
+            command=self._on_filename_mode_toggled,
+        )
+        GuideLink(
+            filename_row,
+            "tag_field_updater.setup.filename",
+            text="Guide: Filename patterns",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
+
+        rows.required_hint(self, self._filename_mode, self._patterns)
+
+        # The box grows with the window and scrolls through the shared
+        # multi-line editor.
+        self.patterns_text = rows.pattern_editor(
+            self,
+            self._patterns,
+            expand=True,
+        )
+
+        only_blanks_row, _only_blanks_check = rows.only_fill_blanks_row(
+            self, self._only_fill_blanks
+        )
+        GuideLink(
+            only_blanks_row,
+            "tag_field_updater.setup.only_fill_blanks",
+            text="Guide: Only fill blanks",
+            bg=styles.BG_WHITE,
+        ).pack(side=tk.LEFT, padx=(8, 0))
+
+        rows.dry_run_note(self)
 
         # A pointer at the guide, not a copy of it: the rules and the field
         # list live in one document the Guide link opens.
@@ -225,152 +286,3 @@ class _SetupFrame(BaseSetupFrame):
             command=self._on_stop,
         )
         self.stop_btn.pack(side=tk.RIGHT)
-
-    def _build_rule_template_frame(self) -> None:
-        """Build the saved rule-template selector and Edit... button (WP-8)."""
-        frame = tk.LabelFrame(
-            self,
-            text="Rule Templates",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            padx=10,
-            pady=10,
-        )
-        frame.pack(fill="x", pady=(0, 10))
-        row = tk.Frame(frame, bg=styles.BG_WHITE)
-        row.pack(fill="x", anchor="w")
-        tk.Label(
-            row,
-            text="Template:",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        self.rule_template_combo = ttk.Combobox(
-            row,
-            textvariable=self._rule_template,
-            state="readonly",
-            width=28,
-        )
-        self.rule_template_combo.pack(side=tk.LEFT, padx=(5, 5))
-        self.rule_template_combo["values"] = sorted(self._rule_template_names)
-        self.rule_template_combo.bind(
-            "<<ComboboxSelected>>", lambda _event: self._on_rule_template_selected()
-        )
-        ttk.Button(row, text="Edit...", command=self._on_edit_rule_templates).pack(
-            side=tk.LEFT
-        )
-        tk.Label(
-            frame,
-            text=("Rule templates start in Dry Run; Live Update writes."),
-            bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            font=styles.FONT_CAPTION,
-            anchor="w",
-            justify="left",
-            wraplength=460,
-        ).pack(anchor="w", pady=(6, 0))
-
-    def _build_filename_frame(self) -> None:
-        """Build the filename-source controls (F-01)."""
-        frame = tk.LabelFrame(
-            self,
-            text="Tag from Filenames",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            padx=10,
-            pady=10,
-        )
-        frame.pack(fill="both", expand=True, pady=(0, 10))
-
-        # Changed in 3.7.0: the Action group selector and Load button come
-        # before the filename switch, pattern box and blank-fill choice it
-        # fills (D43).
-        group_row = tk.Frame(frame, bg=styles.BG_WHITE)
-        group_row.pack(fill="x", pady=(0, 6))
-        tk.Label(
-            group_row,
-            text="Action group:",
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        self.group_combo = ttk.Combobox(
-            group_row, textvariable=self._action_group, state="readonly", width=28
-        )
-        self.group_combo.pack(side=tk.LEFT, padx=(5, 5))
-        self.group_combo["values"] = sorted(self._group_names)
-        ttk.Button(group_row, text="Load", command=self._on_load_group).pack(
-            side=tk.LEFT, padx=(0, 5)
-        )
-        ttk.Button(group_row, text="Save as...", command=self._on_save_group).pack(
-            side=tk.LEFT
-        )
-
-        filename_row = tk.Frame(frame, bg=styles.BG_WHITE)
-        filename_row.pack(fill="x", anchor="w")
-        tk.Checkbutton(
-            filename_row,
-            text="Tag from filenames",
-            variable=self._filename_mode,
-            command=self._on_filename_mode_toggled,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-            anchor="w",
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            filename_row,
-            "tag_field_updater.setup.filename",
-            text="Guide: Filename patterns",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
-
-        # The box grows with the window and scrolls: a long pattern list is
-        # read in place instead of being cut at a fixed height, and Tk's word
-        # wrapping is display-only, so a wrapped pattern is still one line.
-        box = tk.Frame(frame, bg=styles.BG_WHITE)
-        box.pack(fill="both", expand=True, pady=(4, 4))
-        self.patterns_text = tk.Text(
-            box,
-            height=5,
-            width=70,
-            wrap=tk.WORD,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-            font=styles.FONT_MONO,
-            relief=tk.SOLID,
-            borderwidth=1,
-        )
-        pattern_scroll = ttk.Scrollbar(
-            box, orient="vertical", command=self.patterns_text.yview
-        )
-        self.patterns_text.configure(yscrollcommand=pattern_scroll.set)
-        self.patterns_text.pack(side=tk.LEFT, fill="both", expand=True)
-        pattern_scroll.pack(side=tk.RIGHT, fill="y")
-        self.patterns_text.insert("1.0", "\n".join(DEFAULT_PATTERNS))
-
-        only_blanks_row = tk.Frame(frame, bg=styles.BG_WHITE)
-        only_blanks_row.pack(fill="x", anchor="w")
-        tk.Checkbutton(
-            only_blanks_row,
-            text="Only fill blank tags",
-            variable=self._only_fill_blanks,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-            font=styles.FONT_BODY,
-            anchor="w",
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
-        GuideLink(
-            only_blanks_row,
-            "tag_field_updater.setup.only_fill_blanks",
-            text="Guide: Only fill blanks",
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))

@@ -4,6 +4,8 @@ Changed in 3.4.0: card gained patterns/group; Changed in 3.8.0: --template.
 Could not try several patterns or reload a named set.  This test
 types into the card, loads a saved group into it, and reads the built argv back
 through the tool's own parser, so a value that stops travelling fails here.
+Changed in 4.1.0: the card uses the shared full default pattern set and a Load
+button for saved groups (W4-3).
 """
 
 from __future__ import annotations
@@ -12,10 +14,33 @@ import tkinter as tk
 from tkinter import ttk
 from unittest.mock import patch
 
+import pytest
+
+from audio_suite_shared import suite_config
 from master_driver.runner.arg_builder import _build_utility_tool_args
 from master_driver.ui.cards import tag_field_updater_card
+from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
 from tag_field_updater.utils import cli_args as tag_cli
 from tag_field_updater.utils.config import ActionGroup
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep card preference traces away from the developer's config."""
+    path = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", path)
+    monkeypatch.setattr(suite_config, "_LOCK_PATH", path.with_suffix(".json.lock"))
+    suite_config._invalidate_cache()
+    yield
+    suite_config._invalidate_cache()
+
+
+def _button(frame: tk.Misc, text: str):
+    """Return the ttk Button under *frame* whose caption is *text*."""
+    for widget in _find(frame, ttk.Button):
+        if str(widget.cget("text")) == text:
+            return widget
+    raise AssertionError(f"no button labelled {text!r}")
 
 
 class _State:
@@ -27,7 +52,7 @@ class _State:
         }
         self.tag_field_updater_filename_mode = tk.BooleanVar(master=parent, value=True)
         self.tag_field_updater_patterns = tk.StringVar(
-            master=parent, value="%artist% - %title%"
+            master=parent, value="\n".join(DEFAULT_PATTERNS)
         )
         self.tag_field_updater_action_group = tk.StringVar(master=parent, value="")
         self.tag_field_updater_only_fill_blanks = tk.BooleanVar(
@@ -64,7 +89,7 @@ def test_the_box_and_its_variable_carry_every_pattern(parent: tk.Frame) -> None:
     tag_field_updater_card.build(frame, state)
 
     (box,) = _find(frame, tk.Text)
-    assert box.get("1.0", "end-1c") == "%artist% - %title%"
+    assert box.get("1.0", "end-1c") == "\n".join(DEFAULT_PATTERNS)
 
     state.tag_field_updater_patterns.set("%artist% - %title%\n%artist%_%title%")
     assert box.get("1.0", "end-1c") == "%artist% - %title%\n%artist%_%title%"
@@ -108,13 +133,12 @@ def test_a_saved_group_fills_the_box(parent: tk.Frame) -> None:
         tag_field_updater_card.action_config, "get_action_group", return_value=group
     ):
         state.tag_field_updater_action_group.set("Bandcamp")
-        _combo_for(frame, state.tag_field_updater_action_group).event_generate(
-            "<<ComboboxSelected>>"
-        )
+        _button(frame, "Load").invoke()
 
     assert state.tag_field_updater_patterns.get().splitlines() == list(group.patterns)
     assert state.tag_field_updater_only_fill_blanks.get() is False
     assert state.tag_field_updater_rule_template.get() == ""
+    assert state.tag_field_updater_filename_mode.get() is True
 
 
 def test_the_patterns_and_the_group_reach_the_run(parent: tk.Frame, tmp_path) -> None:

@@ -15,6 +15,8 @@ what the file on disk now holds, what the JSON reports, and how many undo rows
 exist for it.  None of them asserts "nothing happened" — per ``AGENTS.md`` §7
 such a test pins whatever the implementation happened not to do.
 
+Changed in 4.1.0: covers the shared saved preferences and run-only overrides
+(W4-3).
 Changed in 2.1.4: ``TestExitContract`` pins the R-06 status (PLAN D9) — a run
 that reports a per-file error exits 1 through the real command, a tree with
 nothing to rewrite exits 0, and one unreadable file does not stop the others.
@@ -361,7 +363,7 @@ class TestDocumentedExampleIsReal:
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture()
+@pytest.fixture(autouse=True)
 def isolated_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Generator[Path, None, None]:
@@ -535,3 +537,148 @@ class TestFilenameSource:
 
         assert result.exit_code == 0, result.output
         assert stored_tags(named_song)["title"] == "Parsed Title"
+
+
+class TestSavedPreferencesAndRunOnlyOverrides:
+    """W4-3: omitted options use the shared store; explicit flags win once."""
+
+    PATTERN = "%artist% - %title%"
+
+    @staticmethod
+    def _config_file() -> dict[str, object]:
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        return json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+
+    def test_omitted_options_use_the_saved_filename_source(
+        self, named_song: Path, undo_db: Path
+    ) -> None:
+        from tag_field_updater.utils import config as action_config
+
+        action_config.save_patterns(self.PATTERN)
+        action_config.save_filename_mode(True)
+        action_config.save_only_fill_blanks(False)
+
+        result = invoke(str(named_song.parent), "--live")
+
+        assert result.exit_code == 0, result.output
+        assert "[PARSED]" in result.output
+        assert stored_tags(named_song)["artist"] == "Parsed Artist"
+        assert stored_tags(named_song)["title"] == "Parsed Title"
+
+    def test_saved_filename_mode_defaults_to_a_dry_run(
+        self, named_song: Path, undo_db: Path
+    ) -> None:
+        from tag_field_updater.utils import config as action_config
+
+        action_config.save_patterns(self.PATTERN)
+        action_config.save_filename_mode(True)
+        before = digest(named_song)
+
+        result = invoke(str(named_song.parent))
+
+        assert result.exit_code == 0, result.output
+        assert "defaults to a dry run" in result.output
+        assert digest(named_song) == before
+
+    def test_omitted_template_uses_the_saved_rule_template(
+        self, named_song: Path, undo_db: Path
+    ) -> None:
+        from tag_field_updater.core.rule_templates import FieldRule
+        from tag_field_updater.utils import config as action_config
+
+        action_config.save_rule_template(
+            "SavedTpl", [FieldRule("set", "genre", "Rock")]
+        )
+        action_config.save_selected_template("SavedTpl")
+
+        result = invoke(str(named_song.parent), "--live", "--json")
+
+        assert result.exit_code == 0, result.output
+        assert stored_tags(named_song)["genre"] == "Rock"
+
+    def test_saved_template_wins_over_saved_filename_mode(
+        self, named_song: Path, undo_db: Path
+    ) -> None:
+        from tag_field_updater.core.rule_templates import FieldRule
+        from tag_field_updater.utils import config as action_config
+
+        action_config.save_rule_template(
+            "SavedTpl", [FieldRule("set", "genre", "Rock")]
+        )
+        action_config.save_selected_template("SavedTpl")
+        action_config.save_patterns(self.PATTERN)
+        action_config.save_filename_mode(True)
+        action_config.save_only_fill_blanks(False)
+
+        result = invoke(str(named_song.parent), "--live", "--json")
+
+        assert result.exit_code == 0, result.output
+        assert stored_tags(named_song)["genre"] == "Rock"
+        assert stored_tags(named_song)["title"] == "Existing Title"
+
+    def test_explicit_template_overrides_saved_filename_source_without_saving(
+        self, named_song: Path, undo_db: Path
+    ) -> None:
+        from tag_field_updater.core.rule_templates import FieldRule
+        from tag_field_updater.utils import config as action_config
+
+        action_config.save_rule_template("Clean", [FieldRule("set", "genre", "Rock")])
+        action_config.save_patterns(self.PATTERN)
+        action_config.save_filename_mode(True)
+        before = self._config_file()
+
+        result = invoke(
+            str(named_song.parent), "--template", "Clean", "--live", "--json"
+        )
+
+        assert result.exit_code == 0, result.output
+        assert stored_tags(named_song)["genre"] == "Rock"
+        assert stored_tags(named_song)["title"] == "Existing Title"
+        assert self._config_file() == before
+
+    def test_explicit_pattern_clears_saved_template_without_saving(
+        self, named_song: Path, undo_db: Path
+    ) -> None:
+        from tag_field_updater.core.rule_templates import FieldRule
+        from tag_field_updater.utils import config as action_config
+
+        action_config.save_rule_template(
+            "SavedTpl", [FieldRule("set", "genre", "Rock")]
+        )
+        action_config.save_selected_template("SavedTpl")
+        before = self._config_file()
+
+        result = invoke(
+            str(named_song.parent),
+            "--pattern",
+            self.PATTERN,
+            "--overwrite",
+            "--live",
+            "--json",
+        )
+
+        assert result.exit_code == 0, result.output
+        assert stored_tags(named_song)["title"] == "Parsed Title"
+        assert stored_tags(named_song).get("genre") is None
+        assert self._config_file() == before
+
+    def test_explicit_fill_flag_beats_the_saved_fill_preference(
+        self, named_song: Path, undo_db: Path
+    ) -> None:
+        from tag_field_updater.utils import config as action_config
+
+        action_config.save_patterns(self.PATTERN)
+        action_config.save_filename_mode(True)
+        action_config.save_only_fill_blanks(False)
+
+        result = invoke(
+            str(named_song.parent), "--only-fill-blanks", "--live", "--json"
+        )
+
+        assert result.exit_code == 0, result.output
+        assert stored_tags(named_song)["artist"] == "Parsed Artist"
+        assert stored_tags(named_song)["title"] == "Existing Title"

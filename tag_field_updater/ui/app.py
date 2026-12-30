@@ -70,6 +70,11 @@ the source the card shows.
 Changed in 3.8.0: a saved rule template is a third source (WP-8).  Selecting
 one clears the filename source, selects Dry Run and runs the template's rules;
 the Edit... button opens the template dialog.
+
+Changed in 4.1.0: the five surface settings open on their shared saved value
+and user edits save through the shared rows; a launcher flag overrides only
+its own setting for that run and is applied before the preference traces are
+installed (W4-3).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -89,11 +94,12 @@ from audio_suite_shared.run_outcome import record_caveats, shortfall
 from audio_suite_shared.styles import bootstrap_theme
 from audio_suite_shared.suite_app import SuiteApp, releases_folder_run
 
+from ..core import parameters
 from ..core.filename_patterns import PatternError
 from ..core.processor import TagProcessor, run_scan
 from ..utils import cli_args
 from ..utils import config as action_config
-from . import setup_tab
+from . import rows, setup_tab
 from .rule_template_dialog import RuleTemplateDialog
 
 logger = logging.getLogger(__name__)
@@ -177,10 +183,21 @@ class TagFieldUpdaterApp(SuiteApp):
         #: The strip's Mode value.  The only writer of "Dry Run" on behalf of
         #: the filename source is ``_on_filename_mode_toggled``.
         self.run_mode: tk.StringVar = tk.StringVar(value=DRY_RUN)
-        self.filename_mode: tk.BooleanVar = tk.BooleanVar(value=False)
-        self.only_fill_blanks: tk.BooleanVar = tk.BooleanVar(value=True)
-        self.action_group: tk.StringVar = tk.StringVar()
-        self.rule_template: tk.StringVar = tk.StringVar()
+        # Changed in 4.1.0: every source setting opens on the shared saved
+        # value (D3, W4-3).
+        self.filename_mode: tk.BooleanVar = tk.BooleanVar(
+            value=action_config.load_filename_mode()
+        )
+        self.only_fill_blanks: tk.BooleanVar = tk.BooleanVar(
+            value=action_config.load_only_fill_blanks()
+        )
+        self.action_group: tk.StringVar = tk.StringVar(
+            value=action_config.load_selected_group()
+        )
+        self.rule_template: tk.StringVar = tk.StringVar(
+            value=action_config.load_selected_template()
+        )
+        self.patterns: tk.StringVar = tk.StringVar(value=action_config.load_patterns())
 
         #: Mirrors of the driver's orchestration strip.  Auto Start/Auto End
         #: are honoured (the handshake and the completion); Clear Logs and
@@ -211,6 +228,8 @@ class TagFieldUpdaterApp(SuiteApp):
         self.overall_status.set("Ready")
         if apply_argv:
             self._apply_cli_args(cli_args.parse())
+        # Installed after the launcher override, so a launch flag never saves.
+        self._persist_preferences()
 
         # Force UI refresh so Entry widgets display current variable values.
         self.root.update_idletasks()
@@ -236,6 +255,7 @@ class TagFieldUpdaterApp(SuiteApp):
             filename_mode=self.filename_mode,
             only_fill_blanks=self.only_fill_blanks,
             action_group=self.action_group,
+            patterns=self.patterns,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             on_stop=self.stop_processing,
@@ -268,6 +288,17 @@ class TagFieldUpdaterApp(SuiteApp):
             save_last_dir=True,
         )
 
+    def _persist_preferences(self) -> None:
+        """Save each shared setting when the user changes it (D3, W4-3)."""
+        rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            },
+            owner=self,
+            flag="_tag_field_updater_preferences_traced",
+        )
+
     # ── CLI handling ──────────────────────────────────────────────────────────
 
     def _apply_cli_args(self, parsed: cli_args.TagFieldUpdaterArgs) -> None:
@@ -286,21 +317,24 @@ class TagFieldUpdaterApp(SuiteApp):
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
         self.auto_end = bool(parsed.auto_end)
-        # Changed in 3.4.0: the card's filename source.  The patterns are filled
-        # without the user-facing handler, so a launch that asks for Live
-        # Update keeps it; a pattern is only a dry run when the user ticks it.
-        self.only_fill_blanks.set(parsed.only_fill_blanks)
-        if parsed.action_group:
+        # Changed in 4.1.0: only the flags the launcher gave override the
+        # saved settings, and the override lasts for this run only (D3, W4-3).
+        # An explicit pattern or group clears a saved rule template; an
+        # explicit template clears the filename source.  A launch's own Mode
+        # choice still stands, and an explicit fill flag beats a group's mode.
+        if parsed.action_group_given and parsed.action_group:
             self.action_group.set(parsed.action_group)
-        if parsed.rule_template:
+        if parsed.patterns_given and parsed.patterns:
+            self.patterns.set("\n".join(parsed.patterns))
+            self.rule_template.set("")
+            self.filename_mode.set(True)
+        elif parsed.action_group_given and parsed.action_group:
+            self._apply_action_group(parsed.action_group, warn=False, force_dry=False)
+        elif parsed.rule_template_given and parsed.rule_template:
             self.rule_template.set(parsed.rule_template)
             self.filename_mode.set(False)
-        if parsed.patterns:
-            self.filename_mode.set(True)
-            self.patterns_text.delete("1.0", "end")
-            self.patterns_text.insert("1.0", "\n".join(parsed.patterns))
-        elif parsed.action_group:
-            self._apply_action_group(parsed.action_group, warn=False, force_dry=False)
+        if parsed.only_fill_blanks_given:
+            self.only_fill_blanks.set(parsed.only_fill_blanks)
 
         if not parsed.folder_path:
             return
@@ -361,8 +395,7 @@ class TagFieldUpdaterApp(SuiteApp):
         Returns:
             The patterns as typed; empty when the box is blank.
         """
-        raw = self.patterns_text.get("1.0", "end").splitlines()
-        return tuple(line.strip() for line in raw if line.strip())
+        return rows.split_pattern_lines(self.patterns_text.get("1.0", "end"))
 
     def load_action_group(self) -> None:
         """Fill the pattern box and write mode from the selected action group."""
@@ -389,10 +422,13 @@ class TagFieldUpdaterApp(SuiteApp):
             else:
                 logger.warning("Action group %r is not saved; keeping the box.", name)
             return False
-        self.patterns_text.delete("1.0", "end")
-        self.patterns_text.insert("1.0", "\n".join(group.patterns))
-        self.only_fill_blanks.set(group.only_fill_blanks)
-        self.filename_mode.set(True)
+        rows.load_group_values(
+            self.filename_mode,
+            self.patterns,
+            self.only_fill_blanks,
+            self.rule_template,
+            group,
+        )
         if force_dry:
             self._on_filename_mode_toggled()
         self.overall_status.set(f"Loaded action group {name!r}.")
@@ -400,7 +436,8 @@ class TagFieldUpdaterApp(SuiteApp):
 
     def save_action_group(self) -> None:
         """Save the pattern box's contents under a name the user chooses."""
-        patterns = self._patterns_from_box()
+        pattern_text = self.patterns_text.get("1.0", "end")
+        patterns = rows.split_pattern_lines(pattern_text)
         if not patterns:
             messagebox.showwarning(
                 "Action Group", "Add at least one filename pattern first."
@@ -412,9 +449,7 @@ class TagFieldUpdaterApp(SuiteApp):
         if not name:
             return
         try:
-            saved = action_config.save_action_group(
-                name, patterns, only_fill_blanks=self.only_fill_blanks.get()
-            )
+            saved = rows.save_group(name, pattern_text, self.only_fill_blanks.get())
         except (ValueError, OSError) as exc:
             messagebox.showerror("Action Group", str(exc))
             return

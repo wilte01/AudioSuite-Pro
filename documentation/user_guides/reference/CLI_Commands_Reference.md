@@ -845,14 +845,14 @@ audiosuite tag-update <directory> [--no-plugin-tags] [--dry] [--json] [OPTIONS]
 
 **Options:**
 
-- `--dry` / `--live` — Compute and report the rewrites only, or write them (default: live)
+- `--dry` / `--live` — Compute and report the rewrites only, or write them (default: live); with a filename source or saved template the run is a dry run unless `--live` is passed
 - `--no-plugin-tags` — skip tag processors contributed by enabled plugins (default: plugins run)
-- `--pattern TEXT` — filename pattern tried in order, repeatable; using one switches to the filename source
-- `--action-group NAME` — load a named pattern set saved in the suite config
+- `--pattern TEXT` — filename pattern tried in order, repeatable; using one switches to the filename source and overrides any saved source for this run only
+- `--action-group NAME` — load a named pattern set saved in the suite config; its saved fill choice applies unless `--only-fill-blanks`/`--overwrite` is given
 - `--save-action-group NAME` — save this run's patterns under this name
 - `--list-action-groups` — list the saved action groups and exit
-- `--only-fill-blanks` / `--overwrite` — keep a tag that already has a value (default), or replace it
-- `--template NAME` — run a saved rule template of ordered conditional field rules (dry run unless `--live`); cannot be combined with `--pattern` or `--action-group`
+- `--only-fill-blanks` / `--overwrite` — keep a tag that already has a value (default), or replace it; overrides the saved choice for this run only
+- `--template NAME` — run a saved rule template of ordered conditional field rules (dry run unless `--live`); cannot be combined with `--pattern` or `--action-group`; omitted, a saved template wins over a saved filename mode
 - `--preview` — with `--template`, force a dry run and print the file / field / before / after / rule table
 - `--save-template NAME` with repeatable `--rule JSON` — validate and save a rule template
 - `--list-templates` — list the saved rule templates and exit
@@ -862,6 +862,13 @@ With `--dry` the rewrites are computed and reported but nothing is written: no
 file is saved and no undo record is created. With a filename pattern the run is
 a dry run unless `--live` is passed, and it prints the parsed fields for every
 file so a mis-parse is visible before it is written.
+
+The window, the Master Driver card and this command share one saved value for
+Rule template, Saved group, Tag from filenames, Filename patterns and Only fill
+blank tags in `audio_suite_config.json`. An omitted optional flag uses the saved
+value: a saved rule template wins over a saved filename mode, which wins over
+the slash rule; a saved fill choice applies to filename mode and templates. An
+explicit flag overrides only its own setting for that run and is not saved.
 
 **Examples:**
 

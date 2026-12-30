@@ -1,3 +1,4 @@
+# Changed in 4.1.0: W4-3 Tag Field Updater sends its fill choice explicitly.
 # Changed in 4.1.0: W2-2 destination message; W3-2 apply-gain; UNDO args lock (3.5.1).
 # Changed in 3.5.1: the Album Art Normalizer batch step follows the UTIL Mode.
 # Changed in 3.2.0: the Channel Tools entry's sub-folder pair (REC-2).
@@ -1368,6 +1369,26 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
         assert "--overwrite" in args
+
+    def test_tag_field_updater_sends_default_fill_choice_explicitly(self):
+        """Changed in 4.1.0: the card value travels even when it is the default."""
+        state = _make_state()
+        state.tag_field_updater_filename_mode = _bool_var(True)
+        state.tag_field_updater_patterns = _str_var("%artist% - %title%")
+        state.tag_field_updater_only_fill_blanks = _bool_var(True)
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
+        assert "--only-fill-blanks" in args
+        assert "--overwrite" not in args
+
+    def test_tag_field_updater_template_sends_fill_choice_explicitly(self):
+        state = _make_state()
+        state.tag_field_updater_rule_template = _str_var("GenreClean")
+        state.tag_field_updater_only_fill_blanks = _bool_var(True)
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "tag_field_updater")[2]
+        assert "--only-fill-blanks" in args
+        assert "--overwrite" not in args
 
     def test_library_stats_exports_when_set(self):
         state = _make_state()

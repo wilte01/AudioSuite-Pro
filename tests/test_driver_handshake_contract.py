@@ -215,6 +215,7 @@ class _DriverState:
         "tag_field_updater_patterns": "",
         "tag_field_updater_action_group": "",
         "tag_field_updater_only_fill_blanks": True,
+        "tag_field_updater_rule_template": "",
         "library_stats_export_csv": "",
         "library_stats_export_json": "",
         "library_stats_export_m3u": "",

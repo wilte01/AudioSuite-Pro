@@ -17,6 +17,43 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Tag Field Updater parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-3).** New
+  `tag_field_updater/core/parameters.py` holds the five ordered specs
+  (`RULE_TEMPLATE`, `ACTION_GROUP`, `FILENAME_MODE`, `PATTERNS`,
+  `ONLY_FILL_BLANKS`), their shared labels, saved keys
+  (`tag_field_updater_rule_template`, `tag_field_updater_action_group`,
+  `tag_field_updater_filename_mode`, `tag_field_updater_patterns`,
+  `tag_field_updater_only_fill_blanks`), defaults, `DEFAULT_PATTERNS_TEXT`,
+  `REQUIRED_HINT`, `DRY_RUN_NOTE`, `MANAGEMENT_BUTTONS`, `STATE_VARIABLES`,
+  `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES` and the
+  name, switch and pattern normalisers. New `tag_field_updater/ui/rows.py`
+  shares the rule-template, saved-group, filename-switch, required-hint,
+  multi-line pattern-editor, blank-fill and dry-run-note builders plus
+  `load_group_values`, `save_group`, `split_pattern_lines` and idempotent
+  `trace_preferences`. `tag_field_updater/utils/config.py` reads and saves the
+  five values through `suite_config.load_shared_preference` with the old
+  nested card keys as fallback and exposes `PREFERENCE_SAVERS`.
+  `tag_field_updater/ui/setup_tab.py` builds the flat shared rows, and
+  `tag_field_updater/ui/app.py` seeds variables from the saved store, applies
+  only given CLI flags for the run, installs traces after the CLI apply and
+  saves user edits. `master_driver/ui/cards/tag_field_updater_card.py` uses
+  the same rows, management buttons and actions; `master_driver/state/app_state.py`
+  seeds the five variables from the shared store and declares them external
+  with their aliases; `master_driver/runner/arg_builder.py` emits an explicit
+  `--only-fill-blanks` or `--overwrite` for every launch.
+  `tag_field_updater/utils/cli_args.py` records `*_given` flags and defaults
+  from the specs; `tag_field_updater/cli.py` uses the saved active source and
+  fill choice when options are omitted and leaves the store untouched.
+  `tests/test_parameter_parity.py` adds `EXPECTED_TAG_FIELD_UPDATER`,
+  `TestTagFieldUpdaterParity` and makes all 33 surfaces live;
+  `tests/test_cli_preference_lock.py` adds the four CLI readers. New
+  `tag_field_updater/tests/test_parameters.py` and `test_rows.py`; expanded
+  config, CLI-args, CLI, app, card, app-state and runner tests cover the shared
+  store, legacy fallback, real-window/card lifecycle and run-only overrides.
+  Guides, DOCX files and the Tag Field Updater figure are updated; buyer
+  figures, the changed-in baseline and the plan decision log are updated; the
+  real `audio_suite_config.json` was not edited.
 - **Spectral Repair parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-2).** New
   `spectral_repair/core/parameters.py` holds the seven ordered specs

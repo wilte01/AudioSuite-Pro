@@ -116,6 +116,12 @@ Changed in 4.1.0: refreshes the sale-pack figures after Genre Sync parameter
 parity (W3-10) (201,689 production lines, 264,415 test lines, 466,104 total,
 17,565 collected tests, 617 modules, 62,684 Markdown lines, replacement range
 £300k - 874k, central ~466k) and adds superseded W3-9 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Tag Field Updater
+parameter parity (W4-3) (203,824 production lines, 268,969 test lines,
+472,793 total, 17,770 collected tests, 624 modules, 62,917 Markdown lines,
+replacement range £304k - 886k, central ~473k) and adds the superseded W4-2
+figures.
 """
 
 from __future__ import annotations
@@ -941,6 +947,33 @@ SUPERSEDED_FIGURES = (
     "872,226",
     "£299k - 872k (central ~465k)",
     "1,807",
+    "203,048",
+    "203,000",
+    "203k",
+    "267,490",
+    "267k",
+    "470,538",
+    "14,218",
+    "622",
+    "17,715",
+    "62,848",
+    "1,823",
+    "302,000",
+    "882,000",
+    "471,000",
+    "302,489",
+    "882,259",
+    "6,722",
+    "8,555",
+    "11,763",
+    "302k",
+    "471k",
+    "882k",
+    "£302k–£882k",
+    "£302k - 882k (central ~471k)",
+    "£302k / £471k / £882k",
+    "£30k–£265k",
+    "£70k–£117k",
 )
 
 

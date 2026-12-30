@@ -41,6 +41,9 @@ Changed in 4.1.0: W4-2 makes Spectral Repair live and compares its single
 Time (s): row with the 0 = to end rule, its operation and heal choices and its
 attenuation and FFT sliders across both surfaces; the Regions editor stays
 window-only with a card note.
+Changed in 4.1.0: W4-3 makes Tag Field Updater live and compares its rule
+template and saved group rows, filename switch, required hint, multi-line
+pattern box, blank-fill switch and dry-run note across both surfaces.
 """
 
 from __future__ import annotations
@@ -63,6 +66,7 @@ from channel_tools.core import parameters
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from master_driver.ui.cards import channel_tools_card
 from music_format_converter.core.formats import ALL_OUTPUT_FORMATS
+from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
 from tests.tk_cleanup import destroy_tk_tree
 
 
@@ -122,7 +126,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Spectral Repair", "§5.12", "live"),
     Surface("Tag-Based File Reorganizer", "§5.13", "live"),
     Surface("Tag Editor", "§5.14", "deferred", "Phase 4 wave not started"),
-    Surface("Tag Field Updater", "§5.15", "deferred", "Phase 4 wave not started"),
+    Surface("Tag Field Updater", "§5.15", "live"),
     Surface("Track Splitter", "§5.16", "live"),
     Surface("Audio Joiner", "§5.17", "deferred", "Phase 4 wave not started"),
     Surface("Pitch / Time", "§5.18", "deferred", "Phase 4 wave not started"),
@@ -681,6 +685,21 @@ EXPECTED_SPECTRAL_REPAIR: tuple[Control, ...] = (
 )
 
 
+#: The canonical Tag Field Updater contract from the plan's W4-3 row.
+TAG_FIELD_UPDATER_DEFAULT_PATTERNS = "\n".join(DEFAULT_PATTERNS)
+EXPECTED_TAG_FIELD_UPDATER: tuple[Control, ...] = (
+    Control(kind="choice", label="Rule template:", choices=(), default=""),
+    Control(kind="choice", label="Saved group:", choices=(), default=""),
+    Control(kind="switch", label="Tag from filenames", default=False),
+    Control(
+        kind="multiline",
+        label="Filename patterns:",
+        default=TAG_FIELD_UPDATER_DEFAULT_PATTERNS,
+    ),
+    Control(kind="switch", label="Only fill blank tags", default=True),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1074,6 +1093,7 @@ class TestRegistry:
             "Restoration (Declip)",
             "Spectral Repair",
             "Tag-Based File Reorganizer",
+            "Tag Field Updater",
             "Track Splitter",
         ]
 
@@ -2573,6 +2593,175 @@ class TestSpectralRepairParity:
         assert repair_parameters.TIME_RANGE_HINT in texts
 
 
+def _build_tag_field_updater_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Tag Field Updater window under the shared test parent."""
+    from tag_field_updater.ui.app import TagFieldUpdaterApp
+
+    monkeypatch.setattr(sys, "argv", ["tag_field_updater"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    TagFieldUpdaterApp(top)
+    return top
+
+
+def _tag_field_updater_state(parent: tk.Frame) -> SimpleNamespace:
+    """Return the card state variables Tag Field Updater reads."""
+    return SimpleNamespace(
+        module_toggles={"tag_field_updater": tk.BooleanVar(master=parent, value=True)},
+        tag_field_updater_rule_template=tk.StringVar(master=parent, value=""),
+        tag_field_updater_action_group=tk.StringVar(master=parent, value=""),
+        tag_field_updater_filename_mode=tk.BooleanVar(master=parent, value=False),
+        tag_field_updater_patterns=tk.StringVar(
+            master=parent, value=TAG_FIELD_UPDATER_DEFAULT_PATTERNS
+        ),
+        tag_field_updater_only_fill_blanks=tk.BooleanVar(master=parent, value=True),
+    )
+
+
+def _build_tag_field_updater_card(parent: tk.Frame) -> None:
+    """Build the Tag Field Updater card with the state it reads."""
+    from master_driver.ui.cards import tag_field_updater_card
+
+    state = _tag_field_updater_state(parent)
+    frame = tk.Frame(parent)
+    frame.pack()
+    tag_field_updater_card.build(frame, state)  # type: ignore[arg-type]
+
+
+def _all_button_texts(root_widget: tk.Misc) -> list[str]:
+    """Return every non-empty button text on both Tk and ttk buttons."""
+    from tkinter import ttk
+
+    texts: list[str] = []
+    for child in root_widget.winfo_children():
+        if isinstance(child, (tk.Button, ttk.Button)):
+            text = str(child.cget("text"))
+            if text:
+                texts.append(text)
+        texts.extend(_all_button_texts(child))
+    return texts
+
+
+class TestTagFieldUpdaterParity:
+    """W4-3: the Tag Field Updater window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from tag_field_updater.core import parameters as tag_parameters
+
+        specs = tag_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_TAG_FIELD_UPDATER
+        ]
+        assert [spec.kind for spec in specs] == [
+            "text",
+            "text",
+            "switch",
+            "multiline",
+            "switch",
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_TAG_FIELD_UPDATER
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "tag_field_updater_rule_template",
+            "tag_field_updater_action_group",
+            "tag_field_updater_filename_mode",
+            "tag_field_updater_patterns",
+            "tag_field_updater_only_fill_blanks",
+        ]
+        assert tag_parameters.PATTERNS.required_hint == (
+            "Required when Tag from filenames is ticked \u2014 at least one "
+            "filename pattern:"
+        )
+        assert tag_parameters.DRY_RUN_NOTE == (
+            "Filename parses and rule templates start in Dry Run; choose Live "
+            "Update to write."
+        )
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from tag_field_updater.core import parameters as tag_parameters
+
+        top = _build_tag_field_updater_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_TAG_FIELD_UPDATER)
+            assert tag_parameters.DRY_RUN_NOTE in _label_texts(top)
+            buttons = _all_button_texts(top)
+            for name in ("Load", "Save as...", "Edit..."):
+                assert name in buttons, name
+            assert "interactive-only" not in "\n".join(_label_texts(top))
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from tag_field_updater.core import parameters as tag_parameters
+
+        _build_tag_field_updater_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_TAG_FIELD_UPDATER)
+        assert tag_parameters.DRY_RUN_NOTE in _label_texts(card)
+        buttons = _all_button_texts(card)
+        for name in ("Load", "Save as...", "Edit..."):
+            assert name in buttons, name
+        assert "interactive-only" not in "\n".join(_label_texts(card))
+
+    def test_the_required_hint_hides_and_shows_on_both_surfaces(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from master_driver.ui.cards import tag_field_updater_card
+        from tag_field_updater.core import parameters as tag_parameters
+
+        top = _build_tag_field_updater_window(parent, monkeypatch)
+        try:
+            filename_check = next(
+                widget
+                for widget in _all_descendants(top)
+                if isinstance(widget, tk.Checkbutton)
+                and str(widget.cget("text")) == "Tag from filenames"
+            )
+            mode_var = str(filename_check.cget("variable"))
+            assert tag_parameters.REQUIRED_HINT not in _label_texts(top)
+            top.setvar(mode_var, True)
+            patterns_box = next(
+                widget
+                for widget in _all_descendants(top)
+                if isinstance(widget, tk.Text)
+            )
+            patterns_box.delete("1.0", "end")
+            patterns_box.edit_modified(True)
+            patterns_box.event_generate("<<Modified>>")
+            assert tag_parameters.REQUIRED_HINT in _label_texts(top)
+            patterns_box.insert("1.0", "%artist% - %title%")
+            patterns_box.edit_modified(True)
+            patterns_box.event_generate("<<Modified>>")
+            assert tag_parameters.REQUIRED_HINT not in _label_texts(top)
+        finally:
+            destroy_tk_tree(top)
+
+        state = _tag_field_updater_state(parent)
+        frame = tk.Frame(parent)
+        frame.pack()
+        tag_field_updater_card.build(frame, state)  # type: ignore[arg-type]
+        card = frame.winfo_children()[0]
+        state.tag_field_updater_patterns.set("")
+        assert tag_parameters.REQUIRED_HINT not in _label_texts(card)
+        state.tag_field_updater_filename_mode.set(True)
+        assert tag_parameters.REQUIRED_HINT in _label_texts(card)
+        state.tag_field_updater_patterns.set("%artist% - %title%")
+        assert tag_parameters.REQUIRED_HINT not in _label_texts(card)
+
+
 def _build_fingerprinter_window(
     parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
 ) -> tk.Toplevel:
@@ -3286,6 +3475,7 @@ class TestLiveToolExternalCardSettings:
                 {"fingerprinter_api_key", "fingerprinter_mb_token"},
             ),
             ("cd_ripper.core.parameters", set()),
+            ("tag_field_updater.core.parameters", set()),
         ],
     )
     def test_every_parameter_variable_is_external(

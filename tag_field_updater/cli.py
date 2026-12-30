@@ -28,6 +28,11 @@ before / after / rule table without writing; ``--save-template NAME`` with
 repeated ``--rule JSON`` stores one; ``--list-templates`` and
 ``--delete-template NAME`` manage them.  Existing action groups and the slash
 rule are unchanged.
+
+Changed in 4.1.0: an omitted option uses the shared saved setting (W4-3).  With
+no source flag the saved rule template wins, else a saved filename mode runs
+its saved patterns, else the slash rule runs.  An explicit flag overrides the
+saved choice for that run only and never writes the store.
 """
 
 from __future__ import annotations
@@ -51,6 +56,7 @@ from audio_suite_shared.cli_base import (
     folder_run_lock,
 )
 from audio_suite_shared.cli_schema import build_payload
+from tag_field_updater.core import parameters
 
 if TYPE_CHECKING:
     from tag_field_updater.core.processor import ProcessingResult
@@ -73,13 +79,17 @@ if TYPE_CHECKING:
     multiple=True,
     help=(
         "Filename pattern tried in order, e.g. '%track%. %artist% - %title%'. "
-        "Repeat for a fallback list; using one switches to the filename source."
+        "Repeat for a fallback list; using one switches to the filename source. "
+        "Omitting the flag uses the saved filename mode and patterns."
     ),
 )
 @click.option(
     "--action-group",
     default=None,
-    help="Load a named pattern set saved in the suite config.",
+    help=(
+        "Load a named pattern set saved in the suite config. Omitting the flag "
+        "uses the saved active source."
+    ),
 )
 @click.option(
     "--save-action-group",
@@ -95,14 +105,20 @@ if TYPE_CHECKING:
 @click.option(
     "--only-fill-blanks/--overwrite",
     "only_fill_blanks",
-    default=True,
-    help="In filename mode, keep a tag that already has a value (default).",
+    default=parameters.DEFAULT_ONLY_FILL_BLANKS,
+    help=(
+        "In filename mode, keep a tag that already has a value (default). "
+        "Omitting the flag uses the saved setting."
+    ),
 )
 @click.option(
     "--template",
     "rule_template",
     default=None,
-    help="Run a saved rule template of conditional field rules.",
+    help=(
+        "Run a saved rule template of conditional field rules. Omitting the "
+        "flag uses the saved active source."
+    ),
 )
 @click.option(
     "--preview",
@@ -216,14 +232,27 @@ def tag_update_cli(
     if rule_specs:
         raise click.UsageError("--rule needs --save-template.")
 
-    if preview and rule_template is None:
-        raise click.UsageError("--preview needs --template.")
-    if rule_template is not None and (patterns or action_group is not None):
+    ctx = click.get_current_context()
+    patterns_given = ctx.get_parameter_source("patterns") is not ParameterSource.DEFAULT
+    source_explicit = (
+        patterns_given or action_group is not None or rule_template is not None
+    )
+    if rule_template is not None and (patterns_given or action_group is not None):
         raise click.UsageError(
             "--template cannot be combined with --pattern or --action-group."
         )
+    # Changed in 4.1.0: no source flag means the saved active source, in the
+    # same order the window resolves it: rule template, then filename mode
+    # with its saved patterns, then the slash rule (D3, W4-3).
+    if not source_explicit:
+        saved_template_name = action_config.load_selected_template()
+        if saved_template_name:
+            rule_template = saved_template_name
+        elif action_config.load_filename_mode():
+            patterns = parameters.split_pattern_lines(action_config.load_patterns())
+    if preview and rule_template is None:
+        raise click.UsageError("--preview needs --template.")
 
-    ctx = click.get_current_context()
     effective_patterns, effective_fill = _resolve_patterns(
         ctx,
         patterns=patterns,
@@ -345,6 +374,8 @@ def _resolve_patterns(
     saved group's patterns, and an explicitly passed
     ``--only-fill-blanks``/``--overwrite`` beats the group's stored mode.  A
     group is a starting point, not an override of what the user just typed.
+    When no fill flag is passed, a named group supplies its stored mode;
+    otherwise the saved blank-fill preference supplies it (W4-3).
 
     Args:
         ctx: The click context, used to tell "passed" from "default".
@@ -362,7 +393,10 @@ def _resolve_patterns(
     from tag_field_updater.utils import config as action_config
 
     effective = tuple(patterns)
-    fill = only_fill_blanks
+    fill_explicit = (
+        ctx.get_parameter_source("only_fill_blanks") is not ParameterSource.DEFAULT
+    )
+    fill = only_fill_blanks if fill_explicit else action_config.load_only_fill_blanks()
 
     if action_group is not None:
         group = action_config.get_action_group(action_group)
@@ -373,7 +407,7 @@ def _resolve_patterns(
             )
         if not effective:
             effective = group.patterns
-        if ctx.get_parameter_source("only_fill_blanks") == ParameterSource.DEFAULT:
+        if not fill_explicit:
             fill = group.only_fill_blanks
 
     return effective, fill

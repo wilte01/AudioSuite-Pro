@@ -3,6 +3,7 @@
 Changed in 3.8.0: new module — covers each operation and condition, preview
 matching the applied result, dry-run and live writes on real files, rule
 template persistence beside action groups, and the CLI preview/list/save flow.
+Changed in 4.1.0: isolates the shared preference store for W4-3.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from typing import Any
 import pytest
 from pydub import AudioSegment
 
+from audio_suite_shared import suite_config
 from audio_suite_shared.tag_helper import read_editable_tags, write_editable_tag
 from tag_field_updater.core import rule_templates as rules
 from tag_field_updater.core.rule_templates import (
@@ -25,6 +27,17 @@ from tag_field_updater.core.rule_templates import (
     plan_rules,
     validate_rule,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep preference reads away from the developer's config (W4-3)."""
+    path = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", path)
+    monkeypatch.setattr(suite_config, "_LOCK_PATH", path.with_suffix(".json.lock"))
+    suite_config._invalidate_cache()
+    yield
+    suite_config._invalidate_cache()
 
 
 def _make_mp3(path: Path) -> Path:

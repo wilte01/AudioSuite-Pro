@@ -74,6 +74,10 @@ gain switch as ``--apply-gain`` or ``--no-apply-gain`` (W3-2).
 
 Changed in 4.1.0: the Spectral Repair entry falls back to the shared parameter
 definition's defaults instead of copied literals (W4-2).
+
+Changed in 4.1.0: the Tag Field Updater entry sends its fill choice explicitly
+for the run, so an omitted flag never lets the window substitute a saved
+preference (W4-3).
 """
 
 from __future__ import annotations
@@ -644,8 +648,14 @@ def _build_tag_field_updater_args(
     template = state.tag_field_updater_rule_template.get().strip()
     if template:
         args += ["--template", template]
-        if not state.tag_field_updater_only_fill_blanks.get():
-            args.append("--overwrite")
+        # Changed in 4.1.0: send the card's fill choice explicitly for this run
+        # even when it is the default, so the window never substitutes the
+        # saved preference for the value the batch shows (W4-3).
+        args.append(
+            "--only-fill-blanks"
+            if state.tag_field_updater_only_fill_blanks.get()
+            else "--overwrite"
+        )
         return args
     if state.tag_field_updater_filename_mode.get():
         patterns = [
@@ -662,8 +672,13 @@ def _build_tag_field_updater_args(
     group = state.tag_field_updater_action_group.get().strip()
     if group:
         args += ["--action-group", group]
-    if not state.tag_field_updater_only_fill_blanks.get():
-        args.append("--overwrite")
+    # Changed in 4.1.0: send the card's fill choice explicitly for this run
+    # (W4-3).
+    args.append(
+        "--only-fill-blanks"
+        if state.tag_field_updater_only_fill_blanks.get()
+        else "--overwrite"
+    )
     return args
 
 

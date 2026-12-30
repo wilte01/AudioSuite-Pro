@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W4-3 Tag Field Updater card uses the shared rows, management
+# buttons and idempotent preference traces.
 # Changed in 4.1.0: W4-1 Restoration card uses the shared specs, ordered stage
 # editor, card note and idempotent preference traces.
 # Changed in 4.1.0: W3-10 Genre Sync card uses the shared scope spec, row
@@ -1755,6 +1757,24 @@ class TestTagFieldUpdaterCard:
         _import.build(p2, state)
         p1.destroy()
         p2.destroy()
+
+    def test_management_buttons_and_shared_note_are_present(
+        self, parent, root, _import
+    ):
+        from tkinter import ttk
+
+        from tag_field_updater.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        buttons = {
+            str(button.cget("text"))
+            for button in _find_widgets_by_class(parent, ttk.Button)
+        }
+        assert {"Load", "Save as...", "Edit..."} <= buttons
+        labels = {str(label.cget("text")) for label in _find_labels(parent)}
+        assert parameters.DRY_RUN_NOTE in labels
+        assert parameters.PATTERNS.label in labels
 
 
 class TestTagEditorCard:
@@ -4359,10 +4379,12 @@ class TestDependencyOrderCards:
 
         self._assert_order(
             texts,
+            "Rule template:",
             "Saved group:",
-            "Tag from filenames (patterns below)",
+            "Tag from filenames",
             "Filename patterns:",
             "Only fill blank tags",
+            "Filename parses and rule templates start in Dry Run",
         )
 
     def test_stem_separator_two_stems_and_output_options_come_first(self, parent, root):

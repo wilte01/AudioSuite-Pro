@@ -37,6 +37,11 @@ order it receives them, which is the order the box lists them.
 
 Changed in 3.8.0: reads ``--template NAME``, the saved rule template the
 Master Driver card passes (plan WP-8).
+
+Changed in 4.1.0: records which flags the launcher actually gave
+(``patterns_given``, ``action_group_given``, ``only_fill_blanks_given`` and
+``rule_template_given``), so the window can apply only those values for the
+run and keep every saved preference the argv omitted (W4-3).
 """
 
 from __future__ import annotations
@@ -55,6 +60,8 @@ from audio_suite_shared.cli_helpers import looks_like_driver_argv as _shared_loo
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+
+from ..core import parameters
 
 logger = logging.getLogger(__name__)
 
@@ -79,11 +86,16 @@ class TagFieldUpdaterArgs(BaseCLIArgs):
     #: slash rule.
     patterns: tuple[str, ...] = ()
     #: A saved action group named by ``--action-group``; empty for none.
-    action_group: str = ""
+    action_group: str = parameters.DEFAULT_ACTION_GROUP
     #: ``--only-fill-blanks`` (the default) or ``--overwrite``.
-    only_fill_blanks: bool = True
+    only_fill_blanks: bool = parameters.DEFAULT_ONLY_FILL_BLANKS
     #: A saved rule template named by ``--template``; empty for none.
-    rule_template: str = ""
+    rule_template: str = parameters.DEFAULT_RULE_TEMPLATE
+    #: Whether the launcher gave each run-only option.
+    patterns_given: bool = False
+    action_group_given: bool = False
+    only_fill_blanks_given: bool = False
+    rule_template_given: bool = False
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -141,20 +153,25 @@ def parse(argv: list[str] | None = None) -> TagFieldUpdaterArgs:
         token = argv[i]
         if token == "--pattern" and i + 1 < len(argv):
             patterns.append(argv[i + 1])
+            args.patterns_given = True
             i += 2
             continue
         if token == "--action-group" and i + 1 < len(argv):
             args.action_group = argv[i + 1]
+            args.action_group_given = True
             i += 2
             continue
         if token == "--template" and i + 1 < len(argv):
             args.rule_template = argv[i + 1]
+            args.rule_template_given = True
             i += 2
             continue
         if token == "--overwrite":
             args.only_fill_blanks = False
+            args.only_fill_blanks_given = True
         elif token == "--only-fill-blanks":
             args.only_fill_blanks = True
+            args.only_fill_blanks_given = True
         else:
             consume_handshake_token(token, args, accepted=ACCEPTED_HANDSHAKE)
         i += 1

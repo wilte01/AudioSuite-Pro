@@ -144,9 +144,15 @@ An action group is a saved pattern list plus its write mode, stored in the suite
 - Save the patterns of the current run: `--save-action-group NAME`.
 - Run a saved group: `--action-group NAME`.
 - List what is saved: `--list-action-groups`.
-- In the GUI, choose a group in the Action group drop-down and click Load, or click Save as... to store the patterns currently in the box.
+- In the GUI, choose a group in the Saved group drop-down and click Load, or click Save as... to store the patterns currently in the box.
 
 An explicitly typed `--pattern` (and an explicitly passed `--only-fill-blanks`/`--overwrite`) wins over the group's saved values, so a group is a starting point rather than an override.
+
+### Saved Values and Run-Only Overrides
+
+The window, the Master Driver card and `audiosuite tag-update` share one saved value for each of five settings: Rule template, Saved group, Tag from filenames, Filename patterns and Only fill blank tags. The values are stored at the top level of `audio_suite_config.json` under `tag_field_updater_rule_template`, `tag_field_updater_action_group`, `tag_field_updater_filename_mode`, `tag_field_updater_patterns` and `tag_field_updater_only_fill_blanks`; an old card-only copy is read until the shared value is saved.
+
+A change on either surface is saved at once, and opening a window or starting a scan never saves. When a command-line option is omitted, the run uses the saved value: a saved rule template wins over a saved filename mode, which wins over the slash rule; a saved fill choice applies to filename mode and templates. An explicit `--template`, `--pattern`, `--action-group` or `--only-fill-blanks`/`--overwrite` overrides its own setting for that run only and does not change the saved value. A launcher launch from the Master Driver likewise passes the card's choice for that run only.
 
 ### Genre Values Still Follow the Slash Rule
 
@@ -158,7 +164,8 @@ A **rule template** is a named, ordered list of conditional field rules, saved i
 
 Each rule names one editable field and one operation: **set** a value, **replace** text, add a **prefix** or **suffix**, change **case** (Title, Upper or Lower), or run the **slash rule**. A rule can also carry a condition that decides whether it runs: **always**, the field **is empty** or **is not empty**, the field **equals**, **contains** or **matches a regular expression**, or the **filename matches** a pattern. Rules run from the top in order against a working copy of the file's tags, so a later rule sees the value an earlier rule produced.
 
-In the GUI, choose a saved template in the Rule Templates box or click **Edit...** to open the editor. Add, update, remove and reorder rules there, then **Save Template** or **Delete Template**. Selecting a template clears the filename source and ticks Dry Run, so a live run is a deliberate choice of Live Update.
+In the GUI, choose a saved template in the Rule template drop-down or click **Edit...** to open the editor.
+ Add, update, remove and reorder rules there, then **Save Template** or **Delete Template**. Selecting a template clears the filename source and ticks Dry Run, so a live run is a deliberate choice of Live Update.
 
 From the command line, `audiosuite tag-update DIR --template NAME` runs a saved template and defaults to a dry run, like filename mode; add `--live` to write. `--preview` forces a dry run and prints a table with the file, field, before value, after value and the rule that fired. Manage saved templates with `--save-template NAME --rule JSON` (repeat `--rule` for each rule), `--list-templates` and `--delete-template NAME`. `--template` cannot be combined with `--pattern` or `--action-group`.
 
@@ -182,15 +189,19 @@ The tab opens with the suite's **Run Controls** strip, in the same order and wit
 
 When Tag Field Updater is launched from the Master Driver, the source, Mode and Browse controls are locked. The driver owns that run — the values you see are exactly the arguments it passed — and the start button re-runs the same source and mode.
 
-**Action group: **Pick a saved pattern set and click Load to fill the switch, pattern box and blank-fill choice below, or click Save as... to store the current box under a new name.
+**Rule template: **Pick a saved rule template to run its conditional field rules in order, or click Edit... to add, edit, reorder, save or delete a template. The row reads `Rule template:` on both the window and the Master Driver card.
 
-**Rule template: **Pick a saved rule template to run its conditional field rules in order, or click Edit... to add, edit, reorder, save or delete a template.
+**Saved group: **Pick a saved pattern set and click Load to fill the switch, pattern box and blank-fill choice below, or click Save as... to store the current box under a new name. The row reads `Saved group:` on both surfaces and carries the same Load and Save as... buttons.
 
-**Tag from Filenames: **Switches the run to the filename source described above. Enabling it also ticks Dry Run, so the first run only reports what it parsed; untick Dry Run deliberately when the parse is right.
+**Tag from filenames: **Switches the run to the filename source described above. Enabling it also ticks Dry Run, so the first run only reports what it parsed; untick Dry Run deliberately when the parse is right. The same switch is on the Master Driver card, with the same label and place in the order.
 
-**Pattern box: **One pattern per line, tried from the top. The box opens with a sensible default list, scrolls when the list is longer than the panel, and grows with the window.
+**Required hint: **While Tag from filenames is ticked and the pattern box is empty, a red required hint says at least one filename pattern is needed; the card shows the same hint in the same place.
 
-**Only fill blank tags: **When ticked (the default), a parsed field never overwrites a tag that already has a value.
+**Pattern box: **The box is labelled `Filename patterns:` and takes one pattern per line, tried from the top. It shows the full default pattern list when no value is saved, scrolls when the list is longer than the panel, and grows with the window; the card uses the same multi-line editor.
+
+**Only fill blank tags: **When ticked (the default), a parsed field never overwrites a tag that already has a value. The card offers the same switch with the same label.
+
+Below the switch, both surfaces carry the same note: `Filename parses and rule templates start in Dry Run; choose Live Update to write.`
 
 The tool targets the custom TXXX fields ALBUMARTISTGENRE, ALBUMGENRE and ARTISTGENRE, plus the standard TIT1 (content group) and TCON (genre). The replacement rules — a bare '/' becomes '; ' while ' / ' is preserved, and only fields that already exist are touched — are documented in full in **Tag Fields Updated** and **Slash Replacement Rules** above.
 
@@ -226,15 +237,15 @@ Arguments:\
     DIRECTORY          Path to the music library (required)\
 \
 Options:\
-    --dry / --live   Run without writing changes (default: --live; with a pattern it is --dry unless you pass --live)\
+    --dry / --live   Run without writing changes (default: --live; a filename source or saved template is --dry unless you pass --live)\
     --json / --text      Output format (default: --text)\
     --no-plugin-tags     Skip tag processors contributed by enabled plugins\
-    --pattern TEXT       Filename pattern, repeatable and tried in order\
-    --action-group NAME  Load a saved pattern set from the suite config\
+    --pattern TEXT       Filename pattern, repeatable and tried in order; overrides any saved source for this run only\
+    --action-group NAME  Load a saved pattern set from the suite config; a saved fill choice applies\
     --save-action-group NAME  Save this run's patterns under this name\
     --list-action-groups List the saved action groups and exit\
-    --only-fill-blanks / --overwrite  Keep an existing tag (default) or replace it\
-    --template NAME      Run a saved rule template of conditional field rules (dry run unless --live)\
+    --only-fill-blanks / --overwrite  Keep an existing tag (default) or replace it; overrides the saved choice for this run only\
+    --template NAME      Run a saved rule template of conditional field rules (dry run unless --live); a saved template wins when omitted\
     --preview            With --template, print the file/field/before/after/rule table only\
     --save-template NAME Save the rules given with --rule under this name and exit\
     --rule JSON          Rule object for --save-template, repeatable\
@@ -242,7 +253,7 @@ Options:\
     --delete-template NAME  Delete a saved rule template and exit\
     --end / --no-end     Close the console window when the run finishes (the default), or keep it open until you close it\
 
-`--log-level LEVEL` (DEBUG, INFO, WARNING, ERROR) is an option of the `audiosuite` group, so put it before the command name.\
+With every optional flag omitted, the run follows the saved values shared with the window and the Master Driver card: a saved rule template wins over a saved filename mode, which wins over the slash rule; a saved fill choice applies. An explicit flag overrides only its own setting for that run and is not saved. `--log-level LEVEL` (DEBUG, INFO, WARNING, ERROR) is an option of the `audiosuite` group, so put it before the command name.\
 
 Examples:\
 \

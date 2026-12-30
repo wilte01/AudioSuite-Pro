@@ -1,4 +1,6 @@
 """
+Changed in 4.1.0: W4-3 shares Tag Field Updater's five settings and locks
+their window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W4-2 shares all seven Spectral Repair settings and locks
 their window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W2-4, W2-3, W2-2 and W2-1 shared saved preferences.
@@ -1024,7 +1026,6 @@ class TestCardSettingsPersistence:
         self, state, cfg_path, root
     ) -> None:
         state.spectral_start_s.set("1.5")
-        state.tag_field_updater_patterns.set("%artist% - %title%")
         state.duplicate_threshold.set("0.25")
         state.module_toggles["converter"].set(True)
         state.module_toggles["file_reorganizer"].set(True)
@@ -1034,7 +1035,6 @@ class TestCardSettingsPersistence:
         suite_config.load_card_settings(fresh)
 
         assert fresh.spectral_start_s.get() == "1.5"
-        assert fresh.tag_field_updater_patterns.get() == "%artist% - %title%"
         assert fresh.duplicate_threshold.get() == "0.25"
         assert fresh.module_toggles["converter"].get() is True
         assert fresh.module_toggles["file_reorganizer"].get() is True
@@ -3156,3 +3156,117 @@ class TestSpectralRepairSharedPreferences:
             "spectral_repair_n_fft",
         ):
             assert key not in data["card_settings"]
+
+
+class TestTagFieldUpdaterSharedPreferences:
+    """Changed in 4.1.0: W4-3 gives Tag Field Updater one saved store (D3)."""
+
+    def test_saved_values_seed_a_fresh_card_state(self, cfg_path, root) -> None:
+        from tag_field_updater.utils import config as prefs
+
+        prefs.save_selected_template("GenreClean")
+        prefs.save_selected_group("Bandcamp")
+        prefs.save_filename_mode(True)
+        prefs.save_patterns("%artist% - %title%\n%track% %title%")
+        prefs.save_only_fill_blanks(False)
+
+        fresh = AppState(master=root)
+
+        assert fresh.tag_field_updater_rule_template.get() == "GenreClean"
+        assert fresh.tag_field_updater_action_group.get() == "Bandcamp"
+        assert fresh.tag_field_updater_filename_mode.get() is True
+        assert (
+            fresh.tag_field_updater_patterns.get()
+            == "%artist% - %title%\n%track% %title%"
+        )
+        assert fresh.tag_field_updater_only_fill_blanks.get() is False
+
+    def test_a_card_change_saves_for_a_fresh_window(self, cfg_path, root) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import tag_field_updater_card
+        from tag_field_updater.utils import config as prefs
+
+        fresh = AppState(master=root)
+        frame = tk.Frame(root)
+        try:
+            tag_field_updater_card.build(frame, fresh)
+            fresh.tag_field_updater_rule_template.set("")
+            fresh.tag_field_updater_action_group.set("Bandcamp")
+            fresh.tag_field_updater_filename_mode.set(True)
+            fresh.tag_field_updater_patterns.set("%track% %title%")
+            fresh.tag_field_updater_only_fill_blanks.set(False)
+        finally:
+            frame.destroy()
+
+        assert prefs.load_selected_template() == ""
+        assert prefs.load_selected_group() == "Bandcamp"
+        assert prefs.load_filename_mode() is True
+        assert prefs.load_patterns() == "%track% %title%"
+        assert prefs.load_only_fill_blanks() is False
+
+    def test_card_settings_do_not_store_the_shared_keys(self, cfg_path, root) -> None:
+        from tag_field_updater.core import parameters
+
+        fresh = AppState(master=root)
+        fresh.tag_field_updater_action_group.set("Bandcamp")
+        fresh.tag_field_updater_only_fill_blanks.set(False)
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, cfg_path, root) -> None:
+        from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
+
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "tag_field_updater_rule_template": "OldTpl",
+                        "tag_field_updater_action_group": "OldGroup",
+                        "tag_field_updater_filename_mode": True,
+                        "tag_field_updater_patterns": "%artist% - %title%",
+                        "tag_field_updater_only_fill_blanks": False,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState(master=root)
+
+        assert fresh.tag_field_updater_rule_template.get() == "OldTpl"
+        assert fresh.tag_field_updater_action_group.get() == "OldGroup"
+        assert fresh.tag_field_updater_filename_mode.get() is True
+        assert fresh.tag_field_updater_patterns.get() == "%artist% - %title%"
+        assert fresh.tag_field_updater_only_fill_blanks.get() is False
+        assert fresh.tag_field_updater_patterns.get() != "\n".join(DEFAULT_PATTERNS)
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["tag_field_updater_rule_template"] == "OldTpl"
+        assert data["tag_field_updater_action_group"] == "OldGroup"
+        assert data["tag_field_updater_filename_mode"] is True
+        assert data["tag_field_updater_patterns"] == "%artist% - %title%"
+        assert data["tag_field_updater_only_fill_blanks"] is False
+        for key in (
+            "tag_field_updater_rule_template",
+            "tag_field_updater_action_group",
+            "tag_field_updater_filename_mode",
+            "tag_field_updater_patterns",
+            "tag_field_updater_only_fill_blanks",
+        ):
+            assert key not in data["card_settings"]
+
+    def test_the_five_state_variables_are_declared_external(self) -> None:
+        from tag_field_updater.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name

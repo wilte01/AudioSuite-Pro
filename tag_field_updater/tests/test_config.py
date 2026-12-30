@@ -10,16 +10,21 @@ understood is skipped rather than guessed at — a half-read pattern list would
 tag files nobody described.
 
 Changed in 2.2.0: new — F-01.
+Changed in 4.1.0: covers the five shared surface preferences, their legacy
+nested-card fallback and non-fatal write handling (W4-3).
 """
 
 from __future__ import annotations
 
+import json
+import logging
 from collections.abc import Generator
 from pathlib import Path
 
 import pytest
 
 from audio_suite_shared import suite_config
+from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
 from tag_field_updater.utils import config
 
 
@@ -135,3 +140,80 @@ class TestMalformedConfig:
         group = config.get_action_group("Odd")
         assert group is not None
         assert group.only_fill_blanks is True
+
+
+class TestSharedSurfacePreferences:
+    """Changed in 4.1.0: the five surface settings share one store (W4-3)."""
+
+    def test_fresh_store_returns_the_shared_defaults(self) -> None:
+        assert config.load_selected_template() == ""
+        assert config.load_selected_group() == ""
+        assert config.load_filename_mode() is False
+        assert config.load_patterns() == "\n".join(DEFAULT_PATTERNS)
+        assert config.load_only_fill_blanks() is True
+
+    def test_saved_values_round_trip_top_level(self) -> None:
+        config.save_selected_template("  GenreClean ")
+        config.save_selected_group("  Bandcamp ")
+        config.save_filename_mode(True)
+        config.save_patterns(" %artist% - %title% \n\n%track% %title% ")
+        config.save_only_fill_blanks(False)
+
+        assert config.load_selected_template() == "GenreClean"
+        assert config.load_selected_group() == "Bandcamp"
+        assert config.load_filename_mode() is True
+        assert config.load_patterns() == "%artist% - %title%\n%track% %title%"
+        assert config.load_only_fill_blanks() is False
+        data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        assert data["tag_field_updater_rule_template"] == "GenreClean"
+        assert data["tag_field_updater_action_group"] == "Bandcamp"
+        assert data["tag_field_updater_filename_mode"] is True
+        assert data["tag_field_updater_patterns"] == (
+            "%artist% - %title%\n%track% %title%"
+        )
+        assert data["tag_field_updater_only_fill_blanks"] is False
+
+    def test_unusable_saved_values_fall_back_to_defaults(self) -> None:
+        suite_config.save_value("tag_field_updater_rule_template", 42)
+        suite_config.save_value("tag_field_updater_action_group", None)
+        suite_config.save_value("tag_field_updater_filename_mode", "yes")
+        suite_config.save_value("tag_field_updater_patterns", "  \n")
+        suite_config.save_value("tag_field_updater_only_fill_blanks", "no")
+
+        assert config.load_selected_template() == ""
+        assert config.load_selected_group() == ""
+        assert config.load_filename_mode() is False
+        assert config.load_patterns() == "\n".join(DEFAULT_PATTERNS)
+        assert config.load_only_fill_blanks() is True
+
+    def test_legacy_nested_card_values_are_read_until_shared_saved(self) -> None:
+        suite_config.save_value(
+            "card_settings",
+            {
+                "tag_field_updater_rule_template": "OldTpl",
+                "tag_field_updater_action_group": "OldGroup",
+                "tag_field_updater_filename_mode": True,
+                "tag_field_updater_patterns": "%artist% - %title%",
+                "tag_field_updater_only_fill_blanks": False,
+            },
+        )
+
+        assert config.load_selected_template() == "OldTpl"
+        assert config.load_selected_group() == "OldGroup"
+        assert config.load_filename_mode() is True
+        assert config.load_patterns() == "%artist% - %title%"
+        assert config.load_only_fill_blanks() is False
+
+        config.save_patterns("%track% %title%")
+        assert config.load_patterns() == "%track% %title%"
+
+    def test_a_failed_preference_write_is_non_fatal(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        def _boom(key: str, value: object) -> None:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(suite_config, "save_value", _boom)
+        with caplog.at_level(logging.WARNING):
+            config.save_patterns("%artist% - %title%")
+        assert "Could not save patterns config" in caplog.text

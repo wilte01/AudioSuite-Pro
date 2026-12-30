@@ -19,16 +19,24 @@ Changed in 3.8.0: rule templates (named ordered lists of conditional field
 rules) are stored next to the action groups under
 ``tag_field_updater_rule_templates``; the action-group format and functions
 are unchanged (plan WP-8).
+
+Changed in 4.1.0: the five surface settings (rule template, saved group,
+filename mode, pattern text and blank-fill mode) live in one top-level shared
+store; an old nested ``card_settings`` copy is read through
+``suite_config.load_shared_preference`` until a shared value is saved (W4-3).
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from audio_suite_shared import suite_config
+from audio_suite_shared.parameter_spec import ParameterSpec
 
+from ..core import parameters
 from ..core.rule_templates import (
     FieldRule,
     RuleTemplate,
@@ -285,3 +293,87 @@ def delete_rule_template(name: str) -> bool:
     }
     suite_config.save_value(RULE_TEMPLATES_KEY, stored)
     return True
+
+
+def _load_stored(spec: ParameterSpec) -> object:
+    """Return a saved surface setting from the shared or legacy store."""
+    legacy_name = parameters.STATE_VARIABLES[spec.key]
+    return suite_config.load_shared_preference(
+        spec.saved_key, None, legacy_key=legacy_name
+    )
+
+
+def _save_value(
+    spec: ParameterSpec, value: object, normalizer: Callable[[object], object]
+) -> None:
+    """Persist one normalized surface setting, keeping a failed write non-fatal."""
+    try:
+        suite_config.save_value(spec.saved_key, normalizer(value))
+    except Exception as exc:  # noqa: BLE001 - a failed preference write is harmless
+        logger.warning("Could not save %s config: %s", spec.key, exc, exc_info=True)
+
+
+def load_selected_template() -> str:
+    """Return the saved rule-template name, or blank when unset."""
+    return parameters.normalize_rule_template(_load_stored(parameters.RULE_TEMPLATE))
+
+
+def save_selected_template(value: object) -> None:
+    """Persist the selected rule-template name."""
+    _save_value(parameters.RULE_TEMPLATE, value, parameters.normalize_rule_template)
+
+
+def load_selected_group() -> str:
+    """Return the saved action-group name, or blank when unset."""
+    return parameters.normalize_action_group(_load_stored(parameters.ACTION_GROUP))
+
+
+def save_selected_group(value: object) -> None:
+    """Persist the selected action-group name."""
+    _save_value(parameters.ACTION_GROUP, value, parameters.normalize_action_group)
+
+
+def load_filename_mode() -> bool:
+    """Return whether the filename source is switched on, default off."""
+    return bool(
+        parameters.normalize_filename_mode(_load_stored(parameters.FILENAME_MODE))
+    )
+
+
+def save_filename_mode(value: object) -> None:
+    """Persist the filename-source switch."""
+    _save_value(parameters.FILENAME_MODE, value, parameters.normalize_filename_mode)
+
+
+def load_patterns() -> str:
+    """Return the saved pattern lines, or the shared default pattern set."""
+    return parameters.normalize_patterns(_load_stored(parameters.PATTERNS))
+
+
+def save_patterns(value: object) -> None:
+    """Persist the pattern box's text in canonical line form."""
+    _save_value(parameters.PATTERNS, value, parameters.normalize_patterns)
+
+
+def load_only_fill_blanks() -> bool:
+    """Return whether tags are only filled when blank, default on."""
+    return bool(
+        parameters.normalize_only_fill_blanks(_load_stored(parameters.ONLY_FILL_BLANKS))
+    )
+
+
+def save_only_fill_blanks(value: object) -> None:
+    """Persist the blank-fill write mode."""
+    _save_value(
+        parameters.ONLY_FILL_BLANKS, value, parameters.normalize_only_fill_blanks
+    )
+
+
+#: Parameter key -> saver for the surface that traces a variable.
+PREFERENCE_SAVERS: dict[str, Callable[[object], None]] = {
+    parameters.RULE_TEMPLATE.key: save_selected_template,
+    parameters.ACTION_GROUP.key: save_selected_group,
+    parameters.FILENAME_MODE.key: save_filename_mode,
+    parameters.PATTERNS.key: save_patterns,
+    parameters.ONLY_FILL_BLANKS.key: save_only_fill_blanks,
+}

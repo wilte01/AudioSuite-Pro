@@ -111,6 +111,10 @@ nested card settings (W3-8).
 Changed in 4.1.0: Tempo Analyzer's naming scheme and scope seed from the tool's
 shared store and are declared externally saved with aliases for their old
 nested card settings (W3-9).
+Changed in 4.1.0: Tag Field Updater's rule template, saved group, filename
+mode, pattern text and blank-fill mode seed from the tool's shared store and
+are declared externally saved with aliases for their old nested card settings
+(W4-3).
 """
 
 from __future__ import annotations
@@ -249,7 +253,13 @@ from stem_separator.core.models import DEFAULT_MODEL
 from stem_separator.core.models import (
     DEFAULT_SAMPLE_RATE as STEM_SAMPLE_RATE,
 )
-from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
+from tag_field_updater.core.parameters import (
+    CARD_SETTING_ALIASES as TAG_FIELD_UPDATER_CARD_SETTING_ALIASES,
+)
+from tag_field_updater.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as TAG_FIELD_UPDATER_EXTERNAL_CARD_SETTINGS,
+)
+from tag_field_updater.utils import config as tag_field_updater_config
 from tempo_analyzer.core.parameters import (
     CARD_SETTING_ALIASES as TEMPO_CARD_SETTING_ALIASES,
 )
@@ -465,6 +475,7 @@ class AppState:
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
         + RESTORATION_EXTERNAL_CARD_SETTINGS
         + SPECTRAL_REPAIR_EXTERNAL_CARD_SETTINGS
+        + TAG_FIELD_UPDATER_EXTERNAL_CARD_SETTINGS
         + TEMPO_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
@@ -482,6 +493,7 @@ class AppState:
         **REPLAYGAIN_CARD_SETTING_ALIASES,
         **RESTORATION_CARD_SETTING_ALIASES,
         **SPECTRAL_REPAIR_CARD_SETTING_ALIASES,
+        **TAG_FIELD_UPDATER_CARD_SETTING_ALIASES,
         **TEMPO_CARD_SETTING_ALIASES,
     }
     """All tkinter variables for the Master Driver, grouped logically.
@@ -493,6 +505,36 @@ class AppState:
             variables live in the same interpreter as the widgets that
             display them.
     """
+
+    def _init_tag_field_updater(self, master: tk.Misc | None) -> None:
+        """Create the Tag Field Updater card's saved settings.
+
+        Kept out of ``__init__`` so that method stays inside its statement
+        budget as tools are added.
+
+        Args:
+            master: The Tk master the variables are bound to.
+        """
+        # Changed in 3.4.0: the window's Tag from Filenames block; Changed in
+        # 3.8.0: a saved rule template is the third source (WP-8).
+        # Changed in 4.1.0: W4-3 seeds all five settings from the shared saved
+        # store, so the card opens on what the window saved and both pattern
+        # editors open on the full default pattern set.
+        self.tag_field_updater_rule_template = tk.StringVar(
+            master, value=tag_field_updater_config.load_selected_template()
+        )
+        self.tag_field_updater_action_group = tk.StringVar(
+            master, value=tag_field_updater_config.load_selected_group()
+        )
+        self.tag_field_updater_filename_mode = tk.BooleanVar(
+            master, value=tag_field_updater_config.load_filename_mode()
+        )
+        self.tag_field_updater_patterns = tk.StringVar(
+            master, value=tag_field_updater_config.load_patterns()
+        )
+        self.tag_field_updater_only_fill_blanks = tk.BooleanVar(
+            master, value=tag_field_updater_config.load_only_fill_blanks()
+        )
 
     def _init_spectral_repair(self, master: tk.Misc | None) -> None:
         """Create the Spectral Repair card's saved settings.
@@ -1035,19 +1077,9 @@ class AppState:
         )
 
         # ── Tag Field Updater controls ───────────────────────────────────────
-        # Changed in 3.4.0: the window's Tag from Filenames block.  The pattern
-        # starts at the first of the tool's own defaults and the mode starts
-        # off, so a run that never touches it is the slash rule it always was.
-        self.tag_field_updater_filename_mode = tk.BooleanVar(master, value=False)
-        # Changed in 3.4.0: the box's several patterns, one per line, and the
-        # saved group that can fill them.
-        self.tag_field_updater_patterns = tk.StringVar(
-            master, value=DEFAULT_PATTERNS[0]
-        )
-        self.tag_field_updater_action_group = tk.StringVar(master, value="")
-        self.tag_field_updater_only_fill_blanks = tk.BooleanVar(master, value=True)
-        # Changed in 3.8.0: a saved rule template is the third source (WP-8).
-        self.tag_field_updater_rule_template = tk.StringVar(master, value="")
+        # Changed in 4.1.0: W4-3 seeds all five settings from the shared saved
+        # store in their own helper (D3).
+        self._init_tag_field_updater(master)
 
         # ── Pitch / Time controls ────────────────────────────────────────────
         # The card emits one mode, never both: the tool's command refuses a
