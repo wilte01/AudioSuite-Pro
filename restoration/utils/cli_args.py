@@ -1,6 +1,6 @@
 """cli_args.py — Launcher argument parsing for the Restoration (declip) tool.
 
-The Master Driver appends this tool's two options after the shared positional
+The Master Driver appends this tool's options after the shared positional
 block, so the parser reads the fixed slots and then the option pairs:
 
     argv[0]  - program name
@@ -32,6 +32,10 @@ validated here, so a bad value is refused before a run starts (F-M4
 order #6).
 Changed in 3.6.0: ``--stages`` and ``--diagnose`` are read and validated
 here (WP-3).
+
+Changed in 4.1.0: each option records whether the argv gave it, bounds and
+steps come from the shared parameter definition and are checked through
+``slider_value_error``, and defaults come from that definition too (W4-1).
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ from dataclasses import dataclass
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs, validate_folder_path
 from audio_suite_shared.cli_helpers import (
     consume_handshake_token,
+    mode_flag_given,
     print_tool_usage_error,
     read_positional_handshake,
 )
@@ -50,15 +55,11 @@ from audio_suite_shared.cli_helpers import looks_like_driver_argv as _shared_loo
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import AudioConfigurationError
+from audio_suite_shared.parameter_spec import slider_value_error
 
+from ..core import parameters
 from ..core.chain import parse_stage_names
-from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
-from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
-from ..core.dereverb import DEFAULT_RT60_S
-from ..core.file_processor import MODES
-from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 
 logger = logging.getLogger(__name__)
 
@@ -79,18 +80,29 @@ ACCEPTED_HANDSHAKE = frozenset(
 class RestorationArgs(BaseCLIArgs):
     """Parsed Restoration launcher arguments."""
 
-    recursive: bool = DEFAULT_RECURSIVE_SCAN
-    mode: str = "declip"
-    threshold: float = DEFAULT_THRESHOLD
-    run_ms: int = DEFAULT_MAX_RUN_MS
-    crackle_ratio: float = DEFAULT_RATIO
-    crackle_max_ms: float = DEFAULT_MAX_WIDTH_MS
-    wow_drift_cents: float = DEFAULT_DRIFT_CENTS
-    dereverb_rt60: float = DEFAULT_RT60_S
-    stages: str = ""
+    recursive: bool = bool(parameters.RECURSIVE.default)
+    mode: str = str(parameters.MODE.default)
+    threshold: float = float(parameters.THRESHOLD.default)
+    run_ms: int | float = parameters.MAX_RUN.default
+    crackle_ratio: float = float(parameters.CRACKLE_RATIO.default)
+    crackle_max_ms: float = float(parameters.CRACKLE_MAX_MS.default)
+    wow_drift_cents: float = float(parameters.WOW_DRIFT.default)
+    dereverb_rt60: float = float(parameters.DEREVERB_RT60.default)
+    stages: str = str(parameters.STAGES.default)
     diagnose: bool = False
     clear_logs: bool = False
     parallel_run: bool = False
+    threshold_given: bool = False
+    run_ms_given: bool = False
+    mode_given: bool = False
+    crackle_ratio_given: bool = False
+    crackle_max_ms_given: bool = False
+    wow_drift_cents_given: bool = False
+    dereverb_rt60_given: bool = False
+    stages_given: bool = False
+    recursive_given: bool = False
+    diagnose_given: bool = False
+    live_mode_given: bool = False
 
 
 def looks_like_driver_argv(argv: list[str] | None = None) -> bool:
@@ -131,26 +143,38 @@ def _read_options(argv: list[str], args: RestorationArgs) -> None:
             try:
                 if token == "--mode":
                     args.mode = value
+                    args.mode_given = True
                 elif token == "--threshold":
                     args.threshold = float(value)
+                    args.threshold_given = True
                 elif token == "--max-run-ms":
-                    args.run_ms = int(float(value))
+                    number = float(value)
+                    args.run_ms = int(number) if number.is_integer() else number
+                    args.run_ms_given = True
                 elif token == "--crackle-ratio":
                     args.crackle_ratio = float(value)
+                    args.crackle_ratio_given = True
                 elif token == "--crackle-max-ms":
                     args.crackle_max_ms = float(value)
+                    args.crackle_max_ms_given = True
                 elif token == "--wow-drift-cents":
                     args.wow_drift_cents = float(value)
+                    args.wow_drift_cents_given = True
                 elif token == "--stages":
                     args.stages = value
+                    args.stages_given = True
                 else:
                     args.dereverb_rt60 = float(value)
+                    args.dereverb_rt60_given = True
             except ValueError:
                 logger.warning("Ignoring non-numeric %s %r", token, value)
             index += 2
             continue
         if token == "--diagnose":
             args.diagnose = True
+            args.diagnose_given = True
+        if token in {"--recursive", "--no-recursive"}:
+            args.recursive_given = True
         consume_handshake_token(token, args, accepted=ACCEPTED_HANDSHAKE)
         index += 1
 
@@ -165,8 +189,9 @@ def parse(argv: list[str] | None = None) -> RestorationArgs:
         The parsed arguments.
 
     Raises:
-        SystemExit: With code 1 when the folder path is not a directory, the
-            threshold is outside ``(0.0, 1.0]``, or the run width is below 1 ms.
+        SystemExit: With code 1 when the folder path is not a directory, an
+            option is outside its parameter bounds or step, or a stage name is
+            unknown.
     """
     if argv is None:
         argv = sys.argv
@@ -177,24 +202,27 @@ def parse(argv: list[str] | None = None) -> RestorationArgs:
 
     args.folder_path = argv[1]
     read_positional_handshake(argv, args, mode_idx=2, start_idx=3, end_idx=4)
+    args.live_mode_given = mode_flag_given(argv)
     _read_options(argv, args)
 
     errors = validate_folder_path(args.folder_path)
-    if not 0.0 < args.threshold <= 1.0:
-        errors.append(f"--threshold must be in (0.0, 1.0], got {args.threshold}")
-    if args.run_ms < 1:
-        errors.append(f"--max-run-ms must be >= 1, got {args.run_ms}")
-    if args.mode not in MODES:
-        errors.append(f"--mode must be one of {list(MODES)}, got {args.mode!r}")
-    if args.crackle_ratio <= 1.0:
-        errors.append(f"--crackle-ratio must be > 1.0, got {args.crackle_ratio}")
-    if args.crackle_max_ms <= 0.0:
-        errors.append(f"--crackle-max-ms must be > 0, got {args.crackle_max_ms}")
-    if args.wow_drift_cents <= 0.0:
-        errors.append(f"--wow-drift-cents must be > 0, got {args.wow_drift_cents}")
-    if args.dereverb_rt60 <= 0.0:
-        errors.append(f"--dereverb-rt60 must be > 0, got {args.dereverb_rt60}")
-    if args.stages:
+    if args.mode not in parameters.MODE.stored_values():
+        errors.append(
+            f"--mode must be one of {list(parameters.MODE.stored_values())}, "
+            f"got {args.mode!r}"
+        )
+    for spec, option, value in (
+        (parameters.THRESHOLD, "--threshold", args.threshold),
+        (parameters.MAX_RUN, "--max-run-ms", args.run_ms),
+        (parameters.CRACKLE_RATIO, "--crackle-ratio", args.crackle_ratio),
+        (parameters.CRACKLE_MAX_MS, "--crackle-max-ms", args.crackle_max_ms),
+        (parameters.WOW_DRIFT, "--wow-drift-cents", args.wow_drift_cents),
+        (parameters.DEREVERB_RT60, "--dereverb-rt60", args.dereverb_rt60),
+    ):
+        error = slider_value_error(spec, value)
+        if error:
+            errors.append(f"{option}: {error}")
+    if args.stages_given:
         try:
             parse_stage_names(args.stages)
         except AudioConfigurationError as exc:

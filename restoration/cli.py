@@ -12,6 +12,11 @@ order #6).
 Changed in 3.2.0: the ``--recursive``/``--no-recursive`` scan pair (REC-2).
 Changed in 3.6.0: ``--stages`` runs an ordered chain and ``--diagnose``
 reports measured recommendations without writing (WP-3).
+
+Changed in 4.1.0: defaults, choices, bounds and steps come from the shared
+parameter definition, every slider is checked through ``slider_value_error``,
+and an omitted option uses the saved preference from the window.  An explicit
+``--mode`` without ``--stages`` ignores any saved chain for that run (W4-1).
 """
 
 from __future__ import annotations
@@ -32,16 +37,26 @@ from audio_suite_shared.cli_base import (
     finish_run,
 )
 from audio_suite_shared.cli_schema import build_payload
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import AudioConfigurationError
+from audio_suite_shared.parameter_spec import ParameterSpec, slider_value_error
 
+from .core import parameters
 from .core.chain import Stage, stages_from_names
-from .core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
-from .core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
-from .core.dereverb import DEFAULT_RT60_S
-from .core.file_processor import CHAIN_OPERATION, MODES, diagnose_directory
+from .core.file_processor import CHAIN_OPERATION, diagnose_directory
 from .core.file_processor import run_restoration as _run_restoration
-from .core.wow_flutter import DEFAULT_DRIFT_CENTS
+from .utils import config as prefs
+
+
+def _slider_callback(spec: ParameterSpec) -> object:
+    """Return a Click callback that refuses a bad shared slider value."""
+
+    def _validate(ctx: click.Context, param: click.Parameter, value: object) -> object:
+        error = slider_value_error(spec, value)
+        if error:
+            raise click.BadParameter(error, ctx=ctx, param=param)
+        return value
+
+    return _validate
 
 
 @cli.command()
@@ -50,64 +65,99 @@ from .core.wow_flutter import DEFAULT_DRIFT_CENTS
 @_opt_json
 @click.option(
     "--threshold",
-    default=DEFAULT_THRESHOLD,
+    default=float(parameters.THRESHOLD.default),
     show_default=True,
     type=float,
-    help="Fraction of a file's own peak that counts as clipped.",
+    callback=_slider_callback(parameters.THRESHOLD),
+    help=(
+        "Fraction of a file's own peak that counts as clipped. Omitting the "
+        "flag uses the saved setting; this value is the fallback."
+    ),
 )
 @click.option(
     "--max-run-ms",
-    default=DEFAULT_MAX_RUN_MS,
+    default=float(parameters.MAX_RUN.default),
     show_default=True,
-    type=int,
-    help="Longest clipped plateau to reconstruct, in milliseconds (declip mode).",
+    type=float,
+    callback=_slider_callback(parameters.MAX_RUN),
+    help=(
+        "Longest clipped plateau to reconstruct, in milliseconds (declip mode). "
+        "Omitting the flag uses the saved setting; this value is the fallback."
+    ),
 )
 @click.option(
     "--mode",
     "mode",
-    default="declip",
+    default=parameters.MODE.default,
     show_default=True,
-    type=click.Choice(list(MODES)),
-    help="Which repair to apply: declip, decrackle, wowflutter or dereverb.",
+    type=click.Choice(list(parameters.MODE.display_values())),
+    help=(
+        "Which repair to apply: declip, decrackle, wowflutter or dereverb. "
+        "An explicit --mode without --stages ignores any saved chain; "
+        "omitting the flag uses the saved setting."
+    ),
 )
 @click.option(
     "--crackle-ratio",
-    default=DEFAULT_RATIO,
+    default=float(parameters.CRACKLE_RATIO.default),
     show_default=True,
     type=float,
-    help="How far above the local median a sample must sit to be a click.",
+    callback=_slider_callback(parameters.CRACKLE_RATIO),
+    help=(
+        "How far above the local median a sample must sit to be a click. "
+        "Omitting the flag uses the saved setting; this value is the fallback."
+    ),
 )
 @click.option(
     "--crackle-max-ms",
-    default=DEFAULT_MAX_WIDTH_MS,
+    default=float(parameters.CRACKLE_MAX_MS.default),
     show_default=True,
     type=float,
-    help="Longest run still treated as a click, in milliseconds.",
+    callback=_slider_callback(parameters.CRACKLE_MAX_MS),
+    help=(
+        "Longest run still treated as a click, in milliseconds. Omitting the "
+        "flag uses the saved setting; this value is the fallback."
+    ),
 )
 @click.option(
     "--wow-drift-cents",
-    default=DEFAULT_DRIFT_CENTS,
+    default=float(parameters.WOW_DRIFT.default),
     show_default=True,
     type=float,
-    help="Pitch drift below which a file is left alone, in cents.",
+    callback=_slider_callback(parameters.WOW_DRIFT),
+    help=(
+        "Pitch drift below which a file is left alone, in cents. Omitting the "
+        "flag uses the saved setting; this value is the fallback."
+    ),
 )
 @click.option(
     "--recursive/--no-recursive",
     "recursive",
-    default=DEFAULT_RECURSIVE_SCAN,
-    help="Also read the selected folder's sub-folders.",
+    default=bool(parameters.RECURSIVE.default),
+    help=(
+        "Also read the selected folder's sub-folders. Omitting the flag uses "
+        "the saved setting; this value is the fallback."
+    ),
 )
 @click.option(
     "--dereverb-rt60",
-    default=DEFAULT_RT60_S,
+    default=float(parameters.DEREVERB_RT60.default),
     show_default=True,
     type=float,
-    help="Reverberation time the correction assumes, in seconds (dereverb mode).",
+    callback=_slider_callback(parameters.DEREVERB_RT60),
+    help=(
+        "Reverberation time the correction assumes, in seconds (dereverb "
+        "mode). Omitting the flag uses the saved setting; this value is the "
+        "fallback."
+    ),
 )
 @click.option(
     "--stages",
-    default=None,
-    help="Ordered stages to run, e.g. declip,decrackle; overrides --mode.",
+    default=str(parameters.STAGES.default),
+    help=(
+        "Ordered stages to run, e.g. declip,decrackle; overrides --mode. "
+        "Omitting the flag uses the saved stages unless --mode is given."
+    ),
 )
 @click.option(
     "--diagnose",
@@ -120,7 +170,7 @@ def declip(
     dry_run: bool,
     json: bool,
     threshold: float,
-    max_run_ms: int,
+    max_run_ms: float,
     mode: str,
     crackle_ratio: float,
     crackle_max_ms: float,
@@ -141,30 +191,49 @@ def declip(
     runs an ordered chain in one undoable batch; ``--diagnose`` measures and
     recommends stages, writing nothing.
     """
-    if not 0.0 < threshold <= 1.0:
-        # The DSP refuses these too (AudioConfigurationError), but raising there
-        # would surface as a traceback instead of Click's exit-2 usage message.
-        raise click.BadParameter(
-            "must be greater than 0 and at most 1", param_hint="'--threshold'"
+    from click.core import ParameterSource
+
+    ctx = click.get_current_context()
+    mode_source = ctx.get_parameter_source("mode")
+    stages_source = ctx.get_parameter_source("stages")
+    # A flag the user did not pass means "what the window last used", not a
+    # second default written here: the window and a headless run must let the
+    # same files through the same thresholds.
+    if ctx.get_parameter_source("threshold") is ParameterSource.DEFAULT:
+        threshold = float(prefs.load_threshold())
+    if ctx.get_parameter_source("max_run_ms") is ParameterSource.DEFAULT:
+        max_run_ms = float(prefs.load_max_run())
+    if mode_source is ParameterSource.DEFAULT:
+        mode = prefs.load_mode()
+    if ctx.get_parameter_source("crackle_ratio") is ParameterSource.DEFAULT:
+        crackle_ratio = float(prefs.load_crackle_ratio())
+    if ctx.get_parameter_source("crackle_max_ms") is ParameterSource.DEFAULT:
+        crackle_max_ms = float(prefs.load_crackle_max_ms())
+    if ctx.get_parameter_source("wow_drift_cents") is ParameterSource.DEFAULT:
+        wow_drift_cents = float(prefs.load_wow_drift())
+    if ctx.get_parameter_source("dereverb_rt60") is ParameterSource.DEFAULT:
+        dereverb_rt60 = float(prefs.load_dereverb_rt60())
+    if ctx.get_parameter_source("recursive") is ParameterSource.DEFAULT:
+        recursive = prefs.load_recursive()
+    if stages_source is ParameterSource.DEFAULT:
+        stages = (
+            None
+            if mode_source is not ParameterSource.DEFAULT
+            else (prefs.load_stages() or None)
         )
-    if max_run_ms < 1:
-        raise click.BadParameter("must be at least 1", param_hint="'--max-run-ms'")
-    if crackle_ratio <= 1.0:
-        raise click.BadParameter(
-            "must be greater than 1", param_hint="'--crackle-ratio'"
-        )
-    if crackle_max_ms <= 0.0:
-        raise click.BadParameter(
-            "must be greater than 0", param_hint="'--crackle-max-ms'"
-        )
-    if wow_drift_cents <= 0.0:
-        raise click.BadParameter(
-            "must be greater than 0", param_hint="'--wow-drift-cents'"
-        )
-    if dereverb_rt60 <= 0.0:
-        raise click.BadParameter(
-            "must be greater than 0", param_hint="'--dereverb-rt60'"
-        )
+
+    for spec, value, hint in (
+        (parameters.THRESHOLD, threshold, "'--threshold'"),
+        (parameters.MAX_RUN, max_run_ms, "'--max-run-ms'"),
+        (parameters.CRACKLE_RATIO, crackle_ratio, "'--crackle-ratio'"),
+        (parameters.CRACKLE_MAX_MS, crackle_max_ms, "'--crackle-max-ms'"),
+        (parameters.WOW_DRIFT, wow_drift_cents, "'--wow-drift-cents'"),
+        (parameters.DEREVERB_RT60, dereverb_rt60, "'--dereverb-rt60'"),
+    ):
+        error = slider_value_error(spec, value)
+        if error:
+            raise click.BadParameter(error, param_hint=hint)
+    max_run_ms = int(max_run_ms)
 
     chosen_stages = (
         _parse_stages(

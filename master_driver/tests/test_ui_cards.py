@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W4-1 Restoration card uses the shared specs, ordered stage
+# editor, card note and idempotent preference traces.
 # Changed in 4.1.0: W3-10 Genre Sync card uses the shared scope spec, row
 # builder and idempotent preference trace.
 # Changed in 4.1.0: W3-9 Tempo Analyzer card uses the shared parameter specs,
@@ -3353,6 +3355,20 @@ class TestAlbumArtNormalizerCardExecuted:
 
 
 class TestRestorationCardExecuted:
+    @pytest.fixture(autouse=True)
+    def _isolated_preferences(self, tmp_path, monkeypatch):
+        """Keep the card's live preference saves away from the real config."""
+        import audio_suite_shared.suite_config as suite_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        yield
+        suite_config._invalidate_cache()
+
     @staticmethod
     @pytest.fixture()
     def _import():
@@ -3374,6 +3390,75 @@ class TestRestorationCardExecuted:
         _import.build(parent, state)
         variables = [str(b.cget("variable")) for b in _find_checkbuttons(parent)]
         assert any(str(state.restoration_recursive) in v for v in variables)
+
+    def test_canonical_labels_and_diagnose_note(self, parent, root, _import):
+        from restoration.core import parameters
+
+        _import.build(parent, self._state(root))
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        labels += [str(b.cget("text")) for b in _find_checkbuttons(parent)]
+        for label in (
+            "Include subfolders",
+            "Stages:",
+            "Mode:",
+            "Clipping threshold:",
+            "Max plateau width (ms):",
+            "Click ratio over median:",
+            "Max click width (ms):",
+            "Minimum drift (cents):",
+            "Reverb time (s):",
+        ):
+            assert label in labels, label
+        assert parameters.DIAGNOSE_CARD_NOTE in labels
+        assert parameters.STAGES_HINT in labels
+        assert "Stages (optional):" not in labels
+        assert "Repair mode:" not in labels
+        assert "Chain presets:" not in labels
+
+    def test_stage_editor_replaces_the_free_text_entry(self, parent, root, _import):
+        state = self._state(root)
+        _import.build(parent, state)
+        entries = _find_entries(parent)
+        assert all(
+            str(entry.cget("textvariable")) != str(state.restore_stages)
+            for entry in entries
+        )
+        listboxes = _find_widgets_by_class(parent, tk.Listbox)
+        assert len(listboxes) == 1
+        listbox = listboxes[0]
+        assert listbox.master.winfo_children()[0].cget("text") == "Stages:"
+        buttons = [
+            str(button.cget("text"))
+            for button in _find_widgets_by_class(parent, tk.Button)
+        ]
+        assert {"Add Stage", "Remove", "Up", "Down"} <= set(buttons)
+        assert "Diagnose" not in buttons
+
+    def test_stage_editor_buttons_update_the_shared_value(self, parent, root, _import):
+        from restoration.utils import config as prefs
+
+        state = self._state(root)
+        _import.build(parent, state)
+        listbox = _find_widgets_by_class(parent, tk.Listbox)[0]
+        buttons = {
+            str(button.cget("text")): button
+            for button in _find_widgets_by_class(parent, tk.Button)
+        }
+        state.restore_mode.set("decrackle")
+        buttons["Add Stage"].invoke()
+        assert state.restore_stages.get() == "decrackle"
+        assert [listbox.get(i) for i in range(listbox.size())] == ["decrackle"]
+        assert prefs.load_stages() == "decrackle"
+        state.restore_mode.set("declip")
+        buttons["Add Stage"].invoke()
+        assert state.restore_stages.get() == "decrackle,declip"
+        listbox.selection_clear(0, tk.END)
+        listbox.selection_set(1)
+        buttons["Up"].invoke()
+        assert state.restore_stages.get() == "declip,decrackle"
+        buttons["Remove"].invoke()
+        assert state.restore_stages.get() == "decrackle"
+        assert prefs.load_stages() == "decrackle"
 
 
 class TestStemSeparatorCard:
@@ -4293,14 +4378,16 @@ class TestDependencyOrderCards:
         self._assert_order(texts, "Sample rate:", "Model:", "Device:")
         self._assert_order(texts, "Two stems: vocals and instrumental", "Stems:")
 
-    def test_restoration_stages_precede_repair_mode(self, parent, root):
+    def test_restoration_stages_precede_mode(self, parent, root):
         from master_driver.ui.cards import restoration_card
 
         state = _make_state(root)
         restoration_card.build(parent, state)
         texts = self._texts(parent)
 
-        self._assert_order(texts, "Stages (optional):", "Repair mode:")
+        self._assert_order(texts, "Stages:", "Mode:")
+        assert "Stages (optional):" not in texts
+        assert "Repair mode:" not in texts
 
     def test_pitch_time_mode_precedes_both_sliders(self, parent, root):
         from master_driver.ui.cards import pitch_time_card

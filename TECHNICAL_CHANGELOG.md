@@ -17,6 +17,57 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Restoration parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-1).** New
+  `restoration/core/parameters.py` holds the nine ordered specs (`RECURSIVE`,
+  `STAGES`, `MODE`, `THRESHOLD`, `MAX_RUN`, `CRACKLE_RATIO`,
+  `CRACKLE_MAX_MS`, `WOW_DRIFT`, `DEREVERB_RT60`), their shared labels,
+  defaults, bounds, steps, choices, saved keys (`restoration_recursive`,
+  `restore_stages`, `restore_mode`, `restore_threshold`, `restore_max_run`,
+  `restore_crackle_ratio`, `restore_crackle_max_ms`, `restore_wow_drift`,
+  `restore_dereverb_rt60`), the `STATE_VARIABLES`, `WINDOW_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES`, `SLIDER_NORMALIZERS`,
+  `STAGES_HINT`, `DIAGNOSE_CARD_NOTE` and the mode, stage and slider
+  normalisers. New `restoration/utils/config.py` reads and saves all nine
+  settings through `suite_config.load_shared_preference` with the old nested
+  card key as fallback, keeps failed writes non-fatal and exposes
+  `PREFERENCE_SAVERS`. New `restoration/ui/rows.py` shares the ordered-list
+  name helpers, the button row and the idempotent `trace_preferences()` helper
+  over a new `ordered_list_row()` builder in `audio_suite_shared/ui_rows.py`.
+  `restoration/ui/setup_tab.py` rebuilds the flat Setup tab from the specs: no
+  group headings or Chain presets, the shared ordered `Stages:` editor and
+  hint, Mode and the six sliders, with Diagnose kept window-only (D6).
+  `restoration/ui/app.py` seeds every variable from the shared store, sets
+  `SAVE_RUN_SETTINGS_ON_START = False`, starts with an empty stage list (Mode
+  only), applies only CLI-given values for that run without saving, installs
+  write traces after `_apply_cli_args` through `_persist_preferences`, keeps
+  folder-only launches on saved settings, schedules deferred auto-start and
+  removes the run-start saves, chain-preset workflow and
+  `UniversalCLIHandler` path. `restoration/utils/cli_args.py` adds
+  `*_given` flags for the nine settings, mode and diagnose, validates strict
+  bounds and steps through `slider_value_error`, rejects explicit empty
+  stages and records explicit tokens. `restoration/cli.py` builds its choices
+  and defaults from the specs, falls back to saved preferences when an option
+  is omitted and validates bounds and steps as usage errors.
+  `master_driver/ui/cards/restoration_card.py` replaces the free-text Stages
+  entry with the shared ordered editor, labels and sliders from the specs, the
+  window hint and card Diagnose note, and idempotent preference and listbox
+  traces. `master_driver/state/app_state.py` seeds all nine variables from the
+  shared store and declares them external with their legacy aliases.
+  `tests/test_parameter_parity.py` adds `EXPECTED_RESTORATION`,
+  `TestRestorationParity`, Listbox capture and the
+  `restoration.core.parameters` external-card setting entry, and makes
+  Restoration live. `tests/test_cli_preference_lock.py` adds the nine loader
+  mappings and readers, and `tests/test_recursive_scan_default.py` reads
+  Restoration's scope through the loader. New
+  `restoration/tests/test_parameters.py` and `test_config.py`; expanded CLI,
+  CLI-args, setup-tab, app (including isolated-config real-window lifecycle,
+  folder-only, user-edit and deferred auto-start tests), card, AppState,
+  parity, recursive-default and preference-lock tests cover the shared store,
+  legacy fallback, run-only overrides, user edits and the empty stage default.
+  Guides, DOCX files and the Restoration Setup figure are
+  updated; buyer figures, the changed-in baseline and the plan decision log
+  are updated; the real `audio_suite_config.json` was not edited.
 - **Genre Sync parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W3-10).** New
   `genre_sync/core/parameters.py` holds the shared `RECURSIVE` spec

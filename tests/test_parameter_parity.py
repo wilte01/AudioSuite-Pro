@@ -35,6 +35,8 @@ Changed in 4.1.0: W3-9 makes Tempo Analyzer live and adds the canonical
 Include subfolders and Tempo Naming Scheme: controls shared by both surfaces.
 Changed in 4.1.0: W3-10 makes Genre Sync live and adds its Include subfolders
 control shared by both surfaces.
+Changed in 4.1.0: W4-1 makes Restoration (Declip) live and compares its ordered
+stage-list editor, mode choice and six sliders across both surfaces.
 """
 
 from __future__ import annotations
@@ -112,7 +114,7 @@ SURFACES: tuple[Surface, ...] = (
     ),
     Surface("Spectral Viewer", "§5.9", "deferred", "Phase 4 wave not started"),
     Surface("Duplicate Finder", "§5.10", "deferred", "Phase 4 wave not started"),
-    Surface("Restoration (Declip)", "§5.11", "deferred", "Phase 4 wave not started"),
+    Surface("Restoration (Declip)", "§5.11", "live"),
     Surface("Spectral Repair", "§5.12", "deferred", "Phase 4 wave not started"),
     Surface("Tag-Based File Reorganizer", "§5.13", "live"),
     Surface("Tag Editor", "§5.14", "deferred", "Phase 4 wave not started"),
@@ -580,6 +582,67 @@ EXPECTED_GENRE_SYNC: tuple[Control, ...] = (
 )
 
 
+#: The canonical Restoration (Declip) contract from the plan's W4-1 row.
+EXPECTED_RESTORATION: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(kind="ordered_list", label="Stages:", default=""),
+    Control(
+        kind="choice",
+        label="Mode:",
+        choices=("declip", "decrackle", "wowflutter", "dereverb"),
+        default="declip",
+    ),
+    Control(
+        kind="slider",
+        label="Clipping threshold:",
+        bounds=(0.5, 1.0),
+        step=0.01,
+        default=0.98,
+        value_text="",
+    ),
+    Control(
+        kind="slider",
+        label="Max plateau width (ms):",
+        bounds=(1.0, 100.0),
+        step=1.0,
+        default=50.0,
+        value_text="",
+    ),
+    Control(
+        kind="slider",
+        label="Click ratio over median:",
+        bounds=(2.0, 10.0),
+        step=0.1,
+        default=4.0,
+        value_text="",
+    ),
+    Control(
+        kind="slider",
+        label="Max click width (ms):",
+        bounds=(1.0, 20.0),
+        step=0.5,
+        default=2.0,
+        value_text="",
+    ),
+    Control(
+        kind="slider",
+        label="Minimum drift (cents):",
+        bounds=(0.5, 20.0),
+        step=0.5,
+        default=3.0,
+        value_text="",
+    ),
+    Control(
+        kind="slider",
+        label="Reverb time (s):",
+        bounds=(0.2, 2.0),
+        step=0.1,
+        default=0.6,
+        value_text="",
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -800,6 +863,15 @@ def _controls(root_widget: tk.Misc) -> list[Control]:
                     value_text=_slider_value_text(widget),
                 )
             )
+        elif isinstance(widget, tk.Listbox):
+            items = [str(widget.get(index)) for index in range(widget.size())]
+            found.append(
+                Control(
+                    kind="ordered_list",
+                    label=_row_label(widget),
+                    default=",".join(items),
+                )
+            )
         elif isinstance(widget, tk.Text):
             found.append(
                 Control(
@@ -826,7 +898,31 @@ def _controls(root_widget: tk.Misc) -> list[Control]:
         for child in widget.winfo_children():
             walk(child)
 
-    walk(root_widget)
+    # A full window also builds its Processing and Results tabs; the parameter
+    # contract is the Setup tab's controls, so read only the first tab when
+    # the window has a notebook.
+    start: tk.Misc = root_widget
+    notebooks = [
+        widget
+        for widget in _all_descendants(root_widget)
+        if isinstance(widget, ttk.Notebook)
+    ]
+    if notebooks:
+        tabs = notebooks[0].tabs()
+        if tabs:
+            first_tab = notebooks[0].nametowidget(tabs[0])
+            if isinstance(first_tab, tk.Misc):
+                start = first_tab
+    walk(start)
+    return found
+
+
+def _all_descendants(widget: tk.Misc) -> list[tk.Misc]:
+    """Return every widget under *widget*, depth first."""
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_all_descendants(child))
     return found
 
 
@@ -937,6 +1033,7 @@ class TestRegistry:
             "CD Ripper",
             "Music Format Converter",
             "Channel Tools",
+            "Restoration (Declip)",
             "Tag-Based File Reorganizer",
             "Track Splitter",
         ]
@@ -2102,6 +2199,152 @@ class TestGenreSyncParity:
         assert _controls(card) == list(EXPECTED_GENRE_SYNC)
 
 
+def _build_restoration_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Restoration window under the shared test parent."""
+    from restoration.ui.app import RestorationApp
+
+    monkeypatch.setattr(sys, "argv", ["restoration"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    RestorationApp(top)
+    return top
+
+
+def _build_restoration_card(parent: tk.Frame) -> None:
+    """Build the Restoration card with the state it reads."""
+    from master_driver.ui.cards import restoration_card
+
+    state = SimpleNamespace(
+        module_toggles={"restoration": tk.BooleanVar(master=parent, value=True)},
+        restoration_recursive=tk.BooleanVar(master=parent, value=False),
+        restore_mode=tk.StringVar(master=parent, value="declip"),
+        restore_stages=tk.StringVar(master=parent, value=""),
+        restore_threshold=tk.StringVar(master=parent, value="0.98"),
+        restore_max_run=tk.StringVar(master=parent, value="50"),
+        restore_crackle_ratio=tk.StringVar(master=parent, value="4"),
+        restore_crackle_max_ms=tk.StringVar(master=parent, value="2"),
+        restore_wow_drift=tk.StringVar(master=parent, value="3"),
+        restore_dereverb_rt60=tk.StringVar(master=parent, value="0.6"),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    restoration_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestRestorationParity:
+    """W4-1: the Restoration window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from restoration.core import parameters as restoration_parameters
+
+        specs = restoration_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_RESTORATION
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_RESTORATION
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_RESTORATION
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_RESTORATION
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "restoration_recursive",
+            "restore_stages",
+            "restore_mode",
+            "restore_threshold",
+            "restore_max_run",
+            "restore_crackle_ratio",
+            "restore_crackle_max_ms",
+            "restore_wow_drift",
+            "restore_dereverb_rt60",
+        ]
+        assert restoration_parameters.EXTERNAL_CARD_SETTINGS == tuple(
+            spec.saved_key for spec in specs
+        )
+        assert restoration_parameters.CARD_SETTING_ALIASES == {
+            spec.saved_key: spec.saved_key for spec in specs
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from restoration.cli import declip as declip_command
+        from restoration.core import parameters as restoration_parameters
+        from restoration.utils.cli_args import RestorationArgs
+
+        args = RestorationArgs()
+        assert args.recursive is bool(restoration_parameters.RECURSIVE.default)
+        assert args.mode == restoration_parameters.MODE.default
+        assert args.threshold == restoration_parameters.THRESHOLD.default
+        assert args.run_ms == restoration_parameters.MAX_RUN.default
+        assert args.crackle_ratio == restoration_parameters.CRACKLE_RATIO.default
+        assert args.crackle_max_ms == restoration_parameters.CRACKLE_MAX_MS.default
+        assert args.wow_drift_cents == restoration_parameters.WOW_DRIFT.default
+        assert args.dereverb_rt60 == restoration_parameters.DEREVERB_RT60.default
+        assert args.stages == restoration_parameters.STAGES.default
+        click_defaults = {param.name: param.default for param in declip_command.params}
+        assert click_defaults["mode"] == restoration_parameters.MODE.default
+        assert click_defaults["threshold"] == restoration_parameters.THRESHOLD.default
+        assert click_defaults["max_run_ms"] == restoration_parameters.MAX_RUN.default
+        assert (
+            click_defaults["crackle_ratio"]
+            == restoration_parameters.CRACKLE_RATIO.default
+        )
+        assert (
+            click_defaults["crackle_max_ms"]
+            == restoration_parameters.CRACKLE_MAX_MS.default
+        )
+        assert (
+            click_defaults["wow_drift_cents"]
+            == restoration_parameters.WOW_DRIFT.default
+        )
+        assert (
+            click_defaults["dereverb_rt60"]
+            == restoration_parameters.DEREVERB_RT60.default
+        )
+        assert click_defaults["recursive"] is bool(
+            restoration_parameters.RECURSIVE.default
+        )
+        assert click_defaults["stages"] == restoration_parameters.STAGES.default
+        mode_param = next(
+            param for param in declip_command.params if param.name == "mode"
+        )
+        assert tuple(mode_param.type.choices) == (
+            restoration_parameters.MODE.display_values()
+        )
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_restoration_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_RESTORATION)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_restoration_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_RESTORATION)
+
+    def test_the_card_states_that_diagnose_is_window_only(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from restoration.core import parameters as restoration_parameters
+
+        _build_restoration_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert restoration_parameters.DIAGNOSE_CARD_NOTE in _label_texts(card)
+
+
 def _build_fingerprinter_window(
     parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
 ) -> tk.Toplevel:
@@ -2799,6 +3042,7 @@ class TestLiveToolExternalCardSettings:
             ("replaygain_analyzer.core.parameters", set()),
             ("album_genre_tagger.core.parameters", set()),
             ("genre_sync.core.parameters", set()),
+            ("restoration.core.parameters", set()),
             ("album_art_sync.core.parameters", set()),
             ("bpm_analyzer.core.parameters", set()),
             ("key_detector.core.parameters", set()),

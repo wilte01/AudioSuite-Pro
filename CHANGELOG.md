@@ -23,6 +23,28 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Restoration card and window now show the same controls with the same
+  wording and saved values.** Both surfaces use `Mode:`, `Clipping threshold:`,
+  `Max plateau width (ms):`, `Click ratio over median:`, `Max click width
+  (ms):`, `Minimum drift (cents):` and `Reverb time (s):`. The card replaces
+  its free-text Stages box with the window's ordered `Stages:` list editor
+  (Add Stage, Remove, Up and Down), the same hint and an empty default; an
+  empty list runs the single Mode stage, and Remove may empty the list. The
+  window loses its group headings and Chain presets controls. The card carries
+  a note that Diagnose is available in the window or with `audiosuite declip
+  --diagnose`. The scope, stage list, mode and six sliders are saved
+  once and shared between the window and the card, so either surface opens on
+  the value the other last saved; an old card-only saved value is read until a
+  shared value is saved, after which the shared value wins. A folder-only
+  launch keeps the saved settings, and an explicit command-line flag overrides
+  only its own setting for that run without changing the saved value; omitting
+  a command-line option now uses the saved value too. The command line refuses
+  a threshold off the 0.50-1.00 range or 0.01 step, a plateau width outside
+  1-100 whole milliseconds, a click ratio outside 2.0-10.0 in 0.1 steps, a
+  click width outside 1.0-20.0 ms in 0.5 steps, a drift outside 0.5-20.0 cents
+  in 0.5 steps, a reverb time outside 0.2-2.0 seconds in 0.1 steps, an empty
+  `--stages` list and an unknown stage name with a message instead of clamping
+  it.
 - **Genre Sync card and window now show the same control with the same
   wording and saved value.** Both surfaces label the scope `Include subfolders`.
   The setting is saved once and shared between the window and the card, so

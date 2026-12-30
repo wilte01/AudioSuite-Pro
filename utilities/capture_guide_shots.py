@@ -51,6 +51,8 @@ capturing machine's last saved run.
 Changed in 4.1.0: ``load_shared_preference`` is answered from the same in-memory
 store, so the CD Ripper setup figure shows the default output folder and values
 rather than the capturing machine's saved CD Ripper preferences (W2-3).
+Changed in 4.1.0: the Restoration plan comment follows its flat Setup tab
+(W4-1).
 Changed in 3.8.0: the Tag Editor setup figure shows the Library Grid filled in
 place inside Setup, through the window's own ``_fill_grid`` and the invented
 sample album's rows (D51).
@@ -2023,10 +2025,10 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         "restoration",
         "restoration.ui.app",
         "RestorationApp",
-        # 684 is the size the window opens at.  The tab's settings continue
-        # below it - at 800 the de-crackle panel merely joins the frame and the
-        # switch and start button are still past the bottom edge - so the figure
-        # shows the top of the tab, which is what the caption claims.
+        # 684 is the size the window opens at.  The flat Setup tab starts with
+        # the stage-list editor and continues through the mode and sliders
+        # below it, so the figure shows the top of the tab, which is what the
+        # caption claims.
         window=(900, 684),
         populate=GENERIC_POPULATE,
     ),

@@ -17,10 +17,14 @@ Changed in 3.0.0: the mode-aware validation, the driver's de-crackle options,
 the preset round trip and the completion label (F-M4 order #6).
 Changed in 3.6.0: stage-list editing, chain presets and diagnosis confirmation
 (WP-3).
+Changed in 4.1.0: W4-1 locks the shared preferences, run-only CLI overrides
+and real-window/card lifecycle.
 """
 
 from __future__ import annotations
 
+import json
+import sys
 import threading
 import tkinter as tk
 from collections.abc import Iterator
@@ -92,6 +96,8 @@ def shell(mode: str = DRY_RUN) -> RestorationApp:
     app._audition_original = None
     app._audition_result = None
     app.set_audition_state = MagicMock()
+    app._chain_stages = []
+    app._selected_stage = 0
     return app
 
 
@@ -223,6 +229,15 @@ class TestDriverOptions:
                 crackle_max_ms=3.0,
                 wow_drift_cents=4.0,
                 dereverb_rt60=0.9,
+                threshold_given=True,
+                run_ms_given=True,
+                mode_given=True,
+                crackle_ratio_given=True,
+                crackle_max_ms_given=True,
+                wow_drift_cents_given=True,
+                dereverb_rt60_given=True,
+                stages_given=False,
+                recursive_given=False,
             )
         )
 
@@ -241,6 +256,7 @@ class TestDriverOptions:
             MagicMock(
                 folder_path="",
                 live_mode=True,
+                live_mode_given=True,
                 auto_start=False,
                 auto_end=True,
                 clear_logs=True,
@@ -292,6 +308,7 @@ class TestDriverOptions:
             MagicMock(
                 folder_path="",
                 live_mode=False,
+                live_mode_given=True,
                 auto_start=False,
                 auto_end=False,
                 clear_logs=False,
@@ -375,15 +392,14 @@ class TestStageChainEditing:
         assert app._selected_stage == 2
         assert app._chain_stages[-1].mode == "declip"
 
-    def test_remove_keeps_at_least_one_stage(self) -> None:
+    def test_remove_allows_an_empty_stage_list(self) -> None:
         app = self._chain_app()
         app._selected_stage = 1
         app._remove_stage()
         assert [stage.mode for stage in app._chain_stages] == ["declip"]
-        with patch("restoration.ui.app.messagebox") as box:
-            app._remove_stage()
-        box.showwarning.assert_called_once()
-        assert len(app._chain_stages) == 1
+        app._remove_stage()
+        assert app._chain_stages == []
+        assert app._current_chain()[0].mode == "declip"
 
     def test_move_down_and_up_reorder_the_chain(self) -> None:
         app = self._chain_app()
@@ -458,31 +474,10 @@ class TestStageChainEditing:
             "decrackle",
         ]
 
-    def test_chain_preset_callbacks_use_the_chain_store(self) -> None:
-        from restoration.core.chain import Stage
-
-        app = self._chain_app()
-        saved = (Stage(mode="decrackle"), Stage(mode="declip"))
-        with (
-            patch("restoration.ui.app.save_chain_preset") as save,
-            patch(
-                "restoration.ui.app.list_chain_presets",
-                return_value=["vinyl"],
-            ),
-            patch("restoration.ui.app.load_chain_preset", return_value=saved),
-            patch("restoration.ui.app.delete_chain_preset") as delete,
-        ):
-            app.recursive.get.return_value = False
-            app._save_chain_preset("vinyl")
-            save.assert_called_once()
-            assert save.call_args.args[0] == "vinyl"
-            app._load_chain_preset("vinyl")
-            assert [stage.mode for stage in app._chain_stages] == [
-                "decrackle",
-                "declip",
-            ]
-            app._delete_chain_preset("vinyl")
-            delete.assert_called_once_with("vinyl")
+    def test_chain_presets_are_not_offered_in_the_window(self) -> None:
+        assert not hasattr(RestorationApp, "_save_chain_preset")
+        assert not hasattr(RestorationApp, "_load_chain_preset")
+        assert not hasattr(RestorationApp, "_delete_chain_preset")
 
 
 class TestDiagnosisConfirmation:
@@ -903,7 +898,8 @@ class TestDriverParity:
             "parallel_run",
         }
         cli_options = {field.name for field in fields(RestorationArgs)} - shared
-        assert cli_options == {
+        given_flags = {name for name in cli_options if name.endswith("_given")}
+        assert cli_options - given_flags == {
             "recursive",
             "mode",
             "threshold",
@@ -914,6 +910,19 @@ class TestDriverParity:
             "dereverb_rt60",
             "stages",
             "diagnose",
+        }
+        assert given_flags == {
+            "threshold_given",
+            "run_ms_given",
+            "mode_given",
+            "crackle_ratio_given",
+            "crackle_max_ms_given",
+            "wow_drift_cents_given",
+            "dereverb_rt60_given",
+            "stages_given",
+            "recursive_given",
+            "diagnose_given",
+            "live_mode_given",
         }
 
         class _Var:
@@ -948,6 +957,16 @@ class TestDriverParity:
             stages="decrackle,declip",
             diagnose=True,
             recursive=True,
+            threshold_given=True,
+            run_ms_given=True,
+            mode_given=True,
+            crackle_ratio_given=True,
+            crackle_max_ms_given=True,
+            wow_drift_cents_given=True,
+            dereverb_rt60_given=True,
+            stages_given=True,
+            diagnose_given=True,
+            recursive_given=True,
         )
         app._apply_tool_cli_options(parsed)
         assert [stage.mode for stage in app._chain_stages] == [
@@ -1067,10 +1086,10 @@ class TestCompletionSeam:
 
 
 class TestRecursiveScope:
-    """The scope is saved, snapshotted and stated in the report (REC-2)."""
+    """The scope is snapshotted and stated in the report (REC-2)."""
 
     def test_the_choice_is_saved_and_handed_to_the_worker(self, tmp_path: Path) -> None:
-        from unittest.mock import call, patch
+        from unittest.mock import patch
 
         app = shell()
         app.folder_path = MagicMock()
@@ -1091,10 +1110,481 @@ class TestRecursiveScope:
         ):
             app.start_processing()
 
-        assert call("restoration_recursive", True) in save.call_args_list
+        save.assert_not_called()
         args = app._start_worker.call_args.args[1]
         assert args[-1] is True, "the worker lost the scope"
         assert any(line.startswith("Sub-folders:") for line in args[-2])
+
+
+@pytest.fixture()
+def isolated_restoration_prefs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """Keep preference reads and writes away from the developer's config."""
+    from audio_suite_shared import suite_config
+
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
+
+
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W4-1: edits save, and CLI overrides never rewrite the saved store."""
+
+    @pytest.fixture(autouse=True)
+    def _isolate(self, isolated_restoration_prefs: Path) -> None:
+        """Give every lifecycle test its own config file."""
+
+    @staticmethod
+    def _build(root: tk.Tk, monkeypatch: pytest.MonkeyPatch, argv: list[str]):
+        top = tk.Toplevel(root)
+        top.withdraw()
+        scheduled = []
+        monkeypatch.setattr(
+            top,
+            "after",
+            lambda delay, fn, *args, **kwargs: scheduled.append(fn) or "after#0",
+        )
+        monkeypatch.setattr(sys, "argv", argv)
+        with (
+            patch(
+                "audio_suite_shared.suite_app.bootstrap_tool_app",
+                return_value=(MagicMock(), None),
+            ),
+            patch(
+                "restoration.ui.app._suite_config.load_last_directory",
+                return_value="",
+            ),
+        ):
+            try:
+                app = RestorationApp(top)
+            except Exception:
+                top.destroy()
+                raise
+        root.update()
+        return app, top, scheduled
+
+    @staticmethod
+    def _close_window(top: tk.Toplevel) -> None:
+        for timer_id in top.tk.call("after", "info"):
+            top.after_cancel(str(timer_id))
+        top.destroy()
+
+    @staticmethod
+    def _saved_snapshot() -> dict[str, object]:
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        return json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+
+    def test_fresh_window_opens_on_the_saved_default(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app, top, _ = self._build(root, monkeypatch, ["Restoration.pyw"])
+        try:
+            assert app.recursive.get() is False
+            assert app.mode_var.get() == "declip"
+            assert app.stages_var.get() == ""
+            assert app._chain_stages == []
+        finally:
+            self._close_window(top)
+
+    def test_a_mode_edit_renames_the_selected_stage_and_saves_it(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from restoration.utils import config as prefs
+
+        app, top, _ = self._build(root, monkeypatch, ["Restoration.pyw"])
+        try:
+            app._add_stage()
+            assert app.stage_list is not None
+            assert app.stages_var.get() == "declip"
+
+            app.mode_var.set("decrackle")
+
+            assert [stage.mode for stage in app._chain_stages] == ["decrackle"]
+            assert app.stages_var.get() == "decrackle"
+            assert app.stage_list.get(0) == "decrackle"
+            assert prefs.load_stages() == "decrackle"
+        finally:
+            self._close_window(top)
+
+    def test_standalone_launch_restores_saved_values_without_saving(
+        self,
+        root: tk.Tk,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from restoration.utils import config as prefs
+
+        prefs.save_recursive(True)
+        prefs.save_threshold(0.75)
+        prefs.save_max_run(12)
+        prefs.save_mode("decrackle")
+        prefs.save_stages("declip,decrackle")
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(root, monkeypatch, ["Restoration.pyw"])
+        try:
+            assert app.recursive.get() is True
+            assert app.threshold.get() == pytest.approx(0.75)
+            assert app.max_run.get() == 12
+            assert app.mode_var.get() == "decrackle"
+            assert app.stages_var.get() == "declip,decrackle"
+            assert [stage.mode for stage in app._chain_stages] == [
+                "declip",
+                "decrackle",
+            ]
+            assert app.stage_list is not None
+            assert app.stage_list.size() == 2
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_user_edits_save_for_the_card(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from master_driver.ui.cards import restoration_card
+        from restoration.core.chain import Stage
+        from restoration.utils import config as prefs
+
+        app, top, _ = self._build(root, monkeypatch, ["Restoration.pyw"])
+        try:
+            app._set_chain([Stage(mode="declip"), Stage(mode="decrackle")])
+            app.recursive.set(True)
+            app.threshold.set(0.75)
+
+            assert prefs.load_recursive() is True
+            assert prefs.load_threshold() == "0.75"
+            assert prefs.load_stages() == "declip,decrackle"
+
+            state = AppState(master=top)
+            assert state.restoration_recursive.get() is True
+            assert state.restore_threshold.get() == "0.75"
+            assert state.restore_stages.get() == "declip,decrackle"
+            frame = tk.Frame(top)
+            try:
+                restoration_card.build(frame, state)
+                assert any(
+                    isinstance(widget, tk.Listbox)
+                    for widget in self._descendants(frame)
+                )
+            finally:
+                frame.destroy()
+        finally:
+            self._close_window(top)
+
+    @staticmethod
+    def _descendants(widget: tk.Misc) -> Iterator[tk.Misc]:
+        for child in widget.winfo_children():
+            yield child
+            yield from TestSharedPreferencesAndRunOnlyOverrides._descendants(child)
+
+    def test_card_edits_save_for_a_fresh_window(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from master_driver.ui.cards import restoration_card
+        from restoration.utils import config as prefs
+
+        top = tk.Toplevel(root)
+        top.withdraw()
+        frame = tk.Frame(top)
+        try:
+            state = AppState(master=top)
+            restoration_card.build(frame, state)
+            state.restoration_recursive.set(True)
+            state.restore_mode.set("decrackle")
+            state.restore_threshold.set("0.75")
+            add_button = next(
+                widget
+                for widget in self._descendants(frame)
+                if isinstance(widget, tk.Button)
+                and str(widget.cget("text")) == "Add Stage"
+            )
+            add_button.invoke()
+            assert state.restore_stages.get() == "decrackle"
+            assert prefs.load_recursive() is True
+            assert prefs.load_mode() == "decrackle"
+            assert prefs.load_threshold() == "0.75"
+            assert prefs.load_stages() == "decrackle"
+            frame.destroy()
+
+            app, window, _ = self._build(root, monkeypatch, ["Restoration.pyw"])
+            try:
+                assert app.recursive.get() is True
+                assert app.mode_var.get() == "decrackle"
+                assert app.threshold.get() == pytest.approx(0.75)
+                assert app.stages_var.get() == "decrackle"
+                assert [stage.mode for stage in app._chain_stages] == ["decrackle"]
+            finally:
+                self._close_window(window)
+        finally:
+            top.destroy()
+
+    def test_card_rebuild_does_not_stack_preference_traces(
+        self, root: tk.Tk, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from master_driver.state.app_state import AppState
+        from master_driver.ui.cards import restoration_card
+
+        top = tk.Toplevel(root)
+        top.withdraw()
+        try:
+            state = AppState(master=top)
+            frame = tk.Frame(top)
+            restoration_card.build(frame, state)
+            frame.destroy()
+            frame = tk.Frame(top)
+            restoration_card.build(frame, state)
+            calls: list[tuple[object, object]] = []
+            with patch(
+                "audio_suite_shared.suite_config.save_value",
+                side_effect=lambda key, value: calls.append((key, value)),
+            ):
+                state.restore_threshold.set("0.8")
+            frame.destroy()
+            assert calls.count(("restore_threshold", "0.8")) == 1
+        finally:
+            top.destroy()
+
+    def test_folder_only_launch_keeps_saved_values(
+        self,
+        root: tk.Tk,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from restoration.utils import config as prefs
+
+        prefs.save_recursive(True)
+        prefs.save_threshold(0.75)
+        prefs.save_mode("decrackle")
+        prefs.save_stages("declip,decrackle")
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            ["Restoration.pyw", str(tmp_path)],
+        )
+        try:
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.recursive.get() is True
+            assert app.threshold.get() == pytest.approx(0.75)
+            assert app.mode_var.get() == "decrackle"
+            assert app.stages_var.get() == "declip,decrackle"
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_given_cli_overrides_apply_for_the_run_only(
+        self,
+        root: tk.Tk,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from restoration.utils import config as prefs
+
+        prefs.save_recursive(True)
+        prefs.save_threshold(0.75)
+        prefs.save_mode("decrackle")
+        prefs.save_stages("declip,decrackle")
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "Restoration.pyw",
+                str(tmp_path),
+                "--live",
+                "--no-start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+                "--threshold",
+                "0.9",
+                "--max-run-ms",
+                "12",
+                "--crackle-ratio",
+                "5.0",
+                "--crackle-max-ms",
+                "3.0",
+                "--wow-drift-cents",
+                "4.0",
+                "--dereverb-rt60",
+                "0.8",
+                "--stages",
+                "decrackle,declip",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.run_mode.get() == "Live Update"
+            assert app.recursive.get() is False
+            assert app.threshold.get() == pytest.approx(0.9)
+            assert app.max_run.get() == 12
+            assert app.mode_var.get() == "decrackle"
+            assert [stage.mode for stage in app._chain_stages] == [
+                "decrackle",
+                "declip",
+            ]
+            assert app._chain_stages[1].threshold == pytest.approx(0.9)
+            assert app._chain_stages[1].max_run_ms == 12
+            assert app._chain_stages[0].crackle_ratio == pytest.approx(5.0)
+            assert app._chain_stages[1].dereverb_rt60 == pytest.approx(0.8)
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_given_mode_overrides_for_the_run_only(
+        self,
+        root: tk.Tk,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from restoration.utils import config as prefs
+
+        prefs.save_mode("decrackle")
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "Restoration.pyw",
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+                "--mode",
+                "declip",
+            ],
+        )
+        try:
+            assert app.mode_var.get() == "declip"
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_given_mode_ignores_a_saved_chain_for_the_run_only(
+        self,
+        root: tk.Tk,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from restoration.utils import config as prefs
+
+        prefs.save_mode("decrackle")
+        prefs.save_stages("declip,decrackle")
+        prefs.save_threshold(0.75)
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "Restoration.pyw",
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+                "--mode",
+                "declip",
+            ],
+        )
+        try:
+            assert app.mode_var.get() == "declip"
+            assert app.threshold.get() == pytest.approx(0.75)
+            assert app._chain_stages == []
+            assert app.stages_var.get() == ""
+            effective = app._current_chain()
+            assert [stage.mode for stage in effective] == ["declip"]
+            assert effective[0].threshold == pytest.approx(0.75)
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_deferred_auto_start_keeps_cli_values_without_saving(
+        self,
+        root: tk.Tk,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from restoration.utils import config as prefs
+
+        (tmp_path / "track.flac").touch()
+        prefs.save_recursive(True)
+        prefs.save_threshold(0.75)
+        prefs.save_stages("declip")
+        from audio_suite_shared import suite_config
+
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, scheduled = self._build(
+            root,
+            monkeypatch,
+            [
+                "Restoration.pyw",
+                str(tmp_path),
+                "--dry",
+                "--start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+                "--threshold",
+                "0.9",
+                "--stages",
+                "decrackle,declip",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.start_processing in scheduled
+            app._start_worker = MagicMock()
+            app.prepare_in_place_audition = MagicMock()
+            app._record_undo_baseline = MagicMock()
+            with patch("restoration.ui.app._suite_config.save_last_directory"):
+                scheduled[-1]()
+
+            assert app.threshold.get() == pytest.approx(0.9)
+            assert app.recursive.get() is False
+            args = app._start_worker.call_args.args[1]
+            assert args[3] == pytest.approx(0.9)
+            assert args[-1] is False
+            assert "Repair: decrackle -> declip" in "".join(args[-2])
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
 
 
 # Changed in 3.4.0: the GUI run records its undo batch for Undo This Run.

@@ -698,23 +698,24 @@ audiosuite declip <directory> [--mode MODE] [--stages LIST] [--diagnose]
 **Options:**
 
 - `--dry` / `--live` — Report the files that would be repaired only, or write the repairs (default: live)
-- `--mode MODE` — `declip` (default), `decrackle`, `wowflutter` or `dereverb`
-- `--stages LIST` — ordered comma-separated stages, for example `declip,decrackle`; overrides `--mode` and uses each mode's supplied settings; empty or unknown entries are a usage error
+- `--mode MODE` — `declip`, `decrackle`, `wowflutter` or `dereverb`; an explicit `--mode` without `--stages` ignores any saved chain, and an omitted option keeps the saved mode (default: declip)
+- `--stages LIST` — ordered comma-separated stages, for example `declip,decrackle`; overrides `--mode` and uses each mode's supplied settings; empty or unknown entries are a usage error. Omit it and the saved chain runs; with no saved chain, `--mode` applies
 - `--diagnose` — measure every file and print recommended stages with the measured values; supports `--json` and writes no file, tag or report
-- `--threshold F` — declip: fraction of the file's own peak that counts as clipped, 0.0-1.0 (default: 0.98)
-- `--max-run-ms MS` — declip: longest flat top to reconstruct, in milliseconds (default: 50)
-- `--crackle-ratio F` — decrackle: how far above the local median a sample must sit to be a click, as a ratio (default: 4.0)
-- `--crackle-max-ms MS` — decrackle: longest run still treated as a click, in milliseconds (default: 2.0)
-- `--wow-drift-cents C` — wowflutter: pitch drift below which a file is left alone, in cents (default: 3.0)
-- `--dereverb-rt60 S` — dereverb: reverberation time the correction assumes, in seconds (default: 0.6)
+- `--threshold F` — declip: fraction of the file's own peak that counts as clipped, 0.50-1.00 in steps of 0.01 (default: 0.98)
+- `--max-run-ms MS` — declip: longest flat top to reconstruct, in whole milliseconds from 1 to 100 (default: 50)
+- `--crackle-ratio F` — decrackle: how far above the local median a sample must sit to be a click, as a ratio from 2.0 to 10.0 in steps of 0.1 (default: 4.0)
+- `--crackle-max-ms MS` — decrackle: longest run still treated as a click, in milliseconds from 1.0 to 20.0 in steps of 0.5 (default: 2.0)
+- `--wow-drift-cents C` — wowflutter: pitch drift below which a file is left alone, in cents from 0.5 to 20.0 in steps of 0.5 (default: 3.0)
+- `--dereverb-rt60 S` — dereverb: reverberation time the correction assumes, in seconds from 0.2 to 2.0 in steps of 0.1 (default: 0.6)
 - `--recursive` / `--no-recursive` — read sub-folders as well as the selected folder, or keep to one level
   (default: off)
 
-A threshold outside 0-1, a width below 1 ms, a click ratio at or below 1, a
-click width at or below 0, a drift at or below 0 or a reverb time at or below 0
-is refused as a usage error. A threshold close to 1.0
-only considers samples at the very top of the file, which is how a limiter
-ceiling below full scale is still found.
+A value outside its range or off its step grid is refused as a usage error, as
+are an empty `--stages` list and an unknown stage name. An option you omit uses
+the saved value shared with the window and the Master Driver card; an option
+you pass applies to that run only and does not overwrite the saved value. A
+threshold close to 1.0 only considers samples at the very top of the file, which
+is how a limiter ceiling below full scale is still found.
 
 The `decrackle` mode reports the impulse count and the **peak residual** it
 measured before and after in 1 ms windows around each click, plus the energy

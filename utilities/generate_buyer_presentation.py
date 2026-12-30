@@ -134,6 +134,12 @@ parity (W3-10) (201,689 production lines, 264,415 test lines, 466,104 total
 Python lines, 17,565 collected tests, 617 test modules, 62,684 Markdown lines,
 replacement range £300k - 874k, central ~466k) and keeps the commit card
 derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after Restoration parameter
+parity (W4-1) (202,455 production lines, 266,085 test lines, 468,540 total
+Python lines, 17,656 collected tests, 619 test modules, 62,759 Markdown lines,
+replacement range £301k - 879k, central ~469k) and keeps the commit card
+derived from git history.
 """
 
 from __future__ import annotations
@@ -167,22 +173,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "62,684"
+MARKDOWN_LINES_EXACT = "62,759"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "62,700"
+MARKDOWN_LINES = "62,800"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "202k"
 PRODUCTION_ROUND = "202,000"
-TEST_K = "264k"
-TEST_COUNT = "17,565"
-TEST_MODULES = "617"
+TEST_K = "266k"
+TEST_COUNT = "17,656"
+TEST_MODULES = "619"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£300k - 874k (central ~466k)"
+REPLACEMENT_RANGE = "£301k - 879k (central ~469k)"
 
 
 def _git_output(*args: str) -> str:

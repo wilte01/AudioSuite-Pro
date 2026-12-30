@@ -84,6 +84,7 @@ Changed in 2.7.0: the pitch/time toggle and its controls (F-S4).
 
 Changed in 2.8.0: the state lock no longer expects the denoiser's amount.
 Changed in 3.6.0: the Waveform Editor toggle and option variables (WP-1).
+Changed in 4.1.0: W4-1 locks Restoration's nine shared preferences.
 """
 
 import json
@@ -2893,4 +2894,145 @@ class TestTempoSharedPreferences:
         assert data["tempo_scheme"] == "English"
         assert data["tempo_recursive"] is True
         for key in ("tempo_scheme", "tempo_recursive"):
+            assert key not in data["card_settings"]
+
+
+class TestRestorationSharedPreferences:
+    """Changed in 4.1.0: W4-1 gives Restoration one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from restoration.utils import config as restoration_config
+
+        suite_config._invalidate_cache()
+        restoration_config.save_recursive(True)
+        restoration_config.save_stages("decrackle,declip")
+        restoration_config.save_mode("decrackle")
+        restoration_config.save_threshold(0.75)
+        restoration_config.save_max_run(12)
+        restoration_config.save_crackle_ratio(5.5)
+        restoration_config.save_crackle_max_ms(3.5)
+        restoration_config.save_wow_drift(4.5)
+        restoration_config.save_dereverb_rt60(0.9)
+
+        fresh = AppState()
+
+        assert fresh.restoration_recursive.get() is True
+        assert fresh.restore_stages.get() == "decrackle,declip"
+        assert fresh.restore_mode.get() == "decrackle"
+        assert fresh.restore_threshold.get() == "0.75"
+        assert fresh.restore_max_run.get() == "12"
+        assert fresh.restore_crackle_ratio.get() == "5.5"
+        assert fresh.restore_crackle_max_ms.get() == "3.5"
+        assert fresh.restore_wow_drift.get() == "4.5"
+        assert fresh.restore_dereverb_rt60.get() == "0.9"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import restoration_card
+        from restoration.utils import config as restoration_config
+
+        frame = tk.Frame(root)
+        try:
+            restoration_card.build(frame, state)
+            state.restoration_recursive.set(True)
+            state.restore_stages.set("decrackle,declip")
+            state.restore_mode.set("decrackle")
+            state.restore_threshold.set("0.75")
+            state.restore_max_run.set("12")
+            state.restore_crackle_ratio.set("5.5")
+            state.restore_crackle_max_ms.set("3.5")
+            state.restore_wow_drift.set("4.5")
+            state.restore_dereverb_rt60.set("0.9")
+        finally:
+            frame.destroy()
+
+        assert restoration_config.load_recursive() is True
+        assert restoration_config.load_stages() == "decrackle,declip"
+        assert restoration_config.load_mode() == "decrackle"
+        assert restoration_config.load_threshold() == "0.75"
+        assert restoration_config.load_max_run() == "12"
+        assert restoration_config.load_crackle_ratio() == "5.5"
+        assert restoration_config.load_crackle_max_ms() == "3.5"
+        assert restoration_config.load_wow_drift() == "4.5"
+        assert restoration_config.load_dereverb_rt60() == "0.9"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        from restoration.core import parameters
+
+        state.restoration_recursive.set(True)
+        state.restore_stages.set("decrackle,declip")
+        state.restore_mode.set("decrackle")
+        state.restore_threshold.set("0.75")
+        state.restore_max_run.set("12")
+        state.restore_crackle_ratio.set("5.5")
+        state.restore_crackle_max_ms.set("3.5")
+        state.restore_wow_drift.set("4.5")
+        state.restore_dereverb_rt60.set("0.9")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "restoration_recursive": True,
+                        "restore_stages": "decrackle,declip",
+                        "restore_mode": "decrackle",
+                        "restore_threshold": "0.75",
+                        "restore_max_run": "12",
+                        "restore_crackle_ratio": "5.5",
+                        "restore_crackle_max_ms": "3.5",
+                        "restore_wow_drift": "4.5",
+                        "restore_dereverb_rt60": "0.9",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.restoration_recursive.get() is True
+        assert fresh.restore_stages.get() == "decrackle,declip"
+        assert fresh.restore_mode.get() == "decrackle"
+        assert fresh.restore_threshold.get() == "0.75"
+        assert fresh.restore_max_run.get() == "12"
+        assert fresh.restore_crackle_ratio.get() == "5.5"
+        assert fresh.restore_crackle_max_ms.get() == "3.5"
+        assert fresh.restore_wow_drift.get() == "4.5"
+        assert fresh.restore_dereverb_rt60.get() == "0.9"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["restoration_recursive"] is True
+        assert data["restore_stages"] == "decrackle,declip"
+        assert data["restore_mode"] == "decrackle"
+        assert data["restore_threshold"] == "0.75"
+        assert data["restore_max_run"] == "12"
+        assert data["restore_crackle_ratio"] == "5.5"
+        assert data["restore_crackle_max_ms"] == "3.5"
+        assert data["restore_wow_drift"] == "4.5"
+        assert data["restore_dereverb_rt60"] == "0.9"
+        for key in (
+            "restoration_recursive",
+            "restore_stages",
+            "restore_mode",
+            "restore_threshold",
+            "restore_max_run",
+            "restore_crackle_ratio",
+            "restore_crackle_max_ms",
+            "restore_wow_drift",
+            "restore_dereverb_rt60",
+        ):
             assert key not in data["card_settings"]

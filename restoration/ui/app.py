@@ -29,6 +29,11 @@ its result returns through the shell's queue and poller, so the window stays
 responsive while it scans.  The diagnosis controller and renderer live in
 ``restoration.ui.diagnosis`` and reach the window through the typed
 ``DiagnosisHost`` protocol.
+
+Changed in 4.1.0: all nine settings read from the shared preference store and
+save on user edit; driver flags are run-only overrides (W4-1).  The Setup tab
+uses the flat, shared controls and the ordered stage editor, chain presets are
+removed, and a fresh window starts with an empty stage list (Mode only).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -37,6 +42,8 @@ from __future__ import annotations
 import logging
 import os
 import tkinter as tk
+from collections.abc import Sequence
+from dataclasses import replace
 from queue import Queue
 from tkinter import messagebox
 from typing import Any, ClassVar
@@ -46,29 +53,23 @@ from audio_suite_shared.audio_formats import SUPPORTED_EXTENSIONS
 
 # Changed in 3.4.0: the GUI run opens the undo batch Undo This Run reverts.
 from audio_suite_shared.batch_undo import active_batch
-from audio_suite_shared.cli_helpers import UniversalCLIHandler
 from audio_suite_shared.constants import (
     DEFAULT_MAX_WORKERS,
     DEFAULT_RECURSIVE_SCAN,
 )
 from audio_suite_shared.exceptions import AudioConfigurationError
+from audio_suite_shared.parameter_spec import ParameterSpec
 from audio_suite_shared.styles import bootstrap_theme
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.thread_safe_slot_var import make_safe_slot_vars
 
+from ..core import parameters
 from ..core.chain import (
     Stage,
-    delete_chain_preset,
-    list_chain_presets,
-    load_chain_preset,
-    save_chain_preset,
     stage_from_dict,
     stages_from_names,
     validate_chain,
 )
-from ..core.declipper import DEFAULT_MAX_RUN_MS, DEFAULT_THRESHOLD
-from ..core.decrackle import DEFAULT_MAX_WIDTH_MS, DEFAULT_RATIO
-from ..core.dereverb import DEFAULT_RT60_S
 from ..core.file_processor import (
     CHAIN_OPERATION,
     DECRACKLE_OPERATION,
@@ -77,8 +78,9 @@ from ..core.file_processor import (
     WOW_OPERATION,
     run_restoration,
 )
-from ..core.wow_flutter import DEFAULT_DRIFT_CENTS
 from ..utils import cli_args
+from ..utils import config as restoration_config
+from . import rows as restoration_rows
 from . import setup_tab
 from .diagnosis import DiagnosisController
 
@@ -91,6 +93,32 @@ DRIVER_TOOL_ID = "restoration"
 #: The report a run leaves beside the folder it repaired; View Log opens it.
 RUN_REPORT_DRY_RUN = "restoration_dry_run_log.txt"
 RUN_REPORT_LIVE = "restoration_sync_log.txt"
+
+
+def _spec_error(pairs: Sequence[tuple[ParameterSpec, object]]) -> str | None:
+    """Return the first shared-slider error for *pairs*, or None."""
+    for spec, value in pairs:
+        error = parameters.slider_value_error(spec, value)
+        if error:
+            return error
+    return None
+
+
+def _stage_spec_checks(stage: Stage) -> tuple[tuple[ParameterSpec, object], ...]:
+    """Return the shared slider specs and stored values the stage mode uses."""
+    if stage.mode == "declip":
+        return (
+            (parameters.THRESHOLD, stage.threshold),
+            (parameters.MAX_RUN, stage.max_run_ms),
+        )
+    if stage.mode == "decrackle":
+        return (
+            (parameters.CRACKLE_RATIO, stage.crackle_ratio),
+            (parameters.CRACKLE_MAX_MS, stage.crackle_max_ms),
+        )
+    if stage.mode == "wowflutter":
+        return ((parameters.WOW_DRIFT, stage.wow_drift_cents),)
+    return ((parameters.DEREVERB_RT60, stage.dereverb_rt60),)
 
 
 class RestorationApp(SuiteApp):
@@ -120,6 +148,10 @@ class RestorationApp(SuiteApp):
     #: is the shell's copy of the same value.
     TOOL_ID: str = DRIVER_TOOL_ID
 
+    #: Edits save through the preference traces; a run start saves nothing,
+    #: so a driver override stays for this run only (D3, W4-1).
+    SAVE_RUN_SETTINGS_ON_START: ClassVar[bool] = False
+
     #: Set from argv in ``__init__``.  The default keeps an ``object.__new__``
     #: test shell on the interactive (modal-warning) path.
     _launched_from_driver: bool = False
@@ -146,28 +178,52 @@ class RestorationApp(SuiteApp):
         """
         self.folder_path: tk.StringVar = tk.StringVar()
         self.run_mode: tk.StringVar = tk.StringVar(value=DRY_RUN)
-        self.threshold: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_THRESHOLD)
-        self.max_run: tk.IntVar = tk.IntVar(value=DEFAULT_MAX_RUN_MS)
-        #: The repair the run applies; ``declip`` keeps every existing preset
-        #: and driver argv working unchanged.
-        self.mode_var: tk.StringVar = tk.StringVar(value="declip")
-        self.crackle_ratio: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_RATIO)
-        self.crackle_max: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_MAX_WIDTH_MS)
-        self.wow_drift: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_DRIFT_CENTS)
-        self.dereverb_rt60: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_RT60_S)
-        # Changed in 3.6.0: the ordered stage chain and its selected stage (WP-3).
-        self._chain_stages: list[Stage] = [self._control_stage()]
+        self.threshold: tk.DoubleVar = tk.DoubleVar(
+            value=float(restoration_config.load_threshold())
+        )
+        self.max_run: tk.IntVar = tk.IntVar(
+            value=int(float(restoration_config.load_max_run()))
+        )
+        #: The repair the run applies when the stage list is empty.
+        self.mode_var: tk.StringVar = tk.StringVar(value=restoration_config.load_mode())
+        self.crackle_ratio: tk.DoubleVar = tk.DoubleVar(
+            value=float(restoration_config.load_crackle_ratio())
+        )
+        self.crackle_max: tk.DoubleVar = tk.DoubleVar(
+            value=float(restoration_config.load_crackle_max_ms())
+        )
+        self.wow_drift: tk.DoubleVar = tk.DoubleVar(
+            value=float(restoration_config.load_wow_drift())
+        )
+        self.dereverb_rt60: tk.DoubleVar = tk.DoubleVar(
+            value=float(restoration_config.load_dereverb_rt60())
+        )
+        # Changed in 4.1.0: the saved stage list seeds the chain; empty means
+        # Mode only and is the default on a fresh profile (W4-1).
+        self.stages_var: tk.StringVar = tk.StringVar(
+            value=restoration_config.load_stages()
+        )
+        self._chain_stages: list[Stage] = []
+        saved_stages = restoration_config.load_stages()
+        if saved_stages:
+            try:
+                self._chain_stages = list(
+                    stages_from_names(
+                        saved_stages,
+                        threshold=float(self.threshold.get()),
+                        max_run_ms=int(self.max_run.get()),
+                        crackle_ratio=float(self.crackle_ratio.get()),
+                        crackle_max_ms=float(self.crackle_max.get()),
+                        wow_drift_cents=float(self.wow_drift.get()),
+                        dereverb_rt60=float(self.dereverb_rt60.get()),
+                    )
+                )
+            except (AudioConfigurationError, TypeError, ValueError):
+                logger.warning("Ignoring unusable saved restoration stages")
         self._selected_stage: int = 0
         self.stage_list: tk.Listbox | None = None
-        self.chain_preset_combo: Any = None
-        self._refresh_chain_presets: Any = None
-        self._chain_presets: list[str] = list_chain_presets()
         self.recursive: tk.BooleanVar = tk.BooleanVar(
-            value=bool(
-                _suite_config.load_value(
-                    "restoration_recursive", DEFAULT_RECURSIVE_SCAN
-                )
-            )
+            value=restoration_config.load_recursive()
         )
 
         self.auto_start_var = tk.BooleanVar(value=False)
@@ -199,6 +255,9 @@ class RestorationApp(SuiteApp):
         if apply_argv:
             self._apply_cli_args(cli_args.parse())
 
+        # Installed after the CLI override, so a driver flag never saves.
+        self._persist_preferences()
+
         self.root.update_idletasks()
 
         if not self.folder_path.get():
@@ -229,10 +288,6 @@ class RestorationApp(SuiteApp):
             on_stage_down=self._move_stage_down,
             on_stage_selected=self._select_stage,
             on_diagnose=self._diagnose_folder,
-            chain_preset_names=self._chain_presets,
-            on_save_chain_preset=self._save_chain_preset,
-            on_load_chain_preset=self._load_chain_preset,
-            on_delete_chain_preset=self._delete_chain_preset,
             on_browse=self._browse_folder,
             on_start=self.start_processing,
             auto_start_var=self.auto_start_var,
@@ -249,71 +304,114 @@ class RestorationApp(SuiteApp):
         self.start_btn = widgets["start_btn"]
         self._refresh_preset_list = widgets.get("refresh_preset_list")
         self.stage_list = widgets.get("stage_list")
-        self.chain_preset_combo = widgets.get("chain_preset_combo")
-        self._refresh_chain_presets = widgets.get("refresh_chain_presets")
         self.diagnose_btn = widgets.get("diagnose_btn")
         self.controls_panel = widgets["controls_panel"]
         self._refresh_stage_list()
 
-    # ── CLI handling ──────────────────────────────────────────────────────────
+    # ── Preferences and CLI handling ─────────────────────────────────────────
+
+    def _persist_preferences(self) -> None:
+        """Save each shared parameter when the user changes it (D3, W4-1)."""
+        restoration_rows.trace_preferences(
+            {
+                key: getattr(self, attr)
+                for key, attr in parameters.WINDOW_VARIABLES.items()
+            },
+            owner=self,
+            flag="_restoration_preferences_traced",
+        )
+        if not self.__dict__.get("_mode_stage_traced"):
+            self.mode_var.trace_add("write", self._sync_stage_mode)
+            self._mode_stage_traced = True
 
     def _apply_cli_args(self, parsed: Any) -> None:
-        """Apply a parsed Master-Driver handshake onto the controls.
+        """Apply only the settings the Master Driver's handshake gave.
 
-        Every route that writes a control has to reach the same widget the
-        user's own edit would: a threshold or plateau width passed in argv and
-        never applied here would leave the window showing the defaults while
-        the run used the driver's values.
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the preference traces are installed
+        after this method, and a run start saves nothing (D3, W4-1).
 
         Args:
             parsed: The per-tool ``cli_args.parse()`` dataclass.
         """
-        if parsed.live_mode is not None:
+        if getattr(parsed, "live_mode_given", False) is True:
             self.run_mode.set(LIVE_UPDATE if parsed.live_mode else DRY_RUN)
-        self.auto_start_var.set(parsed.auto_start)
-        self.auto_end_var.set(parsed.auto_end)
-        self.clear_logs_var.set(parsed.clear_logs)
-        self.parallel_var.set(parsed.parallel_run)
-
-        self._apply_tool_cli_options(parsed)
+        self.auto_start_var.set(bool(parsed.auto_start))
+        self.auto_end_var.set(bool(parsed.auto_end))
+        self.clear_logs_var.set(bool(parsed.clear_logs))
+        self.parallel_var.set(bool(parsed.parallel_run))
 
         if not parsed.folder_path:
             return
 
-        cli_handler = UniversalCLIHandler(self)
-        should_auto_start = cli_handler.apply_cli_args(
-            parsed,
-            folder_var=self.folder_path,
-            auto_start_func=self.start_processing,
-        )
-        if should_auto_start:
+        self.folder_path.set(parsed.folder_path)
+        self._apply_tool_cli_options(parsed)
+        if parsed.auto_start:
             self.root.after(1500, self.start_processing)
 
     def _apply_tool_cli_options(self, parsed: Any) -> None:
-        """Mirror this tool's driver flags onto the Setup controls.
+        """Mirror the driver flags the argv actually gave onto the controls.
 
         Args:
             parsed: The per-tool ``cli_args.parse()`` dataclass.
         """
-        if parsed.threshold:
+        applied_controls = False
+        if getattr(parsed, "threshold_given", False) is True:
             self.threshold.set(float(parsed.threshold))
-        if parsed.run_ms:
-            self.max_run.set(int(parsed.run_ms))
-        if parsed.mode:
-            self.mode_var.set(str(parsed.mode))
-        if parsed.crackle_ratio:
+            applied_controls = True
+        if getattr(parsed, "run_ms_given", False) is True:
+            self.max_run.set(int(round(float(parsed.run_ms))))
+            applied_controls = True
+        if getattr(parsed, "mode_given", False) is True:
+            self.mode_var.set(parameters.normalize_mode(parsed.mode))
+            applied_controls = True
+        if getattr(parsed, "crackle_ratio_given", False) is True:
             self.crackle_ratio.set(float(parsed.crackle_ratio))
-        if parsed.crackle_max_ms:
+            applied_controls = True
+        if getattr(parsed, "crackle_max_ms_given", False) is True:
             self.crackle_max.set(float(parsed.crackle_max_ms))
-        if parsed.wow_drift_cents:
+            applied_controls = True
+        if getattr(parsed, "wow_drift_cents_given", False) is True:
             self.wow_drift.set(float(parsed.wow_drift_cents))
-        if parsed.dereverb_rt60:
+            applied_controls = True
+        if getattr(parsed, "dereverb_rt60_given", False) is True:
             self.dereverb_rt60.set(float(parsed.dereverb_rt60))
+            applied_controls = True
+        if getattr(parsed, "recursive_given", False) is True:
+            self.recursive.set(bool(parsed.recursive))
+        stages_given = getattr(parsed, "stages_given", False) is True
+        mode_given = getattr(parsed, "mode_given", False) is True
         parsed_stages = getattr(parsed, "stages", "")
-        if isinstance(parsed_stages, str) and parsed_stages.strip():
+        if stages_given and isinstance(parsed_stages, str):
+            if parsed_stages.strip():
+                try:
+                    chain = stages_from_names(
+                        parsed_stages,
+                        threshold=float(self.threshold.get()),
+                        max_run_ms=int(self.max_run.get()),
+                        crackle_ratio=float(self.crackle_ratio.get()),
+                        crackle_max_ms=float(self.crackle_max.get()),
+                        wow_drift_cents=float(self.wow_drift.get()),
+                        dereverb_rt60=float(self.dereverb_rt60.get()),
+                    )
+                except AudioConfigurationError as exc:
+                    logger.warning("Ignoring invalid --stages: %s", exc)
+                else:
+                    self._set_chain(chain)
+            return
+        if mode_given:
+            # Changed in 4.1.0: an explicit --mode without --stages runs that
+            # mode alone; the saved chain is ignored for this run only and is
+            # not persisted (W4-1).
+            self._chain_stages = []
+            self._selected_stage = 0
+            self._refresh_stage_list()
+            return
+        if applied_controls and self.__dict__.get("_chain_stages"):
+            names = [stage.mode for stage in self._chain_stages]
             try:
-                chain = stages_from_names(
-                    parsed_stages,
+                rebuilt = stages_from_names(
+                    names,
                     threshold=float(self.threshold.get()),
                     max_run_ms=int(self.max_run.get()),
                     crackle_ratio=float(self.crackle_ratio.get()),
@@ -322,10 +420,12 @@ class RestorationApp(SuiteApp):
                     dereverb_rt60=float(self.dereverb_rt60.get()),
                 )
             except AudioConfigurationError as exc:
-                logger.warning("Ignoring invalid --stages: %s", exc)
+                logger.warning("Ignoring unusable saved stages: %s", exc)
             else:
-                self._set_chain(chain)
-        self.recursive.set(bool(parsed.recursive))
+                self._chain_stages = list(rebuilt)
+                self._selected_stage = 0
+                self._sync_controls_from_stage(rebuilt[0])
+                self._refresh_stage_list()
 
     # ── User actions ──────────────────────────────────────────────────────────
 
@@ -352,9 +452,9 @@ class RestorationApp(SuiteApp):
         )
 
     def _current_chain(self) -> list[Stage]:
-        """Return the chain, committing the edited stage when one is loaded."""
-        stages = self.__dict__.get("_chain_stages")
-        if stages is None:
+        """Return the chain, or the control stage when the list is empty."""
+        stages = self.__dict__.get("_chain_stages") or []
+        if not stages:
             return [self._control_stage()]
         self._commit_current_stage()
         return list(stages)
@@ -383,16 +483,41 @@ class RestorationApp(SuiteApp):
         self.wow_drift.set(stage.wow_drift_cents)
         self.dereverb_rt60.set(stage.dereverb_rt60)
 
+    def _sync_stage_mode(self, *_args: object) -> None:
+        """Rename the selected stage when Mode changes, then redraw (W4-1)."""
+        stages = self.__dict__.get("_chain_stages") or []
+        index = int(self.__dict__.get("_selected_stage", 0))
+        if not 0 <= index < len(stages):
+            return
+        mode = str(self.mode_var.get())
+        if mode not in parameters.MODES or stages[index].mode == mode:
+            return
+        try:
+            stages[index] = replace(stages[index], mode=mode)
+        except AudioConfigurationError:
+            return
+        self._refresh_stage_list()
+
+    def _sync_stages_var(self) -> None:
+        """Mirror the chain's mode names into the saved stages text."""
+        variable = self.__dict__.get("stages_var")
+        if variable is None:
+            return
+        text = ",".join(
+            stage.mode for stage in (self.__dict__.get("_chain_stages") or [])
+        )
+        if variable.get() != text:
+            variable.set(text)
+
     def _refresh_stage_list(self) -> None:
         """Redraw the stage listbox from the chain model."""
+        self._sync_stages_var()
         listbox = self.__dict__.get("stage_list")
         stages = self.__dict__.get("_chain_stages") or []
         if listbox is None:
             return
         try:
-            listbox.delete(0, tk.END)
-            for index, stage in enumerate(stages, start=1):
-                listbox.insert(tk.END, f"{index}. {stage.label}")
+            restoration_rows.sync_listbox(listbox, [stage.mode for stage in stages])
             selected = int(self.__dict__.get("_selected_stage", 0))
             if 0 <= selected < len(stages):
                 listbox.selection_set(selected)
@@ -439,19 +564,19 @@ class RestorationApp(SuiteApp):
         self._refresh_stage_list()
 
     def _remove_stage(self) -> None:
-        """Remove the selected stage, keeping at least one."""
+        """Remove the selected stage; an empty list means Mode only."""
         stages = self.__dict__.get("_chain_stages") or []
-        if len(stages) <= 1:
-            messagebox.showwarning(
-                self.title, "A restoration chain needs at least one stage."
-            )
+        if not stages:
             return
         index = int(self.__dict__.get("_selected_stage", 0))
         if not 0 <= index < len(stages):
             return
         stages.pop(index)
-        self._selected_stage = min(index, len(stages) - 1)
-        self._sync_controls_from_stage(stages[self._selected_stage])
+        if stages:
+            self._selected_stage = min(index, len(stages) - 1)
+            self._sync_controls_from_stage(stages[self._selected_stage])
+        else:
+            self._selected_stage = 0
         self._refresh_stage_list()
 
     def _move_stage_up(self) -> None:
@@ -473,41 +598,6 @@ class RestorationApp(SuiteApp):
         stages[index], stages[target] = stages[target], stages[index]
         self._selected_stage = target
         self._refresh_stage_list()
-
-    def _refresh_chain_preset_names(self) -> None:
-        """Reload saved chain preset names into the combobox."""
-        self._chain_presets = list_chain_presets()
-        if getattr(self, "_refresh_chain_presets", None) is not None:
-            self._refresh_chain_presets(list(self._chain_presets))
-
-    def _save_chain_preset(self, name: str) -> None:
-        """Save the current chain under *name*."""
-        try:
-            self._control_stage()
-            save_chain_preset(name, self._current_chain())
-        except AudioConfigurationError as exc:
-            messagebox.showwarning(self.title, str(exc))
-            return
-        self._refresh_chain_preset_names()
-
-    def _load_chain_preset(self, name: str) -> None:
-        """Replace the chain with the saved preset *name*."""
-        if not name:
-            return
-        try:
-            chain = load_chain_preset(name)
-        except AudioConfigurationError as exc:
-            messagebox.showwarning(self.title, str(exc))
-            return
-        if chain is None:
-            messagebox.showwarning(self.title, f"No chain preset named {name!r}.")
-            return
-        self._set_chain(chain)
-
-    def _delete_chain_preset(self, name: str) -> None:
-        """Delete the saved chain preset *name*."""
-        delete_chain_preset(name)
-        self._refresh_chain_preset_names()
 
     def _worker_busy(self) -> bool:
         """Return whether a batch run or a diagnosis scan owns the worker."""
@@ -550,39 +640,46 @@ class RestorationApp(SuiteApp):
         self.stats_label.config(text=self.processing_stats_text)
 
     def _validate_start(self) -> str | None:
-        """Reject a threshold or plateau width the DSP cannot honour.
+        """Reject a setting outside its shared bounds or off its step.
 
         Returns:
             A message to show instead of starting, or None.
         """
-        if self.__dict__.get("_chain_stages") is not None:
-            try:
-                self._control_stage()
-                validate_chain(self._current_chain())
-            except (AudioConfigurationError, TypeError, ValueError) as exc:
-                return str(exc)
-            return None
-        mode = self.mode_var.get()
-        if mode == "dereverb":
-            if float(self.dereverb_rt60.get()) <= 0.0:
-                return "The reverb time must be greater than 0 seconds."
-            return None
-        if mode == "wowflutter":
-            if float(self.wow_drift.get()) <= 0.0:
-                return "The minimum drift must be greater than 0 cents."
-            return None
-        if mode == "decrackle":
-            if float(self.crackle_ratio.get()) <= 1.0:
-                return "The click ratio must be greater than 1."
-            if float(self.crackle_max.get()) <= 0.0:
-                return "The maximum click width must be greater than 0 ms."
-            return None
-        threshold = float(self.threshold.get())
-        if not 0.0 < threshold <= 1.0:
-            return "The clipping threshold must be greater than 0 and at most 1."
-        if int(self.max_run.get()) < 1:
-            return "The maximum plateau width must be at least 1 ms."
+        mode = str(self.mode_var.get())
+        if mode not in parameters.MODES:
+            return f"unknown restoration mode {mode!r}"
+        error = _spec_error(self._control_spec_checks(mode))
+        if error:
+            return error
+        try:
+            self._control_stage()
+            chain = self._current_chain()
+            validate_chain(chain)
+        except (AudioConfigurationError, TypeError, ValueError) as exc:
+            return str(exc)
+        for stage in chain:
+            error = _spec_error(_stage_spec_checks(stage))
+            if error:
+                return error
         return None
+
+    def _control_spec_checks(
+        self, mode: str
+    ) -> tuple[tuple[ParameterSpec, object], ...]:
+        """Return the slider spec and live control value for *mode*."""
+        if mode == "declip":
+            return (
+                (parameters.THRESHOLD, self.threshold.get()),
+                (parameters.MAX_RUN, self.max_run.get()),
+            )
+        if mode == "decrackle":
+            return (
+                (parameters.CRACKLE_RATIO, self.crackle_ratio.get()),
+                (parameters.CRACKLE_MAX_MS, self.crackle_max.get()),
+            )
+        if mode == "wowflutter":
+            return ((parameters.WOW_DRIFT, self.wow_drift.get()),)
+        return ((parameters.DEREVERB_RT60, self.dereverb_rt60.get()),)
 
     def start_processing(self) -> None:
         """Validate the inputs, then launch the declip batch on a worker."""
@@ -673,7 +770,6 @@ class RestorationApp(SuiteApp):
 
         _suite_config.save_last_directory(folder)
         self._run_recursive = bool(self.recursive.get())
-        _suite_config.save_value("restoration_recursive", self._run_recursive)
         self.start_btn.config(state=tk.DISABLED)
         self.notebook.select(self.processing_frame)
         self._reset_progress_ui()
@@ -977,8 +1073,10 @@ class RestorationApp(SuiteApp):
             "dereverb_rt60": float(self.dereverb_rt60.get()),
             "run_mode": self.run_mode.get(),
         }
-        if self.__dict__.get("_chain_stages") is not None:
-            settings["stages"] = [stage.to_dict() for stage in self._current_chain()]
+        self._commit_current_stage()
+        settings["stages"] = [
+            stage.to_dict() for stage in (self.__dict__.get("_chain_stages") or [])
+        ]
         return settings
 
     def _apply_preset(self, settings: dict[str, Any]) -> None:
@@ -1003,9 +1101,11 @@ class RestorationApp(SuiteApp):
             self.dereverb_rt60.set(float(settings["dereverb_rt60"]))
         if "run_mode" in settings:
             self.run_mode.set(str(settings["run_mode"]))
-        if self.__dict__.get("_chain_stages") is not None:
-            raw_stages = settings.get("stages")
-            if isinstance(raw_stages, list) and raw_stages:
+        raw_stages = settings.get("stages")
+        if isinstance(raw_stages, list):
+            if not raw_stages:
+                self._set_chain([])
+            else:
                 try:
                     chain = validate_chain(
                         tuple(stage_from_dict(item) for item in raw_stages)
@@ -1014,13 +1114,13 @@ class RestorationApp(SuiteApp):
                     logger.warning("Stored chain could not be applied: %s", exc)
                 else:
                     self._set_chain(chain)
-            elif self.__dict__.get("_chain_stages") is not None:
-                try:
-                    self._chain_stages = [self._control_stage()]
-                    self._selected_stage = 0
-                    self._refresh_stage_list()
-                except (AudioConfigurationError, TypeError, ValueError):
-                    logger.debug("Preset mode could not update the chain")
+        else:
+            try:
+                self._chain_stages = [self._control_stage()]
+                self._selected_stage = 0
+                self._refresh_stage_list()
+            except (AudioConfigurationError, TypeError, ValueError):
+                logger.debug("Preset mode could not update the chain")
 
 
 def main() -> None:

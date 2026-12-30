@@ -8,6 +8,8 @@ Changed in 2.3.0: new declip tool (backlog F-08a): peak reconstruction over the 
 in-place workflow.
 Changed in 3.0.0: the ``--mode decrackle`` cases, measured on the file the run
 wrote (F-M4 order #6).
+Changed in 4.1.0: W4-1 adds the shared-default, strict bounds/step and saved
+preference fallback cases.
 """
 
 from __future__ import annotations
@@ -61,6 +63,21 @@ def sha256(path: Path) -> str:
         The SHA-256 digest.
     """
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.fixture(autouse=True)
+def isolated_cli_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Keep every CLI preference read away from the developer's config."""
+    from audio_suite_shared import suite_config
+
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 @pytest.fixture()
@@ -383,6 +400,140 @@ class TestDereverbMode:
         _times, frequencies = pitch_track(decoded[0].astype(float), rate)
         cents = 1200.0 * np.log2(frequencies / np.median(frequencies))
         assert float(np.std(cents)) < 5.0
+
+
+class TestSharedDefaultsAndStrictBounds:
+    """W4-1: Click validates the shared bounds/steps and saved fallbacks."""
+
+    @pytest.mark.parametrize(
+        ("option", "value"),
+        [
+            ("--threshold", "0.49"),
+            ("--threshold", "0.995"),
+            ("--max-run-ms", "0.5"),
+            ("--max-run-ms", "12.5"),
+            ("--max-run-ms", "101"),
+            ("--crackle-ratio", "2.05"),
+            ("--crackle-ratio", "10.5"),
+            ("--crackle-max-ms", "1.2"),
+            ("--crackle-max-ms", "20.5"),
+            ("--wow-drift-cents", "0.7"),
+            ("--wow-drift-cents", "20.5"),
+            ("--dereverb-rt60", "0.25"),
+            ("--dereverb-rt60", "2.1"),
+        ],
+    )
+    def test_an_off_bound_or_off_step_value_is_a_usage_error(
+        self, tmp_path: Path, option: str, value: str
+    ) -> None:
+        result = run(str(tmp_path), "--dry", option, value)
+        assert result.exit_code == 2
+        assert option in result.output
+
+    def test_an_explicit_empty_or_unknown_stage_list_is_a_usage_error(
+        self, tmp_path: Path
+    ) -> None:
+        assert run(str(tmp_path), "--dry", "--stages", "").exit_code == 2
+        assert run(str(tmp_path), "--dry", "--stages", "declip,nope").exit_code == 2
+
+    @staticmethod
+    def _delivered(directory: Path, *extra: str) -> dict[str, Any]:
+        from unittest.mock import MagicMock, patch
+
+        from restoration import cli as cli_module
+
+        with patch.object(
+            cli_module,
+            "_run_restoration",
+            return_value=MagicMock(),
+        ) as fake_run:
+            result = CliRunner().invoke(
+                cli_module.cli, ["declip", str(directory), "--dry", *extra]
+            )
+        assert result.exit_code == 0, result.output
+        return fake_run.call_args.kwargs
+
+    def test_omitted_options_use_the_saved_preferences(self, tmp_path: Path) -> None:
+        from restoration.utils import config as prefs
+
+        prefs.save_recursive(True)
+        prefs.save_stages("decrackle,declip")
+        prefs.save_threshold(0.75)
+        prefs.save_max_run(12)
+        prefs.save_crackle_ratio(5.5)
+        prefs.save_crackle_max_ms(3.5)
+        prefs.save_wow_drift(4.5)
+        prefs.save_dereverb_rt60(0.9)
+
+        delivered = self._delivered(tmp_path)
+
+        assert delivered["threshold"] == pytest.approx(0.75)
+        assert delivered["max_run_ms"] == 12
+        assert delivered["crackle_ratio"] == pytest.approx(5.5)
+        assert delivered["crackle_max_ms"] == pytest.approx(3.5)
+        assert delivered["wow_drift_cents"] == pytest.approx(4.5)
+        assert delivered["dereverb_rt60"] == pytest.approx(0.9)
+        assert delivered["recursive"] is True
+        stages = delivered["stages"]
+        assert tuple(stage.mode for stage in stages) == ("decrackle", "declip")
+        assert stages[0].threshold == pytest.approx(0.75)
+        assert stages[1].max_run_ms == 12
+
+    def test_explicit_options_override_saved_values_without_saving(
+        self, tmp_path: Path
+    ) -> None:
+        import json
+
+        from audio_suite_shared import suite_config
+        from restoration.utils import config as prefs
+
+        prefs.save_recursive(True)
+        prefs.save_threshold(0.75)
+        prefs.save_mode("decrackle")
+        suite_config._invalidate_cache()
+        before = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+
+        delivered = self._delivered(
+            tmp_path,
+            "--mode",
+            "declip",
+            "--threshold",
+            "0.9",
+            "--no-recursive",
+        )
+
+        assert delivered["mode"] == "declip"
+        assert delivered["threshold"] == pytest.approx(0.9)
+        assert delivered["recursive"] is False
+        assert "stages" not in delivered
+        suite_config._invalidate_cache()
+        assert (
+            json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8")) == before
+        )
+
+    def test_explicit_mode_ignores_a_saved_chain_without_saving(
+        self, tmp_path: Path
+    ) -> None:
+        import json
+
+        from audio_suite_shared import suite_config
+        from restoration.utils import config as prefs
+
+        prefs.save_mode("declip")
+        prefs.save_stages("decrackle,declip")
+        prefs.save_threshold(0.75)
+        suite_config._invalidate_cache()
+        before = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+
+        delivered = self._delivered(tmp_path, "--mode", "decrackle")
+
+        assert delivered["mode"] == "decrackle"
+        assert delivered["threshold"] == pytest.approx(0.75)
+        assert "stages" not in delivered
+        suite_config._invalidate_cache()
+        assert (
+            json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8")) == before
+        )
 
 
 class TestRecursiveScanOption:

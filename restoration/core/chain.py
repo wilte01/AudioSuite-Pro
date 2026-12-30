@@ -1,4 +1,4 @@
-"""Ordered restoration chains, diagnosis and saved chain presets.
+"""Ordered restoration chains, stage serialisation and diagnosis.
 
 A chain is a non-empty ordered tuple of :class:`Stage` values.  Each stage is
 one of :data:`MODES` plus the settings that mode already uses; the single-mode
@@ -8,6 +8,8 @@ measurements taken from the audio that stage returned.
 
 Changed in 3.6.0: new chain model, pure :func:`diagnose` and named chain
 presets under ``restoration_chain_presets`` (WP-3).
+Changed in 4.1.0: the named chain-preset helpers are removed with the window's
+Chain presets row; ordered chains and diagnosis stay (W4-1).
 """
 
 from __future__ import annotations
@@ -21,7 +23,6 @@ import numpy as np
 import numpy.typing as npt
 from pydub import AudioSegment
 
-from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared.audio_conversion import segment_to_numpy
 from audio_suite_shared.exceptions import AudioConfigurationError
 
@@ -52,9 +53,6 @@ from .wow_flutter import (
     measure_wow_metrics,
     wow_flutter_segment,
 )
-
-#: Config key under which named chains are persisted.
-CHAIN_PRESETS_KEY: str = "restoration_chain_presets"
 
 #: Modes in the order a chain should normally apply them.  ``MODES`` itself is
 #: unchanged; this order is only the default recommendation of :func:`diagnose`.
@@ -758,62 +756,3 @@ def diagnose(
         if finding.recommended
     )
     return Diagnosis(findings=findings, recommended_stages=recommended)
-
-
-def _chain_presets() -> dict[str, Any]:
-    """Return the stored chain presets mapping, tolerating a bad shape."""
-    raw = _suite_config.load_value(CHAIN_PRESETS_KEY, {})
-    return dict(raw) if isinstance(raw, dict) else {}
-
-
-def list_chain_presets() -> list[str]:
-    """Return the saved chain preset names, sorted."""
-    return sorted(str(name) for name in _chain_presets())
-
-
-def load_chain_preset(name: str) -> tuple[Stage, ...] | None:
-    """Load and validate a named chain preset.
-
-    Args:
-        name: The saved preset name.
-
-    Returns:
-        The validated chain, or ``None`` when the name is unknown.
-
-    Raises:
-        AudioConfigurationError: If the stored preset is malformed.
-    """
-    preset = _chain_presets().get(name)
-    if preset is None:
-        return None
-    if not isinstance(preset, list):
-        raise AudioConfigurationError(
-            f"stored chain preset {name!r} is not a list of stages"
-        )
-    return validate_chain(tuple(stage_from_dict(item) for item in preset))
-
-
-def save_chain_preset(name: str, stages: Sequence[Stage]) -> None:
-    """Persist an ordered chain under *name* in ``restoration_chain_presets``.
-
-    Args:
-        name: Non-empty preset name.
-        stages: The chain to save; validated before writing.
-
-    Raises:
-        AudioConfigurationError: If the name is blank or the chain is invalid.
-    """
-    cleaned = name.strip()
-    if not cleaned:
-        raise AudioConfigurationError("a chain preset needs a name")
-    chain = validate_chain(stages)
-    presets = _chain_presets()
-    presets[cleaned] = [stage.to_dict() for stage in chain]
-    _suite_config.save_value(CHAIN_PRESETS_KEY, presets)
-
-
-def delete_chain_preset(name: str) -> None:
-    """Delete a saved chain preset by name, ignoring an unknown name."""
-    presets = _chain_presets()
-    if presets.pop(name, None) is not None:
-        _suite_config.save_value(CHAIN_PRESETS_KEY, presets)

@@ -14,6 +14,9 @@ Changed in 3.6.0: the optional chain controls inside the Repair mode group
 Changed in 3.7.0: locks the stage list and its controls sitting above the Mode
 selector inside the Repair mode group, with the four settings groups below it
 (D42).
+Changed in 4.1.0: W4-1 removes the five non-dependency groups (D6), puts the
+shared ordered stage editor and flat spec-driven controls in the scrolling
+column, and removes chain presets from the window.
 """
 
 from __future__ import annotations
@@ -26,12 +29,16 @@ from audio_suite_shared.suite_app import SuiteApp
 from restoration.ui import setup_tab
 from tests.quick_help import guide_link_pairs, iter_widgets
 
-MODE_GROUPS = (
-    "Repair mode",
-    "Declip settings",
-    "De-crackle settings",
-    "Wow/flutter settings",
-    "De-reverb settings",
+CANONICAL_LABELS = (
+    "Include subfolders",
+    "Stages:",
+    "Mode:",
+    "Clipping threshold:",
+    "Max plateau width (ms):",
+    "Click ratio over median:",
+    "Max click width (ms):",
+    "Minimum drift (cents):",
+    "Reverb time (s):",
 )
 
 
@@ -76,19 +83,25 @@ class TestRestorationSetupHeight:
         # so the column is what carries them.
         assert frame.scrolled_body is not None
 
-    def test_each_mode_group_is_inside_the_scrolling_column(
+    def test_the_controls_are_flat_inside_the_scrolling_column(
         self, parent: tk.Frame
     ) -> None:
-        widgets = _build(parent)
+        widgets, _mode = _build_chain(parent)
         frame = widgets["setup_frame"]
         body = frame.scrolled_body
         assert body is not None
-        built = {
-            str(child.cget("text")).strip()
+        groups = [
+            child
             for child in body.inner.winfo_children()
             if isinstance(child, tk.LabelFrame)
+        ]
+        assert groups == []
+        labels = {
+            str(widget.cget("text"))
+            for widget in _widgets_of(body.inner.winfo_children())
+            if isinstance(widget, tk.Label)
         }
-        assert built == set(MODE_GROUPS)
+        assert set(CANONICAL_LABELS) - {"Include subfolders"} <= labels
 
     def test_the_start_button_is_outside_the_scrolling_column(
         self, parent: tk.Frame
@@ -152,10 +165,6 @@ def _build_chain(parent: tk.Misc) -> tuple[dict[str, Any], tk.StringVar]:
         on_stage_down=lambda: None,
         on_stage_selected=lambda index: None,
         on_diagnose=lambda: None,
-        chain_preset_names=["vinyl"],
-        on_save_chain_preset=lambda name: None,
-        on_load_chain_preset=lambda name: None,
-        on_delete_chain_preset=lambda name: None,
     )
     return widgets, mode
 
@@ -170,8 +179,7 @@ class TestFieldOrder:
         assert body is not None
         stage_list = widgets["stage_list"]
         assert isinstance(stage_list, tk.Listbox)
-        chooser = stage_list.master.master.master
-        ordered = _widgets_of(chooser.winfo_children())
+        ordered = _widgets_of(body.inner.winfo_children())
         labels = [
             str(widget.cget("text")).strip()
             for widget in ordered
@@ -187,47 +195,42 @@ class TestFieldOrder:
             and str(widget.cget("textvariable")) == str(mode)
         )
         assert ordered.index(stage_list) < ordered.index(mode_combo)
-        titles = [
-            str(child.cget("text")).strip()
-            for child in body.inner.winfo_children()
-            if isinstance(child, tk.LabelFrame)
-        ]
-        assert titles.index("Repair mode") < min(
-            titles.index(group) for group in MODE_GROUPS[1:]
+        assert not any(
+            isinstance(child, tk.LabelFrame) for child in body.inner.winfo_children()
         )
 
 
 class TestChainControls:
-    """The chain controls sit inside the Repair mode group (WP-3)."""
+    """The shared ordered editor and Diagnose sit in the flat column (W4-1)."""
 
-    def test_chain_controls_are_inside_the_repair_mode_group(
-        self, parent: tk.Frame
-    ) -> None:
+    def test_chain_controls_use_the_shared_editor(self, parent: tk.Frame) -> None:
+        from restoration.core import parameters
+
         widgets, _mode = _build_chain(parent)
         frame = widgets["setup_frame"]
         body = frame.scrolled_body
         assert body is not None
-        built = {
-            str(child.cget("text")).strip()
-            for child in body.inner.winfo_children()
-            if isinstance(child, tk.LabelFrame)
-        }
-        assert set(MODE_GROUPS) == built
-        assert isinstance(widgets["stage_list"], tk.Listbox)
-        chooser = widgets["stage_list"].master.master.master
+        stage_list = widgets["stage_list"]
+        assert isinstance(stage_list, tk.Listbox)
+        assert stage_list.master.winfo_children()[0].cget("text") == "Stages:"
+        descendants = _widgets_of(body.inner.winfo_children())
         buttons = [
             str(child.cget("text"))
-            for child in _widgets_of(chooser.winfo_children())
+            for child in descendants
             if isinstance(child, tk.Button)
         ]
         assert {"Add Stage", "Remove", "Up", "Down", "Diagnose"} <= set(buttons)
         diagnose_btn = widgets["diagnose_btn"]
         assert isinstance(diagnose_btn, tk.Button)
         assert str(diagnose_btn.cget("text")) == "Diagnose"
-        combo = widgets["chain_preset_combo"]
-        assert tuple(combo.cget("values")) == ("vinyl",)
-        widgets["refresh_chain_presets"](["a", "b"])
-        assert tuple(combo.cget("values")) == ("a", "b")
+        texts = [
+            str(child.cget("text"))
+            for child in descendants
+            if isinstance(child, tk.Label)
+        ]
+        assert parameters.STAGES_HINT in texts
+        assert not any("Chain presets" in text for text in texts)
+        assert "chain_preset_combo" not in widgets
 
 
 def _widgets_of(children: list[tk.Misc]) -> list[tk.Misc]:

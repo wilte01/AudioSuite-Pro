@@ -61,6 +61,8 @@ Changed in 3.6.0: adds the Restoration card's ordered ``restore_stages`` field
 (WP-3).
 Changed in 3.7.0: adds the Stem Separator card's guitar, piano, two-stem,
 format, bit-depth and sample-rate controls (WP-6).
+Changed in 4.1.0: W4-1 seeds all nine Restoration settings from the shared
+saved store and marks them external to the nested card settings.
 Changed in 4.1.0: W3-10 seeds Genre Sync's scope from the shared store and
 declares it externally saved with its legacy card alias.
 Changed in 4.1.0: the five Channel Tools, four File Reorganizer, seven Track
@@ -220,6 +222,13 @@ from replaygain_analyzer.core.parameters import (
     EXTERNAL_CARD_SETTINGS as REPLAYGAIN_EXTERNAL_CARD_SETTINGS,
 )
 from replaygain_analyzer.utils import config as replaygain_config
+from restoration.core.parameters import (
+    CARD_SETTING_ALIASES as RESTORATION_CARD_SETTING_ALIASES,
+)
+from restoration.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as RESTORATION_EXTERNAL_CARD_SETTINGS,
+)
+from restoration.utils import config as restoration_config
 from spectral_viewer.core.spectrogram import DEFAULT_CMAP
 from stem_separator.core.models import (
     DEFAULT_BIT_DEPTH as STEM_BIT_DEPTH,
@@ -445,6 +454,7 @@ class AppState:
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
         + MOOD_EXTERNAL_CARD_SETTINGS
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
+        + RESTORATION_EXTERNAL_CARD_SETTINGS
         + TEMPO_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
     )
@@ -460,6 +470,7 @@ class AppState:
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
         **MOOD_CARD_SETTING_ALIASES,
         **REPLAYGAIN_CARD_SETTING_ALIASES,
+        **RESTORATION_CARD_SETTING_ALIASES,
         **TEMPO_CARD_SETTING_ALIASES,
     }
     """All tkinter variables for the Master Driver, grouped logically.
@@ -926,9 +937,11 @@ class AppState:
         self.lyrics_recursive = tk.BooleanVar(
             master, value=lyrics_config.load_recursive()
         )
-        # Changed in 3.2.0: the Restoration card reads the same default
-        # (REC-2).
-        self.restoration_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W4-1 seeds the Restoration scope from the shared
+        # saved store, so the card opens on what the window saved.
+        self.restoration_recursive = tk.BooleanVar(
+            master, value=restoration_config.load_recursive()
+        )
         self.channel_tools_recursive = tk.BooleanVar(
             master, value=channel_tools_config.load_recursive()
         )
@@ -1054,16 +1067,31 @@ class AppState:
         # runs what it always did.
         #
         # Changed in 3.0.0: the mode and de-crackle settings (F-M4 order #6).
-        self.restore_mode = tk.StringVar(master, value="declip")
-        # Changed in 3.6.0: optional ordered chain, e.g. "declip,decrackle".
-        self.restore_stages = tk.StringVar(master, value="")
-        self.restore_threshold = tk.StringVar(master, value="0.98")
-        self.restore_max_run = tk.StringVar(master, value="50")
-        self.restore_crackle_ratio = tk.StringVar(master, value="4.0")
-        self.restore_crackle_max_ms = tk.StringVar(master, value="2.0")
-        self.restore_wow_drift = tk.StringVar(master, value="3.0")
+        # Changed in 4.1.0: W4-1 seeds all nine settings from the shared saved
+        # store, so the card opens on what the window saved.
+        self.restore_mode = tk.StringVar(master, value=restoration_config.load_mode())
+        self.restore_stages = tk.StringVar(
+            master, value=restoration_config.load_stages()
+        )
+        self.restore_threshold = tk.StringVar(
+            master, value=restoration_config.load_threshold()
+        )
+        self.restore_max_run = tk.StringVar(
+            master, value=restoration_config.load_max_run()
+        )
+        self.restore_crackle_ratio = tk.StringVar(
+            master, value=restoration_config.load_crackle_ratio()
+        )
+        self.restore_crackle_max_ms = tk.StringVar(
+            master, value=restoration_config.load_crackle_max_ms()
+        )
+        self.restore_wow_drift = tk.StringVar(
+            master, value=restoration_config.load_wow_drift()
+        )
         # Changed in 3.0.0: the de-reverb's reverb time (F-M4 order #8).
-        self.restore_dereverb_rt60 = tk.StringVar(master, value="0.6")
+        self.restore_dereverb_rt60 = tk.StringVar(
+            master, value=restoration_config.load_dereverb_rt60()
+        )
 
         # Changed in 2.5.0: the channel utility's rule and parameters (F-E6).
         # The values are the shared operation ids, so the card cannot offer a

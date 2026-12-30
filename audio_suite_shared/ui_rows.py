@@ -37,7 +37,9 @@ two-ended range from the same pieces as the standalone tools.
 # ``spec_choice_slider_row`` (W2-4).  A typed whole value on a slider with a
 # whole-number step stays integer text, so the Audio Fingerprinter's
 # whole-second length parser accepts it.  The parallel-processing row and the
-# preference write trace are shared by the analysis tools (W3-5, W3-6).
+# preference write trace are shared by the analysis tools (W3-5, W3-6).  A
+# labelled ordered-list row is shared by the Restoration window and card
+# (W4-1).
 
 import tkinter as tk
 from collections.abc import Mapping, Sequence
@@ -141,6 +143,57 @@ def folder_entry_row(
     )
     button.pack(side=tk.LEFT)
     return entry, button, caption
+
+
+def ordered_list_row(
+    parent: tk.Misc,
+    label: str,
+    *,
+    label_width: int | None = 22,
+    height: int = 4,
+    font: tuple[Any, ...] | None = None,
+    label_font: tuple[Any, ...] | None = None,
+    pady: int | tuple[int, int] = (2, 4),
+) -> tuple[tk.Frame, tk.Listbox]:
+    """Pack a labelled Listbox directly in its row frame.
+
+    The caption and the Listbox share one row frame, so the parity reader
+    finds the caption one level above the Listbox.  The window and the card
+    use this builder for their ordered stage-list editor.
+
+    Args:
+        parent: Container frame.
+        label: Exact caption text, including any trailing colon.
+        label_width: Fixed caption width in characters, or ``None`` to size it.
+        height: Number of visible rows in the Listbox.
+        font: Listbox font, or ``None`` for the body font.
+        label_font: Caption font, or ``None`` for the caption font.
+        pady: Pack padding for the row.
+
+    Returns:
+        The row frame and its Listbox.
+    """
+    row = tk.Frame(parent, bg=styles.BG_WHITE)
+    row.pack(fill="x", pady=pady)
+    label_kwargs: dict[str, Any] = {
+        "text": label,
+        "font": label_font or styles.FONT_CAPTION,
+        "bg": styles.BG_WHITE,
+        "fg": styles.FG_MAIN,
+        "anchor": "nw",
+    }
+    if label_width is not None:
+        label_kwargs["width"] = label_width
+    tk.Label(row, **label_kwargs).pack(side=tk.LEFT)
+    listbox = tk.Listbox(
+        row,
+        height=height,
+        exportselection=False,
+        font=font or styles.FONT_BODY,
+        activestyle="dotbox",
+    )
+    listbox.pack(side=tk.LEFT, fill="x", expand=True, padx=(6, 0))
+    return row, listbox
 
 
 def spec_text_row(

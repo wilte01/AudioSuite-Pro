@@ -1,5 +1,6 @@
 # Changed in 3.6.0: new ordered chain, diagnosis and chain preset tests (WP-3).
-"""Tests for ordered restoration chains, diagnosis and chain presets.
+# Changed in 4.1.0: the named chain-preset tests are gone with the helpers (W4-1).
+"""Tests for ordered restoration chains and diagnosis.
 
 The order cases measure the returned audio, not the settings: a clipped file
 with clicks loses its clicks before the declipper so the clipped ceiling is
@@ -19,20 +20,14 @@ import pytest
 from click.testing import CliRunner
 from pydub import AudioSegment
 
-from audio_suite_shared import suite_config
 from audio_suite_shared.exceptions import AudioConfigurationError
 from restoration.cli import declip
 from restoration.core import chain as chain_module
 from restoration.core.chain import (
-    CHAIN_PRESETS_KEY,
     Stage,
     apply_chain,
-    delete_chain_preset,
     diagnose,
-    list_chain_presets,
-    load_chain_preset,
     parse_stage_names,
-    save_chain_preset,
     stage_from_dict,
     stages_from_names,
     validate_chain,
@@ -423,53 +418,6 @@ class TestDiagnosis:
         assert batch.total == 0
         assert batch.errors == 1
         assert "No supported audio files" in batch.error
-
-
-class TestChainPresets:
-    """Named chains round-trip through the suite_config key."""
-
-    def test_round_trip_uses_the_chain_presets_key(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        store: dict[str, Any] = {}
-
-        def _load(key: str, default: object = None) -> object:
-            return store.get(key, default)
-
-        def _save(key: str, value: object) -> None:
-            store[key] = value
-
-        monkeypatch.setattr(suite_config, "load_value", _load)
-        monkeypatch.setattr(suite_config, "save_value", _save)
-
-        stages = (
-            Stage(mode="decrackle", crackle_ratio=5.0),
-            Stage(mode="declip", threshold=0.9, max_run_ms=12),
-        )
-        save_chain_preset("vinyl", stages)
-
-        assert CHAIN_PRESETS_KEY in store
-        assert list_chain_presets() == ["vinyl"]
-        loaded = load_chain_preset("vinyl")
-        assert loaded == stages
-        assert load_chain_preset("missing") is None
-        delete_chain_preset("vinyl")
-        assert list_chain_presets() == []
-
-    def test_malformed_stored_preset_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            suite_config,
-            "load_value",
-            lambda _key, _default=None: {"bad": [{"mode": "declip", "threshold": 2}]},
-        )
-        with pytest.raises(AudioConfigurationError, match="threshold"):
-            load_chain_preset("bad")
-
-    def test_blank_preset_name_is_refused(self) -> None:
-        with pytest.raises(AudioConfigurationError, match="needs a name"):
-            save_chain_preset("  ", [Stage(mode="declip")])
 
 
 class TestCliChainAndDiagnose:

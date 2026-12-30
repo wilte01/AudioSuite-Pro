@@ -94,6 +94,10 @@ diagnosis (WP-3).
 
 Changed in 3.8.0: the ReplayGain Analyzer card names Opus R128 gain tags and
 the Auto/ReplayGain/R128 Tag format choice (plan WP-11).
+
+Changed in 4.1.0: the Restoration (Declip) card names the ordered Stages list
+editor and measured diagnosis, and no longer mentions named chain presets; the
+window, card and CLI share one parameter definition (plan W4-1).
 """
 
 from __future__ import annotations
@@ -2068,8 +2072,8 @@ def slide_repair_pitch(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Diagnose measures each file and recommends stages; named chain "
-                "presets and --stages keep the order",
+                "Diagnose measures each file and recommends stages; the "
+                "ordered Stages list and --stages keep the order",
                 marker="\u2022",
             ),
         ],

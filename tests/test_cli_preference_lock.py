@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W4-1 adds Restoration's nine saved-setting reads.
 # Changed in 4.1.0: W3-10 adds Genre Sync's saved-scope read.
 # Changed in 4.1.0: W3-9 adds Tempo Analyzer's saved-scope read.
 # Changed in 4.1.0: W3-8 adds Lyrics Manager's parallel and worker reads.
@@ -51,6 +52,14 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_skip_existing": (("--skip-existing", "--no-skip-existing"),),
     "load_plain_fallback": (("--plain-fallback", "--no-plain-fallback"),),
     "load_recursive": (("--recursive", "--no-recursive"),),
+    "load_stages": (("--stages",),),
+    "load_mode": (("--mode",),),
+    "load_threshold": (("--threshold",),),
+    "load_max_run": (("--max-run-ms",),),
+    "load_crackle_ratio": (("--crackle-ratio",),),
+    "load_crackle_max_ms": (("--crackle-max-ms",),),
+    "load_wow_drift": (("--wow-drift-cents",),),
+    "load_dereverb_rt60": (("--dereverb-rt60",),),
     "load_parallel": (("--parallel", "--no-parallel"),),
     "load_workers": (("--workers",),),
     "load_embed_size": (("--embed-size",),),
@@ -321,6 +330,15 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("channel_tools/cli.py", "load_operation"),
         ("file_reorganizer/cli.py", "load_settings"),
         ("genre_sync/cli.py", "load_recursive"),
+        ("restoration/cli.py", "load_crackle_max_ms"),
+        ("restoration/cli.py", "load_crackle_ratio"),
+        ("restoration/cli.py", "load_dereverb_rt60"),
+        ("restoration/cli.py", "load_max_run"),
+        ("restoration/cli.py", "load_mode"),
+        ("restoration/cli.py", "load_recursive"),
+        ("restoration/cli.py", "load_stages"),
+        ("restoration/cli.py", "load_threshold"),
+        ("restoration/cli.py", "load_wow_drift"),
         ("lyrics_manager/cli.py", "load_plain_fallback"),
         ("lyrics_manager/cli.py", "load_provider"),
         ("lyrics_manager/cli.py", "load_recursive"),

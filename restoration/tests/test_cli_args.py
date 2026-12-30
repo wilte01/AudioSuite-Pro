@@ -14,6 +14,8 @@ Changed in 3.0.0: ``--mode`` and the de-crackle settings are parsed and
 validated (F-M4 order #6).
 Changed in 3.6.0: ``--stages`` and ``--diagnose`` are parsed and validated
 (WP-3).
+Changed in 4.1.0: W4-1 locks the shared spec defaults, the ``*_given``
+flags and the strict bounds/step checks through ``slider_value_error``.
 """
 
 from __future__ import annotations
@@ -327,6 +329,163 @@ class TestChainAndDiagnoseOptions:
                 ",",
             )
 
+        assert exit_info.value.code == 1
+
+
+class TestGivenFlagsAndSharedBounds:
+    """W4-1: the window learns which flags came from argv, and bounds are strict."""
+
+    def test_the_shared_specs_supply_every_default(self) -> None:
+        from restoration.core import parameters
+
+        args = RestorationArgs()
+        assert args.recursive is bool(parameters.RECURSIVE.default)
+        assert args.mode == parameters.MODE.default
+        assert args.threshold == parameters.THRESHOLD.default
+        assert args.run_ms == parameters.MAX_RUN.default
+        assert args.crackle_ratio == parameters.CRACKLE_RATIO.default
+        assert args.crackle_max_ms == parameters.CRACKLE_MAX_MS.default
+        assert args.wow_drift_cents == parameters.WOW_DRIFT.default
+        assert args.dereverb_rt60 == parameters.DEREVERB_RT60.default
+        assert args.stages == parameters.STAGES.default
+        for flag in (
+            "live_mode_given",
+            "threshold_given",
+            "run_ms_given",
+            "mode_given",
+            "crackle_ratio_given",
+            "crackle_max_ms_given",
+            "wow_drift_cents_given",
+            "dereverb_rt60_given",
+            "stages_given",
+            "recursive_given",
+            "diagnose_given",
+        ):
+            assert getattr(args, flag) is False, flag
+
+    def test_each_explicit_option_sets_its_given_flag(self, tmp_path: Path) -> None:
+        args = _parse(
+            str(tmp_path),
+            "--live",
+            "--no-start",
+            "--no-end",
+            "--mode",
+            "decrackle",
+            "--threshold",
+            "0.9",
+            "--max-run-ms",
+            "12",
+            "--crackle-ratio",
+            "5.0",
+            "--crackle-max-ms",
+            "3.0",
+            "--wow-drift-cents",
+            "4.0",
+            "--dereverb-rt60",
+            "0.8",
+            "--stages",
+            "decrackle,declip",
+            "--recursive",
+            "--diagnose",
+        )
+        assert args.live_mode_given is True
+        assert args.mode_given is True
+        assert args.threshold_given is True
+        assert args.run_ms_given is True
+        assert args.crackle_ratio_given is True
+        assert args.crackle_max_ms_given is True
+        assert args.wow_drift_cents_given is True
+        assert args.dereverb_rt60_given is True
+        assert args.stages_given is True
+        assert args.recursive_given is True
+        assert args.diagnose_given is True
+
+    def test_a_lone_folder_and_a_non_numeric_value_leave_given_off(
+        self, tmp_path: Path
+    ) -> None:
+        folder_only = _parse(str(tmp_path))
+        assert folder_only.live_mode_given is False
+        assert folder_only.threshold_given is False
+
+        ignored = _parse(
+            str(tmp_path),
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--max-run-ms",
+            "wide",
+        )
+        assert ignored.run_ms == DEFAULT_MAX_RUN_MS
+        assert ignored.run_ms_given is False
+
+    @pytest.mark.parametrize(
+        ("option", "value"),
+        [
+            ("--threshold", "0.49"),
+            ("--threshold", "0.995"),
+            ("--max-run-ms", "0.5"),
+            ("--max-run-ms", "12.5"),
+            ("--max-run-ms", "101"),
+            ("--crackle-ratio", "2.05"),
+            ("--crackle-ratio", "10.5"),
+            ("--crackle-max-ms", "1.2"),
+            ("--crackle-max-ms", "20.5"),
+            ("--wow-drift-cents", "0.7"),
+            ("--wow-drift-cents", "20.5"),
+            ("--dereverb-rt60", "0.25"),
+            ("--dereverb-rt60", "2.1"),
+        ],
+    )
+    def test_an_off_bound_or_off_step_value_exits(
+        self, tmp_path: Path, option: str, value: str
+    ) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                option,
+                value,
+            )
+        assert exit_info.value.code == 1
+
+    def test_the_upper_bounds_are_accepted(self, tmp_path: Path) -> None:
+        args = _parse(
+            str(tmp_path),
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--threshold",
+            "1.0",
+            "--max-run-ms",
+            "100",
+            "--crackle-ratio",
+            "10.0",
+            "--crackle-max-ms",
+            "20.0",
+            "--wow-drift-cents",
+            "20.0",
+            "--dereverb-rt60",
+            "2.0",
+        )
+        assert args.threshold == pytest.approx(1.0)
+        assert args.run_ms == 100
+        assert args.crackle_ratio == pytest.approx(10.0)
+        assert args.crackle_max_ms == pytest.approx(20.0)
+        assert args.wow_drift_cents == pytest.approx(20.0)
+        assert args.dereverb_rt60 == pytest.approx(2.0)
+
+    def test_an_explicit_empty_stages_value_exits(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--stages",
+                "",
+            )
         assert exit_info.value.code == 1
 
 
