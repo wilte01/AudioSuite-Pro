@@ -10,6 +10,8 @@ writes no file.
 
 Changed in 3.6.0: new module — batch file processing for the Waveform Editor
 (PLAN_2026-12-17_feature_roadmap.md WP-1).
+Changed in 4.1.0: format choices, defaults and option validation come from
+``core.parameters``, the single parameter definition (W4-6).
 """
 
 from __future__ import annotations
@@ -40,12 +42,11 @@ from waveform_editor.core.edit_script import (
     apply_edit_script,
     parse_edit_text,
 )
-
-#: Output format choices: keep the source format, or force WAV or FLAC.
-FORMAT_CHOICES: tuple[str, ...] = ("auto", "wav", "flac")
-
-#: Default output format choice.
-DEFAULT_FORMAT = "auto"
+from waveform_editor.core.parameters import (
+    DEFAULT_FORMAT,
+    FORMAT_CHOICES,
+    options_error,
+)
 
 #: Containers an in-place run can rewrite.
 IN_PLACE_EXTENSIONS: tuple[str, ...] = (".wav", ".flac")
@@ -95,55 +96,6 @@ class BatchOptions:
     output_dir: str = ""
     format: str = DEFAULT_FORMAT
     in_place: bool = False
-
-
-def _rules_error(output_dir: str, fmt: str, in_place: bool) -> str:
-    """Return why the output options conflict, or ``""``."""
-    format_value = (fmt or "").strip().lower()
-    if format_value not in FORMAT_CHOICES:
-        return f"Format must be one of {', '.join(FORMAT_CHOICES)}, not {fmt!r}."
-    if in_place and str(output_dir).strip():
-        return "In-place rewriting cannot be combined with an output folder."
-    if in_place and format_value != DEFAULT_FORMAT:
-        return (
-            "In-place rewriting keeps the source format; set Format to auto "
-            "or untick In-place."
-        )
-    return ""
-
-
-def options_error(
-    edits: str,
-    output_dir: str = "",
-    fmt: str = DEFAULT_FORMAT,
-    in_place: bool = False,
-    *,
-    require_edits: bool = True,
-) -> str:
-    """Return why a batch's edits and options are invalid, or ``""``.
-
-    The card, the argument builder, the launcher parser and the file
-    processor all call this one function, so a batch cannot be blocked in one
-    place and allowed in another.  A window launch allows a blank edit
-    script, so it passes ``require_edits=False``; a non-blank script is
-    still checked in that case.
-
-    Args:
-        edits: Comma-separated edit script.
-        output_dir: Output folder for copies; empty writes beside the source.
-        fmt: Output format choice.
-        in_place: Whether the run rewrites sources in place.
-        require_edits: Whether a blank edit script is an error.
-
-    Returns:
-        The user-facing reason, or ``""`` when the options are usable.
-    """
-    if require_edits or (edits or "").strip():
-        try:
-            parse_edit_text(edits)
-        except EditError as exc:
-            return str(exc)
-    return _rules_error(output_dir, fmt, in_place)
 
 
 @dataclass(frozen=True)
@@ -434,7 +386,13 @@ def process_file(
         OSError: If a file cannot be read or the output folder cannot be made.
         AudioSuiteError: If a decoder raises the shared audio error.
     """
-    problem = _rules_error(options.output_dir, options.format, options.in_place)
+    problem = options_error(
+        "",
+        options.output_dir,
+        options.format,
+        options.in_place,
+        require_edits=False,
+    )
     if problem:
         raise EditError(problem)
     if options.in_place:

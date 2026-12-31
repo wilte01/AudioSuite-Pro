@@ -42,7 +42,8 @@ two-ended range from the same pieces as the standalone tools.
 # (W4-1); it takes an optional vertical scrollbar for the Audio Joiner editor
 # (W4-4).  The multi-line text binding detaches on destroy, and a shared
 # caption label plus object preference tracer serve the Phase 4 rows (W4-1 to
-# W4-3).
+# W4-3).  A self-wrapping caption label is shared by the Stem Separator and
+# Waveform Editor surfaces (W4-5, W4-6).
 
 import tkinter as tk
 from collections.abc import Mapping, Sequence
@@ -365,6 +366,43 @@ def spec_bound_choice_row(
     )
     bind_spec_choice(combo, stored_var, spec)
     return combo
+
+
+#: Narrowest a wrapped caption uses, so a squeezed label stays readable.
+_CAPTION_WRAP_FLOOR = 120
+
+
+def wrapping_caption_label(
+    parent: tk.Misc,
+    *,
+    text: str = "",
+    textvariable: tk.StringVar | None = None,
+    fg: str,
+    pady: int | tuple[int, int],
+) -> tk.Label:
+    """Pack a caption that wraps to the width the surface gives it."""
+    kwargs: dict[str, Any] = {
+        "font": styles.FONT_CAPTION,
+        "bg": styles.BG_WHITE,
+        "fg": fg,
+        "anchor": "w",
+        "justify": tk.LEFT,
+        "wraplength": 480,
+    }
+    if textvariable is None:
+        kwargs["text"] = text
+    else:
+        kwargs["textvariable"] = textvariable
+    label = tk.Label(parent, **kwargs)
+    label.pack(fill="x", pady=pady)
+
+    def _on_configure(event: "tk.Event[tk.Misc]") -> None:
+        wanted = max(_CAPTION_WRAP_FLOOR, event.width - 8)
+        if int(str(label.cget("wraplength"))) != wanted:
+            label.config(wraplength=wanted)
+
+    label.bind("<Configure>", _on_configure)
+    return label
 
 
 def caption_label(

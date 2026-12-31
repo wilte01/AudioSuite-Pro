@@ -7,6 +7,7 @@ Master Driver handshake layout::
     --output-dir <path>   - where output copies go (default: beside source)
     --format <auto|wav|flac>
     --in-place            - rewrite WAV/FLAC sources in place
+    --no-in-place         - explicit negative, overriding a saved switch
     named flags:          --live|--dry, --start|--no-start, --end|--no-end,
     display-only:         --clear-logs|--no-clear-logs,
                           --parallel-run|--no-parallel-run
@@ -17,6 +18,10 @@ refuses the same edits and option combinations the window refuses.
 
 Changed in 3.6.0: new module — the Waveform Editor launcher grammar and shared
 option validation (PLAN_2026-12-17_feature_roadmap.md WP-1).
+Changed in 4.1.0: defaults and choices come from the shared parameter definition,
+each option records whether the launcher gave it, ``--no-in-place`` is an
+explicit negative, and omitted options are validated against the saved
+settings (PLAN_2026-12-26_parameter_consistency.md W4-6).
 """
 
 from __future__ import annotations
@@ -34,13 +39,12 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from waveform_editor.core import parameters
 from waveform_editor.core.edit_script import EditError, parse_edit_text
-from waveform_editor.core.file_processor import (
-    DEFAULT_FORMAT,
-)
 from waveform_editor.core.file_processor import (
     options_error as options_error,
 )
+from waveform_editor.utils import config as prefs
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -54,6 +58,7 @@ ACCEPTED_HANDSHAKE = frozenset(
         "--no-clear-logs",
         "--parallel-run",
         "--no-parallel-run",
+        "--no-in-place",
     }
 )
 
@@ -74,10 +79,14 @@ _VALUE_FLAGS: tuple[str, ...] = ("--edit",) + tuple(
 class WaveformEditorArgs(BaseCLIArgs):
     """Parsed Waveform Editor launcher arguments."""
 
-    edits: str = ""
-    output_dir: str = ""
-    format: str = DEFAULT_FORMAT
-    in_place: bool = False
+    edits: str = str(parameters.EDIT_SCRIPT.default)
+    output_dir: str = str(parameters.OUTPUT_FOLDER.default)
+    format: str = str(parameters.OUTPUT_FORMAT.default)
+    in_place: bool = bool(parameters.IN_PLACE.default)
+    edits_given: bool = False
+    output_dir_given: bool = False
+    format_given: bool = False
+    in_place_given: bool = False
     dry_run: bool = False
     clear_logs: bool = False
     parallel_run: bool = False
@@ -125,19 +134,42 @@ def validate_args(args: WaveformEditorArgs, *, require_edits: bool = True) -> li
     return errors
 
 
-def _collect_edits(argv: Sequence[str]) -> list[str]:
-    """Collect every value of the repeatable ``--edit`` option, in order."""
+def _scan_switches(argv: Sequence[str]) -> tuple[list[str], bool, bool]:
+    """Collect edits and the last in-place switch in one pass over *argv*.
+
+    Returns:
+        The ``--edit`` values in order, the last in-place value, and whether
+        an in-place switch was given.
+    """
+    known = set(_VALUE_FLAGS)
+    tail = list(argv[1:])
     edits: list[str] = []
-    index = 1
-    while index < len(argv):
-        if argv[index] == "--edit":
-            if index + 1 >= len(argv) or argv[index + 1].startswith("--"):
+    value = bool(parameters.IN_PLACE.default)
+    given = False
+    index = 0
+    while index < len(tail):
+        token = tail[index]
+        if token == "--edit":
+            if index + 1 >= len(tail) or tail[index + 1].startswith("--"):
                 raise CLIValidationError("--edit requires a value.")
-            edits.append(argv[index + 1])
+            edits.append(tail[index + 1])
             index += 2
             continue
+        if token in known:
+            following = tail[index + 1] if index + 1 < len(tail) else None
+            if following is not None and following not in known:
+                index += 2
+            else:
+                index += 1
+            continue
+        if token == "--in-place":
+            value = True
+            given = True
+        elif token == "--no-in-place":
+            value = False
+            given = True
         index += 1
-    return edits
+    return edits, value, given
 
 
 def parse(
@@ -176,14 +208,41 @@ def parse(
             raise CLIValidationError(
                 f"{flag} expects a {caster.__name__}, got {raw!r}."
             ) from exc
-    edits = _collect_edits(argv)
+        setattr(args, f"{attr}_given", True)
+    edits, args.in_place, args.in_place_given = _scan_switches(argv)
     if edits:
         args.edits = ",".join(edits)
-    args.in_place = "--in-place" in argv[1:]
+        args.edits_given = True
     args.dry_run = handshake.mode == "dry"
-    errors = validate_args(args, require_edits=require_edits)
+    errors: list[str] = []
+    if require_edits:
+        effective = WaveformEditorArgs(
+            folder_path=args.folder_path,
+            edits=args.edits if args.edits_given else prefs.load_edits(),
+            output_dir=(
+                args.output_dir if args.output_dir_given else prefs.load_output_dir()
+            ),
+            format=args.format if args.format_given else prefs.load_format(),
+            in_place=args.in_place if args.in_place_given else prefs.load_in_place(),
+        )
+        errors = validate_args(effective, require_edits=True)
+    else:
+        # A window launch checks only the path and explicit flags.
+        if args.folder_path and not Path(args.folder_path).exists():
+            errors.append(f"Path does not exist: {args.folder_path}")
+        problem = options_error(
+            args.edits if args.edits_given else "",
+            args.output_dir if args.output_dir_given else "",
+            args.format if args.format_given else str(parameters.OUTPUT_FORMAT.default),
+            args.in_place if args.in_place_given else bool(parameters.IN_PLACE.default),
+            require_edits=False,
+        )
+        if problem:
+            errors.append(problem)
     if errors:
         raise CLIValidationError("; ".join(errors))
+    if args.format_given:
+        args.format = parameters.normalize_format(args.format)
     return args
 
 

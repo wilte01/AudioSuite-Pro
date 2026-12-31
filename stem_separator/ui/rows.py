@@ -14,7 +14,6 @@ from __future__ import annotations
 import tkinter as tk
 from collections.abc import Callable, Mapping
 from tkinter import ttk
-from typing import Any
 
 from audio_suite_shared import styles
 from audio_suite_shared.gpu_utils import status_line
@@ -24,6 +23,7 @@ from audio_suite_shared.ui_rows import (
     folder_entry_row,
     preference_tracer,
     spec_choice_row,
+    wrapping_caption_label,
 )
 
 from ..core import parameters
@@ -42,42 +42,6 @@ __all__ = [
     "trace_window_preferences",
     "two_stem_switch",
 ]
-
-#: Narrowest a wrapped caption uses, so a squeezed label stays readable.
-_CAPTION_WRAP_FLOOR = 120
-
-
-def _wrapping_label(
-    parent: tk.Misc,
-    *,
-    text: str = "",
-    textvariable: tk.StringVar | None = None,
-    fg: str,
-    pady: int | tuple[int, int],
-) -> tk.Label:
-    """Pack a caption that wraps to the width the surface gives it."""
-    kwargs: dict[str, Any] = {
-        "font": styles.FONT_CAPTION,
-        "bg": styles.BG_WHITE,
-        "fg": fg,
-        "anchor": "w",
-        "justify": tk.LEFT,
-        "wraplength": 480,
-    }
-    if textvariable is None:
-        kwargs["text"] = text
-    else:
-        kwargs["textvariable"] = textvariable
-    label = tk.Label(parent, **kwargs)
-    label.pack(fill="x", pady=pady)
-
-    def _on_configure(event: "tk.Event[tk.Misc]") -> None:
-        wanted = max(_CAPTION_WRAP_FLOOR, event.width - 8)
-        if int(str(label.cget("wraplength"))) != wanted:
-            label.config(wraplength=wanted)
-
-    label.bind("<Configure>", _on_configure)
-    return label
 
 
 def group_heading(
@@ -180,7 +144,7 @@ def device_row(
         command=on_refresh if on_refresh is not None else _refresh_status,
     )
     button.pack(side=tk.LEFT, padx=8)
-    status = _wrapping_label(
+    status = wrapping_caption_label(
         parent,
         textvariable=status_var,
         fg=styles.FG_SUB,
@@ -222,7 +186,7 @@ def required_caption(
         switches = {stem: stem_vars[stem].get() for stem in SIX_STEM_NAMES}
         return not selected_stems(switches, str(model.get()), two_stem.get())
 
-    label = _wrapping_label(
+    label = wrapping_caption_label(
         parent,
         text=parameters.REQUIRED_HINT if _needs_required() else "",
         fg=styles.COLOR_ERROR,

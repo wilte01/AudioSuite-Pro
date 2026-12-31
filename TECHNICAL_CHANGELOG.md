@@ -17,6 +17,56 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Waveform Editor parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-6).** New
+  `waveform_editor/core/parameters.py` holds the four ordered specs
+  (`EDIT_SCRIPT`, `IN_PLACE`, `OUTPUT_FOLDER`, `OUTPUT_FORMAT`), their
+  canonical labels (`Edit script:`, `Rewrite source files in place`,
+  `Output folder (optional):`, `Output format:`), shared saved keys
+  (`waveform_edits`, `waveform_in_place`, `waveform_output_dir`,
+  `waveform_format`), defaults, format choices, the shared
+  `OUTPUT_DIALOG_TITLE`, `GROUP_OUTPUT`, `INTERACTIVE_NOTE`,
+  `STATE_VARIABLES`, `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`,
+  `CARD_SETTING_ALIASES`, normalisers, the format choices/default and
+  `options_error` (moved from `file_processor.py`, which re-exports them). New
+  `waveform_editor/utils/config.py`
+  reads and saves all four values through `suite_config.load_tool_preference`
+  with the old nested card keys as fallback and exposes `PREFERENCE_SAVERS`.
+  New `waveform_editor/ui/rows.py` shares the edit-script row, in-place switch,
+  output folder row with Browse dialog, format choice row, validation caption
+  built on the shared `wrapping_caption_label` (now also used by Stem
+  Separator), `browse_output_folder` and idempotent
+  `trace_window_preferences`/`trace_card_preferences`. `waveform_editor/app.py`
+  seeds all four variables from the saved store, applies only given launcher
+  flags for the run, installs traces after the CLI apply, removes the
+  run-start and Browse bulk saves, puts the Output group after Edit, and parses
+  argv with `parse_cli_args` before Tk in `main()`.
+  `waveform_editor/utils/cli_args.py` returns a typed `WaveformEditorArgs`
+  record with `*_given` markers and adds `--no-in-place` (last spelling wins)
+  while keeping `--edit` required, validating the CLI's effective run values
+  and checking only the path and explicit flags for a window launch so saved
+  transitional values never block opening the window; `waveform_editor/cli.py`
+  takes its choices and defaults
+  from the shared specs, loads saved preferences for omitted `--output-dir`,
+  `--format` and in-place switch, accepts `--no-in-place`, and never writes the
+  store. `master_driver/ui/cards/waveform_editor_card.py` uses the shared rows,
+  validation caption, interactive note and preference traces;
+  `master_driver/state/app_state.py` seeds all four variables in
+  `_init_waveform_editor` and declares them external with their aliases;
+  `master_driver/runner/arg_builder.py` emits all four settings explicitly,
+  including `--no-in-place` and blank `--output-dir`, from the shared spec
+  defaults. `tests/test_parameter_parity.py` adds `EXPECTED_WAVEFORM_EDITOR`,
+  `TestWaveformEditorParity` and makes Waveform Editor live;
+  `tests/test_cli_preference_lock.py` adds its CLI readers; new
+  `waveform_editor/tests/test_parameters.py`, `test_config.py` and
+  `test_rows.py`; expanded controls, CLI-args, CLI, app, card, runner, AppState
+  and utility-card-option-parity tests cover the shared store, legacy fallback,
+  canonical rows, caption, real window/card lifecycle, run-only overrides and
+  path launches with saved partial scripts or conflicting options.
+  The Waveform Editor and Master Driver guides and the CLI reference are
+  updated with their DOCX files and window figure; the changed-in baseline and
+  the plan decision log are updated; the real `audio_suite_config.json` was not
+  edited.
 - **Stem Separator parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-5).** New
   `stem_separator/core/parameters.py` holds the fifteen ordered specs

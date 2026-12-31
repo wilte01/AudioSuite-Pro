@@ -3,6 +3,8 @@
 Changed in 3.6.0: new tests for the Waveform Editor controls (WP-1).
 Changed in 3.7.0: locks the Fade curve and value fields above the buttons that
 use them through visible pack/grid layout order (D43).
+Changed in 4.1.0: covers the shared edit-script row and the Output group
+(in-place switch, output folder, output format) and their order (W4-6).
 """
 
 from __future__ import annotations
@@ -45,6 +47,9 @@ def _build(
         "gain_var": tkinter.StringVar(value="-3"),
         "normalise_var": tkinter.StringVar(value="-1"),
         "script_var": tkinter.StringVar(value=""),
+        "in_place_var": tkinter.BooleanVar(value=False),
+        "output_dir_var": tkinter.StringVar(value=""),
+        "output_format_var": tkinter.StringVar(value="auto"),
         "level_match_var": tkinter.BooleanVar(value=False),
         "playhead_var": tkinter.StringVar(value="Playhead: -"),
         "audition_var": tkinter.StringVar(value="Ready."),
@@ -60,6 +65,7 @@ def _build(
         "on_gain": record("gain"),
         "on_normalise": record("normalise"),
         "on_apply_script": record("apply_script"),
+        "on_browse_output": record("browse_output"),
         "on_zoom_in": record("zoom_in"),
         "on_zoom_out": record("zoom_out"),
         "on_full_view": record("full_view"),
@@ -90,6 +96,14 @@ class TestControls:
         assert str(controls.level_match_check.cget("state")) == "normal"
         assert controls.curve_combo.cget("values") == FADE_CURVES
         assert str(controls.curve_combo.cget("state")) == "readonly"
+        assert str(controls.in_place_check.cget("text")) == (
+            "Rewrite source files in place"
+        )
+        assert str(controls.output_dir_browse_button.cget("text")) == "Browse"
+        assert tuple(
+            str(value) for value in controls.output_format_combo.cget("values")
+        ) == ("auto", "wav", "flac")
+        assert str(controls.output_format_combo.cget("state")) == "readonly"
         for widget in (
             controls.crop_button,
             controls.delete_button,
@@ -201,6 +215,26 @@ class TestControls:
         assert index("Fade curve") < index("Fade out")
         assert index("Gain (dB)") < index("Gain")
         assert index("Peak target (dBFS)") < index("Normalise")
+        assert index("Edit script:") < index("Rewrite source files in place")
+        assert index("Rewrite source files in place") < index(
+            "Output folder (optional):"
+        )
+        assert index("Output folder (optional):") < index("Output format:")
+
+    def test_output_controls_update_their_variables(
+        self, panel_parent: tkinter.Toplevel
+    ) -> None:
+        calls: list[str] = []
+        controls, variables = _build(panel_parent, calls)
+
+        controls.in_place_check.invoke()
+        assert variables["in_place_var"].get() is True
+        controls.output_dir_browse_button.invoke()
+        variables["output_dir_var"].set("D:/out")
+        assert controls.output_dir_entry.get() == "D:/out"
+        variables["output_format_var"].set("flac")
+        assert controls.output_format_combo.get() == "flac"
+        assert calls == ["browse_output"]
 
     def test_level_match_check_updates_its_variable(
         self, panel_parent: tkinter.Toplevel

@@ -1286,7 +1286,11 @@ class TestBuildUtilityArgs:
         assert args[args.index("--max-freq") + 1] == "4000"
 
     def test_waveform_editor_emits_edit_and_options(self):
-        """Changed in 3.6.0: the saved script and output rules reach the run."""
+        """Changed in 3.6.0: the saved script and output rules reach the run.
+
+        Changed in 4.1.0: every shared option is explicit, so a false card
+        value overrides a saved true setting (W4-6).
+        """
         state = _make_state()
         state.waveform_edits = _str_var("crop:0-1,gain:-3")
         state.waveform_output_dir = _str_var("D:/out")
@@ -1297,6 +1301,7 @@ class TestBuildUtilityArgs:
         assert args[args.index("--edit") + 1] == "crop:0-1,gain:-3"
         assert args[args.index("--output-dir") + 1] == "D:/out"
         assert args[args.index("--format") + 1] == "flac"
+        assert "--no-in-place" in args
         assert "--in-place" not in args
 
     def test_waveform_editor_in_place_reaches_args(self):
@@ -1307,8 +1312,9 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         args = next(e for e in args_list if e[1].id == "waveform_editor")[2]
         assert "--in-place" in args
-        assert "--output-dir" not in args
-        assert "--format" not in args
+        assert "--no-in-place" not in args
+        assert args[args.index("--output-dir") + 1] == ""
+        assert args[args.index("--format") + 1] == "auto"
 
     def test_waveform_editor_blocks_a_bad_script(self):
         """Changed in 3.6.0: a blank or malformed script blocks the step."""
@@ -1335,8 +1341,11 @@ class TestBuildUtilityArgs:
         assert args == []
         assert "output folder" in args.reason
 
-    def test_waveform_editor_omits_optional_flags_by_default(self):
-        """Changed in 3.6.0: auto format, no folder and copy mode add no args."""
+    def test_waveform_editor_emits_explicit_defaults(self):
+        """Changed in 3.6.0: auto format, no folder and copy mode add no args.
+
+        Changed in 4.1.0: the defaults are sent explicitly (W4-6).
+        """
         state = _make_state()
         state.waveform_edits = _str_var("crop:0-1")
         args_list = build_utility_args(state)
@@ -1348,6 +1357,11 @@ class TestBuildUtilityArgs:
             "--no-end",
             "--edit",
             "crop:0-1",
+            "--output-dir",
+            "",
+            "--format",
+            "auto",
+            "--no-in-place",
             "--no-clear-logs",
             "--no-parallel-run",
         ]

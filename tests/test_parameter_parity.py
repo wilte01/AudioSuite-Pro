@@ -50,6 +50,9 @@ switch across both surfaces, and locks the shared output Browse dialog.
 Changed in 4.1.0: W4-5 makes Stem Separator live and compares its fifteen
 shared controls, group headings, three-column stem grid, required hint and
 output Browse dialog across both surfaces.
+Changed in 4.1.0: W4-6 makes Waveform Editor live and compares its edit-script
+row, in-place switch, output folder, output format, validation caption and
+interactive-only card note across both surfaces.
 """
 
 from __future__ import annotations
@@ -144,7 +147,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Audio Joiner", "§5.17", "live"),
     Surface("Pitch / Time", "§5.18", "deferred", "Phase 4 wave not started"),
     Surface("Stem Separator", "§5.19", "live"),
-    Surface("Waveform Editor", "§5.20", "deferred", "Phase 4 wave not started"),
+    Surface("Waveform Editor", "§5.20", "live"),
     Surface("Undo Tag Edits", "§6.1", "deferred", "Phase 5 wave not started"),
     Surface("Audio Refinery", "§6.2", "deferred", "Phase 5 wave not started"),
 )
@@ -788,6 +791,24 @@ EXPECTED_STEM_SEPARATOR: tuple[Control, ...] = (
 )
 
 
+#: The canonical Waveform Editor contract from the plan's W4-6 row.
+EXPECTED_WAVEFORM_EDITOR: tuple[Control, ...] = (
+    Control(kind="text", label="Edit script:", default=""),
+    Control(
+        kind="switch",
+        label="Rewrite source files in place",
+        default=False,
+    ),
+    Control(kind="folder", label="Output folder (optional):", default=""),
+    Control(
+        kind="choice",
+        label="Output format:",
+        choices=("auto", "wav", "flac"),
+        default="auto",
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1185,6 +1206,7 @@ class TestRegistry:
             "Track Splitter",
             "Audio Joiner",
             "Stem Separator",
+            "Waveform Editor",
         ]
 
     def test_every_named_exception_is_live_and_gives_a_reason(self) -> None:
@@ -4050,6 +4072,263 @@ class TestMusicFormatConverterParity:
         assert calls[-1]["title"] == sentinel
 
 
+def _build_waveform_editor_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Waveform Editor window under the shared test parent."""
+    from waveform_editor.app import WaveformEditorApp
+
+    monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    WaveformEditorApp(top)
+    return top
+
+
+def _waveform_editor_state(parent: tk.Frame) -> Any:
+    """Return the card state variables the Waveform Editor card reads."""
+    return SimpleNamespace(
+        module_toggles={"waveform_editor": tk.BooleanVar(master=parent, value=True)},
+        waveform_edits=tk.StringVar(master=parent, value=""),
+        waveform_output_dir=tk.StringVar(master=parent, value=""),
+        waveform_format=tk.StringVar(master=parent, value="auto"),
+        waveform_in_place=tk.BooleanVar(master=parent, value=False),
+    )
+
+
+def _build_waveform_editor_card(parent: tk.Frame) -> tk.Frame:
+    """Build the Waveform Editor card with the state it reads."""
+    from master_driver.ui.cards import waveform_editor_card
+
+    state = _waveform_editor_state(parent)
+    frame = tk.Frame(parent)
+    frame.pack()
+    waveform_editor_card.build(frame, state)
+    return frame
+
+
+#: Controls the Waveform Editor window adds for interactive editing; they are
+#: declared window-only on the card.
+_WAVEFORM_WINDOW_ONLY_LABELS = frozenset(
+    {
+        "",
+        "start",
+        "Fade curve",
+        "Gain (dB)",
+        "Peak target (dBFS)",
+        "Level match original and edited",
+    }
+)
+
+
+class TestWaveformEditorParity:
+    """W4-6: the Waveform Editor window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from waveform_editor.core import parameters as waveform_parameters
+
+        specs = waveform_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_WAVEFORM_EDITOR
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_WAVEFORM_EDITOR
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_WAVEFORM_EDITOR
+        ]
+        assert specs[3].display_values() == ("auto", "wav", "flac")
+        assert [spec.saved_key for spec in specs] == [
+            "waveform_edits",
+            "waveform_in_place",
+            "waveform_output_dir",
+            "waveform_format",
+        ]
+        assert waveform_parameters.STATE_VARIABLES == {
+            "edits": "waveform_edits",
+            "in_place": "waveform_in_place",
+            "output_dir": "waveform_output_dir",
+            "format": "waveform_format",
+        }
+        assert waveform_parameters.OUTPUT_DIALOG_TITLE == (
+            "Select Waveform Output Folder"
+        )
+        assert "window" in waveform_parameters.INTERACTIVE_NOTE
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from waveform_editor.cli import waveform
+        from waveform_editor.core import file_processor
+        from waveform_editor.core import parameters as waveform_parameters
+        from waveform_editor.utils.cli_args import WaveformEditorArgs
+
+        args = WaveformEditorArgs()
+        assert args.edits == waveform_parameters.EDIT_SCRIPT.default
+        assert args.output_dir == waveform_parameters.OUTPUT_FOLDER.default
+        assert args.format == waveform_parameters.OUTPUT_FORMAT.default
+        assert args.in_place is waveform_parameters.IN_PLACE.default
+        click_defaults = {param.name: param.default for param in waveform.params}
+        assert click_defaults["output_dir"] is None
+        assert click_defaults["output_format"] == (
+            waveform_parameters.OUTPUT_FORMAT.default
+        )
+        assert click_defaults["in_place"] is waveform_parameters.IN_PLACE.default
+        format_param = next(
+            param for param in waveform.params if param.name == "output_format"
+        )
+        assert tuple(format_param.type.choices) == tuple(file_processor.FORMAT_CHOICES)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from waveform_editor.core import parameters as waveform_parameters
+
+        top = _build_waveform_editor_window(parent, monkeypatch)
+        try:
+            controls = _controls(top)
+            labels = _label_texts(top)
+            assert "Fade curve" in labels
+            assert "Gain (dB)" in labels
+            assert "Peak target (dBFS)" in labels
+            assert any(
+                control.label == "Level match original and edited"
+                for control in controls
+            )
+            assert "Output" in labels
+            assert waveform_parameters.EDIT_SCRIPT.label in labels
+            shared = [
+                control
+                for control in controls
+                if control.label not in _WAVEFORM_WINDOW_ONLY_LABELS
+            ]
+            assert shared == list(EXPECTED_WAVEFORM_EDITOR)
+            buttons = _button_texts(top)
+            assert "Apply script" in buttons
+            assert "Browse" in buttons
+            assert "Crop" in buttons
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from waveform_editor.core import parameters as waveform_parameters
+
+        frame = _build_waveform_editor_card(parent)
+        assert _controls(frame) == list(EXPECTED_WAVEFORM_EDITOR)
+        labels = _label_texts(frame)
+        assert waveform_parameters.INTERACTIVE_NOTE in labels
+        for window_only in (
+            "Fade curve",
+            "Gain (dB)",
+            "Peak target (dBFS)",
+            "Level match original and edited",
+        ):
+            assert window_only not in labels
+        positions = [
+            labels.index(control.label)
+            for control in EXPECTED_WAVEFORM_EDITOR
+            if control.label in labels
+        ]
+        assert positions == sorted(positions)
+
+    def test_the_validation_caption_follows_the_shared_rule_on_both_surfaces(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from waveform_editor.app import WaveformEditorApp
+        from waveform_editor.utils.cli_args import options_error
+
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = WaveformEditorApp(top)
+            expected = options_error("nope:0-1", require_edits=False)
+            assert expected not in _label_texts(top)
+            app.script_var.set("nope:0-1")
+            assert expected in _label_texts(top)
+            app.script_var.set("gain:-3")
+            assert expected not in _label_texts(top)
+            app.output_format_var.set("mp3")
+            assert "Format must be one of" in "\n".join(_label_texts(top))
+        finally:
+            destroy_tk_tree(top)
+
+        state = _waveform_editor_state(parent)
+        frame = tk.Frame(parent)
+        frame.pack()
+        from master_driver.ui.cards import waveform_editor_card
+
+        waveform_editor_card.build(frame, state)
+        assert "Give at least one edit" in "\n".join(_label_texts(frame))
+        state.waveform_edits.set("gain:-3")
+        assert "Give at least one edit" not in "\n".join(_label_texts(frame))
+        state.waveform_in_place.set(True)
+        state.waveform_output_dir.set("D:/out")
+        assert "output folder" in "\n".join(_label_texts(frame))
+
+    def test_both_browse_dialogs_use_the_shared_title(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from waveform_editor.app import WaveformEditorApp
+        from waveform_editor.core import parameters as waveform_parameters
+        from waveform_editor.ui import rows as waveform_rows
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            waveform_rows.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = WaveformEditorApp(top)
+            app._browse_output()
+            assert calls[-1]["title"] == waveform_parameters.OUTPUT_DIALOG_TITLE
+        finally:
+            destroy_tk_tree(top)
+
+        calls.clear()
+        frame = _build_waveform_editor_card(parent)
+        browse = next(
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Button) and str(widget.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        assert calls[-1]["title"] == waveform_parameters.OUTPUT_DIALOG_TITLE
+
+    def test_the_card_note_declares_the_interactive_controls_window_only(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from waveform_editor.core import parameters as waveform_parameters
+
+        frame = _build_waveform_editor_card(parent)
+        note = waveform_parameters.INTERACTIVE_NOTE
+        assert note in _label_texts(frame)
+        for phrase in (
+            "edit actions",
+            "selection",
+            "fade curve",
+            "gain",
+            "peak target",
+            "playback",
+            "Save actions",
+            "window",
+        ):
+            assert phrase in note
+
+
 class TestLiveToolExternalCardSettings:
     """Audit: every live tool's parameter variables live in the shared store."""
 
@@ -4080,6 +4359,7 @@ class TestLiveToolExternalCardSettings:
             ("tag_field_updater.core.parameters", set()),
             ("audio_joiner.core.parameters", set()),
             ("stem_separator.core.parameters", set()),
+            ("waveform_editor.core.parameters", set()),
         ],
     )
     def test_every_parameter_variable_is_external(

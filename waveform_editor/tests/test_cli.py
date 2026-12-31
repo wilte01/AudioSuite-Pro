@@ -1,6 +1,8 @@
 """Tests for the ``audiosuite waveform`` command and the headless entry point.
 
 Changed in 3.6.0: new tests for the Waveform Editor CLI and app entry (WP-1).
+Changed in 4.1.0: locks omitted flags reading saved preferences and explicit
+flags staying run-only, and checks the parsed launcher args (W4-6).
 """
 
 from __future__ import annotations
@@ -9,7 +11,7 @@ import contextlib
 import json
 import math
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -18,10 +20,27 @@ import pytest
 import soundfile as sf
 from click.testing import CliRunner
 
+import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared.batch_undo import list_recent_batches, revert_batch_by_id
 from audio_suite_shared.cli_app import cli
 from waveform_editor import app
 from waveform_editor.core import file_processor
+from waveform_editor.utils import config as prefs
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Path, None, None]:
+    """Keep preference reads and writes away from the developer's config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 def _write_tone(
@@ -311,6 +330,102 @@ class TestWaveformCommand:
         assert payload["error"]
 
 
+class TestSavedPreferences:
+    """W4-6: omitted flags read the shared store; explicit flags do not save."""
+
+    def test_omitted_flags_read_the_saved_preferences(self, tmp_path: Path) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        saved_out = tmp_path / "saved_out"
+        prefs.save_output_dir(str(saved_out))
+        prefs.save_format("flac")
+        prefs.save_in_place(False)
+        runner = CliRunner()
+
+        result = runner.invoke(
+            cli,
+            ["waveform", str(source), "--edit", "gain:-1", "--dry", "--json"],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["format"] == "flac"
+        assert payload["output_dir"] == str(saved_out)
+        assert payload["in_place"] is False
+        assert payload["files"][0]["output"] == str(saved_out / "track_edited.flac")
+        assert not saved_out.exists()
+
+    def test_omitted_in_place_reads_the_saved_switch(self, tmp_path: Path) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        prefs.save_in_place(True)
+        runner = CliRunner()
+
+        result = runner.invoke(
+            cli,
+            ["waveform", str(source), "--edit", "gain:-1", "--dry", "--json"],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["in_place"] is True
+        assert payload["written"] == 0
+
+    def test_explicit_flags_override_without_saving(self, tmp_path: Path) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        prefs.save_output_dir("D:/old")
+        prefs.save_format("flac")
+        prefs.save_in_place(True)
+        run_out = tmp_path / "run_out"
+        runner = CliRunner()
+
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(source),
+                "--edit",
+                "gain:-1",
+                "--output-dir",
+                str(run_out),
+                "--format",
+                "wav",
+                "--no-in-place",
+                "--dry",
+                "--json",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["format"] == "wav"
+        assert payload["output_dir"] == str(run_out)
+        assert payload["in_place"] is False
+        assert prefs.load_output_dir() == "D:/old"
+        assert prefs.load_format() == "flac"
+        assert prefs.load_in_place() is True
+
+    def test_explicit_in_place_does_not_save(self, tmp_path: Path) -> None:
+        source = _write_tone(tmp_path / "track.wav")
+        prefs.save_in_place(False)
+        runner = CliRunner()
+
+        result = runner.invoke(
+            cli,
+            [
+                "waveform",
+                str(source),
+                "--edit",
+                "gain:-1",
+                "--in-place",
+                "--dry",
+                "--json",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout)["in_place"] is True
+        assert prefs.load_in_place() is False
+
+
 class TestAppEntry:
     """Changed in 3.6.0: the launcher opens the editing window (WP-1)."""
 
@@ -342,8 +457,9 @@ class TestAppEntry:
         app.main()
 
         assert opened[0]["path"] == ""
-        assert opened[0]["edits"] == ""
-        assert opened[0]["dry_run"] is False
+        parsed = opened[0]["parsed"]
+        assert parsed.edits == ""
+        assert parsed.dry_run is False
         assert any(item.get("mainloop") is True for item in opened)
 
     def test_path_without_edits_opens_the_window_without_dry_run_hint(
@@ -356,8 +472,9 @@ class TestAppEntry:
         app.main()
 
         assert opened[0]["path"] == str(source)
-        assert opened[0]["edits"] == ""
-        assert opened[0]["dry_run"] is False
+        parsed = opened[0]["parsed"]
+        assert parsed.edits == ""
+        assert parsed.dry_run is False
 
     def test_path_with_dry_flag_opens_with_the_dry_run_hint(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -369,7 +486,7 @@ class TestAppEntry:
         app.main()
 
         assert opened[0]["path"] == str(source)
-        assert opened[0]["dry_run"] is True
+        assert opened[0]["parsed"].dry_run is True
 
     def test_invalid_arguments_exit_one(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -402,8 +519,8 @@ class TestAppEntry:
         )
         app.main()
         assert opened[0]["path"] == str(source)
-        assert opened[0]["edits"] == "gain:-3"
-        assert opened[0]["dry_run"] is True
+        assert opened[0]["parsed"].edits == "gain:-3"
+        assert opened[0]["parsed"].dry_run is True
         assert not (tmp_path / "track_edited.wav").exists()
 
     def test_driver_live_run_prefills_the_window_and_writes_nothing(
@@ -424,8 +541,8 @@ class TestAppEntry:
         )
         app.main()
         assert opened[0]["path"] == str(source)
-        assert opened[0]["edits"] == "crop:0.02-0.05"
-        assert opened[0]["dry_run"] is False
+        assert opened[0]["parsed"].edits == "crop:0.02-0.05"
+        assert opened[0]["parsed"].dry_run is False
         assert not (tmp_path / "track_edited.wav").exists()
         assert _frames(source) == 800
 
@@ -442,8 +559,8 @@ class TestAppEntry:
         )
         app.main()
         assert opened[0]["path"] == str(folder)
-        assert opened[0]["edits"] == "gain:-1"
-        assert opened[0]["dry_run"] is False
+        assert opened[0]["parsed"].edits == "gain:-1"
+        assert opened[0]["parsed"].dry_run is False
 
     def test_missing_path_exits_one(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -150,6 +150,12 @@ Changed in 4.1.0: refreshes the sale-pack figures after the W4-5 audit
 fixes (205,590 production lines, 272,677 test lines, 478,267 total, 17,923
 collected tests, 630 modules, 63,109 Markdown lines, replacement range
 £307k - 897k, central ~478k) and adds the superseded W4-5 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Waveform Editor
+parameter parity (W4-6) (206,253 production lines, 274,128 test lines,
+480,381 total, 17,972 collected tests, 633 modules, 63,217 Markdown lines,
+replacement range £309k - 901k, central ~480k) and adds the superseded W4-5
+figures.
 """
 
 from __future__ import annotations
@@ -280,7 +286,7 @@ SUPERSEDED_FIGURES = (
     "184k",
     "270,000",
     "788,000",
-    "£270k",
+    "£269k",
     "£420k",
     "£788k",
     "270,291",
@@ -1090,6 +1096,19 @@ SUPERSEDED_FIGURES = (
     "6,831",
     "8,694",
     "11,954",
+    "205,590",
+    "272,677",
+    "273k",
+    "478,267",
+    "14,417",
+    "630",
+    "17,923",
+    "63,109",
+    "63,100",
+    "307,457",
+    "896,751",
+    "£307k - 897k (central ~478k)",
+    "£307k / £478k / £897k",
 )
 
 

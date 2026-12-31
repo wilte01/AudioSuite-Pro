@@ -182,6 +182,12 @@ fixes (205,590 production lines, 272,677 test lines, 478,267 total Python
 lines, 17,923 collected tests, 630 test modules, 63,109 Markdown lines,
 replacement range £307k - 897k, central ~478k) and keeps the commit card
 derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after Waveform Editor
+parameter parity (W4-6) (206,253 production lines, 274,128 test lines,
+480,381 total Python lines, 17,972 collected tests, 633 test modules,
+63,217 Markdown lines, replacement range £309k - 901k, central ~480k) and
+keeps the commit card derived from git history.
 """
 
 from __future__ import annotations
@@ -215,22 +221,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,109"
+MARKDOWN_LINES_EXACT = "63,217"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "63,100"
+MARKDOWN_LINES = "63,200"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "206k"
 PRODUCTION_ROUND = "206,000"
-TEST_K = "273k"
-TEST_COUNT = "17,923"
-TEST_MODULES = "630"
+TEST_K = "274k"
+TEST_COUNT = "17,972"
+TEST_MODULES = "633"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£307k - 897k (central ~478k)"
+REPLACEMENT_RANGE = "£309k - 901k (central ~480k)"
 
 
 def _git_output(*args: str) -> str:

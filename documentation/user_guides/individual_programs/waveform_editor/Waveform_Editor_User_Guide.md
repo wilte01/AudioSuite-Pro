@@ -19,8 +19,10 @@ audio side by side, and writes nothing to disk until you click **Save As...**
 or **Save over original**.
 
 The window, the command line and the Master Driver card share one edit-script
-grammar and the same validation, so a script that is refused in one place is
-refused in the other.
+grammar, the same validation and the same saved settings. A script that is
+refused in one place is refused in the other. Each surface opens on the value
+the other last saved; a change saves at once, and a command-line option, launcher
+flag or batch value overrides only that run.
 
 ## Quick Start
 
@@ -50,12 +52,13 @@ Master Driver:
 
 1. Open Master_Driver.pyw and go to the UTIL tab.
 1. Tick **Waveform Editor**.
-1. Type the edits in the **Edits** box, for example `delete:10-12,gain:-3`.
-1. Leave **Output folder** blank to write copies beside the sources, or choose
-   a folder.
-1. Pick the output format, or leave it at **auto**.
-1. Leave **In-place** off for copies, or tick it to rewrite WAV and FLAC files
-   in place.
+1. Type the edits in the **Edit script:** box, for example
+   `delete:10-12,gain:-3`.
+1. Leave **Rewrite source files in place** off for copies, or tick it to
+   rewrite WAV and FLAC files in place.
+1. Leave **Output folder (optional):** blank to write copies beside the
+   sources, or choose a folder.
+1. Pick the **Output format:**, or leave it at **auto**.
 1. Choose a source folder and click **LAUNCH UTILITY PROCESS**. The Waveform
    Editor window opens on the folder's first supported file with the saved
    script filled in.
@@ -78,8 +81,12 @@ The control panel holds these groups:
   readout. A drag on the waveform fills both boxes.
 - **Edit** — **Fade curve**, **Crop**, **Delete**, **Copy**, **Paste**, **Fade in**,
   **Fade out**, **Gain (dB)** with its **Gain** button, **Peak
-  target (dBFS)** with its **Normalise** button, and the **Edit script** box
+  target (dBFS)** with its **Normalise** button, and the **Edit script:** box
   with **Apply script**.
+- **Output** — **Rewrite source files in place**, **Output folder
+  (optional):** with **Browse**, and **Output format:** (`auto`, `wav` or
+  `flac`). A red caption explains a conflict, such as in-place with an output
+  folder or with a format other than `auto`.
 - **View and history** — **Zoom -** and **Zoom +** change the visible time span;
   **Full view** shows the whole file. **Undo** and **Redo** step through the
   edit history.
@@ -136,7 +143,7 @@ channel count.
 - **Normalise** sets the peak level of the selection, or of the whole file, to
   the **Peak target (dBFS)** value. The target must be 0 dBFS or lower.
   Normalising silence is refused.
-- **Apply script** runs the comma-separated script in the **Edit script** box
+- **Apply script** runs the comma-separated script in the **Edit script:** box
   as one undo step. A script saved by the Master Driver or `--edit` is
   pre-filled in this box but is not applied until you click **Apply script**.
 
@@ -262,34 +269,45 @@ audiosuite waveform PATH [--edit SPEC ...] [--dry|--live]
 
 - `PATH` — one audio file or a folder. A folder is scanned recursively and its
   supported files are processed in sorted order.
-- `--edit SPEC` — an edit, repeatable. At least one edit is required.
+- `--edit SPEC` — an edit, repeatable. At least one edit is required; an
+  omitted `--edit` does not read the saved script.
 - `--dry` / `--live` — validate, decode and measure without writing, or write
   the results. The default is live.
-- `--output-dir DIR` — folder for output copies. The default writes copies
-  beside each source.
-- `--format auto|wav|flac` — output format for copies. `auto` keeps a WAV
-  source as WAV, keeps a FLAC source as FLAC, and writes every other container
-  as FLAC.
-- `--in-place` — rewrite each WAV or FLAC source instead of making a copy.
+- `--output-dir DIR` — folder for output copies. An omitted option uses the
+  saved Output folder (optional), or writes copies beside each source when
+  that is blank too.
+- `--format auto|wav|flac` — output format for copies. An omitted option uses
+  the saved Output format. `auto` keeps a WAV source as WAV, keeps a FLAC
+  source as FLAC, and writes every other container as FLAC.
+- `--in-place` / `--no-in-place` — rewrite each WAV or FLAC source instead of
+  making a copy, or force copies for this run. An omitted pair uses the saved
+  in-place switch. In-place cannot be combined with an output folder or an
+  explicit format.
 - `--json` / `--text` — publish the run in the shared JSON schema, or print
   the text report. The default is text.
 
+A given option overrides only that run and does not change the saved value.
+
 The launcher `Waveform_Editor.pyw` accepts the same path, `--edit`,
-`--output-dir`, `--format`, `--in-place` and `--dry`/`--live` options, and
-opens the window instead of writing files:
+`--output-dir`, `--format`, `--in-place`/`--no-in-place` and `--dry`/`--live`
+options, and opens the window instead of writing files:
 
 ```bash
 Waveform_Editor.pyw [path] [--edit SPEC ...] [--output-dir DIR]
-    [--format auto|wav|flac] [--in-place] [--dry|--live]
+    [--format auto|wav|flac] [--in-place|--no-in-place] [--dry|--live]
 ```
 
 - A path opens that file, or a folder's first supported audio file. With no
   arguments the window opens empty.
-- `--edit` pre-fills the **Edit script** box; it is applied only when you click
+- The window starts with the saved Edit script, in-place switch, output folder
+  and output format. A given flag overrides only its own setting for this run
+  and leaves the saved value alone.
+- `--edit` pre-fills the **Edit script:** box; it is applied only when you click
   **Apply script**.
 - `--output-dir` and `--format` seed the **Save As...** suggestion and the
-  **Dry run** plan. `--in-place` is a launch hint shown in the status bar and in
-  the **Dry run** plan; **Save over original** always asks for confirmation.
+  **Dry run** plan. `--in-place`/`--no-in-place` sets the launch hint shown in
+  the status bar and in the **Dry run** plan; **Save over original** always
+  asks for confirmation.
 - `--dry` / `--live` are the Master Driver handshake flags. A `--dry` launch
   adds a Dry Run note to the status bar. Neither makes the window write
   automatically.
@@ -309,21 +327,32 @@ audiosuite waveform "D:\Music\Set\track.flac" --edit "fade-in:0-2:equal_power" -
 The Waveform Editor card sits in the **Repair & Processing** group of the UTIL
 tab, after Stem Separator. Its controls are:
 
-- **Edits** — the comma-separated edit script. A blank or malformed script
-  marks the step Blocked with the parser's reason.
-- **Output folder** — optional folder for copies. A Browse button chooses it.
-- **Output format** — `auto`, `wav` or `flac`.
-- **In-place** — the in-place hint for WAV and FLAC sources. When ticked, the
-  card refuses an output folder or a format other than `auto`, because
-  in-place rewriting keeps the source format.
+- **Edit script:** — the comma-separated edit script. A blank or malformed
+  script marks the step Blocked with the parser's reason.
+- **Rewrite source files in place** — the in-place hint for WAV and FLAC
+  sources. When ticked, the card refuses an output folder or a format other
+  than `auto`, because in-place rewriting keeps the source format.
+- **Output folder (optional):** — optional folder for copies. A **Browse**
+  button chooses it with the **Select Waveform Output Folder** dialog.
+- **Output format:** — `auto`, `wav` or `flac`.
+- A red caption under the options explains a conflict until it is cleared.
+- A note below the options lists the controls that belong to the interactive
+  window only: the edit actions, selection, fade curve, gain, peak target,
+  playback and Save actions.
 - **Guide: Overview** — opens this section of the guide.
 
+The card and the window save the four settings in the same place, so either
+surface opens on the value the other last saved. A card change saves at once;
+opening the card or starting a run saves nothing. The card always sends all
+four settings explicitly, so a cleared switch or blank folder overrides a
+saved value for that run only.
+
 When the step runs, the driver opens the Waveform Editor window with the
-selected folder, the Dry Run or Live Update handshake, the saved edit
-script and the output options. The window loads the folder's first supported
-audio file and fills the **Edit script** box. It writes nothing by itself; you
-apply edits and save in the window. The step is Blocked when any option is
-invalid before launch.
+selected folder, the Dry Run or Live Update handshake, the edit script and the
+output options. The window loads the folder's first supported audio file and
+fills the **Edit script:** box. It writes nothing by itself; you apply edits and
+save in the window. The step is Blocked when any option is invalid before
+launch.
 
 ## Output Files and Bit Depth
 

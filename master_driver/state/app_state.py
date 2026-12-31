@@ -119,6 +119,9 @@ Changed in 4.1.0: Tag Field Updater's rule template, saved group, filename
 mode, pattern text and blank-fill mode seed from the tool's shared store and
 are declared externally saved with aliases for their old nested card settings
 (W4-3).
+Changed in 4.1.0: the Waveform Editor's four batch settings seed from the
+shared store and are declared externally saved with aliases for their old
+nested card settings (W4-6).
 """
 
 from __future__ import annotations
@@ -279,7 +282,13 @@ from track_splitter.core.parameters import (
     EXTERNAL_CARD_SETTINGS as TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS,
 )
 from track_splitter.utils import config as track_splitter_config
-from waveform_editor.core.file_processor import DEFAULT_FORMAT
+from waveform_editor.core.parameters import (
+    CARD_SETTING_ALIASES as WAVEFORM_EDITOR_CARD_SETTING_ALIASES,
+)
+from waveform_editor.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as WAVEFORM_EDITOR_EXTERNAL_CARD_SETTINGS,
+)
+from waveform_editor.utils import config as waveform_editor_config
 
 #: Every card variable the batch reads.  ``suite_config`` saves these values
 #: and restores them on the next launch; a missing key keeps the default.
@@ -488,6 +497,7 @@ class AppState:
         + TAG_FIELD_UPDATER_EXTERNAL_CARD_SETTINGS
         + TEMPO_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
+        + WAVEFORM_EDITOR_EXTERNAL_CARD_SETTINGS
     )
     external_card_setting_aliases: dict[str, str] = {
         **ALBUM_ART_SYNC_CARD_SETTING_ALIASES,
@@ -507,6 +517,7 @@ class AppState:
         **STEM_SEPARATOR_CARD_SETTING_ALIASES,
         **TAG_FIELD_UPDATER_CARD_SETTING_ALIASES,
         **TEMPO_CARD_SETTING_ALIASES,
+        **WAVEFORM_EDITOR_CARD_SETTING_ALIASES,
     }
     """All tkinter variables for the Master Driver, grouped logically.
 
@@ -622,10 +633,20 @@ class AppState:
         """
         # Changed in 3.6.0: the card's edit script, output folder, format and
         # in-place switch (WP-1).
-        self.waveform_edits = tk.StringVar(master, value="")
-        self.waveform_output_dir = tk.StringVar(master, value="")
-        self.waveform_format = tk.StringVar(master, value=DEFAULT_FORMAT)
-        self.waveform_in_place = tk.BooleanVar(master, value=False)
+        # Changed in 4.1.0: W4-6 seeds all four settings from the shared saved
+        # store, so the card opens on what the window saved (D3).
+        self.waveform_edits = tk.StringVar(
+            master, value=waveform_editor_config.load_edits()
+        )
+        self.waveform_output_dir = tk.StringVar(
+            master, value=waveform_editor_config.load_output_dir()
+        )
+        self.waveform_format = tk.StringVar(
+            master, value=waveform_editor_config.load_format()
+        )
+        self.waveform_in_place = tk.BooleanVar(
+            master, value=waveform_editor_config.load_in_place()
+        )
 
     def _init_stem_separator_vars(self, master: tk.Misc | None) -> None:
         """Create the Stem Separator card's variables on ``self``.

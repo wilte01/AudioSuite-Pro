@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W4-6 adds Waveform Editor's saved-setting reads.
 # Changed in 4.1.0: W4-5 adds Stem Separator's saved-setting reads.
 # Changed in 4.1.0: W4-4 adds Audio Joiner's five saved-setting reads.
 # Changed in 4.1.0: W4-3 adds Tag Field Updater's saved-setting reads.
@@ -108,6 +109,8 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_two_stem": (("--two-stem", "--no-two-stem"),),
     "load_stems": (("--stems",),),
     "load_mix": (("--mix", "--no-mix"),),
+    "load_edits": (("--edit",),),
+    "load_in_place": (("--in-place", "--no-in-place"),),
 }
 
 #: Shared cli_base decorators that add option flags without a literal
@@ -410,6 +413,9 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("stem_separator/cli.py", "load_sample_rate"),
         ("stem_separator/cli.py", "load_stems"),
         ("stem_separator/cli.py", "load_two_stem"),
+        ("waveform_editor/cli.py", "load_format"),
+        ("waveform_editor/cli.py", "load_in_place"),
+        ("waveform_editor/cli.py", "load_output_dir"),
     }
 )
 

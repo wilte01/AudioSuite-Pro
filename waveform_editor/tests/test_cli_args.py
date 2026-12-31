@@ -1,16 +1,22 @@
 """Tests for the Waveform Editor launcher argument grammar and validation.
 
 Changed in 3.6.0: new tests for Waveform Editor launcher arguments (WP-1).
+Changed in 4.1.0: locks given flags, the explicit negative ``--no-in-place``
+and saved-preference validation context (W4-6).
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
 
+import audio_suite_shared.suite_config as suite_config
 from audio_suite_shared.cli_dataclasses import CLIValidationError
+from waveform_editor.core import parameters
+from waveform_editor.utils import config as prefs
 from waveform_editor.utils.cli_args import (
     WaveformEditorArgs,
     edit_error,
@@ -19,6 +25,21 @@ from waveform_editor.utils.cli_args import (
     validate_args,
     was_launched_from_driver,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Path, None, None]:
+    """Keep preference reads and writes away from the developer's config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 class TestOptionsError:
@@ -70,9 +91,14 @@ class TestParse:
         args = parse(["prog"])
         assert isinstance(args, WaveformEditorArgs)
         assert args.folder_path == ""
-        assert args.edits == ""
-        assert args.format == "auto"
-        assert args.in_place is False
+        assert args.edits == parameters.EDIT_SCRIPT.default
+        assert args.output_dir == parameters.OUTPUT_FOLDER.default
+        assert args.format == parameters.OUTPUT_FORMAT.default
+        assert args.in_place is parameters.IN_PLACE.default
+        assert args.edits_given is False
+        assert args.output_dir_given is False
+        assert args.format_given is False
+        assert args.in_place_given is False
         assert args.dry_run is False
         assert was_launched_from_driver(["prog"]) is False
         assert was_launched_from_driver(["prog", "x"]) is True
@@ -110,6 +136,10 @@ class TestParse:
         assert args.edits == "crop:0-0.5,gain:-3"
         assert args.output_dir == str(tmp_path)
         assert args.format == "flac"
+        assert args.edits_given is True
+        assert args.output_dir_given is True
+        assert args.format_given is True
+        assert args.in_place_given is False
         assert args.live_mode is True
         assert args.auto_start is True
         assert args.auto_end is True
@@ -128,9 +158,119 @@ class TestParse:
             ]
         )
         assert args.in_place is True
+        assert args.in_place_given is True
         assert args.live_mode is False
         assert args.dry_run is True
         assert args.format == "auto"
+
+    def test_no_in_place_is_an_explicit_negative(self, tmp_path: Path) -> None:
+        args = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--edit",
+                "gain:-3",
+                "--no-in-place",
+            ]
+        )
+        assert args.in_place is False
+        assert args.in_place_given is True
+
+        last_wins = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--edit",
+                "gain:-3",
+                "--in-place",
+                "--no-in-place",
+            ]
+        )
+        assert last_wins.in_place is False
+        assert last_wins.in_place_given is True
+
+    def test_omitted_flags_validate_against_the_saved_settings(
+        self, tmp_path: Path
+    ) -> None:
+        prefs.save_output_dir(str(tmp_path / "saved"))
+        prefs.save_format("flac")
+        prefs.save_in_place(False)
+
+        args = parse(["prog", str(tmp_path), "--edit", "gain:-3"])
+        assert args.output_dir == ""
+        assert args.format == "auto"
+        assert args.in_place is False
+        assert args.output_dir_given is False
+        assert args.format_given is False
+
+        prefs.save_output_dir("")
+        with pytest.raises(CLIValidationError, match="source format"):
+            parse(
+                [
+                    "prog",
+                    str(tmp_path),
+                    "--edit",
+                    "gain:-3",
+                    "--in-place",
+                ]
+            )
+
+        prefs.save_format("auto")
+        prefs.save_in_place(True)
+        prefs.save_output_dir(str(tmp_path / "old"))
+        overridden = parse(
+            [
+                "prog",
+                str(tmp_path),
+                "--edit",
+                "gain:-3",
+                "--output-dir",
+                str(tmp_path / "run"),
+                "--no-in-place",
+            ]
+        )
+        assert overridden.output_dir == str(tmp_path / "run")
+        assert overridden.in_place is False
+        assert prefs.load_in_place() is True
+
+    def test_launcher_ignores_saved_transitional_options(self, tmp_path: Path) -> None:
+        prefs.save_edits("crop:0-")
+        prefs.save_in_place(True)
+        prefs.save_output_dir(str(tmp_path / "saved"))
+        prefs.save_format("auto")
+
+        args = parse(["prog", str(tmp_path)], require_edits=False)
+
+        assert args.folder_path == str(tmp_path)
+        assert args.edits == ""
+        assert args.output_dir == ""
+        assert args.format == "auto"
+        assert args.in_place is False
+        assert prefs.load_edits() == "crop:0-"
+
+        explicit = parse(
+            ["prog", str(tmp_path), "--in-place", "--edit", "gain:-3"],
+            require_edits=False,
+        )
+        assert explicit.in_place is True
+        assert explicit.in_place_given is True
+
+        with pytest.raises(CLIValidationError, match="output folder"):
+            parse(
+                [
+                    "prog",
+                    str(tmp_path),
+                    "--in-place",
+                    "--output-dir",
+                    str(tmp_path / "run"),
+                ],
+                require_edits=False,
+            )
+        with pytest.raises(CLIValidationError, match="Unknown edit"):
+            parse(
+                ["prog", str(tmp_path), "--edit", "nope:0-1"],
+                require_edits=False,
+            )
 
     def test_missing_values_are_refused(self, tmp_path: Path) -> None:
         base = ["prog", str(tmp_path)]

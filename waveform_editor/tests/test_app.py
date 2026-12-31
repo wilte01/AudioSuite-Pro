@@ -7,11 +7,14 @@ save path all run.  Only dialogs and the playback backend are stubbed.
 Changed in 3.6.0: new tests for the Waveform Editor window, edits, playback
 previews, level matching, Save As, overwrite undo, dry run and Help controls
 (PLAN_2026-12-17_feature_roadmap.md WP-1).
+Changed in 4.1.0: locks saved preferences, run-only launcher flags, the shared
+output controls, no-save startup and browse, and launcher parsing (W4-6).
 """
 
 from __future__ import annotations
 
 import math
+import sys
 import tkinter
 from collections.abc import Generator
 from pathlib import Path
@@ -22,6 +25,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+import audio_suite_shared.suite_config as suite_config
 import waveform_editor.app as app_module
 from audio_suite_shared import styles
 from audio_suite_shared.trace_selection import TimeSelection
@@ -32,7 +36,9 @@ from tests.quick_help import (
     packed_button_labels,
 )
 from tests.tk_cleanup import destroy_tk_tree
-from waveform_editor.core import preview
+from waveform_editor.core import parameters, preview
+from waveform_editor.ui import rows as waveform_rows
+from waveform_editor.utils import config as prefs
 
 
 def _write_tone(
@@ -84,6 +90,22 @@ def _neutral_bootstrap(monkeypatch: pytest.MonkeyPatch) -> None:
         "audio_suite_shared.app_bootstrap.offer_pending",
         lambda *args, **kwargs: None,
     )
+    monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw"])
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Path, None, None]:
+    """Keep preference reads and writes away from the developer's config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 @pytest.fixture()
@@ -936,7 +958,7 @@ class TestDryRun:
     ) -> None:
         before = tone.read_bytes()
         window = _open(make_app, tone, in_place=True)
-        assert "In-place launch: use Save over original." in window.status_var.get()
+        assert "In-place is ticked: use Save over original." in window.status_var.get()
 
         window._dry_run()
 
@@ -1406,10 +1428,255 @@ class TestHelp:
         assert guide.is_file(), f"{guide} is missing"
 
 
+class TestWindowPreferences:
+    """W4-6: the window opens on saved values and saves user edits."""
+
+    def test_saved_values_seed_a_fresh_window(
+        self, make_app: Any, isolated_preferences: Path
+    ) -> None:
+        prefs.save_edits("crop:0-1")
+        prefs.save_in_place(True)
+        prefs.save_output_dir("D:/saved-out")
+        prefs.save_format("flac")
+
+        window = make_app()
+
+        assert window.script_var.get() == "crop:0-1"
+        assert window.in_place_var.get() is True
+        assert window.output_dir_var.get() == "D:/saved-out"
+        assert window.output_format_var.get() == "flac"
+
+    def test_path_launch_opens_with_transitional_saved_options(
+        self,
+        make_app: Any,
+        tone: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        prefs.save_edits("crop:0-")
+        prefs.save_in_place(True)
+        prefs.save_output_dir("D:/saved-out")
+        prefs.save_format("auto")
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw", str(tone)])
+
+        window = make_app()
+
+        assert window.path_var.get() == str(tone)
+        assert window.script_var.get() == "crop:0-"
+        assert window.in_place_var.get() is True
+        assert window.output_dir_var.get() == "D:/saved-out"
+        caption = str(window._controls.validation_label.cget("text"))
+        assert "crop needs a START-END range" in caption
+        window.script_var.set("gain:-3")
+        caption = str(window._controls.validation_label.cget("text"))
+        assert "output folder" in caption
+
+    def test_user_edits_save_to_the_shared_store(
+        self, make_app: Any, isolated_preferences: Path
+    ) -> None:
+        window = make_app()
+
+        window.script_var.set("gain:-3")
+        window.in_place_var.set(True)
+        window.output_dir_var.set("D:/window-out")
+        window.output_format_var.set("wav")
+
+        assert prefs.load_edits() == "gain:-3"
+        assert prefs.load_in_place() is True
+        assert prefs.load_output_dir() == "D:/window-out"
+        assert prefs.load_format() == "wav"
+
+    def test_driver_flags_override_for_the_run_and_do_not_save(
+        self,
+        make_app: Any,
+        tone: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        prefs.save_edits("crop:0-1")
+        prefs.save_in_place(True)
+        prefs.save_output_dir("D:/saved-out")
+        prefs.save_format("auto")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Waveform_Editor.pyw",
+                str(tone),
+                "--edit",
+                "gain:-3",
+                "--output-dir",
+                str(tmp_path / "run-out"),
+                "--format",
+                "wav",
+                "--no-in-place",
+                "--dry",
+            ],
+        )
+
+        window = make_app()
+
+        assert window.script_var.get() == "gain:-3"
+        assert window.in_place_var.get() is False
+        assert window.output_dir_var.get() == str(tmp_path / "run-out")
+        assert window.output_format_var.get() == "wav"
+        assert "Dry Run launch" in window.status_var.get()
+        assert prefs.load_edits() == "crop:0-1"
+        assert prefs.load_in_place() is True
+        assert prefs.load_output_dir() == "D:/saved-out"
+        assert prefs.load_format() == "auto"
+
+    def test_omitted_launcher_flags_keep_saved_values(
+        self,
+        make_app: Any,
+        tone: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        prefs.save_edits("crop:0-1")
+        prefs.save_in_place(False)
+        prefs.save_output_dir("D:/saved-out")
+        prefs.save_format("auto")
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw", str(tone)])
+
+        window = make_app()
+
+        assert window.script_var.get() == "crop:0-1"
+        assert window.in_place_var.get() is False
+        assert window.output_dir_var.get() == "D:/saved-out"
+        assert window.output_format_var.get() == "auto"
+        assert prefs.load_edits() == "crop:0-1"
+        assert prefs.load_in_place() is False
+
+    def test_omitted_in_place_switch_keeps_saved_true(
+        self,
+        make_app: Any,
+        tone: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        prefs.save_edits("crop:0-1")
+        prefs.save_in_place(True)
+        prefs.save_output_dir("")
+        prefs.save_format("auto")
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw", str(tone)])
+
+        window = make_app()
+
+        assert window.in_place_var.get() is True
+        assert window.output_dir_var.get() == ""
+        assert window.output_format_var.get() == "auto"
+        assert prefs.load_in_place() is True
+
+    def test_browse_output_uses_the_shared_title_without_saving(
+        self,
+        make_app: Any,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            waveform_rows.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        window = make_app()
+
+        window._browse_output()
+
+        assert calls[-1]["title"] == parameters.OUTPUT_DIALOG_TITLE
+        assert window.output_dir_var.get() == ""
+        assert prefs.load_output_dir() == ""
+
+    def test_startup_and_driver_launch_save_no_preferences(
+        self,
+        make_app: Any,
+        tone: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Waveform_Editor.pyw",
+                str(tone),
+                "--edit",
+                "gain:-3",
+                "--dry",
+            ],
+        )
+        make_app()
+
+        assert not isolated_preferences.exists()
+
+
+class TestLauncher:
+    """W4-6: a refused launch is recorded before any window exists."""
+
+    def test_a_refused_launch_is_recorded_before_tk_starts(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from audio_suite_shared import launcher
+
+        recorded: list[tuple[str, str]] = []
+        monkeypatch.setattr(
+            launcher,
+            "record_launch_failure",
+            lambda script, reason: recorded.append((script, reason)),
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["Waveform_Editor.pyw", str(tmp_path), "--edit", "nope:0-1"],
+        )
+        monkeypatch.setattr(app_module.tk, "Tk", lambda: pytest.fail("Tk started"))
+
+        with pytest.raises(SystemExit) as exc:
+            app_module.main()
+
+        assert exc.value.code == 1
+        assert recorded and "Unknown edit" in recorded[0][1]
+
+
 class TestMain:
     @pytest.fixture(autouse=True)
     def _fake_theme(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(styles, "bootstrap_theme", lambda: None)
+
+    def test_path_launch_with_saved_partial_and_conflict_starts_window(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tone: Path,
+        isolated_preferences: Path,
+    ) -> None:
+        import sys
+
+        prefs.save_edits("crop:0-")
+        prefs.save_in_place(True)
+        prefs.save_output_dir("D:/saved-out")
+        prefs.save_format("auto")
+        opened: list[dict[str, object]] = []
+
+        class _FakeRoot:
+            def mainloop(self) -> None:
+                opened.append({"mainloop": True})
+
+        monkeypatch.setattr(sys, "argv", ["Waveform_Editor.pyw", str(tone)])
+        monkeypatch.setattr(app_module.tk, "Tk", lambda: _FakeRoot())
+        monkeypatch.setattr(
+            app_module,
+            "WaveformEditorApp",
+            lambda root, **kwargs: opened.append(kwargs),
+        )
+
+        app_module.main()
+
+        assert opened[0]["path"] == str(tone)
+        assert opened[0]["apply_argv"] is False
+        assert any(item.get("mainloop") is True for item in opened)
 
     def test_no_arguments_opens_an_empty_window(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1432,10 +1699,12 @@ class TestMain:
 
         app_module.main()
 
-        assert {"path": "", "edits": "", "dry_run": False} in [
-            {key: item.get(key) for key in ("path", "edits", "dry_run")}
-            for item in opened
-        ]
+        assert opened[0]["path"] == ""
+        assert opened[0]["apply_argv"] is False
+        parsed = opened[0]["parsed"]
+        assert parsed.folder_path == ""
+        assert parsed.edits == ""
+        assert parsed.dry_run is False
         assert any(item.get("mainloop") is True for item in opened)
 
     def test_driver_dry_run_and_live_handshake_reach_the_window(
@@ -1473,11 +1742,15 @@ class TestMain:
         app_module.main()
 
         assert opened[0]["path"] == str(tone)
-        assert opened[0]["edits"] == "gain:-3"
-        assert opened[0]["output_dir"] == str(tone.parent / "out")
-        assert opened[0]["output_format"] == "flac"
-        assert opened[0]["in_place"] is False
-        assert opened[0]["dry_run"] is True
+        parsed = opened[0]["parsed"]
+        assert parsed.edits == "gain:-3"
+        assert parsed.output_dir == str(tone.parent / "out")
+        assert parsed.format == "flac"
+        assert parsed.in_place is False
+        assert parsed.dry_run is True
+        assert parsed.edits_given is True
+        assert parsed.output_dir_given is True
+        assert parsed.format_given is True
 
         opened.clear()
         monkeypatch.setattr(
@@ -1486,7 +1759,7 @@ class TestMain:
             ["Waveform_Editor.pyw", str(tone), "--edit", "gain:-3", "--live"],
         )
         app_module.main()
-        assert opened[0]["dry_run"] is False
+        assert opened[0]["parsed"].dry_run is False
 
     def test_invalid_arguments_exit_with_code_one(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

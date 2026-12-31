@@ -23,6 +23,28 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Waveform Editor window, card and command line now show the same controls
+  and one saved store.** Both surfaces show `Edit script:`, `Rewrite source
+  files in place`, `Output folder (optional):` and `Output format:` (`auto`,
+  `wav` or `flac`) in that order. The window groups the last three under
+  `Output`, and the card's old `Edits (comma-separated):` label is gone. The
+  window's old `Edit script` section caption is now `Edit script:` on the
+  shared row. The window's edit
+  script row and Output group use the same builders as the card, and both show
+  a red caption while the options conflict: in-place cannot be combined with
+  an output folder or with a format other than `auto`. The card now states
+  that the edit actions, selection, fade curve, gain, peak target, playback and
+  Save actions are in the window, and the guide lists those interactive
+  controls. All four settings share one saved value between the window, card,
+  launcher and command line, so each surface opens on the value the other last
+  saved; a change saves at once, and opening a window or starting a run saves
+  nothing. An omitted command-line option uses the saved value, while `--edit`
+  is still required to run the headless command. `--no-in-place` is new, and a
+  given option, launcher flag or batch value overrides only that run and leaves
+  the saved value alone. The card always sends all four settings explicitly,
+  including `--no-in-place` when its switch is cleared, so a cleared switch or
+  blank folder overrides a saved value. The card's Browse dialog is titled
+  `Select Waveform Output Folder`.
 - **Stem Separator window, card and command line now show the same controls,
   wording and saved values.** Both surfaces use `Include subfolders` first,
   then the group headings `Output`, `Model and device` and `Stems`. Under

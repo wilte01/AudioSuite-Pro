@@ -11,6 +11,10 @@ Changed in 3.6.0: new module — the Waveform Editor Tk window, A/B preview,
 Save As, overwrite undo and dry-run preview (PLAN_2026-12-17_feature_roadmap.md
 WP-1).  The headless batch entry moved to the ``audiosuite waveform`` command;
 the launcher now opens this window.
+Changed in 4.1.0: the window shares its edit-script row and Output group with
+the Master Driver card, seeds all four settings from the shared saved store,
+applies only the launcher flags the driver gave, and installs preference
+traces after that override (PLAN_2026-12-26_parameter_consistency.md W4-6).
 """
 
 from __future__ import annotations
@@ -52,7 +56,7 @@ from audio_suite_shared.waveform_edits import (
 from audio_suite_shared.waveform_edits import (
     fade_out as apply_fade_out,
 )
-from waveform_editor.core import preview
+from waveform_editor.core import parameters, preview
 from waveform_editor.core.audio_io import LoadedAudio, load_audio
 from waveform_editor.core.edit_script import (
     FADE_CURVES,
@@ -61,8 +65,6 @@ from waveform_editor.core.edit_script import (
     parse_edit_text,
 )
 from waveform_editor.core.file_processor import (
-    DEFAULT_FORMAT,
-    FORMAT_CHOICES,
     IN_PLACE_EXTENSIONS,
     iter_audio_files,
     output_format_for,
@@ -71,6 +73,7 @@ from waveform_editor.core.file_processor import (
     save_copy,
     save_in_place,
 )
+from waveform_editor.ui import rows as waveform_rows
 from waveform_editor.ui.canvas import (
     TimeViewport,
     WaveformCanvas,
@@ -78,6 +81,7 @@ from waveform_editor.ui.canvas import (
 )
 from waveform_editor.ui.controls import EditorControls, build_controls
 from waveform_editor.utils import cli_args
+from waveform_editor.utils import config as prefs
 
 #: Window size when the stored geometry is absent.
 DEFAULT_WINDOW_WIDTH = 1380
@@ -115,22 +119,26 @@ class WaveformEditorApp(UIHelperMixin):
         self,
         root: tk.Tk,
         *,
+        apply_argv: bool = True,
+        parsed: cli_args.WaveformEditorArgs | None = None,
         path: str = "",
-        edits: str = "",
-        output_dir: str = "",
-        output_format: str = DEFAULT_FORMAT,
-        in_place: bool = False,
+        edits: str | None = None,
+        output_dir: str | None = None,
+        output_format: str | None = None,
+        in_place: bool | None = None,
         dry_run: bool = False,
     ) -> None:
         """Build the window and open *path* when it was given.
 
         Args:
             root: The Tk root.
+            apply_argv: Parse ``sys.argv`` when no *parsed* value arrived.
+            parsed: Launcher arguments already parsed by ``main()``.
             path: Audio file or folder to open at launch.
-            edits: Saved edit script to pre-fill in the Edit script box.
-            output_dir: Folder for Save As suggestions and the dry-run plan.
-            output_format: ``auto``, ``wav`` or ``flac`` for copy suggestions.
-            in_place: Whether the Master Driver card had In-place ticked.
+            edits: Edit script override for this run; ``None`` uses saved.
+            output_dir: Output folder override; ``None`` uses saved.
+            output_format: Format override; ``None`` uses saved.
+            in_place: In-place override; ``None`` uses saved.
             dry_run: Whether the Master Driver launched in Dry Run mode.
         """
         self.root = root
@@ -142,11 +150,8 @@ class WaveformEditorApp(UIHelperMixin):
             width=DEFAULT_WINDOW_WIDTH,
             height=DEFAULT_WINDOW_HEIGHT,
         )
-        self._output_dir = output_dir.strip()
-        self._output_format = output_format.strip().lower() or DEFAULT_FORMAT
-        if self._output_format not in FORMAT_CHOICES:
-            self._output_format = DEFAULT_FORMAT
-        self._in_place_hint = in_place
+        if apply_argv:
+            parsed = cli_args.parse(require_edits=False)
         self._dry_run_hint = dry_run
 
         self._source: str = ""
@@ -167,13 +172,18 @@ class WaveformEditorApp(UIHelperMixin):
         self._preview_counter = 0
         self._recent_previews: list[Path] = []
 
-        self.path_var = tk.StringVar(value=path)
+        self.path_var = tk.StringVar(
+            value=path or (parsed.folder_path if parsed is not None else "")
+        )
         self.start_var = tk.StringVar(value="")
         self.end_var = tk.StringVar(value="")
         self.curve_var = tk.StringVar(value=FADE_CURVES[0])
         self.gain_var = tk.StringVar(value="-3")
         self.normalise_var = tk.StringVar(value="-1")
-        self.script_var = tk.StringVar(value=edits)
+        self.script_var = tk.StringVar(value=prefs.load_edits())
+        self.in_place_var = tk.BooleanVar(value=prefs.load_in_place())
+        self.output_dir_var = tk.StringVar(value=prefs.load_output_dir())
+        self.output_format_var = tk.StringVar(value=prefs.load_format())
         self.level_match_var = tk.BooleanVar(value=False)
         self.playhead_var = tk.StringVar(value="Playhead: -")
         self.audition_var = tk.StringVar(value="Ready.")
@@ -181,13 +191,44 @@ class WaveformEditorApp(UIHelperMixin):
         self.start_var.trace_add("write", self._on_selection_entry_changed)
         self.end_var.trace_add("write", self._on_selection_entry_changed)
 
+        if parsed is not None:
+            self._apply_cli_args(parsed)
+        if edits is not None:
+            self.script_var.set(edits)
+        if in_place is not None:
+            self.in_place_var.set(bool(in_place))
+        if output_dir is not None:
+            self.output_dir_var.set(output_dir)
+        if output_format is not None:
+            self.output_format_var.set(output_format)
+
         self._controls: EditorControls
         self._canvas: WaveformCanvas
         self._build_ui()
+        # Installed after the launcher override, so a driver flag never saves.
+        waveform_rows.trace_window_preferences(self)
         self._refresh_buttons()
         self._update_playhead_label()
         if self.path_var.get().strip():
             self._open_path(self.path_var.get().strip())
+
+    def _apply_cli_args(self, parsed: cli_args.WaveformEditorArgs) -> None:
+        """Apply only the settings the launcher argv gave for this run.
+
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the preference traces are installed
+        after this method, and startup saves nothing (W4-6).
+        """
+        if getattr(parsed, "edits_given", False) is True:
+            self.script_var.set(parsed.edits)
+        if getattr(parsed, "in_place_given", False) is True:
+            self.in_place_var.set(parsed.in_place)
+        if getattr(parsed, "output_dir_given", False) is True:
+            self.output_dir_var.set(parsed.output_dir)
+        if getattr(parsed, "format_given", False) is True:
+            self.output_format_var.set(parsed.format)
+        if parsed.dry_run:
+            self._dry_run_hint = True
 
     # ── Construction ──────────────────────────────────────────────────────────
 
@@ -224,6 +265,9 @@ class WaveformEditorApp(UIHelperMixin):
             gain_var=self.gain_var,
             normalise_var=self.normalise_var,
             script_var=self.script_var,
+            in_place_var=self.in_place_var,
+            output_dir_var=self.output_dir_var,
+            output_format_var=self.output_format_var,
             level_match_var=self.level_match_var,
             playhead_var=self.playhead_var,
             audition_var=self.audition_var,
@@ -237,6 +281,7 @@ class WaveformEditorApp(UIHelperMixin):
             on_gain=self._gain,
             on_normalise=self._normalise,
             on_apply_script=self._apply_script,
+            on_browse_output=self._browse_output,
             on_zoom_in=self._zoom_in,
             on_zoom_out=self._zoom_out,
             on_full_view=self._full_view,
@@ -297,6 +342,10 @@ class WaveformEditorApp(UIHelperMixin):
             relief="flat",
             padx=8,
         ).pack(side=tk.RIGHT)
+
+    def _browse_output(self) -> None:
+        """Pick the output folder with the shared dialog title."""
+        waveform_rows.browse_output_folder(self.output_dir_var)
 
     def _quick_help(self) -> None:
         """Show the Waveform Editor guide section index."""
@@ -391,11 +440,11 @@ class WaveformEditorApp(UIHelperMixin):
         )
         if self._dry_run_hint:
             status += " Dry Run launch: the window writes nothing automatically."
-        if self._in_place_hint:
+        if self.in_place_var.get():
             if self._is_wav_flac():
-                status += " In-place launch: use Save over original."
+                status += " In-place is ticked: use Save over original."
             else:
-                status += " In-place was requested; use Save As for this format."
+                status += " In-place is ticked; use Save As for this format."
         self.status_var.set(status)
 
     # ── Document state ────────────────────────────────────────────────────────
@@ -1072,11 +1121,12 @@ class WaveformEditorApp(UIHelperMixin):
 
     def _default_copy_format(self) -> str:
         """Return the format Save As suggests for the open source."""
-        if self._output_format in ("wav", "flac"):
-            return self._output_format
+        fmt = parameters.normalize_format(self.output_format_var.get())
+        if fmt in ("wav", "flac"):
+            return fmt
         if not self._source:
             return "wav"
-        return output_format_for(Path(self._source), self._output_format)
+        return output_format_for(Path(self._source), fmt)
 
     def _save_as(self) -> None:
         """Ask for a destination and write a WAV or FLAC copy."""
@@ -1085,9 +1135,10 @@ class WaveformEditorApp(UIHelperMixin):
             return
         source = Path(self._source)
         suggested_format = self._default_copy_format()
+        output_dir = self.output_dir_var.get().strip()
         initial_dir = (
-            self._output_dir
-            if self._output_dir and Path(self._output_dir).is_dir()
+            output_dir
+            if output_dir and Path(output_dir).is_dir()
             else str(source.parent)
         )
         destination = filedialog.asksaveasfilename(
@@ -1219,18 +1270,21 @@ class WaveformEditorApp(UIHelperMixin):
             raise EditError("Open an audio file first.")
         source = Path(self._source)
         report = measure_buffer(self._history.current.audio, self._sample_rate)
+        in_place = bool(self.in_place_var.get())
+        output_dir = self.output_dir_var.get().strip()
+        output_format = parameters.normalize_format(self.output_format_var.get())
         if (
-            self._in_place_hint
+            in_place
             and self._is_wav_flac()
-            and not self._output_dir
-            and self._output_format == DEFAULT_FORMAT
+            and not output_dir
+            and output_format == str(parameters.OUTPUT_FORMAT.default)
         ):
             plan = (
                 f"Dry run: would write over {source} (in place; use Save over original)"
             )
         else:
-            fmt = output_format_for(source, self._output_format)
-            destination = output_path_for(source, self._output_dir, fmt)
+            fmt = output_format_for(source, output_format)
+            destination = output_path_for(source, output_dir, fmt)
             plan = f"Dry run: would write {destination}"
         self.status_var.set(
             f"{plan} ({_describe_report(report)}). Nothing was written."
@@ -1247,11 +1301,8 @@ def main() -> None:
     logger.info("Waveform Editor opened; diagnostics go to %s", PROGRAM_LOG_NAME)
     WaveformEditorApp(
         root,
+        apply_argv=False,
+        parsed=args,
         path=args.folder_path,
-        edits=args.edits,
-        output_dir=args.output_dir,
-        output_format=args.format,
-        in_place=args.in_place,
-        dry_run=args.dry_run,
     )
     root.mainloop()

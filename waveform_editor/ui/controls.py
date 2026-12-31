@@ -8,6 +8,9 @@ Changed in 3.6.0: new module — the Waveform Editor control panel
 (PLAN_2026-12-17_feature_roadmap.md WP-1).
 Changed in 3.7.0: the Fade curve choice moves above the Fade in / Fade out
 buttons that use it, so edit fields precede the actions they feed (D43).
+Changed in 4.1.0: the edit-script row comes from the shared row builder and an
+Output group carries the shared in-place switch, output folder, output format
+and validation caption (PLAN_2026-12-26_parameter_consistency.md W4-6).
 """
 
 from __future__ import annotations
@@ -20,7 +23,9 @@ from typing import Any, Literal
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
+from waveform_editor.core import parameters
 from waveform_editor.core.edit_script import FADE_CURVES
+from waveform_editor.ui import rows as waveform_rows
 
 #: Panel width in pixels.
 PANEL_WIDTH = 390
@@ -40,6 +45,11 @@ class EditorControls:
         gain_entry: Gain in dB.
         normalise_entry: Peak-normalisation target in dBFS.
         script_entry: Saved or typed edit script.
+        in_place_check: Rewrite source files in place switch.
+        output_dir_entry: Folder for Save As suggestions and the dry-run plan.
+        output_dir_browse_button: Opens the shared output folder dialog.
+        output_format_combo: Output format choices for copies.
+        validation_label: Shared batch-option validation caption.
         open_button: Opens the path entry's file.
         crop_button: Crops to the selection.
         delete_button: Deletes the selection.
@@ -75,6 +85,11 @@ class EditorControls:
     gain_entry: tk.Entry
     normalise_entry: tk.Entry
     script_entry: tk.Entry
+    in_place_check: tk.Checkbutton
+    output_dir_entry: tk.Entry
+    output_dir_browse_button: tk.Button
+    output_format_combo: ttk.Combobox
+    validation_label: tk.Label
     open_button: tk.Button
     crop_button: tk.Button
     delete_button: tk.Button
@@ -255,21 +270,59 @@ def _build_edit_actions(
     )
     widgets["normalise_button"].pack(side=tk.LEFT, padx=(6, 0))
 
-    _caption(panel, "Edit script").pack(anchor="w", pady=(8, 2))
-    script_row = _pack_row(panel)
-    widgets["script_entry"] = tk.Entry(
-        script_row,
-        textvariable=script_var,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        insertbackground=styles.FG_MAIN,
+    script_entry, apply_button = waveform_rows.edit_script_row(
+        panel,
+        script_var,
+        label_width=None,
+        on_apply=on_apply_script,
+        pady=(4, 2),
     )
-    widgets["script_entry"].pack(side=tk.LEFT, fill="x", expand=True)
-    widgets["apply_script_button"] = _button(
-        script_row, "Apply script", on_apply_script, state="disabled"
+    widgets["script_entry"] = script_entry
+    widgets["apply_script_button"] = apply_button
+    return widgets
+
+
+def _build_output(
+    panel: tk.Misc,
+    *,
+    script_var: tk.StringVar,
+    in_place_var: tk.BooleanVar,
+    output_dir_var: tk.StringVar,
+    output_format_var: tk.StringVar,
+    on_browse_output: Callable[[], None],
+) -> dict[str, Any]:
+    """Build the shared batch output controls and validation caption."""
+    _caption(panel, parameters.GROUP_OUTPUT).pack(anchor="w", pady=(8, 2))
+    widgets: dict[str, Any] = {}
+    widgets["in_place_check"] = waveform_rows.in_place_switch(
+        panel, in_place_var, pady=(2, 0)
     )
-    widgets["apply_script_button"].pack(side=tk.LEFT, padx=(4, 0))
+    (
+        widgets["output_dir_entry"],
+        widgets["output_dir_browse_button"],
+        _label,
+    ) = waveform_rows.output_row(
+        panel,
+        output_dir_var,
+        on_browse_output,
+        label_width=None,
+        pady=2,
+    )
+    widgets["output_format_combo"] = waveform_rows.format_row(
+        panel,
+        output_format_var,
+        label_width=16,
+        combo_width=9,
+        pady=2,
+    )
+    widgets["validation_label"] = waveform_rows.validation_caption(
+        panel,
+        edits_var=script_var,
+        in_place_var=in_place_var,
+        output_dir_var=output_dir_var,
+        format_var=output_format_var,
+        require_edits=False,
+    )
     return widgets
 
 
@@ -347,6 +400,9 @@ def build_controls(
     gain_var: tk.StringVar,
     normalise_var: tk.StringVar,
     script_var: tk.StringVar,
+    in_place_var: tk.BooleanVar,
+    output_dir_var: tk.StringVar,
+    output_format_var: tk.StringVar,
     level_match_var: tk.BooleanVar,
     playhead_var: tk.StringVar,
     audition_var: tk.StringVar,
@@ -360,6 +416,7 @@ def build_controls(
     on_gain: Callable[[], None],
     on_normalise: Callable[[], None],
     on_apply_script: Callable[[], None],
+    on_browse_output: Callable[[], None],
     on_zoom_in: Callable[[], None],
     on_zoom_out: Callable[[], None],
     on_full_view: Callable[[], None],
@@ -451,6 +508,15 @@ def build_controls(
         on_apply_script=on_apply_script,
     )
 
+    output_widgets = _build_output(
+        panel,
+        script_var=script_var,
+        in_place_var=in_place_var,
+        output_dir_var=output_dir_var,
+        output_format_var=output_format_var,
+        on_browse_output=on_browse_output,
+    )
+
     _caption(panel, "View and history").pack(anchor="w", pady=(8, 2))
     view_row = _pack_row(panel)
     zoom_out_button = _button(view_row, "Zoom -", on_zoom_out, state="disabled")
@@ -502,6 +568,11 @@ def build_controls(
         gain_entry=edit_widgets["gain_entry"],
         normalise_entry=edit_widgets["normalise_entry"],
         script_entry=edit_widgets["script_entry"],
+        in_place_check=output_widgets["in_place_check"],
+        output_dir_entry=output_widgets["output_dir_entry"],
+        output_dir_browse_button=output_widgets["output_dir_browse_button"],
+        output_format_combo=output_widgets["output_format_combo"],
+        validation_label=output_widgets["validation_label"],
         open_button=open_button,
         crop_button=edit_widgets["crop_button"],
         delete_button=edit_widgets["delete_button"],

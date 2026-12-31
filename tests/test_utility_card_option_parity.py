@@ -16,6 +16,7 @@ Changed in 3.7.0: the Stem Separator map lists guitar and piano and the new
 Changed in 3.8.0: the Tag Field Updater map lists ``--template`` (WP-8).
 Changed in 4.1.0: the Stem Separator map lists ``--no-two-stem`` and
 ``--no-mix`` (W4-5).
+Changed in 4.1.0: the Waveform Editor map lists ``--no-in-place`` (W4-6).
 """
 
 from __future__ import annotations
@@ -201,6 +202,7 @@ OPTION_MAP: dict[str, dict[str, Mapping]] = {
         "--output-dir": _card("waveform_output_dir"),
         "--format": _card("waveform_format"),
         "--in-place": _card("waveform_in_place"),
+        "--no-in-place": _card("waveform_in_place"),
     },
     "channel_tools": {
         "--operation": _card("channel_tools_operation"),

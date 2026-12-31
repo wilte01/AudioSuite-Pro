@@ -1223,11 +1223,15 @@ optional level matching, Save As, Save over original with Undo save, and Dry
 run. `--edit` pre-fills the window's script box without applying it. An edit
 script is one or more edits separated by commas; repeat `--edit` or put commas
 inside one value. At least one edit is required. Each edit works on the audio
-left by the previous edit.
+left by the previous edit. The window, card, launcher and command share one
+saved value for the edit script, in-place switch, output folder and output
+format: omitted options use the saved value, and given options override only
+that run without saving.
 
 ```bash
 audiosuite waveform PATH [--edit SPEC ...] [--dry|--live]
-    [--output-dir DIR] [--format auto|wav|flac] [--in-place] [--json]
+    [--output-dir DIR] [--format auto|wav|flac]
+    [--in-place|--no-in-place] [--json]
 ```
 
 **Edits:** `crop:START-END`, `delete:START-END`, `copy:START-END`, `paste:AT`,
@@ -1238,10 +1242,10 @@ of the buffer. The clipboard belongs to one file.
 
 **Options:**
 
-- `--edit SPEC` - one edit; repeatable and accepts comma-separated edits
-- `--output-dir DIR` - destination folder for copies (default: beside each source file); a copy is named `<stem>_edited.<fmt>`
-- `--format auto|wav|flac` - output format for copies; `auto` keeps WAV as WAV, FLAC as FLAC and writes other containers as FLAC (default: auto)
-- `--in-place` - rewrite each WAV or FLAC source with an undo snapshot first; cannot be combined with `--output-dir` or an explicit `--format`
+- `--edit SPEC` - one edit; repeatable and accepts comma-separated edits; at least one is required and a saved script is not used when it is omitted
+- `--output-dir DIR` - destination folder for copies; omitted uses the saved output folder, or beside each source file when that is blank; a copy is named `<stem>_edited.<fmt>`
+- `--format auto|wav|flac` - output format for copies; omitted uses the saved output format; `auto` keeps WAV as WAV, FLAC as FLAC and writes other containers as FLAC (default: auto)
+- `--in-place` / `--no-in-place` - rewrite each WAV or FLAC source with an undo snapshot first, or force copies for this run; omitted uses the saved in-place switch; cannot be combined with `--output-dir` or an explicit `--format`
 - `--dry` / `--live` - validate, decode and measure without writing, or write the results (default: live)
 - `--json` / `--text` - emit JSON output (default: text)
 
@@ -1258,16 +1262,19 @@ audiosuite waveform "D:\Music\Set\track.flac" --edit fade-in:0-2:equal_power --i
 
 ```bash
 Waveform_Editor.pyw [path] [--edit SPEC ...] [--output-dir DIR]
-    [--format auto|wav|flac] [--in-place] [--dry|--live]
+    [--format auto|wav|flac] [--in-place|--no-in-place] [--dry|--live]
 ```
 
-With no arguments the window opens empty. A path opens that file, or a
-folder's first supported audio file. `--output-dir`, `--format` and
-`--in-place` seed the Save As suggestion, the Dry run plan and a status-bar
-launch note. `--dry` and `--live` are the Master Driver handshake flags; a
-`--dry` launch adds a status-bar note, the window writes nothing automatically
-and saves only when you click Save As or Save over original. Invalid options
-are refused before the window opens.
+With no arguments the window opens on its saved Edit script, in-place switch,
+output folder and output format. A path opens that file, or a folder's first
+supported audio file. `--edit`, `--output-dir`, `--format` and
+`--in-place`/`--no-in-place` override only the given settings for this run and
+leave the saved values alone; `--output-dir`, `--format` and in-place seed the
+Save As suggestion, the Dry run plan and a status-bar launch note. `--dry` and
+`--live` are the Master Driver handshake flags; a `--dry` launch adds a
+status-bar note, the window writes nothing automatically and saves only when
+you click Save As or Save over original. Invalid options are refused before
+the window opens.
 
 ## Suite commands
 

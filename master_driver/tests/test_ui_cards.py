@@ -4569,7 +4569,7 @@ class TestDependencyOrderCards:
 
         self._assert_order(
             texts,
-            "Edits (comma-separated):",
+            "Edit script:",
             "Rewrite source files in place",
             "Output folder (optional):",
             "Output format:",

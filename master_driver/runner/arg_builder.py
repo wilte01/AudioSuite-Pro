@@ -79,6 +79,10 @@ Changed in 4.1.0: the Tag Field Updater entry sends its fill choice explicitly
 for the run, so an omitted flag never lets the window substitute a saved
 preference (W4-3).
 
+Changed in 4.1.0: the Waveform Editor entry emits its edit script, output
+folder, format and in-place switch explicitly, with the shared defaults, so a
+false card value overrides a saved true setting (W4-6).
+
 Changed in 4.1.0: the Audio Joiner entry resolves the card's segment order
 against the folder and sends the order, output, gap, crossfade and copy choices
 explicitly (empty ones included), so a saved window preference never replaces
@@ -1362,21 +1366,31 @@ def _build_waveform_editor_args(
     state: AppState,
 ) -> list[str]:
     """Return the Waveform Editor argv after checking its shared rules."""
+    from waveform_editor.core import parameters as waveform_parameters
     from waveform_editor.utils.cli_args import options_error
 
     edits = state.waveform_edits.get().strip()
     output_dir = state.waveform_output_dir.get().strip()
-    output_format = state.waveform_format.get().strip() or "auto"
+    output_format = state.waveform_format.get().strip() or str(
+        waveform_parameters.OUTPUT_FORMAT.default
+    )
     in_place = bool(state.waveform_in_place.get())
     problem = options_error(edits, output_dir, output_format, in_place)
     if problem:
         return BlockedArgs(problem)
-    return (
-        [path, mode_flag, start_flag, end_flag, "--edit", edits]
-        + (["--output-dir", output_dir] if output_dir else [])
-        + (["--format", output_format] if output_format != "auto" else [])
-        + (["--in-place"] if in_place else [])
-    )
+    return [
+        path,
+        mode_flag,
+        start_flag,
+        end_flag,
+        "--edit",
+        edits,
+        "--output-dir",
+        output_dir,
+        "--format",
+        output_format,
+        "--in-place" if in_place else "--no-in-place",
+    ]
 
 
 def _build_cd_ripper_args(

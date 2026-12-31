@@ -7,6 +7,10 @@ with an undo snapshot first.  ``--dry`` decodes, validates and measures without
 writing anything, and ``--json`` publishes the run in the shared schema.
 
 Changed in 3.6.0: new command (PLAN_2026-12-17_feature_roadmap.md WP-1).
+Changed in 4.1.0: the format choices and defaults come from the shared
+parameter definition, omitted flags use the saved output folder, format and
+in-place switch, and ``--in-place/--no-in-place`` overrides only this run
+(PLAN_2026-12-26_parameter_consistency.md W4-6).
 """
 
 from __future__ import annotations
@@ -25,14 +29,14 @@ from audio_suite_shared.cli_base import (
     cli,
 )
 from audio_suite_shared.cli_schema import build_payload
+from waveform_editor.core import parameters
 from waveform_editor.core.edit_script import parse_edit_text
 from waveform_editor.core.file_processor import (
-    DEFAULT_FORMAT,
-    FORMAT_CHOICES,
     BatchOptions,
     iter_audio_files,
     process_edit_files,
 )
+from waveform_editor.utils import config as prefs
 from waveform_editor.utils.cli_args import edit_error, options_error
 
 
@@ -55,21 +59,30 @@ from waveform_editor.utils.cli_args import edit_error, options_error
     "--output-dir",
     default=None,
     type=click.Path(file_okay=False),
-    help="Directory for output copies. Default: beside each source file.",
+    help=(
+        "Directory for output copies. Omitting the flag uses the saved setting; "
+        "a blank setting writes beside each source file."
+    ),
 )
 @click.option(
     "--format",
     "output_format",
-    type=click.Choice(FORMAT_CHOICES),
-    default=DEFAULT_FORMAT,
+    type=click.Choice(parameters.OUTPUT_FORMAT.stored_values()),
+    default=str(parameters.OUTPUT_FORMAT.default),
     show_default=True,
-    help="Output format for copies. Auto keeps WAV/FLAC and writes others as FLAC.",
+    help=(
+        "Output format for copies. Auto keeps WAV/FLAC and writes others as "
+        "FLAC. Omitting the flag uses the saved setting."
+    ),
 )
 @click.option(
-    "--in-place",
-    is_flag=True,
-    default=False,
-    help="Rewrite WAV and FLAC sources in place, recording an undo snapshot.",
+    "--in-place/--no-in-place",
+    default=bool(parameters.IN_PLACE.default),
+    show_default=True,
+    help=(
+        "Rewrite WAV and FLAC sources in place, recording an undo snapshot. "
+        "Omitting the flag uses the saved setting."
+    ),
 )
 def waveform(
     path: str,
@@ -81,12 +94,25 @@ def waveform(
     in_place: bool,
 ) -> None:
     """Edit audio on a waveform: trim, delete, paste, fade, gain, normalise."""
+    from click.core import ParameterSource
+
+    ctx = click.get_current_context()
+    if ctx.get_parameter_source("output_dir") is ParameterSource.DEFAULT:
+        output_dir = prefs.load_output_dir()
+    if ctx.get_parameter_source("output_format") is ParameterSource.DEFAULT:
+        output_format = prefs.load_format()
+    if ctx.get_parameter_source("in_place") is ParameterSource.DEFAULT:
+        in_place = prefs.load_in_place()
+
     edit_text = ",".join(edits)
     edit_problem = edit_error(edit_text)
     if edit_problem:
         raise click.BadParameter(edit_problem, param_hint="--edit")
+    resolved_output_dir = output_dir or ""
     format_choice = (output_format or "").strip().lower()
-    option_problem = options_error(edit_text, output_dir or "", format_choice, in_place)
+    option_problem = options_error(
+        edit_text, resolved_output_dir, format_choice, in_place
+    )
     if option_problem:
         raise click.BadParameter(option_problem, param_hint="--in-place")
 
@@ -101,7 +127,7 @@ def waveform(
     specs = parse_edit_text(edit_text)
     options = BatchOptions(
         edits=edit_text,
-        output_dir=output_dir or "",
+        output_dir=resolved_output_dir,
         format=format_choice,
         in_place=in_place,
     )
@@ -135,7 +161,7 @@ def waveform(
                     log_entries=[],
                     path=path,
                     edits=[spec.text for spec in specs],
-                    output_dir=output_dir,
+                    output_dir=resolved_output_dir or None,
                     format=format_choice,
                     in_place=bool(in_place),
                     written=result.written,
