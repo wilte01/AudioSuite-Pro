@@ -158,8 +158,8 @@ replacement range £309k - 901k, central ~480k) and adds the superseded W4-5
 figures.
 
 Changed in 4.1.0: refreshes the sale-pack figures after Spectral Viewer
-parameter parity (W4-7) and its audit (206,968 production lines, 275,857 test
-lines, 482,825 total, 18,068 collected tests, 636 modules, 63,327 Markdown
+parameter parity (W4-7) and its audit (206,965 production lines, 275,894 test
+lines, 482,859 total, 18,070 collected tests, 636 modules, 63,327 Markdown
 lines, replacement range £310k - 905k, central ~483k) and adds the superseded
 W4-7 audit figures.
 """
@@ -1137,6 +1137,13 @@ SUPERSEDED_FIGURES = (
     "309k",
     "901k",
     "480k",
+    "206,968",
+    "275,857",
+    "482,825",
+    "18,068",
+    "14,534",
+    "310,388",
+    "905,297",
     "206,873",
     "275,749",
     "482,622",

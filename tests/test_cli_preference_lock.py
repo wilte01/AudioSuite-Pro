@@ -2,7 +2,7 @@
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
 # Changed in 4.1.0: W4-7 adds Spectral Viewer's saved-setting reads through
-# resolve_run_values, gated by all seven explicit options.
+# resolve_run_settings, gated by all seven explicit options.
 # Changed in 4.1.0: W4-6 adds Waveform Editor's saved-setting reads.
 # Changed in 4.1.0: W4-5 adds Stem Separator's saved-setting reads.
 # Changed in 4.1.0: W4-4 adds Audio Joiner's five saved-setting reads.
@@ -105,7 +105,7 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_output_dir": (("--output-dir",),),
     "load_db_range": (("--db-range",),),
     "load_cmap": (("--cmap",),),
-    "resolve_run_values": (
+    "resolve_run_settings": (
         ("--output-dir",),
         ("--start",),
         ("--end",),
@@ -399,7 +399,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("spectral_repair/cli.py", "load_n_fft"),
         ("spectral_repair/cli.py", "load_operation"),
         ("spectral_repair/cli.py", "load_start"),
-        ("spectral_viewer/cli.py", "resolve_run_values"),
+        ("spectral_viewer/cli.py", "resolve_run_settings"),
         ("lyrics_manager/cli.py", "load_plain_fallback"),
         ("lyrics_manager/cli.py", "load_provider"),
         ("lyrics_manager/cli.py", "load_recursive"),

@@ -107,31 +107,30 @@ def format_window_value(key: str, value: Any) -> str:
     return _WINDOW_TEXT_FORMATTERS[key](value)
 
 
-def resolve_run_values(
+def resolve_run_settings(
     explicit: dict[str, Any],
     given: set[str] | frozenset[str],
-) -> dict[str, Any]:
-    """Return effective settings, using saved values for omitted keys.
+) -> tuple[dict[str, Any], str]:
+    """Resolve effective settings and validate their window in one place.
 
     Args:
         explicit: Values supplied by the caller, keyed by parameter key.
         given: Keys the caller supplied explicitly; the rest read the store.
 
     Returns:
-        One value per parameter, in ``parameters.PARAMETERS`` order.
+        ``(values, problem)``: one effective value per parameter, in
+        ``parameters.PARAMETERS`` order, and the shared window error message
+        for those values, or ``""`` when valid.
     """
-    return {
+    values = {
         spec.key: (
             explicit[spec.key] if spec.key in given else SAVED_RUN_VALUES[spec.key]()
         )
         for spec in parameters.PARAMETERS
     }
-
-
-def validate_run_values(values: dict[str, Any]) -> str:
-    """Return why resolved window settings are invalid, or ``""``."""
-    return parameters.window_error(
+    problem = parameters.window_error(
         values[parameters.START_S.key],
         values[parameters.END_S.key],
         values[parameters.MAX_FREQ.key],
     )
+    return values, problem

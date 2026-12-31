@@ -588,8 +588,7 @@ def export_batch(args: cli_args.SpectralViewerArgs) -> int:
         for spec in parameters.PARAMETERS
         if getattr(args, f"{spec.key}_given", False) is True
     }
-    values = spectral_config.resolve_run_values(explicit, given)
-    problem = spectral_config.validate_run_values(values)
+    values, problem = spectral_config.resolve_run_settings(explicit, given)
     if problem:
         raise ValueError(problem)
     results = render_folder(

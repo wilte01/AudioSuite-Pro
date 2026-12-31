@@ -148,3 +148,33 @@ class TestLegacyNestedCardValues:
         suite_config._invalidate_cache()
 
         assert prefs.load_cmap() == "plasma"
+
+
+class TestRunSettings:
+    def test_resolve_run_settings_loads_saved_values_and_validates(
+        self, isolated_preferences: Path
+    ) -> None:
+        prefs.save_start_s("-1")
+
+        values, problem = prefs.resolve_run_settings({}, set())
+
+        assert values["start_s"] == -1.0
+        assert values["end_s"] == 0.0
+        assert values["n_fft"] == 2048
+        assert problem == "Start must be 0 or greater."
+
+    def test_resolve_run_settings_uses_given_values(
+        self, isolated_preferences: Path
+    ) -> None:
+        prefs.save_start_s("0.5")
+        prefs.save_end_s("0.7")
+
+        values, problem = prefs.resolve_run_settings(
+            {"start_s": 2.0, "end_s": 1.0, "max_freq": 0.0},
+            {"start_s", "end_s", "max_freq"},
+        )
+
+        assert values["start_s"] == 2.0
+        assert values["end_s"] == 1.0
+        assert values["max_freq"] == 0.0
+        assert problem == "End must be later than start."

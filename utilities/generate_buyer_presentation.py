@@ -190,8 +190,8 @@ parameter parity (W4-6) (206,253 production lines, 274,128 test lines,
 keeps the commit card derived from git history.
 
 Changed in 4.1.0: refreshes the measured figures after Spectral Viewer
-parameter parity (W4-7) and its audit (206,968 production lines, 275,857 test
-lines, 482,825 total Python lines, 18,068 collected tests, 636 test modules,
+parameter parity (W4-7) and its audit (206,965 production lines, 275,894 test
+lines, 482,859 total Python lines, 18,070 collected tests, 636 test modules,
 63,327 Markdown lines, replacement range £310k - 905k, central ~483k) and
 keeps the commit card derived from git history.
 """
@@ -234,7 +234,7 @@ MARKDOWN_LINES = "63,300"
 PRODUCTION_K = "207k"
 PRODUCTION_ROUND = "207,000"
 TEST_K = "276k"
-TEST_COUNT = "18,068"
+TEST_COUNT = "18,070"
 TEST_MODULES = "636"
 GUIDES = 36
 PACKAGES = 40

@@ -202,7 +202,7 @@ def spectrogram(
         if ctx.get_parameter_source(_CLICK_PARAM_NAMES[spec.key])
         is not ParameterSource.DEFAULT
     }
-    values = prefs.resolve_run_values(explicit, given)
+    values, window_problem = prefs.resolve_run_settings(explicit, given)
     output_dir = values[parameters.OUTPUT_DIR.key] or None
     n_fft = values[parameters.N_FFT.key]
     start = values[parameters.START_S.key]
@@ -210,7 +210,6 @@ def spectrogram(
     max_freq = values[parameters.MAX_FREQ.key]
     db_range = values[parameters.DB_RANGE.key]
     cmap = values[parameters.CMAP.key]
-    window_problem = parameters.window_error(start, end, max_freq)
     if window_problem:
         raise click.BadParameter(
             window_problem, param_hint=_window_param_hint(window_problem) or None

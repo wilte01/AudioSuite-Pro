@@ -32,9 +32,9 @@ used once, and every bullet belongs to exactly one of them.
   it with the bounds). New `spectral_viewer/utils/config.py` reads and saves
   all seven values through `suite_config.load_tool_preference` with the old
   nested card keys as fallback and exposes `PREFERENCE_SAVERS`. It also
-  exposes `format_window_value`, `resolve_run_values` and
-  `validate_run_values` so the window, CLI and batch export share value
-  formatting, saved-value resolution and window validation. New
+  exposes `format_window_value` and `resolve_run_settings` so the window,
+  CLI and batch export share value formatting, saved-value resolution and
+  window validation. New
   `spectral_viewer/ui/rows.py` shares the export folder row with Browse
   dialog, one-row time window, max-frequency row, colour-range and FFT-size
   sliders, colour-map choice, validation caption built on the shared
@@ -77,7 +77,7 @@ used once, and every bullet belongs to exactly one of them.
   values, `parsed.folder_path` seeding, batch export with saved values,
   refusal of a saved-invalid batch window, named CLI window errors, matching
   non-numeric caption/Render messages and slider refusal. The guard locks
-  `resolve_run_values` in the preference lock to all seven options. The
+  `resolve_run_settings` in the preference lock to all seven options. The
   Spectral Viewer and Master Driver guides and the CLI reference are updated with
   DOCX files and window figure; the presentation wording, changed-in baseline
   and plan decision log are updated; the real `audio_suite_config.json` was
