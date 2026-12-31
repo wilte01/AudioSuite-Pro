@@ -164,6 +164,24 @@ parameter parity (W4-4) (204,588 production lines, 270,564 test lines,
 475,152 total Python lines, 17,863 collected tests, 627 test modules,
 63,010 Markdown lines, replacement range £305k - 891k, central ~475k) and
 keeps the commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after the Audio Joiner
+segment-editor polish (204,661 production lines, 270,696 test lines,
+475,357 total Python lines, 17,867 collected tests, 627 test modules,
+63,014 Markdown lines, replacement range £306k - 891k, central ~475k) and
+keeps the commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after Stem Separator
+parameter parity (W4-5) (205,663 production lines, 272,508 test lines,
+478,171 total Python lines, 17,916 collected tests, 630 test modules,
+63,109 Markdown lines, replacement range £307k - 897k, central ~478k) and
+keeps the commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after the W4-5 audit
+fixes (205,590 production lines, 272,677 test lines, 478,267 total Python
+lines, 17,923 collected tests, 630 test modules, 63,109 Markdown lines,
+replacement range £307k - 897k, central ~478k) and keeps the commit card
+derived from git history.
 """
 
 from __future__ import annotations
@@ -197,22 +215,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,010"
+MARKDOWN_LINES_EXACT = "63,109"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "63,000"
+MARKDOWN_LINES = "63,100"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "205k"
-PRODUCTION_ROUND = "205,000"
-TEST_K = "271k"
-TEST_COUNT = "17,863"
-TEST_MODULES = "627"
+PRODUCTION_K = "206k"
+PRODUCTION_ROUND = "206,000"
+TEST_K = "273k"
+TEST_COUNT = "17,923"
+TEST_MODULES = "630"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£305k - 891k (central ~475k)"
+REPLACEMENT_RANGE = "£307k - 897k (central ~478k)"
 
 
 def _git_output(*args: str) -> str:

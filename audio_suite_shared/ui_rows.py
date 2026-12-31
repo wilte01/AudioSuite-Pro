@@ -39,7 +39,8 @@ two-ended range from the same pieces as the standalone tools.
 # whole-second length parser accepts it.  The parallel-processing row and the
 # preference write trace are shared by the analysis tools (W3-5, W3-6).  A
 # labelled ordered-list row is shared by the Restoration window and card
-# (W4-1).  The multi-line text binding detaches on destroy, and a shared
+# (W4-1); it takes an optional vertical scrollbar for the Audio Joiner editor
+# (W4-4).  The multi-line text binding detaches on destroy, and a shared
 # caption label plus object preference tracer serve the Phase 4 rows (W4-1 to
 # W4-3).
 
@@ -156,6 +157,7 @@ def ordered_list_row(
     font: tuple[Any, ...] | None = None,
     label_font: tuple[Any, ...] | None = None,
     pady: int | tuple[int, int] = (2, 4),
+    scrollbar: bool = False,
 ) -> tuple[tk.Frame, tk.Listbox]:
     """Pack a labelled Listbox directly in its row frame.
 
@@ -171,6 +173,7 @@ def ordered_list_row(
         font: Listbox font, or ``None`` for the body font.
         label_font: Caption font, or ``None`` for the caption font.
         pady: Pack padding for the row.
+        scrollbar: Whether to pack a vertical scrollbar beside the Listbox.
 
     Returns:
         The row frame and its Listbox.
@@ -187,14 +190,22 @@ def ordered_list_row(
     if label_width is not None:
         label_kwargs["width"] = label_width
     tk.Label(row, **label_kwargs).pack(side=tk.LEFT)
-    listbox = tk.Listbox(
-        row,
-        height=height,
-        exportselection=False,
-        font=font or styles.FONT_BODY,
-        activestyle="dotbox",
-    )
+    scroll: ttk.Scrollbar | None = None
+    if scrollbar:
+        scroll = ttk.Scrollbar(row, orient="vertical")
+        scroll.pack(side=tk.RIGHT, fill="y", padx=(2, 0))
+    listbox_kwargs: dict[str, Any] = {
+        "height": height,
+        "exportselection": False,
+        "font": font or styles.FONT_BODY,
+        "activestyle": "dotbox",
+    }
+    if scroll is not None:
+        listbox_kwargs["yscrollcommand"] = scroll.set
+    listbox = tk.Listbox(row, **listbox_kwargs)
     listbox.pack(side=tk.LEFT, fill="x", expand=True, padx=(6, 0))
+    if scroll is not None:
+        scroll.configure(command=listbox.yview)
     return row, listbox
 
 

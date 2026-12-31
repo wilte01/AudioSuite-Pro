@@ -15,6 +15,8 @@ switch, the format, bit-depth and sample-rate drop-downs, the format-neutral
 mix switch label and the Model and device group sitting above Stems (WP-6).
 It also locks the two-stem switch sitting above the stem switches it disables
 (D42).
+Changed in 4.1.0: locks the canonical labels, group titles, required hint and
+shared three-column stem grid (W4-5).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from tkinter import ttk
 from typing import Any
 
 from audio_suite_shared.suite_app import SuiteApp
+from stem_separator.core import parameters
 from stem_separator.core.models import (
     BIT_DEPTH_CHOICES,
     MODEL_CHOICES,
@@ -69,11 +72,35 @@ def _button(widget: tk.Misc, text: str) -> tk.Checkbutton:
     raise AssertionError(f"no checkbutton named {text!r}")
 
 
+def _labels(widget: tk.Misc) -> list[str]:
+    found: list[str] = []
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Label):
+            text = str(child.cget("text"))
+            if text:
+                found.append(text)
+        found.extend(_labels(child))
+    return found
+
+
+def _row_texts(widget: tk.Misc) -> list[str]:
+    """Collect Labels and Checkbuttons in widget order."""
+    found: list[str] = []
+    for child in widget.winfo_children():
+        if isinstance(child, (tk.Label, tk.Checkbutton)):
+            text = str(child.cget("text"))
+            if text:
+                found.append(text)
+        found.extend(_row_texts(child))
+    return found
+
+
 def _build(parent: tk.Frame, recursive: tk.BooleanVar | None) -> dict[str, Any]:
     def _noop() -> None:
         return None
 
     variables: dict[str, Any] = {
+        "output_dir": tk.StringVar(master=parent, value=""),
         "model": tk.StringVar(master=parent, value="htdemucs"),
         "stems": {
             stem: tk.BooleanVar(master=parent, value=True) for stem in SIX_STEM_NAMES
@@ -82,20 +109,23 @@ def _build(parent: tk.Frame, recursive: tk.BooleanVar | None) -> dict[str, Any]:
         "output_format": tk.StringVar(master=parent, value="wav"),
         "bit_depth": tk.StringVar(master=parent, value="16"),
         "sample_rate": tk.StringVar(master=parent, value="model"),
+        "write_mix": tk.BooleanVar(master=parent, value=False),
+        "device": tk.StringVar(master=parent, value="auto"),
+        "device_status": tk.StringVar(master=parent, value=""),
     }
     setup_tab.build(
         parent,
         folder_path=tk.StringVar(master=parent, value=""),
-        output_dir=tk.StringVar(master=parent, value=""),
+        output_dir=variables["output_dir"],
         model=variables["model"],
         stem_vars=variables["stems"],
         two_stem=variables["two_stem"],
         output_format=variables["output_format"],
         bit_depth=variables["bit_depth"],
         sample_rate=variables["sample_rate"],
-        write_mix=tk.BooleanVar(master=parent, value=False),
-        device=tk.StringVar(master=parent, value="auto"),
-        device_status=tk.StringVar(master=parent, value=""),
+        write_mix=variables["write_mix"],
+        device=variables["device"],
+        device_status=variables["device_status"],
         run_mode=tk.StringVar(master=parent, value="Dry Run"),
         on_browse=_noop,
         on_browse_output=_noop,
@@ -248,6 +278,74 @@ class TestOutputChoices:
         assert BIT_DEPTH_CHOICES in offered
         assert SAMPLE_RATE_CHOICES in offered
         assert MODEL_CHOICES in offered
+
+
+class TestCanonicalRows:
+    """W4-5: the window shows the shared labels, groups, grid and hint."""
+
+    def test_labels_groups_and_order_are_canonical(self, parent: tk.Frame) -> None:
+        _build(parent, None)
+
+        texts = _row_texts(parent)
+        expected = [
+            parameters.OUTPUT.label,
+            parameters.FORMAT.label,
+            parameters.BIT_DEPTH.label,
+            parameters.SAMPLE_RATE.label,
+            parameters.MODEL.label,
+            parameters.DEVICE.label,
+            parameters.TWO_STEM.label,
+            *(stem.capitalize() for stem in SIX_STEM_NAMES),
+            parameters.MIX.label,
+        ]
+        positions = [texts.index(label) for label in expected]
+        assert positions == sorted(positions)
+        assert "Output Folder:" not in texts
+        assert "Model:" not in texts
+        assert "Also write the mix (sum of the selected stems)" not in texts
+        assert not any(text.startswith("  ") for text in texts)
+        titles = [str(frame.cget("text")).strip() for frame in _labelframes(parent)]
+        assert titles == list(parameters.GROUP_TITLES)
+
+    def test_required_hint_follows_the_six_stem_requirement(
+        self, parent: tk.Frame
+    ) -> None:
+        variables = _build(parent, None)
+        assert parameters.REQUIRED_HINT in _labels(parent)
+
+        variables["output_dir"].set("D:/stems")
+        assert parameters.REQUIRED_HINT not in _labels(parent)
+        for var in variables["stems"].values():
+            var.set(False)
+        assert parameters.REQUIRED_HINT in _labels(parent)
+        variables["model"].set("htdemucs_6s")
+        variables["stems"]["piano"].set(True)
+        assert parameters.REQUIRED_HINT not in _labels(parent)
+        variables["model"].set("htdemucs")
+        assert parameters.REQUIRED_HINT in _labels(parent)
+        variables["two_stem"].set(True)
+        assert parameters.REQUIRED_HINT not in _labels(parent)
+
+    def test_stems_use_the_shared_three_column_grid(self, parent: tk.Frame) -> None:
+        _build(parent, None)
+
+        buttons = {stem: _button(parent, stem.capitalize()) for stem in SIX_STEM_NAMES}
+        positions = {
+            stem: (
+                int(button.grid_info()["row"]),
+                int(button.grid_info()["column"]),
+            )
+            for stem, button in buttons.items()
+        }
+        assert positions == {
+            "vocals": (0, 0),
+            "drums": (0, 1),
+            "bass": (0, 2),
+            "other": (1, 0),
+            "guitar": (1, 1),
+            "piano": (1, 2),
+        }
+        assert len({str(button.master) for button in buttons.values()}) == 1
 
 
 class TestGuideLinks:

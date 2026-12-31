@@ -23,6 +23,31 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Stem Separator window, card and command line now show the same controls,
+  wording and saved values.** Both surfaces use `Include subfolders` first,
+  then the group headings `Output`, `Model and device` and `Stems`. Under
+  `Output` they show `Stem output folder:`, `Format:`, `Bit depth:` and
+  `Sample rate:`; under `Model and device` they show `Demucs model:` and
+  `Device:` with `Re-check`; under `Stems` they show `Two stems: vocals and
+  instrumental`, the six switches `Vocals`, `Drums`, `Bass`, `Other`, `Guitar`
+  and `Piano` in the same three-column grid, and `Also write the mix` in that
+  order. The card's leading spaces and its old `Output Folder:`, `Model:` and
+  `Also write the mix (sum of the selected stems)` labels are gone. The red
+  required caption now names all six stems and shows on both surfaces while
+  the output folder is blank or no selectable stem is ticked outside two-stem
+  mode: "Required — each track gets its own subfolder here: vocals, drums,
+  bass, other, guitar and piano. At least one stem must be ticked." All fifteen
+  settings share one saved value between the window, card, launcher and
+  command line, so each surface opens on the value the other last saved; a
+  user change saves at once, and opening a window or starting a run saves
+  nothing. An omitted command-line option uses the saved value; a given
+  option, launcher flag or batch value overrides only that run and leaves the
+  saved value alone. `--output-dir` is now optional in the help and uses the
+  saved Stem output folder when omitted, with a clear error if neither is set;
+  `--no-two-stem` and `--no-mix` are new, and the card always sends an explicit
+  positive or negative switch for two-stem and mix so a cleared switch
+  overrides a saved true value. A blocked card step now says `Stem output
+  folder is required — choose a destination folder.`
 - **Audio Joiner window, card and command line now show the same controls and
   one saved store.** Both surfaces show `Segments:` with the same ordered list
   editor (`Move up`, `Move down` and `Reload`), `Output file (optional):` with
@@ -35,8 +60,9 @@ used once, and every bullet belongs to exactly one of them.
   opening a window or starting a run saves nothing. An omitted command-line
   option uses the saved value; a given option, launcher flag or batch value
   overrides only that run and leaves the saved value alone. `--gap-ms` and
-  `--crossfade-ms` accept 0 to 10,000 in steps of 100 and refuse any other
-  value with a message.
+  `--crossfade-ms` accept 0 to 10,000 in steps of 100 and refuse any other value
+  with a message. The segment list has a scrollbar, so a folder with more
+  entries than the seven visible rows still shows every segment.
 - **Tag Field Updater window, card and command line now use the same controls
   and one saved store.** Both surfaces show `Rule template:` with `Edit...`,
   `Saved group:` with `Load` and `Save as...`, `Tag from filenames`, the

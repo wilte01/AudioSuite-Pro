@@ -930,23 +930,28 @@ Separate audio files into stems with Demucs, an optional extra installed by
 other; `htdemucs_6s` adds guitar and piano, and `--two-stem` writes the vocal
 and the summed instrumental.
 
+The command shares the standalone window's saved settings. An omitted option
+uses the saved value from that store; a given option overrides the saved value
+for that run only and never saves. If no output folder is given and none is
+saved, the command stops with a clear error that names the output folder.
+
 ```bash
-audiosuite stems <directory> --output-dir DIR [--model NAME] [--stems LIST] [--two-stem] [--format FMT] [--bit-depth DEPTH] [--sample-rate RATE] [--recursive | --no-recursive] [OPTIONS]
+audiosuite stems <directory> [--output-dir DIR] [--model NAME] [--stems LIST] [--two-stem | --no-two-stem] [--format FMT] [--bit-depth DEPTH] [--sample-rate RATE] [--mix | --no-mix] [--device DEVICE] [--recursive | --no-recursive] [OPTIONS]
 ```
 
 **Options:**
 
 - `--dry` / `--live` — List the stems that would be written, or run the separation (default: live)
-- `--recursive` / `--no-recursive` — also separate supported audio files in subfolders, keyed by their own track name
-- `--output-dir DIR` — directory the per-track stem folders are written into
-- `--model [htdemucs|htdemucs_ft|htdemucs_6s]` — Demucs model (default: htdemucs)
-- `--stems LIST` — comma-separated stems to export; when omitted, every stem of the model is exported
-- `--two-stem` — export two stems instead: vocals and instrumental; an instrumental that would clip is scaled by its peak and the gain is reported
-- `--format [wav|flac]` — output format for the stems and the mix (default: wav)
-- `--bit-depth [source|16|24]` — output bit depth; `source` matches the input file (default: 16)
-- `--sample-rate [model|source]` — output sample rate; `source` matches the input (default: model)
-- `--mix` / `--no-mix` — also write the mix (`mix.wav` or `mix.flac`), the sum of the exported stems (default: no-mix)
-- `--device [auto|cpu|cuda]` — compute device; `auto` uses CUDA when torch reports it usable (default: auto)
+- `--recursive` / `--no-recursive` — also separate supported audio files in subfolders, keyed by their own track name; omitted uses the saved scope
+- `--output-dir DIR` — directory the per-track stem folders are written into; omitted uses the saved Stem output folder, and a blank result is an error
+- `--model [htdemucs|htdemucs_ft|htdemucs_6s]` — Demucs model; omitted uses the saved model (default: htdemucs)
+- `--stems LIST` — comma-separated stems to export; omitted uses the saved stem selection, or every stem of the model when none is saved
+- `--two-stem` / `--no-two-stem` — export two stems instead: vocals and instrumental, or the model's stems; an instrumental that would clip is scaled by its peak and the gain is reported; omitted uses the saved switch
+- `--format [wav|flac]` — output format for the stems and the mix; omitted uses the saved format (default: wav)
+- `--bit-depth [source|16|24]` — output bit depth; `source` matches the input file; omitted uses the saved bit depth (default: 16)
+- `--sample-rate [model|source]` — output sample rate; `source` matches the input; omitted uses the saved sample rate (default: model)
+- `--mix` / `--no-mix` — also write the mix (`mix.wav` or `mix.flac`), the sum of the exported stems, or write no mix; omitted uses the saved switch (default: no-mix)
+- `--device [auto|cpu|cuda]` — compute device; `auto` uses CUDA when torch reports it usable; omitted uses the saved device (default: auto)
 
 **Examples:**
 
@@ -957,6 +962,7 @@ audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --model htdemucs
 audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --two-stem --format flac
 audiosuite stems "D:\Music\Album" --output-dir "D:\Music\Stems" --sample-rate source --bit-depth source
 audiosuite stems "D:\Music" --output-dir "D:\Music\Stems" --recursive --dry
+audiosuite stems "D:\Music\Album" --no-two-stem --no-mix --dry
 ```
 
 ### Library Statistics Dashboard

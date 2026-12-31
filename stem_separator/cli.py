@@ -13,6 +13,12 @@ pair, so a whole tree is separated in one pass.
 Changed in 3.7.0: adds ``--two-stem``, ``--format``, ``--bit-depth`` and
 ``--sample-rate``; ``--stems`` now defaults to every stem of the chosen model
 and is validated against that model or two-stem mode (WP-6).
+
+Changed in 4.1.0: defaults, choices and saved keys come from the shared
+parameter definition, an omitted option uses the saved preference from the
+window, and an explicit flag overrides that preference for this run only and
+is never saved.  ``--output-dir`` is optional at the syntax level but fails
+clearly when neither the flag nor a saved folder gives a destination (W4-5).
 """
 
 from __future__ import annotations
@@ -31,19 +37,14 @@ from audio_suite_shared.cli_base import (
     cli,
     finish_run,
 )
+from stem_separator.core import parameters
 from stem_separator.core.models import (
-    BIT_DEPTH_CHOICES,
-    DEFAULT_BIT_DEPTH,
-    DEFAULT_FORMAT,
-    DEFAULT_MODEL,
-    DEFAULT_SAMPLE_RATE,
-    MODEL_CHOICES,
-    OUTPUT_FORMATS,
-    SAMPLE_RATE_CHOICES,
     StemSeparationParams,
     normalise_stems,
+    saved_stem_choice,
     split_stem_list,
 )
+from stem_separator.utils import config as prefs
 
 
 def _parse_stems(
@@ -65,63 +66,89 @@ def _parse_stems(
 @_opt_recursive
 @click.option(
     "--output-dir",
-    required=True,
+    default="",
     type=click.Path(file_okay=False),
-    help="Directory the per-track stem folders are written into.",
+    help=(
+        "Directory the per-track stem folders are written into. Omitting the "
+        "flag uses the saved setting."
+    ),
 )
 @click.option(
     "--model",
-    type=click.Choice(MODEL_CHOICES),
-    default=DEFAULT_MODEL,
+    type=click.Choice(parameters.MODEL.stored_values()),
+    default=str(parameters.MODEL.default),
     show_default=True,
-    help="Demucs model.",
+    help="Demucs model. Omitting the flag uses the saved setting.",
 )
 @click.option(
     "--stems",
     callback=_parse_stems,
     default=None,
     metavar="LIST",
-    help="Comma-separated stems to export (default: every stem of the model).",
+    help=(
+        "Comma-separated stems to export. Omitting the flag uses the saved "
+        "stem selection, or every stem of the model when none is saved."
+    ),
 )
 @click.option(
-    "--two-stem",
-    is_flag=True,
-    default=False,
-    help="Export two stems instead: vocals and instrumental (the other stems summed).",
+    "--two-stem/--no-two-stem",
+    "two_stem",
+    default=bool(parameters.TWO_STEM.default),
+    show_default=True,
+    help=(
+        "Export two stems instead: vocals and instrumental (the other stems "
+        "summed). Omitting the flag uses the saved setting."
+    ),
 )
 @click.option(
     "--format",
     "output_format",
-    type=click.Choice(OUTPUT_FORMATS),
-    default=DEFAULT_FORMAT,
+    type=click.Choice(parameters.FORMAT.stored_values()),
+    default=str(parameters.FORMAT.default),
     show_default=True,
-    help="Output format for the stems and the mix.",
+    help=(
+        "Output format for the stems and the mix. Omitting the flag uses the "
+        "saved setting."
+    ),
 )
 @click.option(
     "--bit-depth",
-    type=click.Choice(BIT_DEPTH_CHOICES),
-    default=DEFAULT_BIT_DEPTH,
+    type=click.Choice(parameters.BIT_DEPTH.stored_values()),
+    default=str(parameters.BIT_DEPTH.default),
     show_default=True,
-    help="Output bit depth; 'source' matches the input file.",
+    help=(
+        "Output bit depth; 'source' matches the input file. Omitting the flag "
+        "uses the saved setting."
+    ),
 )
 @click.option(
     "--sample-rate",
-    type=click.Choice(SAMPLE_RATE_CHOICES),
-    default=DEFAULT_SAMPLE_RATE,
+    type=click.Choice(parameters.SAMPLE_RATE.stored_values()),
+    default=str(parameters.SAMPLE_RATE.default),
     show_default=True,
-    help="Output sample rate; 'source' matches the input, else the model's 44.1 kHz.",
+    help=(
+        "Output sample rate; 'source' matches the input, else the model's "
+        "44.1 kHz. Omitting the flag uses the saved setting."
+    ),
 )
 @click.option(
     "--mix/--no-mix",
-    default=False,
-    help="Also write the mix: the sum of the exported stems.",
+    default=bool(parameters.MIX.default),
+    show_default=True,
+    help=(
+        "Also write the mix: the sum of the exported stems. Omitting the flag "
+        "uses the saved setting."
+    ),
 )
 @click.option(
     "--device",
-    type=click.Choice(["auto", "cpu", "cuda"]),
-    default="auto",
+    type=click.Choice(parameters.DEVICE.stored_values()),
+    default=str(parameters.DEVICE.default),
     show_default=True,
-    help="Compute device; auto uses CUDA when torch reports it usable.",
+    help=(
+        "Compute device; auto uses CUDA when torch reports it usable. "
+        "Omitting the flag uses the saved setting."
+    ),
 )
 def stems(
     directory: str,
@@ -139,14 +166,46 @@ def stems(
     recursive: bool,
 ) -> None:
     """Separate audio files into stems with Demucs (four or six stems, or two-stem)."""
+    from click.core import ParameterSource
+
     from stem_separator.core.file_processor import run_stem_separation
 
-    try:
-        selected = (
-            normalise_stems(stems, model=model, two_stem=two_stem)
-            if stems is not None
-            else ()
+    ctx = click.get_current_context()
+
+    def _omitted(name: str) -> bool:
+        return ctx.get_parameter_source(name) is ParameterSource.DEFAULT
+
+    if _omitted("output_dir"):
+        output_dir = prefs.load_output_dir()
+    if _omitted("model"):
+        model = prefs.load_model()
+    if _omitted("two_stem"):
+        two_stem = prefs.load_two_stem()
+    if _omitted("output_format"):
+        output_format = prefs.load_format()
+    if _omitted("bit_depth"):
+        bit_depth = prefs.load_bit_depth()
+    if _omitted("sample_rate"):
+        sample_rate = prefs.load_sample_rate()
+    if _omitted("mix"):
+        mix = prefs.load_mix()
+    if _omitted("device"):
+        device = prefs.load_device()
+    if _omitted("recursive"):
+        recursive = prefs.load_recursive()
+
+    if not output_dir.strip():
+        raise click.UsageError(
+            "--output-dir is required when no output folder is saved."
         )
+
+    try:
+        if stems is None:
+            selected = saved_stem_choice(
+                prefs.load_stems(), model=model, two_stem=two_stem
+            )
+        else:
+            selected = normalise_stems(stems, model=model, two_stem=two_stem)
     except ValueError as exc:
         raise click.BadParameter(str(exc), param_hint="'--stems'") from exc
 

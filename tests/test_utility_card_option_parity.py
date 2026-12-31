@@ -14,6 +14,8 @@ Changed in 3.7.0: the Stem Separator map lists guitar and piano and the new
 (WP-6).
 
 Changed in 3.8.0: the Tag Field Updater map lists ``--template`` (WP-8).
+Changed in 4.1.0: the Stem Separator map lists ``--no-two-stem`` and
+``--no-mix`` (W4-5).
 """
 
 from __future__ import annotations
@@ -265,10 +267,12 @@ OPTION_MAP: dict[str, dict[str, Mapping]] = {
             )
         ),
         "--two-stem": _card("stem_separator_two_stem"),
+        "--no-two-stem": _card("stem_separator_two_stem"),
         "--format": _card("stem_separator_format"),
         "--bit-depth": _card("stem_separator_bit_depth"),
         "--sample-rate": _card("stem_separator_sample_rate"),
         "--mix": _card("stem_separator_mix"),
+        "--no-mix": _card("stem_separator_mix"),
         "--recursive": _card("stem_recursive"),
         "--no-recursive": _card("stem_recursive"),
     },

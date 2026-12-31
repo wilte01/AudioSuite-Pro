@@ -254,16 +254,13 @@ from spectral_repair.core.parameters import (
 )
 from spectral_repair.utils import config as spectral_repair_config
 from spectral_viewer.core.spectrogram import DEFAULT_CMAP
-from stem_separator.core.models import (
-    DEFAULT_BIT_DEPTH as STEM_BIT_DEPTH,
+from stem_separator.core.parameters import (
+    CARD_SETTING_ALIASES as STEM_SEPARATOR_CARD_SETTING_ALIASES,
 )
-from stem_separator.core.models import (
-    DEFAULT_FORMAT as STEM_FORMAT,
+from stem_separator.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as STEM_SEPARATOR_EXTERNAL_CARD_SETTINGS,
 )
-from stem_separator.core.models import DEFAULT_MODEL
-from stem_separator.core.models import (
-    DEFAULT_SAMPLE_RATE as STEM_SAMPLE_RATE,
-)
+from stem_separator.utils import config as stem_separator_config
 from tag_field_updater.core.parameters import (
     CARD_SETTING_ALIASES as TAG_FIELD_UPDATER_CARD_SETTING_ALIASES,
 )
@@ -487,6 +484,7 @@ class AppState:
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
         + RESTORATION_EXTERNAL_CARD_SETTINGS
         + SPECTRAL_REPAIR_EXTERNAL_CARD_SETTINGS
+        + STEM_SEPARATOR_EXTERNAL_CARD_SETTINGS
         + TAG_FIELD_UPDATER_EXTERNAL_CARD_SETTINGS
         + TEMPO_EXTERNAL_CARD_SETTINGS
         + TRACK_SPLITTER_EXTERNAL_CARD_SETTINGS
@@ -506,6 +504,7 @@ class AppState:
         **REPLAYGAIN_CARD_SETTING_ALIASES,
         **RESTORATION_CARD_SETTING_ALIASES,
         **SPECTRAL_REPAIR_CARD_SETTING_ALIASES,
+        **STEM_SEPARATOR_CARD_SETTING_ALIASES,
         **TAG_FIELD_UPDATER_CARD_SETTING_ALIASES,
         **TEMPO_CARD_SETTING_ALIASES,
     }
@@ -629,28 +628,58 @@ class AppState:
         self.waveform_in_place = tk.BooleanVar(master, value=False)
 
     def _init_stem_separator_vars(self, master: tk.Misc | None) -> None:
-        """Create the Stem Separator card's variables on ``self``."""
-        # No output directory default: a separation writes whole new trees, so
-        # the driver must not guess a destination.
-        self.stem_separator_output_dir = tk.StringVar(master, value="")
-        self.stem_separator_model = tk.StringVar(master, value=DEFAULT_MODEL)
-        self.stem_separator_device = tk.StringVar(master, value="auto")
+        """Create the Stem Separator card's variables on ``self``.
+
+        Changed in 4.1.0: all fifteen settings seed from the shared saved
+        store, so the card opens with the same choices as the window (W4-5).
+        """
+        self.stem_separator_output_dir = tk.StringVar(
+            master, value=stem_separator_config.load_output_dir()
+        )
+        self.stem_separator_model = tk.StringVar(
+            master, value=stem_separator_config.load_model()
+        )
+        self.stem_separator_device = tk.StringVar(
+            master, value=stem_separator_config.load_device()
+        )
         # Changed in 3.4.0: the sentence the window shows beside its device
         # row, filled by the card from the shared helper.
         self.stem_separator_device_status = tk.StringVar(master, value="")
-        self.stem_separator_mix = tk.BooleanVar(master, value=False)
-        self.stem_separator_vocals = tk.BooleanVar(master, value=True)
-        self.stem_separator_drums = tk.BooleanVar(master, value=True)
-        self.stem_separator_bass = tk.BooleanVar(master, value=True)
-        self.stem_separator_other = tk.BooleanVar(master, value=True)
+        self.stem_separator_mix = tk.BooleanVar(
+            master, value=stem_separator_config.load_mix()
+        )
+        self.stem_separator_vocals = tk.BooleanVar(
+            master, value=stem_separator_config.load_vocals()
+        )
+        self.stem_separator_drums = tk.BooleanVar(
+            master, value=stem_separator_config.load_drums()
+        )
+        self.stem_separator_bass = tk.BooleanVar(
+            master, value=stem_separator_config.load_bass()
+        )
+        self.stem_separator_other = tk.BooleanVar(
+            master, value=stem_separator_config.load_other()
+        )
         # Changed in 3.7.0: guitar/piano match the window's default (ticked,
         # disabled for a four-stem model); the output choices match the tool.
-        self.stem_separator_guitar = tk.BooleanVar(master, value=True)
-        self.stem_separator_piano = tk.BooleanVar(master, value=True)
-        self.stem_separator_two_stem = tk.BooleanVar(master, value=False)
-        self.stem_separator_format = tk.StringVar(master, value=STEM_FORMAT)
-        self.stem_separator_bit_depth = tk.StringVar(master, value=STEM_BIT_DEPTH)
-        self.stem_separator_sample_rate = tk.StringVar(master, value=STEM_SAMPLE_RATE)
+        self.stem_separator_guitar = tk.BooleanVar(
+            master, value=stem_separator_config.load_guitar()
+        )
+        self.stem_separator_piano = tk.BooleanVar(
+            master, value=stem_separator_config.load_piano()
+        )
+        self.stem_separator_two_stem = tk.BooleanVar(
+            master, value=stem_separator_config.load_two_stem()
+        )
+        self.stem_separator_format = tk.StringVar(
+            master, value=stem_separator_config.load_format()
+        )
+        self.stem_separator_bit_depth = tk.StringVar(
+            master, value=stem_separator_config.load_bit_depth()
+        )
+        self.stem_separator_sample_rate = tk.StringVar(
+            master, value=stem_separator_config.load_sample_rate()
+        )
 
     def __init__(self, master: tk.Misc | None = None) -> None:
         registry = get_registry()
@@ -1024,9 +1053,11 @@ class AppState:
         # (REC-6); they are never persisted, so their default is whatever the
         # constant says at launch (PLAN_2026-11-11_3.2.0 §4.2).
         self.artwork_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
-        # Changed in 3.2.0: the Stem Separator's card reads the same default
-        # (REC-2); it is never persisted, so a flip moves every card.
-        self.stem_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W4-5 seeds the Stem Separator scope from the shared
+        # saved store, like the window.
+        self.stem_recursive = tk.BooleanVar(
+            master, value=stem_separator_config.load_recursive()
+        )
         # Changed in 3.2.0: the Album Art Normalizer's card reads the same
         # default (REC-2).
         # Changed in 4.1.0: W2-4 seeds the scope from the shared saved store.

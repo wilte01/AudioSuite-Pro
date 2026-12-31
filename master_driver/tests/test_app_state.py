@@ -1,4 +1,6 @@
 """
+Changed in 4.1.0: W4-5 shares all fifteen Stem Separator settings and locks
+their window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W4-3 shares Tag Field Updater's five settings and locks
 their window/card round trip, external declaration and legacy aliases.
 Changed in 4.1.0: W4-2 shares all seven Spectral Repair settings and locks
@@ -3372,6 +3374,162 @@ class TestAudioJoinerSharedPreferences:
 
     def test_the_five_state_variables_are_declared_external(self) -> None:
         from audio_joiner.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name
+
+
+class TestStemSeparatorSharedPreferences:
+    """Changed in 4.1.0: W4-5 gives Stem Separator one saved store (D3)."""
+
+    @staticmethod
+    def _save_all(tmp_path) -> None:
+        from stem_separator.utils import config as prefs
+
+        prefs.save_recursive(True)
+        prefs.save_output_dir(str(tmp_path / "saved_stems"))
+        prefs.save_format("flac")
+        prefs.save_bit_depth("24")
+        prefs.save_sample_rate("source")
+        prefs.save_model("htdemucs_6s")
+        prefs.save_device("cpu")
+        prefs.save_two_stem(True)
+        prefs.save_vocals(False)
+        prefs.save_drums(True)
+        prefs.save_bass(False)
+        prefs.save_other(True)
+        prefs.save_guitar(False)
+        prefs.save_piano(True)
+        prefs.save_mix(True)
+
+    def test_saved_values_seed_a_fresh_card_state(
+        self, cfg_path, root, tmp_path
+    ) -> None:
+        self._save_all(tmp_path)
+
+        fresh = AppState(master=root)
+
+        assert fresh.stem_recursive.get() is True
+        assert fresh.stem_separator_output_dir.get() == str(tmp_path / "saved_stems")
+        assert fresh.stem_separator_format.get() == "flac"
+        assert fresh.stem_separator_bit_depth.get() == "24"
+        assert fresh.stem_separator_sample_rate.get() == "source"
+        assert fresh.stem_separator_model.get() == "htdemucs_6s"
+        assert fresh.stem_separator_device.get() == "cpu"
+        assert fresh.stem_separator_two_stem.get() is True
+        assert fresh.stem_separator_vocals.get() is False
+        assert fresh.stem_separator_drums.get() is True
+        assert fresh.stem_separator_bass.get() is False
+        assert fresh.stem_separator_other.get() is True
+        assert fresh.stem_separator_guitar.get() is False
+        assert fresh.stem_separator_piano.get() is True
+        assert fresh.stem_separator_mix.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(self, cfg_path, root) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import stem_separator_card
+        from stem_separator.utils import config as prefs
+
+        fresh = AppState(master=root)
+        frame = tk.Frame(root)
+        try:
+            stem_separator_card.build(frame, fresh)
+            fresh.stem_recursive.set(True)
+            fresh.stem_separator_output_dir.set("D:/card-stems")
+            fresh.stem_separator_format.set("flac")
+            fresh.stem_separator_bit_depth.set("24")
+            fresh.stem_separator_sample_rate.set("source")
+            fresh.stem_separator_model.set("htdemucs_6s")
+            fresh.stem_separator_device.set("cpu")
+            fresh.stem_separator_two_stem.set(True)
+            fresh.stem_separator_vocals.set(False)
+            fresh.stem_separator_drums.set(False)
+            fresh.stem_separator_bass.set(True)
+            fresh.stem_separator_other.set(False)
+            fresh.stem_separator_guitar.set(True)
+            fresh.stem_separator_piano.set(False)
+            fresh.stem_separator_mix.set(True)
+        finally:
+            frame.destroy()
+
+        assert prefs.load_recursive() is True
+        assert prefs.load_output_dir() == "D:/card-stems"
+        assert prefs.load_format() == "flac"
+        assert prefs.load_bit_depth() == "24"
+        assert prefs.load_sample_rate() == "source"
+        assert prefs.load_model() == "htdemucs_6s"
+        assert prefs.load_device() == "cpu"
+        assert prefs.load_two_stem() is True
+        assert prefs.load_vocals() is False
+        assert prefs.load_drums() is False
+        assert prefs.load_bass() is True
+        assert prefs.load_other() is False
+        assert prefs.load_guitar() is True
+        assert prefs.load_piano() is False
+        assert prefs.load_mix() is True
+
+    def test_card_settings_do_not_store_the_shared_keys(self, cfg_path, root) -> None:
+        from stem_separator.core import parameters
+
+        fresh = AppState(master=root)
+        fresh.stem_separator_output_dir.set("D:/card-stems")
+        fresh.stem_separator_model.set("htdemucs_6s")
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.STATE_VARIABLES.values():
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(
+        self, cfg_path, root, tmp_path
+    ) -> None:
+        legacy = {
+            "stem_recursive": True,
+            "stem_separator_output_dir": str(tmp_path / "old_stems"),
+            "stem_separator_format": "flac",
+            "stem_separator_bit_depth": "24",
+            "stem_separator_sample_rate": "source",
+            "stem_separator_model": "htdemucs_6s",
+            "stem_separator_device": "cpu",
+            "stem_separator_two_stem": True,
+            "stem_separator_vocals": False,
+            "stem_separator_drums": True,
+            "stem_separator_bass": False,
+            "stem_separator_other": True,
+            "stem_separator_guitar": False,
+            "stem_separator_piano": True,
+            "stem_separator_mix": True,
+        }
+        cfg_path.write_text(json.dumps({"card_settings": legacy}), encoding="utf-8")
+        suite_config._invalidate_cache()
+
+        fresh = AppState(master=root)
+
+        assert fresh.stem_recursive.get() is True
+        assert fresh.stem_separator_output_dir.get() == str(tmp_path / "old_stems")
+        assert fresh.stem_separator_format.get() == "flac"
+        assert fresh.stem_separator_bit_depth.get() == "24"
+        assert fresh.stem_separator_sample_rate.get() == "source"
+        assert fresh.stem_separator_model.get() == "htdemucs_6s"
+        assert fresh.stem_separator_device.get() == "cpu"
+        assert fresh.stem_separator_two_stem.get() is True
+        assert fresh.stem_separator_vocals.get() is False
+        assert fresh.stem_separator_piano.get() is True
+        assert fresh.stem_separator_mix.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        for key in legacy:
+            assert data[key] == legacy[key]
+            assert key not in data["card_settings"]
+
+    def test_the_fifteen_state_variables_are_declared_external(self) -> None:
+        from stem_separator.core import parameters
 
         assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
             AppState.external_card_setting_names

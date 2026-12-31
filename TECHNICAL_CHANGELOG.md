@@ -17,6 +17,59 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Stem Separator parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-5).** New
+  `stem_separator/core/parameters.py` holds the fifteen ordered specs
+  (`RECURSIVE`, `OUTPUT`, `FORMAT`, `BIT_DEPTH`, `SAMPLE_RATE`, `MODEL`,
+  `DEVICE`, `TWO_STEM`, `VOCALS`, `DRUMS`, `BASS`, `OTHER`, `GUITAR`, `PIANO`,
+  `MIX`), their canonical labels, shared saved keys (`stem_recursive`,
+  `stem_separator_output_dir`, `stem_separator_format`,
+  `stem_separator_bit_depth`, `stem_separator_sample_rate`,
+  `stem_separator_model`, `stem_separator_device`,
+  `stem_separator_two_stem`, `stem_separator_vocals`, `stem_separator_drums`,
+  `stem_separator_bass`, `stem_separator_other`, `stem_separator_guitar`,
+  `stem_separator_piano`, `stem_separator_mix`), defaults, choices, the shared
+  `OUTPUT_DIALOG_TITLE`, `GROUP_TITLES` (`Output`, `Model and device`,
+  `Stems`), `SIX_STEM_LIST`, `REQUIRED_HINT` built from `SIX_STEM_NAMES`,
+  `STEM_SPECS`, `STATE_VARIABLES`, `WINDOW_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES` and the normalisers. New
+  `stem_separator/utils/config.py` reads and saves all fifteen values through
+  `suite_config.load_tool_preference` with the old nested card keys as
+  fallback and exposes `load_stems()` and `PREFERENCE_SAVERS`. New
+  `stem_separator/ui/rows.py` shares the group headings, output row, choice
+  rows, device row, self-wrapping required caption, two-stem and mix switches,
+  three-column × two-row stem grid with model/two-stem enable sync, and
+  idempotent `trace_window_preferences`/`trace_card_preferences`.
+  `stem_separator/ui/setup_tab.py` builds the shared rows and grid;
+  `stem_separator/app.py` seeds all fifteen variables from the saved store,
+  applies only given launcher flags for the run, installs traces after the CLI
+  apply, removes the run-start and Browse bulk saves, and `main()` parses argv
+  with the shared helper before Tk starts.
+  `stem_separator/utils/cli_args.py` returns a typed `StemSeparatorArgs` record
+  with `*_given` and `live_mode_given` markers and adds `--no-two-stem` and
+  `--no-mix`; `stem_separator/cli.py` takes defaults and choices from the
+  shared specs, loads saved preferences for omitted options, uses saved
+  `load_stems()`, accepts an omitted `--output-dir` with a clear blank-output
+  error, and never writes the store.
+  `master_driver/ui/cards/stem_separator_card.py` uses the shared rows, group
+  headings, required caption, grid and preference traces;
+  `master_driver/state/app_state.py` seeds all fifteen variables in
+  `_init_stem_separator_vars` plus the shared scope and declares them external
+  with their aliases; `master_driver/runner/arg_builder.py` updates the blank
+  output message, emits explicit `--two-stem`/`--no-two-stem` and
+  `--mix`/`--no-mix` switches, and keeps the recursion pair.
+  `tests/test_parameter_parity.py` adds `EXPECTED_STEM_SEPARATOR`,
+  `TestStemSeparatorParity` and makes Stem Separator live;
+  `tests/test_cli_preference_lock.py` adds its ten CLI readers;
+  `tests/test_stem_separator_device_parity.py` locks the explicit negative
+  switches. New `stem_separator/tests/test_parameters.py`, `test_config.py`
+  and `test_rows.py`; expanded setup-tab, CLI-args, CLI, app, guide-links,
+  card, runner, launcher, AppState and utility-card-option-parity tests cover
+  the shared store, legacy fallback, canonical rows, grid, caption, real
+  window/card lifecycle and run-only overrides. Guides, DOCX files and the
+  taller Stem Separator setup figure are updated; buyer figures, the changed-in
+  baseline and the plan decision log are updated; the real
+  `audio_suite_config.json` was not edited.
 - **Audio Joiner parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-4).** New
   `audio_joiner/core/parameters.py` holds the five ordered specs (`ORDER`,
@@ -35,6 +88,9 @@ used once, and every bullet belongs to exactly one of them.
   the folder sorted. New `audio_joiner/ui/rows.py` shares the ordered segment
   editor, name-text helpers, Move up/Move down/Reload button row, output row,
   stream-copy switch, Browse save dialog and idempotent preference tracers.
+  The editor's Move up, Move down and Reload logic is one `SegmentEditor`
+  helper used by both the window and the card, and the shared ordered-list row
+  takes an optional vertical scrollbar that the Audio Joiner list enables.
   `audio_joiner/app.py` seeds its variables from the saved store, applies only
   given launcher flags for the run, installs traces after the CLI apply,
   auto-starts only on `--start`, and uses the shared rows and output dialog.

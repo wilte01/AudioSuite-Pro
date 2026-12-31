@@ -17,7 +17,8 @@ Joiner parameter definition (W4-4).  The comma Entry is replaced by the
 window's ordered segment-list editor (Move up, Move down, Reload), the output
 row opens the same save dialog, and every setting saves through the shared
 preference store when the user changes it.  Rebuilding the card does not stack
-duplicate preference traces.
+duplicate preference traces.  The editor is the shared ``SegmentEditor`` helper
+and its list has a scrollbar.
 """
 
 import os
@@ -70,62 +71,52 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
 
-        _row, listbox = joiner_rows.segments_row(body, label_width=24, height=7)
-        joiner_rows.sync_listbox(listbox, _scan_order(state))
+        editor: joiner_rows.SegmentEditor
         syncing = [False]
+
+        def _names() -> list[str]:
+            """Return the names shown in the shared editor."""
+            return joiner_rows.read_listbox(editor.listbox)
+
+        def _write_order(names: list[str]) -> None:
+            """Write names once to the shared variable and sync the list."""
+            text = joiner_rows.segment_names_text(names)
+            if text != state.audio_joiner_order.get():
+                syncing[0] = True
+                try:
+                    state.audio_joiner_order.set(text)
+                finally:
+                    syncing[0] = False
+            joiner_rows.sync_listbox(editor.listbox, names)
+
+        def _rescan(order: list[str]) -> list[str]:
+            """Resolve the kept order against the folder's current files."""
+            return available_order(
+                _folder_text(state), joiner_rows.segment_names_text(order)
+            )
+
+        def _clear() -> None:
+            """Show no segments without changing the saved order."""
+            joiner_rows.sync_listbox(editor.listbox, [])
+
+        editor = joiner_rows.SegmentEditor(
+            body,
+            folder=lambda: _folder_text(state),
+            names=_names,
+            apply_order=_write_order,
+            rescan=_rescan,
+            clear=_clear,
+            label_width=24,
+            height=7,
+        )
+        listbox = editor.listbox
+        joiner_rows.sync_listbox(listbox, _scan_order(state))
 
         def _sync_from_state(*_args: object) -> None:
             """Mirror an external order or folder change into the list."""
             if syncing[0]:
                 return
             joiner_rows.sync_listbox(listbox, _scan_order(state))
-
-        def _write_order(names: list[str]) -> None:
-            """Write names once to the shared variable and sync the list."""
-            syncing[0] = True
-            try:
-                state.audio_joiner_order.set(joiner_rows.segment_names_text(names))
-            finally:
-                syncing[0] = False
-            joiner_rows.sync_listbox(listbox, names)
-
-        def _move(delta: int) -> None:
-            """Swap the selected entry with its neighbour."""
-            names = joiner_rows.read_listbox(listbox)
-            selection = listbox.curselection()
-            if not selection:
-                return
-            index = int(selection[0])
-            target = index + delta
-            if not 0 <= target < len(names):
-                return
-            names[index], names[target] = names[target], names[index]
-            _write_order(names)
-            listbox.selection_clear(0, tk.END)
-            listbox.selection_set(target)
-            listbox.see(target)
-
-        def _reload() -> None:
-            """Re-read the folder, keeping the current list order."""
-            folder = _folder_text(state)
-            if not folder or not os.path.isdir(folder):
-                joiner_rows.sync_listbox(listbox, [])
-                return
-            current = joiner_rows.segment_names_text(joiner_rows.read_listbox(listbox))
-            names = available_order(folder, current)
-            joiner_rows.sync_listbox(listbox, names)
-            full = joiner_rows.segment_names_text(names)
-            if names and full != state.audio_joiner_order.get():
-                _write_order(names)
-
-        joiner_rows.button_row(
-            body,
-            (
-                ("Move up", lambda: _move(-1)),
-                ("Move down", lambda: _move(1)),
-                ("Reload", _reload),
-            ),
-        )
 
         order_trace = state.audio_joiner_order.trace_add("write", _sync_from_state)
         folder_var = getattr(state, "dir_path", None)

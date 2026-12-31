@@ -38,10 +38,10 @@ way to check the order and the settings before a long join.
 
 ## Setup Tab
 
-![The Setup tab: the source folder, the segment list with its reorder buttons, the output file, the boundary settings, the stream-copy switch and the Join Segments button](images/setup.png)
+![The Setup tab: the source folder, the scrollable segment list with its reorder buttons, the output file, the boundary settings, the stream-copy switch and the Join Segments button](images/setup.png)
 
 - **Source folder:** The folder holding the segments. It is read for the supported audio extensions, and the list shows each file with its measured length.
-- **Segment list:** The join order, top to bottom. Move up and Move down reorder the selected entry; Reload re-reads the folder and keeps the order you chose.
+- **Segment list:** The join order, top to bottom. Move up and Move down reorder the selected entry; Reload re-reads the folder and keeps the order you chose. The list has a scrollbar, so a folder with more entries than the seven visible rows still shows every segment.
 - **Output file (optional):** The file the join is written to. Empty writes the first segment's stem with `_joined` beside it, so no segment is ever replaced. A name the filesystem accepts is used as typed, including commas, apostrophes and brackets; only characters no filesystem can hold are refused, with the offending name in the message. Browse opens the shared save dialog with the WAV file filter.
 - **Gap (ms):** A slider from 0 to 10,000 ms in 100 ms steps, showing the chosen gap above its track and the span at its right. It inserts silence at every boundary.
 - **Crossfade (ms):** A slider from 0 to 10,000 ms in 100 ms steps, showing the chosen overlap above its track and the span at its right. It applies an equal-power overlap at every boundary. The outgoing tail and the incoming head are faded by a cosine and a sine over the same quarter turn, so correlated audio keeps its level instead of dipping.

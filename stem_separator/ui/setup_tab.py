@@ -32,26 +32,21 @@ Changed in 3.7.0: adds the six stem switches with guitar and piano disabled
 for four-stem models, the two-stem switch, and the format, bit-depth and
 sample-rate drop-downs, with Model and device above Stems and the two-stem
 switch above the stem switches it disables (WP-6, D42).
+
+Changed in 4.1.0: builds its rows, group headings, required caption and
+three-column stem grid from the shared parameter definition and rows (W4-5).
 """
 
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
-from audio_suite_shared.gpu_utils import DEVICE_CHOICES
-from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink, path_row
+from audio_suite_shared.ui_common import BaseSetupFrame, GuideLink
 
-from ..core.models import (
-    BIT_DEPTH_CHOICES,
-    MODEL_CHOICES,
-    OUTPUT_FORMATS,
-    SAMPLE_RATE_CHOICES,
-    SIX_STEM_NAMES,
-    selectable_stems,
-)
+from ..core import parameters
+from . import rows
 
 
 def build(
@@ -143,7 +138,6 @@ class _SetupFrame(BaseSetupFrame):
         self._device_status = device_status
         self._on_browse_output = on_browse_output
         self._on_refresh_device = on_refresh_device
-        self._stem_buttons: dict[str, tk.Checkbutton] = {}
         super().__init__(
             parent,
             recursive_var=recursive,
@@ -152,46 +146,33 @@ class _SetupFrame(BaseSetupFrame):
             **kwargs,
         )
 
-    def _sync_stem_controls(self, *_args: Any) -> None:
-        """Disable guitar/piano for four-stem models; disable all in two-stem."""
-        if self._two_stem.get():
-            for button in self._stem_buttons.values():
-                button.config(state="disabled")
-            return
-        allowed = selectable_stems(self._model.get())
-        for stem, button in self._stem_buttons.items():
-            button.config(state="normal" if stem in allowed else "disabled")
-
     def _build_options(self) -> None:
-        output_group = self.add_config_group("Output")
-        path_row(
+        output_group = self.add_config_group(parameters.GROUP_OUTPUT)
+        rows.output_row(
             output_group,
-            "Stem output folder",
             self._output_dir,
             self._on_browse_output,
+            label_width=24,
         )
-        format_row = tk.Frame(output_group, bg=styles.BG_WHITE)
-        format_row.pack(fill="x", pady=(6, 0))
-        for label, variable, values, width in (
-            ("Format:", self._output_format, OUTPUT_FORMATS, 6),
-            ("Bit depth:", self._bit_depth, BIT_DEPTH_CHOICES, 7),
-            ("Sample rate:", self._sample_rate, SAMPLE_RATE_CHOICES, 8),
+        rows.required_caption(
+            output_group,
+            output_dir=self._output_dir,
+            model=self._model,
+            two_stem=self._two_stem,
+            stem_vars=self._stem_vars,
+        )
+        for spec, variable, width in (
+            (parameters.FORMAT, self._output_format, 6),
+            (parameters.BIT_DEPTH, self._bit_depth, 7),
+            (parameters.SAMPLE_RATE, self._sample_rate, 8),
         ):
-            tk.Label(
-                format_row,
-                text=label,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-            ).pack(side=tk.LEFT)
-            ttk.Combobox(
-                format_row,
-                textvariable=variable,
-                values=list(values),
-                state="readonly",
-                width=width,
-                font=styles.FONT_BODY,
-            ).pack(side=tk.LEFT, padx=(4, 12))
+            rows.choice_row(
+                output_group,
+                spec,
+                variable,
+                label_width=24,
+                combo_width=width,
+            )
         GuideLink(
             output_group,
             "stem_separator.output_layout",
@@ -199,118 +180,38 @@ class _SetupFrame(BaseSetupFrame):
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(4, 0))
 
-        model_group = self.add_config_group("Model and device")
-        model_row = tk.Frame(model_group, bg=styles.BG_WHITE)
-        model_row.pack(fill="x")
-        tk.Label(
-            model_row,
-            text="Demucs model:",
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=14,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            model_row,
-            textvariable=self._model,
-            values=list(MODEL_CHOICES),
-            state="readonly",
-            width=16,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-
-        device_row = tk.Frame(model_group, bg=styles.BG_WHITE)
-        device_row.pack(fill="x", pady=(6, 0))
-        tk.Label(
-            device_row,
-            text="Device:",
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=14,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            device_row,
-            textvariable=self._device,
-            values=list(DEVICE_CHOICES),
-            state="readonly",
-            width=8,
-            font=styles.FONT_BODY,
-        ).pack(side=tk.LEFT)
-        tk.Button(
-            device_row,
-            text="Re-check",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_CAPTION,
-            padx=8,
-            command=self._on_refresh_device,
-        ).pack(side=tk.LEFT, padx=8)
-
-        tk.Label(
+        model_group = self.add_config_group(parameters.GROUP_MODEL)
+        rows.choice_row(
             model_group,
-            textvariable=self._device_status,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_SUB,
-            wraplength=720,
-            justify=tk.LEFT,
-        ).pack(anchor="w", pady=(6, 0))
+            parameters.MODEL,
+            self._model,
+            label_width=24,
+            combo_width=16,
+        )
+        rows.device_row(
+            model_group,
+            self._device,
+            self._device_status,
+            self._on_refresh_device,
+            label_width=24,
+        )
 
-        stems_group = self.add_config_group("Stems")
+        stems_group = self.add_config_group(parameters.GROUP_STEMS)
         # Changed in 3.7.0: Two stems disables the individual stem switches, so
         # the switch sits above them (D42 field-order rule).
-        two_stem_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
-        two_stem_row.pack(fill="x")
-        tk.Checkbutton(
-            two_stem_row,
-            text="Two stems: vocals and instrumental",
-            variable=self._two_stem,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
-        row = tk.Frame(stems_group, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=(6, 0))
-        for stem in SIX_STEM_NAMES:
-            button = tk.Checkbutton(
-                row,
-                text=stem.capitalize(),
-                variable=self._stem_vars[stem],
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-            )
-            button.pack(side=tk.LEFT, padx=(0, 12))
-            self._stem_buttons[stem] = button
+        rows.two_stem_switch(stems_group, self._two_stem)
+        rows.stem_switch_grid(
+            stems_group,
+            self._stem_vars,
+            self._model,
+            self._two_stem,
+        )
         mix_row = tk.Frame(stems_group, bg=styles.BG_WHITE)
         mix_row.pack(fill="x", pady=(6, 0))
-        tk.Checkbutton(
-            mix_row,
-            text="Also write the mix",
-            variable=self._write_mix,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT)
+        rows.mix_switch(mix_row, self._write_mix, pady=0, pack=False).pack(side=tk.LEFT)
         GuideLink(
             mix_row,
             "stem_separator.setup.mix",
             text="Guide: Mix file",
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(8, 0))
-
-        self._model.trace_add("write", self._sync_stem_controls)
-        self._two_stem.trace_add("write", self._sync_stem_controls)
-        self._sync_stem_controls()

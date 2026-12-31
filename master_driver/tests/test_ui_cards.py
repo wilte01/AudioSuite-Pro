@@ -3528,23 +3528,41 @@ class TestStemSeparatorCard:
 
     def test_required_field_hint_is_shown(self, parent, root, _import):
         """The card states the rule the arg builder enforces, before a launch."""
+        from stem_separator.core import parameters
+
         state = _make_state(root)
         _import.build(parent, state)
         texts = [str(label.cget("text")) for label in _find_labels(parent)]
-        assert any(
-            text.startswith("Required") and "subfolder" in text for text in texts
-        )
+        assert parameters.REQUIRED_HINT in texts
 
     def test_model_and_device_rows_precede_stems(self, parent, root, _import):
         """Dependency order: the model decides the stems, so it comes first."""
         state = _make_state(root)
         _import.build(parent, state)
         texts = [str(label.cget("text")).strip() for label in _find_labels(parent)]
-        model_at = texts.index("Model:")
+        model_at = texts.index("Demucs model:")
         device_at = texts.index("Device:")
-        stems_at = texts.index("Stems:")
+        stems_at = texts.index("Stems")
         assert model_at < stems_at
         assert device_at < stems_at
+
+    def test_group_headings_and_shared_labels(self, parent, root, _import):
+        """W4-5: the card shows the window's labels and three group headings."""
+        state = _make_state(root)
+        _import.build(parent, state)
+        texts = [str(label.cget("text")).strip() for label in _find_labels(parent)]
+        headings = [
+            text for text in texts if text in ("Output", "Model and device", "Stems")
+        ]
+        assert headings == ["Output", "Model and device", "Stems"]
+        assert "Stem output folder:" in texts
+        assert "Demucs model:" in texts
+        assert "Also write the mix" in [
+            str(button.cget("text")) for button in _find_checkbuttons(parent)
+        ]
+        assert "Output Folder:" not in texts
+        assert "Model:" not in texts
+        assert not any(text.startswith("  ") for text in texts)
 
     def test_browse_button_fills_the_output_dir(self, parent, root, _import, tmp_path):
         """The card's Browse action writes the chosen folder into the state var."""
@@ -4419,6 +4437,30 @@ class TestDependencyOrderCards:
                 "a.wav",
             ]
             assert joiner_config.load_order() == "b.wav,a.wav"
+
+            (tmp_path / "c.wav").write_bytes(b"")
+            buttons["Reload"].invoke()
+            assert [listbox.get(i) for i in range(listbox.size())] == [
+                "b.wav",
+                "a.wav",
+                "c.wav",
+            ]
+            assert state.audio_joiner_order.get() == "b.wav,a.wav,c.wav"
+            assert joiner_config.load_order() == "b.wav,a.wav,c.wav"
+
+            writes = []
+            state.audio_joiner_order.trace_add(
+                "write", lambda *_args: writes.append(True)
+            )
+            buttons["Reload"].invoke()
+            assert writes == []
+
+            state.dir_path.set(str(tmp_path / "missing"))
+            buttons["Reload"].invoke()
+            assert listbox.size() == 0
+            assert state.audio_joiner_order.get() == "b.wav,a.wav,c.wav"
+            assert joiner_config.load_order() == "b.wav,a.wav,c.wav"
+            assert writes == []
         finally:
             suite_config._invalidate_cache()
 
@@ -4447,10 +4489,20 @@ class TestDependencyOrderCards:
         texts = self._texts(parent)
 
         self._assert_order(
-            texts, "Output Folder:", "Format:", "Bit depth:", "Sample rate:"
+            texts, "Stem output folder:", "Format:", "Bit depth:", "Sample rate:"
         )
-        self._assert_order(texts, "Sample rate:", "Model:", "Device:")
-        self._assert_order(texts, "Two stems: vocals and instrumental", "Stems:")
+        self._assert_order(texts, "Sample rate:", "Demucs model:", "Device:")
+        self._assert_order(
+            texts,
+            "Two stems: vocals and instrumental",
+            "Vocals",
+            "Drums",
+            "Bass",
+            "Other",
+            "Guitar",
+            "Piano",
+            "Also write the mix",
+        )
 
     def test_restoration_stages_precede_mode(self, parent, root):
         from master_driver.ui.cards import restoration_card

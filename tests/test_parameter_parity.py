@@ -47,6 +47,9 @@ pattern box, blank-fill switch and dry-run note across both surfaces.
 Changed in 4.1.0: W4-4 makes Audio Joiner live and compares its ordered
 segment-list editor, output row, gap and crossfade sliders and stream-copy
 switch across both surfaces, and locks the shared output Browse dialog.
+Changed in 4.1.0: W4-5 makes Stem Separator live and compares its fifteen
+shared controls, group headings, three-column stem grid, required hint and
+output Browse dialog across both surfaces.
 """
 
 from __future__ import annotations
@@ -69,6 +72,13 @@ from channel_tools.core import parameters
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from master_driver.ui.cards import channel_tools_card
 from music_format_converter.core.formats import ALL_OUTPUT_FORMATS
+from stem_separator.core.models import (
+    BIT_DEPTH_CHOICES,
+    MODEL_CHOICES,
+    OUTPUT_FORMATS,
+    SAMPLE_RATE_CHOICES,
+    SIX_STEM_NAMES,
+)
 from tag_field_updater.core.filename_patterns import DEFAULT_PATTERNS
 from tests.tk_cleanup import destroy_tk_tree
 
@@ -133,7 +143,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Track Splitter", "§5.16", "live"),
     Surface("Audio Joiner", "§5.17", "live"),
     Surface("Pitch / Time", "§5.18", "deferred", "Phase 4 wave not started"),
-    Surface("Stem Separator", "§5.19", "deferred", "Phase 4 wave not started"),
+    Surface("Stem Separator", "§5.19", "live"),
     Surface("Waveform Editor", "§5.20", "deferred", "Phase 4 wave not started"),
     Surface("Undo Tag Edits", "§6.1", "deferred", "Phase 5 wave not started"),
     Surface("Audio Refinery", "§6.2", "deferred", "Phase 5 wave not started"),
@@ -729,6 +739,55 @@ EXPECTED_AUDIO_JOINER: tuple[Control, ...] = (
 )
 
 
+#: The canonical Stem Separator contract from the plan's W4-5 row.
+EXPECTED_STEM_SEPARATOR: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(kind="folder", label="Stem output folder:", default=""),
+    Control(
+        kind="choice",
+        label="Format:",
+        choices=tuple(OUTPUT_FORMATS),
+        default="wav",
+    ),
+    Control(
+        kind="choice",
+        label="Bit depth:",
+        choices=tuple(BIT_DEPTH_CHOICES),
+        default="16",
+    ),
+    Control(
+        kind="choice",
+        label="Sample rate:",
+        choices=tuple(SAMPLE_RATE_CHOICES),
+        default="model",
+    ),
+    Control(
+        kind="choice",
+        label="Demucs model:",
+        choices=tuple(MODEL_CHOICES),
+        default="htdemucs",
+    ),
+    Control(
+        kind="choice",
+        label="Device:",
+        choices=("auto", "cpu", "cuda"),
+        default="auto",
+    ),
+    Control(
+        kind="switch",
+        label="Two stems: vocals and instrumental",
+        default=False,
+    ),
+    Control(kind="switch", label="Vocals", default=True),
+    Control(kind="switch", label="Drums", default=True),
+    Control(kind="switch", label="Bass", default=True),
+    Control(kind="switch", label="Other", default=True),
+    Control(kind="switch", label="Guitar", default=True),
+    Control(kind="switch", label="Piano", default=True),
+    Control(kind="switch", label="Also write the mix", default=False),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1125,6 +1184,7 @@ class TestRegistry:
             "Tag Field Updater",
             "Track Splitter",
             "Audio Joiner",
+            "Stem Separator",
         ]
 
     def test_every_named_exception_is_live_and_gives_a_reason(self) -> None:
@@ -3045,6 +3105,265 @@ class TestAudioJoinerParity:
         assert len(state.dir_path.trace_info()) == dir_traces - 1
 
 
+def _build_stem_separator_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Stem Separator window under the shared test parent."""
+    from stem_separator.app import StemSeparatorApp
+
+    monkeypatch.setattr(sys, "argv", ["Stem_Separator.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    StemSeparatorApp(top)
+    return top
+
+
+def _stem_separator_state(parent: tk.Frame) -> SimpleNamespace:
+    """Return the card state variables the Stem Separator card reads."""
+    return SimpleNamespace(
+        module_toggles={"stem_separator": tk.BooleanVar(master=parent, value=True)},
+        stem_recursive=tk.BooleanVar(master=parent, value=False),
+        stem_separator_output_dir=tk.StringVar(master=parent, value=""),
+        stem_separator_format=tk.StringVar(master=parent, value="wav"),
+        stem_separator_bit_depth=tk.StringVar(master=parent, value="16"),
+        stem_separator_sample_rate=tk.StringVar(master=parent, value="model"),
+        stem_separator_model=tk.StringVar(master=parent, value="htdemucs"),
+        stem_separator_device=tk.StringVar(master=parent, value="auto"),
+        stem_separator_device_status=tk.StringVar(master=parent, value=""),
+        stem_separator_two_stem=tk.BooleanVar(master=parent, value=False),
+        stem_separator_vocals=tk.BooleanVar(master=parent, value=True),
+        stem_separator_drums=tk.BooleanVar(master=parent, value=True),
+        stem_separator_bass=tk.BooleanVar(master=parent, value=True),
+        stem_separator_other=tk.BooleanVar(master=parent, value=True),
+        stem_separator_guitar=tk.BooleanVar(master=parent, value=True),
+        stem_separator_piano=tk.BooleanVar(master=parent, value=True),
+        stem_separator_mix=tk.BooleanVar(master=parent, value=False),
+    )
+
+
+def _build_stem_separator_card(parent: tk.Frame) -> tk.Frame:
+    """Build the Stem Separator card with the state it reads."""
+    from master_driver.ui.cards import stem_separator_card
+
+    state = _stem_separator_state(parent)
+    frame = tk.Frame(parent)
+    frame.pack()
+    stem_separator_card.build(frame, state)  # type: ignore[arg-type]
+    return frame
+
+
+def _stem_grid_positions(widget: tk.Misc) -> dict[str, tuple[int, int]]:
+    """Return each of the six stem checkboxes' grid cell."""
+    labels = {stem.capitalize() for stem in SIX_STEM_NAMES}
+    buttons = {
+        str(child.cget("text")): child
+        for child in _all_descendants(widget)
+        if isinstance(child, tk.Checkbutton) and str(child.cget("text")) in labels
+    }
+    assert len(buttons) == len(SIX_STEM_NAMES)
+    return {
+        label: (
+            int(button.grid_info()["row"]),
+            int(button.grid_info()["column"]),
+        )
+        for label, button in buttons.items()
+    }
+
+
+_STEM_GRID_CELLS = {
+    "Vocals": (0, 0),
+    "Drums": (0, 1),
+    "Bass": (0, 2),
+    "Other": (1, 0),
+    "Guitar": (1, 1),
+    "Piano": (1, 2),
+}
+
+
+class TestStemSeparatorParity:
+    """W4-5: the Stem Separator window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from stem_separator.core import parameters as stem_parameters
+
+        specs = stem_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_STEM_SEPARATOR
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_STEM_SEPARATOR
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_STEM_SEPARATOR
+        ]
+        for spec, control in zip(specs, EXPECTED_STEM_SEPARATOR, strict=True):
+            if control.choices:
+                assert spec.display_values() == control.choices, spec.key
+        assert [spec.saved_key for spec in specs] == [
+            "stem_recursive",
+            "stem_separator_output_dir",
+            "stem_separator_format",
+            "stem_separator_bit_depth",
+            "stem_separator_sample_rate",
+            "stem_separator_model",
+            "stem_separator_device",
+            "stem_separator_two_stem",
+            "stem_separator_vocals",
+            "stem_separator_drums",
+            "stem_separator_bass",
+            "stem_separator_other",
+            "stem_separator_guitar",
+            "stem_separator_piano",
+            "stem_separator_mix",
+        ]
+        assert stem_parameters.REQUIRED_HINT == (
+            "Required \u2014 each track gets its own subfolder here: "
+            "vocals, drums, bass, other, guitar and piano. "
+            "At least one stem must be ticked."
+        )
+        assert stem_parameters.OUTPUT_DIALOG_TITLE == "Select Stem Output Directory"
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from stem_separator.core import parameters as stem_parameters
+
+        top = _build_stem_separator_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_STEM_SEPARATOR)
+            assert stem_parameters.REQUIRED_HINT in _label_texts(top)
+            titles = [
+                str(widget.cget("text")).strip()
+                for widget in _all_descendants(top)
+                if isinstance(widget, tk.LabelFrame)
+                and str(widget.cget("text")).strip() in stem_parameters.GROUP_TITLES
+            ]
+            assert titles == list(stem_parameters.GROUP_TITLES)
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from stem_separator.core import parameters as stem_parameters
+
+        frame = _build_stem_separator_card(parent)
+        assert _controls(frame) == list(EXPECTED_STEM_SEPARATOR)
+        assert stem_parameters.REQUIRED_HINT in _label_texts(frame)
+        titles = [
+            text for text in _label_texts(frame) if text in stem_parameters.GROUP_TITLES
+        ]
+        assert titles == list(stem_parameters.GROUP_TITLES)
+
+    def test_both_surfaces_use_the_same_three_column_stem_grid(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_stem_separator_window(parent, monkeypatch)
+        try:
+            assert _stem_grid_positions(top) == _STEM_GRID_CELLS
+        finally:
+            destroy_tk_tree(top)
+
+        frame = _build_stem_separator_card(parent)
+        assert _stem_grid_positions(frame) == _STEM_GRID_CELLS
+
+    def test_the_required_hint_follows_the_six_stem_rule_on_both_surfaces(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from stem_separator.app import StemSeparatorApp
+        from stem_separator.core import parameters as stem_parameters
+
+        monkeypatch.setattr(sys, "argv", ["Stem_Separator.pyw"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = StemSeparatorApp(top)
+            assert stem_parameters.REQUIRED_HINT in _label_texts(top)
+            app.output_dir.set("D:/stems")
+            assert stem_parameters.REQUIRED_HINT not in _label_texts(top)
+            for var in app.stem_vars.values():
+                var.set(False)
+            assert stem_parameters.REQUIRED_HINT in _label_texts(top)
+            app.model.set("htdemucs_6s")
+            app.stem_vars["piano"].set(True)
+            assert stem_parameters.REQUIRED_HINT not in _label_texts(top)
+            app.model.set("htdemucs")
+            assert stem_parameters.REQUIRED_HINT in _label_texts(top)
+            app.two_stem.set(True)
+            assert stem_parameters.REQUIRED_HINT not in _label_texts(top)
+        finally:
+            destroy_tk_tree(top)
+
+        state = _stem_separator_state(parent)
+        frame = tk.Frame(parent)
+        frame.pack()
+        from master_driver.ui.cards import stem_separator_card
+
+        stem_separator_card.build(frame, state)  # type: ignore[arg-type]
+        assert stem_parameters.REQUIRED_HINT in _label_texts(frame)
+        state.stem_separator_output_dir.set("D:/stems")
+        assert stem_parameters.REQUIRED_HINT not in _label_texts(frame)
+        for stem in SIX_STEM_NAMES:
+            getattr(state, f"stem_separator_{stem}").set(False)
+        assert stem_parameters.REQUIRED_HINT in _label_texts(frame)
+        state.stem_separator_model.set("htdemucs_6s")
+        state.stem_separator_piano.set(True)
+        assert stem_parameters.REQUIRED_HINT not in _label_texts(frame)
+        state.stem_separator_model.set("htdemucs")
+        assert stem_parameters.REQUIRED_HINT in _label_texts(frame)
+        state.stem_separator_two_stem.set(True)
+        assert stem_parameters.REQUIRED_HINT not in _label_texts(frame)
+
+    def test_both_browse_dialogs_use_the_shared_title(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from master_driver.ui.cards import stem_separator_card
+        from stem_separator.app import StemSeparatorApp
+        from stem_separator.core import parameters as stem_parameters
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            "audio_suite_shared.ui_helpers.browse_folder_dialog",
+            lambda **kwargs: calls.append(kwargs),
+        )
+        stub = object.__new__(StemSeparatorApp)
+        stub.output_dir = SimpleNamespace(get=lambda: "", set=lambda _v: None)
+        StemSeparatorApp._browse_output(stub)
+        window_kwargs = calls[-1]
+
+        card_calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            "master_driver.ui.cards._card_base.filedialog.askdirectory",
+            lambda **kwargs: card_calls.append(kwargs) or "",
+        )
+        frame = tk.Frame(parent)
+        frame.pack()
+        state = _stem_separator_state(parent)
+        stem_separator_card.build(frame, state)  # type: ignore[arg-type]
+        browse = next(
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Button) and str(widget.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        card_kwargs = card_calls[-1]
+
+        for kwargs in (window_kwargs, card_kwargs):
+            assert kwargs["title"] == stem_parameters.OUTPUT_DIALOG_TITLE
+
+
 def _build_fingerprinter_window(
     parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
 ) -> tk.Toplevel:
@@ -3760,6 +4079,7 @@ class TestLiveToolExternalCardSettings:
             ("cd_ripper.core.parameters", set()),
             ("tag_field_updater.core.parameters", set()),
             ("audio_joiner.core.parameters", set()),
+            ("stem_separator.core.parameters", set()),
         ],
     )
     def test_every_parameter_variable_is_external(

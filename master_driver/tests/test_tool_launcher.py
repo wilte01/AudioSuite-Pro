@@ -161,7 +161,7 @@ class TestLaunchUtilityValidation:
         assert launch_mocks.show_message.call_args.args[1] == "Settings Required"
         dialog_text = launch_mocks.show_message.call_args.args[2]
         assert "Stem Separator" in dialog_text
-        assert "Output Folder is required" in dialog_text
+        assert "Stem output folder is required" in dialog_text
         launch_mocks.thread.assert_not_called()
 
     def test_the_blocker_dialog_names_the_missing_field(

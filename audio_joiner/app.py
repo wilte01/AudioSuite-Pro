@@ -121,6 +121,7 @@ class AudioJoinerApp(SuiteApp):
         self._closing = False
         self._planned_label: tk.Label | None = None
         self._segment_list: tk.Listbox | None = None
+        self._segment_editor: joiner_rows.SegmentEditor | None = None
 
         super().__init__(root)
         if apply_argv:
@@ -234,17 +235,17 @@ class AudioJoinerApp(SuiteApp):
 
     def _build_segment_rows(self, parent: tk.Frame) -> None:
         """Emit the shared segment editor, its buttons and the output row."""
-        _row, self._segment_list = joiner_rows.segments_row(
-            parent, label_width=24, height=7
-        )
-        joiner_rows.button_row(
+        self._segment_editor = joiner_rows.SegmentEditor(
             parent,
-            (
-                ("Move up", lambda: self._move(-1)),
-                ("Move down", lambda: self._move(1)),
-                ("Reload", self._reload_segments),
-            ),
+            folder=lambda: self.folder_path.get().strip(),
+            names=lambda: [path.name for path in self._segments],
+            apply_order=self._apply_segment_order,
+            rescan=self._rescan_segments,
+            clear=self._clear_segment_editor,
+            label_width=24,
+            height=7,
         )
+        self._segment_list = self._segment_editor.listbox
         joiner_rows.output_row(
             parent, self.output_path, self._browse_output, label_width=24
         )
@@ -278,14 +279,26 @@ class AudioJoinerApp(SuiteApp):
         if chosen:
             self.output_path.set(chosen)
 
-    def _reload_segments(self) -> None:
-        """Re-read the folder, keeping any order the user already chose."""
-        kept = joiner_rows.segment_names_text([path.name for path in self._segments])
-        self._refresh_segments(kept)
-        if self._segments:
-            self.order.set(
-                joiner_rows.segment_names_text([path.name for path in self._segments])
-            )
+    def _apply_segment_order(self, names: list[str]) -> None:
+        """Put the window's segments in *names* order and save the order."""
+        by_name = {path.name: path for path in self._segments}
+        if all(name in by_name for name in names):
+            self._segments = [by_name[name] for name in names]
+        self._render_segments()
+        self.order.set(
+            joiner_rows.segment_names_text([path.name for path in self._segments])
+        )
+
+    def _rescan_segments(self, names: list[str]) -> list[str]:
+        """Re-read the folder with the kept order; return the new names."""
+        self._refresh_segments(joiner_rows.segment_names_text(names))
+        return [path.name for path in self._segments]
+
+    def _clear_segment_editor(self) -> None:
+        """Show no segments when the folder cannot be read."""
+        self._segments = []
+        self._durations = {}
+        self._render_segments()
 
     def _refresh_segments(self, order: str | None = None) -> None:
         """Fill the list from the folder, the saved order first, then sorted."""
@@ -325,28 +338,6 @@ class AudioJoinerApp(SuiteApp):
         except (ValueError, AudioConfigValueError) as exc:
             return f"Segments: {len(self._segments)} - {getattr(exc, 'message', exc)}"
         return f"Segments: {len(self._segments)} | Planned length: {_clock(total)}"
-
-    def _move(self, delta: int) -> None:
-        """Move the selected segment one slot up or down."""
-        if self._segment_list is None:
-            return
-        selection = self._segment_list.curselection()
-        if not selection:
-            return
-        index = int(selection[0])
-        target = index + delta
-        if not 0 <= target < len(self._segments):
-            return
-        self._segments[index], self._segments[target] = (
-            self._segments[target],
-            self._segments[index],
-        )
-        self._render_segments()
-        self.order.set(
-            joiner_rows.segment_names_text([path.name for path in self._segments])
-        )
-        self._segment_list.selection_set(target)
-        self._segment_list.see(target)
 
     # ── Actions ───────────────────────────────────────────────────────────────
 

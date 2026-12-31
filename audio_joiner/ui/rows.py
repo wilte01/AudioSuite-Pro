@@ -6,11 +6,13 @@ stream-copy switch and the output Browse dialog are shared by the standalone
 window and the Master Driver card, so their labels, order and behaviour cannot
 drift apart.  The preference write traces delegate to the shared helper in
 ``audio_suite_shared.ui_rows``, so both surfaces save each setting through the
-same saver table.
+same saver table.  ``SegmentEditor`` owns the Move up, Move down and Reload
+logic for both surfaces, and the list has a vertical scrollbar.
 """
 
 from __future__ import annotations
 
+import os
 import tkinter as tk
 from collections.abc import Callable, Mapping, Sequence
 from tkinter import filedialog
@@ -28,6 +30,7 @@ from ..core import parameters
 from ..utils import config as joiner_config
 
 __all__ = [
+    "SegmentEditor",
     "browse_output_dialog",
     "button_row",
     "names_from_text",
@@ -85,12 +88,83 @@ def segments_row(
         label_width=label_width,
         height=height,
         font=styles.FONT_BODY,
+        scrollbar=True,
     )
+
+
+class SegmentEditor:
+    """The ordered segment list and its Move up, Move down and Reload buttons.
+
+    Both the window and the Master Driver card build this one editor.  It owns
+    the listbox, the button row, selection handling, the move swap and the
+    reload path, so the two surfaces cannot drift apart.  The surface supplies
+    its current folder, its current names, how to save and display an order,
+    how to rescan the folder and how to clear an unavailable folder.
+    """
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        *,
+        folder: Callable[[], str],
+        names: Callable[[], list[str]],
+        apply_order: Callable[[list[str]], None],
+        rescan: Callable[[list[str]], list[str]],
+        clear: Callable[[], None],
+        label_width: int | None = 24,
+        height: int = 7,
+    ) -> None:
+        self.row, self.listbox = segments_row(
+            parent, label_width=label_width, height=height
+        )
+        self._folder = folder
+        self._names = names
+        self._apply_order = apply_order
+        self._rescan = rescan
+        self._clear = clear
+        self.buttons = button_row(
+            parent,
+            (
+                ("Move up", lambda: self.move(-1)),
+                ("Move down", lambda: self.move(1)),
+                ("Reload", self.reload),
+            ),
+        )
+
+    def move(self, delta: int) -> bool:
+        """Move the selected entry by *delta* slots; return whether it moved."""
+        selection = self.listbox.curselection()
+        if not selection:
+            return False
+        order = list(self._names())
+        index = int(selection[0])
+        target = index + delta
+        if not 0 <= target < len(order):
+            return False
+        order[index], order[target] = order[target], order[index]
+        self._apply_order(order)
+        self.listbox.selection_clear(0, tk.END)
+        self.listbox.selection_set(target)
+        self.listbox.see(target)
+        return True
+
+    def reload(self) -> bool:
+        """Rescan the folder; return whether names remain in the editor."""
+        folder = self._folder().strip()
+        if not folder or not os.path.isdir(folder):
+            self._clear()
+            return False
+        names = self._rescan(list(self._names()))
+        if not names:
+            self._clear()
+            return False
+        self._apply_order(names)
+        return True
 
 
 def button_row(
     parent: tk.Misc,
-    actions: Sequence[tuple[str, Callable[[], None] | None]],
+    actions: Sequence[tuple[str, Callable[[], object] | None]],
     *,
     pady: int | tuple[int, int] = (0, 4),
 ) -> dict[str, tk.Button]:

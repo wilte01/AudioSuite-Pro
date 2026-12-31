@@ -14,6 +14,8 @@ Changed in 3.7.0: covers ``--two-stem``, ``--format``, ``--bit-depth`` and
 ``--sample-rate``, the unset ``--stems`` default and the model-aware stem
 check (piano/guitar accepted for htdemucs_6s, refused for four-stem models)
 (WP-6).
+Changed in 4.1.0: covers the given-flag record and the explicit
+``--no-two-stem`` / ``--no-mix`` switches (W4-5).
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from pathlib import Path
 
 import pytest
 
+from audio_suite_shared import suite_config
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from stem_separator.core.models import (
     DEFAULT_MODEL,
@@ -31,6 +34,20 @@ from stem_separator.core.models import (
     TWO_STEM_NAMES,
 )
 from stem_separator.utils import cli_args
+from stem_separator.utils import config as prefs
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep preference reads away from the developer's shared config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield
+    suite_config._invalidate_cache()
 
 
 def _parse(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> object:
@@ -221,3 +238,118 @@ class TestRecursiveHandshake:
         args = _parse(monkeypatch, [flag])
 
         assert args.recursive is (flag == "--recursive")
+        assert args.recursive_given is True
+
+
+class TestGivenFlags:
+    """W4-5: the window applies only what the launcher actually gave."""
+
+    def test_no_arguments_records_no_given_option(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        args = _parse(monkeypatch, [])
+
+        for attr in (
+            "output_dir_given",
+            "model_given",
+            "stems_given",
+            "two_stem_given",
+            "output_format_given",
+            "bit_depth_given",
+            "sample_rate_given",
+            "mix_given",
+            "device_given",
+            "recursive_given",
+            "live_mode_given",
+        ):
+            assert getattr(args, attr) is False, attr
+
+    def test_a_full_launch_records_every_given_option(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        args = _parse(
+            monkeypatch,
+            [
+                str(tmp_path),
+                "--live",
+                "--output-dir",
+                str(tmp_path / "stems"),
+                "--model",
+                "htdemucs_ft",
+                "--stems",
+                "vocals,instrumental",
+                "--two-stem",
+                "--format",
+                "flac",
+                "--bit-depth",
+                "24",
+                "--sample-rate",
+                "source",
+                "--mix",
+                "--device",
+                "cpu",
+                "--recursive",
+            ],
+        )
+
+        for attr in (
+            "output_dir_given",
+            "model_given",
+            "stems_given",
+            "two_stem_given",
+            "output_format_given",
+            "bit_depth_given",
+            "sample_rate_given",
+            "mix_given",
+            "device_given",
+            "recursive_given",
+            "live_mode_given",
+        ):
+            assert getattr(args, attr) is True, attr
+
+    def test_the_negative_switches_are_explicit_and_given(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        args = _parse(
+            monkeypatch,
+            ["--no-two-stem", "--no-mix", "--no-recursive", "--dry"],
+        )
+
+        assert args.two_stem is False
+        assert args.two_stem_given is True
+        assert args.mix is False
+        assert args.mix_given is True
+        assert args.recursive is False
+        assert args.recursive_given is True
+        assert args.live_mode is False
+        assert args.live_mode_given is True
+
+    def test_explicit_stems_follow_the_saved_six_stem_model(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        prefs.save_model("htdemucs_6s")
+
+        args = _parse(monkeypatch, ["--stems", "piano"])
+
+        assert args.stems == ("piano",)
+        assert args.model_given is False
+
+    def test_saved_two_stem_mode_rejects_model_stems_without_no_two_stem(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        prefs.save_two_stem(True)
+
+        with pytest.raises(SystemExit):
+            _parse(monkeypatch, ["--stems", "bass"])
+
+    def test_no_two_stem_lets_explicit_stems_win_over_saved_two_stem(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        prefs.save_two_stem(True)
+        prefs.save_model("htdemucs_6s")
+
+        args = _parse(monkeypatch, ["--no-two-stem", "--stems", "piano"])
+
+        assert args.two_stem is False
+        assert args.two_stem_given is True
+        assert args.stems == ("piano",)

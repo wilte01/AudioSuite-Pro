@@ -47,6 +47,8 @@ Changed in 4.1.0: Genre Sync moves from the direct-constant list to the
 ``genre_sync.utils.config`` loader (W3-10).
 Changed in 4.1.0: Restoration moves from the direct-constant list to the
 ``restoration.utils.config`` loader (W4-1).
+Changed in 4.1.0: Stem Separator moves from the direct-constant list to the
+``stem_separator.utils.config`` loader (W4-5).
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
@@ -344,7 +346,6 @@ class TestEverySurfaceFollowsIt:
         for name in (
             "artwork_recursive",
             "asx_recursive",
-            "stem_recursive",
             "refinery_recursive",
         ):
             statement = _statement(source, f"{name} =")
@@ -373,6 +374,26 @@ class TestEverySurfaceFollowsIt:
             "restoration_recursive =",
         )
         assert "restoration_config.load_recursive()" in statement
+
+    def test_the_stem_separator_scope_reads_the_loader_with_the_default(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from stem_separator.utils import config as stem_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        assert stem_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        assert "parameters.RECURSIVE" in inspect.getsource(stem_config)
+        statement = _statement(
+            inspect.getsource(AppState._init_tool_option_vars),
+            "stem_recursive =",
+        )
+        assert "stem_separator_config.load_recursive()" in statement
 
     def test_the_channel_tools_scope_reads_the_loader_with_the_default(
         self, tmp_path, monkeypatch

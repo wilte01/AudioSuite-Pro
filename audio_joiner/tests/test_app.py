@@ -83,58 +83,6 @@ class TestSettings:
 
 
 class TestOrder:
-    @staticmethod
-    def _ordered(names: list[str], *, selection: int = 0, delta: int = 1):
-        app = object.__new__(AudioJoinerApp)
-        app._segments = [Path(name) for name in names]
-        app._durations = {}
-        app._segment_list = MagicMock()
-        app._segment_list.curselection.return_value = (selection,)
-        app._planned_label = MagicMock()
-        app.order = _var("")
-        app.gap_ms = _var("0")
-        app.crossfade_ms = _var("0")
-        app.copy_compatible = MagicMock()
-        app.copy_compatible.get.return_value = True
-        app._move(delta)
-        return [path.name for path in app._segments]
-
-    def test_moving_down_swaps_with_the_next_entry(self) -> None:
-        assert self._ordered(["a.wav", "b.wav"]) == ["b.wav", "a.wav"]
-
-    def test_moving_up_swaps_with_the_previous_entry(self) -> None:
-        assert self._ordered(["a.wav", "b.wav"], selection=1, delta=-1) == [
-            "b.wav",
-            "a.wav",
-        ]
-
-    def test_moving_past_either_end_changes_nothing(self) -> None:
-        assert self._ordered(["a.wav", "b.wav"], selection=0, delta=-1) == [
-            "a.wav",
-            "b.wav",
-        ]
-        assert self._ordered(["a.wav", "b.wav"], selection=1, delta=1) == [
-            "a.wav",
-            "b.wav",
-        ]
-
-    def test_moving_a_segment_saves_the_new_order(self) -> None:
-        app = object.__new__(AudioJoinerApp)
-        app._segments = [Path("a.wav"), Path("b.wav")]
-        app._durations = {}
-        app._segment_list = MagicMock()
-        app._segment_list.curselection.return_value = (0,)
-        app._planned_label = MagicMock()
-        app.order = MagicMock()
-        app.gap_ms = _var("0")
-        app.crossfade_ms = _var("0")
-        app.copy_compatible = MagicMock()
-        app.copy_compatible.get.return_value = True
-
-        app._move(1)
-
-        app.order.set.assert_called_once_with("b.wav,a.wav")
-
     def test_the_planned_length_sums_the_measured_segments(self) -> None:
         segments = [Path("a.wav"), Path("b.wav")]
         durations = {segments[0]: 400, segments[1]: 600}
@@ -399,11 +347,12 @@ class TestWindowPreferences:
             "b.wav  00:01.000",
             "a.wav  00:01.000",
         )
+        assert app._segment_editor is not None
         app._segment_list.selection_set(0)
-        app._move(1)
+        app._segment_editor.buttons["Move down"].invoke()
         assert app.order.get() == "a.wav,b.wav"
         (tmp_path / "c.wav").write_bytes(b"")
-        app._reload_segments()
+        app._segment_editor.buttons["Reload"].invoke()
         assert app.order.get() == "a.wav,b.wav,c.wav"
         assert [path.name for path in app._segments] == [
             "a.wav",
@@ -411,8 +360,10 @@ class TestWindowPreferences:
             "c.wav",
         ]
         app.folder_path.set(str(tmp_path / "missing"))
-        app._reload_segments()
+        app._segment_editor.buttons["Reload"].invoke()
         assert app.order.get() == "a.wav,b.wav,c.wav"
+        assert app._segments == []
+        assert app._segment_list.get(0, tk.END) == ()
 
     def test_browse_output_uses_the_shared_dialog_settings(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

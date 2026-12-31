@@ -2054,7 +2054,10 @@ TOOL_PLANS: tuple[ToolPlan, ...] = (
         "stem_separator",
         "stem_separator.app",
         "StemSeparatorApp",
-        window=(900, 880),
+        # Changed in 4.1.0: W4-5 adds the required caption above the output
+        # choices, so the window is 60 px taller and the Setup figure shows
+        # the whole Stems group including Also write the mix.
+        window=(900, 940),
         populate=GENERIC_POPULATE,
     ),
     ToolPlan(

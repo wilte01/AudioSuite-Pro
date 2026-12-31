@@ -26,11 +26,14 @@ the next run and passed to the worker.
 Changed in 3.7.0: covers the six stem switches, the two-stem switch and the
 format, bit-depth and sample-rate choices reaching the window and the run
 parameters (WP-6).
+Changed in 4.1.0: locks the shared saved preferences, run-only launcher flags,
+no-save run start and the launcher parse before Tk starts (W4-5).
 """
 
 from __future__ import annotations
 
 import sys
+import tkinter as tk
 from pathlib import Path
 from queue import Queue
 from typing import Any
@@ -40,11 +43,11 @@ import numpy as np
 import pytest
 from pydub import AudioSegment
 
-from audio_suite_shared import optional_deps, ui_common
+from audio_suite_shared import optional_deps, suite_config, ui_common
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
 from audio_suite_shared.exceptions import AudioMissingDependencyError
 from stem_separator.app import StemSeparatorApp
-from stem_separator.core import demucs_engine, file_processor
+from stem_separator.core import demucs_engine, file_processor, parameters
 from stem_separator.core.models import (
     MODEL_SAMPLE_RATE,
     SIX_STEM_NAMES,
@@ -53,8 +56,53 @@ from stem_separator.core.models import (
     SeparatedTrack,
     StemSeparationParams,
 )
+from stem_separator.utils import config as prefs
+from tests.tk_cleanup import destroy_tk_tree
 
 SR = MODEL_SAMPLE_RATE
+
+
+@pytest.fixture()
+def isolated_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the shared preference store at a scratch file."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
+
+
+@pytest.fixture()
+def window(root: tk.Tk) -> Any:
+    """Create a hidden Toplevel for a real-window test."""
+    top = tk.Toplevel(root)
+    top.withdraw()
+    try:
+        yield top
+    finally:
+        destroy_tk_tree(top)
+
+
+def _save_all(tmp_path: Path) -> None:
+    """Save one distinctive value for every shared setting."""
+    prefs.save_recursive(True)
+    prefs.save_output_dir(str(tmp_path / "saved_stems"))
+    prefs.save_format("flac")
+    prefs.save_bit_depth("24")
+    prefs.save_sample_rate("source")
+    prefs.save_model("htdemucs_6s")
+    prefs.save_device("cpu")
+    prefs.save_two_stem(True)
+    prefs.save_vocals(False)
+    prefs.save_drums(True)
+    prefs.save_bass(False)
+    prefs.save_other(True)
+    prefs.save_guitar(False)
+    prefs.save_piano(True)
+    prefs.save_mix(True)
 
 
 def _source(path: Path) -> Path:
@@ -384,6 +432,36 @@ class TestStartupMode:
         assert app.two_stem.get() is True
         assert all(var.get() is True for var in app.stem_vars.values())
 
+    def test_omitted_flags_keep_the_window_values(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        self._launch(monkeypatch, str(tmp_path), "--live")
+        app = self._shell()
+        app.output_dir.set("D:/saved")
+        app.model.set("htdemucs_6s")
+        app.two_stem.set(True)
+        app.output_format.set("flac")
+        app.bit_depth.set("24")
+        app.sample_rate.set("source")
+        app.write_mix.set(True)
+        app.device.set("cpu")
+        app.recursive.set(True)
+        app.stem_vars["drums"].set(False)
+
+        app._apply_cli_args()
+
+        assert app.output_dir.get() == "D:/saved"
+        assert app.model.get() == "htdemucs_6s"
+        assert app.two_stem.get() is True
+        assert app.write_mix.get() is True
+        assert app.output_format.get() == "flac"
+        assert app.bit_depth.get() == "24"
+        assert app.sample_rate.get() == "source"
+        assert app.device.get() == "cpu"
+        assert app.recursive.get() is True
+        assert app.stem_vars["drums"].get() is False
+        assert app.run_mode.get() == "Live Update"
+
 
 class TestValidation:
     """A run that cannot work is refused with a message, before the thread."""
@@ -605,7 +683,7 @@ class TestFatalRun:
 
 
 class TestRecursiveScope:
-    """The scan scope is read on the Tk thread, saved, and passed on."""
+    """The scan scope is read on the Tk thread and passed on."""
 
     @staticmethod
     def _shell(recursive: bool) -> StemSeparatorApp:
@@ -629,7 +707,7 @@ class TestRecursiveScope:
         app.overall_status = _Var("")
         return app
 
-    def test_the_scope_is_saved_and_handed_to_the_worker(self) -> None:
+    def test_the_scope_is_handed_to_the_worker_without_saving(self) -> None:
         app = self._shell(True)
 
         with (
@@ -638,11 +716,11 @@ class TestRecursiveScope:
         ):
             app._begin_run()
 
-        assert ("stem_recursive", True) in [call.args for call in save.call_args_list]
+        save.assert_not_called()
         assert app._run_recursive is True
         assert thread.call_args.kwargs["args"][2] is True
 
-    def test_a_flat_scan_is_saved_as_off(self) -> None:
+    def test_a_flat_scan_is_handed_as_off_without_saving(self) -> None:
         app = self._shell(False)
 
         with (
@@ -651,7 +729,7 @@ class TestRecursiveScope:
         ):
             app._begin_run()
 
-        assert ("stem_recursive", False) in [call.args for call in save.call_args_list]
+        save.assert_not_called()
 
     def test_output_options_and_two_stem_reach_the_worker(self) -> None:
         app = self._shell(False)
@@ -672,3 +750,240 @@ class TestRecursiveScope:
         assert params.output_format == "flac"
         assert params.bit_depth == "24"
         assert params.sample_rate == "source"
+
+
+class TestWindowPreferences:
+    """W4-5: the window opens on saved values and saves user edits."""
+
+    def test_saved_values_seed_a_fresh_window(
+        self,
+        window: tk.Toplevel,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        _save_all(tmp_path)
+        monkeypatch.setattr(sys, "argv", ["Stem_Separator.pyw"])
+
+        app = StemSeparatorApp(window)
+
+        assert app.recursive.get() is True
+        assert app.output_dir.get() == str(tmp_path / "saved_stems")
+        assert app.output_format.get() == "flac"
+        assert app.bit_depth.get() == "24"
+        assert app.sample_rate.get() == "source"
+        assert app.model.get() == "htdemucs_6s"
+        assert app.device.get() == "cpu"
+        assert app.two_stem.get() is True
+        assert app.write_mix.get() is True
+        assert {stem for stem, var in app.stem_vars.items() if var.get()} == {
+            "drums",
+            "other",
+            "piano",
+        }
+
+    def test_user_edits_save_to_the_shared_store(
+        self,
+        window: tk.Toplevel,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["Stem_Separator.pyw"])
+        app = StemSeparatorApp(window)
+
+        app.recursive.set(True)
+        app.output_dir.set("D:/window-stems")
+        app.output_format.set("flac")
+        app.bit_depth.set("24")
+        app.sample_rate.set("source")
+        app.model.set("htdemucs_6s")
+        app.device.set("cpu")
+        app.two_stem.set(True)
+        app.vocals_var.set(False)
+        app.drums_var.set(False)
+        app.bass_var.set(True)
+        app.other_var.set(False)
+        app.guitar_var.set(True)
+        app.piano_var.set(False)
+        app.write_mix.set(True)
+
+        assert prefs.load_recursive() is True
+        assert prefs.load_output_dir() == "D:/window-stems"
+        assert prefs.load_format() == "flac"
+        assert prefs.load_bit_depth() == "24"
+        assert prefs.load_sample_rate() == "source"
+        assert prefs.load_model() == "htdemucs_6s"
+        assert prefs.load_device() == "cpu"
+        assert prefs.load_two_stem() is True
+        assert prefs.load_vocals() is False
+        assert prefs.load_drums() is False
+        assert prefs.load_bass() is True
+        assert prefs.load_other() is False
+        assert prefs.load_guitar() is True
+        assert prefs.load_piano() is False
+        assert prefs.load_mix() is True
+
+    def test_driver_flags_override_for_the_run_and_do_not_save(
+        self,
+        window: tk.Toplevel,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        _save_all(tmp_path)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Stem_Separator.pyw",
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--output-dir",
+                str(tmp_path / "run_stems"),
+                "--model",
+                "htdemucs",
+                "--stems",
+                "vocals,bass",
+                "--no-two-stem",
+                "--format",
+                "wav",
+                "--bit-depth",
+                "16",
+                "--sample-rate",
+                "model",
+                "--mix",
+                "--device",
+                "auto",
+                "--no-recursive",
+            ],
+        )
+
+        app = StemSeparatorApp(window)
+
+        assert app.output_dir.get() == str(tmp_path / "run_stems")
+        assert app.model.get() == "htdemucs"
+        assert app.two_stem.get() is False
+        assert app.output_format.get() == "wav"
+        assert app.bit_depth.get() == "16"
+        assert app.sample_rate.get() == "model"
+        assert app.write_mix.get() is True
+        assert app.device.get() == "auto"
+        assert app.recursive.get() is False
+        assert {stem for stem, var in app.stem_vars.items() if var.get()} == {
+            "vocals",
+            "bass",
+        }
+        assert app.run_mode.get() == "Dry Run"
+        assert prefs.load_recursive() is True
+        assert prefs.load_output_dir() == str(tmp_path / "saved_stems")
+        assert prefs.load_model() == "htdemucs_6s"
+        assert prefs.load_two_stem() is True
+        assert prefs.load_format() == "flac"
+        assert prefs.load_bit_depth() == "24"
+        assert prefs.load_sample_rate() == "source"
+        assert prefs.load_mix() is True
+        assert prefs.load_device() == "cpu"
+        assert prefs.load_guitar() is False
+        assert prefs.load_piano() is True
+
+    def test_omitted_launcher_flags_keep_saved_values(
+        self,
+        window: tk.Toplevel,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        _save_all(tmp_path)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["Stem_Separator.pyw", str(tmp_path), "--live"],
+        )
+
+        app = StemSeparatorApp(window)
+
+        assert app.run_mode.get() == "Live Update"
+        assert app.output_dir.get() == str(tmp_path / "saved_stems")
+        assert app.model.get() == "htdemucs_6s"
+        assert app.two_stem.get() is True
+        assert app.write_mix.get() is True
+        assert app.output_format.get() == "flac"
+        assert app.bit_depth.get() == "24"
+        assert app.sample_rate.get() == "source"
+        assert app.device.get() == "cpu"
+        assert app.recursive.get() is True
+        assert app.piano_var.get() is True
+        assert app.guitar_var.get() is False
+
+    def test_explicit_stems_with_no_two_stem_override_saved_two_stem(
+        self,
+        window: tk.Toplevel,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        _save_all(tmp_path)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["Stem_Separator.pyw", "--stems", "piano", "--no-two-stem"],
+        )
+
+        app = StemSeparatorApp(window)
+
+        assert app.model.get() == "htdemucs_6s"
+        assert app.two_stem.get() is False
+        assert {stem for stem, var in app.stem_vars.items() if var.get()} == {"piano"}
+        assert prefs.load_two_stem() is True
+        assert prefs.load_piano() is True
+        assert prefs.load_vocals() is False
+
+    def test_browse_output_uses_the_shared_title_without_saving(
+        self,
+        window: tk.Toplevel,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Path,
+    ) -> None:
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            "audio_suite_shared.ui_helpers.browse_folder_dialog",
+            lambda **kwargs: calls.append(kwargs),
+        )
+        monkeypatch.setattr(sys, "argv", ["Stem_Separator.pyw"])
+        app = StemSeparatorApp(window)
+
+        app._browse_output()
+
+        assert calls[-1]["title"] == parameters.OUTPUT_DIALOG_TITLE
+        assert calls[-1]["save_last_dir"] is False
+        assert prefs.load_output_dir() == ""
+
+
+class TestLauncher:
+    """W4-5: a refused launch is recorded before any window exists."""
+
+    def test_a_refused_launch_is_recorded_before_tk_starts(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import stem_separator.app as app_module
+        from audio_suite_shared import launcher
+
+        recorded: list[tuple[str, str]] = []
+        monkeypatch.setattr(
+            launcher,
+            "record_launch_failure",
+            lambda script, reason: recorded.append((script, reason)),
+        )
+        monkeypatch.setattr(
+            sys, "argv", ["Stem_Separator.pyw", str(tmp_path), "--model", "bogus"]
+        )
+        monkeypatch.setattr(app_module.tk, "Tk", lambda: pytest.fail("Tk started"))
+
+        with pytest.raises(SystemExit) as exc:
+            app_module.main()
+
+        assert exc.value.code == 1
+        assert recorded and "--model" in recorded[0][1]

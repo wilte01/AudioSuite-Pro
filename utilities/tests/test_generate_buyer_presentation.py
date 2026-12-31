@@ -133,6 +133,23 @@ parameter parity (W4-4) (204,588 production lines, 270,564 test lines,
 475,152 total, 17,863 collected tests, 627 modules, 63,010 Markdown lines,
 replacement range £305k - 891k, central ~475k) and adds the superseded
 Phase 4 review figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after the Audio Joiner
+segment-editor polish (204,661 production lines, 270,696 test lines,
+475,357 total, 17,867 collected tests, 627 modules, 63,014 Markdown lines,
+replacement range £306k - 891k, central ~475k) and adds the superseded W4-4
+figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Stem Separator
+parameter parity (W4-5) (205,663 production lines, 272,508 test lines,
+478,171 total, 17,916 collected tests, 630 modules, 63,109 Markdown lines,
+replacement range £307k - 897k, central ~478k) and adds the superseded W4-4
+polish figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after the W4-5 audit
+fixes (205,590 production lines, 272,677 test lines, 478,267 total, 17,923
+collected tests, 630 modules, 63,109 Markdown lines, replacement range
+£307k - 897k, central ~478k) and adds the superseded W4-5 figures.
 """
 
 from __future__ import annotations
@@ -1005,8 +1022,8 @@ SUPERSEDED_FIGURES = (
     "203,822",
     "204,000",
     "204k",
+    # "269k" is now the live 30% fraction, not a superseded figure.
     "269,088",
-    "269k",
     "472,910",
     "473,000",
     "14,278",
@@ -1030,6 +1047,49 @@ SUPERSEDED_FIGURES = (
     "£304k / £473k / £887k",
     "£30k–£266k",
     "£70k–£118k",
+    "204,588",
+    "270,564",
+    "475,152",
+    "14,358",
+    "17,863",
+    "63,010",
+    "305,455",
+    "890,910",
+    "6,788",
+    "8,639",
+    "11,879",
+    "305k",
+    "£305k - 891k (central ~475k)",
+    "204,661",
+    "205,000",
+    "205k",
+    "270,696",
+    "271k",
+    "475,357",
+    "475k",
+    "14,362",
+    "17,867",
+    "63,014",
+    "63,000",
+    "305,587",
+    "891,294",
+    "6,791",
+    "8,643",
+    "11,884",
+    "306k",
+    "£306k–£891k",
+    "£306k - 891k (central ~475k)",
+    "£306k / £475k / £891k",
+    "205,663",
+    "272,508",
+    "478,171",
+    "14,410",
+    "17,916",
+    "307,396",
+    "896,571",
+    "6,831",
+    "8,694",
+    "11,954",
 )
 
 

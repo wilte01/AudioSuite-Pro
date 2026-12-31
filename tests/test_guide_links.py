@@ -81,9 +81,8 @@ KEEP_LIST_TEXT: dict[str, tuple[str, str]] = {
         "destination before you start the batch.",
     ),
     "MD-43": (
-        "master_driver/ui/cards/stem_separator_card.py",
-        "Required — each track gets its own subfolder here: vocals, drums, "
-        "bass, other. At least one stem must be ticked.",
+        "stem_separator/core/parameters.py",
+        "Required — each track gets its own subfolder here:",
     ),
     "MD-52": (
         "master_driver/ui/cards/tag_field_updater_card.py",

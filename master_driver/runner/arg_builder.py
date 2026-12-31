@@ -82,7 +82,7 @@ preference (W4-3).
 Changed in 4.1.0: the Audio Joiner entry resolves the card's segment order
 against the folder and sends the order, output, gap, crossfade and copy choices
 explicitly (empty ones included), so a saved window preference never replaces
-the card's values (W4-4).
+the card's values (W4-4).  Stem Separator uses the shared stem rule (W4-5).
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ from noise_reduction.core.models import (
     normalise_broadband_engine,
 )
 from spectral_repair.core import parameters as spectral_parameters
-from stem_separator.core.models import selectable_stems
+from stem_separator.core.models import SIX_STEM_NAMES, selected_stems
 
 from ..state.app_state import AppState
 
@@ -1204,18 +1204,21 @@ def _build_stem_separator_args(
     """
     output = state.stem_separator_output_dir.get().strip()
     if not output:
-        return BlockedArgs("Output Folder is required — choose a destination folder.")
+        return BlockedArgs(
+            "Stem output folder is required \u2014 choose a destination folder."
+        )
     model = state.stem_separator_model.get()
     if state.stem_separator_two_stem.get():
         selection = ["--two-stem"]
     else:
-        allowed = selectable_stems(model)
-        stems = [
-            name for name in allowed if getattr(state, f"stem_separator_{name}").get()
-        ]
+        switches = {
+            name: getattr(state, f"stem_separator_{name}").get()
+            for name in SIX_STEM_NAMES
+        }
+        stems = list(selected_stems(switches, model))
         if not stems:
             return BlockedArgs("At least one stem must be ticked.")
-        selection = ["--stems", ",".join(stems)]
+        selection = ["--stems", ",".join(stems), "--no-two-stem"]
     args = [
         path,
         mode_flag,
@@ -1234,10 +1237,9 @@ def _build_stem_separator_args(
         state.stem_separator_sample_rate.get(),
         "--device",
         state.stem_separator_device.get(),
+        "--mix" if state.stem_separator_mix.get() else "--no-mix",
+        "--recursive" if state.stem_recursive.get() else "--no-recursive",
     ]
-    if state.stem_separator_mix.get():
-        args.append("--mix")
-    args.append("--recursive" if state.stem_recursive.get() else "--no-recursive")
     return args
 
 

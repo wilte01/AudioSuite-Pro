@@ -44,19 +44,30 @@ The PyPI torch wheel for Windows is a CPU build. A machine with an NVIDIA card t
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-Setup contains the source and output directory pickers, the output format choices, the model and device controls, the stem selection, the run mode and the shared run controls. The settings scroll in their own column when the window is shorter than they are, so the run controls and the **BEGIN STEM SEPARATION** button stay in place at any window size.
+Setup contains the source picker, the run mode and the shared run controls, and the settings in three groups. The settings scroll in their own column when the window is shorter than they are, so the run controls and the **BEGIN STEM SEPARATION** button stay in place at any window size. The same group headings, labels, required caption and three-column stem grid appear on the Master Driver card.
 
-- **Stem output folder: **Required. Each track gets its own subfolder inside it. The folder is remembered between runs.
-- **Include subfolders: **Off by default. When ticked, every supported audio file below the source folder is separated too, each keyed by its own track name. The choice is remembered.
+**Include subfolders** sits at the top of the settings. Off by default. When ticked, every supported audio file below the source folder is separated too, each keyed by its own track name.
+
+**Output** holds the destination and the file choices, in this order:
+
+- **Stem output folder: **Required. Each track gets its own subfolder inside it. The Browse dialog is titled **Select Stem Output Directory**. While the folder is blank, or while no stem the chosen model offers is ticked outside two-stem mode, the red required caption reads: "Required — each track gets its own subfolder here: vocals, drums, bass, other, guitar and piano. At least one stem must be ticked."
 - **Format: **WAV (default, uncompressed) or FLAC (lossless compression, smaller files).
 - **Bit depth: **16 (default), 24, or source to match the input file. A 24- or 32-bit integer source writes 24-bit; a floating-point source writes 32-bit float WAV or 24-bit FLAC (FLAC has no floating-point encoding); a lossy source writes 16-bit.
 - **Sample rate: **model keeps the model's 44.1 kHz (default); source resamples the stems back to the input file's sample rate.
+
+**Model and device** holds the separation model and the compute device:
+
 - **Demucs model: **htdemucs is the default: four stems. htdemucs_ft is the fine-tuned variant: better stems, roughly four times slower because it runs one model per stem. htdemucs_6s adds guitar and piano; it is slower, and its extra stems are lower quality than the four main ones.
-- **Device: **auto uses CUDA when torch reports it usable and CPU otherwise. cpu and cuda force one; forcing cuda when it is not usable stops the run with a message that says why.
+- **Device: **auto uses CUDA when torch reports it usable and CPU otherwise. cpu and cuda force one; forcing cuda when it is not usable stops the run with a message that says why. Re-check refreshes the device sentence below the row.
+
+**Stems** holds the stem selection, in this order:
+
 - **Two stems: vocals and instrumental: **Exports the vocal and an instrumental built from every non-vocal stem instead of the stem list. If that sum would exceed full scale it is scaled down so it cannot clip, and the per-file line reports the gain in dB. The stem switches below are greyed out while this is ticked.
-- **Stems: **Vocals, drums, bass, other, guitar and piano. Guitar and piano belong to htdemucs_6s and are greyed out for the four-stem models. At least one must be ticked; only ticked stems are separated, which shortens a run that needs one part.
+- **Stem switches: **Vocals, drums, bass, other, guitar and piano in a fixed three-column grid: Vocals, Drums and Bass on the first row, Other, Guitar and Piano on the second. Guitar and piano belong to htdemucs_6s and are greyed out for the four-stem models. At least one must be ticked; only ticked stems are separated, which shortens a run that needs one part.
 - **Also write the mix: **Writes the sum of the exported stems next to them. The mix is named mix.wav for WAV output and mix.flac for FLAC. A mix of all the stems reconstructs the original track as closely as the model can.
 - **Dry Run / Live Update: **Dry Run reports the plan and writes nothing. Live Update separates and writes the stems.
+
+All fifteen settings — Include subfolders, Stem output folder, Format, Bit depth, Sample rate, Demucs model, Device, Two stems, the six stem switches and Also write the mix — are saved once and shared with the Master Driver card. Either surface opens on the value last saved by the other, and only a user edit saves. Opening the window or starting a run saves nothing. A command-line option overrides the saved value for that run only and never saves it.
 
 ## How Separation Works
 
@@ -113,11 +124,11 @@ audiosuite stems <folder> --output-dir <stems> --two-stem --format flac\
 audiosuite stems <folder> --output-dir <stems> --device cpu --live --json
 audiosuite stems <folder> --output-dir <stems> --recursive
 
-Options include --output-dir (required), --model htdemucs|htdemucs_ft|htdemucs_6s, --stems (comma-separated; default every stem of the model), --two-stem, --format wav|flac, --bit-depth source|16|24, --sample-rate model|source, --mix/--no-mix, --device auto|cpu|cuda, --recursive/--no-recursive, the shared --dry/--live option and --json. A live run without the 'ml' extra exits non-zero with a message naming the missing dependency.
+Options include --output-dir, --model htdemucs|htdemucs_ft|htdemucs_6s, --stems (comma-separated), --two-stem/--no-two-stem, --format wav|flac, --bit-depth source|16|24, --sample-rate model|source, --mix/--no-mix, --device auto|cpu|cuda, --recursive/--no-recursive, the shared --dry/--live option and --json. An option the command does not receive uses the saved setting shared with the window and card. For example, omitting --output-dir uses the saved Stem output folder; if neither the flag nor a saved folder gives a destination, the command stops with a clear error that names the output folder. Omitting --stems uses the saved stem selection, or every stem of the model when none is saved. An explicit option overrides the saved value for that run only and is never saved back. A live run without the 'ml' extra exits non-zero with a message naming the missing dependency.
 
 ## Master Driver Use
 
-From the Master Driver, open UTIL and select Stem Separator. The card takes the output folder, model, stem selection, Two stems switch, format, bit depth, sample rate, mix, device and the Include subfolders switch. Guitar and piano are greyed out for the four-stem models and every stem switch is greyed out in Two-stem mode, as in the window. The driver passes the directory, mode, start/end behaviour and those settings through the launch handshake. With no output folder, or with no stem ticked outside Two-stem mode, the card shows a required-field hint instead of launching a run that could not write anything.
+From the Master Driver, open UTIL and select Stem Separator. The card shows the same **Include subfolders** switch, the same **Output**, **Model and device** and **Stems** group headings, the same labels, the same required caption and the same three-column stem grid as the window, in the same order. The card's Browse dialog uses the same **Select Stem Output Directory** title. The card and the window save all fifteen settings in the same shared store, so either opens on the value last saved by the other. Guitar and piano are greyed out for the four-stem models and every stem switch is greyed out in Two-stem mode, as in the window. The driver passes the directory, mode, start/end behaviour and every setting through the launch handshake, including explicit positive or negative `--two-stem` and `--mix` switches, so a cleared card switch overrides a saved true value for that run without changing the saved value. With no output folder, or with no stem ticked outside Two-stem mode, the card shows the required caption and the step is blocked with `Stem output folder is required — choose a destination folder.`
 
 ## Troubleshooting
 

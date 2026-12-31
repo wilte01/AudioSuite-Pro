@@ -1,5 +1,8 @@
 """
 Stem_Separator.pyw — Launcher for Stem Separator.
+
+Changed in 4.1.0: calls ``stem_separator.app.main()`` so argv is parsed once
+by the shared launcher helper before Tk starts (W4-5).
 """
 
 import os
@@ -18,16 +21,7 @@ from audio_suite_shared.app_bootstrap import configure_logging
 
 configure_logging("stem_separator")
 
-import tkinter as tk
-
-from audio_suite_shared.launcher import parse_cli_args
-from audio_suite_shared.styles import bootstrap_theme
-from stem_separator.app import StemSeparatorApp
-from stem_separator.utils.cli_args import parse
-
 if __name__ == "__main__":
-    parse_cli_args(parse)
-    root = tk.Tk()
-    bootstrap_theme()
-    StemSeparatorApp(root)
-    root.mainloop()
+    from stem_separator.app import main
+
+    main()

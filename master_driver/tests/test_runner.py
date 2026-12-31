@@ -1544,7 +1544,10 @@ class TestBuildUtilityArgs:
         assert "cpu" == args[args.index("--device") + 1]
         # Only the ticked stems are requested, in model order.
         assert args[args.index("--stems") + 1] == "vocals,drums,other"
+        assert "--no-mix" in args
         assert "--mix" not in args
+        assert "--no-two-stem" in args
+        assert "--two-stem" not in args
 
     def test_stem_separator_needs_an_output_directory(self):
         """A separation writes a new tree, so there is no safe default."""
@@ -1552,7 +1555,7 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         entry = next(e for e in args_list if "Stem Separator" in e[1].name)
         assert entry[2] == []
-        assert "Output Folder is required" in entry[2].reason
+        assert "Stem output folder is required" in entry[2].reason
 
     def test_stem_separator_needs_one_stem(self):
         state = _make_state()
@@ -1571,6 +1574,7 @@ class TestBuildUtilityArgs:
         args_list = build_utility_args(state)
         entry = next(e for e in args_list if "Stem Separator" in e[1].name)
         assert "--mix" in entry[2]
+        assert "--no-mix" not in entry[2]
 
     def test_stem_separator_emits_output_format_depth_and_rate(self):
         state = _make_state()
@@ -1629,6 +1633,7 @@ class TestBuildUtilityArgs:
         entry = next(e for e in args_list if "Stem Separator" in e[1].name)
         args = entry[2]
         assert "--two-stem" in args
+        assert "--no-two-stem" not in args
         assert "--stems" not in args
 
 

@@ -97,6 +97,9 @@ Changed in 3.2.0: the retired window leaves the migrated table and its stubs (RE
 Changed in 3.7.0: the Stem Separator's process-edge stub carries the new
 ``two_stem``, ``output_format``, ``bit_depth`` and ``sample_rate`` attributes
 (WP-6).
+Changed in 4.1.0: the Stem Separator stub returns given-flag markers and stubs
+its shared preference loaders, so the contract window never reads or saves the
+developer's settings (W4-5).
 Changed in 3.5.1: the writing-window sweep parses the source with ``ast``, so a
 comment or a string that names the confirmation cannot pass it.
 """
@@ -239,7 +242,7 @@ def _stub_library_stats_edges(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _stub_stem_separator_edges(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stub the separator's argv, its saved output folder and the torch probe."""
+    """Stub the separator's argv, its saved settings and the torch probe."""
     monkeypatch.setattr(
         stem_separator_app.cli_args,
         "parse",
@@ -259,11 +262,39 @@ def _stub_stem_separator_edges(monkeypatch: pytest.MonkeyPatch) -> None:
             device="auto",
             clear_logs=False,
             parallel_run=False,
+            live_mode_given=False,
+            output_dir_given=False,
+            model_given=False,
+            stems_given=False,
+            two_stem_given=False,
+            output_format_given=False,
+            bit_depth_given=False,
+            sample_rate_given=False,
+            mix_given=False,
+            device_given=False,
+            recursive_given=False,
         ),
     )
-    monkeypatch.setattr(
-        stem_separator_app.suite_config, "load_value", lambda *a, **k: ""
-    )
+    for loader, value in (
+        ("load_recursive", False),
+        ("load_output_dir", ""),
+        ("load_format", "wav"),
+        ("load_bit_depth", "16"),
+        ("load_sample_rate", "model"),
+        ("load_model", DEFAULT_MODEL),
+        ("load_device", "auto"),
+        ("load_two_stem", False),
+        ("load_vocals", True),
+        ("load_drums", True),
+        ("load_bass", True),
+        ("load_other", True),
+        ("load_guitar", True),
+        ("load_piano", True),
+        ("load_mix", False),
+    ):
+        monkeypatch.setattr(
+            stem_separator_app.prefs, loader, lambda _value=value: _value
+        )
     # Changed in 3.4.0: the window builds its device caption through the shared
     # ``status_line``, so that is the seam the stub replaces.
     monkeypatch.setattr(

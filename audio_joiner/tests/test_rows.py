@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from pathlib import Path
+from tkinter import ttk
 from typing import Any
 
 import pytest
@@ -72,17 +73,32 @@ class TestNameHelpers:
 
 
 class TestSharedRows:
-    def test_the_segment_row_shows_the_shared_caption_and_height(
+    def test_the_segment_row_shows_the_shared_caption_height_and_scrollbar(
         self, parent: tk.Frame
     ) -> None:
         row, box = joiner_rows.segments_row(parent, label_width=24, height=7)
         label = next(
             child for child in row.winfo_children() if isinstance(child, tk.Label)
         )
+        scroll = next(
+            child for child in row.winfo_children() if isinstance(child, ttk.Scrollbar)
+        )
 
         assert str(label.cget("text")) == "Segments:"
         assert int(label.cget("width")) == 24
         assert int(box.cget("height")) == 7
+        assert str(box.cget("yscrollcommand")) != ""
+        assert str(scroll.cget("command")) != ""
+
+    def test_the_scrollbar_moves_a_long_segment_list(self, parent: tk.Frame) -> None:
+        _row, box = joiner_rows.segments_row(parent, label_width=24, height=7)
+        joiner_rows.sync_listbox(box, [f"{index}.wav" for index in range(12)])
+        parent.update_idletasks()
+
+        box.yview_moveto(1.0)
+        parent.update_idletasks()
+
+        assert box.yview()[1] == pytest.approx(1.0)
 
     def test_the_output_row_shows_the_shared_caption_and_browse(
         self, parent: tk.Frame
@@ -118,6 +134,128 @@ class TestSharedRows:
         assert list(buttons) == ["Move up", "Move down", "Reload"]
         buttons["Reload"].invoke()
         assert clicked == ["reload"]
+
+
+class TestSegmentEditor:
+    @staticmethod
+    def _editor(parent: tk.Frame):
+        names = ["a.wav", "b.wav"]
+        applied: list[list[str]] = []
+        rescans: list[list[str]] = []
+        cleared: list[bool] = []
+        folder = [""]
+        rescan_names = [["a.wav", "b.wav"]]
+
+        def apply_order(order: list[str]) -> None:
+            applied.append(list(order))
+            names[:] = order
+            joiner_rows.sync_listbox(editor.listbox, order)
+
+        def rescan(order: list[str]) -> list[str]:
+            rescans.append(list(order))
+            return list(rescan_names[0])
+
+        def clear() -> None:
+            cleared.append(True)
+            names.clear()
+            joiner_rows.sync_listbox(editor.listbox, [])
+
+        editor = joiner_rows.SegmentEditor(
+            parent,
+            folder=lambda: folder[0],
+            names=lambda: list(names),
+            apply_order=apply_order,
+            rescan=rescan,
+            clear=clear,
+        )
+        joiner_rows.sync_listbox(editor.listbox, names)
+        return editor, folder, rescan_names, applied, rescans, cleared
+
+    def test_the_editor_builds_the_three_buttons_in_order(
+        self, parent: tk.Frame
+    ) -> None:
+        editor, *_ = self._editor(parent)
+
+        assert list(editor.buttons) == ["Move up", "Move down", "Reload"]
+
+    def test_move_down_swaps_and_keeps_the_selection(self, parent: tk.Frame) -> None:
+        editor, _folder, _rescan_names, applied, _rescans, _cleared = self._editor(
+            parent
+        )
+        editor.listbox.selection_set(0)
+
+        editor.buttons["Move down"].invoke()
+
+        assert applied == [["b.wav", "a.wav"]]
+        assert joiner_rows.read_listbox(editor.listbox) == ["b.wav", "a.wav"]
+        assert editor.listbox.curselection() == (1,)
+
+    def test_move_up_swaps_and_keeps_the_selection(self, parent: tk.Frame) -> None:
+        editor, _folder, _rescan_names, applied, _rescans, _cleared = self._editor(
+            parent
+        )
+        editor.listbox.selection_set(1)
+
+        assert editor.move(-1) is True
+
+        assert applied == [["b.wav", "a.wav"]]
+        assert editor.listbox.curselection() == (0,)
+
+    def test_move_outside_the_list_or_without_a_selection_writes_nothing(
+        self, parent: tk.Frame
+    ) -> None:
+        editor, _folder, _rescan_names, applied, _rescans, _cleared = self._editor(
+            parent
+        )
+
+        assert editor.move(1) is False
+        editor.listbox.selection_set(0)
+        assert editor.move(-1) is False
+        editor.listbox.selection_clear(0, tk.END)
+        editor.listbox.selection_set(1)
+        assert editor.move(1) is False
+
+        assert applied == []
+
+    def test_reload_passes_the_kept_order_and_writes_the_full_list(
+        self, parent: tk.Frame, tmp_path: Path
+    ) -> None:
+        editor, folder, rescan_names, applied, rescans, cleared = self._editor(parent)
+        folder[0] = str(tmp_path)
+        rescan_names[0] = ["b.wav", "a.wav"]
+
+        assert editor.reload() is True
+
+        assert rescans == [["a.wav", "b.wav"]]
+        assert applied == [["b.wav", "a.wav"]]
+        assert cleared == []
+        assert joiner_rows.read_listbox(editor.listbox) == ["b.wav", "a.wav"]
+
+    def test_reload_for_a_missing_folder_clears_without_saving(
+        self, parent: tk.Frame, tmp_path: Path
+    ) -> None:
+        editor, folder, _rescan_names, applied, rescans, cleared = self._editor(parent)
+        folder[0] = str(tmp_path / "missing")
+
+        assert editor.reload() is False
+
+        assert rescans == []
+        assert applied == []
+        assert cleared == [True]
+        assert joiner_rows.read_listbox(editor.listbox) == []
+
+    def test_reload_with_no_names_clears_without_saving(
+        self, parent: tk.Frame, tmp_path: Path
+    ) -> None:
+        editor, folder, rescan_names, applied, _rescans, cleared = self._editor(parent)
+        folder[0] = str(tmp_path)
+        rescan_names[0] = []
+
+        assert editor.reload() is False
+
+        assert applied == []
+        assert cleared == [True]
+        assert joiner_rows.read_listbox(editor.listbox) == []
 
 
 class TestBrowseDialog:

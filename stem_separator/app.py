@@ -27,6 +27,11 @@ it on the Tk thread and mirrors a driver launch's own choice.
 Changed in 3.7.0: the window holds all six stem switches, the two-stem switch
 and the format, bit-depth and sample-rate choices; they reach the run
 parameters and follow a driver launch (WP-6).
+
+Changed in 4.1.0: all fifteen settings load from and trace-save to the shared
+store, launcher flags apply only when given and never save, starting a run or
+browsing no longer writes preferences, and ``main`` parses the launcher argv
+through the shared helper before Tk starts (W4-5).
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -53,29 +58,22 @@ from audio_suite_shared.exceptions import failure_reason
 from audio_suite_shared.gpu_utils import status_line
 from audio_suite_shared.suite_app import SuiteApp
 
-from .core import demucs_engine
+from .core import demucs_engine, parameters
 from .core.file_processor import run_stem_separation
 from .core.models import (
-    DEFAULT_BIT_DEPTH,
-    DEFAULT_FORMAT,
-    DEFAULT_MODEL,
-    DEFAULT_SAMPLE_RATE,
     SIX_STEM_NAMES,
-    TWO_STEM_NAMES,
     StemSeparationParams,
     normalise_stems,
-    selectable_stems,
+    selected_stems,
 )
+from .ui import rows as stem_rows
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as prefs
 
 logger = logging.getLogger(__name__)
 
 TOOL_ID = "stem_separator"
-
-#: Persisted between runs so a repeat separation reuses the same destination.
-LAST_OUTPUT_KEY = "stem_separator_output_dir"
-RECURSIVE_KEY = "stem_recursive"
 
 
 class StemSeparatorApp(SuiteApp):
@@ -89,22 +87,36 @@ class StemSeparatorApp(SuiteApp):
     # The labels this window has always shown; the shell does not renumber them.
     tab_labels = (" Setup ", " Processing ", " Results ")
 
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(
+        self,
+        root: tk.Tk,
+        *,
+        apply_argv: bool = True,
+        parsed: cli_args.StemSeparatorArgs | None = None,
+    ) -> None:
         self.folder_path: tk.StringVar = tk.StringVar()
-        saved_output = suite_config.load_value(LAST_OUTPUT_KEY, "")
-        self.output_dir: tk.StringVar = tk.StringVar(
-            value=saved_output if isinstance(saved_output, str) else ""
-        )
-        self.model: tk.StringVar = tk.StringVar(value=DEFAULT_MODEL)
+        self.output_dir: tk.StringVar = tk.StringVar(value=prefs.load_output_dir())
+        self.model: tk.StringVar = tk.StringVar(value=prefs.load_model())
+        self.vocals_var: tk.BooleanVar = tk.BooleanVar(value=prefs.load_vocals())
+        self.drums_var: tk.BooleanVar = tk.BooleanVar(value=prefs.load_drums())
+        self.bass_var: tk.BooleanVar = tk.BooleanVar(value=prefs.load_bass())
+        self.other_var: tk.BooleanVar = tk.BooleanVar(value=prefs.load_other())
+        self.guitar_var: tk.BooleanVar = tk.BooleanVar(value=prefs.load_guitar())
+        self.piano_var: tk.BooleanVar = tk.BooleanVar(value=prefs.load_piano())
         self.stem_vars: dict[str, tk.BooleanVar] = {
-            stem: tk.BooleanVar(value=True) for stem in SIX_STEM_NAMES
+            "vocals": self.vocals_var,
+            "drums": self.drums_var,
+            "bass": self.bass_var,
+            "other": self.other_var,
+            "guitar": self.guitar_var,
+            "piano": self.piano_var,
         }
-        self.two_stem: tk.BooleanVar = tk.BooleanVar(value=False)
-        self.output_format: tk.StringVar = tk.StringVar(value=DEFAULT_FORMAT)
-        self.bit_depth: tk.StringVar = tk.StringVar(value=DEFAULT_BIT_DEPTH)
-        self.sample_rate: tk.StringVar = tk.StringVar(value=DEFAULT_SAMPLE_RATE)
-        self.write_mix: tk.BooleanVar = tk.BooleanVar(value=False)
-        self.device: tk.StringVar = tk.StringVar(value="auto")
+        self.two_stem: tk.BooleanVar = tk.BooleanVar(value=prefs.load_two_stem())
+        self.output_format: tk.StringVar = tk.StringVar(value=prefs.load_format())
+        self.bit_depth: tk.StringVar = tk.StringVar(value=prefs.load_bit_depth())
+        self.sample_rate: tk.StringVar = tk.StringVar(value=prefs.load_sample_rate())
+        self.write_mix: tk.BooleanVar = tk.BooleanVar(value=prefs.load_mix())
+        self.device: tk.StringVar = tk.StringVar(value=prefs.load_device())
         self.device_status: tk.StringVar = tk.StringVar()
         self.run_mode: tk.StringVar = tk.StringVar(value="Dry Run")
 
@@ -112,9 +124,7 @@ class StemSeparatorApp(SuiteApp):
         self.auto_end_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.clear_logs_var: tk.BooleanVar = tk.BooleanVar(value=False)
         self.parallel_var: tk.BooleanVar = tk.BooleanVar(value=False)
-        self.recursive: tk.BooleanVar = tk.BooleanVar(
-            value=bool(suite_config.load_value(RECURSIVE_KEY, DEFAULT_RECURSIVE_SCAN))
-        )
+        self.recursive: tk.BooleanVar = tk.BooleanVar(value=prefs.load_recursive())
         self._launched_from_driver = cli_args.was_launched_from_driver()
 
         # The shell renders the worker grid from these before the tabs exist,
@@ -131,8 +141,13 @@ class StemSeparatorApp(SuiteApp):
         self._run_recursive: bool = DEFAULT_RECURSIVE_SCAN
 
         super().__init__(root)
+        if apply_argv:
+            parsed = cli_args.parse()
+        if parsed is not None:
+            self._apply_cli_args(parsed)
+        # Installed after the launcher override, so a driver flag never saves.
+        stem_rows.trace_window_preferences(self)
         self._refresh_device_status()
-        self._apply_cli_args()
 
         if not self.folder_path.get():
             last: str = suite_config.load_last_directory()
@@ -171,46 +186,63 @@ class StemSeparatorApp(SuiteApp):
         self.start_btn: tk.Button = cast(tk.Button, widgets["start_btn"])
         self.controls_panel: Any = widgets.get("controls_panel")
 
-    def _apply_cli_args(self) -> None:
-        """Parse and apply any command-line arguments."""
-        parsed = cli_args.parse()
-        if parsed.output_dir:
-            self.output_dir.set(parsed.output_dir)
-        if parsed.model:
-            self.model.set(parsed.model)
-        self.two_stem.set(parsed.two_stem)
-        if parsed.stems and not parsed.two_stem:
-            selected = set(parsed.stems)
-            for stem, var in self.stem_vars.items():
-                var.set(stem in selected)
-        if parsed.output_format:
-            self.output_format.set(parsed.output_format)
-        if parsed.bit_depth:
-            self.bit_depth.set(parsed.bit_depth)
-        if parsed.sample_rate:
-            self.sample_rate.set(parsed.sample_rate)
-        self.write_mix.set(parsed.mix)
-        if parsed.device:
-            self.device.set(parsed.device)
+    def _apply_cli_args(self, parsed: cli_args.StemSeparatorArgs | None = None) -> None:
+        """Apply only the settings the launcher argv gave for this run.
 
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the preference traces are installed
+        after this method, and a run start saves nothing (D3, W4-5).
+
+        Args:
+            parsed: Parsed launcher arguments; parsed from ``sys.argv`` when
+                omitted.
+        """
+        if parsed is None:
+            parsed = cli_args.parse()
         # The run mode is a setting of its own, not part of the folder
         # handshake below: the Master Driver passes the mode picked in its
         # toolbar even when it hands over no source folder (a standalone
         # launch), and applying it only when ``folder_path`` arrived is how a
         # launched separator opened in Dry Run while the toolbar showed Live
         # Update.
-        if parsed.live_mode is not None:
+        if getattr(parsed, "live_mode_given", False) is True:
             self.run_mode.set("Live Update" if parsed.live_mode else "Dry Run")
+
+        if getattr(parsed, "output_dir_given", False) is True:
+            self.output_dir.set(parameters.normalize_output_dir(parsed.output_dir))
+        if getattr(parsed, "model_given", False) is True:
+            self.model.set(parsed.model)
+        if getattr(parsed, "two_stem_given", False) is True:
+            self.two_stem.set(bool(parsed.two_stem))
+        if (
+            getattr(parsed, "stems_given", False) is True
+            and parsed.stems is not None
+            and not self.two_stem.get()
+        ):
+            selected = set(parsed.stems)
+            for stem, var in self.stem_vars.items():
+                var.set(stem in selected)
+        if getattr(parsed, "output_format_given", False) is True:
+            self.output_format.set(parsed.output_format)
+        if getattr(parsed, "bit_depth_given", False) is True:
+            self.bit_depth.set(parsed.bit_depth)
+        if getattr(parsed, "sample_rate_given", False) is True:
+            self.sample_rate.set(parsed.sample_rate)
+        if getattr(parsed, "mix_given", False) is True:
+            self.write_mix.set(bool(parsed.mix))
+        if getattr(parsed, "device_given", False) is True:
+            self.device.set(parsed.device)
+        if getattr(parsed, "recursive_given", False) is True:
+            self.recursive.set(bool(parsed.recursive))
 
         if not parsed.folder_path:
             return
 
+        self.folder_path.set(parsed.folder_path)
         self.auto_start_var.set(parsed.auto_start)
         self.auto_end_var.set(parsed.auto_end)
         self.clear_logs_var.set(parsed.clear_logs)
         self.parallel_var.set(parsed.parallel_run)
-        # A driver launch mirrors the batch's own scan scope.
-        self.recursive.set(bool(parsed.recursive))
 
         should_auto_start: bool = self.cli_handler.apply_cli_args(
             parsed,
@@ -231,13 +263,10 @@ class StemSeparatorApp(SuiteApp):
     def _browse_output(self) -> None:
         """Browse for the directory the stems are written into."""
         self._browse_folder_standard(
-            title="Select Stem Output Directory",
+            title=parameters.OUTPUT_DIALOG_TITLE,
             path_variable=self.output_dir,
             save_last_dir=False,
         )
-        selected = self.output_dir.get().strip()
-        if selected:
-            suite_config.save_value(LAST_OUTPUT_KEY, selected)
 
     def _refresh_device_status(self) -> None:
         """Re-read the device torch reports and show what it measured."""
@@ -249,10 +278,8 @@ class StemSeparatorApp(SuiteApp):
 
     def _selected_stems(self) -> tuple[str, ...]:
         """Return the stems the Setup tab and model currently select."""
-        if self.two_stem.get():
-            return TWO_STEM_NAMES
-        model_stems = selectable_stems(self.model.get())
-        return tuple(stem for stem in model_stems if self.stem_vars[stem].get())
+        switches = {stem: self.stem_vars[stem].get() for stem in SIX_STEM_NAMES}
+        return selected_stems(switches, self.model.get(), self.two_stem.get())
 
     def _validate_start(self) -> str | None:
         """Return why the run cannot start, or None when it can."""
@@ -315,11 +342,9 @@ class StemSeparatorApp(SuiteApp):
         """Start the separation thread for the settings already validated."""
         folder = self.folder_path.get().strip()
         output = self.output_dir.get().strip()
-        suite_config.save_value(LAST_OUTPUT_KEY, output)
-        # Read on the Tk thread and saved, so the next run on this machine
-        # starts where this one left off.
+        # Read on the Tk thread; the preference trace already saved any user
+        # change, so starting a run writes nothing itself (D3, W4-5).
         self._run_recursive = bool(self.recursive.get())
-        suite_config.save_value(RECURSIVE_KEY, self._run_recursive)
 
         params = StemSeparationParams(
             output_dir=output,
@@ -565,9 +590,14 @@ class StemSeparatorApp(SuiteApp):
 
 
 def main() -> None:
-    """Standalone entry point: create the Tk root, run the app."""
+    """Parse the launcher argv, build the window and enter the mainloop."""
+    from audio_suite_shared.launcher import parse_cli_args
+    from audio_suite_shared.styles import bootstrap_theme
+
+    parsed = parse_cli_args(cli_args.parse)
     root = tk.Tk()
-    StemSeparatorApp(root)
+    bootstrap_theme()
+    StemSeparatorApp(root, apply_argv=False, parsed=parsed)
     root.mainloop()
 
 

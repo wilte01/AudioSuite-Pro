@@ -139,8 +139,10 @@ _USAGE_CASES: dict[str, dict[str, list[str]]] = {
     "join": {"missing": [], "invalid": [MISSING_PATH]},
     "split": {"missing": [], "invalid": [MISSING_PATH]},
     "stats": {"missing": [], "invalid": [LIBRARY, "--detail", "bogus"]},
-    # ``stems`` requires ``--output-dir``, so the bare invocation is already a
-    # usage error; ``--model`` is a Choice, rejected before the body runs.
+    # ``stems`` raises a usage error when neither the flag nor a saved
+    # preference gives an output folder; ``--model`` is a Choice.
+    # Changed in 4.1.0: W4-5 makes ``--output-dir`` optional with a saved
+    # fallback, so the bare invocation reaches the command and fails there.
     "stems": {"missing": [], "invalid": [LIBRARY, "--model", "bogus"]},
     "tag-edit": {"missing": [], "invalid": [MISSING_PATH]},
     "tag-update": {"missing": [], "invalid": [MISSING_PATH]},

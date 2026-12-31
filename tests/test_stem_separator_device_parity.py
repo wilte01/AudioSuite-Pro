@@ -9,6 +9,8 @@ Changed in 3.7.0: both surfaces hold the six stem switches, the two-stem
 switch and the format, bit-depth and sample-rate lists, and the card's chosen
 model, stems and output options parse back through the window's own argv
 parser (WP-6).
+Changed in 4.1.0: the card emits explicit ``--no-two-stem`` and ``--no-mix``
+switches so a false card value overrides a saved true (W4-5).
 """
 
 from __future__ import annotations
@@ -215,11 +217,33 @@ def test_two_stem_mode_reaches_the_window_parser(
     )
 
     assert "--two-stem" in argv
+    assert "--no-two-stem" not in argv
     assert "--stems" not in argv
     monkeypatch.setattr(sys, "argv", ["Stem_Separator.pyw", *argv])
     parsed = stem_cli.parse()
     assert parsed.two_stem is True
     assert parsed.stems is None
+
+
+def test_false_switches_are_explicit_negatives_on_the_command_line(
+    parent: tk.Frame, tmp_path, monkeypatch
+) -> None:
+    """The card's off values must override saved on values."""
+    state = _State(parent)
+    state.stem_separator_output_dir.set(str(tmp_path))
+    state.stem_separator_two_stem.set(False)
+    state.stem_separator_mix.set(False)
+
+    argv = _build_utility_tool_args(
+        "stem_separator", str(tmp_path), "--dry", "--no-start", "--no-end", state
+    )
+
+    assert "--no-two-stem" in argv
+    assert "--no-mix" in argv
+    monkeypatch.setattr(sys, "argv", ["Stem_Separator.pyw", *argv])
+    parsed = stem_cli.parse()
+    assert parsed.two_stem is False and parsed.two_stem_given is True
+    assert parsed.mix is False and parsed.mix_given is True
 
 
 def test_the_card_offers_the_window_device_choices(parent: tk.Frame) -> None:

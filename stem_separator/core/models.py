@@ -11,10 +11,15 @@ Changed in 2.0.0: initial version (Sprint 6, Item 6.1).
 Changed in 3.7.0: the model registry adds ``htdemucs_6s`` (guitar and piano),
 ``normalise_stems`` validates against the selected model or two-stem mode,
 and the params carry the output format, bit depth and sample rate (WP-6).
+
+Changed in 4.1.0: ``selected_stems`` resolves checkbox switches for a model or
+two-stem mode and ``saved_stem_choice`` turns a saved stem set into the
+headless selection, so the surfaces and the CLI share one stem rule (W4-5).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -107,6 +112,59 @@ def output_suffix(output_format: str = DEFAULT_FORMAT) -> str:
 def mix_filename(output_format: str = DEFAULT_FORMAT) -> str:
     """Return the mix filename for *output_format* (``mix.wav`` or ``mix.flac``)."""
     return f"mix{output_suffix(output_format)}"
+
+
+def selected_stems(
+    stem_switches: Mapping[str, object],
+    model: str = DEFAULT_MODEL,
+    two_stem: bool = False,
+) -> tuple[str, ...]:
+    """Return the stems the checkbox switches select for *model*.
+
+    Args:
+        stem_switches: Stem name to switch state; missing names count as off.
+        model: Demucs model deciding which switches are selectable.
+        two_stem: When true, returns :data:`TWO_STEM_NAMES` regardless of the
+            switches.
+
+    Returns:
+        The selected names in canonical order; empty when none is selected.
+    """
+    if two_stem:
+        return TWO_STEM_NAMES
+    return tuple(
+        stem for stem in selectable_stems(model) if bool(stem_switches.get(stem))
+    )
+
+
+def saved_stem_choice(
+    saved: Sequence[str], model: str = DEFAULT_MODEL, two_stem: bool = False
+) -> tuple[str, ...]:
+    """Return the headless selection for a saved stem set.
+
+    Args:
+        saved: Saved stem names that were ticked.
+        model: Demucs model deciding the selectable stems.
+        two_stem: When true, returns an empty tuple, which selects both
+            two-stem tracks.
+
+    Returns:
+        An empty tuple when every stem of the model is selected, otherwise
+        the saved names the model offers in canonical order.
+
+    Raises:
+        ValueError: No saved stem name is valid for *model*.
+    """
+    if two_stem:
+        return ()
+    allowed = stems_for_model(model)
+    picked = tuple(name for name in allowed if name in set(saved))
+    if not picked:
+        raise ValueError(
+            f"no saved stem is valid for model {model!r}; "
+            f"choose from {list(allowed)} or pass --stems"
+        )
+    return () if picked == allowed else picked
 
 
 def normalise_stems(

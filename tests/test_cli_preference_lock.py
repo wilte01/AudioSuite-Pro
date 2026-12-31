@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W4-5 adds Stem Separator's saved-setting reads.
 # Changed in 4.1.0: W4-4 adds Audio Joiner's five saved-setting reads.
 # Changed in 4.1.0: W4-3 adds Tag Field Updater's saved-setting reads.
 # Changed in 4.1.0: W4-2 adds Spectral Repair's seven saved-setting reads.
@@ -98,6 +99,15 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_gap_ms": (("--gap-ms",),),
     "load_crossfade_ms": (("--crossfade-ms",),),
     "load_copy": (("--copy", "--no-copy"),),
+    "load_output_dir": (("--output-dir",),),
+    "load_format": (("--format",),),
+    "load_bit_depth": (("--bit-depth",),),
+    "load_sample_rate": (("--sample-rate",),),
+    "load_model": (("--model",),),
+    "load_device": (("--device",),),
+    "load_two_stem": (("--two-stem", "--no-two-stem"),),
+    "load_stems": (("--stems",),),
+    "load_mix": (("--mix", "--no-mix"),),
 }
 
 #: Shared cli_base decorators that add option flags without a literal
@@ -390,6 +400,16 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("tag_field_updater/cli.py", "load_selected_template"),
         ("tempo_analyzer/cli.py", "load_recursive"),
         ("tempo_analyzer/cli.py", "load_scheme"),
+        ("stem_separator/cli.py", "load_bit_depth"),
+        ("stem_separator/cli.py", "load_device"),
+        ("stem_separator/cli.py", "load_format"),
+        ("stem_separator/cli.py", "load_mix"),
+        ("stem_separator/cli.py", "load_model"),
+        ("stem_separator/cli.py", "load_output_dir"),
+        ("stem_separator/cli.py", "load_recursive"),
+        ("stem_separator/cli.py", "load_sample_rate"),
+        ("stem_separator/cli.py", "load_stems"),
+        ("stem_separator/cli.py", "load_two_stem"),
     }
 )
 
