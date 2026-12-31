@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W4-4 Audio Joiner card uses the shared segment-list editor,
+# shared row builders and idempotent preference traces.
 # Changed in 4.1.0: W4-3 Tag Field Updater card uses the shared rows, management
 # buttons and idempotent preference traces.
 # Changed in 4.1.0: W4-1 Restoration card uses the shared specs, ordered stage
@@ -4363,12 +4365,62 @@ class TestDependencyOrderCards:
 
         self._assert_order(
             texts,
-            "Segments (comma names):",
+            "Segments:",
             "Output file (optional):",
             "Gap (ms):",
             "Crossfade (ms):",
-            "Stream-copy when every segment already matches",
+            "Stream-copy when every segment already matches the first file",
         )
+
+    def test_audio_joiner_editor_edits_the_shared_order(
+        self, parent, root, tmp_path, monkeypatch
+    ):
+        import tkinter as tk
+
+        from audio_joiner.utils import config as joiner_config
+        from audio_suite_shared import suite_config
+        from master_driver.ui.cards import audio_joiner_card
+
+        config_file = tmp_path / "test_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        try:
+            for name in ("a.wav", "b.wav"):
+                (tmp_path / name).write_bytes(b"")
+            state = _make_state(root)
+            state.dir_path = tk.StringVar(root, value=str(tmp_path))
+            audio_joiner_card.build(parent, state)
+
+            def _walk(widget):
+                for child in widget.winfo_children():
+                    yield child
+                    yield from _walk(child)
+
+            listbox = next(w for w in _walk(parent) if isinstance(w, tk.Listbox))
+            buttons = {
+                str(w.cget("text")): w
+                for w in _walk(parent)
+                if isinstance(w, tk.Button)
+            }
+            assert [listbox.get(i) for i in range(listbox.size())] == [
+                "a.wav",
+                "b.wav",
+            ]
+
+            listbox.selection_set(0)
+            buttons["Move down"].invoke()
+
+            assert state.audio_joiner_order.get() == "b.wav,a.wav"
+            assert [listbox.get(i) for i in range(listbox.size())] == [
+                "b.wav",
+                "a.wav",
+            ]
+            assert joiner_config.load_order() == "b.wav,a.wav"
+        finally:
+            suite_config._invalidate_cache()
 
     def test_tag_field_updater_saved_group_precedes_fields_it_fills(self, parent, root):
         from master_driver.ui.cards import tag_field_updater_card

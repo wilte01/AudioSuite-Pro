@@ -3270,3 +3270,111 @@ class TestTagFieldUpdaterSharedPreferences:
         )
         for name in parameters.EXTERNAL_CARD_SETTINGS:
             assert AppState.external_card_setting_aliases[name] == name
+
+
+class TestAudioJoinerSharedPreferences:
+    """Changed in 4.1.0: W4-4 gives Audio Joiner one saved store (D3)."""
+
+    def test_saved_values_seed_a_fresh_card_state(self, cfg_path, root) -> None:
+        from audio_joiner.utils import config as prefs
+
+        prefs.save_order("b.wav,a.wav")
+        prefs.save_output("out.wav")
+        prefs.save_gap_ms("300")
+        prefs.save_crossfade_ms("0")
+        prefs.save_copy(False)
+
+        fresh = AppState(master=root)
+
+        assert fresh.audio_joiner_order.get() == "b.wav,a.wav"
+        assert fresh.audio_joiner_output.get() == "out.wav"
+        assert fresh.audio_joiner_gap_ms.get() == "300"
+        assert fresh.audio_joiner_crossfade_ms.get() == "0"
+        assert fresh.audio_joiner_copy.get() is False
+
+    def test_a_card_change_saves_for_a_fresh_window(self, cfg_path, root) -> None:
+        import tkinter as tk
+
+        from audio_joiner.utils import config as prefs
+        from master_driver.ui.cards import audio_joiner_card
+
+        fresh = AppState(master=root)
+        frame = tk.Frame(root)
+        try:
+            audio_joiner_card.build(frame, fresh)
+            fresh.audio_joiner_order.set("b.wav,a.wav")
+            fresh.audio_joiner_output.set("out.wav")
+            fresh.audio_joiner_gap_ms.set("400")
+            fresh.audio_joiner_crossfade_ms.set("0")
+            fresh.audio_joiner_copy.set(False)
+        finally:
+            frame.destroy()
+
+        assert prefs.load_order() == "b.wav,a.wav"
+        assert prefs.load_output() == "out.wav"
+        assert prefs.load_gap_ms() == "400"
+        assert prefs.load_crossfade_ms() == "0"
+        assert prefs.load_copy() is False
+
+    def test_card_settings_do_not_store_the_shared_keys(self, cfg_path, root) -> None:
+        from audio_joiner.core import parameters
+
+        fresh = AppState(master=root)
+        fresh.audio_joiner_order.set("b.wav")
+        fresh.audio_joiner_gap_ms.set("300")
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, cfg_path, root) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "audio_joiner_order": "OldOrder",
+                        "audio_joiner_output": "old.wav",
+                        "audio_joiner_gap_ms": "400",
+                        "audio_joiner_crossfade_ms": "0",
+                        "audio_joiner_copy": False,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState(master=root)
+
+        assert fresh.audio_joiner_order.get() == "OldOrder"
+        assert fresh.audio_joiner_output.get() == "old.wav"
+        assert fresh.audio_joiner_gap_ms.get() == "400"
+        assert fresh.audio_joiner_crossfade_ms.get() == "0"
+        assert fresh.audio_joiner_copy.get() is False
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["audio_joiner_order"] == "OldOrder"
+        assert data["audio_joiner_output"] == "old.wav"
+        assert data["audio_joiner_gap_ms"] == "400"
+        assert data["audio_joiner_crossfade_ms"] == "0"
+        assert data["audio_joiner_copy"] is False
+        for key in (
+            "audio_joiner_order",
+            "audio_joiner_output",
+            "audio_joiner_gap_ms",
+            "audio_joiner_crossfade_ms",
+            "audio_joiner_copy",
+        ):
+            assert key not in data["card_settings"]
+
+    def test_the_five_state_variables_are_declared_external(self) -> None:
+        from audio_joiner.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name

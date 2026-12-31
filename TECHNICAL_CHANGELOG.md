@@ -17,6 +17,52 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Audio Joiner parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-4).** New
+  `audio_joiner/core/parameters.py` holds the five ordered specs (`ORDER`,
+  `OUTPUT`, `GAP`, `CROSSFADE`, `COPY`), their shared labels, saved keys
+  (`audio_joiner_order`, `audio_joiner_output`, `audio_joiner_gap_ms`,
+  `audio_joiner_crossfade_ms`, `audio_joiner_copy`), defaults, slider bounds
+  and step, the shared output dialog constants (`OUTPUT_DIALOG_TITLE`,
+  `OUTPUT_DIALOG_EXTENSION`, `OUTPUT_DIALOG_FILETYPES`), the `STATE_VARIABLES`,
+  `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES` and
+  `SLIDER_NORMALIZERS` maps, the normalisers and re-exported
+  `canonical_slider_text`/`slider_value_error`. New
+  `audio_joiner/utils/config.py` reads and saves the five values through
+  `suite_config.load_tool_preference` with the old nested card keys as fallback
+  and exposes `PREFERENCE_SAVERS`. `audio_joiner/core/join.py` adds
+  `available_order()`, which lists the saved order's names first and the rest of
+  the folder sorted. New `audio_joiner/ui/rows.py` shares the ordered segment
+  editor, name-text helpers, Move up/Move down/Reload button row, output row,
+  stream-copy switch, Browse save dialog and idempotent preference tracers.
+  `audio_joiner/app.py` seeds its variables from the saved store, applies only
+  given launcher flags for the run, installs traces after the CLI apply,
+  auto-starts only on `--start`, and uses the shared rows and output dialog.
+  `audio_joiner/utils/cli_args.py` records `*_given` flags and
+  `live_mode_given`, makes the last `--copy`/`--no-copy` win while skipping
+  option values, and checks and canonicalizes sliders through the shared
+  definition; `audio_joiner/cli.py` takes its Click defaults from the specs,
+  loads saved preferences when options are omitted, validates every slider,
+  and leaves the store untouched.
+  `master_driver/ui/cards/audio_joiner_card.py` uses the shared editor, rows,
+  dialog and traces (cleaning up its variable traces on destroy);
+  `master_driver/ui/cards/_card_base.py` gives `add_file_row` an optional
+  `label_width`; `master_driver/state/app_state.py` seeds the five variables in
+  `_init_audio_joiner` and declares them external with their aliases; and
+  `master_driver/runner/arg_builder.py` adds `_build_audio_joiner_args`, which
+  resolves the card order against the folder, sends empty order and output
+  values explicitly, and always emits the gap, crossfade and copy choices;
+  `cli_helpers.mode_flag_given` and `parse_driver_handshake` skip named option
+  values, so a value that spells a flag is not read as that flag.
+  `tests/test_parameter_parity.py` adds `EXPECTED_AUDIO_JOINER` and
+  `TestAudioJoinerParity` and makes Audio Joiner live;
+  `tests/test_cli_preference_lock.py` adds the five CLI readers. New
+  `audio_joiner/tests/test_parameters.py`, `test_config.py` and `test_rows.py`;
+  expanded CLI-args, CLI, app, join, card, runner and AppState tests cover the
+  shared store, legacy fallback, real-window/card lifecycle and run-only
+  overrides. Guides, DOCX files and the Audio Joiner setup figure are updated;
+  the changed-in baseline and plan decision log are updated; the real
+  `audio_suite_config.json` was not edited.
 - **Tag Field Updater parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-3).** New
   `tag_field_updater/core/parameters.py` holds the five ordered specs

@@ -18,6 +18,13 @@ Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 (``side=tk.BOTTOM``), below every option and the join explanation, instead of
 above it.  The gap and crossfade are sliders, each printing its current value
 above the track and its accepted range to the right.
+
+Changed in 4.1.0: all five settings read from the shared preference store and
+save on user edit; driver flags are run-only overrides (W4-4).  The Setup tab
+uses the shared rows and ordered segment editor, the output row's Browse
+button opens the shared save dialog, and a driver launch auto-starts only when
+the handshake asks for it.  The shared launcher wrapper parses argv before Tk
+starts, so a refused launch records its reason.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 # Changed in 3.5.1: the join-behaviour explanation becomes a Guide link
@@ -34,23 +41,23 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 from typing import Any
 
+from audio_joiner.core import parameters
 from audio_joiner.core.join import (
-    INPUT_EXTENSIONS,
     REPORT_NAMES,
+    available_order,
     measure_durations,
-    preferred_order,
     run_join,
 )
 from audio_joiner.core.models import JoinSettings
+from audio_joiner.ui import rows as joiner_rows
+from audio_joiner.utils import cli_args
+from audio_joiner.utils import config as joiner_config
 from audio_suite_shared import styles, suite_config, ui_common
 from audio_suite_shared.cli_helpers import was_launched_from_driver
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.exceptions import AudioConfigValueError
-from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
-
-from .utils import cli_args
 
 logger = logging.getLogger(__name__)
 
@@ -79,19 +86,23 @@ class AudioJoinerApp(SuiteApp):
         self,
         root: tk.Tk,
         *,
-        directory: str = "",
-        order: str = "",
-        output: str = "",
-        gap_ms: str = "",
-        crossfade_ms: str = "",
-        copy_when_compatible: bool = True,
-        dry_run: bool = False,
+        apply_argv: bool = True,
+        parsed: cli_args.AudioJoinerArgs | None = None,
     ) -> None:
+        """Build the window, its variables and its worker pump.
+
+        Args:
+            root: The Tk root the window is built in.
+            apply_argv: Whether to apply the Master-Driver handshake from
+                ``sys.argv``.  A caller that already parsed it passes False.
+            parsed: Arguments already parsed by the shared launcher wrapper.
+        """
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
-        self.output_path = tk.StringVar(value="")
-        self.gap_ms = tk.StringVar(value="0")
-        self.crossfade_ms = tk.StringVar(value="0")
-        self.copy_compatible = tk.BooleanVar(value=True)
+        self.order = tk.StringVar(value=joiner_config.load_order())
+        self.output_path = tk.StringVar(value=joiner_config.load_output())
+        self.gap_ms = tk.StringVar(value=joiner_config.load_gap_ms())
+        self.crossfade_ms = tk.StringVar(value=joiner_config.load_crossfade_ms())
+        self.copy_compatible = tk.BooleanVar(value=joiner_config.load_copy())
         self.run_mode = tk.StringVar(value=LIVE_MODE)
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
@@ -99,13 +110,11 @@ class AudioJoinerApp(SuiteApp):
         self.parallel_var = tk.BooleanVar(value=False)
 
         self.controls_panel: DriverControlsPanel | None = None
-        self._launched_from_driver = was_launched_from_driver()
+        self._launched_from_driver = (
+            apply_argv or parsed is not None
+        ) and was_launched_from_driver()
         self._segments: list[Path] = []
         self._durations: dict[Path, int] = {}
-        # The launched order is resolved once the folder is known, because a
-        # file name may itself contain the separator this string uses.
-        self._pending_order = order
-        self._preferred_order: list[str] = []
         self._events: queue.SimpleQueue[tuple[str, Any]] = queue.SimpleQueue()
         self._thread: threading.Thread | None = None
         self._poll_id: str = ""
@@ -113,46 +122,51 @@ class AudioJoinerApp(SuiteApp):
         self._planned_label: tk.Label | None = None
         self._segment_list: tk.Listbox | None = None
 
-        self._apply_cli_args(
-            directory=directory,
-            output=output,
-            gap_ms=gap_ms,
-            crossfade_ms=crossfade_ms,
-            copy_when_compatible=copy_when_compatible,
-            dry_run=dry_run,
-        )
         super().__init__(root)
+        if apply_argv:
+            parsed = cli_args.parse()
+        if parsed is not None:
+            self._apply_cli_args(parsed)
+        # Installed after the CLI override, so a driver flag never saves.
+        joiner_rows.trace_window_preferences(self)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._refresh_segments()
-        if self.folder_path.get() and self._launched_from_driver:
-            self.root.after(500, self._start_join)
 
-    def _apply_cli_args(
-        self,
-        *,
-        directory: str,
-        output: str,
-        gap_ms: str,
-        crossfade_ms: str,
-        copy_when_compatible: bool,
-        dry_run: bool,
-    ) -> None:
-        """Pre-fill the window from the Master Driver / launcher arguments.
+    def _apply_cli_args(self, parsed: cli_args.AudioJoinerArgs) -> None:
+        """Apply only the settings the Master Driver's handshake gave.
 
-        Runs before the shell builds the tabs, so every widget is constructed
-        from the value it will show rather than corrected afterwards.
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the preference traces are installed
+        after this method, and a run start saves nothing (D3, W4-4).
+
+        Args:
+            parsed: Parsed launcher arguments.
         """
-        if directory:
-            self.folder_path.set(directory)
-        if output:
-            self.output_path.set(output)
-        if gap_ms:
-            self.gap_ms.set(gap_ms)
-        if crossfade_ms:
-            self.crossfade_ms.set(crossfade_ms)
-        self.copy_compatible.set(copy_when_compatible)
-        if dry_run:
-            self.run_mode.set(DRY_MODE)
+        if getattr(parsed, "live_mode_given", False) is True:
+            self.run_mode.set(LIVE_MODE if parsed.live_mode else DRY_MODE)
+        self.auto_start_var.set(bool(parsed.auto_start))
+        self.auto_end_var.set(bool(parsed.auto_end))
+        self.clear_logs_var.set(bool(parsed.clear_logs))
+        self.parallel_var.set(bool(parsed.parallel_run))
+
+        if not parsed.folder_path:
+            return
+
+        self.folder_path.set(parsed.folder_path)
+        if getattr(parsed, "order_given", False) is True:
+            self.order.set(parameters.normalize_order(parsed.order))
+        if getattr(parsed, "output_given", False) is True:
+            self.output_path.set(parameters.normalize_output(parsed.output))
+        if getattr(parsed, "gap_ms_given", False) is True:
+            self.gap_ms.set(parameters.normalize_gap_ms(parsed.gap_ms))
+        if getattr(parsed, "crossfade_ms_given", False) is True:
+            self.crossfade_ms.set(
+                parameters.normalize_crossfade_ms(parsed.crossfade_ms)
+            )
+        if getattr(parsed, "copy_given", False) is True:
+            self.copy_compatible.set(bool(parsed.copy))
+        if parsed.auto_start:
+            self.root.after(500, self._start_join)
 
     # ── Setup tab ─────────────────────────────────────────────────────────────
 
@@ -219,92 +233,29 @@ class AudioJoinerApp(SuiteApp):
         ).pack(anchor="w")
 
     def _build_segment_rows(self, parent: tk.Frame) -> None:
-        """Emit the segment list and the buttons that reorder it."""
-        row = tk.Frame(parent, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=2)
-
-        holder = tk.Frame(row, bg=styles.BG_WHITE)
-        holder.pack(side=tk.LEFT)
-        self._segment_list = tk.Listbox(
-            holder,
-            height=7,
-            width=58,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectbackground=styles.get_main(),
+        """Emit the shared segment editor, its buttons and the output row."""
+        _row, self._segment_list = joiner_rows.segments_row(
+            parent, label_width=24, height=7
         )
-        self._segment_list.pack(side=tk.LEFT, fill="y")
-
-        buttons = tk.Frame(row, bg=styles.BG_WHITE)
-        buttons.pack(side=tk.LEFT, padx=8, anchor="n")
-        for label, command in (
-            ("Move up", lambda: self._move(-1)),
-            ("Move down", lambda: self._move(1)),
-            ("Reload", self._reload_segments),
-        ):
-            tk.Button(
-                buttons,
-                text=label,
-                command=command,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_LIGHT,
-                fg=styles.FG_MAIN,
-                relief="flat",
-                padx=6,
-            ).pack(fill="x", pady=1)
-
-        row = tk.Frame(parent, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=2)
-        tk.Label(
-            row,
-            text="Join into:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=22,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            row,
-            textvariable=self.output_path,
-            width=42,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-        tk.Button(
-            row,
-            text="Browse",
-            command=self._browse_output,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_LIGHT,
-            fg=styles.FG_MAIN,
-            relief="flat",
-            padx=6,
-        ).pack(side=tk.LEFT)
+        joiner_rows.button_row(
+            parent,
+            (
+                ("Move up", lambda: self._move(-1)),
+                ("Move down", lambda: self._move(1)),
+                ("Reload", self._reload_segments),
+            ),
+        )
+        joiner_rows.output_row(
+            parent, self.output_path, self._browse_output, label_width=24
+        )
 
     def _build_boundary_rows(self, parent: tk.Frame) -> None:
         """Emit the gap, crossfade and stream-copy controls."""
-        ui_common.slider_row(
-            parent, "Gap (ms)", self.gap_ms, 0, 10000, 100, label_width=22
+        joiner_rows.spec_slider_row(parent, parameters.GAP, self.gap_ms, label_width=24)
+        joiner_rows.spec_slider_row(
+            parent, parameters.CROSSFADE, self.crossfade_ms, label_width=24
         )
-        ui_common.slider_row(
-            parent, "Crossfade (ms)", self.crossfade_ms, 0, 10000, 100, label_width=22
-        )
-
-        tk.Checkbutton(
-            parent,
-            text="Stream-copy when every segment already matches the first file",
-            variable=self.copy_compatible,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=(0, 4))
+        joiner_rows.stream_copy_switch(parent, self.copy_compatible)
 
     # ── Segment order ─────────────────────────────────────────────────────────
 
@@ -316,40 +267,35 @@ class AudioJoinerApp(SuiteApp):
             self._refresh_segments()
 
     def _browse_output(self) -> None:
-        chosen = filedialog.asksaveasfilename(
-            initialdir=self.output_path.get() or self.folder_path.get() or ""
+        """Open the shared output save dialog, starting beside the current file."""
+        current = self.output_path.get().strip()
+        folder = os.path.dirname(current)
+        if not folder or not os.path.isdir(folder):
+            folder = self.folder_path.get().strip()
+        chosen = joiner_rows.browse_output_dialog(
+            folder, os.path.basename(current) if current else ""
         )
         if chosen:
             self.output_path.set(chosen)
 
     def _reload_segments(self) -> None:
         """Re-read the folder, keeping any order the user already chose."""
-        kept = [path.name for path in self._segments]
-        self._preferred_order = kept
-        self._refresh_segments()
+        kept = joiner_rows.segment_names_text([path.name for path in self._segments])
+        self._refresh_segments(kept)
+        if self._segments:
+            self.order.set(
+                joiner_rows.segment_names_text([path.name for path in self._segments])
+            )
 
-    def _refresh_segments(self) -> None:
-        """Fill the list from the folder, honouring the preferred order first."""
+    def _refresh_segments(self, order: str | None = None) -> None:
+        """Fill the list from the folder, the saved order first, then sorted."""
         folder = self.folder_path.get().strip()
+        wanted = self.order.get() if order is None else order
         self._segments = []
         self._durations = {}
         if folder and os.path.isdir(folder):
-            found = sorted(
-                path
-                for path in Path(folder).iterdir()
-                if path.is_file() and path.suffix.lower() in INPUT_EXTENSIONS
-            )
-            by_name = {path.name: path for path in found}
-            if self._pending_order:
-                self._preferred_order = [
-                    path.name
-                    for path in preferred_order(Path(folder), self._pending_order)
-                ]
-                self._pending_order = ""
-            ordered = [
-                by_name.pop(name) for name in self._preferred_order if name in by_name
-            ]
-            ordered.extend(by_name[name] for name in sorted(by_name))
+            names = available_order(folder, wanted)
+            ordered = [Path(folder) / name for name in names]
             self._segments = ordered
             try:
                 durations = measure_durations(ordered)
@@ -396,6 +342,9 @@ class AudioJoinerApp(SuiteApp):
             self._segments[index],
         )
         self._render_segments()
+        self.order.set(
+            joiner_rows.segment_names_text([path.name for path in self._segments])
+        )
         self._segment_list.selection_set(target)
         self._segment_list.see(target)
 
@@ -628,20 +577,12 @@ def plan_total(
 
 
 def main() -> None:
-    """Parse the launcher argv, pre-fill the window and enter the mainloop."""
+    """Parse the launcher argv, build the window and enter the mainloop."""
+    from audio_suite_shared.launcher import parse_cli_args
     from audio_suite_shared.styles import bootstrap_theme
 
-    args = parse_cli_args(cli_args.parse)
+    parsed = parse_cli_args(cli_args.parse)
     root = tk.Tk()
     bootstrap_theme()
-    AudioJoinerApp(
-        root,
-        directory=args.folder_path,
-        order=args.order,
-        output=args.output,
-        gap_ms=args.gap_ms,
-        crossfade_ms=args.crossfade_ms,
-        copy_when_compatible=args.copy,
-        dry_run=getattr(args, "live_mode", True) is False,
-    )
+    AudioJoinerApp(root, apply_argv=False, parsed=parsed)
     root.mainloop()

@@ -11,21 +11,52 @@ Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
 Changed in 3.7.0: the Output file row follows the segment order and precedes
 the gap and crossfade sliders, mirroring the window (D43).
+
+Changed in 4.1.0: every label, bound and default comes from the shared Audio
+Joiner parameter definition (W4-4).  The comma Entry is replaced by the
+window's ordered segment-list editor (Move up, Move down, Reload), the output
+row opens the same save dialog, and every setting saves through the shared
+preference store when the user changes it.  Rebuilding the card does not stack
+duplicate preference traces.
 """
 
+import os
 import tkinter as tk
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
+from audio_joiner.core import parameters
+from audio_joiner.core.join import available_order
+from audio_joiner.ui import rows as joiner_rows
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
 from master_driver.ui.cards._card_base import (
     add_file_row,
-    add_slider_row,
+    add_spec_slider_row,
     build_card_shell,
 )
+
+
+def _folder_text(state: "AppState") -> str:
+    """Return the batch folder the card resolves its segment order against."""
+    variable = getattr(state, "dir_path", None)
+    if isinstance(variable, tk.Variable):
+        return str(variable.get()).strip()
+    return ""
+
+
+def _scan_order(state: "AppState") -> list[str]:
+    """Return the card's segment names in editor order.
+
+    A blank or missing folder has no names to list, so the order text is not
+    split on commas into bogus rows; the saved order stays in the variable.
+    """
+    folder = _folder_text(state)
+    if not folder or not os.path.isdir(folder):
+        return []
+    return available_order(folder, str(state.audio_joiner_order.get()).strip())
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -39,71 +70,113 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
 
-        row = tk.Frame(body, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=1)
-        tk.Label(
-            row,
-            text="Segments (comma names):",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=24,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            row,
-            textvariable=state.audio_joiner_order,
-            width=22,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        _row, listbox = joiner_rows.segments_row(body, label_width=24, height=7)
+        joiner_rows.sync_listbox(listbox, _scan_order(state))
+        syncing = [False]
 
-        # Changed in 3.7.0: the output file follows the segments and precedes
-        # the gap and crossfade sliders, mirroring the window (D43).
+        def _sync_from_state(*_args: object) -> None:
+            """Mirror an external order or folder change into the list."""
+            if syncing[0]:
+                return
+            joiner_rows.sync_listbox(listbox, _scan_order(state))
+
+        def _write_order(names: list[str]) -> None:
+            """Write names once to the shared variable and sync the list."""
+            syncing[0] = True
+            try:
+                state.audio_joiner_order.set(joiner_rows.segment_names_text(names))
+            finally:
+                syncing[0] = False
+            joiner_rows.sync_listbox(listbox, names)
+
+        def _move(delta: int) -> None:
+            """Swap the selected entry with its neighbour."""
+            names = joiner_rows.read_listbox(listbox)
+            selection = listbox.curselection()
+            if not selection:
+                return
+            index = int(selection[0])
+            target = index + delta
+            if not 0 <= target < len(names):
+                return
+            names[index], names[target] = names[target], names[index]
+            _write_order(names)
+            listbox.selection_clear(0, tk.END)
+            listbox.selection_set(target)
+            listbox.see(target)
+
+        def _reload() -> None:
+            """Re-read the folder, keeping the current list order."""
+            folder = _folder_text(state)
+            if not folder or not os.path.isdir(folder):
+                joiner_rows.sync_listbox(listbox, [])
+                return
+            current = joiner_rows.segment_names_text(joiner_rows.read_listbox(listbox))
+            names = available_order(folder, current)
+            joiner_rows.sync_listbox(listbox, names)
+            full = joiner_rows.segment_names_text(names)
+            if names and full != state.audio_joiner_order.get():
+                _write_order(names)
+
+        joiner_rows.button_row(
+            body,
+            (
+                ("Move up", lambda: _move(-1)),
+                ("Move down", lambda: _move(1)),
+                ("Reload", _reload),
+            ),
+        )
+
+        order_trace = state.audio_joiner_order.trace_add("write", _sync_from_state)
+        folder_var = getattr(state, "dir_path", None)
+        folder_trace = ""
+        if isinstance(folder_var, tk.Variable):
+            folder_trace = folder_var.trace_add("write", _sync_from_state)
+
+        def _cleanup(event: tk.Event[tk.Misc]) -> None:
+            """Drop the variable traces when this editor is destroyed."""
+            if event.widget is not listbox:
+                return
+            try:
+                state.audio_joiner_order.trace_remove("write", order_trace)
+            except tk.TclError:
+                pass
+            if folder_trace and isinstance(folder_var, tk.Variable):
+                try:
+                    folder_var.trace_remove("write", folder_trace)
+                except tk.TclError:
+                    pass
+
+        listbox.bind("<Destroy>", _cleanup, add="+")
+
         add_file_row(
             body,
             state,
-            "Output file (optional):",
+            parameters.OUTPUT.label,
             "audio_joiner_output",
-            title="Select Joined Output File",
-            defaultextension=".wav",
-            filetypes=[("WAV files", "*.wav"), ("All files", "*.*")],
+            title=parameters.OUTPUT_DIALOG_TITLE,
+            defaultextension=parameters.OUTPUT_DIALOG_EXTENSION,
+            filetypes=list(parameters.OUTPUT_DIALOG_FILETYPES),
+            label_width=24,
         )
 
-        add_slider_row(
+        add_spec_slider_row(
             body,
             state,
-            "Gap (ms):",
+            parameters.GAP,
             "audio_joiner_gap_ms",
-            from_=0,
-            to=10000,
-            resolution=100,
             label_width=24,
         )
-        add_slider_row(
+        add_spec_slider_row(
             body,
             state,
-            "Crossfade (ms):",
+            parameters.CROSSFADE,
             "audio_joiner_crossfade_ms",
-            from_=0,
-            to=10000,
-            resolution=100,
             label_width=24,
         )
 
-        tk.Checkbutton(
-            body,
-            text="Stream-copy when every segment already matches",
-            variable=state.audio_joiner_copy,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=(4, 0))
+        joiner_rows.stream_copy_switch(body, state.audio_joiner_copy)
+        joiner_rows.trace_card_preferences(state)
 
     build_card_shell(
         parent,

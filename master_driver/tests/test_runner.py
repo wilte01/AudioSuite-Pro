@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W4-4 Audio Joiner resolves its order against the folder and
+# sends its boundary and copy choices explicitly.
 # Changed in 4.1.0: W4-3 Tag Field Updater sends its fill choice explicitly.
 # Changed in 4.1.0: W2-2 destination message; W3-2 apply-gain; UNDO args lock (3.5.1).
 # Changed in 3.5.1: the Album Art Normalizer batch step follows the UTIL Mode.
@@ -1170,6 +1172,53 @@ class TestBuildUtilityArgs:
         args = next(e for e in args_list if e[1].id == "track_splitter")[2]
         assert args == []
         assert "Unknown naming field" in args.reason
+
+    def test_audio_joiner_sends_zero_boundaries_and_explicit_copy(self):
+        """Changed in 4.1.0: W4-4 sends card values so saved ones do not leak."""
+        state = _make_state()
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "audio_joiner")[2]
+
+        assert args[args.index("--order") + 1] == ""
+        assert args[args.index("--output") + 1] == ""
+        assert args[args.index("--gap-ms") + 1] == "0"
+        assert args[args.index("--crossfade-ms") + 1] == "0"
+        assert "--copy" in args
+        assert "--no-copy" not in args
+
+    def test_audio_joiner_sends_the_cards_values(self):
+        state = _make_state()
+        state.audio_joiner_output = _str_var(" D:/out.wav ")
+        state.audio_joiner_gap_ms = _str_var("300")
+        state.audio_joiner_crossfade_ms = _str_var("0")
+        state.audio_joiner_copy = _bool_var(False)
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "audio_joiner")[2]
+
+        assert args[args.index("--output") + 1] == "D:/out.wav"
+        assert args[args.index("--gap-ms") + 1] == "300"
+        assert args[args.index("--crossfade-ms") + 1] == "0"
+        assert "--no-copy" in args
+        assert "--copy" not in args
+
+    def test_audio_joiner_resolves_the_order_against_the_folder(self, tmp_path):
+        state = _make_state(dir_path=str(tmp_path))
+        names = ["1-03 Johnny, Don't Do It.mp3", "b.wav"]
+        for name in names:
+            (tmp_path / name).write_bytes(b"")
+        state.audio_joiner_order = _str_var(names[0])
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "audio_joiner")[2]
+
+        assert args[args.index("--order") + 1] == f"{names[0]},{names[1]}"
+
+    def test_audio_joiner_sends_an_empty_order_when_it_resolves_empty(self, tmp_path):
+        state = _make_state(dir_path=str(tmp_path))
+        state.audio_joiner_order = _str_var("gone.wav")
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "audio_joiner")[2]
+
+        assert args[args.index("--order") + 1] == ""
 
     def test_spectral_viewer_bad_window_reports_its_reason(self):
         """Changed in 3.4.0: typed bounds block with the viewer's reason."""

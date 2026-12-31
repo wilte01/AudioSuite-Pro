@@ -6,6 +6,7 @@ seams are checked by the queue they fill (the widget writes happen in the
 poller, which the callback-payload contract covers).
 
 Changed in 2.5.0: new module (F-E5).
+Changed in 4.1.0: locks saved preferences, run-only flags and launcher parsing (W4-4).
 """
 
 from __future__ import annotations
@@ -22,13 +23,30 @@ import pytest
 from pydub import AudioSegment
 
 from audio_joiner.app import AudioJoinerApp, plan_total
+from audio_joiner.core import parameters
 from audio_joiner.core.join import REPORT_NAMES, run_join
 from audio_joiner.core.models import JoinSettings
+from audio_joiner.ui import rows as joiner_rows
+from audio_joiner.utils import config as joiner_config
+from audio_suite_shared import suite_config
 from audio_suite_shared.exceptions import AudioConfigValueError
 from tests.quick_help import guide_link_pairs, iter_widgets
 from tests.tk_cleanup import destroy_tk_tree
 
 SAMPLE_RATE = 44_100
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep preference reads and writes away from the developer's config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 def _var(value: str) -> MagicMock:
@@ -73,6 +91,7 @@ class TestOrder:
         app._segment_list = MagicMock()
         app._segment_list.curselection.return_value = (selection,)
         app._planned_label = MagicMock()
+        app.order = _var("")
         app.gap_ms = _var("0")
         app.crossfade_ms = _var("0")
         app.copy_compatible = MagicMock()
@@ -98,6 +117,23 @@ class TestOrder:
             "a.wav",
             "b.wav",
         ]
+
+    def test_moving_a_segment_saves_the_new_order(self) -> None:
+        app = object.__new__(AudioJoinerApp)
+        app._segments = [Path("a.wav"), Path("b.wav")]
+        app._durations = {}
+        app._segment_list = MagicMock()
+        app._segment_list.curselection.return_value = (0,)
+        app._planned_label = MagicMock()
+        app.order = MagicMock()
+        app.gap_ms = _var("0")
+        app.crossfade_ms = _var("0")
+        app.copy_compatible = MagicMock()
+        app.copy_compatible.get.return_value = True
+
+        app._move(1)
+
+        app.order.set.assert_called_once_with("b.wav,a.wav")
 
     def test_the_planned_length_sums_the_measured_segments(self) -> None:
         segments = [Path("a.wav"), Path("b.wav")]
@@ -230,3 +266,192 @@ class TestGuideLinks:
         )
         texts = [str(w.cget("text")) for w in widgets if "text" in w.keys()]
         assert not any("A straight join is a stream copy" in t for t in texts)
+
+
+class TestLauncher:
+    """W4-4: a refused launch is recorded before any window exists."""
+
+    def test_a_refused_launch_is_recorded_before_tk_starts(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import audio_joiner.app as app_module
+        from audio_suite_shared import launcher
+
+        recorded: list[tuple[str, str]] = []
+        monkeypatch.setattr(
+            launcher,
+            "record_launch_failure",
+            lambda script, reason: recorded.append((script, reason)),
+        )
+        monkeypatch.setattr(
+            sys, "argv", ["Audio_Joiner.pyw", str(tmp_path), "--gap-ms", "150"]
+        )
+        monkeypatch.setattr(app_module.tk, "Tk", lambda: pytest.fail("Tk started"))
+
+        with pytest.raises(SystemExit) as exc:
+            app_module.main()
+
+        assert exc.value.code == 1
+        assert recorded and "--gap-ms" in recorded[0][1]
+
+
+class TestWindowPreferences:
+    """W4-4: the window opens on saved values and saves user edits."""
+
+    def test_saved_values_seed_a_fresh_window(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        joiner_config.save_order("b.wav,a.wav")
+        joiner_config.save_output("out.wav")
+        joiner_config.save_gap_ms("300")
+        joiner_config.save_crossfade_ms("0")
+        joiner_config.save_copy(False)
+        monkeypatch.setattr(sys, "argv", ["audio_joiner"])
+
+        app = AudioJoinerApp(app_root)
+
+        assert app.order.get() == "b.wav,a.wav"
+        assert app.output_path.get() == "out.wav"
+        assert app.gap_ms.get() == "300"
+        assert app.crossfade_ms.get() == "0"
+        assert app.copy_compatible.get() is False
+
+    def test_user_edits_save_to_the_shared_store(
+        self, app_root: tk.Toplevel, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(sys, "argv", ["audio_joiner"])
+        app = AudioJoinerApp(app_root)
+
+        app.order.set("b.wav,a.wav")
+        app.output_path.set("out.wav")
+        app.gap_ms.set("400")
+        app.crossfade_ms.set("0")
+        app.copy_compatible.set(False)
+
+        assert joiner_config.load_order() == "b.wav,a.wav"
+        assert joiner_config.load_output() == "out.wav"
+        assert joiner_config.load_gap_ms() == "400"
+        assert joiner_config.load_copy() is False
+
+    def test_driver_flags_override_for_the_run_and_do_not_save(
+        self,
+        app_root: tk.Toplevel,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        joiner_config.save_order("a.wav,b.wav")
+        joiner_config.save_output("saved.wav")
+        joiner_config.save_gap_ms("300")
+        joiner_config.save_crossfade_ms("0")
+        joiner_config.save_copy(True)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Audio_Joiner.pyw",
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--order",
+                "b.wav,a.wav",
+                "--output",
+                "run.wav",
+                "--gap-ms",
+                "500",
+                "--no-copy",
+            ],
+        )
+
+        app = AudioJoinerApp(app_root)
+
+        assert app.order.get() == "b.wav,a.wav"
+        assert app.output_path.get() == "run.wav"
+        assert app.gap_ms.get() == "500"
+        assert app.copy_compatible.get() is False
+        assert app.run_mode.get() == "Dry Run"
+        assert joiner_config.load_order() == "a.wav,b.wav"
+        assert joiner_config.load_output() == "saved.wav"
+        assert joiner_config.load_gap_ms() == "300"
+        assert joiner_config.load_copy() is True
+
+    def test_the_segment_editor_follows_the_folder_and_saves_its_order(
+        self,
+        app_root: tk.Toplevel,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        for name in ("a.wav", "b.wav"):
+            (tmp_path / name).write_bytes(b"")
+        joiner_config.save_order("b.wav")
+        monkeypatch.setattr(
+            "audio_joiner.app.measure_durations",
+            lambda paths: tuple(1000 for _ in paths),
+        )
+        monkeypatch.setattr(sys, "argv", ["audio_joiner"])
+        app = AudioJoinerApp(app_root)
+        app.folder_path.set(str(tmp_path))
+
+        app._refresh_segments()
+
+        assert [path.name for path in app._segments] == ["b.wav", "a.wav"]
+        assert app._segment_list is not None
+        assert app._segment_list.get(0, tk.END) == (
+            "b.wav  00:01.000",
+            "a.wav  00:01.000",
+        )
+        app._segment_list.selection_set(0)
+        app._move(1)
+        assert app.order.get() == "a.wav,b.wav"
+        (tmp_path / "c.wav").write_bytes(b"")
+        app._reload_segments()
+        assert app.order.get() == "a.wav,b.wav,c.wav"
+        assert [path.name for path in app._segments] == [
+            "a.wav",
+            "b.wav",
+            "c.wav",
+        ]
+        app.folder_path.set(str(tmp_path / "missing"))
+        app._reload_segments()
+        assert app.order.get() == "a.wav,b.wav,c.wav"
+
+    def test_browse_output_uses_the_shared_dialog_settings(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            joiner_rows.filedialog,
+            "asksaveasfilename",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        stub = object.__new__(AudioJoinerApp)
+        stub.output_path = _var(str(tmp_path / "chosen.wav"))
+        stub.folder_path = _var(str(tmp_path))
+
+        AudioJoinerApp._browse_output(stub)
+
+        assert calls[-1]["title"] == parameters.OUTPUT_DIALOG_TITLE
+        assert calls[-1]["initialdir"] == str(tmp_path)
+        assert calls[-1]["initialfile"] == "chosen.wav"
+        assert calls[-1]["defaultextension"] == ".wav"
+        assert calls[-1]["filetypes"] == [
+            ("WAV files", "*.wav"),
+            ("All files", "*.*"),
+        ]
+
+    def test_browse_output_falls_back_to_the_source_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            joiner_rows.filedialog,
+            "asksaveasfilename",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        stub = object.__new__(AudioJoinerApp)
+        stub.output_path = _var("name.wav")
+        stub.folder_path = _var(str(tmp_path))
+
+        AudioJoinerApp._browse_output(stub)
+
+        assert calls[-1]["initialdir"] == str(tmp_path)
+        assert calls[-1]["initialfile"] == "name.wav"

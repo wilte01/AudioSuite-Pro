@@ -29,7 +29,7 @@ output folder.
 1. On the Setup tab, select the folder holding the segments, or use the restored last folder.
 1. Check the segment list: it lists the folder's audio files in join order. Use Move up and Move down to reorder, and Reload after adding files.
 1. Leave the Gap and Crossfade sliders at 0 for a straight join, or raise one of them. They describe the same boundary two ways, so a run uses one or the other.
-1. Name the output file in Join into, or leave it empty to write the first segment's name with `_joined` beside the originals.
+1. Name the output file in **Output file (optional):**, or leave it empty to write the first segment's name with `_joined` beside the originals.
 1. Click **Join Segments**.
 1. View the Results tab for the segment count, the joined length and the writer (stream copy or re-encode), then open the folder to check the file.
 
@@ -42,7 +42,7 @@ way to check the order and the settings before a long join.
 
 - **Source folder:** The folder holding the segments. It is read for the supported audio extensions, and the list shows each file with its measured length.
 - **Segment list:** The join order, top to bottom. Move up and Move down reorder the selected entry; Reload re-reads the folder and keeps the order you chose.
-- **Join into:** The file the join is written to. Empty writes the first segment's stem with `_joined` beside it, so no segment is ever replaced. A name the filesystem accepts is used as typed, including commas, apostrophes and brackets; only characters no filesystem can hold are refused, with the offending name in the message.
+- **Output file (optional):** The file the join is written to. Empty writes the first segment's stem with `_joined` beside it, so no segment is ever replaced. A name the filesystem accepts is used as typed, including commas, apostrophes and brackets; only characters no filesystem can hold are refused, with the offending name in the message. Browse opens the shared save dialog with the WAV file filter.
 - **Gap (ms):** A slider from 0 to 10,000 ms in 100 ms steps, showing the chosen gap above its track and the span at its right. It inserts silence at every boundary.
 - **Crossfade (ms):** A slider from 0 to 10,000 ms in 100 ms steps, showing the chosen overlap above its track and the span at its right. It applies an equal-power overlap at every boundary. The outgoing tail and the incoming head are faded by a cosine and a sine over the same quarter turn, so correlated audio keeps its level instead of dipping.
 - **Stream-copy when every segment already matches the first file:** On by default. It lets a straight join run without re-encoding; turning it off re-encodes anyway.
@@ -135,11 +135,16 @@ tags were not written rather than claiming they were.
 
 ## Master Driver Use
 
-From the Master Driver, open UTIL and select Audio Joiner. The card carries the
-segment order (**Segments (comma names)**), the **Gap (ms)** and **Crossfade
-(ms)** sliders, an optional **Output file** and the **Stream-copy when every
-segment already matches** switch, and the batch passes those choices to the
-window. A driven launch can auto-start and displays inherited controls.
+From the Master Driver, open UTIL and select Audio Joiner. The card shows the
+same input controls as the window in the same order: **Segments:** with the ordered
+list editor (**Move up**, **Move down** and **Reload**), **Output file
+(optional):** with the same Browse dialog, **Gap (ms):**, **Crossfade (ms):**
+and **Stream-copy when every segment already matches the first file**. The
+card and the window save the five settings in one shared place, so either
+surface opens on the value the other last saved. A change saves at once,
+opening the card or window saves nothing, and a batch passes its card values to
+the run without changing the saved values. A driven launch can auto-start and
+displays inherited controls.
 
 ## Command Line
 
@@ -150,10 +155,13 @@ python -m audio_suite_shared.cli_app join "D:\Music\Live Set" --gap-ms 800 --dry
 python -m audio_suite_shared.cli_app join "D:\Music\Live Set" --json
 ```
 
-`--order` names the files inside the folder, in join order; leave it out to join
-every supported file in name order. `--output` names the joined file, `--gap-ms`
+`--order` names the files inside the folder, in join order; leave it out to use
+the saved order, or every supported file in name order when none is saved.
+`--output` names the joined file, `--gap-ms`
 inserts silence, `--crossfade-ms` overlaps, `--no-copy` forces a re-encode and
-`--dry` writes nothing. The command exits 0 for a clean run, 1 when the join
+`--dry` writes nothing. An option you leave out uses the value last saved by
+the window or card; an option you give overrides it for that run only and does
+not change the saved value. The command exits 0 for a clean run, 1 when the join
 failed, and 2 for a usage error.
 
 ## Troubleshooting

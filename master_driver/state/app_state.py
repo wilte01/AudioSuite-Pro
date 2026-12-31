@@ -35,6 +35,10 @@ Changed in 2.6.0: ``key_duration`` and ``mood_duration`` start at the shared
 Changed in 2.3.0: carries the duplicate_finder and restoration module toggles (F-02,
 F-08a).
 
+Changed in 4.1.0: W4-4 seeds the Audio Joiner's five settings from the shared
+saved store and marks them external to the nested card settings, so the window
+and card read and write one saved value per setting (D3).
+
 Changed in 2.3.1 (U-03, released in 2.6.0): the five DSP tools' option variables
 (``declick_*``, ``trimmer_*``, ``nr_*``, ``enhancer_*``, ``normalizer_*``) go with
 their cards; the toggles follow ``driver_manifests``, so they go too.
@@ -148,6 +152,13 @@ from audio_fingerprinter.core.parameters import (
 )
 from audio_fingerprinter.utils import api_key as fingerprinter_api_key_store
 from audio_fingerprinter.utils import prefs as fingerprinter_prefs
+from audio_joiner.core.parameters import (
+    CARD_SETTING_ALIASES as AUDIO_JOINER_CARD_SETTING_ALIASES,
+)
+from audio_joiner.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as AUDIO_JOINER_EXTERNAL_CARD_SETTINGS,
+)
+from audio_joiner.utils import config as audio_joiner_config
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.tool_plugin import get_registry
 from bpm_analyzer.core.parameters import (
@@ -462,6 +473,7 @@ class AppState:
         + ALBUM_ART_SYNC_EXTERNAL_CARD_SETTINGS
         + BPM_EXTERNAL_CARD_SETTINGS
         + ALBUM_GENRE_EXTERNAL_CARD_SETTINGS
+        + AUDIO_JOINER_EXTERNAL_CARD_SETTINGS
         + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
         + CONVERTER_EXTERNAL_CARD_SETTINGS
@@ -483,6 +495,7 @@ class AppState:
         **ALBUM_ART_SYNC_CARD_SETTING_ALIASES,
         **ALBUM_GENRE_CARD_SETTING_ALIASES,
         **BPM_CARD_SETTING_ALIASES,
+        **AUDIO_JOINER_CARD_SETTING_ALIASES,
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
         **GENRE_SYNC_CARD_SETTING_ALIASES,
@@ -505,6 +518,33 @@ class AppState:
             variables live in the same interpreter as the widgets that
             display them.
     """
+
+    def _init_audio_joiner(self, master: tk.Misc | None) -> None:
+        """Create the Audio Joiner card's saved settings.
+
+        Kept out of ``__init__`` so that method stays inside its statement
+        budget as tools are added.
+
+        Args:
+            master: The Tk master the variables are bound to.
+        """
+        # Changed in 4.1.0: W4-4 seeds all five settings from the shared saved
+        # store, so the card opens on what the window saved (D3).
+        self.audio_joiner_order = tk.StringVar(
+            master, value=audio_joiner_config.load_order()
+        )
+        self.audio_joiner_output = tk.StringVar(
+            master, value=audio_joiner_config.load_output()
+        )
+        self.audio_joiner_gap_ms = tk.StringVar(
+            master, value=audio_joiner_config.load_gap_ms()
+        )
+        self.audio_joiner_crossfade_ms = tk.StringVar(
+            master, value=audio_joiner_config.load_crossfade_ms()
+        )
+        self.audio_joiner_copy = tk.BooleanVar(
+            master, value=audio_joiner_config.load_copy()
+        )
 
     def _init_tag_field_updater(self, master: tk.Misc | None) -> None:
         """Create the Tag Field Updater card's saved settings.
@@ -1057,11 +1097,9 @@ class AppState:
 
         # Changed in 2.5.0: the Audio Joiner's boundary settings (F-E5).  Its
         # module toggle comes from the registry like every other tool's.
-        self.audio_joiner_order = tk.StringVar(master, value="")
-        self.audio_joiner_output = tk.StringVar(master, value="")
-        self.audio_joiner_gap_ms = tk.StringVar(master, value="0")
-        self.audio_joiner_crossfade_ms = tk.StringVar(master, value="0")
-        self.audio_joiner_copy = tk.BooleanVar(master, value=True)
+        # Changed in 4.1.0: W4-4 seeds all five settings from the shared saved
+        # store in their own helper (D3).
+        self._init_audio_joiner(master)
 
         # ── CUE Sheet Generator controls ─────────────────────────────────────
         # Changed in 3.4.0: the sheet file and the two album fields the window

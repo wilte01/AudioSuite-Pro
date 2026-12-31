@@ -1,6 +1,7 @@
 """Tests for ``audiosuite join``.
 
 Changed in 2.5.0: new module (F-E5).
+Changed in 4.1.0: locks saved preferences, run-only flags and slider checks (W4-4).
 """
 
 from __future__ import annotations
@@ -13,9 +14,23 @@ import pytest
 from click.testing import CliRunner
 from pydub import AudioSegment
 
+from audio_suite_shared import suite_config
 from audio_suite_shared.cli_app import cli
 
 SAMPLE_RATE = 44_100
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep preference reads and writes away from the developer's config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 def _tone(duration_ms: int, frequency: int) -> AudioSegment:
@@ -104,3 +119,115 @@ class TestRun:
         payload = json.loads(result.stdout)
         assert payload["segments"] == 2
         assert payload["output"].endswith("b_joined.wav")
+
+
+class TestSavedPreferences:
+    """W4-4: an omitted flag uses the saved setting; a given flag wins one run."""
+
+    def test_omitted_flags_use_the_saved_preferences(self, library: Path) -> None:
+        from audio_joiner.utils import config as prefs
+
+        prefs.save_order("b.wav")
+        prefs.save_output(str(library / "picked.wav"))
+        prefs.save_gap_ms("100")
+        prefs.save_crossfade_ms("0")
+        prefs.save_copy(True)
+
+        result = CliRunner().invoke(cli, ["join", str(library), "--dry", "--json"])
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["duration_ms"] == 900
+        assert payload["output"].endswith("picked.wav")
+
+    def test_a_saved_order_is_resolved_against_the_folder(self, library: Path) -> None:
+        from audio_joiner.utils import config as prefs
+
+        prefs.save_order("b.wav")
+
+        result = CliRunner().invoke(cli, ["join", str(library), "--live", "--json"])
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["output"].endswith("b_joined.wav")
+        assert prefs.load_order() == "b.wav"
+
+    def test_a_saved_no_copy_is_used_when_the_flag_is_omitted(
+        self, library: Path
+    ) -> None:
+        from audio_joiner.utils import config as prefs
+
+        prefs.save_copy(False)
+
+        result = CliRunner().invoke(cli, ["join", str(library), "--dry", "--json"])
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["reencoded"] is True
+        assert prefs.load_copy() is False
+
+    def test_explicit_flags_override_for_one_run_and_do_not_save(
+        self, library: Path
+    ) -> None:
+        from audio_joiner.utils import config as prefs
+
+        prefs.save_order("b.wav,a.wav")
+        prefs.save_output(str(library / "saved.wav"))
+        prefs.save_gap_ms("300")
+        prefs.save_crossfade_ms("0")
+        prefs.save_copy(False)
+
+        result = CliRunner().invoke(
+            cli,
+            [
+                "join",
+                str(library),
+                "--dry",
+                "--json",
+                "--order",
+                "a.wav,b.wav",
+                "--output",
+                str(library / "run.wav"),
+                "--gap-ms",
+                "0",
+                "--copy",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["duration_ms"] == 800
+        assert payload["reencoded"] is False
+        assert payload["output"].endswith("run.wav")
+        assert prefs.load_order() == "b.wav,a.wav"
+        assert prefs.load_output() == str(library / "saved.wav")
+        assert prefs.load_gap_ms() == "300"
+        assert prefs.load_copy() is False
+
+    def test_saved_gap_and_crossfade_together_are_refused(self, library: Path) -> None:
+        from audio_joiner.utils import config as prefs
+
+        prefs.save_gap_ms("100")
+        prefs.save_crossfade_ms("100")
+
+        result = CliRunner().invoke(cli, ["join", str(library), "--dry"])
+
+        assert result.exit_code == 2
+        assert "not both" in result.output
+
+    @pytest.mark.parametrize(
+        ("flag", "value"),
+        [
+            ("--gap-ms", "-100"),
+            ("--gap-ms", "10500"),
+            ("--gap-ms", "150"),
+            ("--crossfade-ms", "150"),
+        ],
+    )
+    def test_a_boundary_outside_the_shared_slider_is_a_usage_error(
+        self, library: Path, flag: str, value: str
+    ) -> None:
+        result = CliRunner().invoke(cli, ["join", str(library), "--dry", flag, value])
+
+        assert result.exit_code == 2
+        assert "must be" in result.output

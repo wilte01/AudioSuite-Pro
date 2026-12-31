@@ -4,6 +4,7 @@ The lengths are measured by decoding the written file, never read back from the
 plan, and the crossfade is checked on the samples at the seam.
 
 Changed in 2.5.0: new module (F-E5).
+Changed in 4.1.0: locks ``available_order`` for the shared editor (W4-4).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from pydub import AudioSegment
 
 from audio_joiner.core.join import (
     REPORT_NAMES,
+    available_order,
     join_files,
     preferred_order,
     resolve_order,
@@ -263,3 +265,74 @@ class TestAnOrderWithCommasInNames:
         preferred = preferred_order(folder, f"{names[2]},{names[1]},gone.mp3")
 
         assert [path.name for path in preferred] == [names[2], names[1]]
+
+
+class TestAvailableOrder:
+    """The editor lists the saved order first, then the rest sorted by name."""
+
+    def _files(self, tmp_path: Path, *names: str) -> None:
+        for name in names:
+            (tmp_path / name).write_bytes(b"")
+
+    def test_the_saved_order_comes_first_and_the_rest_follow_sorted(
+        self, tmp_path: Path
+    ) -> None:
+        self._files(tmp_path, "c.wav", "a.wav", "b.wav")
+
+        assert available_order(tmp_path, "c.wav") == ["c.wav", "a.wav", "b.wav"]
+
+    def test_it_ignores_names_the_folder_does_not_hold(self, tmp_path: Path) -> None:
+        self._files(tmp_path, "a.wav", "b.wav")
+
+        assert available_order(tmp_path, "gone.wav,b.wav") == ["b.wav", "a.wav"]
+
+    def test_it_drops_duplicates(self, tmp_path: Path) -> None:
+        self._files(tmp_path, "a.wav", "b.wav")
+
+        assert available_order(tmp_path, "b.wav,b.wav") == ["b.wav", "a.wav"]
+
+    def test_it_keeps_non_audio_files_out(self, tmp_path: Path) -> None:
+        self._files(tmp_path, "a.wav")
+        (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
+
+        assert available_order(tmp_path) == ["a.wav"]
+
+    def test_it_lists_top_level_files_only(self, tmp_path: Path) -> None:
+        self._files(tmp_path, "a.wav")
+        sub = tmp_path / "sub"
+        sub.mkdir()
+        self._files(sub, "b.wav")
+
+        assert available_order(tmp_path) == ["a.wav"]
+
+    def test_a_comma_in_a_name_is_one_entry(self, tmp_path: Path) -> None:
+        names = ["1-03 Johnny, Don't Do It.mp3", "1-04 Sand In My Face.mp3"]
+        self._files(tmp_path, *names)
+
+        assert available_order(tmp_path, ",".join(reversed(names))) == list(
+            reversed(names)
+        )
+
+    def test_without_a_readable_folder_it_returns_the_order_entries(
+        self, tmp_path: Path
+    ) -> None:
+        assert available_order("", " b.wav, a.wav ,") == ["b.wav", "a.wav"]
+        assert available_order(tmp_path / "missing", "b.wav,a.wav") == [
+            "b.wav",
+            "a.wav",
+        ]
+
+    def test_an_empty_order_lists_every_supported_file_sorted(
+        self, tmp_path: Path
+    ) -> None:
+        self._files(tmp_path, "b.wav", "a.wav")
+
+        assert available_order(tmp_path) == ["a.wav", "b.wav"]
+
+    def test_the_window_saved_order_lands_behind_the_folder_files(
+        self, tmp_path: Path
+    ) -> None:
+        names = ["1-03 Johnny, Don't Do It.mp3", "1-04 Sand In My Face.mp3"]
+        self._files(tmp_path, *names)
+
+        assert available_order(tmp_path, names[1]) == [names[1], names[0]]

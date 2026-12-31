@@ -1,6 +1,7 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W4-4 adds Audio Joiner's five saved-setting reads.
 # Changed in 4.1.0: W4-3 adds Tag Field Updater's saved-setting reads.
 # Changed in 4.1.0: W4-2 adds Spectral Repair's seven saved-setting reads.
 # Changed in 4.1.0: W4-1 adds Restoration's nine saved-setting reads.
@@ -92,6 +93,11 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_filename_mode": (("--pattern", "--action-group"),),
     "load_patterns": (("--pattern",),),
     "load_only_fill_blanks": (("--only-fill-blanks", "--overwrite"),),
+    "load_order": (("--order",),),
+    "load_output": (("--output",),),
+    "load_gap_ms": (("--gap-ms",),),
+    "load_crossfade_ms": (("--crossfade-ms",),),
+    "load_copy": (("--copy", "--no-copy"),),
 }
 
 #: Shared cli_base decorators that add option flags without a literal
@@ -340,6 +346,11 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
     {
         ("audio_fingerprinter/cli.py", "load_api_key"),
         ("audio_fingerprinter/cli.py", "load_mbid_region"),
+        ("audio_joiner/cli.py", "load_copy"),
+        ("audio_joiner/cli.py", "load_crossfade_ms"),
+        ("audio_joiner/cli.py", "load_gap_ms"),
+        ("audio_joiner/cli.py", "load_order"),
+        ("audio_joiner/cli.py", "load_output"),
         ("channel_tools/cli.py", "load_operation"),
         ("file_reorganizer/cli.py", "load_settings"),
         ("genre_sync/cli.py", "load_recursive"),

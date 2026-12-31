@@ -78,6 +78,11 @@ definition's defaults instead of copied literals (W4-2).
 Changed in 4.1.0: the Tag Field Updater entry sends its fill choice explicitly
 for the run, so an omitted flag never lets the window substitute a saved
 preference (W4-3).
+
+Changed in 4.1.0: the Audio Joiner entry resolves the card's segment order
+against the folder and sends the order, output, gap, crossfade and copy choices
+explicitly (empty ones included), so a saved window preference never replaces
+the card's values (W4-4).
 """
 
 from __future__ import annotations
@@ -86,6 +91,7 @@ import tkinter as tk
 from collections.abc import Callable
 from typing import Any
 
+from audio_joiner.core.join import available_order
 from audio_refinery.core.models import AUTO_STAGES as AUTO_STAGES
 from audio_refinery.core.models import REFINERY_STAGES as REFINERY_STAGES
 from audio_suite_shared.tool_plugin import (
@@ -491,25 +497,8 @@ def _build_utility_tool_args(
         "track_splitter": lambda: _build_track_splitter_args(
             path, mode_flag, start_flag, end_flag, state
         ),
-        "audio_joiner": lambda: (
-            [path, mode_flag, start_flag, end_flag]
-            + (
-                ["--order", state.audio_joiner_order.get()]
-                if state.audio_joiner_order.get()
-                else []
-            )
-            + (
-                ["--output", state.audio_joiner_output.get()]
-                if state.audio_joiner_output.get()
-                else []
-            )
-            + [
-                "--gap-ms",
-                state.audio_joiner_gap_ms.get() or "0",
-                "--crossfade-ms",
-                state.audio_joiner_crossfade_ms.get() or "0",
-            ]
-            + ([] if state.audio_joiner_copy.get() else ["--no-copy"])
+        "audio_joiner": lambda: _build_audio_joiner_args(
+            path, mode_flag, start_flag, end_flag, state
         ),
         # Changed in 2.7.0: the pitch/time tool emits one mode, never both, so
         # a card launch cannot ask for two modes at once (F-S4).
@@ -1249,6 +1238,35 @@ def _build_stem_separator_args(
     if state.stem_separator_mix.get():
         args.append("--mix")
     args.append("--recursive" if state.stem_recursive.get() else "--no-recursive")
+    return args
+
+
+def _build_audio_joiner_args(
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+    state: AppState,
+) -> list[str]:
+    """Return the Audio Joiner argv from the card's controls.
+
+    The segment list is resolved against the folder, so the window opens in
+    the order the card showed and a file name that contains a comma stays one
+    segment.  Gap, crossfade and copy travel explicitly on every launch, so a
+    saved preference never replaces the value the card shows.
+    """
+    args = [path, mode_flag, start_flag, end_flag]
+    order = state.audio_joiner_order.get().strip()
+    resolved = ",".join(available_order(path, order)) if order else ""
+    args += ["--order", resolved]
+    args += ["--output", state.audio_joiner_output.get().strip()]
+    args += [
+        "--gap-ms",
+        state.audio_joiner_gap_ms.get().strip() or "0",
+        "--crossfade-ms",
+        state.audio_joiner_crossfade_ms.get().strip() or "0",
+        "--copy" if state.audio_joiner_copy.get() else "--no-copy",
+    ]
     return args
 
 

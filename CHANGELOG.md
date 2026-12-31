@@ -23,6 +23,20 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Audio Joiner window, card and command line now show the same controls and
+  one saved store.** Both surfaces show `Segments:` with the same ordered list
+  editor (`Move up`, `Move down` and `Reload`), `Output file (optional):` with
+  the same Browse dialog (`Select Joined Output File`, `.wav` default, WAV and
+  all files), `Gap (ms):`, `Crossfade (ms):` and `Stream-copy when every
+  segment already matches the first file` in that order. The window's old
+  `Join into:` label is now `Output file (optional):`. The five settings share
+  one saved value between the window, card, launcher and command line, so each
+  surface opens on the value the other last saved; a change saves at once, and
+  opening a window or starting a run saves nothing. An omitted command-line
+  option uses the saved value; a given option, launcher flag or batch value
+  overrides only that run and leaves the saved value alone. `--gap-ms` and
+  `--crossfade-ms` accept 0 to 10,000 in steps of 100 and refuse any other
+  value with a message.
 - **Tag Field Updater window, card and command line now use the same controls
   and one saved store.** Both surfaces show `Rule template:` with `Edit...`,
   `Saved group:` with `Load` and `Save as...`, `Tag from filenames`, the

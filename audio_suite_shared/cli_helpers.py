@@ -18,6 +18,10 @@ Changed in 4.1.0: adds ``mode_flag_given`` and lets folder-pattern apps keep
 their default mode when no mode flag was passed and opt out of generic
 app-specific writes when their own startup handles saved preferences
 (parameter-consistency audit).
+
+Changed in 4.1.0: ``mode_flag_given`` and ``parse_driver_handshake`` skip the
+values of the tool's named value options, so a value that spells a flag is not
+read as that flag (W4-4).
 """
 
 from __future__ import annotations
@@ -249,17 +253,22 @@ def apply_handshake_membership(
 DRIVER_MODE_TOKENS: frozenset[str] = frozenset({"--live", "--dry"})
 
 
-def mode_flag_given(argv: Sequence[str]) -> bool:
+def mode_flag_given(argv: Sequence[str], value_options: Collection[str] = ()) -> bool:
     """Return whether *argv* carries an explicit --live or --dry flag.
 
     Args:
         argv: Full argument vector whose first entry is the program name.
+        value_options: Flags that consume the token following them, so a value
+            that spells a mode flag is not read as the mode.
 
     Returns:
         True when the launcher passed a run-mode flag, so a window can keep
         its own default when the flag is absent.
     """
-    return any(token in DRIVER_MODE_TOKENS for token in argv[1:])
+    return any(
+        token in DRIVER_MODE_TOKENS
+        for token in _unconsumed_tokens(list(argv[1:]), value_options)
+    )
 
 
 #: The orchestration tokens that travel beside a mode flag when the driver, not
@@ -309,6 +318,27 @@ class DriverHandshake:
             True for ``--live``; False for ``--dry`` and for no mode flag.
         """
         return self.mode == "live"
+
+
+def _unconsumed_tokens(
+    argv: Sequence[str], value_options: Collection[str]
+) -> list[str]:
+    """Return *argv* without value-option names or the values they consume."""
+    known = set(value_options)
+    tokens: list[str] = []
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token in known:
+            following = argv[index + 1] if index + 1 < len(argv) else None
+            if following is not None and following not in known:
+                index += 2
+            else:
+                index += 1
+            continue
+        tokens.append(token)
+        index += 1
+    return tokens
 
 
 def scan_value_options(
@@ -411,7 +441,7 @@ def parse_driver_handshake(
     auto_end = False
     clear_logs: bool | None = None
     parallel_run: bool | None = None
-    for token in argv[1:]:
+    for token in _unconsumed_tokens(list(argv[1:]), value_options):
         if token == "--live":
             mode = "live"
         elif token == "--dry":

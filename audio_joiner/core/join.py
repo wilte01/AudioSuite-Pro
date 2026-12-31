@@ -10,6 +10,7 @@ Changed in 2.5.0: new module (PLAN_2026-11-03_2.5.0_feature_wave_1.md F-E5).
 Changed in 2.7.0: the easy-tag copy moved to ``audio_suite_shared.tag_copy`` (F-S4).
 
 Changed in 2.9.0: the segment write is the shared export_segment (B2).
+Changed in 4.1.0: adds ``available_order`` for the shared segment editor (W4-4).
 """
 
 from __future__ import annotations
@@ -357,6 +358,53 @@ def preferred_order(directory: Path, order: str) -> list[Path]:
     return [
         path for _text, path in _resolved_entries(order, directory) if path is not None
     ]
+
+
+def available_order(directory: Path | str, order: str = "") -> list[str]:
+    """Return the folder's supported files in the saved order, then by name.
+
+    The window and card editors lay their list out with this: the names the
+    saved order mentions come first, in that order, and every other supported
+    file in the folder follows sorted by name.  A folder that cannot be read
+    leaves the order's own entries so a launch before the folder exists does
+    not lose them.
+
+    Args:
+        directory: Folder holding the segments, or an empty/missing path.
+        order: Comma-separated names in join order; empty lists the folder's
+            files sorted by name.
+
+    Returns:
+        The segment file names, in editor order.
+    """
+    wanted = order if isinstance(order, str) else ""
+    entries = [part.strip() for part in wanted.split(",") if part.strip()]
+    folder_text = str(directory).strip()
+    if not folder_text:
+        return entries
+    folder = Path(folder_text)
+    try:
+        if not folder.is_dir():
+            return entries
+        names = sorted(
+            path.name
+            for path in folder.iterdir()
+            if path.is_file() and path.suffix.lower() in INPUT_EXTENSIONS
+        )
+    except OSError:
+        return entries
+    if not entries:
+        return names
+    known = set(names)
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for path in preferred_order(folder, wanted):
+        name = path.name
+        if name in known and name not in seen:
+            ordered.append(name)
+            seen.add(name)
+    ordered.extend(name for name in names if name not in seen)
+    return ordered
 
 
 def _resolved_entries(order: str, directory: Path) -> list[tuple[str, Path | None]]:

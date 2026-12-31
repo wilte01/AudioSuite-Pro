@@ -127,6 +127,12 @@ Changed in 4.1.0: refreshes the sale-pack figures after the Phase 4 code
 review (203,822 production lines, 269,088 test lines, 472,910 total, 17,776
 collected tests, 624 modules, 62,942 Markdown lines, replacement range
 £304k - 887k, central ~473k) and adds the superseded W4-3 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Audio Joiner
+parameter parity (W4-4) (204,588 production lines, 270,564 test lines,
+475,152 total, 17,863 collected tests, 627 modules, 63,010 Markdown lines,
+replacement range £305k - 891k, central ~475k) and adds the superseded
+Phase 4 review figures.
 """
 
 from __future__ import annotations
@@ -956,7 +962,7 @@ SUPERSEDED_FIGURES = (
     "203,000",
     "203k",
     "267,490",
-    "267k",
+    "£473,000",
     "470,538",
     "14,218",
     "622",
@@ -996,6 +1002,34 @@ SUPERSEDED_FIGURES = (
     "£304k–£886k",
     "£304k - 886k (central ~473k)",
     "£304k / £473k / £886k",
+    "203,822",
+    "204,000",
+    "204k",
+    "269,088",
+    "269k",
+    "472,910",
+    "473,000",
+    "14,278",
+    "624",
+    "17,776",
+    "62,942",
+    "62,900",
+    "1,827",
+    "304,000",
+    "887,000",
+    "304,014",
+    "886,706",
+    "6,756",
+    "8,598",
+    "11,823",
+    "304k",
+    "473k",
+    "887k",
+    "£304k–£887k",
+    "£304k - 887k (central ~473k)",
+    "£304k / £473k / £887k",
+    "£30k–£266k",
+    "£70k–£118k",
 )
 
 

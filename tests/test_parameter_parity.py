@@ -44,6 +44,9 @@ window-only with a card note.
 Changed in 4.1.0: W4-3 makes Tag Field Updater live and compares its rule
 template and saved group rows, filename switch, required hint, multi-line
 pattern box, blank-fill switch and dry-run note across both surfaces.
+Changed in 4.1.0: W4-4 makes Audio Joiner live and compares its ordered
+segment-list editor, output row, gap and crossfade sliders and stream-copy
+switch across both surfaces, and locks the shared output Browse dialog.
 """
 
 from __future__ import annotations
@@ -128,7 +131,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Tag Editor", "§5.14", "deferred", "Phase 4 wave not started"),
     Surface("Tag Field Updater", "§5.15", "live"),
     Surface("Track Splitter", "§5.16", "live"),
-    Surface("Audio Joiner", "§5.17", "deferred", "Phase 4 wave not started"),
+    Surface("Audio Joiner", "§5.17", "live"),
     Surface("Pitch / Time", "§5.18", "deferred", "Phase 4 wave not started"),
     Surface("Stem Separator", "§5.19", "deferred", "Phase 4 wave not started"),
     Surface("Waveform Editor", "§5.20", "deferred", "Phase 4 wave not started"),
@@ -700,6 +703,32 @@ EXPECTED_TAG_FIELD_UPDATER: tuple[Control, ...] = (
 )
 
 
+#: The canonical Audio Joiner contract from the plan's W4-4 row.
+EXPECTED_AUDIO_JOINER: tuple[Control, ...] = (
+    Control(kind="ordered_list", label="Segments:", default=""),
+    Control(kind="folder", label="Output file (optional):", default=""),
+    Control(
+        kind="slider",
+        label="Gap (ms):",
+        bounds=(0.0, 10000.0),
+        step=100.0,
+        default=0.0,
+    ),
+    Control(
+        kind="slider",
+        label="Crossfade (ms):",
+        bounds=(0.0, 10000.0),
+        step=100.0,
+        default=0.0,
+    ),
+    Control(
+        kind="switch",
+        label="Stream-copy when every segment already matches the first file",
+        default=True,
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1095,6 +1124,7 @@ class TestRegistry:
             "Tag-Based File Reorganizer",
             "Tag Field Updater",
             "Track Splitter",
+            "Audio Joiner",
         ]
 
     def test_every_named_exception_is_live_and_gives_a_reason(self) -> None:
@@ -2762,6 +2792,259 @@ class TestTagFieldUpdaterParity:
         assert tag_parameters.REQUIRED_HINT not in _label_texts(card)
 
 
+def _build_audio_joiner_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Audio Joiner window under the shared test parent."""
+    from audio_joiner.app import AudioJoinerApp
+
+    monkeypatch.setattr(sys, "argv", ["audio_joiner"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    AudioJoinerApp(top)
+    return top
+
+
+def _audio_joiner_state(parent: tk.Frame) -> SimpleNamespace:
+    """Return the card state variables the Audio Joiner card reads."""
+    return SimpleNamespace(
+        module_toggles={"audio_joiner": tk.BooleanVar(master=parent, value=True)},
+        dir_path=tk.StringVar(master=parent, value=""),
+        audio_joiner_order=tk.StringVar(master=parent, value=""),
+        audio_joiner_output=tk.StringVar(master=parent, value=""),
+        audio_joiner_gap_ms=tk.StringVar(master=parent, value="0"),
+        audio_joiner_crossfade_ms=tk.StringVar(master=parent, value="0"),
+        audio_joiner_copy=tk.BooleanVar(master=parent, value=True),
+    )
+
+
+def _build_audio_joiner_card(parent: tk.Frame) -> None:
+    """Build the Audio Joiner card with the state it reads."""
+    from master_driver.ui.cards import audio_joiner_card
+
+    state = _audio_joiner_state(parent)
+    frame = tk.Frame(parent)
+    frame.pack()
+    audio_joiner_card.build(frame, state)  # type: ignore[arg-type]
+
+
+class TestAudioJoinerParity:
+    """W4-4: the Audio Joiner window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from audio_joiner.core import parameters as joiner_parameters
+
+        specs = joiner_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_AUDIO_JOINER
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_AUDIO_JOINER
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_AUDIO_JOINER
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "audio_joiner_order",
+            "audio_joiner_output",
+            "audio_joiner_gap_ms",
+            "audio_joiner_crossfade_ms",
+            "audio_joiner_copy",
+        ]
+        for spec, control in zip(
+            (joiner_parameters.GAP, joiner_parameters.CROSSFADE),
+            (EXPECTED_AUDIO_JOINER[2], EXPECTED_AUDIO_JOINER[3]),
+            strict=True,
+        ):
+            assert (spec.minimum, spec.maximum) == control.bounds
+            assert spec.step == control.step
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_audio_joiner_window(parent, monkeypatch)
+        try:
+            assert _controls(top) == list(EXPECTED_AUDIO_JOINER)
+            buttons = _all_button_texts(top)
+            for name in ("Move up", "Move down", "Reload"):
+                assert name in buttons, name
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        _build_audio_joiner_card(parent)
+        card = parent.winfo_children()[0].winfo_children()[0]
+        assert _controls(card) == list(EXPECTED_AUDIO_JOINER)
+        buttons = _all_button_texts(card)
+        for name in ("Move up", "Move down", "Reload"):
+            assert name in buttons, name
+
+    def test_both_browse_dialogs_use_the_shared_title_extension_and_filters(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from audio_joiner import app as joiner_app
+        from audio_joiner.core import parameters as joiner_parameters
+        from audio_joiner.ui import rows as joiner_rows
+        from master_driver.ui.cards import audio_joiner_card
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            joiner_rows.filedialog,
+            "asksaveasfilename",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        stub = object.__new__(joiner_app.AudioJoinerApp)
+        stub.output_path = SimpleNamespace(get=lambda: "", set=lambda _value: None)
+        stub.folder_path = SimpleNamespace(get=lambda: "", set=lambda _value: None)
+        joiner_app.AudioJoinerApp._browse_output(stub)
+        window_kwargs = calls[-1]
+
+        state = _audio_joiner_state(parent)
+        frame = tk.Frame(parent)
+        frame.pack()
+        audio_joiner_card.build(frame, state)  # type: ignore[arg-type]
+        browse = next(
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Button) and str(widget.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        card_kwargs = calls[-1]
+
+        for kwargs in (window_kwargs, card_kwargs):
+            assert kwargs["title"] == joiner_parameters.OUTPUT_DIALOG_TITLE
+            assert (
+                kwargs["defaultextension"] == joiner_parameters.OUTPUT_DIALOG_EXTENSION
+            )
+            assert kwargs["filetypes"] == list(
+                joiner_parameters.OUTPUT_DIALOG_FILETYPES
+            )
+        assert window_kwargs == card_kwargs
+
+    def test_the_card_edits_the_shared_segment_order(
+        self,
+        parent: tk.Frame,
+        tmp_path: Any,
+        isolated_preferences: Any,
+    ) -> None:
+        from audio_joiner.utils import config as joiner_config
+        from master_driver.ui.cards import audio_joiner_card
+
+        for name in ("a.wav", "b.wav"):
+            (tmp_path / name).write_bytes(b"")
+        state = _audio_joiner_state(parent)
+        state.dir_path.set(str(tmp_path))
+        frame = tk.Frame(parent)
+        frame.pack()
+        audio_joiner_card.build(frame, state)  # type: ignore[arg-type]
+        listbox = next(
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Listbox)
+        )
+        buttons = {
+            str(widget.cget("text")): widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Button)
+        }
+
+        assert [listbox.get(index) for index in range(listbox.size())] == [
+            "a.wav",
+            "b.wav",
+        ]
+        assert state.audio_joiner_order.get() == ""
+        assert joiner_config.load_order() == ""
+
+        listbox.selection_set(0)
+        buttons["Move down"].invoke()
+
+        assert state.audio_joiner_order.get() == "b.wav,a.wav"
+        assert [listbox.get(index) for index in range(listbox.size())] == [
+            "b.wav",
+            "a.wav",
+        ]
+        assert listbox.curselection() == (1,)
+        assert joiner_config.load_order() == "b.wav,a.wav"
+
+        (tmp_path / "c.wav").write_bytes(b"")
+        buttons["Reload"].invoke()
+
+        assert [listbox.get(index) for index in range(listbox.size())] == [
+            "b.wav",
+            "a.wav",
+            "c.wav",
+        ]
+        assert state.audio_joiner_order.get() == "b.wav,a.wav,c.wav"
+
+    def test_a_folder_change_rescans_without_writing_the_order(
+        self,
+        parent: tk.Frame,
+        tmp_path: Any,
+        isolated_preferences: Any,
+    ) -> None:
+        from master_driver.ui.cards import audio_joiner_card
+
+        first = tmp_path / "first"
+        second = tmp_path / "second"
+        first.mkdir()
+        second.mkdir()
+        for name in ("a.wav", "b.wav"):
+            (first / name).write_bytes(b"")
+        for name in ("c.wav", "d.wav"):
+            (second / name).write_bytes(b"")
+        state = _audio_joiner_state(parent)
+        state.audio_joiner_order.set("b.wav")
+        state.dir_path.set(str(first))
+        frame = tk.Frame(parent)
+        frame.pack()
+        audio_joiner_card.build(frame, state)  # type: ignore[arg-type]
+        listbox = next(
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Listbox)
+        )
+
+        assert [listbox.get(index) for index in range(listbox.size())] == [
+            "b.wav",
+            "a.wav",
+        ]
+        state.dir_path.set(str(second))
+
+        assert [listbox.get(index) for index in range(listbox.size())] == [
+            "c.wav",
+            "d.wav",
+        ]
+        assert state.audio_joiner_order.get() == "b.wav"
+
+    def test_destroying_the_card_editor_drops_its_variable_traces(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from master_driver.ui.cards import audio_joiner_card
+
+        state = _audio_joiner_state(parent)
+        frame = tk.Frame(parent)
+        frame.pack()
+        audio_joiner_card.build(frame, state)  # type: ignore[arg-type]
+        order_traces = len(state.audio_joiner_order.trace_info())
+        dir_traces = len(state.dir_path.trace_info())
+        assert order_traces >= 2
+        assert dir_traces >= 1
+
+        frame.destroy()
+        parent.update()
+
+        assert len(state.audio_joiner_order.trace_info()) == order_traces - 1
+        assert len(state.dir_path.trace_info()) == dir_traces - 1
+
+
 def _build_fingerprinter_window(
     parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
 ) -> tk.Toplevel:
@@ -3476,6 +3759,7 @@ class TestLiveToolExternalCardSettings:
             ),
             ("cd_ripper.core.parameters", set()),
             ("tag_field_updater.core.parameters", set()),
+            ("audio_joiner.core.parameters", set()),
         ],
     )
     def test_every_parameter_variable_is_external(

@@ -943,6 +943,7 @@ def add_file_row(
     title: str,
     defaultextension: str,
     filetypes: list[tuple[str, str]],
+    label_width: int | None = 26,
 ) -> tk.Button:
     """Pack an optional output-file field with the shared Browse button.
 
@@ -959,6 +960,7 @@ def add_file_row(
         title: Title of the save dialog.
         defaultextension: Extension the dialog adds to a name without one.
         filetypes: The save dialog's file-type list.
+        label_width: Fixed caption width in characters, or ``None`` to size it.
 
     Returns:
         The Browse button, for a test that invokes it.
@@ -979,7 +981,7 @@ def add_file_row(
         if path:
             var.set(path)
 
-    return _add_browse_row(body, var, label, browse=_browse)[1]
+    return _add_browse_row(body, var, label, browse=_browse, label_width=label_width)[1]
 
 
 def add_slider_pair(
