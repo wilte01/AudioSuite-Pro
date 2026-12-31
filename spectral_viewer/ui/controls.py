@@ -2,9 +2,9 @@
 
 Kept out of ``app.py`` so the widget wiring has one home and the app is left
 with state, rendering and export. The panel owns no logic: it exposes the
-widgets and forwards the five user actions (browse, scan, select, render,
-export) to callbacks the app supplies, which is also what lets the GUI tests
-assert the wiring without a real mainloop.
+widgets and forwards the user actions (browse, export-folder browse, scan,
+select, render, export, open editor) to callbacks the app supplies, which is
+also what lets the GUI tests assert the wiring without a real mainloop.
 
 Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1).
 Changed in 2.3.1: the widget's text colours follow the suite theme instead of
@@ -22,6 +22,11 @@ not clipped at the 1200 x 800 window size.
 
 Changed in 3.6.0: adds the time-range readout and the Open in Waveform Editor
 button (PLAN_2026-12-17_feature_roadmap.md WP-1).
+
+Changed in 4.1.0: the settings rows come from the shared Spectral Viewer rows
+and parameter specs, including the export folder row, the one-row Time (s):
+window and the validation caption (PLAN_2026-12-26_parameter_consistency.md
+W4-7).
 """
 
 from __future__ import annotations
@@ -31,8 +36,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from tkinter import ttk
 
-from audio_suite_shared import styles, ui_common
-from spectral_viewer.core.spectrogram import CMAP_CHOICES
+from audio_suite_shared import styles
+from spectral_viewer.core import parameters
+from spectral_viewer.ui import rows as spectral_rows
 
 #: Width of the left-hand control column, in pixels.  360 leaves room for the
 #: "Colour range (dB)" and "FFT size (samples)" rows and their range captions.
@@ -49,6 +55,9 @@ class ViewerControls:
         render_button: Re-renders the current selection and settings.
         export_button: Writes the displayed figure as a PNG.
         open_editor_button: Opens the selected file in Waveform Editor.
+        output_entry: The export folder entry.
+        browse_output_button: Opens the export folder dialog.
+        validation_label: Shows the shared window validation caption.
     """
 
     path_entry: tk.Entry
@@ -56,43 +65,16 @@ class ViewerControls:
     render_button: tk.Button
     export_button: tk.Button
     open_editor_button: tk.Button
-
-
-def _labelled(parent: tk.Misc, text: str, row: int, *, width: int = 18) -> tk.Frame:
-    """Return a row frame carrying a right-aligned caption label."""
-    row_frame = tk.Frame(parent, bg=styles.BG_WHITE)
-    row_frame.grid(row=row, column=0, columnspan=2, sticky="ew", pady=1)
-    tk.Label(
-        row_frame,
-        text=text,
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        width=width,
-        anchor="w",
-    ).pack(side=tk.LEFT)
-    return row_frame
-
-
-def _entry(parent: tk.Misc, variable: tk.StringVar, width: int = 8) -> tk.Entry:
-    """Return a small entry bound to *variable*."""
-    entry = tk.Entry(
-        parent,
-        textvariable=variable,
-        width=width,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        insertbackground=styles.FG_MAIN,
-    )
-    entry.pack(side=tk.LEFT, padx=(0, 8))
-    return entry
+    output_entry: tk.Entry
+    browse_output_button: tk.Button
+    validation_label: tk.Label
 
 
 def build_controls(
     parent: tk.Misc,
     *,
     path_var: tk.StringVar,
+    output_dir_var: tk.StringVar,
     start_var: tk.StringVar,
     end_var: tk.StringVar,
     max_freq_var: tk.StringVar,
@@ -101,6 +83,7 @@ def build_controls(
     cmap_var: tk.StringVar,
     time_range_var: tk.StringVar,
     on_browse: Callable[[], None],
+    on_browse_output: Callable[[], None],
     on_scan: Callable[[], None],
     on_select: Callable[[object], None],
     on_render: Callable[[], None],
@@ -110,18 +93,20 @@ def build_controls(
     """Build the left-hand control panel.
 
     Args:
-        parent: Frame to build into (grid-managed by this function).
+        parent: Frame to build into (pack-managed by this function).
         path_var: Holds the audio file or folder path.
+        output_dir_var: Holds the export folder for suggested PNG names.
         start_var: Window start in seconds.
         end_var: Window end in seconds (``0`` = to the end).
         max_freq_var: Highest displayed frequency in Hz (``0`` = Nyquist).
         db_range_var: Colour floor in dB below the peak.
         n_fft_var: FFT window size in samples.
         cmap_var: Selected colour map name.
-        on_browse: Called by the Browse button.
+        time_range_var: Visible time range readout text.
+        on_browse: Called by the audio Browse button.
+        on_browse_output: Called by the export-folder Browse button.
         on_scan: Called by the Scan button (loads the file list).
         on_select: Called when the file list selection changes.
-        time_range_var: Visible time range readout text.
         on_render: Called by the Render button.
         on_export: Called by the Export PNG button.
         on_open_editor: Called by the Open in Waveform Editor button.
@@ -219,68 +204,57 @@ def build_controls(
 
     settings = tk.Frame(panel, bg=styles.BG_WHITE)
     settings.pack(fill="x", pady=(8, 0))
-    settings.grid_columnconfigure(1, weight=1)
 
-    window_row = _labelled(settings, "Time window (s)", 0)
-    tk.Label(
-        window_row,
-        text="start",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-    ).pack(side=tk.LEFT)
-    _entry(window_row, start_var, width=6)
-    tk.Label(
-        window_row,
-        text="end",
-        font=styles.FONT_CAPTION,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_SUB,
-    ).pack(side=tk.LEFT)
-    _entry(window_row, end_var, width=6)
-
-    freq_row = _labelled(settings, "Max frequency (Hz)", 1)
-    _entry(freq_row, max_freq_var)
-
+    output_entry, browse_output_button, _ = spectral_rows.output_row(
+        settings,
+        output_dir_var,
+        on_browse_output,
+        label_width=None,
+        pady=1,
+    )
+    spectral_rows.time_range_row(
+        settings,
+        start_var,
+        end_var,
+        label_width=None,
+        pady=1,
+    )
+    spectral_rows.max_freq_row(
+        settings,
+        max_freq_var,
+        label_width=None,
+        pady=1,
+    )
+    validation_label = spectral_rows.validation_caption(
+        settings,
+        start_var=start_var,
+        end_var=end_var,
+        max_freq_var=max_freq_var,
+    )
     # The colour floor and the FFT window are bounded, so they slide; the time
     # window and max frequency stay typed because they follow the loaded file.
-    # The panel lays its rows out with grid, so each slider packs inside its own
-    # grid-managed cell rather than directly into it.
-    range_area = tk.Frame(settings, bg=styles.BG_WHITE)
-    range_area.grid(row=2, column=0, columnspan=2, sticky="ew")
-    ui_common.slider_row(
-        range_area,
-        "Colour range (dB)",
+    spectral_rows.slider_row(
+        settings,
+        parameters.DB_RANGE,
         db_range_var,
-        10.0,
-        140.0,
-        5.0,
         label_width=18,
         length=120,
     )
-
-    fft_area = tk.Frame(settings, bg=styles.BG_WHITE)
-    fft_area.grid(row=3, column=0, columnspan=2, sticky="ew")
-    ui_common.slider_row(
-        fft_area,
-        "FFT size (samples)",
+    spectral_rows.slider_row(
+        settings,
+        parameters.N_FFT,
         n_fft_var,
-        256,
-        16384,
-        256,
         label_width=18,
         length=120,
     )
-
-    cmap_row = _labelled(settings, "Colour map", 4)
-    ttk.Combobox(
-        cmap_row,
-        textvariable=cmap_var,
-        state="readonly",
-        values=CMAP_CHOICES,
-        width=12,
-        font=styles.FONT_BODY,
-    ).pack(side=tk.LEFT)
+    spectral_rows.choice_row(
+        settings,
+        parameters.CMAP,
+        cmap_var,
+        label_width=18,
+        combo_width=12,
+        pady=1,
+    )
 
     button_row = tk.Frame(panel, bg=styles.BG_WHITE)
     button_row.pack(fill="x", pady=(10, 0))
@@ -330,4 +304,7 @@ def build_controls(
         render_button=render_button,
         export_button=export_button,
         open_editor_button=open_editor_button,
+        output_entry=output_entry,
+        browse_output_button=browse_output_button,
+        validation_label=validation_label,
     )

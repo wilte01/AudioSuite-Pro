@@ -188,6 +188,12 @@ parameter parity (W4-6) (206,253 production lines, 274,128 test lines,
 480,381 total Python lines, 17,972 collected tests, 633 test modules,
 63,217 Markdown lines, replacement range £309k - 901k, central ~480k) and
 keeps the commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after Spectral Viewer
+parameter parity (W4-7) and its audit (206,968 production lines, 275,857 test
+lines, 482,825 total Python lines, 18,068 collected tests, 636 test modules,
+63,327 Markdown lines, replacement range £310k - 905k, central ~483k) and
+keeps the commit card derived from git history.
 """
 
 from __future__ import annotations
@@ -221,22 +227,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,217"
+MARKDOWN_LINES_EXACT = "63,327"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "63,200"
+MARKDOWN_LINES = "63,300"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "206k"
-PRODUCTION_ROUND = "206,000"
-TEST_K = "274k"
-TEST_COUNT = "17,972"
-TEST_MODULES = "633"
+PRODUCTION_K = "207k"
+PRODUCTION_ROUND = "207,000"
+TEST_K = "276k"
+TEST_COUNT = "18,068"
+TEST_MODULES = "636"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£309k - 901k (central ~480k)"
+REPLACEMENT_RANGE = "£310k - 905k (central ~483k)"
 
 
 def _git_output(*args: str) -> str:

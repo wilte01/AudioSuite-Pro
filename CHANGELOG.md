@@ -23,6 +23,27 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Spectral Viewer window, card and command line now show the same controls
+  and one saved store.** Both surfaces show `Export folder (optional):` with
+  Browse (dialog title `Select Spectrogram Export Folder`), one `Time (s):` row
+  with inline `start` and `end` fields, `Max frequency (Hz):`, `Colour range
+  (dB):` (slider 10 to 140 in steps of 5), `FFT size (samples):` (slider 256 to
+  16384 in steps of 256) and `Colour map:` (the five saved colour maps,
+  default magma), in that order. The window's old `Time window (s)` caption, separate
+  start and end rows and colonless `Max frequency (Hz)` and `Colour map` labels
+  are gone, and the export folder field joins the window. A red caption under
+  the typed fields explains an invalid time window or frequency, using the same
+  rule as the card and launcher, and Render now refuses a negative start
+  instead of slicing from the end. All seven settings share one saved value
+  between the window, card, launcher and `audiosuite spectrogram`, so each
+  surface opens on the value the other last saved; a change saves at once,
+  including choosing an export folder with Browse, and opening a window or
+  starting a run saves nothing. Omitted
+  command-line options use the saved value, a given option, launcher flag or
+  batch value overrides only that run, and an off-step FFT size or colour range
+  is refused, not rounded. Old nested card values move to the shared store. A
+  batch export refuses an invalid saved window, and a refused command-line
+  window names the option to fix.
 - **Waveform Editor window, card and command line now show the same controls
   and one saved store.** Both surfaces show `Edit script:`, `Rewrite source
   files in place`, `Output folder (optional):` and `Output format:` (`auto`,

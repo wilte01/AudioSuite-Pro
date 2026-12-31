@@ -9,6 +9,9 @@ than prose (PLAN_docs_consolidation D20).
 Usage:
     python documentation/user_guides/suite_overview/generate_presentation.py
 
+Changed in 4.1.0: the Spectral Viewer slide names the export folder, time
+window, frequency ceiling, colour range, FFT size and colour map (W4-7).
+
 Changed in 2.9.0: the Refinery slide names its seven stages, and Best Audio is
 described there instead of the retired five-stage flow; the format claims the
 2.1.7 expansion left behind ("nine suite formats", the converter's "16
@@ -2426,8 +2429,9 @@ def slide_inspect_edit(prs: Presentation, number: int) -> None:
                 marker="\u2022",
             ),
             Line(
-                "Adjust the time window, frequency ceiling, colour range and "
-                "FFT size, then zoom and pan before exporting",
+                "Adjust the export folder, time window, frequency ceiling, "
+                "colour range, FFT size and colour map, then zoom and pan "
+                "before exporting",
                 marker="\u2022",
             ),
             Line(

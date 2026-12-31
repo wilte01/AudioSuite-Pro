@@ -43,7 +43,10 @@ two-ended range from the same pieces as the standalone tools.
 # (W4-4).  The multi-line text binding detaches on destroy, and a shared
 # caption label plus object preference tracer serve the Phase 4 rows (W4-1 to
 # W4-3).  A self-wrapping caption label is shared by the Stem Separator and
-# Waveform Editor surfaces (W4-5, W4-6).
+# Waveform Editor surfaces (W4-5, W4-6).  ``traced_caption_label`` keeps a
+# validation caption current and detaches its traces on destroy, and
+# ``folder_entry_row`` takes an optional ``entry_width`` for the narrow
+# Spectral Viewer panel (W4-7).
 
 import tkinter as tk
 from collections.abc import Mapping, Sequence
@@ -97,6 +100,7 @@ def folder_entry_row(
     on_browse: Callable[[], None],
     *,
     label_width: int | None = 22,
+    entry_width: int | None = None,
     pady: int | tuple[int, int] = 2,
 ) -> tuple[tk.Entry, tk.Button, tk.Label]:
     """Pack a labelled folder field and the shared Browse button on one row.
@@ -110,6 +114,8 @@ def folder_entry_row(
         var: The ``StringVar`` holding the folder path.
         on_browse: Callback the Browse button runs.
         label_width: Fixed caption width in characters, or ``None`` to size it.
+        entry_width: Fixed entry width in characters, or ``None`` for Tk's
+            default.
         pady: Pack padding for the row.
 
     Returns:
@@ -128,14 +134,16 @@ def folder_entry_row(
         label_kwargs["width"] = label_width
     caption = tk.Label(row, **label_kwargs)
     caption.pack(side=tk.LEFT)
-    entry = tk.Entry(
-        row,
-        textvariable=var,
-        font=styles.FONT_BODY,
-        bg=styles.BG_WHITE,
-        fg=styles.FG_MAIN,
-        insertbackground=styles.FG_MAIN,
-    )
+    entry_kwargs: dict[str, Any] = {
+        "textvariable": var,
+        "font": styles.FONT_BODY,
+        "bg": styles.BG_WHITE,
+        "fg": styles.FG_MAIN,
+        "insertbackground": styles.FG_MAIN,
+    }
+    if entry_width is not None:
+        entry_kwargs["width"] = entry_width
+    entry = tk.Entry(row, **entry_kwargs)
     entry.pack(side=tk.LEFT, fill="x", expand=True, padx=6)
     button = tk.Button(
         row,
@@ -402,6 +410,48 @@ def wrapping_caption_label(
             label.config(wraplength=wanted)
 
     label.bind("<Configure>", _on_configure)
+    return label
+
+
+def traced_caption_label(
+    parent: tk.Misc,
+    *,
+    message: Callable[[], str],
+    variables: Sequence[tk.Variable],
+    fg: str,
+    pady: int | tuple[int, int] = (2, 4),
+) -> tk.Label:
+    """Pack a wrapping caption that follows *variables* and detaches on destroy.
+
+    Args:
+        parent: Container frame.
+        message: Callable returning the caption's wanted text from the variables.
+        variables: Variables whose writes refresh the caption.
+        fg: Caption text colour.
+        pady: Pack padding for the caption.
+
+    Returns:
+        The wrapped caption label.
+    """
+    label = wrapping_caption_label(parent, text=message(), fg=fg, pady=pady)
+
+    def _refresh(*_args: object) -> None:
+        wanted = message()
+        if str(label.cget("text")) != wanted:
+            label.config(text=wanted)
+
+    trace_ids = [var.trace_add("write", _refresh) for var in variables]
+
+    def _detach(event: tk.Event) -> None:
+        if event.widget is not label:
+            return
+        for var, trace_id in zip(variables, trace_ids, strict=True):
+            try:
+                var.trace_remove("write", trace_id)
+            except (tk.TclError, ValueError):
+                pass
+
+    label.bind("<Destroy>", _detach, add="+")
     return label
 
 

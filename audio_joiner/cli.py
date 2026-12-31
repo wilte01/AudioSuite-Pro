@@ -9,6 +9,8 @@ Changed in 4.1.0: defaults, bounds and steps come from the shared parameter
 definition, every slider is checked through ``slider_value_error``, and an
 omitted option uses the saved preference from the window.  An explicit flag
 overrides that preference for this run only and is never saved (W4-4).
+Changed in 4.1.0: slider options use the shared ``slider_option_callback``
+(W4-7).
 """
 
 from __future__ import annotations
@@ -29,20 +31,9 @@ from audio_suite_shared.cli_base import (
     _run_tool,
     cli,
     finish_run,
+    slider_option_callback,
 )
-from audio_suite_shared.parameter_spec import ParameterSpec, slider_value_error
-
-
-def _slider_callback(spec: ParameterSpec) -> object:
-    """Return a Click callback that refuses a bad shared slider value."""
-
-    def _validate(ctx: click.Context, param: click.Parameter, value: object) -> object:
-        error = slider_value_error(spec, value)
-        if error:
-            raise click.BadParameter(error, ctx=ctx, param=param)
-        return value
-
-    return _validate
+from audio_suite_shared.parameter_spec import slider_value_error
 
 
 @cli.command()
@@ -71,7 +62,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     default=int(parameters.GAP.default),
     show_default=True,
     type=int,
-    callback=_slider_callback(parameters.GAP),
+    callback=slider_option_callback(parameters.GAP),
     help=(
         "Silence inserted at every boundary, in ms (0 to 10000 in steps of "
         "100). Omitting the flag uses the saved setting, or 0 when none is "
@@ -83,7 +74,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     default=int(parameters.CROSSFADE.default),
     show_default=True,
     type=int,
-    callback=_slider_callback(parameters.CROSSFADE),
+    callback=slider_option_callback(parameters.CROSSFADE),
     help=(
         "Equal-power overlap at every boundary, in ms (0 to 10000 in steps "
         "of 100). Omitting the flag uses the saved setting, or 0 when none is "

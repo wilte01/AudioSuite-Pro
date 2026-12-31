@@ -1,4 +1,7 @@
 """
+Changed in 4.1.0: W4-7 shares the seven Spectral Viewer settings and locks
+their card-change, card-settings, external declaration and legacy-migration
+paths.
 Changed in 4.1.0: W4-6 shares the four Waveform Editor batch settings and
 locks their card-change, card-settings, external declaration and
 legacy-migration paths.
@@ -1030,7 +1033,9 @@ class TestCardSettingsPersistence:
     def test_values_save_and_restore_into_a_fresh_state(
         self, state, cfg_path, root
     ) -> None:
-        state.spectral_start_s.set("1.5")
+        # Changed in 4.1.0: spectral_start_s moved to the shared tool store
+        # (W4-7), so this generic card-settings round trip uses card keys.
+        state.library_stats_incremental.set("Direct Scan")
         state.duplicate_threshold.set("0.25")
         state.module_toggles["converter"].set(True)
         state.module_toggles["file_reorganizer"].set(True)
@@ -1039,7 +1044,7 @@ class TestCardSettingsPersistence:
         fresh = AppState()
         suite_config.load_card_settings(fresh)
 
-        assert fresh.spectral_start_s.get() == "1.5"
+        assert fresh.library_stats_incremental.get() == "Direct Scan"
         assert fresh.duplicate_threshold.get() == "0.25"
         assert fresh.module_toggles["converter"].get() is True
         assert fresh.module_toggles["file_reorganizer"].get() is True
@@ -3633,6 +3638,130 @@ class TestWaveformEditorSharedPreferences:
 
     def test_the_four_state_variables_are_declared_external(self) -> None:
         from waveform_editor.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name
+
+
+class TestSpectralViewerSharedPreferences:
+    """Changed in 4.1.0: W4-7 gives Spectral Viewer one saved store (D3)."""
+
+    def test_saved_values_seed_a_fresh_card_state(self, cfg_path, root) -> None:
+        from spectral_viewer.utils import config as prefs
+
+        prefs.save_output_dir("D:/spectrograms")
+        prefs.save_start_s("0.5")
+        prefs.save_end_s("2.5")
+        prefs.save_max_freq("4000")
+        prefs.save_db_range("60")
+        prefs.save_n_fft("4096")
+        prefs.save_cmap("viridis")
+
+        fresh = AppState(master=root)
+
+        assert fresh.spectral_output_dir.get() == "D:/spectrograms"
+        assert fresh.spectral_start_s.get() == "0.5"
+        assert fresh.spectral_end_s.get() == "2.5"
+        assert fresh.spectral_max_freq.get() == "4000"
+        assert fresh.spectral_db_range.get() == "60"
+        assert fresh.spectral_n_fft.get() == "4096"
+        assert fresh.spectral_cmap.get() == "viridis"
+
+    def test_a_card_change_saves_for_a_fresh_window(self, cfg_path, root) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import spectral_viewer_card
+        from spectral_viewer.utils import config as prefs
+
+        fresh = AppState(master=root)
+        frame = tk.Frame(root)
+        try:
+            spectral_viewer_card.build(frame, fresh)
+            fresh.spectral_output_dir.set("D:/card-exports")
+            fresh.spectral_start_s.set("1.5")
+            fresh.spectral_end_s.set("3.5")
+            fresh.spectral_max_freq.set("8000")
+            fresh.spectral_db_range.set("70")
+            fresh.spectral_n_fft.set("1024")
+            fresh.spectral_cmap.set("gray")
+        finally:
+            frame.destroy()
+
+        assert prefs.load_output_dir() == "D:/card-exports"
+        assert prefs.load_start_s() == "1.5"
+        assert prefs.load_end_s() == "3.5"
+        assert prefs.load_max_freq() == "8000"
+        assert prefs.load_db_range() == "70"
+        assert prefs.load_n_fft() == "1024"
+        assert prefs.load_cmap() == "gray"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, cfg_path, root) -> None:
+        from spectral_viewer.core import parameters
+
+        fresh = AppState(master=root)
+        fresh.spectral_output_dir.set("D:/card-exports")
+        fresh.spectral_cmap.set("gray")
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, cfg_path, root) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "spectral_output_dir": "D:/old-spectrograms",
+                        "spectral_start_s": "0.5",
+                        "spectral_end_s": "2.5",
+                        "spectral_max_freq": "4000",
+                        "spectral_db_range": "60",
+                        "spectral_n_fft": "4096",
+                        "spectral_cmap": "viridis",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState(master=root)
+
+        assert fresh.spectral_output_dir.get() == "D:/old-spectrograms"
+        assert fresh.spectral_start_s.get() == "0.5"
+        assert fresh.spectral_end_s.get() == "2.5"
+        assert fresh.spectral_max_freq.get() == "4000"
+        assert fresh.spectral_db_range.get() == "60"
+        assert fresh.spectral_n_fft.get() == "4096"
+        assert fresh.spectral_cmap.get() == "viridis"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["spectral_output_dir"] == "D:/old-spectrograms"
+        assert data["spectral_start_s"] == "0.5"
+        assert data["spectral_end_s"] == "2.5"
+        assert data["spectral_max_freq"] == "4000"
+        assert data["spectral_db_range"] == "60"
+        assert data["spectral_n_fft"] == "4096"
+        assert data["spectral_cmap"] == "viridis"
+        for key in (
+            "spectral_output_dir",
+            "spectral_start_s",
+            "spectral_end_s",
+            "spectral_max_freq",
+            "spectral_db_range",
+            "spectral_n_fft",
+            "spectral_cmap",
+        ):
+            assert key not in data["card_settings"]
+
+    def test_the_seven_state_variables_are_declared_external(self) -> None:
+        from spectral_viewer.core import parameters
 
         assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
             AppState.external_card_setting_names

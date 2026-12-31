@@ -156,6 +156,12 @@ parameter parity (W4-6) (206,253 production lines, 274,128 test lines,
 480,381 total, 17,972 collected tests, 633 modules, 63,217 Markdown lines,
 replacement range £309k - 901k, central ~480k) and adds the superseded W4-5
 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Spectral Viewer
+parameter parity (W4-7) and its audit (206,968 production lines, 275,857 test
+lines, 482,825 total, 18,068 collected tests, 636 modules, 63,327 Markdown
+lines, replacement range £310k - 905k, central ~483k) and adds the superseded
+W4-7 audit figures.
 """
 
 from __future__ import annotations
@@ -318,7 +324,6 @@ SUPERSEDED_FIGURES = (
     "806,406",
     "276,000",
     "806,000",
-    "276k",
     "806k",
     "191,538",
     "241,789",
@@ -1070,7 +1075,6 @@ SUPERSEDED_FIGURES = (
     "205,000",
     "205k",
     "270,696",
-    "271k",
     "475,357",
     "475k",
     "14,362",
@@ -1109,6 +1113,42 @@ SUPERSEDED_FIGURES = (
     "896,751",
     "£307k - 897k (central ~478k)",
     "£307k / £478k / £897k",
+    "206,253",
+    "274,128",
+    "480,381",
+    "206,000",
+    "206k",
+    "274k",
+    "14,465",
+    "633",
+    "17,972",
+    "63,217",
+    "63,200",
+    "308,816",
+    "900,714",
+    "6,863",
+    "8,734",
+    "12,010",
+    "309,000",
+    "480,000",
+    "901,000",
+    "£309k - 901k (central ~480k)",
+    "£309k / £480k / £901k",
+    "309k",
+    "901k",
+    "480k",
+    "206,873",
+    "275,749",
+    "482,622",
+    "14,529",
+    "18,061",
+    "63,316",
+    "310,257",
+    "904,916",
+    "6,895",
+    "8,775",
+    "12,066",
+    "£270k",
 )
 
 

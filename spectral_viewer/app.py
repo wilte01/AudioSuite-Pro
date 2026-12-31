@@ -32,6 +32,12 @@ Glossary.
 Changed in 3.6.0: adds the visible time-range readout and the Open in Waveform
 Editor button for the loaded file (PLAN_2026-12-17_feature_roadmap.md WP-1).
 The viewer still makes no spectral edits and writes nothing to the audio.
+
+Changed in 4.1.0: W4-7 seeds all seven settings from the shared saved store,
+applies only the launcher flags the driver gave for this run, installs the
+preference traces after that override, uses the shared export-folder row and
+dialog title, shows the shared validation caption and refuses an invalid
+window before rendering (PLAN_2026-12-26_parameter_consistency.md).
 """
 
 from __future__ import annotations
@@ -55,10 +61,8 @@ from audio_suite_shared.secure_subprocess import (
 )
 from audio_suite_shared.ui_common import open_quick_help
 from audio_suite_shared.ui_helpers import UIHelperMixin, show_error_from_exception
+from spectral_viewer.core import parameters
 from spectral_viewer.core.spectrogram import (
-    DEFAULT_CMAP,
-    DEFAULT_DB_RANGE,
-    DEFAULT_N_FFT,
     build_figure,
     compute_spectrogram,
     export_image,
@@ -66,8 +70,10 @@ from spectral_viewer.core.spectrogram import (
     output_path_for,
     render_folder,
 )
+from spectral_viewer.ui import rows as spectral_rows
 from spectral_viewer.ui.controls import ViewerControls, build_controls
 from spectral_viewer.utils import cli_args
+from spectral_viewer.utils import config as spectral_config
 
 
 def _paint_figure(figure: Any, background: str, ticks: str, text: str) -> None:
@@ -144,13 +150,14 @@ class SpectralViewerApp(UIHelperMixin):
         root: tk.Tk,
         *,
         path: str = "",
-        output_dir: str = "",
-        n_fft: int = DEFAULT_N_FFT,
-        db_range: float = DEFAULT_DB_RANGE,
-        cmap: str = DEFAULT_CMAP,
-        start_s: float = 0.0,
-        end_s: float = 0.0,
-        max_freq: float = 0.0,
+        parsed: cli_args.SpectralViewerArgs | None = None,
+        output_dir: str | None = None,
+        n_fft: int | None = None,
+        db_range: float | None = None,
+        cmap: str | None = None,
+        start_s: float | None = None,
+        end_s: float | None = None,
+        max_freq: float | None = None,
     ) -> None:
         self.root = root
         self.error_logger, _ = bootstrap_tool_app(
@@ -162,31 +169,68 @@ class SpectralViewerApp(UIHelperMixin):
             height=800,
         )
 
-        self._output_dir = output_dir
         self._files: list[str] = []
         self._selected: str | None = None
         self._figure: Any = None
         self._canvas: FigureCanvasTkAgg | None = None
         self._toolbar: NavigationToolbar2Tk | None = None
 
-        self.path_var = tk.StringVar(value=path or suite_config.load_last_directory())
-        self.start_var = tk.StringVar(value=f"{start_s:g}")
-        self.end_var = tk.StringVar(value=f"{end_s:g}")
-        self.max_freq_var = tk.StringVar(value=f"{max_freq:g}")
-        self.db_range_var = tk.StringVar(value=f"{db_range:g}")
-        self.n_fft_var = tk.StringVar(value=str(n_fft))
-        self.cmap_var = tk.StringVar(value=cmap or DEFAULT_CMAP)
+        initial_path = path or (parsed.folder_path if parsed is not None else "")
+        self.path_var = tk.StringVar(
+            value=initial_path or suite_config.load_last_directory()
+        )
+        self.output_dir_var = tk.StringVar(value=spectral_config.load_output_dir())
+        self.start_var = tk.StringVar(value=spectral_config.load_start_s())
+        self.end_var = tk.StringVar(value=spectral_config.load_end_s())
+        self.max_freq_var = tk.StringVar(value=spectral_config.load_max_freq())
+        self.db_range_var = tk.StringVar(value=spectral_config.load_db_range())
+        self.n_fft_var = tk.StringVar(value=spectral_config.load_n_fft())
+        self.cmap_var = tk.StringVar(value=spectral_config.load_cmap())
         self.time_range_var = tk.StringVar(value="Time range: -")
         self.status_var = tk.StringVar(
             value="Select an audio file or folder, then Render."
         )
 
+        if parsed is not None:
+            self._apply_cli_args(parsed)
+        overrides: dict[str, Any] = {
+            "output_dir": output_dir,
+            "start_s": start_s,
+            "end_s": end_s,
+            "max_freq": max_freq,
+            "db_range": db_range,
+            "n_fft": n_fft,
+            "cmap": cmap,
+        }
+        for spec in parameters.PARAMETERS:
+            value = overrides[spec.key]
+            if value is not None:
+                variable = getattr(self, parameters.WINDOW_VARIABLES[spec.key])
+                variable.set(spectral_config.format_window_value(spec.key, value))
+
         self._controls: ViewerControls
         self._canvas_frame: tk.Frame
         self._build_ui()
+        # Installed after the launcher override, so a driver flag never saves.
+        spectral_rows.trace_window_preferences(self)
 
         if self.path_var.get().strip():
             self._scan_path()
+
+    def _apply_cli_args(self, parsed: cli_args.SpectralViewerArgs) -> None:
+        """Apply only the settings the launcher argv gave for this run.
+
+        A setting the argv did not give keeps this machine's saved choice.
+        The override is for this run only: the preference traces are installed
+        after this method, and startup saves nothing (W4-7).
+        """
+        for spec in parameters.PARAMETERS:
+            if getattr(parsed, f"{spec.key}_given", False) is not True:
+                continue
+            variable = getattr(self, parameters.WINDOW_VARIABLES[spec.key])
+            variable.set(
+                spectral_config.format_window_value(spec.key, getattr(parsed, spec.key))
+            )
 
     # ── Construction ──────────────────────────────────────────────────────
 
@@ -202,6 +246,7 @@ class SpectralViewerApp(UIHelperMixin):
         self._controls = build_controls(
             body,
             path_var=self.path_var,
+            output_dir_var=self.output_dir_var,
             start_var=self.start_var,
             end_var=self.end_var,
             max_freq_var=self.max_freq_var,
@@ -210,6 +255,7 @@ class SpectralViewerApp(UIHelperMixin):
             cmap_var=self.cmap_var,
             time_range_var=self.time_range_var,
             on_browse=self._browse,
+            on_browse_output=self._browse_export_folder,
             on_scan=self._scan_path,
             on_select=self._on_select,
             on_render=self._render_selected,
@@ -287,6 +333,10 @@ class SpectralViewerApp(UIHelperMixin):
         suite_config.save_last_directory(folder)
         self._scan_path()
 
+    def _browse_export_folder(self) -> None:
+        """Pick the export folder with the shared dialog title."""
+        spectral_rows.browse_export_folder(self.output_dir_var)
+
     def _scan_path(self) -> None:
         """Load the audio files at the path entry into the list box."""
         path = self.path_var.get().strip()
@@ -352,6 +402,12 @@ class SpectralViewerApp(UIHelperMixin):
         Args:
             source: Audio file to render.
         """
+        window_problem = parameters.window_error(
+            self.start_var.get(), self.end_var.get(), self.max_freq_var.get()
+        )
+        if window_problem:
+            messagebox.showwarning("Invalid Setting", window_problem)
+            return
         try:
             start = self._number(self.start_var, "Start")
             end = self._number(self.end_var, "End")
@@ -380,7 +436,7 @@ class SpectralViewerApp(UIHelperMixin):
             data,
             title=os.path.basename(source),
             dynamic_range_db=db_range,
-            cmap=self.cmap_var.get() or DEFAULT_CMAP,
+            cmap=self.cmap_var.get() or str(parameters.CMAP.default),
         )
         _apply_figure_theme(figure)
         self._show_figure(figure)
@@ -466,7 +522,9 @@ class SpectralViewerApp(UIHelperMixin):
             )
             return
 
-        suggested = output_path_for(self._selected, self._output_dir or None)
+        suggested = output_path_for(
+            self._selected, self.output_dir_var.get().strip() or None
+        )
         destination = filedialog.asksaveasfilename(
             initialdir=str(suggested.parent),
             initialfile=suggested.name,
@@ -520,17 +578,30 @@ def export_batch(args: cli_args.SpectralViewerArgs) -> int:
 
     Returns:
         The number of files that failed to render; zero when all succeeded.
+
+    Raises:
+        ValueError: If the resolved window settings are invalid.
     """
+    explicit = {spec.key: getattr(args, spec.key) for spec in parameters.PARAMETERS}
+    given = {
+        spec.key
+        for spec in parameters.PARAMETERS
+        if getattr(args, f"{spec.key}_given", False) is True
+    }
+    values = spectral_config.resolve_run_values(explicit, given)
+    problem = spectral_config.validate_run_values(values)
+    if problem:
+        raise ValueError(problem)
     results = render_folder(
         args.folder_path,
-        args.output_dir,
+        values["output_dir"],
         dry_run=not args.live_mode,
-        start=args.start_s,
-        end=args.end_s,
-        n_fft=args.n_fft,
-        max_freq=args.max_freq,
-        dynamic_range_db=args.db_range,
-        cmap=args.cmap,
+        start=values["start_s"],
+        end=values["end_s"],
+        n_fft=values["n_fft"],
+        max_freq=values["max_freq"],
+        dynamic_range_db=values["db_range"],
+        cmap=values["cmap"],
     )
     return sum(1 for result in results if result.status == "failed")
 
@@ -545,15 +616,5 @@ def main() -> None:
         return
     root = tk.Tk()
     bootstrap_theme()
-    SpectralViewerApp(
-        root,
-        path=args.folder_path,
-        output_dir=args.output_dir,
-        n_fft=args.n_fft,
-        db_range=args.db_range,
-        cmap=args.cmap,
-        start_s=args.start_s,
-        end_s=args.end_s,
-        max_freq=args.max_freq,
-    )
+    SpectralViewerApp(root, parsed=args)
     root.mainloop()

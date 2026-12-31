@@ -122,6 +122,9 @@ are declared externally saved with aliases for their old nested card settings
 Changed in 4.1.0: the Waveform Editor's four batch settings seed from the
 shared store and are declared externally saved with aliases for their old
 nested card settings (W4-6).
+Changed in 4.1.0: W4-7 seeds the seven Spectral Viewer settings from the shared
+saved store and declares them externally saved with aliases for their old
+nested card settings.
 """
 
 from __future__ import annotations
@@ -256,7 +259,13 @@ from spectral_repair.core.parameters import (
     EXTERNAL_CARD_SETTINGS as SPECTRAL_REPAIR_EXTERNAL_CARD_SETTINGS,
 )
 from spectral_repair.utils import config as spectral_repair_config
-from spectral_viewer.core.spectrogram import DEFAULT_CMAP
+from spectral_viewer.core.parameters import (
+    CARD_SETTING_ALIASES as SPECTRAL_VIEWER_CARD_SETTING_ALIASES,
+)
+from spectral_viewer.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as SPECTRAL_VIEWER_EXTERNAL_CARD_SETTINGS,
+)
+from spectral_viewer.utils import config as spectral_viewer_config
 from stem_separator.core.parameters import (
     CARD_SETTING_ALIASES as STEM_SEPARATOR_CARD_SETTING_ALIASES,
 )
@@ -493,6 +502,7 @@ class AppState:
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
         + RESTORATION_EXTERNAL_CARD_SETTINGS
         + SPECTRAL_REPAIR_EXTERNAL_CARD_SETTINGS
+        + SPECTRAL_VIEWER_EXTERNAL_CARD_SETTINGS
         + STEM_SEPARATOR_EXTERNAL_CARD_SETTINGS
         + TAG_FIELD_UPDATER_EXTERNAL_CARD_SETTINGS
         + TEMPO_EXTERNAL_CARD_SETTINGS
@@ -514,6 +524,7 @@ class AppState:
         **REPLAYGAIN_CARD_SETTING_ALIASES,
         **RESTORATION_CARD_SETTING_ALIASES,
         **SPECTRAL_REPAIR_CARD_SETTING_ALIASES,
+        **SPECTRAL_VIEWER_CARD_SETTING_ALIASES,
         **STEM_SEPARATOR_CARD_SETTING_ALIASES,
         **TAG_FIELD_UPDATER_CARD_SETTING_ALIASES,
         **TEMPO_CARD_SETTING_ALIASES,
@@ -974,21 +985,30 @@ class AppState:
             tk.StringVar(master, value=""),
         )
 
-        # ── Spectral Viewer controls ──────────────────────────────────────────
-        self.spectral_output_dir = tk.StringVar(master, value="")
-        self.spectral_n_fft = tk.StringVar(master, value="2048")
-        self.spectral_db_range = tk.StringVar(master, value="80")
         # Changed in 3.4.0: the colour map the window shows, and the time
         # window and frequency ceiling its two typed fields hold.
-        self.spectral_cmap = tk.StringVar(master, value=DEFAULT_CMAP)
-        (
-            self.spectral_start_s,
-            self.spectral_end_s,
-            self.spectral_max_freq,
-        ) = (
-            tk.StringVar(master, value="0"),
-            tk.StringVar(master, value="0"),
-            tk.StringVar(master, value="0"),
+        # Changed in 4.1.0: W4-7 seeds all seven settings from the shared saved
+        # store, so the card opens on what the window saved (D3).
+        self.spectral_output_dir = tk.StringVar(
+            master, value=spectral_viewer_config.load_output_dir()
+        )
+        self.spectral_n_fft = tk.StringVar(
+            master, value=spectral_viewer_config.load_n_fft()
+        )
+        self.spectral_db_range = tk.StringVar(
+            master, value=spectral_viewer_config.load_db_range()
+        )
+        self.spectral_cmap = tk.StringVar(
+            master, value=spectral_viewer_config.load_cmap()
+        )
+        self.spectral_start_s = tk.StringVar(
+            master, value=spectral_viewer_config.load_start_s()
+        )
+        self.spectral_end_s = tk.StringVar(
+            master, value=spectral_viewer_config.load_end_s()
+        )
+        self.spectral_max_freq = tk.StringVar(
+            master, value=spectral_viewer_config.load_max_freq()
         )
 
         self._init_spectral_repair(master)

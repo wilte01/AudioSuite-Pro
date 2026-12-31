@@ -23,6 +23,8 @@ Changed in 4.1.0: every option's default, type and bounds come from the shared
 parameter definitions, an out-of-range or off-step value is refused through
 the shared slider check, and omitting ``--parallel`` or ``--workers`` uses the
 saved setting too (W3-8).
+Changed in 4.1.0: slider options use the shared ``slider_option_callback``
+(W4-7).
 """
 
 from __future__ import annotations
@@ -41,24 +43,12 @@ from audio_suite_shared.cli_base import (
     cli,
     finish_run,
     folder_run_lock,
+    slider_option_callback,
 )
-from audio_suite_shared.parameter_spec import ParameterSpec, slider_value_error
 
 from .core import parameters
 from .core.providers import get_provider_names
 from .utils import config as prefs
-
-
-def _slider_callback(spec: ParameterSpec) -> object:
-    """Return a Click callback that refuses a bad shared slider value."""
-
-    def _validate(ctx: click.Context, param: click.Parameter, value: object) -> object:
-        error = slider_value_error(spec, value)
-        if error:
-            raise click.BadParameter(error, ctx=ctx, param=param)
-        return value
-
-    return _validate
 
 
 @cli.command()
@@ -77,7 +67,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     "--workers",
     default=int(parameters.WORKERS.default),
     type=int,
-    callback=_slider_callback(parameters.WORKERS),
+    callback=slider_option_callback(parameters.WORKERS),
     help=(
         f"Number of parallel workers ({int(parameters.WORKERS.minimum or 0)}-"
         f"{int(parameters.WORKERS.maximum or 0)}; default: "
@@ -99,7 +89,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     "--request-timeout",
     default=float(parameters.TIMEOUT.default),
     type=float,
-    callback=_slider_callback(parameters.TIMEOUT),
+    callback=slider_option_callback(parameters.TIMEOUT),
     show_default=True,
     help=(
         "Per-request timeout in seconds ("

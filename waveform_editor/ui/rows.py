@@ -7,6 +7,10 @@ window and the Master Driver card, so their labels, order and behaviour cannot
 drift apart.  The preference write traces delegate to the shared helper in
 ``audio_suite_shared.ui_rows``, so both surfaces save each of the four
 settings through the same saver table.
+
+Changed in 4.1.0: ``validation_caption`` uses the shared
+``traced_caption_label`` helper, so its trace bookkeeping has one owner
+(W4-7).
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ from audio_suite_shared.ui_rows import (
     folder_entry_row,
     preference_tracer,
     spec_choice_row,
-    wrapping_caption_label,
+    traced_caption_label,
 )
 
 from ..core import parameters
@@ -181,47 +185,19 @@ def validation_caption(
     edited interactively before a script is typed; the card passes ``True``
     because a batch needs a script.
     """
-
-    def _message() -> str:
-        return options_error(
+    return traced_caption_label(
+        parent,
+        message=lambda: options_error(
             edits_var.get(),
             output_dir_var.get(),
             format_var.get(),
             bool(in_place_var.get()),
             require_edits=require_edits,
-        )
-
-    label = wrapping_caption_label(
-        parent,
-        text=_message(),
+        ),
+        variables=[edits_var, in_place_var, output_dir_var, format_var],
         fg=styles.COLOR_ERROR,
         pady=pady,
     )
-
-    def _refresh(*_args: object) -> None:
-        wanted = _message()
-        if str(label.cget("text")) != wanted:
-            label.config(text=wanted)
-
-    variables: list[tk.Variable] = [
-        edits_var,
-        in_place_var,
-        output_dir_var,
-        format_var,
-    ]
-    trace_ids = [var.trace_add("write", _refresh) for var in variables]
-
-    def _detach(event: tk.Event) -> None:
-        if event.widget is not label:
-            return
-        for var, trace_id in zip(variables, trace_ids, strict=True):
-            try:
-                var.trace_remove("write", trace_id)
-            except (tk.TclError, ValueError):
-                pass
-
-    label.bind("<Destroy>", _detach, add="+")
-    return label
 
 
 trace_window_preferences = preference_tracer(

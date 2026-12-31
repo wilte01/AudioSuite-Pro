@@ -8,6 +8,10 @@ Changed in 1.3.0: initial version (PLAN_feature_expansion.md Item 3.1).
 
 Changed in 3.4.0: covers ``--start-s``, ``--end-s`` and ``--max-freq``, the
 three options the Master Driver card sends.
+
+Changed in 4.1.0: W4-7 records which options the launcher received (run-only
+overrides), refuses off-step slider values instead of clamping them, and
+validates the colour map.
 """
 
 from __future__ import annotations
@@ -47,6 +51,13 @@ class TestDefaults:
         assert args.live_mode is False
         assert args.auto_start is False
         assert args.auto_end is False
+        assert args.output_dir_given is False
+        assert args.n_fft_given is False
+        assert args.db_range_given is False
+        assert args.cmap_given is False
+        assert args.start_s_given is False
+        assert args.end_s_given is False
+        assert args.max_freq_given is False
 
     def test_path_only(self, audio_file: Path) -> None:
         args = parse(["Spectral_Viewer.pyw", str(audio_file)])
@@ -66,7 +77,7 @@ class TestValueOptions:
                 "--n-fft",
                 "4096",
                 "--db-range",
-                "60.5",
+                "65",
                 "--cmap",
                 "viridis",
                 "--start-s",
@@ -80,11 +91,18 @@ class TestValueOptions:
 
         assert args.output_dir == "C:/out"
         assert args.n_fft == 4096
-        assert args.db_range == pytest.approx(60.5)
+        assert args.db_range == pytest.approx(65.0)
         assert args.cmap == "viridis"
         assert args.start_s == pytest.approx(1.5)
         assert args.end_s == pytest.approx(2.5)
         assert args.max_freq == pytest.approx(4000.0)
+        assert args.output_dir_given is True
+        assert args.n_fft_given is True
+        assert args.db_range_given is True
+        assert args.cmap_given is True
+        assert args.start_s_given is True
+        assert args.end_s_given is True
+        assert args.max_freq_given is True
 
     def test_handshake_flags_reach_the_dataclass(self, audio_file: Path) -> None:
         args = parse(
@@ -119,6 +137,8 @@ class TestValueOptions:
         assert args.live_mode is False
         assert args.auto_start is False
         assert args.auto_end is False
+        assert args.output_dir_given is False
+        assert args.cmap_given is False
 
     def test_unknown_tokens_are_skipped(self, audio_file: Path) -> None:
         args = parse(["Spectral_Viewer.pyw", str(audio_file), "--mystery", "1"])
@@ -145,7 +165,43 @@ class TestValidation:
 
         errors = validate_args(args)
 
-        assert errors and "Dynamic range" in errors[0]
+        assert errors and "Colour range (dB)" in errors[0]
+
+    def test_db_range_off_the_step_is_refused(self, audio_file: Path) -> None:
+        args = SpectralViewerArgs(folder_path=str(audio_file), db_range=62.0)
+
+        errors = validate_args(args)
+
+        assert errors == ["Colour range (dB) must be in steps of 5."]
+
+    def test_fft_size_off_the_step_is_refused(self, audio_file: Path) -> None:
+        args = SpectralViewerArgs(folder_path=str(audio_file), n_fft=1000)
+
+        errors = validate_args(args)
+
+        assert errors == ["FFT size (samples) must be in steps of 256."]
+
+    def test_unknown_colour_map_is_refused(self, audio_file: Path) -> None:
+        args = SpectralViewerArgs(folder_path=str(audio_file), cmap="nope")
+
+        errors = validate_args(args)
+
+        assert errors and "Colour map" in errors[0]
+
+    def test_negative_start_is_refused(self, audio_file: Path) -> None:
+        args = SpectralViewerArgs(folder_path=str(audio_file), start_s=-1.0)
+
+        errors = validate_args(args)
+
+        assert errors == ["Start must be 0 or greater."]
+
+    def test_off_step_db_range_is_refused_at_parse(self, audio_file: Path) -> None:
+        with pytest.raises(CLIValidationError, match="steps of 5"):
+            parse(["Spectral_Viewer.pyw", str(audio_file), "--db-range", "62"])
+
+    def test_off_step_fft_size_is_refused_at_parse(self, audio_file: Path) -> None:
+        with pytest.raises(CLIValidationError, match="steps of 256"):
+            parse(["Spectral_Viewer.pyw", str(audio_file), "--n-fft", "1000"])
 
     def test_non_numeric_fft_raises_validation_error(self, audio_file: Path) -> None:
         with pytest.raises(CLIValidationError, match="expects a int"):

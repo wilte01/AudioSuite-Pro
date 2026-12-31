@@ -28,6 +28,8 @@ adds sub-folder scanning by declaring it rather than copying the flag (REC-2).
 Changed in 4.1.0: the record marks each explicit option as given, parses and
 validates optional shared parameter specs, and the command derives its click
 defaults and validation from those specs (W3-6).
+Changed in 4.1.0: the optional slider callbacks use the shared
+``slider_option_callback`` from ``cli_base`` (W4-7).
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ from .cli_base import (
     cli,
     finish_run,
     folder_run_lock,
+    slider_option_callback,
 )
 from .cli_dataclasses import BaseCLIArgs
 from .cli_helpers import (
@@ -248,20 +251,6 @@ def parse_analysis_args(
     return args
 
 
-def _slider_callback(spec: ParameterSpec | None) -> Callable[..., Any] | None:
-    """Return a Click callback that refuses a bad shared slider value."""
-    if spec is None:
-        return None
-
-    def _validate(ctx: click.Context, param: click.Parameter, value: object) -> object:
-        error = slider_value_error(spec, value)
-        if error:
-            raise click.BadParameter(error, ctx=ctx, param=param)
-        return value
-
-    return _validate
-
-
 def analysis_command(
     *,
     name: str,
@@ -344,14 +333,14 @@ def analysis_command(
         "--workers",
         default=workers_default,
         type=int,
-        callback=_slider_callback(workers_spec),
+        callback=slider_option_callback(workers_spec),
         help=workers_help,
     )
     @click.option(
         "--duration",
         default=duration_default,
         type=int,
-        callback=_slider_callback(duration_spec),
+        callback=slider_option_callback(duration_spec),
         help=duration_help,
     )
     @scan_option

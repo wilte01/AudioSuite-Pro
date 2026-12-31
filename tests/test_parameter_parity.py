@@ -53,6 +53,10 @@ output Browse dialog across both surfaces.
 Changed in 4.1.0: W4-6 makes Waveform Editor live and compares its edit-script
 row, in-place switch, output folder, output format, validation caption and
 interactive-only card note across both surfaces.
+Changed in 4.1.0: W4-7 makes Spectral Viewer live and compares its export
+folder, one-row Time (s): window, Max frequency (Hz): label, colour-range and
+FFT-size sliders, Colour map: choice and validation caption across both
+surfaces.
 """
 
 from __future__ import annotations
@@ -136,7 +140,7 @@ SURFACES: tuple[Surface, ...] = (
         "deferred",
         "Phase 4 wave not started",
     ),
-    Surface("Spectral Viewer", "§5.9", "deferred", "Phase 4 wave not started"),
+    Surface("Spectral Viewer", "§5.9", "live"),
     Surface("Duplicate Finder", "§5.10", "deferred", "Phase 4 wave not started"),
     Surface("Restoration (Declip)", "§5.11", "live"),
     Surface("Spectral Repair", "§5.12", "live"),
@@ -809,6 +813,35 @@ EXPECTED_WAVEFORM_EDITOR: tuple[Control, ...] = (
 )
 
 
+#: The canonical Spectral Viewer contract from the plan's W4-7 row.
+EXPECTED_SPECTRAL_VIEWER: tuple[Control, ...] = (
+    Control(kind="folder", label="Export folder (optional):", default=""),
+    Control(kind="text", label="Time (s):", default="0"),
+    Control(kind="text", label="Time (s):", default="0"),
+    Control(kind="text", label="Max frequency (Hz):", default="0"),
+    Control(
+        kind="slider",
+        label="Colour range (dB):",
+        bounds=(10.0, 140.0),
+        step=5.0,
+        default=80.0,
+    ),
+    Control(
+        kind="slider",
+        label="FFT size (samples):",
+        bounds=(256.0, 16384.0),
+        step=256.0,
+        default=2048.0,
+    ),
+    Control(
+        kind="choice",
+        label="Colour map:",
+        choices=("magma", "inferno", "viridis", "plasma", "gray"),
+        default="magma",
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1199,6 +1232,7 @@ class TestRegistry:
             "CD Ripper",
             "Music Format Converter",
             "Channel Tools",
+            "Spectral Viewer",
             "Restoration (Declip)",
             "Spectral Repair",
             "Tag-Based File Reorganizer",
@@ -4329,6 +4363,315 @@ class TestWaveformEditorParity:
             assert phrase in note
 
 
+def _build_spectral_viewer_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Spectral Viewer window under the shared test parent."""
+    from spectral_viewer.app import SpectralViewerApp
+
+    monkeypatch.setattr(sys, "argv", ["Spectral_Viewer.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    SpectralViewerApp(top)
+    return top
+
+
+def _spectral_viewer_state(parent: tk.Frame) -> Any:
+    """Return the card state variables the Spectral Viewer card reads."""
+    return SimpleNamespace(
+        module_toggles={"spectral_viewer": tk.BooleanVar(master=parent, value=True)},
+        spectral_output_dir=tk.StringVar(master=parent, value=""),
+        spectral_start_s=tk.StringVar(master=parent, value="0"),
+        spectral_end_s=tk.StringVar(master=parent, value="0"),
+        spectral_max_freq=tk.StringVar(master=parent, value="0"),
+        spectral_db_range=tk.StringVar(master=parent, value="80"),
+        spectral_n_fft=tk.StringVar(master=parent, value="2048"),
+        spectral_cmap=tk.StringVar(master=parent, value="magma"),
+    )
+
+
+def _build_spectral_viewer_card(parent: tk.Frame) -> tk.Frame:
+    """Build the Spectral Viewer card with the state it reads."""
+    from master_driver.ui.cards import spectral_viewer_card
+
+    state = _spectral_viewer_state(parent)
+    frame = tk.Frame(parent)
+    frame.pack()
+    spectral_viewer_card.build(frame, state)
+    return frame
+
+
+class TestSpectralViewerParity:
+    """W4-7: the Spectral Viewer window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from spectral_viewer.core import parameters as viewer_parameters
+
+        specs = viewer_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_SPECTRAL_VIEWER
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_SPECTRAL_VIEWER
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_SPECTRAL_VIEWER
+        ]
+        assert specs[4].minimum == 10.0 and specs[4].maximum == 140.0
+        assert specs[4].step == 5.0
+        assert specs[5].minimum == 256.0 and specs[5].maximum == 16384.0
+        assert specs[5].step == 256.0
+        assert specs[6].display_values() == (
+            "magma",
+            "inferno",
+            "viridis",
+            "plasma",
+            "gray",
+        )
+        assert [spec.saved_key for spec in specs] == [
+            "spectral_output_dir",
+            "spectral_start_s",
+            "spectral_end_s",
+            "spectral_max_freq",
+            "spectral_db_range",
+            "spectral_n_fft",
+            "spectral_cmap",
+        ]
+        assert viewer_parameters.STATE_VARIABLES == {
+            "output_dir": "spectral_output_dir",
+            "start_s": "spectral_start_s",
+            "end_s": "spectral_end_s",
+            "max_freq": "spectral_max_freq",
+            "db_range": "spectral_db_range",
+            "n_fft": "spectral_n_fft",
+            "cmap": "spectral_cmap",
+        }
+        assert viewer_parameters.OUTPUT_DIALOG_TITLE == (
+            "Select Spectrogram Export Folder"
+        )
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from spectral_viewer.cli import spectrogram
+        from spectral_viewer.core import parameters as viewer_parameters
+        from spectral_viewer.utils.cli_args import SpectralViewerArgs
+
+        args = SpectralViewerArgs()
+        assert args.output_dir == viewer_parameters.OUTPUT_DIR.default
+        assert args.n_fft == viewer_parameters.N_FFT.default
+        assert args.db_range == viewer_parameters.DB_RANGE.default
+        assert args.cmap == viewer_parameters.CMAP.default
+        assert args.start_s == float(viewer_parameters.START_S.default)
+        assert args.end_s == float(viewer_parameters.END_S.default)
+        assert args.max_freq == float(viewer_parameters.MAX_FREQ.default)
+        click_defaults = {param.name: param.default for param in spectrogram.params}
+        assert click_defaults["output_dir"] is None
+        assert click_defaults["n_fft"] == viewer_parameters.N_FFT.default
+        assert click_defaults["db_range"] == viewer_parameters.DB_RANGE.default
+        assert click_defaults["cmap"] == viewer_parameters.CMAP.default
+        assert click_defaults["start"] == float(viewer_parameters.START_S.default)
+        assert click_defaults["end"] == float(viewer_parameters.END_S.default)
+        assert click_defaults["max_freq"] == float(viewer_parameters.MAX_FREQ.default)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_spectral_viewer_window(parent, monkeypatch)
+        try:
+            shared = [control for control in _controls(top) if control.label]
+            assert shared == list(EXPECTED_SPECTRAL_VIEWER)
+            labels = _label_texts(top)
+            for control in EXPECTED_SPECTRAL_VIEWER:
+                assert control.label in labels
+            buttons = _button_texts(top)
+            for name in (
+                "Browse",
+                "Scan",
+                "Render",
+                "Export PNG",
+                "Open in Waveform Editor",
+            ):
+                assert name in buttons
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        frame = _build_spectral_viewer_card(parent)
+        assert _controls(frame) == list(EXPECTED_SPECTRAL_VIEWER)
+        labels = _label_texts(frame)
+        expected_labels = (
+            "Export folder (optional):",
+            "Time (s):",
+            "Max frequency (Hz):",
+            "Colour range (dB):",
+            "FFT size (samples):",
+            "Colour map:",
+        )
+        positions = [labels.index(label) for label in expected_labels]
+        assert positions == sorted(positions)
+
+    def test_the_validation_caption_follows_the_shared_rule_on_both_surfaces(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from spectral_viewer.app import SpectralViewerApp
+
+        monkeypatch.setattr(sys, "argv", ["Spectral_Viewer.pyw"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = SpectralViewerApp(top)
+            assert "Start must be 0 or greater." not in _label_texts(top)
+            app.start_var.set("-1")
+            labels = _label_texts(top)
+            assert "Start must be 0 or greater." in labels
+            caption_at = labels.index("Start must be 0 or greater.")
+            assert labels.index("Max frequency (Hz):") < caption_at
+            assert caption_at < labels.index("Colour range (dB):")
+            app.start_var.set("0")
+            app.end_var.set("5")
+            app.start_var.set("5")
+            labels = _label_texts(top)
+            assert "End must be later than start." in labels
+            caption_at = labels.index("End must be later than start.")
+            assert labels.index("Max frequency (Hz):") < caption_at
+            assert caption_at < labels.index("Colour range (dB):")
+            app.start_var.set("0")
+            app.end_var.set("0")
+            assert "End must be later than start." not in _label_texts(top)
+        finally:
+            destroy_tk_tree(top)
+
+        state = _spectral_viewer_state(parent)
+        frame = tk.Frame(parent)
+        frame.pack()
+        from master_driver.ui.cards import spectral_viewer_card
+
+        spectral_viewer_card.build(frame, state)
+        assert "Start must be 0 or greater." not in _label_texts(frame)
+        state.spectral_start_s.set("-1")
+        labels = _label_texts(frame)
+        assert "Start must be 0 or greater." in labels
+        caption_at = labels.index("Start must be 0 or greater.")
+        assert labels.index("Max frequency (Hz):") < caption_at
+        assert caption_at < labels.index("Colour range (dB):")
+        state.spectral_start_s.set("0")
+        state.spectral_end_s.set("5")
+        state.spectral_start_s.set("5")
+        labels = _label_texts(frame)
+        assert "End must be later than start." in labels
+        caption_at = labels.index("End must be later than start.")
+        assert labels.index("Max frequency (Hz):") < caption_at
+        assert caption_at < labels.index("Colour range (dB):")
+
+    def test_both_browse_dialogs_use_the_shared_title(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from spectral_viewer.app import SpectralViewerApp
+        from spectral_viewer.core import parameters as viewer_parameters
+        from spectral_viewer.ui import rows as viewer_rows
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            viewer_rows.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        monkeypatch.setattr(sys, "argv", ["Spectral_Viewer.pyw"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = SpectralViewerApp(top)
+            app._browse_export_folder()
+            assert calls[-1]["title"] == viewer_parameters.OUTPUT_DIALOG_TITLE
+        finally:
+            destroy_tk_tree(top)
+
+        calls.clear()
+        frame = _build_spectral_viewer_card(parent)
+        browse = next(
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Button) and str(widget.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        assert calls[-1]["title"] == viewer_parameters.OUTPUT_DIALOG_TITLE
+
+    def test_a_launcher_merge_is_run_only_and_a_user_edit_saves(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        import json
+
+        from spectral_viewer.app import SpectralViewerApp
+        from spectral_viewer.tests.audio_fixtures import write_tone_wav
+        from spectral_viewer.utils import cli_args
+        from spectral_viewer.utils import config as prefs
+
+        music = isolated_preferences.parent / "music"
+        music.mkdir()
+        write_tone_wav(music / "alpha.wav", seconds=1.0)
+        prefs.save_output_dir("D:/saved-export")
+        prefs.save_start_s("0.2")
+        prefs.save_end_s("0.8")
+        prefs.save_max_freq("4000")
+        prefs.save_db_range("60")
+        prefs.save_n_fft("1024")
+        prefs.save_cmap("viridis")
+        before = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Spectral_Viewer.pyw",
+                str(music),
+                "--output-dir",
+                "D:/run-export",
+                "--cmap",
+                "plasma",
+            ],
+        )
+        parsed = cli_args.parse()
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = SpectralViewerApp(top, parsed=parsed)
+            top.update_idletasks()
+            top.update()
+            assert app.path_var.get() == str(music)
+            assert app.output_dir_var.get() == "D:/run-export"
+            assert app.cmap_var.get() == "plasma"
+            assert app.start_var.get() == "0.2"
+            assert app.end_var.get() == "0.8"
+            assert app.max_freq_var.get() == "4000"
+            assert app.db_range_var.get() == "60"
+            assert app.n_fft_var.get() == "1024"
+            assert app._selected is not None
+            assert app._selected.endswith("alpha.wav")
+            after = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            assert after == before
+
+            app.cmap_var.set("inferno")
+            app.output_dir_var.set("D:/user-export")
+            app.db_range_var.set("70")
+        finally:
+            destroy_tk_tree(top)
+        assert prefs.load_cmap() == "inferno"
+        assert prefs.load_output_dir() == "D:/user-export"
+        assert prefs.load_db_range() == "70"
+
+
 class TestLiveToolExternalCardSettings:
     """Audit: every live tool's parameter variables live in the shared store."""
 
@@ -4359,6 +4702,7 @@ class TestLiveToolExternalCardSettings:
             ("tag_field_updater.core.parameters", set()),
             ("audio_joiner.core.parameters", set()),
             ("stem_separator.core.parameters", set()),
+            ("spectral_viewer.core.parameters", set()),
             ("waveform_editor.core.parameters", set()),
         ],
     )

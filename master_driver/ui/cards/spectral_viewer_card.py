@@ -19,10 +19,13 @@ Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
 Changed in 3.7.0: field order mirrors the window (D43): the time window and
 Max frequency come before Colour range, FFT size and Colour map.
+Changed in 4.1.0: every row comes from the shared Spectral Viewer parameter
+definition and rows, including the one-row Time (s): window and the shared
+validation caption, and every edit saves through the shared preference store
+when the user changes it (PLAN_2026-12-26_parameter_consistency.md W4-7).
 """
 
 import tkinter as tk
-from tkinter import ttk
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -30,20 +33,9 @@ if TYPE_CHECKING:
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
-from master_driver.ui.cards._card_base import (
-    add_card_message,
-    add_folder_row,
-    add_slider_row,
-    build_card_shell,
-)
-from spectral_viewer.core.spectrogram import CMAP_CHOICES
-from spectral_viewer.utils.cli_args import (
-    MAX_DB_RANGE,
-    MAX_N_FFT,
-    MIN_DB_RANGE,
-    MIN_N_FFT,
-    window_error,
-)
+from master_driver.ui.cards._card_base import build_card_shell
+from spectral_viewer.core import parameters
+from spectral_viewer.ui import rows as spectral_rows
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -62,96 +54,55 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=(0, 6))
 
-        add_folder_row(
+        spectral_rows.output_row(
             body,
-            state,
-            "Export folder (optional):",
-            "spectral_output_dir",
-            title="Select Spectrogram Export Folder",
+            state.spectral_output_dir,
+            lambda: spectral_rows.browse_export_folder(state.spectral_output_dir),
+            label_width=26,
+            pady=1,
         )
-
-        # Changed in 3.4.0: the two typed fields the window offers. A time and
-        # a frequency depend on the file, so the window types them in and the
-        # card does the same; 0 keeps the whole file and the full range.
-        def _typed_row(label: str, var_attr: str) -> None:
-            """Pack one typed number row bound to *var_attr*."""
-            row = tk.Frame(body, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=1)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                width=26,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=getattr(state, var_attr),
-                width=10,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                insertbackground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=6)
-
-        _typed_row("Time window start (s):", "spectral_start_s")
-        _typed_row("Time window end (s):", "spectral_end_s")
-        _typed_row("Max frequency (Hz):", "spectral_max_freq")
-        add_card_message(
+        spectral_rows.time_range_row(
             body,
-            lambda: window_error(
-                state.spectral_start_s.get(),
-                state.spectral_end_s.get(),
-                state.spectral_max_freq.get(),
-            ),
-            [
-                state.spectral_start_s,
-                state.spectral_end_s,
-                state.spectral_max_freq,
-            ],
+            state.spectral_start_s,
+            state.spectral_end_s,
+            label_width=26,
+            pady=1,
         )
-
-        # Changed in 3.7.0: the sliders follow the window's field order (D43).
-        add_slider_row(
+        spectral_rows.max_freq_row(
             body,
-            state,
-            "Colour range (dB):",
-            "spectral_db_range",
-            from_=MIN_DB_RANGE,
-            to=MAX_DB_RANGE,
-            resolution=5,
+            state.spectral_max_freq,
+            label_width=26,
+            pady=1,
         )
-        add_slider_row(
+        spectral_rows.validation_caption(
             body,
-            state,
-            "FFT size (samples):",
-            "spectral_n_fft",
-            from_=MIN_N_FFT,
-            to=MAX_N_FFT,
-            resolution=256,
+            start_var=state.spectral_start_s,
+            end_var=state.spectral_end_s,
+            max_freq_var=state.spectral_max_freq,
         )
-
-        row = tk.Frame(body, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=1)
-        tk.Label(
-            row,
-            text="Colour map:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            row,
-            textvariable=state.spectral_cmap,
-            state="readonly",
-            width=12,
-            font=styles.FONT_BODY,
-            values=CMAP_CHOICES,
-        ).pack(side=tk.LEFT, padx=6)
+        spectral_rows.slider_row(
+            body,
+            parameters.DB_RANGE,
+            state.spectral_db_range,
+            label_width=26,
+            length=150,
+        )
+        spectral_rows.slider_row(
+            body,
+            parameters.N_FFT,
+            state.spectral_n_fft,
+            label_width=26,
+            length=150,
+        )
+        spectral_rows.choice_row(
+            body,
+            parameters.CMAP,
+            state.spectral_cmap,
+            label_width=26,
+            combo_width=12,
+            pady=1,
+        )
+        spectral_rows.trace_card_preferences(state)
 
     build_card_shell(
         parent,

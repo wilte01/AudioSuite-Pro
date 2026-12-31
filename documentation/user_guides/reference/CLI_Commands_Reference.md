@@ -1021,7 +1021,10 @@ import into Rekordbox or Engine DJ has not been recorded.
 Render FFT spectrograms for one file or a whole directory. Read-only with
 respect to the audio: nothing is retagged or re-encoded, and the only files
 written are PNG images. `--dry` lists the images it would write and writes
-none of them.
+none of them. The window, Master Driver card, launcher and command share one
+saved value for the export folder, time window, maximum frequency, colour
+range, FFT size and colour map: omitted options use the saved value, and given
+options override only that run without saving.
 
 ```bash
 audiosuite spectrogram PATH [--output-dir DIR] [OPTIONS]
@@ -1030,14 +1033,14 @@ audiosuite spectrogram PATH [--output-dir DIR] [OPTIONS]
 **Options:**
 
 - `--dry` / `--live` — List the images that would be written, or render them (default: live)
-- `--output-dir DIR` — directory for the PNGs (default: beside each source file)
-- `--n-fft N` — FFT window size in samples (default: 2048)
+- `--output-dir DIR` — directory for the PNGs; omitted uses the saved export folder, or beside each source file when that is blank
+- `--n-fft N` — FFT window size in samples; omitted uses the saved value; 256 to 16384 in steps of 256 (default: 2048), and an off-step or out-of-range value is refused
 - `--hop-length N` — samples between successive frames (default: 512)
-- `--start SEC` — window start in seconds (default: 0.0)
-- `--end SEC` — window end in seconds; `0` runs to the end, capped at 600 seconds (default: 0.0)
-- `--max-freq HZ` — highest frequency to show; `0` is Nyquist (default: 0.0)
-- `--db-range DB` — colour floor in dB below the peak (default: 80.0)
-- `--cmap NAME` — matplotlib colour map (default: magma)
+- `--start SEC` — window start in seconds; omitted uses the saved value (default: 0.0)
+- `--end SEC` — window end in seconds; `0` runs to the end, capped at 600 seconds; omitted uses the saved value (default: 0.0)
+- `--max-freq HZ` — highest frequency to show; `0` is Nyquist; omitted uses the saved value (default: 0.0)
+- `--db-range DB` — colour floor in dB below the peak; omitted uses the saved value; 10 to 140 in steps of 5 (default: 80.0), and an off-step or out-of-range value is refused
+- `--cmap NAME` — `magma`, `inferno`, `viridis`, `plasma` or `gray`; omitted uses the saved value (default: magma)
 
 **Examples:**
 

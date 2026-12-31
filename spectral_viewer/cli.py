@@ -18,6 +18,10 @@ PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
 Changed in 3.4.0: the render loop comes from ``core.spectrogram.render_folder``,
 shared with a Master Driver batch that has an export folder.
+Changed in 4.1.0: defaults and choices come from the shared parameter
+definition, omitted flags use the saved window/card values, explicit flags
+override them for this run only, and off-step slider values are refused
+(PLAN_2026-12-26_parameter_consistency.md W4-7).
 """
 
 from __future__ import annotations
@@ -25,19 +29,76 @@ from __future__ import annotations
 import json as _json_mod
 import sys
 import time
+from typing import Any
 
 import click
 
-from audio_suite_shared.cli_base import RunFailure, _echo, _opt_dry_run, _opt_json, cli
+from audio_suite_shared.cli_base import (
+    RunFailure,
+    _echo,
+    _opt_dry_run,
+    _opt_json,
+    cli,
+    slider_option_callback,
+)
 from audio_suite_shared.cli_schema import build_payload
+from spectral_viewer.core import parameters
 from spectral_viewer.core.spectrogram import (
-    DEFAULT_CMAP,
-    DEFAULT_DB_RANGE,
     DEFAULT_HOP_LENGTH,
-    DEFAULT_N_FFT,
     iter_audio_files,
     render_folder,
 )
+from spectral_viewer.utils import config as prefs
+
+_WINDOW_HINTS: tuple[tuple[str, str], ...] = (
+    ("Start", "--start"),
+    ("End", "--end"),
+    ("Max frequency", "--max-freq"),
+)
+
+#: Parameter key -> Click parameter name.
+_CLICK_PARAM_NAMES: dict[str, str] = {
+    parameters.OUTPUT_DIR.key: "output_dir",
+    parameters.START_S.key: "start",
+    parameters.END_S.key: "end",
+    parameters.MAX_FREQ.key: "max_freq",
+    parameters.DB_RANGE.key: "db_range",
+    parameters.N_FFT.key: "n_fft",
+    parameters.CMAP.key: "cmap",
+}
+
+
+class _WindowEndRange(click.FloatRange):
+    """Float range whose refusal uses the shared window message."""
+
+    def convert(
+        self,
+        value: Any,
+        param: click.Parameter | None,
+        ctx: click.Context | None,
+    ) -> Any:
+        """Convert *value*, reporting a negative end with ``window_error``."""
+        try:
+            return super().convert(value, param, ctx)
+        except click.BadParameter:
+            try:
+                number = float(str(value))
+            except ValueError:
+                raise
+            error = parameters.window_error(0.0, number, 0.0)
+            if error:
+                self.fail(error, param, ctx)
+            raise
+
+
+def _window_param_hint(problem: str) -> str:
+    """Return the Click option hint that matches *problem*."""
+    if problem.startswith("Start, end and max frequency"):
+        return ""
+    for prefix, hint in _WINDOW_HINTS:
+        if problem.startswith(prefix):
+            return hint
+    return ""
 
 
 @cli.command()
@@ -48,13 +109,17 @@ from spectral_viewer.core.spectrogram import (
     "--output-dir",
     default=None,
     type=click.Path(file_okay=False),
-    help="Directory for the PNGs. Default: beside each source file.",
+    help=(
+        "Directory for the PNGs. Omitting the flag uses the saved export "
+        "folder; a blank saved folder writes beside each source file."
+    ),
 )
 @click.option(
     "--n-fft",
-    default=DEFAULT_N_FFT,
-    type=click.IntRange(min=256, max=16384),
-    help="FFT window size in samples.",
+    default=int(parameters.N_FFT.default),
+    type=click.INT,
+    callback=slider_option_callback(parameters.N_FFT),
+    help=("FFT window size in samples. Omitting the flag uses the saved setting."),
 )
 @click.option(
     "--hop-length",
@@ -64,29 +129,42 @@ from spectral_viewer.core.spectrogram import (
 )
 @click.option(
     "--start",
-    default=0.0,
-    type=click.FloatRange(min=0.0),
-    help="Window start in seconds.",
+    default=float(parameters.START_S.default),
+    type=click.FLOAT,
+    help="Window start in seconds. Omitting the flag uses the saved setting.",
 )
 @click.option(
     "--end",
-    default=0.0,
-    type=click.FloatRange(min=0.0),
-    help="Window end in seconds (0 = to the end, capped at 600s).",
+    default=float(parameters.END_S.default),
+    type=_WindowEndRange(min=0.0),
+    help=(
+        "Window end in seconds (0 = to the end, capped at 600s). Omitting "
+        "the flag uses the saved setting."
+    ),
 )
 @click.option(
     "--max-freq",
-    default=0.0,
-    type=click.FloatRange(min=0.0),
-    help="Highest frequency to show in Hz (0 = Nyquist).",
+    default=float(parameters.MAX_FREQ.default),
+    type=click.FLOAT,
+    help=(
+        "Highest frequency to show in Hz (0 = Nyquist). Omitting the flag "
+        "uses the saved setting."
+    ),
 )
 @click.option(
     "--db-range",
-    default=DEFAULT_DB_RANGE,
-    type=click.FloatRange(min=10.0, max=140.0),
-    help="Colour floor in dB below the peak.",
+    default=float(parameters.DB_RANGE.default),
+    type=click.FLOAT,
+    callback=slider_option_callback(parameters.DB_RANGE),
+    help="Colour floor in dB below the peak. Omitting the flag uses the saved setting.",
 )
-@click.option("--cmap", default=DEFAULT_CMAP, help="Matplotlib colour map name.")
+@click.option(
+    "--cmap",
+    default=str(parameters.CMAP.default),
+    type=click.Choice(parameters.CMAP.stored_values()),
+    show_default=True,
+    help="Matplotlib colour map name. Omitting the flag uses the saved setting.",
+)
 def spectrogram(
     path: str,
     dry_run: bool,
@@ -106,6 +184,38 @@ def spectrogram(
     the only files ever written are the PNG images. ``--dry`` lists the images
     that would be written and writes none of them.
     """
+    from click.core import ParameterSource
+
+    ctx = click.get_current_context()
+    explicit = {
+        parameters.OUTPUT_DIR.key: output_dir,
+        parameters.START_S.key: start,
+        parameters.END_S.key: end,
+        parameters.MAX_FREQ.key: max_freq,
+        parameters.DB_RANGE.key: db_range,
+        parameters.N_FFT.key: n_fft,
+        parameters.CMAP.key: cmap,
+    }
+    given = {
+        spec.key
+        for spec in parameters.PARAMETERS
+        if ctx.get_parameter_source(_CLICK_PARAM_NAMES[spec.key])
+        is not ParameterSource.DEFAULT
+    }
+    values = prefs.resolve_run_values(explicit, given)
+    output_dir = values[parameters.OUTPUT_DIR.key] or None
+    n_fft = values[parameters.N_FFT.key]
+    start = values[parameters.START_S.key]
+    end = values[parameters.END_S.key]
+    max_freq = values[parameters.MAX_FREQ.key]
+    db_range = values[parameters.DB_RANGE.key]
+    cmap = values[parameters.CMAP.key]
+    window_problem = parameters.window_error(start, end, max_freq)
+    if window_problem:
+        raise click.BadParameter(
+            window_problem, param_hint=_window_param_hint(window_problem) or None
+        )
+
     start_time = time.monotonic()
     try:
         sources = iter_audio_files(path)

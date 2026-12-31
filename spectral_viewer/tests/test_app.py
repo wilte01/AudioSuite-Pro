@@ -21,10 +21,17 @@ Changed in 3.5.1: locks the Quick Help button and its section index.
 
 Changed in 3.6.0: locks the time-range readout and the Open in Waveform Editor
 button (PLAN_2026-12-17_feature_roadmap.md WP-1).
+
+Changed in 4.1.0: W4-7 seeds the window from the shared saved store, keeps
+launcher values run-only, saves user edits, uses the shared export-folder
+dialog title, shows the shared validation caption and refuses an invalid
+window before rendering.
 """
 
 from __future__ import annotations
 
+import json
+import sys
 import tkinter
 import tkinter.ttk
 from collections.abc import Generator
@@ -34,15 +41,37 @@ from unittest.mock import MagicMock
 import pytest
 from matplotlib.colors import to_hex
 
+import audio_suite_shared.suite_config as suite_config
 import spectral_viewer.app as app_module
 from audio_suite_shared import styles
+from spectral_viewer.core import parameters
 from spectral_viewer.tests.audio_fixtures import write_tone_wav
+from spectral_viewer.ui import rows as viewer_rows
+from spectral_viewer.utils import cli_args
+from spectral_viewer.utils import config as prefs
 from tests.quick_help import (
     assert_quick_help_index,
     buttons_by_text,
     packed_button_labels,
 )
 from tests.tk_cleanup import destroy_tk_tree
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Path, None, None]:
+    """Keep every test's saved-preference read and write off the real file."""
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    config_file = config_dir / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 @pytest.fixture()
@@ -148,7 +177,7 @@ class TestInitialState:
 
         assert window.n_fft_var.get() == "4096"
         assert window.db_range_var.get() == "60"
-        assert window._output_dir == "C:/images"
+        assert window.output_dir_var.get() == "C:/images"
         assert window.cmap_var.get() == "viridis"
         assert window.start_var.get() == "1.5"
         assert window.end_var.get() == "2.5"
@@ -614,7 +643,11 @@ class TestDriverBatchExport:
 
         app_module.main()
 
-        assert any("path" in item for item in opened), opened
+        assert any(
+            getattr(item.get("parsed"), "folder_path", "") == str(music_dir)
+            for item in opened
+        ), opened
+        assert any(item.get("parsed") is not None for item in opened), opened
         assert any(item.get("mainloop") is True for item in opened), opened
 
 
@@ -851,6 +884,269 @@ class TestGuide:
         )
 
         assert guide.is_file(), f"{guide} is missing"
+
+
+class TestSharedPreferences:
+    """Changed in 4.1.0: W4-7 saved store, run-only overrides, user edits."""
+
+    def test_saved_values_seed_the_window(
+        self, app_root: tkinter.Toplevel, fake_config: None
+    ) -> None:
+        prefs.save_output_dir("D:/saved-export")
+        prefs.save_start_s("0.5")
+        prefs.save_end_s("2.5")
+        prefs.save_max_freq("4000")
+        prefs.save_db_range("60")
+        prefs.save_n_fft("4096")
+        prefs.save_cmap("viridis")
+
+        window = app_module.SpectralViewerApp(app_root)
+
+        assert window.output_dir_var.get() == "D:/saved-export"
+        assert window.start_var.get() == "0.5"
+        assert window.end_var.get() == "2.5"
+        assert window.max_freq_var.get() == "4000"
+        assert window.db_range_var.get() == "60"
+        assert window.n_fft_var.get() == "4096"
+        assert window.cmap_var.get() == "viridis"
+
+    def test_startup_does_not_write_the_config(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        isolated_preferences: Path,
+    ) -> None:
+        app_module.SpectralViewerApp(app_root)
+
+        assert not isolated_preferences.exists()
+
+    def test_launcher_overrides_are_run_only(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        isolated_preferences: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        prefs.save_output_dir("D:/saved-export")
+        prefs.save_start_s("0.1")
+        prefs.save_end_s("0.9")
+        prefs.save_max_freq("4000")
+        prefs.save_db_range("80")
+        prefs.save_n_fft("2048")
+        prefs.save_cmap("magma")
+        before = isolated_preferences.read_text(encoding="utf-8")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Spectral_Viewer.pyw",
+                "--output-dir",
+                "D:/run-export",
+                "--cmap",
+                "plasma",
+                "--start-s",
+                "0.4",
+            ],
+        )
+        parsed = cli_args.parse()
+
+        window = app_module.SpectralViewerApp(app_root, parsed=parsed)
+
+        assert window.output_dir_var.get() == "D:/run-export"
+        assert window.cmap_var.get() == "plasma"
+        assert window.start_var.get() == "0.4"
+        assert window.end_var.get() == "0.9"
+        assert window.max_freq_var.get() == "4000"
+        assert window.db_range_var.get() == "80"
+        assert window.n_fft_var.get() == "2048"
+        assert isolated_preferences.read_text(encoding="utf-8") == before
+
+    def test_user_edits_save_the_shared_store(
+        self, app: app_module.SpectralViewerApp, isolated_preferences: Path
+    ) -> None:
+        app.output_dir_var.set("D:/user-export")
+        app.start_var.set("1.5")
+        app.end_var.set("3.5")
+        app.max_freq_var.set("8000")
+        app.db_range_var.set("70")
+        app.n_fft_var.set("1024")
+        app.cmap_var.set("inferno")
+
+        assert prefs.load_output_dir() == "D:/user-export"
+        assert prefs.load_start_s() == "1.5"
+        assert prefs.load_end_s() == "3.5"
+        assert prefs.load_max_freq() == "8000"
+        assert prefs.load_db_range() == "70"
+        assert prefs.load_n_fft() == "1024"
+        assert prefs.load_cmap() == "inferno"
+        data = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        for spec in parameters.PARAMETERS:
+            assert spec.saved_key in data
+
+    def test_export_batch_refuses_an_invalid_saved_window(
+        self,
+        music_dir: Path,
+        tmp_path: Path,
+        isolated_preferences: Path,
+    ) -> None:
+        target = tmp_path / "batch-images"
+        prefs.save_output_dir(str(target))
+        prefs.save_start_s("-1")
+        args = cli_args.SpectralViewerArgs(folder_path=str(music_dir), live_mode=True)
+
+        with pytest.raises(ValueError, match="Start must be 0 or greater."):
+            app_module.export_batch(args)
+
+        assert not target.exists() or list(target.glob("*.png")) == []
+
+    def test_export_batch_uses_saved_values_for_omitted_flags(
+        self,
+        music_dir: Path,
+        tmp_path: Path,
+        isolated_preferences: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        target = tmp_path / "batch-images"
+        prefs.save_output_dir(str(target))
+        prefs.save_start_s("0.1")
+        prefs.save_end_s("0.4")
+        prefs.save_max_freq("4000")
+        prefs.save_db_range("60")
+        prefs.save_n_fft("1024")
+        prefs.save_cmap("gray")
+        spy = MagicMock(wraps=app_module.render_folder)
+        monkeypatch.setattr(app_module, "render_folder", spy)
+        args = cli_args.SpectralViewerArgs(folder_path=str(music_dir), live_mode=True)
+
+        failures = app_module.export_batch(args)
+
+        assert failures == 0
+        assert (target / "alpha_spectrogram.png").exists()
+        call_args, kwargs = spy.call_args
+        assert call_args[0] == str(music_dir)
+        assert call_args[1] == str(target)
+        assert kwargs["dry_run"] is False
+        assert kwargs["start"] == pytest.approx(0.1)
+        assert kwargs["end"] == pytest.approx(0.4)
+        assert kwargs["n_fft"] == 1024
+        assert kwargs["max_freq"] == pytest.approx(4000.0)
+        assert kwargs["dynamic_range_db"] == pytest.approx(60.0)
+        assert kwargs["cmap"] == "gray"
+
+    def test_browse_export_folder_uses_the_shared_title_and_saves(
+        self,
+        app: app_module.SpectralViewerApp,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        target = tmp_path / "images"
+        target.mkdir()
+        calls: list[dict[str, object]] = []
+        monkeypatch.setattr(
+            viewer_rows.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or str(target),
+        )
+
+        app._browse_export_folder()
+
+        assert calls[-1]["title"] == parameters.OUTPUT_DIALOG_TITLE
+        assert app.output_dir_var.get() == str(target)
+        assert prefs.load_output_dir() == str(target)
+
+    def test_cancelled_export_folder_browse_keeps_the_value(
+        self,
+        app: app_module.SpectralViewerApp,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(viewer_rows.filedialog, "askdirectory", lambda **_: "")
+        app.output_dir_var.set("D:/keep")
+
+        app._browse_export_folder()
+
+        assert app.output_dir_var.get() == "D:/keep"
+
+    def test_export_suggestion_uses_the_saved_output_dir(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        music_dir: Path,
+        tmp_path: Path,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+    ) -> None:
+        _, filedialog = stubbed_dialogs
+        filedialog.asksaveasfilename.return_value = ""
+        target = tmp_path / "saved-images"
+        prefs.save_output_dir(str(target))
+        window = app_module.SpectralViewerApp(app_root)
+        window.path_var.set(str(music_dir))
+        window._scan_path()
+
+        window._export()
+
+        kwargs = filedialog.asksaveasfilename.call_args.kwargs
+        assert Path(kwargs["initialdir"]) == target
+        assert kwargs["initialfile"] == "alpha_spectrogram.png"
+
+    def test_the_validation_caption_follows_typed_values(
+        self, app: app_module.SpectralViewerApp
+    ) -> None:
+        def labels(widget: tkinter.Misc) -> list[str]:
+            found: list[str] = []
+            for child in widget.winfo_children():
+                if isinstance(child, tkinter.Label):
+                    found.append(str(child.cget("text")))
+                found.extend(labels(child))
+            return found
+
+        assert "Start must be 0 or greater." not in labels(app.root)
+        app.start_var.set("-1")
+        assert "Start must be 0 or greater." in labels(app.root)
+        app.start_var.set("0")
+        app.end_var.set("3")
+        app.start_var.set("3")
+        assert "End must be later than start." in labels(app.root)
+        app.start_var.set("later")
+        assert "Start, end and max frequency must be numbers." in labels(app.root)
+
+    def test_negative_start_warns_and_keeps_the_previous_figure(
+        self,
+        app: app_module.SpectralViewerApp,
+        music_dir: Path,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+    ) -> None:
+        messagebox, _ = stubbed_dialogs
+        app.path_var.set(str(music_dir))
+        app._scan_path()
+        previous = app._figure
+        app.start_var.set("-1")
+
+        app._render_selected()
+
+        messagebox.showwarning.assert_called_once_with(
+            "Invalid Setting", "Start must be 0 or greater."
+        )
+        assert app._figure is previous
+
+    def test_non_numeric_window_warning_matches_the_caption(
+        self,
+        app: app_module.SpectralViewerApp,
+        music_dir: Path,
+        stubbed_dialogs: tuple[MagicMock, MagicMock],
+    ) -> None:
+        messagebox, _ = stubbed_dialogs
+        app.path_var.set(str(music_dir))
+        app._scan_path()
+        previous = app._figure
+        app.start_var.set("later")
+
+        app._render_selected()
+
+        messagebox.showwarning.assert_called_once_with(
+            "Invalid Setting",
+            "Start, end and max frequency must be numbers.",
+        )
+        assert app._figure is previous
 
 
 # Changed in 3.4.0: the slider range captions fit inside the left panel.

@@ -125,6 +125,9 @@ flag under the spelling the pair would derive.  ``spectrogram`` already owns
 Changed in 3.2.0: adds ``_opt_recursive``, the one ``--recursive/--no-recursive``
 switch a per-file tool's command adopts; its default is
 ``DEFAULT_RECURSIVE_SCAN``, never a literal (REC-1).
+
+Changed in 4.1.0: adds ``slider_option_callback``, the one Click callback
+that refuses a bad slider value with the shared message (W4-7).
 """
 
 from __future__ import annotations
@@ -151,10 +154,37 @@ from audio_suite_shared.logging_setup import (
     quiet_presented_records,
 )
 from audio_suite_shared.logging_setup import configure_logging as configure_logging
+from audio_suite_shared.parameter_spec import ParameterSpec, slider_value_error
 from audio_suite_shared.project_version import declared_version
 from audio_suite_shared.run_lock import describe_holder, single_instance
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
+
+
+def slider_option_callback(
+    spec: ParameterSpec | None,
+) -> Callable[[click.Context, click.Parameter, object], object] | None:
+    """Return a Click callback that refuses a bad shared slider value.
+
+    Args:
+        spec: Slider specification that supplies the bounds and step, or
+            ``None`` for an option that has no slider spec.
+
+    Returns:
+        A Click callback that raises ``click.BadParameter`` with the shared
+        validation message when *spec* rejects the value, or ``None`` when
+        *spec* is ``None``.
+    """
+    if spec is None:
+        return None
+
+    def _validate(ctx: click.Context, param: click.Parameter, value: object) -> object:
+        error = slider_value_error(spec, value)
+        if error:
+            raise click.BadParameter(error, ctx=ctx, param=param)
+        return value
+
+    return _validate
 
 
 def _echo(

@@ -4585,8 +4585,7 @@ class TestDependencyOrderCards:
         self._assert_order(
             texts,
             "Export folder (optional):",
-            "Time window start (s):",
-            "Time window end (s):",
+            "Time (s):",
             "Max frequency (Hz):",
             "Colour range (dB):",
             "FFT size (samples):",

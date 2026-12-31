@@ -1,6 +1,8 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W4-7 adds Spectral Viewer's saved-setting reads through
+# resolve_run_values, gated by all seven explicit options.
 # Changed in 4.1.0: W4-6 adds Waveform Editor's saved-setting reads.
 # Changed in 4.1.0: W4-5 adds Stem Separator's saved-setting reads.
 # Changed in 4.1.0: W4-4 adds Audio Joiner's five saved-setting reads.
@@ -101,6 +103,20 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_crossfade_ms": (("--crossfade-ms",),),
     "load_copy": (("--copy", "--no-copy"),),
     "load_output_dir": (("--output-dir",),),
+    "load_db_range": (("--db-range",),),
+    "load_cmap": (("--cmap",),),
+    "resolve_run_values": (
+        ("--output-dir",),
+        ("--start",),
+        ("--end",),
+        ("--max-freq",),
+        ("--db-range",),
+        ("--n-fft",),
+        ("--cmap",),
+    ),
+    "load_start_s": (("--start",),),
+    "load_end_s": (("--end",),),
+    "load_max_freq": (("--max-freq",),),
     "load_format": (("--format",),),
     "load_bit_depth": (("--bit-depth",),),
     "load_sample_rate": (("--sample-rate",),),
@@ -383,6 +399,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("spectral_repair/cli.py", "load_n_fft"),
         ("spectral_repair/cli.py", "load_operation"),
         ("spectral_repair/cli.py", "load_start"),
+        ("spectral_viewer/cli.py", "resolve_run_values"),
         ("lyrics_manager/cli.py", "load_plain_fallback"),
         ("lyrics_manager/cli.py", "load_provider"),
         ("lyrics_manager/cli.py", "load_recursive"),

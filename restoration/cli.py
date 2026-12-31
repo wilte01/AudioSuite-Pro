@@ -17,6 +17,8 @@ Changed in 4.1.0: defaults, choices, bounds and steps come from the shared
 parameter definition, every slider is checked through ``slider_value_error``,
 and an omitted option uses the saved preference from the window.  An explicit
 ``--mode`` without ``--stages`` ignores any saved chain for that run (W4-1).
+Changed in 4.1.0: slider options use the shared ``slider_option_callback``
+(W4-7).
 """
 
 from __future__ import annotations
@@ -35,28 +37,17 @@ from audio_suite_shared.cli_base import (
     cli,
     finish_batch,
     finish_run,
+    slider_option_callback,
 )
 from audio_suite_shared.cli_schema import build_payload
 from audio_suite_shared.exceptions import AudioConfigurationError
-from audio_suite_shared.parameter_spec import ParameterSpec, slider_value_error
+from audio_suite_shared.parameter_spec import slider_value_error
 
 from .core import parameters
 from .core.chain import Stage, stages_from_names
 from .core.file_processor import CHAIN_OPERATION, diagnose_directory
 from .core.file_processor import run_restoration as _run_restoration
 from .utils import config as prefs
-
-
-def _slider_callback(spec: ParameterSpec) -> object:
-    """Return a Click callback that refuses a bad shared slider value."""
-
-    def _validate(ctx: click.Context, param: click.Parameter, value: object) -> object:
-        error = slider_value_error(spec, value)
-        if error:
-            raise click.BadParameter(error, ctx=ctx, param=param)
-        return value
-
-    return _validate
 
 
 @cli.command()
@@ -68,7 +59,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     default=float(parameters.THRESHOLD.default),
     show_default=True,
     type=float,
-    callback=_slider_callback(parameters.THRESHOLD),
+    callback=slider_option_callback(parameters.THRESHOLD),
     help=(
         "Fraction of a file's own peak that counts as clipped. Omitting the "
         "flag uses the saved setting; this value is the fallback."
@@ -79,7 +70,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     default=float(parameters.MAX_RUN.default),
     show_default=True,
     type=float,
-    callback=_slider_callback(parameters.MAX_RUN),
+    callback=slider_option_callback(parameters.MAX_RUN),
     help=(
         "Longest clipped plateau to reconstruct, in milliseconds (declip mode). "
         "Omitting the flag uses the saved setting; this value is the fallback."
@@ -102,7 +93,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     default=float(parameters.CRACKLE_RATIO.default),
     show_default=True,
     type=float,
-    callback=_slider_callback(parameters.CRACKLE_RATIO),
+    callback=slider_option_callback(parameters.CRACKLE_RATIO),
     help=(
         "How far above the local median a sample must sit to be a click. "
         "Omitting the flag uses the saved setting; this value is the fallback."
@@ -113,7 +104,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     default=float(parameters.CRACKLE_MAX_MS.default),
     show_default=True,
     type=float,
-    callback=_slider_callback(parameters.CRACKLE_MAX_MS),
+    callback=slider_option_callback(parameters.CRACKLE_MAX_MS),
     help=(
         "Longest run still treated as a click, in milliseconds. Omitting the "
         "flag uses the saved setting; this value is the fallback."
@@ -124,7 +115,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     default=float(parameters.WOW_DRIFT.default),
     show_default=True,
     type=float,
-    callback=_slider_callback(parameters.WOW_DRIFT),
+    callback=slider_option_callback(parameters.WOW_DRIFT),
     help=(
         "Pitch drift below which a file is left alone, in cents. Omitting the "
         "flag uses the saved setting; this value is the fallback."
@@ -144,7 +135,7 @@ def _slider_callback(spec: ParameterSpec) -> object:
     default=float(parameters.DEREVERB_RT60.default),
     show_default=True,
     type=float,
-    callback=_slider_callback(parameters.DEREVERB_RT60),
+    callback=slider_option_callback(parameters.DEREVERB_RT60),
     help=(
         "Reverberation time the correction assumes, in seconds (dereverb "
         "mode). Omitting the flag uses the saved setting; this value is the "

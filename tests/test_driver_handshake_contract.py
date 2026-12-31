@@ -18,6 +18,8 @@ round-trip with given flags, and the table holds 33 tools (21 driven, 12
 exceptions) (W3-6).
 Changed in 4.1.0: BPM Analyzer joins the driven table and its card options
 round-trip with their given flags (W3-5).
+Changed in 4.1.0: the Spectral Viewer card's seven options round-trip with
+their given flags (W4-7).
 
 Changed in 3.0.0: the Restoration state carries ``--mode`` and the de-crackle
 settings, so the builder's argv and the tool's parser are proven to agree on
@@ -193,6 +195,8 @@ class _DriverState:
         "library_stats_camelot": False,
         "spectral_output_dir": "",
         "spectral_cmap": "magma",
+        "spectral_db_range": "80",
+        "spectral_n_fft": "2048",
         "spectral_start_s": "0",
         "spectral_end_s": "0",
         "spectral_max_freq": "0",
@@ -744,6 +748,54 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.recursive is True
         assert parsed.recursive_given is True
         assert parsed.mode_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_spectral_viewer_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W4-7: the card's seven settings round-trip with their given flags."""
+        import spectral_viewer.utils.cli_args as spectral_cli
+
+        state = _DriverState(tmp_path)
+        state.spectral_output_dir = _Var(str(tmp_path / "images"))
+        state.spectral_start_s = _Var("0.5")
+        state.spectral_end_s = _Var("2.5")
+        state.spectral_max_freq = _Var("4000")
+        state.spectral_db_range = _Var("60")
+        state.spectral_n_fft = _Var("4096")
+        state.spectral_cmap = _Var("viridis")
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for specs in (
+                arg_builder.build_enrich_args(state),
+                arg_builder.build_utility_args(state),
+            )
+            for _toggle, manifest, args in specs
+            if manifest.id == "spectral_viewer"
+        )
+
+        parsed = spectral_cli.parse(["Spectral_Viewer.pyw", *argv])
+
+        assert parsed.output_dir == str(tmp_path / "images")
+        assert parsed.start_s == pytest.approx(0.5)
+        assert parsed.end_s == pytest.approx(2.5)
+        assert parsed.max_freq == pytest.approx(4000.0)
+        assert parsed.db_range == pytest.approx(60.0)
+        assert parsed.n_fft == 4096
+        assert parsed.cmap == "viridis"
+        assert parsed.output_dir_given is True
+        assert parsed.start_s_given is True
+        assert parsed.end_s_given is True
+        assert parsed.max_freq_given is True
+        assert parsed.db_range_given is True
+        assert parsed.n_fft_given is True
+        assert parsed.cmap_given is True
         assert parsed.live_mode is True
         assert parsed.auto_start is True
         assert parsed.auto_end is True

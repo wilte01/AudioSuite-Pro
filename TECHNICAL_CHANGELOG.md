@@ -17,6 +17,71 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Spectral Viewer parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-7).** New
+  `spectral_viewer/core/parameters.py` holds the seven ordered specs
+  (`OUTPUT_DIR`, `START_S`, `END_S`, `MAX_FREQ`, `DB_RANGE`, `N_FFT`, `CMAP`),
+  their canonical labels (`Export folder (optional):`, one `Time (s):` row for
+  start and end, `Max frequency (Hz):`, `Colour range (dB):`, `FFT size
+  (samples):`, `Colour map:`), shared saved keys (`spectral_output_dir`,
+  `spectral_start_s`, `spectral_end_s`, `spectral_max_freq`,
+  `spectral_db_range`, `spectral_n_fft`, `spectral_cmap`), defaults, bounds,
+  steps, colour-map choices, `OUTPUT_DIALOG_TITLE`, `STATE_VARIABLES`,
+  `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES`, the
+  normalisers and `window_error` (moved from `cli_args.py`, which re-exports
+  it with the bounds). New `spectral_viewer/utils/config.py` reads and saves
+  all seven values through `suite_config.load_tool_preference` with the old
+  nested card keys as fallback and exposes `PREFERENCE_SAVERS`. It also
+  exposes `format_window_value`, `resolve_run_values` and
+  `validate_run_values` so the window, CLI and batch export share value
+  formatting, saved-value resolution and window validation. New
+  `spectral_viewer/ui/rows.py` shares the export folder row with Browse
+  dialog, one-row time window, max-frequency row, colour-range and FFT-size
+  sliders, colour-map choice, validation caption built on the shared
+  `wrapping_caption_label`, `browse_export_folder` and idempotent
+  `trace_window_preferences`/`trace_card_preferences`.
+  `spectral_viewer/ui/controls.py` and `spectral_viewer/app.py` seed all seven
+  variables from the saved store, apply only given launcher flags for the run,
+  install traces after that override, remove the `_output_dir` attribute, use
+  the shared export-folder row and dialog title, show the shared validation
+  caption, refuse an invalid window (including a negative start) before
+  rendering, use saved fallbacks in `export_batch`, and pass `parsed` from
+  `main()`. `spectral_viewer/utils/cli_args.py` returns a typed record with
+  `*_given` markers and checks `N_FFT`/`DB_RANGE` through `slider_value_error`
+  instead of clamping; `spectral_viewer/cli.py` takes defaults and choices
+  from the shared specs, loads saved preferences for omitted `--output-dir`,
+  `--n-fft`, `--start`, `--end`, `--max-freq`, `--db-range` and `--cmap`,
+  refuses off-step or out-of-range slider values through the shared Click
+  `slider_option_callback` in `audio_suite_shared/cli_base.py` (also adopted
+  by Restoration, Audio Joiner, Lyrics Manager and the shared analysis CLI
+  used by Key Detector and Mood Analyzer), refuses a negative `--end` with
+  the shared window message, names the failing option in window errors,
+  validates the resolved window and never writes the store.
+  `audio_suite_shared/ui_rows.py` adds
+  `traced_caption_label` (used by the Waveform Editor and Spectral Viewer
+  rows) and an optional `entry_width` on `folder_entry_row` for the narrow
+  Spectral Viewer panel.
+  `master_driver/ui/cards/spectral_viewer_card.py` uses the shared rows,
+  caption and preference traces;
+  `master_driver/state/app_state.py` seeds all seven variables and declares
+  them external with their aliases. `tests/test_parameter_parity.py` adds
+  `EXPECTED_SPECTRAL_VIEWER`, `TestSpectralViewerParity` (including a
+  real-window trace lifecycle test) and makes Spectral Viewer live;
+  `tests/test_cli_preference_lock.py` adds its CLI readers;
+  `tests/test_driver_handshake_contract.py` adds the card option round trip;
+  new `spectral_viewer/tests/test_parameters.py`, `test_config.py` and
+  `test_rows.py`; expanded app, CLI-args, CLI, card and AppState tests cover
+  the shared store, legacy fallback, canonical rows, caption and its position
+  under the typed fields, run-only overrides, startup no-save path, saved
+  export-folder Browse, omitted-option effective values, all seven override
+  values, `parsed.folder_path` seeding, batch export with saved values,
+  refusal of a saved-invalid batch window, named CLI window errors, matching
+  non-numeric caption/Render messages and slider refusal. The guard locks
+  `resolve_run_values` in the preference lock to all seven options. The
+  Spectral Viewer and Master Driver guides and the CLI reference are updated with
+  DOCX files and window figure; the presentation wording, changed-in baseline
+  and plan decision log are updated; the real `audio_suite_config.json` was
+  not edited.
 - **Waveform Editor parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-6).** New
   `waveform_editor/core/parameters.py` holds the four ordered specs
