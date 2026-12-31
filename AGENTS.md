@@ -42,7 +42,7 @@ Four checks, in this order. Anything short of all four green is not done.
 3. **Security** — `bandit -r . -x ./.venv -c pyproject.toml`, expecting
    **0 High / 0 Medium**
 4. **Tests** — bare `pytest`, so the configured `testpaths` apply (CI adds
-   `--cov-fail-under=75`)
+   `--cov-fail-under=85`)
 
 The gate reads code, not prose. User-facing documentation is a separate
 precondition of "done": see *User Guides Follow the Change*.

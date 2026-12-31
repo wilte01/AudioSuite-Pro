@@ -1106,6 +1106,16 @@ used once, and every bullet belongs to exactly one of them.
   store helpers. No window, card, CLI text, guide or screen shot changes. Buyer
   figures, the changed-in baseline and the plan decision log are refreshed; the
   real `audio_suite_config.json` was not edited.
+- **Coverage floor raised from 75% to 85%.** `[tool.coverage.report]
+  fail_under` in `pyproject.toml` and CI's `--cov-fail-under` now enforce
+  85%; the last full suite measured 92.00%, leaving a 7-point buffer.
+  `tests/test_pyproject_config.py` holds the raised floor (the old lock
+  asserted decision D3's 75) and `tests/test_ci_cost.py` reads the new CI flag.
+  `AGENTS.md`, `README.md` and `CONTRIBUTING.md` state the floor. The buyer
+  deck's coverage card now derives from `COVERAGE_FLOOR`, locked to
+  `pyproject.toml` by `utilities/tests/test_generate_buyer_presentation.py`.
+  Buyer figures and the changed-in baseline are refreshed. The per-package
+  coverage table remains an information artefact, not a gate.
 
 ## [4.0.0] - 2026-12-25
 

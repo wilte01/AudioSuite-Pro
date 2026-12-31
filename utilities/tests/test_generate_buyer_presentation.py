@@ -162,6 +162,9 @@ parameter parity (W4-7) and its audit (206,965 production lines, 275,894 test
 lines, 482,859 total, 18,070 collected tests, 636 modules, 63,327 Markdown
 lines, replacement range £310k - 905k, central ~483k) and adds the superseded
 W4-7 audit figures.
+
+Changed in 4.1.0: locks the buyer deck's coverage-floor card to pyproject.toml's
+fail_under and refreshes the sale-pack figures for the raised-floor tree.
 """
 
 from __future__ import annotations
@@ -1156,6 +1159,23 @@ SUPERSEDED_FIGURES = (
     "8,775",
     "12,066",
     "£270k",
+    "206,965",
+    "275,894",
+    "482,859",
+    "63,327",
+    "310,409",
+    "905,361",
+    "8,779",
+    "12,071",
+    "206,970",
+    "275,912",
+    "482,882",
+    "18,070",
+    "14,536",
+    "310,424",
+    "905,404",
+    "6,898",
+    "12,072",
 )
 
 
@@ -2368,6 +2388,7 @@ def test_generator_measured_figures_match_the_tree(figures: TreeFigures) -> None
     assert gen.DECISION_RECORDS == facts.plans + facts.audits
     texts = _slide_texts(gen.build_deck())
     assert f"{gen.TEST_K} lines of tests alongside" in texts[1]
+    assert f"{facts.coverage_floor}%\ncoverage floor" in texts[5]
     deck_text = "\n".join(texts)
     stale = [
         figure for figure in SUPERSEDED_FIGURES if _quotes_figure(deck_text, figure)

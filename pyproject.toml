@@ -1,3 +1,4 @@
+# Changed in 4.1.0: coverage floor raised 75 -> 85 (user decision, 2026-12-31).
 # Changed in 3.8.0: [project] version 3.6.0 -> 4.0.0 for the rolled-up 4.0.0 release (D57).
 # Changed in 2.8.0: the package and marker lists drop the denoiser.
 # Changed in 2.5.0: registers the Track Splitter's tests and coverage source (F-E4).
@@ -508,7 +509,7 @@ omit = [
 ]
 
 [tool.coverage.report]
-fail_under = 75
+fail_under = 85
 show_missing = true
 exclude_lines = [
     # Standard pragmas

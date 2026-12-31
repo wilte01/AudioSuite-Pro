@@ -344,7 +344,7 @@ python -m pytest -q
 
 Zero failures, zero "fix later": a failing test is never deleted, skipped or
 `xfail`ed to turn the gate green — the cause is resolved. Coverage is
-enforced on the bare full-suite run (`fail_under = 75`).
+enforced on the bare full-suite run (`fail_under = 85`).
 
 A defect found during any session is fixed in the same change that found it,
 with a regression test alongside. Deferral is acceptable for new-feature

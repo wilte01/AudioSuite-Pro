@@ -9,6 +9,9 @@ Usage (from anywhere, under the project .venv)::
     python utilities/generate_buyer_presentation.py
     python utilities/generate_buyer_presentation.py --output C:/temp/deck.pptx
 
+Changed in 4.1.0: the coverage-floor card reads
+[tool.coverage.report] fail_under directly from pyproject.toml.
+
 Changed in 3.6.0: initial version - reproduces the 15-slide buyer deck in
 code, including the Undo Tag Edits callouts and current layout.
 
@@ -201,11 +204,12 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from pptx import Presentation as _new_presentation
 from pptx.dml.color import RGBColor
@@ -227,14 +231,14 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,327"
+MARKDOWN_LINES_EXACT = "63,337"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "63,300"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "207k"
 PRODUCTION_ROUND = "207,000"
 TEST_K = "276k"
-TEST_COUNT = "18,070"
+TEST_COUNT = "18,071"
 TEST_MODULES = "636"
 GUIDES = 36
 PACKAGES = 40
@@ -261,6 +265,13 @@ def _git_output(*args: str) -> str:
 def _head_commit_count() -> int:
     """Return git's commit count for HEAD."""
     return int(_git_output("rev-list", "--count", "HEAD").strip())
+
+
+def _coverage_floor() -> int:
+    """Return ``[tool.coverage.report] fail_under`` from pyproject.toml."""
+    with (REPO_ROOT / "pyproject.toml").open("rb") as fh:
+        pyproject: dict[str, Any] = tomllib.load(fh)
+    return int(pyproject["tool"]["coverage"]["report"]["fail_under"])
 
 
 def _commit_days() -> int:
@@ -1078,7 +1089,12 @@ def _slide_discipline(prs: Presentation) -> None:
     cards = (
         ("0", "mypy errors", "strict mode, whole tree", ENRICH),
         ("0 / 0", "bandit High / Medium", "security screen every run", ENRICH),
-        ("75%", "coverage floor", "enforced on the bare suite", UTIL),
+        (
+            f"{_coverage_floor()}%",
+            "coverage floor",
+            "enforced on the bare suite",
+            UTIL,
+        ),
         (
             str(_head_commit_count()),
             f"commits in {_commit_days()} days",

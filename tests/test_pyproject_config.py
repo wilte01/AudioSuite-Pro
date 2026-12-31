@@ -60,6 +60,8 @@ arriving forty seconds late. The helper now writes the child's output to a file
 and waits on the process, and these locks hold all three halves: a wedged child
 is killed at its bound and still quoted, a surviving grandchild cannot hold the
 bound, and no child output is read through a pipe.
+
+Changed in 4.1.0: the coverage-floor lock now holds the raised 85% floor.
 """
 
 from __future__ import annotations
@@ -156,7 +158,7 @@ class TestCoverageExclusionLock:
     an untested error path was permanently invisible. Legitimate guards now
     carry a per-line ``pragma: no cover`` with a reason; this lock stops the
     broad patterns from quietly returning (and no ``fail_under`` move absorbing
-    the newly-visible lines — decision D3 holds 75).
+    the newly-visible lines — the floor is 85%, raised from 75% on 2026-12-31).
     """
 
     @staticmethod
@@ -190,11 +192,11 @@ class TestCoverageExclusionLock:
         assert "raise NotImplementedError" in exclude_lines
         assert 'if __name__ == "__main__":' in exclude_lines
 
-    def test_the_gate_holds_seventy_five(self) -> None:
+    def test_the_gate_holds_eighty_five(self) -> None:
         fail_under = self._coverage_field("fail_under")
-        assert fail_under == 75, (
-            "decision D3 holds fail_under at 75; lowering it would "
-            "re-institutionalise the audit's finding 17"
+        assert fail_under == 85, (
+            "the floor was raised from decision D3's 75 to 85 on 2026-12-31; "
+            "lowering it would re-institutionalise the audit's finding 17"
         )
 
 

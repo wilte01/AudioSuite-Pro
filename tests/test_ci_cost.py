@@ -38,6 +38,8 @@ moves, the remedy is to record the new measurement here with a sentence in
 `PLAN_audit_2026-10-24_deferred_p2p3.md` — never to raise the budget to fit a
 second leg.
 
+Changed in 4.1.0: `COVERAGE_FLOOR` follows the coverage floor raised to 85%.
+
 Changed in 2.3.1: the `changes` job is priced (0.4). It is a Linux job whose
 only work is a full checkout and a `git diff`, priced from the compile job's
 0.2 - same runner, same `uv`-free shape - plus half a minute for the deeper
@@ -52,6 +54,7 @@ PLAN_audit_2026-10-24_deferred_p2p3.md).
 from __future__ import annotations
 
 import re
+import tomllib
 
 from tests.ci_workflow import REPO_ROOT, job, job_names
 from tests.test_tooling_targets import EXPECTED_FLOOR
@@ -82,7 +85,7 @@ MEASURED_BILLABLE: dict[str, float] = {
 #: The step that runs the suite, and the coverage floor that identifies it: a
 #: second full leg would carry both, so the pair is a cheap, precise count.
 SUITE_STEP = "Run test suite"
-COVERAGE_FLOOR = "--cov-fail-under=75"
+COVERAGE_FLOOR = "--cov-fail-under=85"
 
 
 def _executed(block: str) -> str:
@@ -211,6 +214,17 @@ class TestTheSuiteRunsOnce:
 
         assert SUITE_STEP in block, f"the job has no {SUITE_STEP!r} step"
         assert "uv run python -m pytest" in _executed(block)
+
+    def test_the_coverage_flag_matches_pyproject(self) -> None:
+        """CI's flag must enforce the floor pyproject.toml declares."""
+        with (REPO_ROOT / "pyproject.toml").open("rb") as fh:
+            pyproject = tomllib.load(fh)
+        floor = int(pyproject["tool"]["coverage"]["report"]["fail_under"])
+
+        assert COVERAGE_FLOOR == f"--cov-fail-under={floor}", (
+            "CI's coverage flag must match [tool.coverage.report] fail_under "
+            f"in pyproject.toml ({floor}%)"
+        )
 
 
 class TestTheBudgetHolds:
