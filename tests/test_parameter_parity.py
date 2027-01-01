@@ -61,6 +61,9 @@ Changed in 4.1.0: W4-8 makes Duplicate Finder live and compares its Exact
 matching, Similarity threshold, On duplicate and Quarantine folder controls,
 shared hint captions, Browse dialog and saved-store lifecycle across both
 surfaces.
+Changed in 4.1.0: W4-9 makes Library Statistics Dashboard live and compares
+its Scan Mode choice, five optional export rows, Camelot switch, shared
+export dialogs and saved-store lifecycle across both surfaces.
 """
 
 from __future__ import annotations
@@ -83,6 +86,7 @@ from channel_tools.core import parameters
 from duplicate_finder.core import parameters as duplicate_parameters
 from duplicate_finder.core.disposition import LABELS as DUPLICATE_LABELS
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
+from library_stats.core import parameters as library_stats_parameters
 from master_driver.ui.cards import channel_tools_card
 from music_format_converter.core.formats import ALL_OUTPUT_FORMATS
 from stem_separator.core.models import (
@@ -140,12 +144,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Music Format Converter", "§5.5", "live"),
     Surface("CUE Sheet Generator", "§5.6", "deferred", "Phase 4 wave not started"),
     Surface("Channel Tools", "§5.7", "pilot"),
-    Surface(
-        "Library Statistics Dashboard",
-        "§5.8",
-        "deferred",
-        "Phase 4 wave not started",
-    ),
+    Surface("Library Statistics Dashboard", "§5.8", "live"),
     Surface("Spectral Viewer", "§5.9", "live"),
     Surface("Duplicate Finder", "§5.10", "live"),
     Surface("Restoration (Declip)", "§5.11", "live"),
@@ -878,6 +877,23 @@ EXPECTED_DUPLICATE_FINDER: tuple[Control, ...] = (
 )
 
 
+#: The canonical Library Statistics contract from the plan's W4-9 row.
+EXPECTED_LIBRARY_STATS: tuple[Control, ...] = (
+    Control(
+        kind="choice",
+        label="Scan Mode:",
+        choices=("Incremental Scan", "Full Scan", "Direct Scan"),
+        default="Incremental Scan",
+    ),
+    Control(kind="folder", label="Export CSV (optional):", default=""),
+    Control(kind="folder", label="Export JSON (optional):", default=""),
+    Control(kind="folder", label="Export M3U (optional):", default=""),
+    Control(kind="folder", label="Export HTML (optional):", default=""),
+    Control(kind="folder", label="Export Rekordbox XML (optional):", default=""),
+    Control(kind="switch", label="Camelot column", default=False),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1268,6 +1284,7 @@ class TestRegistry:
             "CD Ripper",
             "Music Format Converter",
             "Channel Tools",
+            "Library Statistics Dashboard",
             "Spectral Viewer",
             "Duplicate Finder",
             "Restoration (Declip)",
@@ -5014,6 +5031,328 @@ class TestDuplicateFinderParity:
         assert prefs.load_quarantine_dir() == "D:/user-q"
 
 
+def _library_stats_state(parent: tk.Frame) -> Any:
+    """Return the card state variables the Library Statistics card reads."""
+    return SimpleNamespace(
+        module_toggles={"library_stats": tk.BooleanVar(master=parent, value=True)},
+        library_stats_toggle=tk.BooleanVar(master=parent, value=True),
+        library_stats_incremental=tk.StringVar(
+            master=parent, value=library_stats_parameters.SCAN_MODE.default
+        ),
+        library_stats_camelot=tk.BooleanVar(master=parent, value=False),
+        library_stats_export_csv=tk.StringVar(master=parent, value=""),
+        library_stats_export_json=tk.StringVar(master=parent, value=""),
+        library_stats_export_m3u=tk.StringVar(master=parent, value=""),
+        library_stats_export_html=tk.StringVar(master=parent, value=""),
+        library_stats_export_rekordbox=tk.StringVar(master=parent, value=""),
+    )
+
+
+def _build_library_stats_card(parent: tk.Frame) -> tk.Frame:
+    """Build the Library Statistics card with the state it reads."""
+    from master_driver.ui.cards import library_stats_card
+
+    state = _library_stats_state(parent)
+    frame = tk.Frame(parent)
+    frame.pack()
+    library_stats_card.build(frame, state)
+    return frame
+
+
+def _build_library_stats_window(
+    parent: tk.Frame,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> tuple[tk.Toplevel, Any, Any]:
+    """Build the Library Statistics window with an isolated cache."""
+    from library_stats import app as library_app
+    from library_stats.library_cache import LibraryCache
+
+    cache = LibraryCache(str(tmp_path / "library_cache.db"))
+    monkeypatch.setattr(library_app, "LibraryCache", lambda *args, **kwargs: cache)
+    monkeypatch.setattr(sys, "argv", ["Library_Stats.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    app = library_app.LibraryStatsApp(top)
+    return top, app, cache
+
+
+def _library_stats_export_button(surface: tk.Misc, key: str) -> tk.Button:
+    """Return the Browse button for one export row."""
+    caption_text = next(
+        spec.label for spec in library_stats_parameters.PARAMETERS if spec.key == key
+    )
+    caption = next(
+        widget
+        for widget in _all_descendants(surface)
+        if isinstance(widget, tk.Label) and str(widget.cget("text")) == caption_text
+    )
+    return next(
+        child
+        for child in caption.master.winfo_children()
+        if isinstance(child, tk.Button) and str(child.cget("text")) == "Browse"
+    )
+
+
+class TestLibraryStatisticsParity:
+    """W4-9: the Library Statistics window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from library_stats.core import parameters as library_parameters
+
+        specs = library_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_LIBRARY_STATS
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_LIBRARY_STATS
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_LIBRARY_STATS
+        ]
+        assert specs[0].display_values() == (
+            "Incremental Scan",
+            "Full Scan",
+            "Direct Scan",
+        )
+        assert [spec.saved_key for spec in specs] == [
+            "library_stats_incremental",
+            "library_stats_export_csv",
+            "library_stats_export_json",
+            "library_stats_export_m3u",
+            "library_stats_export_html",
+            "library_stats_export_rekordbox",
+            "library_stats_camelot",
+        ]
+        assert library_parameters.STATE_VARIABLES == {
+            "mode": "library_stats_incremental",
+            "export_csv": "library_stats_export_csv",
+            "export_json": "library_stats_export_json",
+            "export_m3u": "library_stats_export_m3u",
+            "export_html": "library_stats_export_html",
+            "export_rekordbox": "library_stats_export_rekordbox",
+            "camelot": "library_stats_camelot",
+        }
+        assert library_parameters.WINDOW_VARIABLES == {
+            "mode": "run_mode",
+            "export_csv": "export_csv_var",
+            "export_json": "export_json_var",
+            "export_m3u": "export_m3u_var",
+            "export_html": "export_html_var",
+            "export_rekordbox": "export_rekordbox_var",
+            "camelot": "_camelot_var",
+        }
+        assert list(library_parameters.EXPORT_FILES) == [
+            "export_csv",
+            "export_json",
+            "export_m3u",
+            "export_html",
+            "export_rekordbox",
+        ]
+        assert [
+            (dialog.title, dialog.extension)
+            for dialog in library_parameters.EXPORT_FILES.values()
+        ] == [
+            ("Export Library Statistics as CSV", ".csv"),
+            ("Export Library Statistics as JSON", ".json"),
+            ("Export the library as an M3U playlist", ".m3u"),
+            ("Export Library Statistics as HTML", ".html"),
+            ("Export the library as a Rekordbox XML collection", ".xml"),
+        ]
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from library_stats.cli import stats
+        from library_stats.core import parameters as library_parameters
+        from library_stats.utils.cli_args import LibraryStatsArgs
+
+        args = LibraryStatsArgs()
+        assert args.camelot is library_parameters.CAMELOT.default
+        assert args.export_csv == library_parameters.EXPORT_CSV.default
+        assert args.export_json == library_parameters.EXPORT_JSON.default
+        assert args.export_m3u == library_parameters.EXPORT_M3U.default
+        assert args.export_html == library_parameters.EXPORT_HTML.default
+        assert args.export_rekordbox == library_parameters.EXPORT_REKORDBOX.default
+        for spec in library_parameters.PARAMETERS:
+            if spec.key == "mode":
+                continue
+            assert getattr(args, f"{spec.key}_given") is False
+        assert args.mode_given is False
+        click_defaults = {param.name: param.default for param in stats.params}
+        assert click_defaults["camelot"] is bool(library_parameters.CAMELOT.default)
+        assert click_defaults["export_csv"] is None
+        assert click_defaults["export_json"] is None
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Any,
+    ) -> None:
+        top, app, cache = _build_library_stats_window(parent, monkeypatch, tmp_path)
+        try:
+            shared = [control for control in _controls(top) if control.label]
+            assert shared == list(EXPECTED_LIBRARY_STATS[1:])
+            labels = _label_texts(top)
+            for control in EXPECTED_LIBRARY_STATS:
+                if control.kind != "switch":
+                    assert control.label in labels
+            assert any(
+                isinstance(widget, tk.Checkbutton)
+                and str(widget.cget("text")) == "Camelot column"
+                for widget in _all_descendants(top)
+            )
+            assert "Export (optional)" not in labels
+            assert "Mode:" not in labels
+            assert app.controls_panel is not None
+            assert str(app.controls_panel.mode_label.cget("text")) == "Scan Mode:"
+            assert tuple(app.controls_panel.mode_combo.cget("values")) == (
+                "Incremental Scan",
+                "Full Scan",
+                "Direct Scan",
+            )
+            assert app.run_mode.get() == "Incremental Scan"
+            assert _button_texts(top).count("Browse") == 5
+        finally:
+            cache.close()
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        frame = _build_library_stats_card(parent)
+        assert _controls(frame) == list(EXPECTED_LIBRARY_STATS)
+        labels = _label_texts(frame)
+        expected_labels = [
+            spec.label
+            for spec in library_stats_parameters.PARAMETERS
+            if spec.kind != "switch"
+        ]
+        positions = [labels.index(label) for label in expected_labels]
+        assert positions == sorted(positions)
+        assert "Export (optional)" not in labels
+        assert any(
+            isinstance(widget, tk.Checkbutton)
+            and str(widget.cget("text")) == "Camelot column"
+            for widget in _all_descendants(frame)
+        )
+
+    def test_both_surfaces_use_the_shared_export_dialogs(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Any,
+    ) -> None:
+        from library_stats.ui import rows as library_rows
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            library_rows.filedialog,
+            "asksaveasfilename",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        top, _app, cache = _build_library_stats_window(parent, monkeypatch, tmp_path)
+        try:
+            for key in library_stats_parameters.EXPORT_FILES:
+                button = _library_stats_export_button(top, key)
+                button.invoke()
+                dialog = library_stats_parameters.EXPORT_FILES[key]
+                assert calls[-1]["title"] == dialog.title
+                assert calls[-1]["defaultextension"] == dialog.extension
+                assert tuple(calls[-1]["filetypes"]) == dialog.filetypes
+        finally:
+            cache.close()
+            destroy_tk_tree(top)
+
+        calls.clear()
+        frame = _build_library_stats_card(parent)
+        for key in library_stats_parameters.EXPORT_FILES:
+            button = _library_stats_export_button(frame, key)
+            button.invoke()
+            dialog = library_stats_parameters.EXPORT_FILES[key]
+            assert calls[-1]["title"] == dialog.title
+            assert calls[-1]["defaultextension"] == dialog.extension
+
+    def test_launcher_overrides_are_run_only_and_a_user_edit_saves(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Any,
+    ) -> None:
+        import json
+
+        from library_stats.app import LibraryStatsApp
+        from library_stats.utils import cli_args
+        from library_stats.utils import config as prefs
+
+        music = tmp_path / "music"
+        music.mkdir()
+        prefs.save_mode("Full Scan")
+        prefs.save_export_csv("D:/saved/library.csv")
+        prefs.save_export_json("D:/saved/library.json")
+        prefs.save_export_m3u("D:/saved/library.m3u")
+        prefs.save_export_html("D:/saved/library.html")
+        prefs.save_export_rekordbox("D:/saved/library.xml")
+        prefs.save_camelot(True)
+        before = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        before.pop("last_directory", None)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Library_Stats.pyw",
+                str(music),
+                "--direct",
+                "--export-csv",
+                "",
+                "--export-json",
+                "D:/run/library.json",
+            ],
+        )
+        parsed = cli_args.parse()
+        from library_stats import app as library_app
+        from library_stats.library_cache import LibraryCache
+
+        cache = LibraryCache(str(tmp_path / "library_cache.db"))
+        monkeypatch.setattr(library_app, "LibraryCache", lambda *a, **k: cache)
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = LibraryStatsApp(top, parsed=parsed)
+            top.update_idletasks()
+            top.update()
+            assert app.folder_path.get() == str(music)
+            assert app.run_mode.get() == "Direct Scan"
+            assert app._use_cache.get() is False
+            assert app.export_csv_var.get() == ""
+            assert app.export_json_var.get() == "D:/run/library.json"
+            assert app.export_m3u_var.get() == "D:/saved/library.m3u"
+            assert app.export_html_var.get() == "D:/saved/library.html"
+            assert app.export_rekordbox_var.get() == "D:/saved/library.xml"
+            assert app._camelot_var.get() is True
+            after = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            after.pop("last_directory", None)
+            after.pop("library_stats_window", None)
+            assert after == before
+
+            app.run_mode.set("Incremental Scan")
+            app.export_csv_var.set("D:/user/library.csv")
+            app.export_html_var.set("")
+            app._camelot_var.set(False)
+        finally:
+            cache.close()
+            destroy_tk_tree(top)
+        assert prefs.load_mode() == "Incremental Scan"
+        assert prefs.load_export_csv() == "D:/user/library.csv"
+        assert prefs.load_export_json() == "D:/saved/library.json"
+        assert prefs.load_export_m3u() == "D:/saved/library.m3u"
+        assert prefs.load_export_html() == ""
+        assert prefs.load_export_rekordbox() == "D:/saved/library.xml"
+        assert prefs.load_camelot() is False
+
+
 class TestLiveToolExternalCardSettings:
     """Audit: every live tool's parameter variables live in the shared store."""
 
@@ -5046,6 +5385,7 @@ class TestLiveToolExternalCardSettings:
             ("stem_separator.core.parameters", set()),
             ("spectral_viewer.core.parameters", set()),
             ("duplicate_finder.core.parameters", set()),
+            ("library_stats.core.parameters", set()),
             ("waveform_editor.core.parameters", set()),
         ],
     )

@@ -5,6 +5,10 @@ app_state.py — Single container for all Master Driver tk variables.
 Passing this object as a dependency instead of 'self' makes each UI card
 and runner function explicit about what state it touches.
 
+Changed in 4.1.0: W4-9 moves the Library Statistics card settings into the
+shared tool store, seeded from ``library_stats.utils.config`` and excluded
+from nested card settings.
+
 Changed in 1.0.1: removes the unused ``library_stats_completeness``/``_detail`` toggle
 keys.
 
@@ -213,7 +217,13 @@ from key_detector.core.parameters import (
     EXTERNAL_CARD_SETTINGS as KEY_EXTERNAL_CARD_SETTINGS,
 )
 from key_detector.utils import config as key_config
-from library_stats.utils.cli_args import INCREMENTAL_SCAN
+from library_stats.core.parameters import (
+    CARD_SETTING_ALIASES as LIBRARY_STATS_CARD_SETTING_ALIASES,
+)
+from library_stats.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as LIBRARY_STATS_EXTERNAL_CARD_SETTINGS,
+)
+from library_stats.utils import config as library_stats_config
 from lyrics_manager.core.parameters import (
     CARD_SETTING_ALIASES as LYRICS_CARD_SETTING_ALIASES,
 )
@@ -507,6 +517,7 @@ class AppState:
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
         + GENRE_SYNC_EXTERNAL_CARD_SETTINGS
         + KEY_EXTERNAL_CARD_SETTINGS
+        + LIBRARY_STATS_EXTERNAL_CARD_SETTINGS
         + LYRICS_EXTERNAL_CARD_SETTINGS
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
         + MOOD_EXTERNAL_CARD_SETTINGS
@@ -530,6 +541,7 @@ class AppState:
         **FINGERPRINTER_CARD_SETTING_ALIASES,
         **GENRE_SYNC_CARD_SETTING_ALIASES,
         **KEY_CARD_SETTING_ALIASES,
+        **LIBRARY_STATS_CARD_SETTING_ALIASES,
         **LYRICS_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
         **MOOD_CARD_SETTING_ALIASES,
@@ -974,27 +986,27 @@ class AppState:
         )
 
         # ── Library Stats controls ────────────────────────────────────────────
-        # Changed in 3.4.0: one Scan Mode, the window's own three values and its
-        # default; the Camelot tick drives the CSV export's key column.
-        (
-            self.library_stats_incremental,
-            self.library_stats_camelot,
-            self.library_stats_export_csv,
-            self.library_stats_export_json,
-            self.library_stats_export_m3u,
-            self.library_stats_export_html,
-            self.library_stats_export_rekordbox,
-        ) = (
-            tk.StringVar(master, value=INCREMENTAL_SCAN),
-            tk.BooleanVar(master, value=False),
-            tk.StringVar(master, value=""),
-            tk.StringVar(master, value=""),
-            # Changed in 3.4.0: the card's two playlist exports, blank until
-            # the user names a file, like the window's own fields.
-            tk.StringVar(master, value=""),
-            tk.StringVar(master, value=""),
-            # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
-            tk.StringVar(master, value=""),
+        # Changed in 4.1.0: W4-9 seeds the card from the one shared store.
+        self.library_stats_incremental = tk.StringVar(
+            master, value=library_stats_config.load_mode()
+        )
+        self.library_stats_camelot = tk.BooleanVar(
+            master, value=library_stats_config.load_camelot()
+        )
+        self.library_stats_export_csv = tk.StringVar(
+            master, value=library_stats_config.load_export_csv()
+        )
+        self.library_stats_export_json = tk.StringVar(
+            master, value=library_stats_config.load_export_json()
+        )
+        self.library_stats_export_m3u = tk.StringVar(
+            master, value=library_stats_config.load_export_m3u()
+        )
+        self.library_stats_export_html = tk.StringVar(
+            master, value=library_stats_config.load_export_html()
+        )
+        self.library_stats_export_rekordbox = tk.StringVar(
+            master, value=library_stats_config.load_export_rekordbox()
         )
 
         # Changed in 3.4.0: the colour map the window shows, and the time

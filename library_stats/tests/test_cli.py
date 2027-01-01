@@ -8,6 +8,9 @@ Changed in 1.3.0: covers the completeness trend (recording, --trend output,
 --history-limit, --no-history) and keeps the CLI's cache in the test's temp
 directory, since a plain --completeness run now records a snapshot.
 
+Changed in 4.1.0: W4-9 adds saved preference fallback and explicit override
+tests for scan mode, export paths and the Camelot switch.
+
 Changed in 1.4.0: the command patches the tag-handler factory, so the real
 single-pass ``_read_file_tags`` read stays in the loop, replacing the
 per-reader patches of the old eight-read fan-out (PLAN D55).
@@ -304,9 +307,94 @@ class TestStatsCompletenessCommand:
         assert history[0]["total_files"] == 2
 
     def test_no_history_writes_nothing(self, runner: CliRunner, music_dir: str) -> None:
-        result = self._invoke(runner, music_dir, "--completeness", "--no-history")
+        result = self._invoke(
+            runner, music_dir, "--completeness", "--no-history", "--full"
+        )
         assert result.exit_code == 0, result.output
         assert not self._cache_path(music_dir).exists()
+
+    def test_saved_mode_selects_the_cache_without_flags(
+        self, runner: CliRunner, music_dir: str
+    ) -> None:
+        from library_stats.library_cache import LibraryCache
+        from library_stats.utils import config as prefs
+
+        prefs.save_mode("Direct Scan")
+        created: list[LibraryCache] = []
+
+        def _factory() -> LibraryCache:
+            cache = LibraryCache(str(self._cache_path(music_dir)))
+            created.append(cache)
+            return cache
+
+        result = self._invoke(runner, music_dir, "--json", cache_factory=_factory)
+
+        assert result.exit_code == 0, result.output
+        assert created == []
+
+    def test_given_mode_flag_overrides_the_saved_mode(
+        self, runner: CliRunner, music_dir: str
+    ) -> None:
+        from library_stats.library_cache import LibraryCache
+        from library_stats.utils import config as prefs
+
+        prefs.save_mode("Direct Scan")
+        created: list[LibraryCache] = []
+
+        def _factory() -> LibraryCache:
+            cache = LibraryCache(str(self._cache_path(music_dir)))
+            created.append(cache)
+            return cache
+
+        result = self._invoke(
+            runner, music_dir, "--json", "--incremental", cache_factory=_factory
+        )
+
+        assert result.exit_code == 0, result.output
+        assert len(created) == 1
+
+    def test_full_flag_overrides_a_saved_cached_mode(
+        self, runner: CliRunner, music_dir: str
+    ) -> None:
+        from library_stats.library_cache import LibraryCache
+        from library_stats.utils import config as prefs
+
+        prefs.save_mode("Incremental Scan")
+        created: list[LibraryCache] = []
+
+        def _factory() -> LibraryCache:
+            cache = LibraryCache(str(self._cache_path(music_dir)))
+            created.append(cache)
+            return cache
+
+        result = self._invoke(
+            runner, music_dir, "--json", "--full", cache_factory=_factory
+        )
+
+        assert result.exit_code == 0, result.output
+        assert created == []
+
+    def test_refresh_flag_overrides_a_saved_direct_mode(
+        self, runner: CliRunner, music_dir: str
+    ) -> None:
+        from library_stats.library_cache import LibraryCache
+        from library_stats.utils import config as prefs
+
+        prefs.save_mode("Direct Scan")
+        created: list[LibraryCache] = []
+
+        def _factory() -> LibraryCache:
+            cache = LibraryCache(str(self._cache_path(music_dir)))
+            created.append(cache)
+            return cache
+
+        result = self._invoke(
+            runner, music_dir, "--json", "--refresh", cache_factory=_factory
+        )
+
+        assert result.exit_code == 0, result.output
+        assert len(created) == 1
+        assert "(full refresh)" in result.output
 
     def test_json_trend_key_present(self, runner: CliRunner, music_dir: str) -> None:
         import json
@@ -372,6 +460,83 @@ def _build_library(root: Path) -> None:
         audio.save()
 
 
+class TestSavedPreferences:
+    """W4-9: omitted command-line options read the shared saved store."""
+
+    @staticmethod
+    @pytest.fixture
+    def library(tmp_path: Path) -> Path:
+        root = tmp_path / "library"
+        _build_library(root)
+        return root
+
+    @staticmethod
+    def _invoke(runner: CliRunner, music_dir: Path, *args: str):
+        from audio_suite_shared.cli_app import cli
+
+        return runner.invoke(cli, ["stats", str(music_dir), *args])
+
+    def test_saved_csv_path_and_camelot_apply_when_flags_are_omitted(
+        self, runner: CliRunner, library: Path, tmp_path: Path
+    ) -> None:
+        from library_stats.utils import config as prefs
+
+        out = tmp_path / "saved.csv"
+        prefs.save_export_csv(str(out))
+        prefs.save_camelot(True)
+
+        result = self._invoke(runner, library)
+
+        assert result.exit_code == 0, result.output
+        assert out.exists()
+        header = out.read_text(encoding="utf-8").splitlines()[0]
+        assert header.endswith(",camelot")
+        assert "Warning: --camelot" not in result.output
+
+    def test_given_csv_path_and_no_camelot_override_the_saved_values(
+        self, runner: CliRunner, library: Path, tmp_path: Path
+    ) -> None:
+        from library_stats.utils import config as prefs
+
+        saved = tmp_path / "saved.csv"
+        given = tmp_path / "given.csv"
+        prefs.save_export_csv(str(saved))
+        prefs.save_camelot(True)
+
+        result = self._invoke(
+            runner, library, "--export-csv", str(given), "--no-camelot"
+        )
+
+        assert result.exit_code == 0, result.output
+        assert given.exists()
+        assert not saved.exists()
+        header = given.read_text(encoding="utf-8").splitlines()[0]
+        assert not header.endswith(",camelot")
+
+    def test_saved_json_path_applies_when_the_flag_is_omitted(
+        self, runner: CliRunner, library: Path, tmp_path: Path
+    ) -> None:
+        import json
+
+        from library_stats.utils import config as prefs
+
+        out = tmp_path / "saved.json"
+        prefs.save_export_json(str(out))
+
+        result = self._invoke(runner, library)
+
+        assert result.exit_code == 0, result.output
+        assert out.exists()
+        assert json.loads(out.read_text(encoding="utf-8"))["total_files"] == 2
+
+    def test_camelot_flag_help_offers_both_sides(self, runner: CliRunner) -> None:
+        from audio_suite_shared.cli_app import cli
+
+        result = runner.invoke(cli, ["stats", "--help"])
+
+        assert "--camelot / --no-camelot" in result.output
+
+
 class TestExportSurface:
     """``--export {m3u,csv,html}``, its column set, and the Camelot column."""
 
@@ -402,6 +567,63 @@ class TestExportSurface:
             "track2.flac",
         ]
         assert "Exported 2 file(s)" in result.output
+
+    @pytest.mark.parametrize(
+        ("export_format", "filename"),
+        [("m3u", "mix.m3u"), ("rekordbox", "collection.xml")],
+    )
+    def test_saved_camelot_tick_does_not_break_playlist_exports(
+        self,
+        runner: CliRunner,
+        library: Path,
+        tmp_path: Path,
+        export_format: str,
+        filename: str,
+    ) -> None:
+        """A saved tick applies to CSV/HTML only, not m3u/Rekordbox."""
+        from library_stats.utils import config as prefs
+
+        prefs.save_camelot(True)
+        out = tmp_path / filename
+        result = self._invoke(
+            runner,
+            library,
+            "--export",
+            export_format,
+            "--export-path",
+            str(out),
+        )
+
+        assert result.exit_code == 0, result.output
+        assert out.exists()
+        assert "apply to csv and html" not in result.output
+
+    @pytest.mark.parametrize(
+        ("export_format", "filename"),
+        [("m3u", "mix.m3u"), ("rekordbox", "collection.xml")],
+    )
+    def test_given_camelot_is_refused_for_playlist_exports(
+        self,
+        runner: CliRunner,
+        library: Path,
+        tmp_path: Path,
+        export_format: str,
+        filename: str,
+    ) -> None:
+        out = tmp_path / filename
+        result = self._invoke(
+            runner,
+            library,
+            "--export",
+            export_format,
+            "--export-path",
+            str(out),
+            "--camelot",
+        )
+
+        assert result.exit_code != 0
+        assert f"not to {export_format}" in result.output
+        assert not out.exists()
 
     def test_html_export_defaults_beside_the_library(
         self, runner: CliRunner, library: Path

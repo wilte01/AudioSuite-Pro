@@ -843,6 +843,57 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.clear_logs is True
         assert parsed.parallel_run is True
 
+    def test_library_stats_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W4-9: the card's seven settings round-trip with their given flags."""
+        import library_stats.utils.cli_args as library_cli
+
+        state = _DriverState(tmp_path)
+        state.library_stats_incremental = _Var("Full Scan")
+        state.library_stats_camelot = _Var(True)
+        state.library_stats_export_csv = _Var(str(tmp_path / "stats.csv"))
+        state.library_stats_export_json = _Var(str(tmp_path / "stats.json"))
+        state.library_stats_export_m3u = _Var(str(tmp_path / "stats.m3u"))
+        state.library_stats_export_html = _Var(str(tmp_path / "stats.html"))
+        state.library_stats_export_rekordbox = _Var(str(tmp_path / "stats.xml"))
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for specs in (
+                arg_builder.build_enrich_args(state),
+                arg_builder.build_utility_args(state),
+            )
+            for _toggle, manifest, args in specs
+            if manifest.id == "library_stats"
+        )
+
+        parsed = library_cli.parse(["Library_Stats.pyw", *argv])
+
+        assert parsed.folder_path == str(tmp_path)
+        assert parsed.refresh is True
+        assert parsed.incremental is False
+        assert parsed.direct is False
+        assert parsed.mode_given is True
+        assert parsed.camelot is True
+        assert parsed.camelot_given is True
+        assert parsed.export_csv == str(tmp_path / "stats.csv")
+        assert parsed.export_json == str(tmp_path / "stats.json")
+        assert parsed.export_m3u == str(tmp_path / "stats.m3u")
+        assert parsed.export_html == str(tmp_path / "stats.html")
+        assert parsed.export_rekordbox == str(tmp_path / "stats.xml")
+        assert parsed.export_csv_given is True
+        assert parsed.export_json_given is True
+        assert parsed.export_m3u_given is True
+        assert parsed.export_html_given is True
+        assert parsed.export_rekordbox_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
 
 class TestTheBuilderEmitsAHandshake:
     def test_every_launched_tool_carries_a_mode_flag(self, tmp_path: Path) -> None:

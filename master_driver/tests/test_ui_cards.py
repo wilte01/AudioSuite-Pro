@@ -115,7 +115,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from audio_suite_shared import styles
-from library_stats.utils.cli_args import INCREMENTAL_SCAN
+from library_stats.core import parameters as library_stats_parameters
 from master_driver.state.app_state import AppState
 from tests.tk_cleanup import destroy_tk_tree
 from track_splitter.core.models import DEFAULT_NAMING
@@ -290,7 +290,9 @@ def _make_state(root_widget):
     state.fingerprinter_album_mode = tk.BooleanVar(root_widget, value=False)
 
     state.library_stats_toggle = tk.BooleanVar(root_widget, value=False)
-    state.library_stats_incremental = tk.StringVar(root_widget, value=INCREMENTAL_SCAN)
+    state.library_stats_incremental = tk.StringVar(
+        root_widget, value=library_stats_parameters.SCAN_MODE.default
+    )
     state.library_stats_camelot = tk.BooleanVar(root_widget, value=False)
     state.library_stats_export_csv = tk.StringVar(root_widget, value="")
     state.library_stats_export_json = tk.StringVar(root_widget, value="")
@@ -4542,10 +4544,12 @@ class TestDependencyOrderCards:
 
         self._assert_order(
             texts,
+            "Scan Mode:",
             "Export CSV (optional):",
             "Export HTML (optional):",
-            "Camelot column in the CSV export",
+            "Camelot column",
         )
+        assert "Camelot column in the CSV export" not in texts
 
     def test_track_splitter_output_folder_leads_the_body(self, parent, root):
         from master_driver.ui.cards import track_splitter_card

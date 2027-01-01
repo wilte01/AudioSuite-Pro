@@ -15,12 +15,13 @@ The window has eight tabs: Setup holds the folder, the scan mode, the five optio
 
 1. Open Library_Stats.pyw.
 1. On the Setup tab, select a music folder or use the restored last folder.
-1. Leave Mode on Incremental Scan for normal repeated scans; choose Full Scan to rebuild the cache, or Direct Scan to ignore it.
+1. Leave **Scan Mode** on Incremental Scan for normal repeated scans; choose Full Scan to rebuild the cache, or Direct Scan to ignore it.
 1. Click Scan Library.
 1. Open the Results tab to see the counters, then review Summary, Charts, Missing Data, Completeness and Artwork Gaps.
 1. View Log opens this scan's report; Open Folder opens the scanned folder.
 1. Use Export, Save CSV, or Save JSON when you need a report outside the dashboard.
-1. To write a file at the end of every scan, set **Export CSV**, **Export JSON**, **Export M3U**, **Export HTML** or **Export Rekordbox XML** on Setup; Browse picks the file, and an empty field writes nothing. The M3U field writes a playlist, the HTML field writes a self-contained report page, and the Rekordbox XML field writes a collection DJ apps can import; the Camelot column applies to the CSV and the HTML.
+1. To write a file at the end of every scan, set **Export CSV (optional)**, **Export JSON (optional)**, **Export M3U (optional)**, **Export HTML (optional)** or **Export Rekordbox XML (optional)** on Setup; Browse picks the file, and an empty field writes nothing. The M3U field writes a playlist, the HTML field writes a self-contained report page, and the Rekordbox XML field writes a collection DJ apps can import; the Camelot column applies to the CSV and the HTML.
+1. The Setup settings are saved once and shared with the Master Driver card and `audiosuite stats`: each surface opens on the values the other last saved. A launcher flag or batch value overrides only that run and saves nothing.
 
 ## Scanning
 
@@ -38,7 +39,7 @@ The window has eight tabs: Setup holds the folder, the scan mode, the five optio
 
 The optional cache is a SQLite database at ~/.audiosuite/library_cache.db. It stores raw tag values, file metadata, modification times, and paths. With the cache in use, unchanged files whose modification time matches the cache can be reused without rereading their tags. The report is still aggregated from the complete current cache scope.
 
-The run-controls strip's Mode is the one control for this choice; the Master Driver's `--incremental` and `--refresh` flags seed it.
+The run-controls strip's **Scan Mode** is the one control for this choice. The window opens on the saved Scan Mode; the Master Driver's `--incremental`, `--refresh` and `--direct` flags override it for that run. A change saves at once.
 
 - **Incremental Scan: **The default. Uses the cache for faster repeated scans; changed files are reread and stale rows are removed. The cache also stores each file's artwork coverage, so a repeat scan reports it without reopening an unchanged file - a cache written by an earlier version is reread once to fill that in.
 - **Full Scan: **Clears cached entries for the selected directory and rebuilds them from the files currently present. The Refresh button selects this mode and starts the scan in one click.
@@ -48,7 +49,7 @@ The strip also carries Auto Start and Auto End, which mirror the Master Driver's
 
 ## Export Paths
 
-The Setup tab's **Export (optional)** group has one row for each file: **Export CSV**, **Export JSON**, **Export M3U**, **Export HTML** and **Export Rekordbox XML**. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when the scan finishes, and an empty field writes nothing. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. The Master Driver passes the same five paths, so a batch scan can write any of them without opening the window.
+The Setup tab has five optional export rows in order: **Export CSV (optional)**, **Export JSON (optional)**, **Export M3U (optional)**, **Export HTML (optional)** and **Export Rekordbox XML (optional)**. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when the scan finishes, and an empty field writes nothing. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. Each path is saved as you type or pick it and shared with the Master Driver card, so a batch scan can write any of them without opening the window. The `audiosuite stats` command uses the saved CSV and JSON paths when `--export-csv` or `--export-json` is omitted.
 
 ## Results Tab
 
@@ -125,7 +126,7 @@ After a scan, Export lets the GUI save the same scan in five shapes, chosen by t
 | HTML | A self-contained table page, with no external assets |
 | Rekordbox XML | A `DJ_PLAYLISTS` collection and playlist tree for Rekordbox and Engine DJ |
 
-The **Camelot column** checkbox sits at the bottom of the **Export (optional)** group, above the action buttons, and adds the harmonic-mixing code for each file's key to the CSV and HTML exports.
+The **Camelot column** switch sits below the five export rows, above the action buttons, and adds the harmonic-mixing code for each file's key to the CSV and HTML exports. Its tick is saved and shared with the Master Driver card and the command line.
 
 The CSV and HTML exports also carry the artwork facts: `has_art` (yes/no),
 `art_bytes`, `art_width` and `art_height`. They are read from the file's own
@@ -204,7 +205,9 @@ python -m audio_suite_shared.cli_app stats <folder> --export rekordbox --export-
 python -m audio_suite_shared.cli_app stats <folder> --export csv --qc --qc-workers 4\
 python -m audio_suite_shared.cli_app stats <folder> --qc-csv qc.csv --qc-json qc.json
 
-Options include --incremental, --refresh, --export-csv, --export-json, --export m3u|csv|html|rekordbox, --export-path, --export-columns, --camelot, --qc, --qc-csv, --qc-json, --qc-workers, --completeness, --detail title|artist|album|track_number|year|bpm|key|genre|mood|tempo_marking|album_art|replaygain, --trend, --history-limit, --no-history, and --json. The CLI prints aggregate counts, format breakdown, missing-data percentages, optional completeness, and the recorded trend when asked for it.
+Options include --incremental, --full, --refresh, --export-csv, --export-json, --export m3u|csv|html|rekordbox, --export-path, --export-columns, --camelot, --no-camelot, --qc, --qc-csv, --qc-json, --qc-workers, --completeness, --detail title|artist|album|track_number|year|bpm|key|genre|mood|tempo_marking|album_art|replaygain, --trend, --history-limit, --no-history, and --json. The CLI prints aggregate counts, format breakdown, missing-data percentages, optional completeness, and the recorded trend when asked for it.
+
+With no mode flag the command uses the saved Scan Mode (Incremental Scan when none is saved), where it used to walk the whole library without the cache; `--incremental`, `--refresh` or `--full` overrides that for the run. Omitted `--export-csv` and `--export-json` options also use the saved values, and an omitted `--camelot` uses the saved tick for CSV and HTML exports only, so a saved tick never makes an M3U or Rekordbox XML export fail; `--no-camelot` overrides a saved tick. The launcher accepts the same `--camelot` and `--no-camelot` switches. A given option changes only that run and saves nothing.
 
 --export writes one artefact per run: the M3U playlist, the column-aware CSV, the HTML page, or the Rekordbox XML collection. Without --export-path it is written inside the scanned folder as <folder-name>_library.<ext> (`xml` for Rekordbox), and the written path is reported. The export runs before the --json branch, so --json and --export can be combined.
 

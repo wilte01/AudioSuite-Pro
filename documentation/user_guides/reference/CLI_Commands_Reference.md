@@ -973,7 +973,11 @@ audiosuite stems "D:\Music\Album" --no-two-stem --no-mix --dry
 ### Library Statistics Dashboard
 
 Scan a library and report aggregate tag statistics. Read-only: no tag and no
-audio byte is ever written.
+audio byte is ever written. The window, Master Driver card, launcher and
+command share one saved value for the scan mode, the five export paths and the
+Camelot switch: omitted mode, `--export-csv`, `--export-json` and `--camelot`
+options use the saved value, and given options override only that run without
+saving.
 
 ```bash
 audiosuite stats <directory> [--incremental/--full] [--refresh] [OPTIONS]
@@ -981,14 +985,14 @@ audiosuite stats <directory> [--incremental/--full] [--refresh] [OPTIONS]
 
 **Options:**
 
-- `--incremental` / `--full` — incremental scan using the SQLite cache, which re-reads only changed files (default: full walk)
-- `--refresh` — full re-scan that rebuilds the cache from scratch
-- `--export-csv PATH` — write per-file metadata as a CSV spreadsheet
-- `--export-json PATH` — write the full report as a JSON file
+- `--incremental` / `--full` — `--incremental` uses the SQLite cache and re-reads only changed files; `--full` turns incremental off and reads without the cache. With neither this flag nor `--refresh`, the saved Scan Mode applies (Incremental Scan when none is saved)
+- `--refresh` — full re-scan that rebuilds the cache from scratch (the saved Full Scan mode)
+- `--export-csv PATH` — write per-file metadata as a CSV spreadsheet; omitted uses the saved CSV path when one is set
+- `--export-json PATH` — write the full report as a JSON file; omitted uses the saved JSON path when one is set
 - `--export [m3u|csv|html|rekordbox]` — export the scan as a playlist, a column-aware CSV, a self-contained HTML page, or a Rekordbox XML `DJ_PLAYLISTS` collection for Rekordbox and Engine DJ (default: no export)
 - `--export-path PATH` — where `--export` writes; defaults to `<folder>_library.<ext>` beside the scanned folder (`<folder>_library.xml` for rekordbox)
 - `--export-columns NAMES` — comma-separated columns for a csv/html export (path, format, artist, title, album, album_artist, track, disc, year, genre, bpm, key, camelot, mood, tempo_marking, duration); refused for m3u and rekordbox
-- `--camelot` — add the Camelot key column to the CSV/HTML export (appends to the original CSV columns; not valid with m3u or rekordbox)
+- `--camelot` / `--no-camelot` — add the Camelot key column to the CSV/HTML export, or suppress a saved tick (appends to the original CSV columns; an explicit `--camelot` is refused with m3u or rekordbox); omitted uses the saved Camelot setting for CSV/HTML only, so a saved tick never affects or fails an m3u or rekordbox export
 - `--qc` — add the nine QC columns (loudness, loudness range, true peak, sample peak, crest factor, DC offset, phase, clipped samples, dropouts) and the worst-offender section to a csv/html export; measures every file, so it is off unless given
 - `--qc-csv PATH` — write the per-file QC table as CSV on its own, without an export; each row names its `channel_layout` and BS.1770 `loudness_weighting`
 - `--qc-json PATH` — write the per-file QC table, counts and worst offenders as JSON, with the same layout and weighting fields on every row

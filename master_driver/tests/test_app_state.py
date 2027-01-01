@@ -1036,10 +1036,10 @@ class TestCardSettingsPersistence:
     def test_values_save_and_restore_into_a_fresh_state(
         self, state, cfg_path, root
     ) -> None:
-        # Changed in 4.1.0: spectral_start_s moved to the shared tool store
-        # (W4-7), so this generic card-settings round trip uses card keys.
-        state.library_stats_incremental.set("Direct Scan")
+        # Changed in 4.1.0: library_stats_incremental moved to the shared tool
+        # store (W4-9), so this generic card-settings round trip uses card keys.
         state.cue_sheet_album_title.set("Round Trip")
+        state.cue_sheet_album_artist.set("Round Trip Artist")
         state.module_toggles["converter"].set(True)
         state.module_toggles["file_reorganizer"].set(True)
 
@@ -1047,8 +1047,8 @@ class TestCardSettingsPersistence:
         fresh = AppState()
         suite_config.load_card_settings(fresh)
 
-        assert fresh.library_stats_incremental.get() == "Direct Scan"
         assert fresh.cue_sheet_album_title.get() == "Round Trip"
+        assert fresh.cue_sheet_album_artist.get() == "Round Trip Artist"
         assert fresh.module_toggles["converter"].get() is True
         assert fresh.module_toggles["file_reorganizer"].get() is True
 
@@ -1107,6 +1107,126 @@ class TestRefineryRecursive:
 
         assert hasattr(state, "refinery_recursive")
         assert state.refinery_recursive.get() is DEFAULT_RECURSIVE_SCAN
+
+
+class TestLibraryStatisticsSharedPreferences:
+    """Changed in 4.1.0: W4-9 gives Library Statistics one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from library_stats.utils import config as library_config
+
+        suite_config._invalidate_cache()
+        library_config.save_mode("Direct Scan")
+        library_config.save_camelot(True)
+        library_config.save_export_csv("D:/saved.csv")
+        library_config.save_export_json("D:/saved.json")
+        library_config.save_export_m3u("D:/saved.m3u")
+        library_config.save_export_html("D:/saved.html")
+        library_config.save_export_rekordbox("D:/saved.xml")
+
+        fresh = AppState()
+
+        assert fresh.library_stats_incremental.get() == "Direct Scan"
+        assert fresh.library_stats_camelot.get() is True
+        assert fresh.library_stats_export_csv.get() == "D:/saved.csv"
+        assert fresh.library_stats_export_json.get() == "D:/saved.json"
+        assert fresh.library_stats_export_m3u.get() == "D:/saved.m3u"
+        assert fresh.library_stats_export_html.get() == "D:/saved.html"
+        assert fresh.library_stats_export_rekordbox.get() == "D:/saved.xml"
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from library_stats.utils import config as library_config
+        from master_driver.ui.cards import library_stats_card
+
+        frame = tk.Frame(root)
+        try:
+            library_stats_card.build(frame, state)
+            state.library_stats_incremental.set("Full Scan")
+            state.library_stats_camelot.set(True)
+            state.library_stats_export_csv.set("D:/card.csv")
+            state.library_stats_export_json.set("D:/card.json")
+            state.library_stats_export_m3u.set("D:/card.m3u")
+            state.library_stats_export_html.set("D:/card.html")
+            state.library_stats_export_rekordbox.set("D:/card.xml")
+        finally:
+            frame.destroy()
+
+        assert library_config.load_mode() == "Full Scan"
+        assert library_config.load_camelot() is True
+        assert library_config.load_export_csv() == "D:/card.csv"
+        assert library_config.load_export_json() == "D:/card.json"
+        assert library_config.load_export_m3u() == "D:/card.m3u"
+        assert library_config.load_export_html() == "D:/card.html"
+        assert library_config.load_export_rekordbox() == "D:/card.xml"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, state, cfg_path) -> None:
+        state.library_stats_incremental.set("Full Scan")
+        state.library_stats_camelot.set(True)
+        state.library_stats_export_csv.set("D:/card.csv")
+        state.library_stats_export_json.set("D:/card.json")
+        state.library_stats_export_m3u.set("D:/card.m3u")
+        state.library_stats_export_html.set("D:/card.html")
+        state.library_stats_export_rekordbox.set("D:/card.xml")
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in (
+            "library_stats_incremental",
+            "library_stats_camelot",
+            "library_stats_export_csv",
+            "library_stats_export_json",
+            "library_stats_export_m3u",
+            "library_stats_export_html",
+            "library_stats_export_rekordbox",
+        ):
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "library_stats_incremental": "Direct Scan",
+                        "library_stats_camelot": True,
+                        "library_stats_export_csv": "D:/old.csv",
+                        "library_stats_export_json": "D:/old.json",
+                        "library_stats_export_m3u": "D:/old.m3u",
+                        "library_stats_export_html": "D:/old.html",
+                        "library_stats_export_rekordbox": "D:/old.xml",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.library_stats_incremental.get() == "Direct Scan"
+        assert fresh.library_stats_camelot.get() is True
+        assert fresh.library_stats_export_csv.get() == "D:/old.csv"
+        assert fresh.library_stats_export_json.get() == "D:/old.json"
+        assert fresh.library_stats_export_m3u.get() == "D:/old.m3u"
+        assert fresh.library_stats_export_html.get() == "D:/old.html"
+        assert fresh.library_stats_export_rekordbox.get() == "D:/old.xml"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["library_stats_incremental"] == "Direct Scan"
+        assert data["library_stats_camelot"] is True
+        assert data["library_stats_export_csv"] == "D:/old.csv"
+        assert data["library_stats_export_json"] == "D:/old.json"
+        assert data["library_stats_export_m3u"] == "D:/old.m3u"
+        assert data["library_stats_export_html"] == "D:/old.html"
+        assert data["library_stats_export_rekordbox"] == "D:/old.xml"
+        assert "library_stats_incremental" not in data.get("card_settings", {})
 
 
 class TestChannelToolsSharedPreferences:

@@ -1,5 +1,9 @@
 """Tests for the declared platform support matrix (plan G1, audit #20).
 
+Changed in 4.1.0: the end-to-end ``stats`` test passes ``--full`` because an
+omitted scan mode now uses the saved Scan Mode (Incremental Scan when none is
+saved), which skips unreadable fake files.
+
 Changed in 3.2.0: the retired mood batch tagger leaves the tool and CLI
 censuses (REC-5).
 
@@ -617,7 +621,7 @@ class TestPortableCoreCLI:
         (music / "b.flac").write_bytes(b"fake flac")
 
         with patch("sys.platform", "linux"):
-            result = CliRunner().invoke(cli, ["stats", str(music), "--json"])
+            result = CliRunner().invoke(cli, ["stats", str(music), "--full", "--json"])
         assert result.exit_code == 0, (
             f"'stats' failed under a mocked Linux platform: {result.output}"
             f"{result.exception!r}"

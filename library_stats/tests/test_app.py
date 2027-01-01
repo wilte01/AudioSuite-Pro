@@ -43,6 +43,9 @@ a hand export write the same columns.
 Changed in 3.5.1: Phase 4 locks the read-only Setup Guide link.
 Changed in 3.7.0: locks the Camelot column checkbox in the Export group above
 the Export button (D43).
+
+Changed in 4.1.0: W4-9 locks the canonical labels, the shared saved store,
+run-only launcher overrides and user-edit saving on the Setup tab.
 """
 
 from __future__ import annotations
@@ -1274,12 +1277,15 @@ class TestSetupExportOptions:
         """Every field the Master Driver card passes has a row here."""
         texts = self._texts(app.notebook)
 
-        assert "Export CSV:" in texts
-        assert "Export JSON:" in texts
+        assert "Scan Mode:" in texts
+        assert "Mode:" not in texts
+        assert "Export (optional)" not in texts
+        assert "Export CSV (optional):" in texts
+        assert "Export JSON (optional):" in texts
         # Changed in 3.4.0: the two playlist exports the card now offers.
-        assert "Export M3U:" in texts
-        assert "Export HTML:" in texts
-        assert "Export Rekordbox XML:" in texts
+        assert "Export M3U (optional):" in texts
+        assert "Export HTML (optional):" in texts
+        assert "Export Rekordbox XML (optional):" in texts
 
     def test_camelot_column_precedes_the_export_button(
         self, app: app_module.LibraryStatsApp
@@ -1308,8 +1314,7 @@ class TestSetupExportOptions:
         assert camelot_at < export_at
         camelot = widgets[camelot_at]
         frame = camelot.master
-        assert isinstance(frame, tkinter.LabelFrame)
-        assert str(frame.cget("text")).strip() == "Export (optional)"
+        assert not isinstance(frame, tkinter.LabelFrame)
 
         rows = frame.pack_slaves()
 
@@ -1325,11 +1330,11 @@ class TestSetupExportOptions:
         export_rows = [
             next(index for index, row in enumerate(rows) if label in row_texts(row))
             for label in (
-                "Export CSV:",
-                "Export JSON:",
-                "Export M3U:",
-                "Export HTML:",
-                "Export Rekordbox XML:",
+                "Export CSV (optional):",
+                "Export JSON (optional):",
+                "Export M3U (optional):",
+                "Export HTML (optional):",
+                "Export Rekordbox XML (optional):",
             )
         ]
         assert export_rows == sorted(export_rows)
@@ -1371,6 +1376,147 @@ class TestSetupExportOptions:
         assert made.export_html_var.get() == "C:/exports/library.html"
         assert made.export_rekordbox_var.get() == "C:/exports/library.xml"
 
+    def test_saved_preferences_seed_the_setup_tab(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        isolated_cache: LibraryCache,
+    ) -> None:
+        """W4-9: the window opens on the shared saved values."""
+        from library_stats.utils import config as prefs
+
+        prefs.save_mode("Direct Scan")
+        prefs.save_export_csv("D:/saved/library.csv")
+        prefs.save_export_json("D:/saved/library.json")
+        prefs.save_export_m3u("D:/saved/library.m3u")
+        prefs.save_export_html("D:/saved/library.html")
+        prefs.save_export_rekordbox("D:/saved/library.xml")
+        prefs.save_camelot(True)
+
+        made = _make_app(app_root, isolated_cache)
+
+        assert made.run_mode.get() == "Direct Scan"
+        assert made._use_cache.get() is False
+        assert made._refresh_cache.get() is False
+        assert made.export_csv_var.get() == "D:/saved/library.csv"
+        assert made.export_json_var.get() == "D:/saved/library.json"
+        assert made.export_m3u_var.get() == "D:/saved/library.m3u"
+        assert made.export_html_var.get() == "D:/saved/library.html"
+        assert made.export_rekordbox_var.get() == "D:/saved/library.xml"
+        assert made._camelot_var.get() is True
+
+    def test_opening_the_window_saves_nothing(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        isolated_cache: LibraryCache,
+    ) -> None:
+        """W4-9: opening the window is a read of the shared store only."""
+        import json
+
+        from audio_suite_shared import suite_config
+        from library_stats.utils import config as prefs
+
+        prefs.save_mode("Full Scan")
+        prefs.save_export_csv("D:/saved/library.csv")
+        prefs.save_camelot(True)
+        before = suite_config.CONFIG_PATH.read_text(encoding="utf-8")
+
+        made = _make_app(app_root, isolated_cache)
+
+        assert made.run_mode.get() == "Full Scan"
+        assert made._refresh_cache.get() is True
+        after = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        after.pop("library_stats_window", None)
+        assert after == json.loads(before)
+
+    def test_launcher_overrides_are_run_only_and_a_user_edit_saves(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        isolated_cache: LibraryCache,
+        tmp_path: Path,
+    ) -> None:
+        """W4-9: given flags override this run; later edits save."""
+        import json
+
+        from audio_suite_shared import suite_config
+        from library_stats.utils import cli_args
+        from library_stats.utils import config as prefs
+
+        music = tmp_path / "music"
+        music.mkdir()
+        prefs.save_mode("Full Scan")
+        prefs.save_export_csv("D:/saved/library.csv")
+        prefs.save_export_json("D:/saved/library.json")
+        prefs.save_export_m3u("D:/saved/library.m3u")
+        prefs.save_export_html("D:/saved/library.html")
+        prefs.save_export_rekordbox("D:/saved/library.xml")
+        prefs.save_camelot(True)
+        before = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        before.pop("last_directory", None)
+        parsed = cli_args.parse(
+            [
+                "Library_Stats.pyw",
+                str(music),
+                "--direct",
+                "--export-csv",
+                "",
+                "--export-json",
+                "D:/run/library.json",
+            ]
+        )
+
+        made = app_module.LibraryStatsApp(app_root, parsed=parsed)
+
+        assert made.folder_path.get() == str(music)
+        assert made.run_mode.get() == "Direct Scan"
+        assert made._use_cache.get() is False
+        assert made.export_csv_var.get() == ""
+        assert made.export_json_var.get() == "D:/run/library.json"
+        assert made.export_m3u_var.get() == "D:/saved/library.m3u"
+        assert made.export_html_var.get() == "D:/saved/library.html"
+        assert made.export_rekordbox_var.get() == "D:/saved/library.xml"
+        assert made._camelot_var.get() is True
+        after = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        after.pop("last_directory", None)
+        after.pop("library_stats_window", None)
+        assert after == before
+
+        made.run_mode.set("Incremental Scan")
+        made.export_csv_var.set("D:/user/library.csv")
+        made.export_m3u_var.set("")
+        made._camelot_var.set(False)
+
+        assert prefs.load_mode() == "Incremental Scan"
+        assert prefs.load_export_csv() == "D:/user/library.csv"
+        assert prefs.load_export_json() == "D:/saved/library.json"
+        assert prefs.load_export_m3u() == ""
+        assert prefs.load_export_html() == "D:/saved/library.html"
+        assert prefs.load_export_rekordbox() == "D:/saved/library.xml"
+        assert prefs.load_camelot() is False
+
+    def test_no_camelot_launcher_override_is_run_only(
+        self,
+        app_root: tkinter.Toplevel,
+        fake_config: None,
+        isolated_cache: LibraryCache,
+        tmp_path: Path,
+    ) -> None:
+        """W4-9: --no-camelot clears a saved tick for this launch only."""
+        from library_stats.utils import cli_args
+        from library_stats.utils import config as prefs
+
+        music = tmp_path / "music"
+        music.mkdir()
+        prefs.save_camelot(True)
+        parsed = cli_args.parse(["Library_Stats.pyw", str(music), "--no-camelot"])
+
+        made = app_module.LibraryStatsApp(app_root, parsed=parsed)
+
+        assert made._camelot_var.get() is False
+        assert prefs.load_camelot() is True
+
     def test_browse_writes_the_chosen_path(
         self,
         app: app_module.LibraryStatsApp,
@@ -1378,9 +1524,12 @@ class TestSetupExportOptions:
         tmp_path: Path,
     ) -> None:
         """Browse opens a save dialog for that field and keeps the answer."""
+        from library_stats.ui import rows as library_rows
+        from library_stats.utils import config as prefs
+
         chosen = tmp_path / "library.csv"
         monkeypatch.setattr(
-            app_module.filedialog,
+            library_rows.filedialog,
             "asksaveasfilename",
             MagicMock(return_value=str(chosen)),
         )
@@ -1398,6 +1547,7 @@ class TestSetupExportOptions:
         browse.invoke()
 
         assert app.export_csv_var.get() == str(chosen)
+        assert prefs.load_export_csv() == str(chosen)
 
     def test_a_relative_name_lands_beside_the_scan(
         self,

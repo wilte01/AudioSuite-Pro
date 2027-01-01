@@ -171,6 +171,12 @@ parameter parity (W4-8) (207,487 production lines, 277,460 test lines,
 484,947 total, 18,160 collected tests, 639 modules, 63,415 Markdown lines,
 replacement range £312k - 909k, central ~485k) and adds the superseded W4-7
 audit figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Library Statistics
+Dashboard parameter parity (W4-9) (207,900 production lines, 279,103 test lines,
+487,003 total, 18,241 collected tests, 642 modules, 63,507 Markdown lines,
+replacement range £313k - 913k, central ~487k) and adds the superseded W4-8
+figures.
 """
 
 from __future__ import annotations
@@ -1111,7 +1117,7 @@ SUPERSEDED_FIGURES = (
     "11,954",
     "205,590",
     "272,677",
-    # 273k is a live current fraction (30% of the high band).
+    # 273k was live at W4-8 and is superseded again in W4-9.
     "478,267",
     "14,417",
     "630",
@@ -1127,7 +1133,7 @@ SUPERSEDED_FIGURES = (
     "480,381",
     "206,000",
     "206k",
-    "274k",
+    # 274k is a live current fraction (30% of the high band).
     "14,465",
     "633",
     "17,972",
@@ -1208,6 +1214,36 @@ SUPERSEDED_FIGURES = (
     "483k",
     "£31k–£272k",
     "£72k–£120k",
+    "207,487",
+    "207,000",
+    "207k",
+    "277,460",
+    "277k",
+    "484,947",
+    "14,599",
+    "18,160",
+    "639",
+    "63,415",
+    "63,400",
+    "6,928",
+    "8,817",
+    "12,124",
+    "311,752",
+    "909,276",
+    "312,000",
+    "485,000",
+    "909,000",
+    "£312k - 909k (central ~485k)",
+    "£312k / £485k / £909k",
+    "312k",
+    "909k",
+    "485k",
+    "£312k–£909k",
+    "£31k–£273k",
+    "£72k–£121k",
+    "1,858",
+    # 1.34 is the live test-to-production ratio.
+    "273k",
 )
 
 

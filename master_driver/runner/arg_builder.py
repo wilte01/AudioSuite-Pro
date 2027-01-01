@@ -82,6 +82,10 @@ Changed in 4.1.0: the Tag Field Updater entry sends its fill choice explicitly
 for the run, so an omitted flag never lets the window substitute a saved
 preference (W4-3).
 
+Changed in 4.1.0: the Library Statistics entry maps its Scan Mode through the
+shared parameter definition, sends the Camelot switch explicitly in both
+directions, and builds its export flags from the shared export metadata (W4-9).
+
 Changed in 4.1.0: the Waveform Editor entry emits its edit script, output
 folder, format and in-place switch explicitly, with the shared defaults, so a
 false card value overrides a saved true setting (W4-6).
@@ -109,7 +113,7 @@ from audio_suite_shared.tool_plugin import (
 from duplicate_finder.core.disposition import (
     DEFAULT_DISPOSITION as DEFAULT_DISPOSITION,
 )
-from library_stats.utils.cli_args import DIRECT_SCAN, FULL_SCAN, INCREMENTAL_SCAN
+from library_stats.core import parameters as library_stats_parameters
 from music_format_converter.core.encoding_options import (
     RESAMPLER,
     EncodingOptions,
@@ -456,50 +460,8 @@ def _build_utility_tool_args(
         # modes, and each maps to the flag that selects it there: Incremental
         # Scan reads the cache, Full Scan rebuilds it and Direct Scan uses no
         # cache at all.
-        "library_stats": lambda: (
-            [path, mode_flag, start_flag, end_flag]
-            + (
-                ["--incremental"]
-                if state.library_stats_incremental.get() == INCREMENTAL_SCAN
-                else []
-            )
-            + (
-                ["--refresh"]
-                if state.library_stats_incremental.get() == FULL_SCAN
-                else []
-            )
-            + (
-                ["--direct"]
-                if state.library_stats_incremental.get() == DIRECT_SCAN
-                else []
-            )
-            + (["--camelot"] if state.library_stats_camelot.get() else [])
-            + (
-                ["--export-csv", state.library_stats_export_csv.get()]
-                if state.library_stats_export_csv.get()
-                else []
-            )
-            + (
-                ["--export-json", state.library_stats_export_json.get()]
-                if state.library_stats_export_json.get()
-                else []
-            )
-            + (
-                ["--export-m3u", state.library_stats_export_m3u.get()]
-                if state.library_stats_export_m3u.get()
-                else []
-            )
-            + (
-                ["--export-html", state.library_stats_export_html.get()]
-                if state.library_stats_export_html.get()
-                else []
-            )
-            # Changed in 3.8.0: the Rekordbox XML collection export (WP-10).
-            + (
-                ["--export-rekordbox", state.library_stats_export_rekordbox.get()]
-                if state.library_stats_export_rekordbox.get()
-                else []
-            )
+        "library_stats": lambda: _build_library_stats_args(
+            state, path, mode_flag, start_flag, end_flag
         ),
         "track_splitter": lambda: _build_track_splitter_args(
             path, mode_flag, start_flag, end_flag, state
@@ -1082,6 +1044,32 @@ def _build_tempo_args(
     args = _base_tokens(path, mode_flag, start_flag, end_flag)
     args.extend(["--scheme", state.tempo_scheme.get()])
     args.append("--recursive" if state.tempo_recursive.get() else "--no-recursive")
+    return args
+
+
+def _build_library_stats_args(
+    state: Any,
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+) -> list[str]:
+    """Build one Library Statistics run from the card's shared settings."""
+    args = [
+        path,
+        mode_flag,
+        start_flag,
+        end_flag,
+        library_stats_parameters.launcher_mode_flag(
+            state.library_stats_incremental.get()
+        ),
+        library_stats_parameters.camelot_flag(state.library_stats_camelot.get()),
+    ]
+    for key in library_stats_parameters.EXPORT_KEYS:
+        variable = getattr(state, library_stats_parameters.STATE_VARIABLES[key])
+        value = variable.get()
+        if value:
+            args.extend([library_stats_parameters.EXPORT_FLAGS[key], value])
     return args
 
 

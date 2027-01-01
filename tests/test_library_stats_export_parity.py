@@ -4,6 +4,9 @@ Changed in 3.4.0: the window's Export dialog writes M3U and HTML, and its Setup
 tab now lists both, but the Master Driver card offered CSV and JSON only.  This
 test finds both new rows on the card and reads the built argv back through the
 tool's parser.
+
+Changed in 4.1.0: W4-9 locks the card's explicit ``--no-camelot`` override so
+a saved true tick cannot leak into a batch run.
 """
 
 from __future__ import annotations
@@ -75,6 +78,21 @@ def test_the_m3u_and_html_paths_reach_the_run(parent: tk.Frame, tmp_path) -> Non
     parsed = stats_cli.parse(["Library_Stats.pyw", *argv])
     assert parsed.export_m3u == str(m3u)
     assert parsed.export_html == str(html)
+
+
+def test_the_card_sends_camelot_off_explicitly(parent: tk.Frame, tmp_path) -> None:
+    """A false card switch overrides a saved true tick for one run."""
+    state = _State(parent)
+    state.library_stats_camelot.set(False)
+
+    argv = _build_utility_tool_args(
+        "library_stats", str(tmp_path), "--dry", "--no-start", "--no-end", state
+    )
+
+    parsed = stats_cli.parse(["Library_Stats.pyw", *argv])
+    assert "--no-camelot" in argv
+    assert parsed.camelot is False
+    assert parsed.camelot_given is True
 
 
 def test_the_rekordbox_path_reaches_the_run(parent: tk.Frame, tmp_path) -> None:

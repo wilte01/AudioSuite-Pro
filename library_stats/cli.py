@@ -33,6 +33,11 @@ exits 1.
 Changed in 3.8.0: ``--export rekordbox`` writes the Rekordbox XML collection
 (``<folder>_library.xml`` by default), with ``--export-path`` overriding the
 destination; column, Camelot and QC flags are refused for it (WP-10).
+Changed in 4.1.0: W4-9 derives the default Camelot option from the shared
+parameter spec, adds ``--no-camelot``, and resolves omitted scan mode, export
+paths and Camelot tick through the shared saved-value helper.  A saved Camelot
+tick applies only to CSV/HTML exports and never makes an m3u or Rekordbox
+XML export fail; an explicit ``--camelot`` for those formats is still refused.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ import click
 from audio_suite_shared.cli_base import RunFailure, _echo, _opt_dir, _opt_json, cli
 from audio_suite_shared.cli_schema import build_payload
 from audio_suite_shared.exceptions import AudioSuiteError
+from library_stats.core import parameters
 from library_stats.library_cache import LibraryCache
 
 
@@ -57,7 +63,10 @@ from library_stats.library_cache import LibraryCache
 @click.option(
     "--incremental/--full",
     default=False,
-    help="Incremental scan using cache (only re-reads changed files).",
+    help=(
+        "Incremental scan using cache (only re-reads changed files); omit "
+        "both mode flags to use the saved scan mode."
+    ),
 )
 @click.option(
     "--refresh",
@@ -69,13 +78,19 @@ from library_stats.library_cache import LibraryCache
     "--export-csv",
     default=None,
     type=click.Path(writable=True),
-    help="Export per-file metadata to CSV at this path.",
+    help=(
+        "Export per-file metadata to CSV at this path; omit to use the "
+        "saved path when one is set."
+    ),
 )
 @click.option(
     "--export-json",
     default=None,
     type=click.Path(writable=True),
-    help="Export full StatsReport as JSON at this path.",
+    help=(
+        "Export full StatsReport as JSON at this path; omit to use the "
+        "saved path when one is set."
+    ),
 )
 @click.option(
     "--completeness",
@@ -151,10 +166,12 @@ from library_stats.library_cache import LibraryCache
     help="Comma-separated columns for --export csv/html (path,artist,title,...).",
 )
 @click.option(
-    "--camelot",
-    is_flag=True,
-    default=False,
-    help="Add a Camelot key column to the CSV/HTML export.",
+    "--camelot/--no-camelot",
+    default=bool(parameters.CAMELOT.default),
+    help=(
+        "Add a Camelot key column to the CSV/HTML export; omit to use the "
+        "saved Camelot setting for those formats."
+    ),
 )
 @click.option(
     "--qc",
@@ -210,12 +227,14 @@ def stats(
 ) -> None:
     """Scan library and show aggregate tag statistics (read-only).
 
-    By default performs a full directory walk reading every file's tags.
+    With no mode flag the saved Scan Mode applies (Incremental Scan when none
+    is saved); --incremental, --refresh and --full override it for this run.
     Use --incremental to skip unchanged files via the SQLite cache.
     Use --refresh to rebuild the cache from scratch.
 
     Use --export-csv PATH to write per-file metadata as a CSV spreadsheet.
     Use --export-json PATH to write the full StatsReport as a JSON file.
+    Omitting either option uses the saved export path when one is set.
 
     Use --export {m3u,csv,html,rekordbox} for the playlist/report export
     surface: an extended M3U a player opens, the same column-aware CSV, a
@@ -233,9 +252,50 @@ def stats(
     --no-history is given or --incremental/--refresh already skips no work;
     --trend prints the newest --history-limit snapshots for this directory.
     """
+    from click.core import ParameterSource
+
     from library_stats.library_stats import export_csv as _export_csv
     from library_stats.library_stats import export_json as _export_json
     from library_stats.library_stats import scan_directory
+    from library_stats.utils import config as prefs
+
+    ctx = click.get_current_context()
+    mode_given = (
+        ctx.get_parameter_source("incremental") is not ParameterSource.DEFAULT
+        or ctx.get_parameter_source("refresh") is not ParameterSource.DEFAULT
+    )
+    explicit: dict[str, Any] = {}
+    given: set[str] = set()
+    if mode_given:
+        if refresh:
+            explicit[parameters.SCAN_MODE.key] = parameters.FULL_SCAN
+        elif incremental:
+            explicit[parameters.SCAN_MODE.key] = parameters.INCREMENTAL_SCAN
+        else:
+            explicit[parameters.SCAN_MODE.key] = parameters.DIRECT_SCAN
+        given.add(parameters.SCAN_MODE.key)
+    if ctx.get_parameter_source("export_csv") is not ParameterSource.DEFAULT:
+        explicit[parameters.EXPORT_CSV.key] = export_csv
+        given.add(parameters.EXPORT_CSV.key)
+    if ctx.get_parameter_source("export_json") is not ParameterSource.DEFAULT:
+        explicit[parameters.EXPORT_JSON.key] = export_json
+        given.add(parameters.EXPORT_JSON.key)
+    camelot_given = ctx.get_parameter_source("camelot") is not ParameterSource.DEFAULT
+    if camelot_given:
+        explicit[parameters.CAMELOT.key] = camelot
+        given.add(parameters.CAMELOT.key)
+    values, problem = prefs.resolve_run_settings(explicit, given)
+    if problem:
+        raise click.UsageError(problem)
+    incremental, cache_refresh = parameters.cache_flags(
+        values[parameters.SCAN_MODE.key]
+    )
+    export_csv = values[parameters.EXPORT_CSV.key] or None
+    export_json = values[parameters.EXPORT_JSON.key] or None
+    camelot = values[parameters.CAMELOT.key]
+    camelot_for_export = camelot
+    if export_format in ("m3u", "rekordbox") and not camelot_given:
+        camelot_for_export = False
 
     want_completeness = completeness or detail is not None or trend
     use_cache = incremental or refresh
@@ -246,19 +306,19 @@ def stats(
         no_history=no_history,
     )
 
-    if refresh and cache is not None:
+    if cache_refresh and cache is not None:
         cache.clear_dir(directory)
 
     _echo(
         "Scanning library for statistics..."
         + (" (incremental)" if incremental else "")
-        + (" (full refresh)" if refresh else ""),
+        + (" (full refresh)" if cache_refresh else ""),
         err=True,
     )
     scan = _run_stats_scan(
         directory,
         use_cache=use_cache,
-        refresh=refresh,
+        refresh=cache_refresh,
         cache=cache,
         want_completeness=want_completeness,
         trend=trend,
@@ -293,11 +353,11 @@ def stats(
             export_path,
             directory=directory,
             columns=columns,
-            camelot=camelot,
+            camelot=camelot_for_export,
             qc=qc,
             qc_workers=workers,
         )
-    elif camelot:
+    elif camelot and camelot_given:
         _echo("  Warning: --camelot applies to --export csv/html only.", err=True)
 
     if json:

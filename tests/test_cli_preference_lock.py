@@ -3,6 +3,8 @@
 # chains and attribute chains are detected too.
 # Changed in 4.1.0: W4-8 adds Duplicate Finder's saved-setting reads through
 # resolve_run_settings, gated by all four explicit options.
+# Changed in 4.1.0: W4-9 routes Library Statistics' saved mode, export and
+# Camelot reads through resolve_run_settings, gated by the mode and explicit options.
 # Changed in 4.1.0: W4-7 adds Spectral Viewer's saved-setting reads through
 # resolve_run_settings, gated by all seven explicit options.
 # Changed in 4.1.0: W4-6 adds Waveform Editor's saved-setting reads.
@@ -129,6 +131,9 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_mix": (("--mix", "--no-mix"),),
     "load_edits": (("--edit",),),
     "load_in_place": (("--in-place", "--no-in-place"),),
+    "load_camelot": (("--camelot", "--no-camelot"),),
+    "load_export_csv": (("--export-csv",),),
+    "load_export_json": (("--export-json",),),
 }
 
 #: Module-specific requirements for accessors whose name is shared by more
@@ -140,6 +145,12 @@ MODULE_PREFERENCE_FLAGS: dict[tuple[str, str], tuple[tuple[str, ...], ...]] = {
         ("--quarantine-dir",),
         ("--on-duplicate",),
         ("--exact",),
+    ),
+    ("library_stats/cli.py", "resolve_run_settings"): (
+        ("--incremental", "--full", "--refresh"),
+        ("--export-csv",),
+        ("--export-json",),
+        ("--camelot", "--no-camelot"),
     ),
 }
 
@@ -400,6 +411,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("duplicate_finder/cli.py", "resolve_run_settings"),
         ("file_reorganizer/cli.py", "load_settings"),
         ("genre_sync/cli.py", "load_recursive"),
+        ("library_stats/cli.py", "resolve_run_settings"),
         ("restoration/cli.py", "load_crackle_max_ms"),
         ("restoration/cli.py", "load_crackle_ratio"),
         ("restoration/cli.py", "load_dereverb_rt60"),

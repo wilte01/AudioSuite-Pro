@@ -17,6 +17,68 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Library Statistics Dashboard parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-9).** New
+  `library_stats/core/parameters.py` holds the seven ordered specs (`SCAN_MODE`,
+  `EXPORT_CSV`, `EXPORT_JSON`, `EXPORT_M3U`, `EXPORT_HTML`, `EXPORT_REKORDBOX`,
+  `CAMELOT`), their canonical labels (`Scan Mode:`, the five
+  `Export ... (optional):` rows, `Camelot column`), shared saved keys
+  (`library_stats_incremental`, `library_stats_export_csv`,
+  `library_stats_export_json`, `library_stats_export_m3u`,
+  `library_stats_export_html`, `library_stats_export_rekordbox`,
+  `library_stats_camelot`), defaults, mode choices, `ExportFileDialog`
+  metadata in `EXPORT_FILES`, `EXPORT_KEYS`, `EXPORT_FLAGS`,
+  `EXPORT_FLAG_TO_KEY`, `CAMELOT_ON_FLAG`, `CAMELOT_OFF_FLAG`,
+  `STATE_VARIABLES`, `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`,
+  `CARD_SETTING_ALIASES`, normalisers, mode-to-flag, camelot-flag and
+  cache-flag helpers and `mode_error`. New
+  `library_stats/utils/config.py` reads and saves all seven values through
+  `suite_config.load_tool_preference` with the old nested card keys as
+  fallback and exposes `PREFERENCE_SAVERS`, `SAVED_RUN_VALUES` and
+  `resolve_run_settings`, wired into the command line. New
+  `library_stats/ui/rows.py` shares the Scan Mode
+  choice row, five export rows with the shared save-dialog title, extension
+  and filter, Camelot switch and idempotent
+  `trace_window_preferences`/`trace_card_preferences`.
+  `library_stats/app.py` seeds all seven variables from the shared store,
+  applies only given launcher flags through one `_apply_run_values` helper
+  driven by `mode_given` and `*_given` markers before installing traces,
+  writes exports from `EXPORT_KEYS` and `EXPORT_FILES` metadata, uses the
+  shared rows and dialogs, removes the `Export (optional)` LabelFrame heading
+  and its `_browse_export` helper, passes the canonical `Scan Mode:` caption
+  to `DriverControlsPanel`, and passes `parsed` from `main()`.
+  `audio_suite_shared/ui_driver_controls.py`
+  adds the optional `mode_label` caption and exposes `mode_label`.
+  `library_stats/utils/cli_args.py` moves the scan-mode constants to the
+  shared definition, derives its export options and mode flags from
+  `EXPORT_FLAG_TO_KEY` and `MODE_FLAGS`, accepts `--no-camelot` as well as
+  `--camelot`, and records `mode_given`, `camelot_given` and per-export given
+  flags. `library_stats/cli.py` derives the Camelot default from the shared
+  spec, adds `--no-camelot`, and resolves the saved mode, CSV/JSON export paths
+  and Camelot tick through `resolve_run_settings` when the matching explicit
+  option is omitted. A saved Camelot tick is suppressed for m3u and Rekordbox
+  XML exports, while an explicit `--camelot` for them is still refused; the
+  lock registers `resolve_run_settings` and its option groups in
+  `tests/test_cli_preference_lock.py`.
+  `master_driver/ui/cards/library_stats_card.py` uses the shared rows and
+  dialogs; `master_driver/state/app_state.py` seeds the seven card variables
+  from the shared store and marks them external with their legacy aliases;
+  `master_driver/runner/arg_builder.py` maps the card mode through the shared
+  helper, sends `--camelot` or `--no-camelot` explicitly, and builds the five
+  export flags from `EXPORT_FLAGS` and `STATE_VARIABLES`. Tests cover the
+  shared parameters, store, legacy fallback, rows, Browse saving, AppState
+  seeding, saving and legacy migration, card labels, launcher `--no-camelot`
+  run-only override, CLI-args given flags, CLI saved defaults and overrides,
+  saved Camelot with M3U/Rekordbox exports, explicit Camelot refusal, opposite
+  saved-mode overrides, runner mapping and driver handshake;
+  `tests/test_parameter_parity.py` moves Library Statistics Dashboard to
+  `live` with its seven-control contract (the window strip is read from
+  `DriverControlsPanel`), shared export dialogs and run-only launcher test,
+  and adds `library_stats.core.parameters` to the external card settings lock.
+  The Library Statistics and Master Driver guides and the CLI reference are
+  updated with DOCX files and a rebuilt Setup figure; the changed-in baseline
+  and plan decision log are updated; the real `audio_suite_config.json` was
+  not edited.
 - **Duplicate Finder parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-8).** New
   `duplicate_finder/core/parameters.py` holds the four ordered specs

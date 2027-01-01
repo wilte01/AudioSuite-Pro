@@ -23,6 +23,29 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Library Statistics Dashboard window, card and command line now show the
+  same controls and one saved store.** Both surfaces show `Scan Mode:`
+  (Incremental Scan, Full Scan or Direct Scan, default Incremental Scan),
+  followed by the five optional export rows `Export CSV (optional):`,
+  `Export JSON (optional):`, `Export M3U (optional):`, `Export HTML
+  (optional):` and `Export Rekordbox XML (optional):` with Browse buttons, and
+  the `Camelot column` switch, in that order. The window's old `Mode:` caption
+  and `Export (optional)` group heading are gone and its export labels now
+  carry `(optional)`; the card's old `Camelot column in the CSV export`
+  wording is gone. The window keeps Scan Mode in the run-controls strip. All
+  seven settings share one saved value between the window, card, launcher and
+  `audiosuite stats`, so each surface opens on the value the other last saved;
+  a change saves at once, including choosing a path with Browse, and opening a
+  window or starting a run saves nothing. Omitted command-line options use the
+  saved value: with no mode flag, `audiosuite stats` follows the saved Scan
+  Mode (Incremental Scan when none is saved) instead of always walking the
+  whole library without the cache; omitted `--export-csv`, `--export-json` and
+  `--camelot` use the saved values, and the new `--no-camelot` overrides a
+  saved tick. The saved tick applies to CSV and HTML exports only, so it never
+  makes an M3U or Rekordbox XML export fail; the launcher accepts
+  `--no-camelot` too. A given option, launcher flag or batch value overrides
+  only that run and saves nothing. Old nested card values move to the shared
+  store.
 - **Duplicate Finder window, card and command line now show the same controls
   and one saved store.** Both surfaces show `Exact matching:`, `Similarity
   threshold:` (slider 0.02 to 0.40 in steps of 0.01), `On duplicate:` with its

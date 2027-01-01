@@ -70,6 +70,10 @@ that uses it (D43).
 
 Changed in 3.8.0: adds the Rekordbox XML export to the Export (optional)
 group, the Export dialog and ``--export-rekordbox`` (WP-10).
+
+Changed in 4.1.0: W4-9 uses the shared parameter rows, canonical labels and
+shared saved store, drops the export group heading, labels the strip Scan Mode
+and installs preference traces after the launcher prefill.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -82,8 +86,8 @@ import sqlite3
 import threading
 import time
 import tkinter as tk
+from collections.abc import Callable
 from dataclasses import replace
-from functools import partial
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, Literal
 
@@ -97,6 +101,7 @@ from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from audio_suite_shared.ui_helpers import show_error_from_exception
+from library_stats.core import parameters
 from library_stats.core.artwork_gaps import (
     STATUS_EXTRACTED,
     STATUS_KEPT,
@@ -113,6 +118,7 @@ from library_stats.core.completeness import (
     export_completeness_json,
 )
 from library_stats.library_cache import LibraryCache
+from library_stats.ui import rows as library_rows
 
 from .library_stats import (
     StatsReport,
@@ -124,6 +130,7 @@ from .library_stats import (
     scan_directory,
 )
 from .utils import cli_args
+from .utils import config as library_config
 
 try:
     import matplotlib
@@ -142,13 +149,12 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-#: The scan modes the run-controls strip offers, in strip order.  The one list
-#: lives in the launcher module, so the Master Driver's card, the parser and
-#: this window name the same three modes.
-INCREMENTAL_SCAN = cli_args.INCREMENTAL_SCAN
-FULL_SCAN = cli_args.FULL_SCAN
-DIRECT_SCAN = cli_args.DIRECT_SCAN
-SCAN_MODES = cli_args.SCAN_MODES
+#: The scan modes the run-controls strip offers, in strip order.  They come
+#: from the shared parameter definition, re-exported by the launcher module.
+INCREMENTAL_SCAN = parameters.INCREMENTAL_SCAN
+FULL_SCAN = parameters.FULL_SCAN
+DIRECT_SCAN = parameters.DIRECT_SCAN
+SCAN_MODES = parameters.SCAN_MODES
 
 #: The run report's file name, written into the scanned folder.
 REPORT_NAME = "library_stats_scan_log.txt"
@@ -178,20 +184,22 @@ class LibraryStatsApp(SuiteApp):
         root: tk.Tk,
         *,
         directory: str = "",
-        incremental: bool = False,
-        refresh: bool = False,
-        direct: bool = False,
-        camelot: bool = False,
-        export_csv: str = "",
-        export_json: str = "",
-        export_m3u: str = "",
-        export_html: str = "",
-        export_rekordbox: str = "",
+        incremental: bool | None = None,
+        refresh: bool | None = None,
+        direct: bool | None = None,
+        camelot: bool | None = None,
+        export_csv: str | None = None,
+        export_json: str | None = None,
+        export_m3u: str | None = None,
+        export_html: str | None = None,
+        export_rekordbox: str | None = None,
+        parsed: cli_args.LibraryStatsArgs | None = None,
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
-        self.run_mode = tk.StringVar(value=INCREMENTAL_SCAN)
-        self._use_cache = tk.BooleanVar(value=True)
-        self._refresh_cache = tk.BooleanVar(value=False)
+        self.run_mode = tk.StringVar(value=library_config.load_mode())
+        incremental, refresh_cache = parameters.cache_flags(self.run_mode.get())
+        self._use_cache = tk.BooleanVar(value=incremental or refresh_cache)
+        self._refresh_cache = tk.BooleanVar(value=refresh_cache)
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
@@ -212,15 +220,16 @@ class LibraryStatsApp(SuiteApp):
         self._cache: LibraryCache = LibraryCache()
         self._launched_from_driver = was_launched_from_driver()
 
-        self._cli_refresh = False
-        # Changed in 3.3.0: editable on the Setup tab, and prefilled from argv.
-        self.export_csv_var = tk.StringVar(value="")
-        self.export_json_var = tk.StringVar(value="")
-        # Changed in 3.4.0: the two playlist exports the window's Export dialog
-        # already writes, now selectable on the Setup tab and from argv.
-        self.export_m3u_var = tk.StringVar(value="")
-        self.export_html_var = tk.StringVar(value="")
-        self.export_rekordbox_var = tk.StringVar(value="")
+        # Changed in 4.1.0: W4-9 seeds all seven settings from the shared store
+        # before any launcher override is applied.
+        self._camelot_var = tk.BooleanVar(value=library_config.load_camelot())
+        self.export_csv_var = tk.StringVar(value=library_config.load_export_csv())
+        self.export_json_var = tk.StringVar(value=library_config.load_export_json())
+        self.export_m3u_var = tk.StringVar(value=library_config.load_export_m3u())
+        self.export_html_var = tk.StringVar(value=library_config.load_export_html())
+        self.export_rekordbox_var = tk.StringVar(
+            value=library_config.load_export_rekordbox()
+        )
 
         self.controls_panel: DriverControlsPanel | None = None
         self._events: queue.SimpleQueue[tuple[str, Any]] = queue.SimpleQueue()
@@ -231,18 +240,40 @@ class LibraryStatsApp(SuiteApp):
         self._run_source = ""
         self._log_entries: list[str] = []
 
-        self._apply_cli_args(
-            directory=directory,
-            incremental=incremental,
-            refresh=refresh,
-            direct=direct,
-            camelot=camelot,
-            export_csv=export_csv,
-            export_json=export_json,
-            export_m3u=export_m3u,
-            export_html=export_html,
-            export_rekordbox=export_rekordbox,
-        )
+        overrides: dict[str, Any] = {}
+        if parsed is not None:
+            if parsed.mode_given:
+                if parsed.refresh:
+                    overrides[parameters.SCAN_MODE.key] = FULL_SCAN
+                elif parsed.direct:
+                    overrides[parameters.SCAN_MODE.key] = DIRECT_SCAN
+                elif parsed.incremental:
+                    overrides[parameters.SCAN_MODE.key] = INCREMENTAL_SCAN
+            for spec in parameters.PARAMETERS:
+                if spec.key == parameters.SCAN_MODE.key:
+                    continue
+                if getattr(parsed, f"{spec.key}_given", False) is True:
+                    overrides[spec.key] = getattr(parsed, spec.key)
+            if not directory and parsed.folder_path:
+                directory = parsed.folder_path
+        if refresh:
+            overrides[parameters.SCAN_MODE.key] = FULL_SCAN
+        elif direct:
+            overrides[parameters.SCAN_MODE.key] = DIRECT_SCAN
+        elif incremental:
+            overrides[parameters.SCAN_MODE.key] = INCREMENTAL_SCAN
+        if camelot is not None:
+            overrides[parameters.CAMELOT.key] = camelot
+        for key, value in {
+            parameters.EXPORT_CSV.key: export_csv,
+            parameters.EXPORT_JSON.key: export_json,
+            parameters.EXPORT_M3U.key: export_m3u,
+            parameters.EXPORT_HTML.key: export_html,
+            parameters.EXPORT_REKORDBOX.key: export_rekordbox,
+        }.items():
+            if value is not None:
+                overrides[key] = value
+        self._apply_run_values(overrides, directory=directory)
 
         # Build the shared shell (Help bar, notebook, Processing, Results).
         super().__init__(root)
@@ -250,9 +281,9 @@ class LibraryStatsApp(SuiteApp):
         self._notebook: ttk.Notebook = self.notebook
         self._status_var: tk.StringVar = self.overall_status
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
-        # Changed in 3.4.0: the Camelot tick is built with the Setup tab, so
-        # argv's value is applied once the shell has made the widget.
-        self._camelot_var.set(self._cli_camelot)
+        # Changed in 4.1.0: installed after the launcher override, so a launch
+        # never saves the run-only values (W4-9).
+        library_rows.trace_window_preferences(self)
 
         if self.folder_path.get():
             if self._refresh_cache.get():
@@ -260,53 +291,28 @@ class LibraryStatsApp(SuiteApp):
             else:
                 self.root.after(500, self._start_scan)
 
-    def _apply_cli_args(
-        self,
-        *,
-        directory: str,
-        incremental: bool,
-        refresh: bool,
-        direct: bool,
-        camelot: bool,
-        export_csv: str,
-        export_json: str,
-        export_m3u: str,
-        export_html: str,
-        export_rekordbox: str,
-    ) -> None:
-        """Pre-fill application state from the Master Driver / CLI arguments.
+    def _apply_run_values(self, values: dict[str, Any], *, directory: str = "") -> None:
+        """Apply run-only overrides without saving them to the shared store.
 
-        Must run before the shell builds the tabs so that the auto-scan at the
-        end of ``__init__`` sees the correct folder path, scan mode and refresh
-        flag.
-
-        Args:
-            directory: Music directory from argv[1].
-            incremental: Use the cache (``--incremental``).
-            refresh: Force a full re-scan (``--refresh``).
-            direct: Scan without the cache (``--direct``).
-            camelot: Add the Camelot key column to an export (``--camelot``).
-            export_csv: Path for CSV export.
-            export_json: Path for JSON export.
-            export_m3u: Path for M3U playlist export.
-            export_html: Path for HTML report export.
-            export_rekordbox: Path for Rekordbox XML collection export.
+        Called before the preference traces are installed, so opening the
+        window or launching from the driver saves nothing (W4-9).
         """
         if directory:
             self.folder_path.set(directory)
-        if refresh:
-            self.run_mode.set(FULL_SCAN)
-        elif direct:
-            self.run_mode.set(DIRECT_SCAN)
-        elif incremental:
-            self.run_mode.set(INCREMENTAL_SCAN)
-        self._cli_refresh = refresh
-        self._cli_camelot = camelot
-        self.export_csv_var.set(export_csv)
-        self.export_json_var.set(export_json)
-        self.export_m3u_var.set(export_m3u)
-        self.export_html_var.set(export_html)
-        self.export_rekordbox_var.set(export_rekordbox)
+        for spec in parameters.PARAMETERS:
+            if spec.key not in values:
+                continue
+            if spec.key == parameters.SCAN_MODE.key:
+                self.run_mode.set(parameters.normalize_mode(values[spec.key]))
+                continue
+            variable = getattr(self, parameters.WINDOW_VARIABLES[spec.key])
+            value = values[spec.key]
+            if spec.kind == "switch":
+                variable.set(bool(value))
+            elif spec.kind == "folder":
+                variable.set(parameters.normalize_export_path(value))
+            else:
+                variable.set(value)
 
     # ── Shell wiring ──────────────────────────────────────────────────────────
 
@@ -324,10 +330,10 @@ class LibraryStatsApp(SuiteApp):
         )
 
     def _on_mode_changed(self, *_args: str) -> None:
-        """Derive the cache flags from the strip's Mode (the only control)."""
-        mode = self.run_mode.get()
-        self._use_cache.set(mode != DIRECT_SCAN)
-        self._refresh_cache.set(mode == FULL_SCAN)
+        """Derive the cache flags from the strip's Scan Mode."""
+        incremental, refresh_cache = parameters.cache_flags(self.run_mode.get())
+        self._use_cache.set(incremental or refresh_cache)
+        self._refresh_cache.set(refresh_cache)
 
     # ── Setup tab ─────────────────────────────────────────────────────────────
 
@@ -353,6 +359,7 @@ class LibraryStatsApp(SuiteApp):
             clear_logs_var=self.clear_logs_var,
             parallel_var=self.parallel_var,
             on_browse=self._browse,
+            mode_label=parameters.SCAN_MODE.label,
             modes=SCAN_MODES,
         )
         panel.pack(fill="x", pady=(0, 15))
@@ -421,130 +428,17 @@ class LibraryStatsApp(SuiteApp):
         an empty field writes nothing, and a set one is written when the scan
         finishes.  The user can type a path or pick it with Browse.
         """
-        export_frame = tk.LabelFrame(
-            frame,
-            text=" Export (optional) ",
-            font=styles.FONT_LABEL_B,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            padx=10,
-            pady=6,
-        )
+        # Changed in 4.1.0: W4-9 drops the Export group heading; the five rows
+        # and the Camelot switch are the same shared rows the card shows.
+        export_frame = tk.Frame(frame, bg=styles.BG_WHITE)
         export_frame.pack(fill="x", pady=(0, 10))
-
-        rows = (
-            (
-                "Export CSV:",
-                self.export_csv_var,
-                "Export Library Statistics as CSV",
-                ".csv",
-                [("CSV files", "*.csv")],
-            ),
-            (
-                "Export JSON:",
-                self.export_json_var,
-                "Export Library Statistics as JSON",
-                ".json",
-                [("JSON files", "*.json")],
-            ),
-            (
-                "Export M3U:",
-                self.export_m3u_var,
-                "Export the library as an M3U playlist",
-                ".m3u",
-                [("M3U playlists", "*.m3u")],
-            ),
-            (
-                "Export HTML:",
-                self.export_html_var,
-                "Export Library Statistics as HTML",
-                ".html",
-                [("HTML files", "*.html")],
-            ),
-            (
-                "Export Rekordbox XML:",
-                self.export_rekordbox_var,
-                "Export the library as a Rekordbox XML collection",
-                ".xml",
-                [("Rekordbox XML files", "*.xml")],
-            ),
-        )
-        for label, var, title, extension, filetypes in rows:
-            row = tk.Frame(export_frame, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=2)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                width=24,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=var,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                insertbackground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, fill="x", expand=True, padx=6)
-            tk.Button(
-                row,
-                text="Browse",
-                command=partial(self._browse_export, var, title, extension, filetypes),
-                font=styles.FONT_BUTTON,
-                bg=styles.get_main(),
-                fg="white",
-            ).pack(side=tk.LEFT)
-
-        # Changed in 3.7.0: the Camelot column lives in the Export group, above
-        # the Export button that applies it (D43).
-        # Camelot column for the CSV/HTML exports (functional backlog F-06).
-        # An export is a file the user keeps, so the choice is a widget rather
-        # than a silent default: the column only appears when ticked.
-        self._camelot_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            export_frame,
-            text="Camelot column",
-            variable=self._camelot_var,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            activebackground=styles.BG_WHITE,
-            selectcolor=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w", pady=(4, 0))
-
-    def _browse_export(
-        self,
-        var: tk.StringVar,
-        title: str,
-        defaultextension: str,
-        filetypes: list[tuple[str, str]],
-    ) -> None:
-        """Ask for an output file and write the chosen path into *var*.
-
-        The dialog starts in the current value's folder when that folder exists,
-        and a cancelled dialog leaves the field untouched.
-
-        Args:
-            var: The StringVar holding the export path.
-            title: Title of the save dialog.
-            defaultextension: Extension added to a name without one.
-            filetypes: The dialog's file-type list.
-        """
-        current = var.get().strip()
-        folder = os.path.dirname(current)
-        path = filedialog.asksaveasfilename(
-            title=title,
-            initialdir=folder if folder and os.path.isdir(folder) else "",
-            initialfile=os.path.basename(current) if current else "",
-            defaultextension=defaultextension,
-            filetypes=filetypes,
-        )
-        if path:
-            var.set(path)
+        export_variables = {
+            spec.key: getattr(self, parameters.WINDOW_VARIABLES[spec.key])
+            for spec in parameters.PARAMETERS
+            if spec.kind == "folder"
+        }
+        library_rows.export_rows(export_frame, export_variables, label_width=24, pady=2)
+        library_rows.camelot_row(export_frame, self._camelot_var, pady=(4, 0))
 
     # ── Summary tab ──────────────────────────────────────────────────────────
 
@@ -1305,38 +1199,30 @@ class LibraryStatsApp(SuiteApp):
         folder = report.scan_path or self.folder_path.get().strip()
         written: list[str] = []
         camelot = self._camelot_var.get()
-        exports = (
-            (
-                self.export_csv_var,
-                ".csv",
-                lambda report, path: export_csv(report, path, camelot=camelot),
+        exporters: dict[str, Callable[[StatsReport, str], Any]] = {
+            parameters.EXPORT_CSV.key: lambda report, path: export_csv(
+                report, path, camelot=camelot
             ),
-            (self.export_json_var, ".json", export_json),
-            (
-                self.export_m3u_var,
-                ".m3u",
-                lambda report, path: export_m3u(report.scan_path, path),
+            parameters.EXPORT_JSON.key: export_json,
+            parameters.EXPORT_M3U.key: lambda report, path: export_m3u(
+                report.scan_path, path
             ),
-            (
-                self.export_html_var,
-                ".html",
-                lambda report, path: export_html(
-                    report.scan_path, path, camelot=camelot
-                ),
+            parameters.EXPORT_HTML.key: lambda report, path: export_html(
+                report.scan_path, path, camelot=camelot
             ),
-            (
-                self.export_rekordbox_var,
-                ".xml",
-                lambda report, path: export_rekordbox(report.scan_path, path),
+            parameters.EXPORT_REKORDBOX.key: lambda report, path: export_rekordbox(
+                report.scan_path, path
             ),
-        )
-        for var, extension, export in exports:
-            raw = var.get().strip()
+        }
+        for key in parameters.EXPORT_KEYS:
+            variable = getattr(self, parameters.WINDOW_VARIABLES[key])
+            raw = variable.get().strip()
             if not raw:
                 continue
+            extension = parameters.EXPORT_FILES[key].extension
             path = self._export_path(raw, extension, folder)
             try:
-                export(report, path)
+                exporters[key](report, path)
             except (AudioSuiteError, OSError, ValueError) as exc:
                 show_error_from_exception(exc, title="Export Error")
             else:
@@ -1708,17 +1594,5 @@ def main() -> None:
     args = parse_cli_args(cli_args.parse)
     root = tk.Tk()
     bootstrap_theme()
-    LibraryStatsApp(
-        root,
-        directory=args.folder_path,
-        incremental=args.incremental,
-        refresh=args.refresh,
-        direct=args.direct,
-        camelot=args.camelot,
-        export_csv=args.export_csv,
-        export_json=args.export_json,
-        export_m3u=args.export_m3u,
-        export_html=args.export_html,
-        export_rekordbox=args.export_rekordbox,
-    )
+    LibraryStatsApp(root, parsed=args)
     root.mainloop()

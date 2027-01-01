@@ -38,6 +38,9 @@ _MODES = ("Dry Run", "Live Update")
 class DriverControlsPanel(tk.Frame):
     """Source + control-options strip that mirrors the Master Driver UI.
 
+    Changed in 4.1.0: W4-9 adds the optional ``mode_label`` caption so a tool
+    with its own mode wording can use the shared strip without a second label.
+
     Args:
         parent: Parent widget to pack/grid this frame into.
         source_var: ``StringVar`` holding the source directory path.
@@ -52,6 +55,7 @@ class DriverControlsPanel(tk.Frame):
             checkbox can mirror the state the driver passed via CLI.
         parallel_var: Optional ``BooleanVar`` so the inert Parallel
             checkbox can mirror the state the driver passed via CLI.
+        mode_label: Caption before the mode dropdown; defaults to ``Mode:``.
         modes: The two mode labels offered by the Mode dropdown. Tools
             with domain-specific wording (e.g. ``"Dry Run (Simulated)"``)
             pass their exact CLI ``--mode`` choices here so the panel
@@ -70,6 +74,7 @@ class DriverControlsPanel(tk.Frame):
         bg: str | None = None,
         clear_logs_var: tk.BooleanVar | None = None,
         parallel_var: tk.BooleanVar | None = None,
+        mode_label: str = "Mode:",
         modes: tuple[str, ...] = _MODES,
     ) -> None:
         super().__init__(
@@ -126,13 +131,14 @@ class DriverControlsPanel(tk.Frame):
         # Driver's SELECT ALL) into the same single strip row.
         self.control_strip = strip
 
-        tk.Label(
+        self.mode_label = tk.Label(
             strip,
-            text="Mode:",
+            text=mode_label,
             font=styles.FONT_BODY_B,
             fg=styles.FG_MAIN,
             bg=self._bg,
-        ).grid(row=0, column=0, sticky="e", padx=(0, 5))
+        )
+        self.mode_label.grid(row=0, column=0, sticky="e", padx=(0, 5))
 
         self.mode_combo = ttk.Combobox(
             strip,

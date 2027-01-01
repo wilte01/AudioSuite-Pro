@@ -9,6 +9,7 @@ Master Driver handshake layout:
     --refresh            - full re-scan rebuilding the cache
     --direct             - scan without the cache at all
     --camelot            - add the Camelot key column to the CSV/HTML export
+    --no-camelot         - turn the Camelot column off for this run
     --export-csv <path>  - export per-file metadata to CSV
     --export-json <path> - export StatsReport as JSON
     --export-m3u <path>  - write the scanned library as an M3U playlist
@@ -34,6 +35,12 @@ paths, so the card offers every file the window's own Export dialog writes.
 
 Changed in 3.8.0: ``--export-rekordbox`` joins them for the Rekordbox XML
 collection export (WP-10).
+
+Changed in 4.1.0: W4-9 moves the scan-mode constants and defaults to
+``library_stats.core.parameters`` and adds ``mode_given`` and per-option
+given markers so the window applies only flags the launcher supplied.
+``--no-camelot`` joins ``--camelot`` so the switch can be overridden in both
+directions for one run.
 """
 
 from __future__ import annotations
@@ -52,6 +59,12 @@ from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
 
+from ..core import parameters
+from ..core.parameters import DIRECT_SCAN as DIRECT_SCAN
+from ..core.parameters import FULL_SCAN as FULL_SCAN
+from ..core.parameters import INCREMENTAL_SCAN as INCREMENTAL_SCAN
+from ..core.parameters import SCAN_MODES as SCAN_MODES
+
 ACCEPTED_HANDSHAKE = frozenset(
     {
         "--live",
@@ -67,20 +80,16 @@ ACCEPTED_HANDSHAKE = frozenset(
     }
 )
 
-#: The scan modes the run-controls strip offers, in strip order.  The Master
-#: Driver's card offers the same three and maps each to the flag that selects it.
-INCREMENTAL_SCAN = "Incremental Scan"
-FULL_SCAN = "Full Scan"
-DIRECT_SCAN = "Direct Scan"
-SCAN_MODES: tuple[str, ...] = (INCREMENTAL_SCAN, FULL_SCAN, DIRECT_SCAN)
-
+#: Mode and export constants live in ``library_stats.core.parameters``; the
+#: re-exports above keep the launcher and old imports on that one source.
 #: Named options that consume the token following them.
-_VALUE_OPTIONS: dict[str, str] = {
-    "--export-csv": "export_csv",
-    "--export-json": "export_json",
-    "--export-m3u": "export_m3u",
-    "--export-html": "export_html",
-    "--export-rekordbox": "export_rekordbox",
+_VALUE_OPTIONS: dict[str, str] = dict(parameters.EXPORT_FLAG_TO_KEY)
+
+#: Scan-mode key -> launcher args field name.
+_MODE_ATTRS: dict[str, str] = {
+    parameters.INCREMENTAL_SCAN: "incremental",
+    parameters.FULL_SCAN: "refresh",
+    parameters.DIRECT_SCAN: "direct",
 }
 
 
@@ -91,12 +100,19 @@ class LibraryStatsArgs(BaseCLIArgs):
     incremental: bool = False
     refresh: bool = False
     direct: bool = False
-    camelot: bool = False
-    export_csv: str = ""
-    export_json: str = ""
-    export_m3u: str = ""
-    export_html: str = ""
-    export_rekordbox: str = ""
+    mode_given: bool = False
+    camelot: bool = bool(parameters.CAMELOT.default)
+    camelot_given: bool = False
+    export_csv: str = str(parameters.EXPORT_CSV.default)
+    export_json: str = str(parameters.EXPORT_JSON.default)
+    export_m3u: str = str(parameters.EXPORT_M3U.default)
+    export_html: str = str(parameters.EXPORT_HTML.default)
+    export_rekordbox: str = str(parameters.EXPORT_REKORDBOX.default)
+    export_csv_given: bool = False
+    export_json_given: bool = False
+    export_m3u_given: bool = False
+    export_html_given: bool = False
+    export_rekordbox_given: bool = False
     clear_logs: bool = False
     parallel_run: bool = False
 
@@ -120,12 +136,27 @@ def parse(argv: list[str] | None = None) -> LibraryStatsArgs:
         return args
     args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
     tail = argv[1:]
-    args.incremental = "--incremental" in tail
-    args.refresh = "--refresh" in tail
-    args.direct = "--direct" in tail
-    args.camelot = "--camelot" in tail
+    for mode, flag in parameters.MODE_FLAGS.items():
+        setattr(args, _MODE_ATTRS[mode], flag in tail)
+    args.mode_given = any(flag in tail for flag in parameters.MODE_FLAGS.values())
+    camelot_flag = next(
+        (
+            token
+            for token in reversed(tail)
+            if token in (parameters.CAMELOT_ON_FLAG, parameters.CAMELOT_OFF_FLAG)
+        ),
+        "",
+    )
+    if camelot_flag:
+        args.camelot = camelot_flag == parameters.CAMELOT_ON_FLAG
+        args.camelot_given = True
+    else:
+        args.camelot = bool(parameters.CAMELOT.default)
     values, _ = scan_value_options(tail, _VALUE_OPTIONS)
     apply_str_options(args, values, _VALUE_OPTIONS)
+    for flag, attr in _VALUE_OPTIONS.items():
+        if values.get(flag) is not None:
+            setattr(args, f"{attr}_given", True)
     errors = validate_folder_path(args.folder_path)
     if errors:
         for error in errors:
