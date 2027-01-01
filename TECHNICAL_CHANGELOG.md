@@ -44,10 +44,13 @@ used once, and every bullet belongs to exactly one of them.
   launch now keeps Live Update because `run_mode_given` is honoured.
   `artwork_extractor/utils/cli_args.py` derives its defaults and flag names
   from the shared definition and records `run_mode_given`, `sidecar_name_given`,
-  `force_given` and `recursive_given`. `audio_suite_shared/artwork_cli.py`
-  resolves omitted options through `resolve_run_settings`, validates `--name`
-  with the shared rule, adds `--force/--no-force` from the shared spec, and is
-  registered with its option groups in `tests/test_cli_preference_lock.py`.
+  `force_given` and `recursive_given`. `artwork_extractor/cli.py` owns the
+  command group (moved out of the shared CLI layer), resolves omitted options
+  through `resolve_run_settings`, validates `--name` through the shared rule,
+  adds `--force/--no-force` from the shared spec, and is registered with its
+  option groups in `tests/test_cli_preference_lock.py`; `pyproject.toml` adds
+  `artwork_extractor/tests` to `testpaths` so the package tests run in the bare
+  gate.
   `master_driver/ui/cards/artwork_card.py` uses the shared rows and trace;
   `master_driver/state/app_state.py` seeds the three card variables from the
   shared store and marks them external with their legacy aliases;
@@ -61,8 +64,9 @@ used once, and every bullet belongs to exactly one of them.
   saving and legacy migration, real-window launcher override and saved-store
   lifecycle, card labels and invalid-name blocking, CLI saved defaults and
   overrides, launcher given markers, recursive-scan loader lock, CLI
-  preference lock and driver handshake; `tests/test_parameter_parity.py`
-  moves Artwork Extractor to `live` with its three-control contract and adds
+  preference lock and driver handshake, with the moved `test_cli.py` covering
+  the command group; `tests/test_parameter_parity.py` moves Artwork Extractor
+  to `live` with its three-control contract and adds
   `artwork_extractor.core.parameters` to the external card settings lock. The
   Artwork Extractor and Master Driver guides, suite overview, presentation and
   CLI reference are updated with their DOCX files and a rebuilt Setup figure;

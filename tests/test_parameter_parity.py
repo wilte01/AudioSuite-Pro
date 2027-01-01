@@ -5170,9 +5170,9 @@ class TestArtworkParity:
         }
 
     def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from artwork_extractor import cli as artwork_cli
         from artwork_extractor.core import parameters as artwork_parameters
         from artwork_extractor.utils.cli_args import ArtworkArgs
-        from audio_suite_shared import artwork_cli
 
         args = ArtworkArgs()
         assert args.recursive is artwork_parameters.RECURSIVE.default
@@ -5200,8 +5200,6 @@ class TestArtworkParity:
         monkeypatch: pytest.MonkeyPatch,
         isolated_preferences: Any,
     ) -> None:
-        from artwork_extractor.ui import rows as artwork_rows
-
         top, app = _build_artwork_window(parent, monkeypatch)
         try:
             shared = [control for control in _controls(top) if control.label]
@@ -5221,7 +5219,7 @@ class TestArtworkParity:
                 if isinstance(widget, tk.Label)
                 and str(widget.cget("text")) == "Sidecar name:"
             )
-            assert int(caption.cget("width")) == artwork_rows.LABEL_WIDTH
+            assert int(caption.cget("width")) == 22
             guide = next(
                 widget
                 for widget in _all_descendants(top)
@@ -5238,8 +5236,6 @@ class TestArtworkParity:
     def test_the_card_shows_the_canonical_controls(
         self, parent: tk.Frame, isolated_preferences: Any
     ) -> None:
-        from artwork_extractor.ui import rows as artwork_rows
-
         frame = _build_artwork_card(parent)
         assert _controls(frame) == list(EXPECTED_ARTWORK)
         labels = _label_texts(frame)
@@ -5252,7 +5248,7 @@ class TestArtworkParity:
             and str(widget.cget("text")) == "Sidecar name:"
         ]
         assert len(captions) == 1
-        assert int(captions[0].cget("width")) == artwork_rows.LABEL_WIDTH
+        assert int(captions[0].cget("width")) == 22
 
     def test_the_card_blocks_an_invalid_sidecar_name(self, parent: tk.Frame) -> None:
         from master_driver.runner import arg_builder

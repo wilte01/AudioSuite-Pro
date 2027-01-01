@@ -69,10 +69,10 @@ from pathlib import Path
 import click
 import pytest
 
+from artwork_extractor import cli as artwork_cli
 from artwork_extractor.utils.cli_args import ArtworkArgs
 from asx_extractor import cli as asx_cli
 from asx_extractor.utils.cli_args import ASXExtractorArgs
-from audio_suite_shared import artwork_cli
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from master_driver.state.app_state import AppState
 

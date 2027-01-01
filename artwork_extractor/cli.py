@@ -1,4 +1,4 @@
-"""artwork_cli.py — the ``artwork`` command group (extract, report).
+"""cli.py — the ``artwork`` command group (extract, report).
 
 Two read-side jobs on embedded cover art, neither of which the suite had a
 surface for before 2.6.0 (F-E10):
@@ -23,6 +23,7 @@ default is ``DEFAULT_RECURSIVE_SCAN`` and ``--no-recursive`` exists (REC-6).
 Changed in 4.1.0: W4-10 reads omitted options from the Artwork Extractor's
 shared saved store, validates ``--name`` with the shared parameter rules and
 adds ``--force/--no-force`` so a saved force setting can be overridden.
+Changed in 4.1.0: moved from the shared CLI layer into the tool package.
 """
 
 from __future__ import annotations
@@ -35,8 +36,6 @@ from typing import Any
 import click
 from click.core import ParameterSource
 
-from artwork_extractor.core import parameters as artwork_parameters
-from artwork_extractor.utils import config as artwork_config
 from audio_suite_shared.cli_base import _echo, _opt_recursive, cli
 from audio_suite_shared.cli_schema import build_payload
 from audio_suite_shared.cue_generator import scan_audio_files
@@ -47,6 +46,9 @@ from audio_suite_shared.tag_helper_art import (
     sniff_image_format,
     write_artwork_sidecar,
 )
+
+from .core import parameters as artwork_parameters
+from .utils import config as artwork_config
 
 _EXIT_ERROR = 1
 
@@ -104,16 +106,6 @@ def _failure(exc: Exception) -> str:
     return user_message_for(map_to_audio_error(exc))
 
 
-def _validated_sidecar_name(
-    ctx: click.Context, param: click.Parameter, value: str
-) -> str:
-    """Validate and trim a sidecar name with the shared parameter rules."""
-    problem = artwork_parameters.sidecar_name_error(value)
-    if problem:
-        raise click.BadParameter(problem, ctx=ctx, param=param)
-    return artwork_parameters.normalize_sidecar_name(value)
-
-
 def _resolve_settings(
     *,
     name: str | None = None,
@@ -155,7 +147,6 @@ def _resolve_settings(
     "name",
     default=artwork_parameters.DEFAULT_SIDECAR_NAME,
     show_default=True,
-    callback=_validated_sidecar_name,
     help=(
         "Sidecar base name; the extension follows the image format. "
         "Omit to use the saved name."

@@ -211,9 +211,9 @@ Dashboard parameter parity (W4-9) and its follow-up (207,935 production lines,
 central ~487k) and keeps the commit card derived from git history.
 
 Changed in 4.1.0: refreshes the measured figures after Artwork Extractor
-parameter parity (W4-10) (208,324 production lines, 280,230 test lines,
-488,554 total Python lines, 18,265 collected tests, 646 test modules,
-63,615 Markdown lines, replacement range £314k - 916k, central ~489k) and
+parameter parity (W4-10) (208,309 production lines, 280,213 test lines,
+488,522 total Python lines, 18,314 collected tests, 646 test modules,
+63,619 Markdown lines, replacement range £314k - 916k, central ~489k) and
 keeps the commit card derived from git history.
 """
 
@@ -249,14 +249,14 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,615"
+MARKDOWN_LINES_EXACT = "63,619"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "63,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "208k"
 PRODUCTION_ROUND = "208,000"
 TEST_K = "280k"
-TEST_COUNT = "18,265"
+TEST_COUNT = "18,314"
 TEST_MODULES = "646"
 GUIDES = 36
 PACKAGES = 40

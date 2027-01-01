@@ -214,9 +214,9 @@ _TOOL_CLI_MODULES: tuple[tuple[str, str], ...] = (
     ("audio_fingerprinter.cli", "fingerprint"),
     ("audio_refinery.cli", "refine"),
     ("audio_joiner.cli", "join"),
-    # Changed in 2.6.0: the ``artwork`` group (F-E10) is a suite utility like
-    # ``cue`` - registered here, with no manifest entry, window or card.
-    ("audio_suite_shared.artwork_cli", "artwork"),
+    # Changed in 4.1.0: W4-10 moved the ``artwork`` group into the tool's own
+    # package so the shared CLI layer does not import a tool package.
+    ("artwork_extractor.cli", "artwork"),
     ("audio_suite_shared.cue_cli", "cue"),
     ("bpm_analyzer.cli", "bpm"),
     # Changed in 2.5.0: the channel utility's command (F-E6).

@@ -5,20 +5,22 @@ Changed in 4.1.0: new file (PLAN_2026-12-26_parameter_consistency.md W4-10).
 
 from __future__ import annotations
 
+import inspect
 import tkinter as tk
 from types import SimpleNamespace
 
 from artwork_extractor.core import parameters
 from artwork_extractor.ui import rows
 from artwork_extractor.utils import config as prefs
+from audio_suite_shared.ui_rows import spec_text_row
 
 
-def test_the_caption_column_fits_the_longest_text_label() -> None:
-    assert rows.LABEL_WIDTH == 22
+def test_the_caption_column_uses_the_shared_text_label_width() -> None:
+    default_width = inspect.signature(spec_text_row).parameters["label_width"].default
     text_labels = [
         spec.label for spec in parameters.PARAMETERS if spec.kind != "switch"
     ]
-    assert max(len(label) for label in text_labels) <= rows.LABEL_WIDTH
+    assert max(len(label) for label in text_labels) <= default_width
 
 
 def test_include_subfolders_row_shows_the_canonical_switch(parent: tk.Frame) -> None:
@@ -49,7 +51,8 @@ def test_sidecar_name_row_uses_the_shared_label_and_caption_width(
     label = entry.master.winfo_children()[0]  # type: ignore[union-attr]
     assert isinstance(label, tk.Label)
     assert str(label.cget("text")) == "Sidecar name:"
-    assert int(label.cget("width")) == rows.LABEL_WIDTH
+    default_width = inspect.signature(spec_text_row).parameters["label_width"].default
+    assert int(label.cget("width")) == default_width
 
 
 def test_force_row_shows_the_canonical_switch(parent: tk.Frame) -> None:

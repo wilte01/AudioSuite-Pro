@@ -154,7 +154,7 @@ MODULE_PREFERENCE_FLAGS: dict[tuple[str, str], tuple[tuple[str, ...], ...]] = {
         ("--export-json",),
         ("--camelot", "--no-camelot"),
     ),
-    ("audio_suite_shared/artwork_cli.py", "resolve_run_settings"): (
+    ("artwork_extractor/cli.py", "resolve_run_settings"): (
         ("--name",),
         ("--force", "--no-force"),
         ("--recursive", "--no-recursive"),
@@ -409,7 +409,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
     {
         ("audio_fingerprinter/cli.py", "load_api_key"),
         ("audio_fingerprinter/cli.py", "load_mbid_region"),
-        ("audio_suite_shared/artwork_cli.py", "resolve_run_settings"),
+        ("artwork_extractor/cli.py", "resolve_run_settings"),
         ("audio_joiner/cli.py", "load_copy"),
         ("audio_joiner/cli.py", "load_crossfade_ms"),
         ("audio_joiner/cli.py", "load_gap_ms"),

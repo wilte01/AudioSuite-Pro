@@ -387,6 +387,8 @@ testpaths = [
     "channel_tools/tests",
     "audio_suite_shared/tests",
     "audio_suite_shared/plugin_system/tests",
+    # Changed in 4.1.0: W4-10 adds the Artwork Extractor package's tests.
+    "artwork_extractor/tests",
     "bpm_analyzer/tests",
     "cd_ripper/tests",
     "file_reorganizer/tests",

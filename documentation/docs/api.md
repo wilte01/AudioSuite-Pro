@@ -72,7 +72,7 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
-```{automodule} audio_suite_shared.artwork_cli
+```{automodule} artwork_extractor.cli
 :members:
 ```
 

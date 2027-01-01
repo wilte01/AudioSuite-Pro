@@ -17,11 +17,7 @@ from audio_suite_shared.ui_rows import preference_tracer, spec_text_row
 from ..core import parameters
 from ..utils import config as artwork_config
 
-#: Caption column width in characters, shared by the window and card.
-LABEL_WIDTH: int = 22
-
 __all__ = [
-    "LABEL_WIDTH",
     "force_row",
     "include_subfolders_row",
     "sidecar_name_row",
@@ -67,7 +63,6 @@ def sidecar_name_row(
     parent: tk.Misc,
     var: tk.StringVar,
     *,
-    label_width: int = LABEL_WIDTH,
     entry_width: int = 24,
     pady: int | tuple[int, int] = 2,
 ) -> tk.Entry:
@@ -76,7 +71,6 @@ def sidecar_name_row(
         parent,
         parameters.SIDECAR_NAME,
         var,
-        label_width=label_width,
         entry_width=entry_width,
         pady=pady,
     )

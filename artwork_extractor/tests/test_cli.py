@@ -1,5 +1,4 @@
-"""
-tests/test_artwork_cli.py — the ``artwork`` command group (F-E10).
+"""tests/test_cli.py — the ``artwork`` command group (F-E10).
 
 Locks the two user-visible outcomes: ``extract`` writes the album's picture
 beside it as a sidecar (and never overwrites one without ``--force``), and
@@ -18,7 +17,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-import audio_suite_shared.artwork_cli  # noqa: F401  (registers the group)
+import artwork_extractor.cli  # noqa: F401  (registers the group)
 from audio_suite_shared.cli_base import cli
 from audio_suite_shared.cli_schema import validate_payload
 from audio_suite_shared.tag_helper_art import embed_artwork
@@ -74,21 +73,6 @@ def _payload(result) -> dict:
 @pytest.fixture
 def runner() -> CliRunner:
     return CliRunner()
-
-
-@pytest.fixture(autouse=True)
-def isolated_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep preference reads and writes away from the developer's config."""
-    from audio_suite_shared import suite_config
-
-    config_file = tmp_path / "audio_suite_config.json"
-    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
-    monkeypatch.setattr(
-        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
-    )
-    suite_config._invalidate_cache()
-    yield
-    suite_config._invalidate_cache()
 
 
 class TestExtract:

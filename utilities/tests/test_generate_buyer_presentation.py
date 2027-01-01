@@ -179,8 +179,8 @@ Dashboard parameter parity (W4-9) and its follow-up (207,935 production lines,
 the superseded W4-9 figures.
 
 Changed in 4.1.0: refreshes the sale-pack figures after Artwork Extractor
-parameter parity (W4-10) (208,324 production lines, 280,230 test lines,
-488,554 total, 18,265 collected tests, 646 modules, 63,615 Markdown lines,
+parameter parity (W4-10) (208,309 production lines, 280,213 test lines,
+488,522 total, 18,314 collected tests, 646 modules, 63,619 Markdown lines,
 replacement range £314k - 916k, central ~489k) and adds the superseded W4-9
 figures.
 """
