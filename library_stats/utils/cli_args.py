@@ -40,7 +40,9 @@ Changed in 4.1.0: W4-9 moves the scan-mode constants and defaults to
 ``library_stats.core.parameters`` and adds ``mode_given`` and per-option
 given markers so the window applies only flags the launcher supplied.
 ``--no-camelot`` joins ``--camelot`` so the switch can be overridden in both
-directions for one run.
+directions for one run.  ``run_mode_given`` records whether the handshake
+gave ``--live`` or ``--dry``, so the window opens in Live Update when a
+launch is silent about the strip Mode.
 """
 
 from __future__ import annotations
@@ -101,6 +103,7 @@ class LibraryStatsArgs(BaseCLIArgs):
     refresh: bool = False
     direct: bool = False
     mode_given: bool = False
+    run_mode_given: bool = False
     camelot: bool = bool(parameters.CAMELOT.default)
     camelot_given: bool = False
     export_csv: str = str(parameters.EXPORT_CSV.default)
@@ -134,7 +137,9 @@ def parse(argv: list[str] | None = None) -> LibraryStatsArgs:
     args = LibraryStatsArgs()
     if len(argv) < 2:
         return args
-    args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
+    handshake = parse_driver_handshake(argv, _VALUE_OPTIONS)
+    args.apply_handshake(handshake)
+    args.run_mode_given = handshake.mode in ("live", "dry")
     tail = argv[1:]
     for mode, flag in parameters.MODE_FLAGS.items():
         setattr(args, _MODE_ATTRS[mode], flag in tail)

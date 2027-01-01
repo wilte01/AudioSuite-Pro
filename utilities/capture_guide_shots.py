@@ -1339,15 +1339,20 @@ def _populate_track_splitter_setup(app: Any) -> None:
 
 
 def _populate_library_stats_setup(app: Any) -> None:
-    """Fill the Setup tab with the scan mode the window opens on.
+    """Fill the Setup tab as the window opens: Incremental Scan, Live Update.
 
-    Library Statistics has its own Mode list (Incremental Scan, Full Scan,
-    Direct Scan); the shared filler's ``Dry Run`` is not one of its choices.
+    Library Statistics keeps the shared strip's Mode (Dry Run or Live Update)
+    and has its own Scan Mode row (Incremental Scan, Full Scan, Direct Scan);
+    the generic filler's ``Dry Run`` would contradict the Live Update window
+    the figure shows.
     """
     _populate_run_setup(app)
+    scan_mode = getattr(app, "scan_mode", None)
+    if isinstance(scan_mode, tk.StringVar):
+        scan_mode.set("Incremental Scan")
     mode = getattr(app, "run_mode", None)
     if isinstance(mode, tk.StringVar):
-        mode.set("Incremental Scan")
+        mode.set("Live Update")
 
 
 def _populate_tag_editor_setup(app: Any) -> None:

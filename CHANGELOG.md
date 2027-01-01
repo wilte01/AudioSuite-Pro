@@ -30,9 +30,13 @@ used once, and every bullet belongs to exactly one of them.
   `Export JSON (optional):`, `Export M3U (optional):`, `Export HTML
   (optional):` and `Export Rekordbox XML (optional):` with Browse buttons, and
   the `Camelot column` switch, in that order. The window's old `Mode:` caption
-  and `Export (optional)` group heading are gone and its export labels now
-  carry `(optional)`; the card's old `Camelot column in the CSV export`
-  wording is gone. The window keeps Scan Mode in the run-controls strip. All
+  on the scan choice and `Export (optional)` group heading are gone and its
+  export labels now carry `(optional)`; the card's old `Camelot column in the
+  CSV export` wording is gone. The window's run-controls strip keeps the
+  shared `Mode:` choice (Dry Run or Live Update), `Scan Mode:` sits on its own
+  line below the strip as on the card, and the caption column fits every label
+  so `Export Rekordbox XML (optional):` is not cut off. A Dry Run scan writes
+  no export files, and the run report records the Mode and the Scan Mode. All
   seven settings share one saved value between the window, card, launcher and
   `audiosuite stats`, so each surface opens on the value the other last saved;
   a change saves at once, including choosing a path with Browse, and opening a

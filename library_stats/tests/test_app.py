@@ -45,7 +45,9 @@ Changed in 3.7.0: locks the Camelot column checkbox in the Export group above
 the Export button (D43).
 
 Changed in 4.1.0: W4-9 locks the canonical labels, the shared saved store,
-run-only launcher overrides and user-edit saving on the Setup tab.
+run-only launcher overrides and user-edit saving on the Setup tab, and the
+follow-up locks the strip's Dry Run/Live Update Mode above a Scan Mode row of
+its own, the Dry Run export skip and the unclipped caption column.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ import json
 import tkinter
 from collections.abc import Generator
 from pathlib import Path
+from tkinter import ttk
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
@@ -397,7 +400,7 @@ class TestScanFlow:
         fake_threading = MagicMock()
         monkeypatch.setattr(app_module, "threading", fake_threading)
         app.folder_path.set(str(library))
-        app.run_mode.set(app_module.DIRECT_SCAN)
+        app.scan_mode.set(app_module.DIRECT_SCAN)
 
         app._start_scan(refresh=False)
 
@@ -421,7 +424,8 @@ class TestScanFlow:
         # A finished scan leaves the report View Log opens, beside the library.
         written = (library / app_module.REPORT_NAME).read_text(encoding="utf-8")
         assert written.startswith("LIBRARY STATISTICS REPORT\n")
-        assert "Mode: DIRECT SCAN\n" in written
+        assert "Mode: LIVE UPDATE\n" in written
+        assert "Scan Mode: Direct Scan\n" in written
         assert "SUMMARY:" in written
         assert "Total files: 2\n" in written
         assert app._summary_labels["total_files"].cget("text") == "2"
@@ -504,7 +508,7 @@ class TestScanFlow:
         app._start_refresh()
 
         # Refresh is the Full Scan mode: one decision, carried by the strip.
-        assert app.run_mode.get() == app_module.FULL_SCAN
+        assert app.scan_mode.get() == app_module.FULL_SCAN
         assert app._refresh_cache.get() is True
         assert app._status_var.get() == "Scanning... (full scan)"
         thread_args = fake_threading.Thread.call_args.kwargs["args"]
@@ -1278,7 +1282,7 @@ class TestSetupExportOptions:
         texts = self._texts(app.notebook)
 
         assert "Scan Mode:" in texts
-        assert "Mode:" not in texts
+        assert "Mode:" in texts
         assert "Export (optional)" not in texts
         assert "Export CSV (optional):" in texts
         assert "Export JSON (optional):" in texts
@@ -1395,7 +1399,8 @@ class TestSetupExportOptions:
 
         made = _make_app(app_root, isolated_cache)
 
-        assert made.run_mode.get() == "Direct Scan"
+        assert made.scan_mode.get() == "Direct Scan"
+        assert made.run_mode.get() == "Live Update"
         assert made._use_cache.get() is False
         assert made._refresh_cache.get() is False
         assert made.export_csv_var.get() == "D:/saved/library.csv"
@@ -1424,7 +1429,8 @@ class TestSetupExportOptions:
 
         made = _make_app(app_root, isolated_cache)
 
-        assert made.run_mode.get() == "Full Scan"
+        assert made.scan_mode.get() == "Full Scan"
+        assert made.run_mode.get() == "Live Update"
         assert made._refresh_cache.get() is True
         after = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
         after.pop("library_stats_window", None)
@@ -1470,7 +1476,8 @@ class TestSetupExportOptions:
         made = app_module.LibraryStatsApp(app_root, parsed=parsed)
 
         assert made.folder_path.get() == str(music)
-        assert made.run_mode.get() == "Direct Scan"
+        assert made.scan_mode.get() == "Direct Scan"
+        assert made.run_mode.get() == "Live Update"
         assert made._use_cache.get() is False
         assert made.export_csv_var.get() == ""
         assert made.export_json_var.get() == "D:/run/library.json"
@@ -1483,7 +1490,7 @@ class TestSetupExportOptions:
         after.pop("library_stats_window", None)
         assert after == before
 
-        made.run_mode.set("Incremental Scan")
+        made.scan_mode.set("Incremental Scan")
         made.export_csv_var.set("D:/user/library.csv")
         made.export_m3u_var.set("")
         made._camelot_var.set(False)
@@ -1667,3 +1674,144 @@ class TestSetupExportOptions:
         assert out.exists()
         assert "DJ_PLAYLISTS" in out.read_text(encoding="utf-8")
         assert app._status_var.get() == "Exported to dialog.xml"
+
+
+class TestRunModeAndScanMode:
+    """W4-9 follow-up: shared strip Mode plus its own Scan Mode row."""
+
+    @staticmethod
+    def _find(widget: tkinter.Misc, cls: type) -> list[Any]:
+        found: list[Any] = []
+        for child in widget.winfo_children():
+            if isinstance(child, cls):
+                found.append(child)
+            found.extend(TestRunModeAndScanMode._find(child, cls))
+        return found
+
+    def test_the_control_strip_keeps_the_shared_mode(
+        self, app: app_module.LibraryStatsApp
+    ) -> None:
+        """The strip shows Mode: with Dry Run / Live Update, not Scan Mode."""
+        panel = app.controls_panel
+        assert panel is not None
+        labels = [str(w.cget("text")) for w in self._find(panel, tkinter.Label)]
+        assert "Mode:" in labels
+        assert "Scan Mode:" not in labels
+        assert tuple(panel.mode_combo.cget("values")) == (
+            app_module.DRY_RUN,
+            app_module.LIVE_UPDATE,
+        )
+        assert str(panel.mode_combo.cget("textvariable")) == str(app.run_mode)
+        assert app.run_mode.get() == "Live Update"
+        assert app.scan_mode.get() == "Incremental Scan"
+
+    def test_scan_mode_is_its_own_row_like_the_card(
+        self, app: app_module.LibraryStatsApp
+    ) -> None:
+        """Scan Mode sits below the strip and above the first export row."""
+        panel = app.controls_panel
+        assert panel is not None
+        combos = [
+            widget
+            for widget in self._find(app.notebook, ttk.Combobox)
+            if str(widget.cget("textvariable")) == str(app.scan_mode)
+        ]
+        assert len(combos) == 1
+        combo = combos[0]
+        assert tuple(combo.cget("values")) == app_module.SCAN_MODES
+        row = combo.master
+        assert row is not panel
+        assert row not in self._find(panel, tkinter.Frame)
+        row_texts = [
+            str(widget.cget("text"))
+            for widget in row.winfo_children()
+            if isinstance(widget, tkinter.Label)
+        ]
+        assert "Scan Mode:" in row_texts
+
+    def test_the_export_captions_do_not_clip(
+        self, app: app_module.LibraryStatsApp
+    ) -> None:
+        """The caption column fits the longest label, as on the card."""
+        import tkinter.font as tkfont
+
+        label = "Export Rekordbox XML (optional):"
+        caption = next(
+            widget
+            for widget in self._find(app.notebook, tkinter.Label)
+            if str(widget.cget("text")) == label
+        )
+        width = tkfont.Font(font=caption.cget("font")).measure(label)
+        assert caption.winfo_reqwidth() >= width
+        assert int(caption.cget("width")) >= len(label)
+
+    def test_driver_dry_and_live_seed_the_strip_for_that_run_only(
+        self,
+        root: tkinter.Tk,
+        isolated_cache: LibraryCache,
+        tmp_path: Path,
+    ) -> None:
+        """--dry opens Dry Run and --live Live Update; neither saves."""
+        from library_stats.utils import cli_args
+        from library_stats.utils import config as prefs
+
+        music = tmp_path / "music"
+        music.mkdir()
+        prefs.save_mode("Full Scan")
+        for flag, expected in (("--dry", "Dry Run"), ("--live", "Live Update")):
+            top = tkinter.Toplevel(root)
+            top.withdraw()
+            try:
+                parsed = cli_args.parse(["Library_Stats.pyw", str(music), flag])
+                made = app_module.LibraryStatsApp(top, parsed=parsed)
+                assert made.run_mode.get() == expected
+                assert made.scan_mode.get() == "Full Scan"
+                assert prefs.load_mode() == "Full Scan"
+            finally:
+                destroy_tk_tree(top)
+
+    def test_a_dry_run_writes_no_export_files_but_live_does(
+        self,
+        app: app_module.LibraryStatsApp,
+        engine_report: StatsReport,
+        export_reads: None,
+        tmp_path: Path,
+    ) -> None:
+        app.export_csv_var.set("wheel")
+        app.run_mode.set(app_module.DRY_RUN)
+        app._write_exports(engine_report)
+        assert not (tmp_path / "wheel.csv").exists()
+        assert app._status_var.get() == "Dry run: export files not written."
+
+        app.run_mode.set(app_module.LIVE_UPDATE)
+        app._write_exports(engine_report)
+        assert (tmp_path / "wheel.csv").exists()
+
+    def test_a_dry_run_with_no_export_field_keeps_the_status(
+        self,
+        app: app_module.LibraryStatsApp,
+        engine_report: StatsReport,
+        tmp_path: Path,
+    ) -> None:
+        app.run_mode.set(app_module.DRY_RUN)
+        before = app._status_var.get()
+        app._write_exports(engine_report)
+        assert app._status_var.get() == before
+
+    def test_the_report_names_the_strip_and_the_scan_mode(
+        self, app: app_module.LibraryStatsApp, tmp_path: Path
+    ) -> None:
+        app._begin_run(str(tmp_path))
+        app._report = StatsReport(scan_path=str(tmp_path), total_files=1)
+        app.scan_mode.set(app_module.DIRECT_SCAN)
+        app.run_mode.set(app_module.DRY_RUN)
+        app._write_run_log()
+        written = (tmp_path / app_module.REPORT_NAME).read_text(encoding="utf-8")
+        assert "Mode: DRY RUN\n" in written
+        assert "Scan Mode: Direct Scan\n" in written
+
+        app.run_mode.set(app_module.LIVE_UPDATE)
+        app._write_run_log()
+        written = (tmp_path / app_module.REPORT_NAME).read_text(encoding="utf-8")
+        assert "Mode: LIVE UPDATE\n" in written
+        assert "Scan Mode: Direct Scan\n" in written

@@ -9,23 +9,24 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 Library Statistics Dashboard scans a music library and aggregates metadata that is already present in audio tags. It is read-only: it does not analyse audio, detect new values, or write tags. The dashboard shows summary counts, charts, missing-data lists, and tag completeness results.
 
-The window has eight tabs: Setup holds the folder, the scan mode, the five optional export paths and the actions; Processing shows the scan's progress and status; Results appears when a scan finishes, with the counters, the run report and the scanned folder; and Summary, Charts, Missing Data, Completeness and Artwork Gaps hold the dashboard itself.
+The window has eight tabs: Setup holds the folder, the run-controls strip with its Mode (Dry Run or Live Update), the Scan Mode row, the five optional export paths and the actions; Processing shows the scan's progress and status; Results appears when a scan finishes, with the counters, the run report and the scanned folder; and Summary, Charts, Missing Data, Completeness and Artwork Gaps hold the dashboard itself.
 
 ## Quick Start
 
 1. Open Library_Stats.pyw.
 1. On the Setup tab, select a music folder or use the restored last folder.
+1. Leave **Mode** on Live Update to write the export files at the end of the scan, or choose Dry Run to scan without writing them.
 1. Leave **Scan Mode** on Incremental Scan for normal repeated scans; choose Full Scan to rebuild the cache, or Direct Scan to ignore it.
 1. Click Scan Library.
 1. Open the Results tab to see the counters, then review Summary, Charts, Missing Data, Completeness and Artwork Gaps.
 1. View Log opens this scan's report; Open Folder opens the scanned folder.
 1. Use Export, Save CSV, or Save JSON when you need a report outside the dashboard.
-1. To write a file at the end of every scan, set **Export CSV (optional)**, **Export JSON (optional)**, **Export M3U (optional)**, **Export HTML (optional)** or **Export Rekordbox XML (optional)** on Setup; Browse picks the file, and an empty field writes nothing. The M3U field writes a playlist, the HTML field writes a self-contained report page, and the Rekordbox XML field writes a collection DJ apps can import; the Camelot column applies to the CSV and the HTML.
+1. To write a file at the end of every Live Update scan, set **Export CSV (optional)**, **Export JSON (optional)**, **Export M3U (optional)**, **Export HTML (optional)** or **Export Rekordbox XML (optional)** on Setup; Browse picks the file, and an empty field writes nothing. A Dry Run scan writes none of them. The M3U field writes a playlist, the HTML field writes a self-contained report page, and the Rekordbox XML field writes a collection DJ apps can import; the Camelot column applies to the CSV and the HTML.
 1. The Setup settings are saved once and shared with the Master Driver card and `audiosuite stats`: each surface opens on the values the other last saved. A launcher flag or batch value overrides only that run and saves nothing.
 
 ## Scanning
 
-![The Setup tab: the folder to scan, the scan mode, the five optional export files, the Camelot column and the action buttons](images/setup.png)
+![The Setup tab: the folder to scan, the Mode and Scan Mode choices, the five optional export files, the Camelot column and the action buttons](images/setup.png)
 
 ![The Processing tab during a scan: worker slots, the progress bar and a status line per finished file](images/processing.png)
 
@@ -35,11 +36,13 @@ The window has eight tabs: Setup holds the folder, the scan mode, the five optio
 - **Unreadable files: **Files that cannot be read are skipped from tag aggregation rather than stopping the complete scan.
 - **Background scan: **The GUI scans on a worker thread and updates the dashboard when complete.
 
-## Mode, Cache and Refresh
+## Mode, Scan Mode and Cache
+
+The run-controls strip at the top of Setup has the same **Mode** choice as every other window: **Dry Run** or **Live Update**. The window opens on Live Update. A Master Driver launch with `--dry` or `--live` sets the strip for that run; the choice is not saved. A Live Update scan writes the export files set on Setup when it finishes. A Dry Run scan shows the same dashboard and writes the same run report, but it writes no export files, and the status line says `Dry run: export files not written.` when an export path is set. Export, Save CSV and Save JSON always write the file you pick, in either mode.
+
+The **Scan Mode** row sits on its own line below the strip. It is the one control for the cache choice. The window opens on the saved Scan Mode; the Master Driver's `--incremental`, `--refresh` and `--direct` flags override it for that run. A change saves at once.
 
 The optional cache is a SQLite database at ~/.audiosuite/library_cache.db. It stores raw tag values, file metadata, modification times, and paths. With the cache in use, unchanged files whose modification time matches the cache can be reused without rereading their tags. The report is still aggregated from the complete current cache scope.
-
-The run-controls strip's **Scan Mode** is the one control for this choice. The window opens on the saved Scan Mode; the Master Driver's `--incremental`, `--refresh` and `--direct` flags override it for that run. A change saves at once.
 
 - **Incremental Scan: **The default. Uses the cache for faster repeated scans; changed files are reread and stale rows are removed. The cache also stores each file's artwork coverage, so a repeat scan reports it without reopening an unchanged file - a cache written by an earlier version is reread once to fill that in.
 - **Full Scan: **Clears cached entries for the selected directory and rebuilds them from the files currently present. The Refresh button selects this mode and starts the scan in one click.
@@ -49,7 +52,7 @@ The strip also carries Auto Start and Auto End, which mirror the Master Driver's
 
 ## Export Paths
 
-The Setup tab has five optional export rows in order: **Export CSV (optional)**, **Export JSON (optional)**, **Export M3U (optional)**, **Export HTML (optional)** and **Export Rekordbox XML (optional)**. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when the scan finishes, and an empty field writes nothing. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. Each path is saved as you type or pick it and shared with the Master Driver card, so a batch scan can write any of them without opening the window. The `audiosuite stats` command uses the saved CSV and JSON paths when `--export-csv` or `--export-json` is omitted.
+The Setup tab has five optional export rows in order: **Export CSV (optional)**, **Export JSON (optional)**, **Export M3U (optional)**, **Export HTML (optional)** and **Export Rekordbox XML (optional)**. Type a path or click Browse to pick it; a cancelled dialog leaves the field as it was. A field that holds a path is written when a Live Update scan finishes, and an empty field writes nothing. A Dry Run scan writes no export file and keeps the status line `Dry run: export files not written.` when a path is set; Export, Save CSV and Save JSON are separate and still work. A name with no folder is written beside the scanned folder, and the extension is added when you leave it off. Each path is saved as you type or pick it and shared with the Master Driver card, so a batch scan can write any of them without opening the window. The `audiosuite stats` command uses the saved CSV and JSON paths when `--export-csv` or `--export-json` is omitted.
 
 ## Results Tab
 
@@ -57,7 +60,7 @@ The Setup tab has five optional export rows in order: **Export CSV (optional)**,
 
 When a scan finishes, the window switches to the Results tab. It shows the completion heading, the total scan time, the scan's own counts (total files, albums and artists), the report path, and the View Log, Open Folder, Undo This Run and Report Folder... buttons. The tag-level figures are on the Summary tab and the tabs after it, described below.
 
-Every scan writes its report into the folder it scanned, as `library_stats_scan_log.txt`. The report opens with `LIBRARY STATISTICS REPORT`, the Mode, the scanned folder, the cache settings and a rule; then the format breakdown and missing-tag counts; and closes with a SUMMARY block holding the counters, the scan time and the elapsed time. Each scan overwrites the previous report. View Log opens it; the program's diagnostic log under `logs/` is a separate file and is not what the button opens.
+Every scan writes its report into the folder it scanned, as `library_stats_scan_log.txt`. The report opens with `LIBRARY STATISTICS REPORT`, the Mode (`DRY RUN` or `LIVE UPDATE`), the Scan Mode, the scanned folder, the cache settings and a rule; then the format breakdown and missing-tag counts; and closes with a SUMMARY block holding the counters, the scan time and the elapsed time. A Dry Run scan writes the report too. Each scan overwrites the previous report. View Log opens it; the program's diagnostic log under `logs/` is a separate file and is not what the button opens.
 
 ## Summary Tab
 

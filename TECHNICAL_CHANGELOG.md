@@ -45,15 +45,20 @@ used once, and every bullet belongs to exactly one of them.
   driven by `mode_given` and `*_given` markers before installing traces,
   writes exports from `EXPORT_KEYS` and `EXPORT_FILES` metadata, uses the
   shared rows and dialogs, removes the `Export (optional)` LabelFrame heading
-  and its `_browse_export` helper, passes the canonical `Scan Mode:` caption
-  to `DriverControlsPanel`, and passes `parsed` from `main()`.
-  `audio_suite_shared/ui_driver_controls.py`
-  adds the optional `mode_label` caption and exposes `mode_label`.
-  `library_stats/utils/cli_args.py` moves the scan-mode constants to the
-  shared definition, derives its export options and mode flags from
-  `EXPORT_FLAG_TO_KEY` and `MODE_FLAGS`, accepts `--no-camelot` as well as
-  `--camelot`, and records `mode_given`, `camelot_given` and per-export given
-  flags. `library_stats/cli.py` derives the Camelot default from the shared
+  and its `_browse_export` helper, keeps `DriverControlsPanel`'s standard
+  `Mode:` strip bound to a new `run_mode` variable (Live Update by default;
+  `--dry`/`--live` seed it for that run only), puts `Scan Mode:` in its own
+  `scan_mode_row` below the strip, skips the export files on a Dry Run with
+  the status `Dry run: export files not written.`, adds the Scan Mode to the
+  run report header, and passes `parsed` from `main()`.
+  `library_stats/ui/rows.py` adds `LABEL_WIDTH`, the caption column that fits
+  the longest label, as the default for `scan_mode_row` and `export_rows`,
+  used by the window and the card. `library_stats/utils/cli_args.py` moves
+  the scan-mode constants to the shared definition, derives its export
+  options and mode flags from `EXPORT_FLAG_TO_KEY` and `MODE_FLAGS`, accepts
+  `--no-camelot` as well as `--camelot`, and records `mode_given`,
+  `run_mode_given`, `camelot_given` and per-export given flags.
+  `library_stats/cli.py` derives the Camelot default from the shared
   spec, adds `--no-camelot`, and resolves the saved mode, CSV/JSON export paths
   and Camelot tick through `resolve_run_settings` when the matching explicit
   option is omitted. A saved Camelot tick is suppressed for m3u and Rekordbox

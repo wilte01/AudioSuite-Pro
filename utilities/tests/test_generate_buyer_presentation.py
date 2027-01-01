@@ -173,10 +173,10 @@ replacement range £312k - 909k, central ~485k) and adds the superseded W4-7
 audit figures.
 
 Changed in 4.1.0: refreshes the sale-pack figures after Library Statistics
-Dashboard parameter parity (W4-9) (207,900 production lines, 279,103 test lines,
-487,003 total, 18,241 collected tests, 642 modules, 63,507 Markdown lines,
-replacement range £313k - 913k, central ~487k) and adds the superseded W4-8
-figures.
+Dashboard parameter parity (W4-9) and its follow-up (207,935 production lines,
+279,298 test lines, 487,233 total, 18,249 collected tests, 642 modules,
+63,519 Markdown lines, replacement range £313k - 914k, central ~487k) and adds
+the superseded W4-9 figures.
 """
 
 from __future__ import annotations
@@ -1244,6 +1244,21 @@ SUPERSEDED_FIGURES = (
     "1,858",
     # 1.34 is the live test-to-production ratio.
     "273k",
+    "207,900",
+    "279,103",
+    "487,003",
+    "14,655",
+    "18,241",
+    "63,507",
+    "6,957",
+    "8,855",
+    "12,175",
+    "313,073",
+    "913,131",
+    "£313k - 913k (central ~487k)",
+    "£313k / £487k / £913k",
+    "913k",
+    "£313k–£913k",
 )
 
 

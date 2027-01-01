@@ -44,6 +44,7 @@ class TestLibraryStatsArgs:
         assert args.export_html == parameters.EXPORT_HTML.default
         assert args.export_rekordbox == parameters.EXPORT_REKORDBOX.default
         assert args.mode_given is False
+        assert args.run_mode_given is False
         assert args.camelot_given is False
         assert args.export_csv_given is False
         assert args.export_json_given is False
@@ -85,6 +86,7 @@ class TestParse:
     def test_bare_launch_marks_nothing_given(self, tmp_path: Path) -> None:
         args = parse(["library_stats", str(tmp_path)])
         assert args.mode_given is False
+        assert args.run_mode_given is False
         assert args.camelot_given is False
         assert args.export_csv_given is False
         assert args.export_json_given is False
@@ -136,6 +138,7 @@ class TestParse:
         assert args.export_csv == str(tmp_path / "stats.csv")
         assert args.export_json == str(tmp_path / "stats.json")
         assert args.mode_given is True
+        assert args.run_mode_given is True
         assert args.export_csv_given is True
         assert args.export_json_given is True
         assert args.export_m3u_given is False
@@ -145,6 +148,19 @@ class TestParse:
         assert args.live_mode is False
         assert args.auto_start is True
         assert args.auto_end is True
+
+    def test_live_and_dry_mark_the_strip_mode_given(self, tmp_path: Path) -> None:
+        live = parse(["library_stats", str(tmp_path), "--live"])
+        assert live.live_mode is True
+        assert live.run_mode_given is True
+        assert live.mode_given is False
+        dry = parse(["library_stats", str(tmp_path), "--dry"])
+        assert dry.live_mode is False
+        assert dry.run_mode_given is True
+        assert dry.mode_given is False
+        bare = parse(["library_stats", str(tmp_path)])
+        assert bare.live_mode is False
+        assert bare.run_mode_given is False
 
     def test_export_rekordbox_is_parsed(self, tmp_path: Path) -> None:
         target = tmp_path / "collection.xml"

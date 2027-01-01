@@ -13,11 +13,11 @@ module supplies the Setup tab (run-controls strip, scan and export actions), the
 five dashboard tabs (Summary, Charts, Missing Data, Completeness and Artwork
 Gaps) and the scan itself.
 
-Mode replaces the old Cache checkbox and Refresh button, because they were two
-controls for one decision: ``Incremental Scan`` reuses the cache (the default),
-``Full Scan`` rebuilds it, and ``Direct Scan`` reads the library without the
-cache at all.  The Master Driver's ``--incremental``/``--refresh`` flags seed
-the mode.
+``Scan Mode`` replaces the old Cache checkbox and Refresh button, because they
+were two controls for one decision: ``Incremental Scan`` reuses the cache (the
+default), ``Full Scan`` rebuilds it, and ``Direct Scan`` reads the library
+without the cache at all.  The Master Driver's ``--incremental``/``--refresh``
+flags seed the mode.
 
 Changed in 1.3.0: figure building moved to the Tk-free ``library_stats.ui.charts``
 (so the charts are testable without a window), the Completeness tab embeds the
@@ -72,8 +72,10 @@ Changed in 3.8.0: adds the Rekordbox XML export to the Export (optional)
 group, the Export dialog and ``--export-rekordbox`` (WP-10).
 
 Changed in 4.1.0: W4-9 uses the shared parameter rows, canonical labels and
-shared saved store, drops the export group heading, labels the strip Scan Mode
-and installs preference traces after the launcher prefill.
+shared saved store, drops the export group heading, keeps the shared strip's
+Mode (Dry Run or Live Update) above a Scan Mode row of its own, widens the
+caption column to fit every label and installs preference traces after the
+launcher prefill.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -159,6 +161,10 @@ SCAN_MODES = parameters.SCAN_MODES
 #: The run report's file name, written into the scanned folder.
 REPORT_NAME = "library_stats_scan_log.txt"
 
+#: The run-controls strip's two modes, shared with every other window.
+DRY_RUN = "Dry Run"
+LIVE_UPDATE = "Live Update"
+
 
 class LibraryStatsApp(SuiteApp):
     """Library Statistics Dashboard GUI."""
@@ -196,15 +202,16 @@ class LibraryStatsApp(SuiteApp):
         parsed: cli_args.LibraryStatsArgs | None = None,
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
-        self.run_mode = tk.StringVar(value=library_config.load_mode())
-        incremental, refresh_cache = parameters.cache_flags(self.run_mode.get())
+        self.run_mode = tk.StringVar(value=LIVE_UPDATE)
+        self.scan_mode = tk.StringVar(value=library_config.load_mode())
+        incremental, refresh_cache = parameters.cache_flags(self.scan_mode.get())
         self._use_cache = tk.BooleanVar(value=incremental or refresh_cache)
         self._refresh_cache = tk.BooleanVar(value=refresh_cache)
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
-        self.run_mode.trace_add("write", self._on_mode_changed)
+        self.scan_mode.trace_add("write", self._on_mode_changed)
 
         self._report: StatsReport | None = None
         self._completeness_report: CompletenessReport | None = None
@@ -242,6 +249,8 @@ class LibraryStatsApp(SuiteApp):
 
         overrides: dict[str, Any] = {}
         if parsed is not None:
+            if parsed.run_mode_given:
+                self.run_mode.set(LIVE_UPDATE if parsed.live_mode else DRY_RUN)
             if parsed.mode_given:
                 if parsed.refresh:
                     overrides[parameters.SCAN_MODE.key] = FULL_SCAN
@@ -303,7 +312,7 @@ class LibraryStatsApp(SuiteApp):
             if spec.key not in values:
                 continue
             if spec.key == parameters.SCAN_MODE.key:
-                self.run_mode.set(parameters.normalize_mode(values[spec.key]))
+                self.scan_mode.set(parameters.normalize_mode(values[spec.key]))
                 continue
             variable = getattr(self, parameters.WINDOW_VARIABLES[spec.key])
             value = values[spec.key]
@@ -330,15 +339,15 @@ class LibraryStatsApp(SuiteApp):
         )
 
     def _on_mode_changed(self, *_args: str) -> None:
-        """Derive the cache flags from the strip's Scan Mode."""
-        incremental, refresh_cache = parameters.cache_flags(self.run_mode.get())
+        """Derive the cache flags from the Scan Mode row."""
+        incremental, refresh_cache = parameters.cache_flags(self.scan_mode.get())
         self._use_cache.set(incremental or refresh_cache)
         self._refresh_cache.set(refresh_cache)
 
     # ── Setup tab ─────────────────────────────────────────────────────────────
 
     def _build_setup_tab(self, parent: tk.Frame) -> None:
-        """Emit the folder picker, the actions and the export options."""
+        """Emit the folder picker, Scan Mode, the export options and actions."""
         frame = tk.Frame(parent, padx=30, pady=20, bg=styles.BG_WHITE)
         frame.pack(expand=True, fill="both")
 
@@ -359,12 +368,19 @@ class LibraryStatsApp(SuiteApp):
             clear_logs_var=self.clear_logs_var,
             parallel_var=self.parallel_var,
             on_browse=self._browse,
-            mode_label=parameters.SCAN_MODE.label,
-            modes=SCAN_MODES,
         )
         panel.pack(fill="x", pady=(0, 15))
         panel.set_driven(self._launched_from_driver)
         self.controls_panel = panel
+
+        # Changed in 4.1.0: the Scan Mode row sits on its own line below the
+        # shared strip, in the same place and wording as the Master Driver card.
+        library_rows.scan_mode_row(
+            frame,
+            self.scan_mode,
+            combo_width=16,
+            pady=(0, 10),
+        )
 
         self._build_export_options(frame)
 
@@ -425,11 +441,13 @@ class LibraryStatsApp(SuiteApp):
         """Emit the optional export paths and their Browse buttons.
 
         These are the same options the Master Driver card passes on every run:
-        an empty field writes nothing, and a set one is written when the scan
-        finishes.  The user can type a path or pick it with Browse.
+        an empty field writes nothing, and a set one is written when a Live
+        Update scan finishes (a Dry Run scan writes none of them).  The user
+        can type a path or pick it with Browse.
         """
         # Changed in 4.1.0: W4-9 drops the Export group heading; the five rows
-        # and the Camelot switch are the same shared rows the card shows.
+        # and the Camelot switch are the same shared rows the card shows, in
+        # one caption column wide enough for the longest label.
         export_frame = tk.Frame(frame, bg=styles.BG_WHITE)
         export_frame.pack(fill="x", pady=(0, 10))
         export_variables = {
@@ -437,7 +455,7 @@ class LibraryStatsApp(SuiteApp):
             for spec in parameters.PARAMETERS
             if spec.kind == "folder"
         }
-        library_rows.export_rows(export_frame, export_variables, label_width=24, pady=2)
+        library_rows.export_rows(export_frame, export_variables, pady=2)
         library_rows.camelot_row(export_frame, self._camelot_var, pady=(4, 0))
 
     # ── Summary tab ──────────────────────────────────────────────────────────
@@ -1007,14 +1025,14 @@ class LibraryStatsApp(SuiteApp):
 
         if self._scanning:
             return
-        if refresh and self.run_mode.get() != FULL_SCAN:
-            self.run_mode.set(FULL_SCAN)
+        if refresh and self.scan_mode.get() != FULL_SCAN:
+            self.scan_mode.set(FULL_SCAN)
         self._scanning = True
         self._scan_btn.config(state="disabled", text="Scanning...")
         self._refresh_btn.config(state="disabled")
         self._export_btn.config(state="disabled")
         self._begin_run(path)
-        self._status_var.set(f"Scanning... ({self.run_mode.get().lower()})")
+        self._status_var.set(f"Scanning... ({self.scan_mode.get().lower()})")
         self.progress["mode"] = "indeterminate"
         self.progress.start(12)
         self._report = None
@@ -1187,15 +1205,23 @@ class LibraryStatsApp(SuiteApp):
         """Write the files the Setup tab's export fields name.
 
         Each field is optional: an empty one writes nothing. A set one is
-        written when the scan finishes, so the next scan replaces that file.
-        The successful writes share one status line; a failure shows its own
-        dialog. A batch run exports the Camelot column when ``--camelot``
-        ticked the box, because the CSV follows the same checkbox the Export
-        dialog does (F-05/F-06).
+        written when a Live Update scan finishes, so the next scan replaces
+        that file. A Dry Run scan writes none of them; its run report still
+        records the mode. The successful writes share one status line; a
+        failure shows its own dialog. A batch run exports the Camelot column
+        when ``--camelot`` ticked the box, because the CSV follows the same
+        checkbox the Export dialog does (F-05/F-06).
 
         Args:
             report: The completed statistics report.
         """
+        if self.run_mode.get() == DRY_RUN:
+            if any(
+                getattr(self, parameters.WINDOW_VARIABLES[key]).get().strip()
+                for key in parameters.EXPORT_KEYS
+            ):
+                self._status_var.set("Dry run: export files not written.")
+            return
         folder = report.scan_path or self.folder_path.get().strip()
         written: list[str] = []
         camelot = self._camelot_var.get()
@@ -1310,6 +1336,7 @@ class LibraryStatsApp(SuiteApp):
         header = [
             "LIBRARY STATISTICS REPORT\n",
             f"Mode: {mode}\n",
+            f"Scan Mode: {self.scan_mode.get()}\n",
             f"Source: {self._run_source}\n",
             f"Cache: {'enabled' if self._use_cache.get() else 'disabled'}\n",
             f"Refresh: {'yes' if self._refresh_cache.get() else 'no'}\n",

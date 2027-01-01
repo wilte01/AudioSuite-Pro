@@ -5134,7 +5134,7 @@ class TestLibraryStatisticsParity:
             "camelot": "library_stats_camelot",
         }
         assert library_parameters.WINDOW_VARIABLES == {
-            "mode": "run_mode",
+            "mode": "scan_mode",
             "export_csv": "export_csv_var",
             "export_json": "export_json_var",
             "export_m3u": "export_m3u_var",
@@ -5192,7 +5192,7 @@ class TestLibraryStatisticsParity:
         top, app, cache = _build_library_stats_window(parent, monkeypatch, tmp_path)
         try:
             shared = [control for control in _controls(top) if control.label]
-            assert shared == list(EXPECTED_LIBRARY_STATS[1:])
+            assert shared == list(EXPECTED_LIBRARY_STATS)
             labels = _label_texts(top)
             for control in EXPECTED_LIBRARY_STATS:
                 if control.kind != "switch":
@@ -5203,15 +5203,15 @@ class TestLibraryStatisticsParity:
                 for widget in _all_descendants(top)
             )
             assert "Export (optional)" not in labels
-            assert "Mode:" not in labels
+            assert "Mode:" in labels
             assert app.controls_panel is not None
-            assert str(app.controls_panel.mode_label.cget("text")) == "Scan Mode:"
+            assert "Mode:" in _label_texts(app.controls_panel)
             assert tuple(app.controls_panel.mode_combo.cget("values")) == (
-                "Incremental Scan",
-                "Full Scan",
-                "Direct Scan",
+                "Dry Run",
+                "Live Update",
             )
-            assert app.run_mode.get() == "Incremental Scan"
+            assert app.run_mode.get() == "Live Update"
+            assert app.scan_mode.get() == "Incremental Scan"
             assert _button_texts(top).count("Browse") == 5
         finally:
             cache.close()
@@ -5236,6 +5236,18 @@ class TestLibraryStatisticsParity:
             and str(widget.cget("text")) == "Camelot column"
             for widget in _all_descendants(frame)
         )
+        from library_stats.ui import rows as library_rows
+
+        captions = [
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Label)
+            and str(widget.cget("text")) in expected_labels
+        ]
+        assert len(captions) == len(expected_labels)
+        assert {int(widget.cget("width")) for widget in captions} == {
+            library_rows.LABEL_WIDTH
+        }
 
     def test_both_surfaces_use_the_shared_export_dialogs(
         self,
@@ -5305,6 +5317,7 @@ class TestLibraryStatisticsParity:
                 "Library_Stats.pyw",
                 str(music),
                 "--direct",
+                "--dry",
                 "--export-csv",
                 "",
                 "--export-json",
@@ -5324,7 +5337,8 @@ class TestLibraryStatisticsParity:
             top.update_idletasks()
             top.update()
             assert app.folder_path.get() == str(music)
-            assert app.run_mode.get() == "Direct Scan"
+            assert app.run_mode.get() == "Dry Run"
+            assert app.scan_mode.get() == "Direct Scan"
             assert app._use_cache.get() is False
             assert app.export_csv_var.get() == ""
             assert app.export_json_var.get() == "D:/run/library.json"
@@ -5337,7 +5351,7 @@ class TestLibraryStatisticsParity:
             after.pop("library_stats_window", None)
             assert after == before
 
-            app.run_mode.set("Incremental Scan")
+            app.scan_mode.set("Incremental Scan")
             app.export_csv_var.set("D:/user/library.csv")
             app.export_html_var.set("")
             app._camelot_var.set(False)

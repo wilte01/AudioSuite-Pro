@@ -59,6 +59,7 @@ class TestRows:
 
             assert len(built) == 5
             labels = [str(caption.cget("text")) for _entry, _button, caption in built]
+            assert rows.LABEL_WIDTH >= len("Export Rekordbox XML (optional):")
             assert labels == [
                 "Export CSV (optional):",
                 "Export JSON (optional):",
@@ -166,7 +167,7 @@ class TestPreferenceTraces:
         frame = tk.Frame(root)
         try:
             window = SimpleNamespace(
-                run_mode=tk.StringVar(master=frame, value="Direct Scan"),
+                scan_mode=tk.StringVar(master=frame, value="Direct Scan"),
                 export_csv_var=tk.StringVar(master=frame, value=""),
                 export_json_var=tk.StringVar(master=frame, value=""),
                 export_m3u_var=tk.StringVar(master=frame, value=""),
@@ -176,7 +177,7 @@ class TestPreferenceTraces:
             )
             rows.trace_window_preferences(window)
 
-            window.run_mode.set("Full Scan")
+            window.scan_mode.set("Full Scan")
             window.export_html_var.set("D:/user.html")
             window._camelot_var.set(True)
 

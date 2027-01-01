@@ -19,9 +19,9 @@ Changed in 3.5.1: the description becomes a Guide link to the Overview
 Changed in 3.7.0: the Camelot column tick follows the export file rows it
 belongs to, mirroring the window (D43).
 
-Changed in 4.1.0: W4-9 uses the shared parameter rows, canonical labels and
-export dialogs from ``library_stats.ui.rows`` so the card matches the window
-(D1, D3, D6).
+Changed in 4.1.0: W4-9 uses the shared parameter rows, canonical labels,
+caption column and export dialogs from ``library_stats.ui.rows`` so the card
+matches the window (D1, D3, D6).
 """
 
 import tkinter as tk
@@ -49,7 +49,6 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         rows.scan_mode_row(
             body,
             state.library_stats_incremental,
-            label_width=26,
             combo_width=16,
             pady=1,
         )
@@ -59,7 +58,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             for spec in parameters.PARAMETERS
             if spec.kind == "folder"
         }
-        rows.export_rows(body, export_variables, label_width=26)
+        rows.export_rows(body, export_variables)
 
         rows.camelot_row(body, state.library_stats_camelot, pady=(4, 0))
         rows.trace_card_preferences(state)

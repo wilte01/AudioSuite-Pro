@@ -889,6 +889,7 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.export_html_given is True
         assert parsed.export_rekordbox_given is True
         assert parsed.live_mode is True
+        assert parsed.run_mode_given is True
         assert parsed.auto_start is True
         assert parsed.auto_end is True
         assert parsed.clear_logs is True

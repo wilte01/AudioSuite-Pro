@@ -4,7 +4,8 @@ Changed in 4.1.0: new module (PLAN_2026-12-26_parameter_consistency.md W4-9).
 The Scan Mode choice, five optional export rows with their save dialogs, the
 Camelot switch and the preference traces are shared by the standalone window
 and the Master Driver card, so their labels, order and behaviour cannot drift
-apart.
+apart.  ``LABEL_WIDTH`` is the one caption column: it fits the longest label,
+so neither surface clips it (W4-9 follow-up).
 """
 
 from __future__ import annotations
@@ -25,7 +26,11 @@ from audio_suite_shared.ui_rows import (
 from ..core import parameters
 from ..utils import config as library_config
 
+#: Caption column width in characters: fits the longest shared label.
+LABEL_WIDTH: int = max(len(spec.label) for spec in parameters.PARAMETERS) + 1
+
 __all__ = [
+    "LABEL_WIDTH",
     "browse_export_file",
     "camelot_row",
     "export_rows",
@@ -39,7 +44,7 @@ def scan_mode_row(
     parent: tk.Misc,
     var: tk.StringVar,
     *,
-    label_width: int = 22,
+    label_width: int = LABEL_WIDTH,
     combo_width: int = 16,
     pady: int | tuple[int, int] = 1,
 ) -> ttk.Combobox:
@@ -74,7 +79,7 @@ def export_rows(
     parent: tk.Misc,
     variables: Mapping[str, tk.StringVar],
     *,
-    label_width: int | None = 22,
+    label_width: int | None = LABEL_WIDTH,
     entry_width: int | None = None,
     pady: int | tuple[int, int] = 2,
 ) -> list[tuple[tk.Entry, tk.Button, tk.Label]]:

@@ -84,7 +84,7 @@ class TestParameterContract:
             "camelot": "library_stats_camelot",
         }
         assert parameters.WINDOW_VARIABLES == {
-            "mode": "run_mode",
+            "mode": "scan_mode",
             "export_csv": "export_csv_var",
             "export_json": "export_json_var",
             "export_m3u": "export_m3u_var",

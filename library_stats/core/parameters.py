@@ -99,7 +99,7 @@ STATE_VARIABLES: dict[str, str] = {
 
 #: Parameter key -> standalone window attribute holding its Tk variable.
 WINDOW_VARIABLES: dict[str, str] = {
-    "mode": "run_mode",
+    "mode": "scan_mode",
     "export_csv": "export_csv_var",
     "export_json": "export_json_var",
     "export_m3u": "export_m3u_var",
