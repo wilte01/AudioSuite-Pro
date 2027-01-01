@@ -11,6 +11,8 @@ Usage:
 
 Changed in 4.1.0: the Spectral Viewer slide names the export folder, time
 window, frequency ceiling, colour range, FFT size and colour map (W4-7).
+Changed in 4.1.0: the Artwork Extractor slide names the canonical Include
+subfolders scope (W4-10).
 
 Changed in 2.9.0: the Refinery slide names its seven stages, and Best Audio is
 described there instead of the retired five-stage flow; the format claims the
@@ -2185,7 +2187,7 @@ def slide_extraction(prs: Presentation, number: int) -> None:
             ),
             Line(
                 "Keeps existing sidecars unless Replace an existing sidecar is "
-                "ticked; Also read sub-folders walks a tree (audiosuite artwork "
+                "ticked; Include subfolders walks a tree (audiosuite artwork "
                 "extract)",
                 marker="\u2022",
             ),

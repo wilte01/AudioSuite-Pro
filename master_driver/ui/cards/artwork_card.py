@@ -14,6 +14,9 @@ Changed in 3.4.0: the replace switch carries the window's own wording, so the
 card and the window name the same choice.
 Changed in 3.5.1: the description becomes a Guide link to What Gets Written
 (Phase 6).
+
+Changed in 4.1.0: W4-10 uses the shared parameter rows and preference trace
+from ``artwork_extractor.ui.rows`` so the card matches the window (D1, D3, D6).
 """
 
 import tkinter as tk
@@ -22,9 +25,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
+from artwork_extractor.ui import rows
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
-from master_driver.ui.cards._card_base import add_scope_row, build_card_shell
+from master_driver.ui.cards._card_base import build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -36,40 +40,9 @@ def build(parent: tk.Frame, state: "AppState") -> None:
     """
 
     def _body(body: tk.Frame) -> None:
-        add_scope_row(body, state, "artwork_recursive")
-
-        row = tk.Frame(body, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=2)
-        tk.Label(
-            row,
-            text="Sidecar name:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=16,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            row,
-            textvariable=state.artwork_sidecar_name,
-            width=14,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-
-        tk.Checkbutton(
-            body,
-            text="Replace an existing sidecar",
-            variable=state.artwork_force,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            selectcolor=styles.BG_WHITE,
-            activebackground=styles.BG_WHITE,
-            activeforeground=styles.FG_MAIN,
-        ).pack(anchor="w")
+        rows.include_subfolders_row(body, state.artwork_recursive)
+        rows.sidecar_name_row(body, state.artwork_sidecar_name, entry_width=14)
+        rows.force_row(body, state.artwork_force)
 
         GuideLink(
             body,
@@ -77,6 +50,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             text="Guide: What gets written",
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=2)
+        rows.trace_card_preferences(state)
 
     build_card_shell(
         parent,

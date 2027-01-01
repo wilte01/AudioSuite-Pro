@@ -1,11 +1,14 @@
 """Tests for the Artwork Extractor window (``artwork_extractor.app``).
 
 Changed in 2.6.0: new module — the Artwork Extractor's window.
+Changed in 4.1.0: W4-10 drives the real window through the launcher record,
+so the saved store and run-only overrides are tested on the actual widgets.
 """
 
 from __future__ import annotations
 
 import queue
+import tkinter as tk
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -13,7 +16,9 @@ from unittest.mock import MagicMock
 from artwork_extractor.app import ArtworkExtractorApp
 from artwork_extractor.core.extract import run_extraction
 from artwork_extractor.utils import cli_args
+from artwork_extractor.utils import config as prefs
 from audio_suite_shared.tag_helper_art import embed_artwork
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def _jpeg_bytes() -> bytes:
@@ -53,30 +58,23 @@ def _bare_app() -> ArtworkExtractorApp:
     return app
 
 
-def _controls_app() -> ArtworkExtractorApp:
-    """Return an app whose run-control variables are mocks, not Tk variables."""
-    app = object.__new__(ArtworkExtractorApp)
-    for name in (
-        "folder_path",
-        "sidecar_name",
-        "force_var",
-        "recursive_var",
-        "run_mode",
-        "auto_start_var",
-        "auto_end_var",
-        "clear_logs_var",
-        "parallel_var",
-    ):
-        setattr(app, name, MagicMock())
-    return app
+def _new_window(parent: tk.Frame) -> tk.Toplevel:
+    """Return an undisplayed Toplevel below the shared test root."""
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    return top
 
 
 class TestTheDriverHandshake:
-    """The window mirrors every run control the driver's argv carries."""
+    """The real window mirrors every run control the driver's argv carries."""
 
     def test_the_batch_argv_makes_the_window_start_and_close(
-        self, tmp_path: Path
+        self,
+        parent: tk.Frame,
+        monkeypatch: Any,
+        tmp_path: Path,
     ) -> None:
+        monkeypatch.setattr(ArtworkExtractorApp, "_start_extraction", MagicMock())
         parsed = cli_args.parse(
             [
                 "Artwork_Extractor.pyw",
@@ -92,48 +90,70 @@ class TestTheDriverHandshake:
                 "--parallel-run",
             ]
         )
-        app = _controls_app()
+        top = _new_window(parent)
+        try:
+            app = ArtworkExtractorApp(top, parsed=parsed)
+            top.update_idletasks()
 
-        ArtworkExtractorApp._apply_cli_args(
-            app,
-            directory=parsed.folder_path,
-            sidecar_name=parsed.sidecar_name,
-            force=parsed.force,
-            recursive=parsed.recursive,
-            dry_run=not parsed.live_mode,
-            auto_start=parsed.auto_start,
-            auto_end=parsed.auto_end,
-            clear_logs=parsed.clear_logs,
-            parallel=parsed.parallel_run,
-        )
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.run_mode.get() == "Live Update"
+            assert app.sidecar_name.get() == "folder"
+            assert app.force_var.get() is True
+            assert app.recursive_var.get() is True
+            assert app.auto_start_var.get() is True
+            assert app.auto_end_var.get() is True
+            assert app.clear_logs_var.get() is True
+            assert app.parallel_var.get() is True
+        finally:
+            destroy_tk_tree(top)
 
-        app.folder_path.set.assert_called_once_with(str(tmp_path))  # type: ignore[attr-defined]
-        app.sidecar_name.set.assert_called_once_with("folder")  # type: ignore[attr-defined]
-        app.force_var.set.assert_called_once_with(True)  # type: ignore[attr-defined]
-        app.recursive_var.set.assert_called_once_with(True)  # type: ignore[attr-defined]
-        app.auto_start_var.set.assert_called_once_with(True)  # type: ignore[attr-defined]
-        app.auto_end_var.set.assert_called_once_with(True)  # type: ignore[attr-defined]
+    def test_a_launch_without_the_flags_keeps_saved_values(
+        self, parent: tk.Frame
+    ) -> None:
+        prefs.save_sidecar_name("saved")
+        prefs.save_force(True)
+        prefs.save_recursive(True)
+        parsed = cli_args.parse(["Artwork_Extractor.pyw"])
+        top = _new_window(parent)
+        try:
+            app = ArtworkExtractorApp(top, parsed=parsed)
+            top.update_idletasks()
 
-    def test_a_launch_without_the_flags_leaves_them_off(self) -> None:
-        app = _controls_app()
+            assert app.folder_path.get() == ""
+            assert app.run_mode.get() == "Live Update"
+            assert app.sidecar_name.get() == "saved"
+            assert app.force_var.get() is True
+            assert app.recursive_var.get() is True
+            assert app.auto_start_var.get() is False
+            assert app.auto_end_var.get() is False
+            assert app.clear_logs_var.get() is False
+            assert app.parallel_var.get() is False
+        finally:
+            destroy_tk_tree(top)
 
-        ArtworkExtractorApp._apply_cli_args(
-            app,
-            directory="",
-            sidecar_name="",
-            force=False,
-            recursive=False,
-            dry_run=False,
-            auto_start=False,
-            auto_end=False,
-            clear_logs=False,
-            parallel=False,
-        )
+    def test_an_invalid_sidecar_name_refuses_to_start(
+        self, parent: tk.Frame, monkeypatch: Any, tmp_path: Path
+    ) -> None:
+        import artwork_extractor.app as module
 
-        assert not app.auto_start_var.set.called  # type: ignore[attr-defined]
-        assert not app.auto_end_var.set.called  # type: ignore[attr-defined]
-        assert not app.run_mode.set.called  # type: ignore[attr-defined]
-        assert not app.force_var.set.called  # type: ignore[attr-defined]
+        asked = MagicMock()
+        monkeypatch.setattr(module.messagebox, "showwarning", asked)
+        top = _new_window(parent)
+        try:
+            app = ArtworkExtractorApp(top)
+            app.folder_path.set(str(tmp_path))
+            app.sidecar_name.set("../escape")
+
+            app._start_extraction()
+
+            asked.assert_called_once()
+            title, body = asked.call_args.args
+            assert title == "Invalid Sidecar Name"
+            assert "bare file name" in body
+            assert "--name" not in body
+            assert app._thread is None
+        finally:
+            destroy_tk_tree(top)
 
 
 class TestCompletionSeam:

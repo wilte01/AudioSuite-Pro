@@ -23,6 +23,23 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Artwork Extractor window, card and command line now show the same controls
+  and one saved store.** The Setup tab now shows `Include subfolders` first,
+  above `Sidecar name:` and `Replace an existing sidecar`; its old `Also read
+  sub-folders` wording and last-place scope switch are gone, and the label
+  matches the Master Driver card and every other tool's scope switch. All three
+  settings share one saved value between the window, card, launcher and
+  `audiosuite artwork`, so each surface opens on what the other last saved; a
+  change saves at once, and opening a window or starting a run saves nothing.
+  Old nested card values move to the shared store. Omitted command-line options
+  use the saved value: `audiosuite artwork extract` follows the saved sidecar
+  name, Replace switch and scope, and `audiosuite artwork report` follows the
+  saved scope. The new `--no-force` overrides a saved Replace switch, the
+  launcher accepts `--no-force` too, and an explicit `--name`, `--force`,
+  `--no-force`, `--recursive` or `--no-recursive` overrides only that run and
+  saves nothing. A sidecar name carrying a path is refused before a run starts,
+  by the command line, the window and the Master Driver card, with the same
+  message.
 - **Library Statistics Dashboard window, card and command line now show the
   same controls and one saved store.** Both surfaces show `Scan Mode:`
   (Incremental Scan, Full Scan or Direct Scan, default Incremental Scan),

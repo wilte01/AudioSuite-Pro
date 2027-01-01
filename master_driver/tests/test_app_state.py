@@ -3991,3 +3991,96 @@ class TestDuplicateFinderSharedPreferences:
         )
         for name in parameters.EXTERNAL_CARD_SETTINGS:
             assert AppState.external_card_setting_aliases[name] == name
+
+
+class TestArtworkExtractorSharedPreferences:
+    """Changed in 4.1.0: W4-10 gives Artwork Extractor one saved store (D3)."""
+
+    def test_saved_values_seed_a_fresh_card_state(self, cfg_path, root) -> None:
+        from artwork_extractor.utils import config as prefs
+
+        prefs.save_recursive(True)
+        prefs.save_sidecar_name("saved")
+        prefs.save_force(True)
+
+        fresh = AppState(master=root)
+
+        assert fresh.artwork_recursive.get() is True
+        assert fresh.artwork_sidecar_name.get() == "saved"
+        assert fresh.artwork_force.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(self, cfg_path, root) -> None:
+        import tkinter as tk
+
+        from artwork_extractor.utils import config as prefs
+        from master_driver.ui.cards import artwork_card
+
+        fresh = AppState(master=root)
+        frame = tk.Frame(root)
+        try:
+            artwork_card.build(frame, fresh)
+            fresh.artwork_recursive.set(True)
+            fresh.artwork_sidecar_name.set("card")
+            fresh.artwork_force.set(True)
+        finally:
+            frame.destroy()
+
+        assert prefs.load_recursive() is True
+        assert prefs.load_sidecar_name() == "card"
+        assert prefs.load_force() is True
+
+    def test_card_settings_do_not_store_the_shared_keys(self, cfg_path, root) -> None:
+        from artwork_extractor.core import parameters
+
+        fresh = AppState(master=root)
+        fresh.artwork_recursive.set(True)
+        fresh.artwork_sidecar_name.set("card")
+        fresh.artwork_force.set(True)
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, cfg_path, root) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "artwork_recursive": True,
+                        "artwork_sidecar_name": "old",
+                        "artwork_force": True,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState(master=root)
+
+        assert fresh.artwork_recursive.get() is True
+        assert fresh.artwork_sidecar_name.get() == "old"
+        assert fresh.artwork_force.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["artwork_recursive"] is True
+        assert data["artwork_sidecar_name"] == "old"
+        assert data["artwork_force"] is True
+        for key in (
+            "artwork_recursive",
+            "artwork_sidecar_name",
+            "artwork_force",
+        ):
+            assert key not in data["card_settings"]
+
+    def test_the_three_state_variables_are_declared_external(self) -> None:
+        from artwork_extractor.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name

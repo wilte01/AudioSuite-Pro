@@ -177,6 +177,12 @@ Dashboard parameter parity (W4-9) and its follow-up (207,935 production lines,
 279,298 test lines, 487,233 total, 18,249 collected tests, 642 modules,
 63,519 Markdown lines, replacement range £313k - 914k, central ~487k) and adds
 the superseded W4-9 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Artwork Extractor
+parameter parity (W4-10) (208,324 production lines, 280,230 test lines,
+488,554 total, 18,265 collected tests, 646 modules, 63,615 Markdown lines,
+replacement range £314k - 916k, central ~489k) and adds the superseded W4-9
+figures.
 """
 
 from __future__ import annotations
@@ -1242,7 +1248,7 @@ SUPERSEDED_FIGURES = (
     "£31k–£273k",
     "£72k–£121k",
     "1,858",
-    # 1.34 is the live test-to-production ratio.
+    # 1.35 is the live test-to-production ratio.
     "273k",
     "207,900",
     "279,103",
@@ -1259,6 +1265,33 @@ SUPERSEDED_FIGURES = (
     "£313k / £487k / £913k",
     "913k",
     "£313k–£913k",
+    "207,935",
+    "279,298",
+    "487,233",
+    "14,663",
+    "18,249",
+    "642",
+    "63,519",
+    "63,500",
+    "6,960",
+    "8,859",
+    "12,181",
+    "313,221",
+    "913,562",
+    "313,000",
+    "487,000",
+    "914,000",
+    "£313k",
+    "£487k",
+    "£914k",
+    "313k",
+    "914k",
+    "487k",
+    "1.34 : 1",
+    "1,864",
+    "279k",
+    "£313k - 914k (central ~487k)",
+    "£313k–£914k",
 )
 
 

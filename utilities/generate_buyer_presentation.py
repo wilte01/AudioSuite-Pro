@@ -209,6 +209,12 @@ Dashboard parameter parity (W4-9) and its follow-up (207,935 production lines,
 279,298 test lines, 487,233 total Python lines, 18,249 collected tests,
 642 test modules, 63,519 Markdown lines, replacement range £313k - 914k,
 central ~487k) and keeps the commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after Artwork Extractor
+parameter parity (W4-10) (208,324 production lines, 280,230 test lines,
+488,554 total Python lines, 18,265 collected tests, 646 test modules,
+63,615 Markdown lines, replacement range £314k - 916k, central ~489k) and
+keeps the commit card derived from git history.
 """
 
 from __future__ import annotations
@@ -243,22 +249,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,519"
+MARKDOWN_LINES_EXACT = "63,615"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "63,500"
+MARKDOWN_LINES = "63,600"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "208k"
 PRODUCTION_ROUND = "208,000"
-TEST_K = "279k"
-TEST_COUNT = "18,249"
-TEST_MODULES = "642"
+TEST_K = "280k"
+TEST_COUNT = "18,265"
+TEST_MODULES = "646"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£313k - 914k (central ~487k)"
+REPLACEMENT_RANGE = "£314k - 916k (central ~489k)"
 
 
 def _git_output(*args: str) -> str:

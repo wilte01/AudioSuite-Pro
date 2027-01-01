@@ -22,6 +22,11 @@ Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
 Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 (``side=tk.BOTTOM``), below every option and the run explanation, instead of
 above the explanation it used to precede.
+
+Changed in 4.1.0: W4-10 moves the scope switch to the first control with the
+canonical Include subfolders label, builds the three controls from shared rows,
+seeds them from the shared saved store and applies launcher overrides for one
+run before the preference traces are installed.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -38,7 +43,6 @@ from typing import Any
 
 from audio_suite_shared import styles, suite_config
 from audio_suite_shared.cli_helpers import was_launched_from_driver
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.event_pump import pump_events
 from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.run_stop import clear_stop, request_stop
@@ -46,8 +50,11 @@ from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
+from .core import parameters
 from .core.extract import report_name, run_extraction
+from .ui import rows as artwork_rows
 from .utils import cli_args
+from .utils import config as artwork_config
 
 logger = logging.getLogger(__name__)
 
@@ -69,22 +76,15 @@ class ArtworkExtractorApp(SuiteApp):
         self,
         root: tk.Tk,
         *,
-        directory: str = "",
-        sidecar_name: str = cli_args.DEFAULT_SIDECAR_NAME,
-        force: bool = False,
-        recursive: bool = DEFAULT_RECURSIVE_SCAN,
-        dry_run: bool = False,
-        auto_start: bool = False,
-        auto_end: bool = False,
-        clear_logs: bool = False,
-        parallel: bool = False,
+        parsed: cli_args.ArtworkArgs | None = None,
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
-        self.sidecar_name = tk.StringVar(value=cli_args.DEFAULT_SIDECAR_NAME)
-        self.force_var = tk.BooleanVar(value=False)
-        # Changed in 3.2.0: the checkbox starts at the shared default (REC-6).
-        self.recursive_var = tk.BooleanVar(value=recursive)
         self.run_mode = tk.StringVar(value=LIVE_MODE)
+        # Changed in 4.1.0: W4-10 seeds all three settings from the shared
+        # saved store before any launcher override is applied.
+        self.sidecar_name = tk.StringVar(value=artwork_config.load_sidecar_name())
+        self.force_var = tk.BooleanVar(value=artwork_config.load_force())
+        self.recursive_var = tk.BooleanVar(value=artwork_config.load_recursive())
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
@@ -98,72 +98,50 @@ class ArtworkExtractorApp(SuiteApp):
         self._closing = False
         self._close_when_idle = False
 
-        self._apply_cli_args(
-            directory=directory,
-            sidecar_name=sidecar_name,
-            force=force,
-            recursive=recursive,
-            dry_run=dry_run,
-            auto_start=auto_start,
-            auto_end=auto_end,
-            clear_logs=clear_logs,
-            parallel=parallel,
-        )
+        directory = ""
+        overrides: dict[str, Any] = {}
+        if parsed is not None:
+            if parsed.run_mode_given:
+                self.run_mode.set(LIVE_MODE if parsed.live_mode else DRY_MODE)
+            for spec in parameters.PARAMETERS:
+                if getattr(parsed, f"{spec.key}_given", False) is True:
+                    overrides[spec.key] = getattr(parsed, spec.key)
+            if parsed.folder_path:
+                directory = parsed.folder_path
+            if parsed.auto_start:
+                self.auto_start_var.set(True)
+            if parsed.auto_end:
+                self.auto_end_var.set(True)
+            if parsed.clear_logs:
+                self.clear_logs_var.set(True)
+            if parsed.parallel_run:
+                self.parallel_var.set(True)
+        self._apply_run_values(overrides, directory=directory)
+
         super().__init__(root)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        # Changed in 4.1.0: installed after the launcher overrides, so a launch
+        # never saves the run-only values (W4-10).
+        artwork_rows.trace_window_preferences(self)
         # Auto Start is the driver's choice, not a consequence of being
         # launched by it: a batch step passes `--start`, and a driver run with
         # it unchecked must leave the window waiting for the user.
         if self.folder_path.get() and self.auto_start_var.get():
             self.root.after(500, self._start_extraction)
 
-    def _apply_cli_args(
-        self,
-        *,
-        directory: str,
-        sidecar_name: str,
-        force: bool,
-        recursive: bool,
-        dry_run: bool,
-        auto_start: bool,
-        auto_end: bool,
-        clear_logs: bool,
-        parallel: bool,
-    ) -> None:
-        """Pre-fill the window from the Master Driver / launcher arguments.
+    def _apply_run_values(self, values: dict[str, Any], *, directory: str = "") -> None:
+        """Apply run-only overrides without saving them to the shared store.
 
-        Runs before the shell builds the tabs, so every widget is constructed
-        from the value it will show rather than corrected afterwards.
-
-        Args:
-            directory: Source folder.
-            sidecar_name: Sidecar base name.
-            force: Whether an existing sidecar may be replaced.
-            recursive: Whether sub-folders are read.
-            dry_run: Whether the launch asks for a dry run.
-            auto_start: Whether the launch asks the run to begin on its own.
-            auto_end: Whether the launch asks the window to close after the run.
-            clear_logs: The driver's display-only Clear Logs state.
-            parallel: The driver's display-only Parallel state.
+        Called before the preference traces are installed, so opening the
+        window or launching from the driver saves nothing (W4-10).
         """
         if directory:
             self.folder_path.set(directory)
-        if sidecar_name:
-            self.sidecar_name.set(sidecar_name)
-        if force:
-            self.force_var.set(True)
-        if recursive:
-            self.recursive_var.set(True)
-        if dry_run:
-            self.run_mode.set(DRY_MODE)
-        if auto_start:
-            self.auto_start_var.set(True)
-        if auto_end:
-            self.auto_end_var.set(True)
-        if clear_logs:
-            self.clear_logs_var.set(True)
-        if parallel:
-            self.parallel_var.set(True)
+        for spec in parameters.PARAMETERS:
+            if spec.key not in values:
+                continue
+            variable = getattr(self, parameters.WINDOW_VARIABLES[spec.key])
+            variable.set(parameters.normalize_value(spec.key, values[spec.key]))
 
     # ── Setup tab ─────────────────────────────────────────────────────────────
 
@@ -195,48 +173,15 @@ class ArtworkExtractorApp(SuiteApp):
         panel.set_driven(self._launched_from_driver)
         self.controls_panel = panel
 
-        row = tk.Frame(frame, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=2)
-        tk.Label(
-            row,
-            text="Sidecar name:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=22,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            row,
-            textvariable=self.sidecar_name,
-            width=24,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
+        artwork_rows.include_subfolders_row(frame, self.recursive_var)
+        entry = artwork_rows.sidecar_name_row(frame, self.sidecar_name, entry_width=24)
         GuideLink(
-            row,
+            entry.master,
             "artwork_extractor.setup.sidecar",
             text="Guide: Sidecar name",
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT, padx=(6, 0))
-
-        for text, variable in (
-            ("Replace an existing sidecar", self.force_var),
-            ("Also read sub-folders", self.recursive_var),
-        ):
-            tk.Checkbutton(
-                frame,
-                text=text,
-                variable=variable,
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-            ).pack(anchor="w")
+        artwork_rows.force_row(frame, self.force_var)
 
         self.start_btn = tk.Button(
             frame,
@@ -278,6 +223,11 @@ class ArtworkExtractorApp(SuiteApp):
             return
         if self._thread is not None and self._thread.is_alive():
             return
+        sidecar_name = self.sidecar_name.get().strip()
+        problem = parameters.sidecar_name_error(sidecar_name)
+        if problem:
+            messagebox.showwarning("Invalid Sidecar Name", problem)
+            return
 
         dry_run = self.run_mode.get() == DRY_MODE
         # Changed in 3.4.0: ask before a live extraction writes sidecars.
@@ -293,7 +243,7 @@ class ArtworkExtractorApp(SuiteApp):
             target=self._worker,
             args=(
                 folder,
-                self.sidecar_name.get().strip(),
+                sidecar_name,
                 self.force_var.get(),
                 self.recursive_var.get(),
                 dry_run,
@@ -315,7 +265,7 @@ class ArtworkExtractorApp(SuiteApp):
         try:
             run_extraction(
                 folder,
-                name=name or cli_args.DEFAULT_SIDECAR_NAME,
+                name=name,
                 force=force,
                 recursive=recursive,
                 dry_run=dry_run,
@@ -464,19 +414,5 @@ def main() -> None:
     args = parse_cli_args(cli_args.parse)
     root = tk.Tk()
     bootstrap_theme()
-    if args is None:
-        ArtworkExtractorApp(root)
-    else:
-        ArtworkExtractorApp(
-            root,
-            directory=args.folder_path,
-            sidecar_name=args.sidecar_name,
-            force=args.force,
-            recursive=args.recursive,
-            dry_run=getattr(args, "live_mode", True) is False,
-            auto_start=getattr(args, "auto_start", False),
-            auto_end=getattr(args, "auto_end", False),
-            clear_logs=getattr(args, "clear_logs", False),
-            parallel=getattr(args, "parallel_run", False),
-        )
+    ArtworkExtractorApp(root, parsed=args)
     root.mainloop()

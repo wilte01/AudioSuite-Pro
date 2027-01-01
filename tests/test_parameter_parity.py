@@ -64,6 +64,9 @@ surfaces.
 Changed in 4.1.0: W4-9 makes Library Statistics Dashboard live and compares
 its Scan Mode choice, five optional export rows, Camelot switch, shared
 export dialogs and saved-store lifecycle across both surfaces.
+Changed in 4.1.0: W4-10 makes Artwork Extractor live and compares its Include
+subfolders, Sidecar name and Replace an existing sidecar controls, shared
+caption column and saved-store lifecycle across both surfaces.
 """
 
 from __future__ import annotations
@@ -138,7 +141,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Mood Analyzer", "§4.10", "live"),
     Surface("Lyrics Manager", "§4.11", "live"),
     Surface("Album Art Normalizer", "§5.1", "live"),
-    Surface("Artwork Extractor", "§5.2", "deferred", "Phase 4 wave not started"),
+    Surface("Artwork Extractor", "§5.2", "live"),
     Surface("ASX Playlist Extractor", "§5.3", "deferred", "Phase 4 wave not started"),
     Surface("CD Ripper", "§5.4", "live"),
     Surface("Music Format Converter", "§5.5", "live"),
@@ -894,6 +897,14 @@ EXPECTED_LIBRARY_STATS: tuple[Control, ...] = (
 )
 
 
+#: The canonical Artwork Extractor contract from the plan's W4-10 row.
+EXPECTED_ARTWORK: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+    Control(kind="text", label="Sidecar name:", default="cover"),
+    Control(kind="switch", label="Replace an existing sidecar", default=False),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1281,6 +1292,7 @@ class TestRegistry:
             "Mood Analyzer",
             "Lyrics Manager",
             "Album Art Normalizer",
+            "Artwork Extractor",
             "CD Ripper",
             "Music Format Converter",
             "Channel Tools",
@@ -5094,6 +5106,229 @@ def _library_stats_export_button(surface: tk.Misc, key: str) -> tk.Button:
     )
 
 
+def _build_artwork_card(parent: tk.Frame) -> tk.Frame:
+    """Build the Artwork Extractor card with the state it reads."""
+    from master_driver.ui.cards import artwork_card
+
+    state = SimpleNamespace(
+        module_toggles={"artwork": tk.BooleanVar(master=parent, value=True)},
+        artwork_recursive=tk.BooleanVar(master=parent, value=False),
+        artwork_sidecar_name=tk.StringVar(master=parent, value="cover"),
+        artwork_force=tk.BooleanVar(master=parent, value=False),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    artwork_card.build(frame, state)  # type: ignore[arg-type]
+    return frame
+
+
+def _build_artwork_window(
+    parent: tk.Frame,
+    monkeypatch: pytest.MonkeyPatch,
+    parsed: Any = None,
+) -> tuple[tk.Toplevel, Any]:
+    """Build the real Artwork Extractor window into a Toplevel below *parent*."""
+    from artwork_extractor.app import ArtworkExtractorApp
+
+    monkeypatch.setattr(sys, "argv", ["Artwork_Extractor.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    app = ArtworkExtractorApp(top, parsed=parsed)
+    return top, app
+
+
+class TestArtworkParity:
+    """W4-10: the Artwork Extractor window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from artwork_extractor.core import parameters as artwork_parameters
+
+        specs = artwork_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_ARTWORK
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_ARTWORK
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_ARTWORK
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "artwork_recursive",
+            "artwork_sidecar_name",
+            "artwork_force",
+        ]
+        assert artwork_parameters.STATE_VARIABLES == {
+            "recursive": "artwork_recursive",
+            "sidecar_name": "artwork_sidecar_name",
+            "force": "artwork_force",
+        }
+        assert artwork_parameters.WINDOW_VARIABLES == {
+            "recursive": "recursive_var",
+            "sidecar_name": "sidecar_name",
+            "force": "force_var",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from artwork_extractor.core import parameters as artwork_parameters
+        from artwork_extractor.utils.cli_args import ArtworkArgs
+        from audio_suite_shared import artwork_cli
+
+        args = ArtworkArgs()
+        assert args.recursive is artwork_parameters.RECURSIVE.default
+        assert args.sidecar_name == artwork_parameters.SIDECAR_NAME.default
+        assert args.force is artwork_parameters.FORCE.default
+        for spec in artwork_parameters.PARAMETERS:
+            assert getattr(args, f"{spec.key}_given") is False
+        assert args.run_mode_given is False
+        extract = artwork_cli.artwork_group.commands["extract"]
+        extract_params = {param.name: param for param in extract.params}
+        assert extract_params["name"].default == artwork_parameters.SIDECAR_NAME.default
+        assert extract_params["force"].default is bool(artwork_parameters.FORCE.default)
+        assert extract_params["recursive"].default is bool(
+            artwork_parameters.RECURSIVE.default
+        )
+        report = artwork_cli.artwork_group.commands["report"]
+        report_params = {param.name: param for param in report.params}
+        assert report_params["recursive"].default is bool(
+            artwork_parameters.RECURSIVE.default
+        )
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from artwork_extractor.ui import rows as artwork_rows
+
+        top, app = _build_artwork_window(parent, monkeypatch)
+        try:
+            shared = [control for control in _controls(top) if control.label]
+            assert shared == list(EXPECTED_ARTWORK)
+            labels = _label_texts(top)
+            assert "Also read sub-folders" not in labels
+            assert any(
+                isinstance(widget, tk.Checkbutton)
+                and str(widget.cget("text")) == "Include subfolders"
+                for widget in _all_descendants(top)
+            )
+            assert "Sidecar name:" in labels
+            assert app.controls_panel is not None
+            caption = next(
+                widget
+                for widget in _all_descendants(top)
+                if isinstance(widget, tk.Label)
+                and str(widget.cget("text")) == "Sidecar name:"
+            )
+            assert int(caption.cget("width")) == artwork_rows.LABEL_WIDTH
+            guide = next(
+                widget
+                for widget in _all_descendants(top)
+                if isinstance(widget, tk.Button)
+                and str(widget.cget("text")) == "Guide: Sidecar name"
+            )
+            assert getattr(guide, "target_key", "") == (
+                "artwork_extractor.setup.sidecar"
+            )
+            assert guide.master is caption.master
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from artwork_extractor.ui import rows as artwork_rows
+
+        frame = _build_artwork_card(parent)
+        assert _controls(frame) == list(EXPECTED_ARTWORK)
+        labels = _label_texts(frame)
+        assert "Also read sub-folders" not in labels
+        assert "Sidecar name:" in labels
+        captions = [
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Label)
+            and str(widget.cget("text")) == "Sidecar name:"
+        ]
+        assert len(captions) == 1
+        assert int(captions[0].cget("width")) == artwork_rows.LABEL_WIDTH
+
+    def test_the_card_blocks_an_invalid_sidecar_name(self, parent: tk.Frame) -> None:
+        from master_driver.runner import arg_builder
+
+        state = SimpleNamespace(
+            artwork_sidecar_name=tk.StringVar(master=parent, value="../escape"),
+            artwork_force=tk.BooleanVar(master=parent, value=False),
+            artwork_recursive=tk.BooleanVar(master=parent, value=False),
+        )
+        args = arg_builder._build_artwork_args(
+            state, "C:/music", "--dry", "--no-start", "--no-end"
+        )
+        assert args == []
+        assert "bare file name" in getattr(args, "reason", "")
+
+    def test_launcher_overrides_are_run_only_and_a_user_edit_saves(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Any,
+    ) -> None:
+        import json
+
+        from artwork_extractor.app import ArtworkExtractorApp
+        from artwork_extractor.utils import cli_args
+        from artwork_extractor.utils import config as prefs
+
+        music = tmp_path / "music"
+        music.mkdir()
+        prefs.save_recursive(False)
+        prefs.save_sidecar_name("saved")
+        prefs.save_force(True)
+        before = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        before.pop("last_directory", None)
+        before.pop("artwork_extractor_window", None)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Artwork_Extractor.pyw",
+                str(music),
+                "--dry",
+                "--name",
+                "run",
+                "--no-force",
+                "--recursive",
+            ],
+        )
+        parsed = cli_args.parse()
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = ArtworkExtractorApp(top, parsed=parsed)
+            top.update_idletasks()
+            top.update()
+            assert app.folder_path.get() == str(music)
+            assert app.run_mode.get() == "Dry Run"
+            assert app.sidecar_name.get() == "run"
+            assert app.force_var.get() is False
+            assert app.recursive_var.get() is True
+            after = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            after.pop("last_directory", None)
+            after.pop("artwork_extractor_window", None)
+            assert after == before
+
+            app.sidecar_name.set("user")
+            app.force_var.set(True)
+            app.recursive_var.set(False)
+        finally:
+            destroy_tk_tree(top)
+        assert prefs.load_sidecar_name() == "user"
+        assert prefs.load_force() is True
+        assert prefs.load_recursive() is False
+
+
 class TestLibraryStatisticsParity:
     """W4-9: the Library Statistics window and card share one parameter set."""
 
@@ -5400,6 +5635,7 @@ class TestLiveToolExternalCardSettings:
             ("spectral_viewer.core.parameters", set()),
             ("duplicate_finder.core.parameters", set()),
             ("library_stats.core.parameters", set()),
+            ("artwork_extractor.core.parameters", set()),
             ("waveform_editor.core.parameters", set()),
         ],
     )

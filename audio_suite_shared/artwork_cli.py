@@ -9,8 +9,8 @@ surface for before 2.6.0 (F-E10):
   larger than a caller's threshold.
 
 Both read through :mod:`audio_suite_shared.tag_helper_art`, so the mime,
-the dimensions and the sidecar writer exist once.  Like ``cue``, this is a
-suite utility rather than a tool: there is no window, no manifest entry and no
+the dimensions and the sidecar writer exist once.  This group shares its
+parameter definition and saved store with the Artwork Extractor window and
 Master Driver card, which is why its payload's tool id is ``artwork``.
 
 Changed in 2.6.0: new file - F-E10's ``artwork`` command group.
@@ -20,6 +20,9 @@ PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
 Changed in 3.2.0: both commands take the shared ``_opt_recursive`` pair, so the
 default is ``DEFAULT_RECURSIVE_SCAN`` and ``--no-recursive`` exists (REC-6).
+Changed in 4.1.0: W4-10 reads omitted options from the Artwork Extractor's
+shared saved store, validates ``--name`` with the shared parameter rules and
+adds ``--force/--no-force`` so a saved force setting can be overridden.
 """
 
 from __future__ import annotations
@@ -30,7 +33,10 @@ from pathlib import Path
 from typing import Any
 
 import click
+from click.core import ParameterSource
 
+from artwork_extractor.core import parameters as artwork_parameters
+from artwork_extractor.utils import config as artwork_config
 from audio_suite_shared.cli_base import _echo, _opt_recursive, cli
 from audio_suite_shared.cli_schema import build_payload
 from audio_suite_shared.cue_generator import scan_audio_files
@@ -98,15 +104,69 @@ def _failure(exc: Exception) -> str:
     return user_message_for(map_to_audio_error(exc))
 
 
+def _validated_sidecar_name(
+    ctx: click.Context, param: click.Parameter, value: str
+) -> str:
+    """Validate and trim a sidecar name with the shared parameter rules."""
+    problem = artwork_parameters.sidecar_name_error(value)
+    if problem:
+        raise click.BadParameter(problem, ctx=ctx, param=param)
+    return artwork_parameters.normalize_sidecar_name(value)
+
+
+def _resolve_settings(
+    *,
+    name: str | None = None,
+    force: bool | None = None,
+    recursive: bool | None = None,
+) -> dict[str, Any]:
+    """Resolve effective settings from explicit options and the saved store."""
+    ctx = click.get_current_context()
+    explicit: dict[str, Any] = {}
+    given: set[str] = set()
+    if (
+        name is not None
+        and ctx.get_parameter_source("name") is not ParameterSource.DEFAULT
+    ):
+        explicit[artwork_parameters.SIDECAR_NAME.key] = name
+        given.add(artwork_parameters.SIDECAR_NAME.key)
+    if (
+        force is not None
+        and ctx.get_parameter_source("force") is not ParameterSource.DEFAULT
+    ):
+        explicit[artwork_parameters.FORCE.key] = force
+        given.add(artwork_parameters.FORCE.key)
+    if (
+        recursive is not None
+        and ctx.get_parameter_source("recursive") is not ParameterSource.DEFAULT
+    ):
+        explicit[artwork_parameters.RECURSIVE.key] = recursive
+        given.add(artwork_parameters.RECURSIVE.key)
+    values, problem = artwork_config.resolve_run_settings(explicit, given)
+    if problem:
+        raise click.UsageError(problem)
+    return values
+
+
 @artwork_group.command("extract")
 @click.argument("directory", type=click.Path(exists=True, file_okay=False))
 @click.option(
     "--name",
-    default="cover",
+    "name",
+    default=artwork_parameters.DEFAULT_SIDECAR_NAME,
     show_default=True,
-    help="Sidecar base name; the extension follows the image format.",
+    callback=_validated_sidecar_name,
+    help=(
+        "Sidecar base name; the extension follows the image format. "
+        "Omit to use the saved name."
+    ),
 )
-@click.option("--force", is_flag=True, help="Replace an existing sidecar.")
+@click.option(
+    "--force/--no-force",
+    "force",
+    default=bool(artwork_parameters.FORCE.default),
+    help="Replace an existing sidecar; omit to use the saved setting.",
+)
 @_opt_recursive
 @click.option("--json/--text", "json_output", default=False, help="Emit JSON output.")
 def artwork_extract_cli(
@@ -116,8 +176,14 @@ def artwork_extract_cli(
 
     A file with no artwork is reported, not failed, and a sidecar that already
     exists is kept unless ``--force`` is given — an extractor that overwrote a
-    curated ``cover.jpg`` would be destroying the better copy.
+    curated ``cover.jpg`` would be destroying the better copy.  Omitting
+    ``--name``, ``--force`` or ``--recursive`` uses the saved Artwork
+    Extractor setting for this run.
     """
+    values = _resolve_settings(name=name, force=force, recursive=recursive)
+    name = values[artwork_parameters.SIDECAR_NAME.key]
+    force = values[artwork_parameters.FORCE.key]
+    recursive = values[artwork_parameters.RECURSIVE.key]
     files = _files(directory, recursive)
     if not files:
         _echo("  Error: no supported audio files found.", err=True)
@@ -227,8 +293,11 @@ def artwork_report_cli(
 
     A read-only command: it changes no file.  It has no ``--dry`` flag, so its
     payload reports ``dry_run`` as false, the way every command without a mode
-    does; the read-only promise is in this docstring, not the flag.
+    does; the read-only promise is in this docstring, not the flag.  Omitting
+    ``--recursive``/``--no-recursive`` uses the saved Artwork Extractor scope.
     """
+    values = _resolve_settings(recursive=recursive)
+    recursive = values[artwork_parameters.RECURSIVE.key]
     files = _files(directory, recursive)
     if not files:
         _echo("  Error: no supported audio files found.", err=True)

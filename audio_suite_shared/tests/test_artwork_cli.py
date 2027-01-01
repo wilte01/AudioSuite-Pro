@@ -6,6 +6,8 @@ beside it as a sidecar (and never overwrites one without ``--force``), and
 ``report`` names the files with no artwork without touching a byte.
 
 Changed in 2.6.0: new file - F-E10's CLI surface.
+Changed in 4.1.0: W4-10 wires the commands to the Artwork Extractor's shared
+saved settings and adds the both-way ``--force/--no-force`` switch.
 """
 
 from __future__ import annotations
@@ -72,6 +74,21 @@ def _payload(result) -> dict:
 @pytest.fixture
 def runner() -> CliRunner:
     return CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep preference reads and writes away from the developer's config."""
+    from audio_suite_shared import suite_config
+
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield
+    suite_config._invalidate_cache()
 
 
 class TestExtract:
@@ -147,6 +164,80 @@ class TestExtract:
         assert result.exit_code == 1
         assert "no supported audio files" in result.output
 
+    def test_saved_settings_apply_when_options_are_omitted(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        from artwork_extractor.utils import config as prefs
+
+        album = tmp_path / "album"
+        audio = _flac(album / "sub" / "01 song.flac")
+        embed_artwork(str(audio), _jpeg_bytes())
+        (album / "sub" / "saved.jpg").write_bytes(b"curated-art")
+        prefs.save_sidecar_name("saved")
+        prefs.save_force(True)
+        prefs.save_recursive(True)
+
+        result = runner.invoke(cli, ["artwork", "extract", str(album), "--json"])
+
+        data = _payload(result)
+        assert data["sidecar_name"] == "saved"
+        assert (data["extracted"], data["kept"]) == (1, 0)
+        assert (album / "sub" / "saved.jpg").read_bytes() == _jpeg_bytes()
+
+    def test_explicit_options_override_saved_values_for_one_run(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        from artwork_extractor.utils import config as prefs
+
+        album = tmp_path / "album"
+        audio = _flac(album / "01 song.flac")
+        embed_artwork(str(audio), _jpeg_bytes())
+        (album / "cover.jpg").write_bytes(b"curated-art")
+        sub_audio = _flac(album / "sub" / "02 song.flac")
+        embed_artwork(str(sub_audio), _jpeg_bytes())
+        prefs.save_sidecar_name("saved")
+        prefs.save_force(True)
+        prefs.save_recursive(True)
+
+        result = runner.invoke(
+            cli,
+            [
+                "artwork",
+                "extract",
+                str(album),
+                "--name",
+                "cover",
+                "--no-force",
+                "--no-recursive",
+                "--json",
+            ],
+        )
+
+        data = _payload(result)
+        assert data["sidecar_name"] == "cover"
+        assert (data["total"], data["extracted"], data["kept"]) == (1, 0, 1)
+        assert (album / "cover.jpg").read_bytes() == b"curated-art"
+        assert not (album / "sub" / "cover.jpg").exists()
+        assert prefs.load_sidecar_name() == "saved"
+        assert prefs.load_force() is True
+        assert prefs.load_recursive() is True
+
+    def test_a_name_carrying_a_path_is_refused(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        album = tmp_path / "album"
+        audio = _flac(album / "01 song.flac")
+        embed_artwork(str(audio), _jpeg_bytes())
+
+        result = runner.invoke(
+            cli,
+            ["artwork", "extract", str(album), "--name", "../escape", "--json"],
+        )
+
+        assert result.exit_code == 2
+        assert "bare file name" in result.output
+        assert not (album / "cover.jpg").exists()
+
 
 class TestReport:
     def test_counts_the_files_without_artwork(
@@ -216,3 +307,27 @@ class TestReport:
         data = _payload(result)
         assert data["errors"] == 0
         assert data["without_art"] == 1
+
+    def test_the_saved_scope_applies_unless_overridden(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        from artwork_extractor.utils import config as prefs
+
+        album = tmp_path / "album"
+        with_art = _flac(album / "01 with.flac")
+        embed_artwork(str(with_art), _jpeg_bytes())
+        _flac(album / "sub" / "02 missing.flac")
+        prefs.save_recursive(True)
+
+        saved_result = runner.invoke(cli, ["artwork", "report", str(album), "--json"])
+        saved = _payload(saved_result)
+        assert saved["total"] == 2
+        assert saved["without_art"] == 1
+
+        run_result = runner.invoke(
+            cli, ["artwork", "report", str(album), "--no-recursive", "--json"]
+        )
+        run = _payload(run_result)
+        assert run["total"] == 1
+        assert run["without_art"] == 0
+        assert prefs.load_recursive() is True

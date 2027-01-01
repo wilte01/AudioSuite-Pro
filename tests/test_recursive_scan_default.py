@@ -49,6 +49,9 @@ Changed in 4.1.0: Restoration moves from the direct-constant list to the
 ``restoration.utils.config`` loader (W4-1).
 Changed in 4.1.0: Stem Separator moves from the direct-constant list to the
 ``stem_separator.utils.config`` loader (W4-5).
+Changed in 4.1.0: Artwork Extractor moves from the direct-constant list and
+its constructor default to the ``artwork_extractor.utils.config`` loader
+(W4-10).
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
@@ -315,7 +318,6 @@ class TestEverySurfaceFollowsIt:
     @pytest.mark.parametrize(
         ("module_name", "window"),
         [
-            ("artwork_extractor.app", "ArtworkExtractorApp"),
             ("asx_extractor.app", "ASXExtractorTool"),
         ],
     )
@@ -344,7 +346,6 @@ class TestEverySurfaceFollowsIt:
     def test_the_driver_variables_start_at_the_constant(self) -> None:
         source = inspect.getsource(AppState._init_tool_option_vars)
         for name in (
-            "artwork_recursive",
             "asx_recursive",
             "refinery_recursive",
         ):
@@ -353,6 +354,36 @@ class TestEverySurfaceFollowsIt:
             assert "DEFAULT_RECURSIVE_SCAN" in statement, (
                 f"AppState.{name} is a literal again: {statement.strip()}"
             )
+
+    def test_the_artwork_scope_reads_the_loader_with_the_default(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import audio_suite_shared.suite_config as suite_config
+        from artwork_extractor.utils import config as artwork_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        assert artwork_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        source = inspect.getsource(artwork_config.load_recursive)
+        assert "parameters.RECURSIVE" in source
+        statement = _statement(
+            inspect.getsource(AppState._init_tool_option_vars),
+            "artwork_recursive =",
+        )
+        assert "artwork_config.load_recursive()" in statement
+        for attr, loader in (
+            ("artwork_sidecar_name", "load_sidecar_name"),
+            ("artwork_force", "load_force"),
+        ):
+            statement = _statement(
+                inspect.getsource(AppState._init_tool_option_vars),
+                f"{attr} =",
+            )
+            assert f"artwork_config.{loader}()" in statement
 
     def test_the_restoration_scope_reads_the_loader_with_the_default(
         self, tmp_path, monkeypatch

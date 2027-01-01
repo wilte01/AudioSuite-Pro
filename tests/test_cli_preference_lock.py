@@ -5,6 +5,8 @@
 # resolve_run_settings, gated by all four explicit options.
 # Changed in 4.1.0: W4-9 routes Library Statistics' saved mode, export and
 # Camelot reads through resolve_run_settings, gated by the mode and explicit options.
+# Changed in 4.1.0: W4-10 routes Artwork Extractor's saved name, force and
+# scope reads through resolve_run_settings, gated by the explicit options.
 # Changed in 4.1.0: W4-7 adds Spectral Viewer's saved-setting reads through
 # resolve_run_settings, gated by all seven explicit options.
 # Changed in 4.1.0: W4-6 adds Waveform Editor's saved-setting reads.
@@ -151,6 +153,11 @@ MODULE_PREFERENCE_FLAGS: dict[tuple[str, str], tuple[tuple[str, ...], ...]] = {
         ("--export-csv",),
         ("--export-json",),
         ("--camelot", "--no-camelot"),
+    ),
+    ("audio_suite_shared/artwork_cli.py", "resolve_run_settings"): (
+        ("--name",),
+        ("--force", "--no-force"),
+        ("--recursive", "--no-recursive"),
     ),
 }
 
@@ -402,6 +409,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
     {
         ("audio_fingerprinter/cli.py", "load_api_key"),
         ("audio_fingerprinter/cli.py", "load_mbid_region"),
+        ("audio_suite_shared/artwork_cli.py", "resolve_run_settings"),
         ("audio_joiner/cli.py", "load_copy"),
         ("audio_joiner/cli.py", "load_crossfade_ms"),
         ("audio_joiner/cli.py", "load_gap_ms"),

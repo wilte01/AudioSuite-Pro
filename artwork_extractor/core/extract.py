@@ -12,6 +12,8 @@ replace one; without it an existing sidecar is reported as kept.
 
 Changed in 2.6.0: new module — the Artwork Extractor's run.
 Changed in 3.3.1: the file loop checks the shared stop signal.
+Changed in 4.1.0: W4-10 reads the function defaults from the shared parameter
+definition and states the scope option with its canonical wording.
 """
 
 from __future__ import annotations
@@ -29,6 +31,8 @@ from audio_suite_shared.tag_helper_art import (
     sniff_image_format,
     write_artwork_sidecar,
 )
+
+from . import parameters
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
 
@@ -148,9 +152,9 @@ def _report_text(
 def run_extraction(
     folder: str,
     *,
-    name: str = "cover",
-    force: bool = False,
-    recursive: bool = False,
+    name: str = parameters.DEFAULT_SIDECAR_NAME,
+    force: bool = bool(parameters.FORCE.default),
+    recursive: bool = bool(parameters.RECURSIVE.default),
     dry_run: bool = False,
     on_progress: ProgressCallback | None = None,
     on_complete: Callable[..., None] | None = None,
@@ -162,7 +166,7 @@ def run_extraction(
         folder: The folder to scan.
         name: Sidecar base name; the extension follows the image's format.
         force: Replace an existing sidecar instead of keeping it.
-        recursive: Also read sub-folders.
+        recursive: Include subfolders.
         dry_run: Report what would be written without writing a sidecar.
         on_progress: Receives one ``(processed, total, display_text)`` payload.
         on_complete: Receives the run's counters and its own fields.

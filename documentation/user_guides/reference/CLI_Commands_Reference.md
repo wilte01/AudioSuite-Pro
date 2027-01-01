@@ -582,11 +582,14 @@ audiosuite artnormalize "D:\Music\Library" --json
 The extractor has a window of its own, `Artwork_Extractor.pyw`, and the window
 and `artwork extract` write the sidecar through one shared implementation:
 select a folder, choose the name and the two switches, and the run writes the
-same images the command below writes. The command is the documented entry
-point; the window adds the run report, a dry run and the batch step. On the
-Master Driver's UTIL tab it is a batch step: it takes the driver's folder, run
-mode, Auto Start/Auto End pair and the card's sidecar options, and writes the
-same sidecars and report — the batch needs no second command.
+same images the command below writes. The window, card and command share one
+saved set of options: **Include subfolders**, **Sidecar name:** and **Replace an
+existing sidecar**. With no matching option the command uses the saved value;
+a given option overrides it for that run and saves nothing. The command is the
+documented entry point; the window adds the run report, a dry run and the batch
+step. On the Master Driver's UTIL tab it is a batch step: it takes the driver's
+folder, run mode, Auto Start/Auto End pair and the card's settings, and writes
+the same sidecars and report — the batch needs no second command.
 
 ### Artwork extract
 
@@ -594,14 +597,14 @@ Write each file's embedded cover beside it as a sidecar image. Nothing else
 changes: no tag is rewritten and no audio byte is touched.
 
 ```bash
-audiosuite artwork extract <directory> [--name NAME] [--force] [--recursive | --no-recursive] [--json]
+audiosuite artwork extract <directory> [--name NAME] [--force | --no-force] [--recursive | --no-recursive] [--json]
 ```
 
 **Options:**
 
-- `--name NAME` — sidecar base name; the extension follows the image format (default: cover)
-- `--force` — replace an existing sidecar; without it an existing file is left exactly as it is, bytes and timestamp alike
-- `--recursive` / `--no-recursive` — also read sub-folders, or keep to one level (default: off)
+- `--name NAME` — sidecar base name; the extension follows the image format (default: cover); omit it to use the saved name
+- `--force` / `--no-force` — replace an existing sidecar, or keep it; without `--force` an existing file is left exactly as it is, bytes and timestamp alike (omitted uses the saved switch)
+- `--recursive` / `--no-recursive` — also read subfolders, or keep to one level (default: off); omitting both uses the saved scope
 
 The extension and the reported mime come from the image's own bytes, never from
 the mime the container claims, so a file storing PNG data under an `image/jpeg`
@@ -610,7 +613,7 @@ extension; a picture the suite cannot name is reported as an error rather than
 written under a made-up one. A file with no embedded artwork is reported
 (`[NO ART]`) and is not a failure, so a WAV or AIFF rip without an artwork
 container scans cleanly. An existing sidecar is reported (`[KEPT]`), and
-`--force` replaces it.
+`--force` replaces it; `--no-force` keeps it even when the saved switch is on.
 
 The JSON payload adds `extracted`, `kept`, `no_art` and `sidecar_name` to the
 shared counters.
@@ -637,7 +640,7 @@ audiosuite artwork report <directory> [--min-bytes N] [--min-dimension N] [--rec
 
 - `--min-bytes N` — also flag artwork at or above this size in bytes; `0` disables that check (default: 0)
 - `--min-dimension N` — also flag artwork whose longer side reaches this many pixels; `0` disables it (default: 0)
-- `--recursive` / `--no-recursive` — also read sub-folders, or keep to one level (default: off)
+- `--recursive` / `--no-recursive` — also read subfolders, or keep to one level (default: off); omitting both uses the saved scope
 
 The JSON payload adds `without_art`, `oversized`, `missing_art`, `oversized_art`,
 `min_bytes` and `min_dimension` to the shared counters.

@@ -26,6 +26,7 @@ with the counts and the run report.
 
 1. Open Artwork_Extractor.pyw.
 1. On the Setup tab, select the folder holding the album or the library.
+1. Tick **Include subfolders** only if the whole library tree should be read.
 1. Leave **Sidecar name** at `cover` unless you want a different stem.
 1. Tick **Replace an existing sidecar** only if the existing covers should be overwritten.
 1. Click **Extract Artwork**.
@@ -34,15 +35,29 @@ with the counts and the run report.
 A Dry Run writes the report and no sidecar, so you can see exactly what a live
 run would write — and what it would keep — before anything on disk changes.
 
+The Setup settings are saved once and shared with the Master Driver card and
+`audiosuite artwork`: each surface opens on the values the other last saved, and
+a change saves at once. A launcher flag, batch value or command-line option
+overrides only that run and saves nothing.
+
 ## Setup Tab
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
-- **Source folder:** The folder to read. It is scanned one level deep unless **Also read sub-folders** is ticked.
+The run-controls strip at the top of Setup holds the folder and the mode:
+
+- **Source folder:** The folder to read. It is scanned one level deep unless **Include subfolders** is ticked.
+- **Mode:** Dry Run or Live Update. The window opens on Live Update; Live Update writes the sidecars, and Dry Run writes only the report.
+
+Below the strip are the three shared settings, in this order:
+
+- **Include subfolders:** Off by default, because each folder is its own album. Tick it to extract across a library tree; each picture is still written beside the file it came from.
 - **Sidecar name:** The base name of the written file. The extension is chosen from the image's own bytes, so `cover` produces `cover.jpg` for a JPEG and `cover.png` for a PNG. A name carrying a path is refused: a sidecar must land in the album folder it belongs to.
 - **Replace an existing sidecar:** Off by default. An existing `cover.jpg` is reported as kept and is left exactly as it is, bytes and timestamp alike — overwriting a curated cover destroys the better copy. Tick this to replace it.
-- **Also read sub-folders:** Off by default, because each folder is its own album. Tick it to extract across a library tree; each picture is still written beside the file it came from.
-- **Mode:** Dry Run or Live Update. The window opens on Live Update; Live Update writes the sidecars, and Dry Run writes only the report.
+
+All three settings are saved as you change them and shared with the Master
+Driver card and the command line, so each surface opens on what the other last
+saved. Opening the window or starting a run saves nothing.
 
 ## Processing Tab
 
@@ -100,14 +115,20 @@ the report you open is always the run you started.
 The window is on the Master Driver's UTIL tab, in the **Tags & Artwork**
 section. Tick its card and the batch schedules it as its own step: the step
 hands the window the folder the driver is pointed at, the driver's Live/Dry
-choice, its **Auto Start** / **Auto End** pair, the sidecar name and the two
-switches shown on the card. A batch run therefore starts on its own, writes the
-sidecars and the report, and closes.
+choice, its **Auto Start** / **Auto End** pair and the card's settings. A batch
+run therefore starts on its own, writes the sidecars and the report, and
+closes.
+
+The card shows the same three controls as the window, in the same order and
+with the same labels: **Include subfolders**, **Sidecar name:** and **Replace an
+existing sidecar**. All three settings are saved once and shared with the
+window, launcher and `audiosuite artwork`, so either surface opens on what the
+other last saved; a launcher flag or batch value overrides only that run and
+saves nothing.
 
 The step is a leaf: it reads embedded art and writes sidecars, so no other step
-has to run before it. If **Replace an existing sidecar** is off — the card's
-default — a batch leaves every cover that is already there alone and reports it
-as kept.
+has to run before it. If **Replace an existing sidecar** is off — the default —
+a batch leaves every cover that is already there alone and reports it as kept.
 
 There is no second command behind the batch step: it is the same window, and
 the window writes through the same helpers `audiosuite artwork extract` calls.
@@ -120,11 +141,16 @@ The window and the command line do the same job:
 audiosuite artwork extract "D:\Music\Album"
 audiosuite artwork extract "D:\Music" --recursive --name folder
 audiosuite artwork extract "D:\Music\Album" --force --json
+audiosuite artwork extract "D:\Music\Album" --no-force --json
 ```
 
-`audiosuite artwork report` is the read-only companion: it names the files with
-no artwork and the ones whose picture is larger than a size or dimension you
-consider too big, and writes nothing.
+With no option the command uses the saved Sidecar name, Replace switch and
+Include subfolders scope shared with the window. `--name`, `--force` /
+`--no-force` and `--recursive` / `--no-recursive` override them for that run
+and save nothing. `audiosuite artwork report` is the read-only companion: it
+names the files with no artwork and the ones whose picture is larger than a
+size or dimension you consider too big, and writes nothing. It uses the saved
+scope when `--recursive` / `--no-recursive` is omitted.
 
 `--json` reports `extracted`, `kept`, `no_art` and `sidecar_name` beside the
 shared counters, so a script can tell a written sidecar from a kept one.
@@ -135,7 +161,7 @@ shared counters, so a script can tell a written sidecar from a kept one.
 - **A file reports `[NO ART]`:** that container holds no embedded picture. Extract nothing from it, or embed art with Album Art Sync first.
 - **A file reports an error about the image format:** the embedded picture is not JPEG or PNG, so the suite will not name a sidecar for it.
 - **The sidecar is named `.png` but the tags say JPEG:** the tags are wrong; the bytes are PNG, and the sidecar follows the bytes so a player can decode it.
-- **Sub-folders were not read:** **Also read sub-folders** is off. Tick it and run again; nothing already written is disturbed.
+- **Sub-folders were not read:** **Include subfolders** is off. Tick it and run again; nothing already written is disturbed.
 
 ## Stop, Help and Reports
 

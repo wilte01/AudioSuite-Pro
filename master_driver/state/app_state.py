@@ -132,6 +132,9 @@ nested card settings.
 Changed in 4.1.0: W4-8 seeds the four Duplicate Finder settings from the shared
 saved store and declares them externally saved with aliases for their old
 nested card settings.
+Changed in 4.1.0: W4-10 seeds the three Artwork Extractor settings from the
+shared saved store and declares them externally saved with aliases for their
+old nested card settings.
 """
 
 from __future__ import annotations
@@ -157,6 +160,13 @@ from album_genre_tagger.core.parameters import (
     EXTERNAL_CARD_SETTINGS as ALBUM_GENRE_EXTERNAL_CARD_SETTINGS,
 )
 from album_genre_tagger.utils import config as album_genre_config
+from artwork_extractor.core.parameters import (
+    CARD_SETTING_ALIASES as ARTWORK_CARD_SETTING_ALIASES,
+)
+from artwork_extractor.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as ARTWORK_EXTERNAL_CARD_SETTINGS,
+)
+from artwork_extractor.utils import config as artwork_config
 from audio_fingerprinter.core.parameters import (
     CARD_SETTING_ALIASES as FINGERPRINTER_CARD_SETTING_ALIASES,
 )
@@ -506,6 +516,7 @@ class AppState:
     external_card_setting_names: tuple[str, ...] = (
         ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS
         + ALBUM_ART_SYNC_EXTERNAL_CARD_SETTINGS
+        + ARTWORK_EXTERNAL_CARD_SETTINGS
         + BPM_EXTERNAL_CARD_SETTINGS
         + ALBUM_GENRE_EXTERNAL_CARD_SETTINGS
         + AUDIO_JOINER_EXTERNAL_CARD_SETTINGS
@@ -534,6 +545,7 @@ class AppState:
     external_card_setting_aliases: dict[str, str] = {
         **ALBUM_ART_SYNC_CARD_SETTING_ALIASES,
         **ALBUM_GENRE_CARD_SETTING_ALIASES,
+        **ARTWORK_CARD_SETTING_ALIASES,
         **BPM_CARD_SETTING_ALIASES,
         **AUDIO_JOINER_CARD_SETTING_ALIASES,
         **DUPLICATE_FINDER_CARD_SETTING_ALIASES,
@@ -1114,14 +1126,16 @@ class AppState:
         Kept out of :meth:`__init__` so its statement count stays inside the
         lint budget as tools gain options.
         """
-        # Changed in 2.6.0: the Artwork Extractor's sidecar name and its two
-        # switches, which its batch step passes to the window.
-        self.artwork_sidecar_name = tk.StringVar(master, value="cover")
-        self.artwork_force = tk.BooleanVar(master, value=False)
-        # Changed in 3.2.0: the two recursive cards read the shared default
-        # (REC-6); they are never persisted, so their default is whatever the
-        # constant says at launch (PLAN_2026-11-11_3.2.0 §4.2).
-        self.artwork_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W4-10 seeds all three Artwork Extractor settings
+        # from the shared saved store, so the card opens on what the window
+        # saved (D3).
+        self.artwork_sidecar_name = tk.StringVar(
+            master, value=artwork_config.load_sidecar_name()
+        )
+        self.artwork_force = tk.BooleanVar(master, value=artwork_config.load_force())
+        self.artwork_recursive = tk.BooleanVar(
+            master, value=artwork_config.load_recursive()
+        )
         # Changed in 4.1.0: W4-5 seeds the Stem Separator scope from the shared
         # saved store, like the window.
         self.stem_recursive = tk.BooleanVar(

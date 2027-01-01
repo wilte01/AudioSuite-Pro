@@ -65,9 +65,10 @@ Usage::
     audiosuite cd-rip <drive> --output-dir DIR [--format flac] [--tracks N]
                            [--cue] [--verify twice] [--detect-read-offset]
                            [--dry] [--json]
-    audiosuite artwork extract /path/to/dir [--name cover] [--force] [--json]
+    audiosuite artwork extract /path/to/dir [--name cover] [--force|--no-force]
+                                [--recursive|--no-recursive] [--json]
     audiosuite artwork report /path/to/dir [--min-bytes N] [--min-dimension N]
-                                [--json]
+                               [--recursive|--no-recursive] [--json]
     audiosuite cue parse /path/to/image.cue [--json]
     audiosuite cue generate /path/to/dir [--title "Album"] [--artist "Artist"]
     audiosuite cue split /path/to/image.cue [--output-dir DIR] [--ffmpeg PATH]
@@ -168,6 +169,8 @@ Changed in 3.0.0: registers and documents the spectral repair command
 
 Changed in 3.2.0: the mood-analysis-batch command leaves the group (REC-5).
 Changed in 3.8.0: documents ``--keep-tags`` on ``audiosuite scrub`` (WP-12).
+Changed in 4.1.0: documents the ``--force/--no-force`` and
+``--recursive/--no-recursive`` pairs on ``audiosuite artwork`` (W4-10).
 """
 
 from __future__ import annotations

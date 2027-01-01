@@ -5,7 +5,7 @@ Master Driver handshake layout::
     argv[1]                         - music directory (one level by default)
     --name <stem>                   - sidecar base name (default: cover)
     --force / --no-force            - replace an existing sidecar
-    --recursive / --no-recursive    - also read sub-folders
+    --recursive / --no-recursive    - include subfolders
     named flags:                    --live|--dry, --start|--no-start,
                                     --end|--no-end
     display-only:                   --clear-logs|--no-clear-logs,
@@ -17,12 +17,14 @@ pair wins so an argv that repeats one reads the way it is written.
 
 Changed in 2.6.0: new module — the Artwork Extractor's driver handshake.
 Changed in 3.2.0: the recursive default is the shared constant (REC-6).
+Changed in 4.1.0: W4-10 moves the defaults and flag names to
+``artwork_extractor.core.parameters`` and records which options the launcher
+supplied, so the window applies only those overrides for the run.
 """
 
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs, validate_folder_path
@@ -35,18 +37,27 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 
-#: Default sidecar base name; its extension follows the image's own format.
-DEFAULT_SIDECAR_NAME = "cover"
+from ..core import parameters
+from ..core.parameters import DEFAULT_SIDECAR_NAME as DEFAULT_SIDECAR_NAME
 
 #: Named options that consume the token following them.
-_VALUE_OPTIONS: dict[str, str] = {"--name": "sidecar_name"}
+_VALUE_OPTIONS: dict[str, str] = {parameters.NAME_FLAG: "sidecar_name"}
 
-#: Pairs whose last spelling wins, as ``(on token, off token, default)``.
-_FLAG_PAIRS: tuple[tuple[str, str, bool], ...] = (
-    ("--force", "--no-force", False),
-    ("--recursive", "--no-recursive", DEFAULT_RECURSIVE_SCAN),
+#: Pairs whose last spelling wins, as ``(on token, off token, key, default)``.
+_FLAG_PAIRS: tuple[tuple[str, str, str, bool], ...] = (
+    (
+        parameters.FORCE_ON_FLAG,
+        parameters.FORCE_OFF_FLAG,
+        parameters.FORCE.key,
+        bool(parameters.FORCE.default),
+    ),
+    (
+        parameters.RECURSIVE_ON_FLAG,
+        parameters.RECURSIVE_OFF_FLAG,
+        parameters.RECURSIVE.key,
+        bool(parameters.RECURSIVE.default),
+    ),
 )
 
 
@@ -54,51 +65,13 @@ _FLAG_PAIRS: tuple[tuple[str, str, bool], ...] = (
 class ArtworkArgs(BaseCLIArgs):
     """Parsed Artwork Extractor launcher arguments."""
 
-    sidecar_name: str = DEFAULT_SIDECAR_NAME
-    force: bool = False
-    recursive: bool = DEFAULT_RECURSIVE_SCAN
-
-
-def _last_flag(argv: Sequence[str], on: str, off: str, default: bool) -> bool:
-    """Return which spelling of a boolean pair appears last in *argv*.
-
-    Args:
-        argv: The argument vector (or its tail) to scan.
-        on: The token that turns the flag on.
-        off: The token that turns it off.
-        default: The value when neither token appears.
-
-    Returns:
-        ``True`` when *on* is the last of the two tokens, ``False`` when *off*
-        is, and *default* when the vector holds neither.
-    """
-    value = default
-    for token in argv:
-        if token == on:
-            value = True
-        elif token == off:
-            value = False
-    return value
-
-
-def _validate_sidecar_name(name: str) -> str | None:
-    """Return the reason *name* cannot be a sidecar base name, or ``None``.
-
-    A name carrying a path would write outside the album folder, and an empty
-    name would produce a bare extension, so both are refused before a run
-    starts rather than by the writer once files are already being read.
-
-    Args:
-        name: The requested sidecar base name.
-
-    Returns:
-        The user-facing reason, or ``None`` when the name is usable.
-    """
-    if not name:
-        return "--name must not be empty"
-    if name in {".", ".."} or "/" in name or "\\" in name:
-        return f"--name must be a bare file name, got {name!r}"
-    return None
+    sidecar_name: str = parameters.DEFAULT_SIDECAR_NAME
+    sidecar_name_given: bool = False
+    force: bool = bool(parameters.FORCE.default)
+    force_given: bool = False
+    recursive: bool = bool(parameters.RECURSIVE.default)
+    recursive_given: bool = False
+    run_mode_given: bool = False
 
 
 def parse(argv: list[str] | None = None) -> ArtworkArgs:
@@ -119,17 +92,26 @@ def parse(argv: list[str] | None = None) -> ArtworkArgs:
     args = ArtworkArgs()
     if len(argv) < 2:
         return args
-    args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
+    handshake = parse_driver_handshake(argv, _VALUE_OPTIONS)
+    args.apply_handshake(handshake)
+    args.run_mode_given = handshake.mode in ("live", "dry")
     tail = argv[1:]
     values, _ = scan_value_options(tail, _VALUE_OPTIONS)
     apply_str_options(args, values, _VALUE_OPTIONS)
-    for on, off, default in _FLAG_PAIRS:
-        attribute = on.removeprefix("--").replace("-", "_")
-        setattr(args, attribute, _last_flag(tail, on, off, default))
-    problem = _validate_sidecar_name(args.sidecar_name)
-    if problem is not None:
+    if values.get(parameters.NAME_FLAG) is not None:
+        args.sidecar_name_given = True
+    for on, off, key, default in _FLAG_PAIRS:
+        token = next((item for item in reversed(tail) if item in (on, off)), "")
+        if token:
+            setattr(args, key, token == on)
+            setattr(args, f"{key}_given", True)
+        else:
+            setattr(args, key, default)
+    problem = parameters.sidecar_name_error(args.sidecar_name)
+    if problem:
         print_tool_usage_error("Artwork Extractor", problem)
         raise SystemExit(1)
+    args.sidecar_name = parameters.normalize_sidecar_name(args.sidecar_name)
     errors = validate_folder_path(args.folder_path)
     if errors:
         for error in errors:

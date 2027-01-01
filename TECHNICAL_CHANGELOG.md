@@ -17,6 +17,57 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Artwork Extractor parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-10).** New
+  `artwork_extractor/core/parameters.py` holds the three ordered specs
+  (`RECURSIVE`, `SIDECAR_NAME`, `FORCE`), their canonical labels (`Include
+  subfolders`, `Sidecar name:`, `Replace an existing sidecar`), shared saved
+  keys (`artwork_recursive`, `artwork_sidecar_name`, `artwork_force`), defaults
+  (`DEFAULT_SIDECAR_NAME = "cover"`, the shared recursive default and off),
+  launcher/CLI flag constants, `STATE_VARIABLES`, `WINDOW_VARIABLES`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES`, the canonical
+  normaliser map, `normalize_value` and `sidecar_name_error`. New
+  `artwork_extractor/utils/config.py` reads and saves
+  all three values through `suite_config.load_tool_preference` with the old
+  nested card keys as fallback and exposes `PREFERENCE_SAVERS`,
+  `SAVED_RUN_VALUES` and `resolve_run_settings`; `load_recursive` reads the
+  shared `parameters.RECURSIVE` spec. New `artwork_extractor/ui/rows.py` shares
+  `include_subfolders_row`, `sidecar_name_row` (wrapping `spec_text_row`),
+  `force_row`, `LABEL_WIDTH = 22` and idempotent
+  `trace_window_preferences`/`trace_card_preferences`.
+  `artwork_extractor/app.py` seeds all three variables from the shared store,
+  accepts `parsed=cli_args.ArtworkArgs`, applies only given launcher flags
+  through one `_apply_run_values` helper before installing traces, builds the
+  Setup tab controls from the shared rows in canonical order with the existing
+  Sidecar name guide link beside the row, refuses an invalid sidecar name
+  before starting a run, and passes `parsed` from `main()`. The launcher's bare
+  launch now keeps Live Update because `run_mode_given` is honoured.
+  `artwork_extractor/utils/cli_args.py` derives its defaults and flag names
+  from the shared definition and records `run_mode_given`, `sidecar_name_given`,
+  `force_given` and `recursive_given`. `audio_suite_shared/artwork_cli.py`
+  resolves omitted options through `resolve_run_settings`, validates `--name`
+  with the shared rule, adds `--force/--no-force` from the shared spec, and is
+  registered with its option groups in `tests/test_cli_preference_lock.py`.
+  `master_driver/ui/cards/artwork_card.py` uses the shared rows and trace;
+  `master_driver/state/app_state.py` seeds the three card variables from the
+  shared store and marks them external with their legacy aliases;
+  `master_driver/runner/arg_builder.py` builds the card's run flags through the
+  shared parameter definition and blocks an invalid sidecar name before a
+  batch run. `artwork_extractor/core/extract.py` reads its function defaults
+  from the shared specs and states the canonical scope wording. An invalid
+  sidecar edit on either surface leaves the saved name untouched, and the
+  validation message is plain UI wording rather than a CLI flag name. Tests
+  cover the shared parameters, store, legacy fallback, rows, AppState seeding,
+  saving and legacy migration, real-window launcher override and saved-store
+  lifecycle, card labels and invalid-name blocking, CLI saved defaults and
+  overrides, launcher given markers, recursive-scan loader lock, CLI
+  preference lock and driver handshake; `tests/test_parameter_parity.py`
+  moves Artwork Extractor to `live` with its three-control contract and adds
+  `artwork_extractor.core.parameters` to the external card settings lock. The
+  Artwork Extractor and Master Driver guides, suite overview, presentation and
+  CLI reference are updated with their DOCX files and a rebuilt Setup figure;
+  the changed-in baseline and plan decision log are updated; the real
+  `audio_suite_config.json` was not edited.
 - **Library Statistics Dashboard parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-9).** New
   `library_stats/core/parameters.py` holds the seven ordered specs (`SCAN_MODE`,

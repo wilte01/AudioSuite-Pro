@@ -72,9 +72,8 @@ The tools whose Setup tab offers the switch are Audio Fingerprinter,
 ReplayGain Analyzer, Mood Analyzer, BPM Analyzer, Key Detector, Tempo Analyzer,
 Genre Sync, Stem Separator, Album Art Normalizer, Lyrics Manager, Restoration,
 Album Genre Tagger, Album Art Sync, ASX Playlist Extractor, Metadata Scrubber,
-Audio Refinery and Channel Tools. Artwork Extractor offers the same switch under
-the label **Also read sub-folders**. Tools that walk the tree in every run
-rather than offering a switch say so in their guide - for example Music
+Audio Refinery, Artwork Extractor and Channel Tools. Tools that walk the tree in
+every run rather than offering a switch say so in their guide - for example Music
 Format Converter, Library Statistics Dashboard, Tag Editor, Tag-Based File
 Reorganizer, Duplicate Finder, Track Splitter, Tag Field Updater and Spectral
 Viewer. CUE Sheet Generator and Pitch / Time read the selected folder only.

@@ -282,7 +282,7 @@ guide already explains the same run in full). Setup keeps a single compact
 | MD-25 | `master_driver/ui/cards/cd_ripper_card.py:174` | "Note: Uses its own mode setting, not the Master Driver Mode option" | Safety/state note | K | Master Driver > `UTIL`; **G13** |
 | MD-26 | `master_driver/ui/cards/album_genre_card.py:30` | "Consolidates TITLEGENRE tags into ALBUMGENRE & ALBUMDERIVED" | B | L | Album Genre Tagger > `Overview` |
 | MD-27 | `master_driver/ui/cards/album_genre_card.py:46` | "(min % of files with TITLEGENRE)" | H | L | Album Genre Tagger > `GUI Tabs > Setup` |
-| MD-28 | `master_driver/ui/cards/artwork_card.py:74` | "Writes each file's embedded cover beside it as cover.jpg or cover.png, chosen from the image's own bytes; an existing sidecar is kept unless replacing is ticked." | B | L | Artwork Extractor > `What Gets Written` |
+| MD-28 | `master_driver/ui/cards/artwork_card.py:50` | "Writes each file's embedded cover beside it as cover.jpg or cover.png, chosen from the image's own bytes; an existing sidecar is kept unless replacing is ticked." | B | L | Artwork Extractor > `What Gets Written` |
 | MD-29 | `master_driver/ui/cards/asx_card.py:23` | "Finds .asx playlists in sub-folders too." | H | L | ASX Playlist Extractor > `GUI Tabs > Setup > Include subfolders` |
 | MD-30 | `master_driver/ui/cards/audio_joiner_card.py:32` | "Joins a folder's segments end to end, with an optional silence gap or equal-power crossfade at every boundary." | B | L | Audio Joiner > `Overview` |
 | MD-31 | `master_driver/ui/cards/cd_ripper_card.py:45` | "Rips audio CDs with automatic MusicBrainz metadata lookup." | B | L | CD Ripper > `Overview` |

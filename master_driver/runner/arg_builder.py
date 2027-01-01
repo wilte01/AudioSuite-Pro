@@ -86,6 +86,9 @@ Changed in 4.1.0: the Library Statistics entry maps its Scan Mode through the
 shared parameter definition, sends the Camelot switch explicitly in both
 directions, and builds its export flags from the shared export metadata (W4-9).
 
+Changed in 4.1.0: the Artwork Extractor entry reads its sidecar name, force and
+scope settings through the shared parameter definition and flags (W4-10).
+
 Changed in 4.1.0: the Waveform Editor entry emits its edit script, output
 folder, format and in-place switch explicitly, with the shared defaults, so a
 false card value overrides a saved true setting (W4-6).
@@ -102,6 +105,7 @@ import tkinter as tk
 from collections.abc import Callable
 from typing import Any
 
+from artwork_extractor.core import parameters as artwork_parameters
 from audio_joiner.core.join import available_order
 from audio_refinery.core.models import AUTO_STAGES as AUTO_STAGES
 from audio_refinery.core.models import REFINERY_STAGES as REFINERY_STAGES
@@ -423,16 +427,9 @@ def _build_utility_tool_args(
         # Changed in 2.6.0: the Artwork Extractor's batch step.  Its three
         # options are passed explicitly, so the window's controls show the
         # values the run used rather than the window's own defaults.
-        "artwork": lambda: [
-            path,
-            mode_flag,
-            start_flag,
-            end_flag,
-            "--name",
-            state.artwork_sidecar_name.get() or "cover",
-            "--force" if state.artwork_force.get() else "--no-force",
-            "--recursive" if state.artwork_recursive.get() else "--no-recursive",
-        ],
+        "artwork": lambda: _build_artwork_args(
+            state, path, mode_flag, start_flag, end_flag
+        ),
         "asx_extractor": lambda: [
             path,
             "--mode",
@@ -1045,6 +1042,43 @@ def _build_tempo_args(
     args.extend(["--scheme", state.tempo_scheme.get()])
     args.append("--recursive" if state.tempo_recursive.get() else "--no-recursive")
     return args
+
+
+def _build_artwork_args(
+    state: Any,
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+) -> list[str]:
+    """Build one Artwork Extractor run from the card's shared settings."""
+    raw_name = state.artwork_sidecar_name.get()
+    problem = artwork_parameters.sidecar_name_error(raw_name)
+    if problem:
+        return BlockedArgs(problem)
+    sidecar_name = artwork_parameters.normalize_value(
+        artwork_parameters.SIDECAR_NAME.key, raw_name
+    )
+    force = artwork_parameters.normalize_value(
+        artwork_parameters.FORCE.key, state.artwork_force.get()
+    )
+    recursive = artwork_parameters.normalize_value(
+        artwork_parameters.RECURSIVE.key, state.artwork_recursive.get()
+    )
+    return [
+        path,
+        mode_flag,
+        start_flag,
+        end_flag,
+        artwork_parameters.NAME_FLAG,
+        sidecar_name,
+        artwork_parameters.FORCE_ON_FLAG
+        if force
+        else artwork_parameters.FORCE_OFF_FLAG,
+        artwork_parameters.RECURSIVE_ON_FLAG
+        if recursive
+        else artwork_parameters.RECURSIVE_OFF_FLAG,
+    ]
 
 
 def _build_library_stats_args(
