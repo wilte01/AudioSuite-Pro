@@ -26,6 +26,11 @@ clustering, cache and quarantine.
 Changed in 2.4.1: ``looks_like_driver_argv`` delegates to the one
 shared implementation, which requires a mode flag plus an
 orchestration token (WP-4, C-M8).
+
+Changed in 4.1.0: defaults, choices and bounds come from the shared parameter
+definition, each option records whether the launcher gave it (run-only
+overrides), and the slider values are checked through the shared validator
+instead of being clamped (W4-8).
 """
 
 from __future__ import annotations
@@ -45,8 +50,8 @@ from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
 
-from ..core.disposition import DEFAULT_DISPOSITION, normalize
-from ..core.models import DEFAULT_EXACT_MODE, DEFAULT_THRESHOLD, EXACT_MODES
+from ..core import parameters
+from ..core.disposition import normalize
 
 logger = logging.getLogger(__name__)
 
@@ -65,12 +70,16 @@ ACCEPTED_HANDSHAKE = frozenset(
 class DuplicateFinderArgs(BaseCLIArgs):
     """Parsed Duplicate Finder launcher arguments."""
 
-    threshold: float = DEFAULT_THRESHOLD
-    quarantine_dir: str = ""
-    disposition: str = DEFAULT_DISPOSITION
-    exact_mode: str = DEFAULT_EXACT_MODE
+    threshold: float = float(parameters.THRESHOLD.default)
+    quarantine_dir: str = str(parameters.QUARANTINE_DIR.default)
+    disposition: str = str(parameters.DISPOSITION.default)
+    exact_mode: str = str(parameters.EXACT_MODE.default)
     clear_logs: bool = False
     parallel_run: bool = False
+    exact_mode_given: bool = False
+    threshold_given: bool = False
+    disposition_given: bool = False
+    quarantine_dir_given: bool = False
 
 
 def looks_like_driver_argv(argv: list[str] | None = None) -> bool:
@@ -92,7 +101,7 @@ def looks_like_driver_argv(argv: list[str] | None = None) -> bool:
 
 
 def _read_options(argv: list[str], args: DuplicateFinderArgs) -> None:
-    """Read this tool's two options and the display pair from *argv*.
+    """Read this tool's options and the display pair from *argv*.
 
     Args:
         argv: Full argument vector.
@@ -113,8 +122,11 @@ def _read_options(argv: list[str], args: DuplicateFinderArgs) -> None:
                     args.threshold = float(value)
                 except ValueError:
                     logger.warning("Ignoring non-numeric --threshold %r", value)
+                else:
+                    args.threshold_given = True
             elif token == "--exact":
                 args.exact_mode = value.strip().lower()
+                args.exact_mode_given = True
             elif token == "--on-duplicate":
                 try:
                     args.disposition = normalize(value)
@@ -122,8 +134,10 @@ def _read_options(argv: list[str], args: DuplicateFinderArgs) -> None:
                     # Keep the raw value so validation below reports it once,
                     # with the allowed set, instead of exiting here.
                     args.disposition = value
+                args.disposition_given = True
             else:
                 args.quarantine_dir = value
+                args.quarantine_dir_given = True
             index += 2
             continue
         consume_handshake_token(token, args, accepted=ACCEPTED_HANDSHAKE)
@@ -140,8 +154,9 @@ def parse(argv: list[str] | None = None) -> DuplicateFinderArgs:
         The parsed arguments.
 
     Raises:
-        SystemExit: With code 1 when the folder path is not a directory or the
-            threshold is outside ``(0.0, 1.0]``.
+        SystemExit: With code 1 when the folder path is not a directory or an
+            option is outside the shared bounds, off step or not a known
+            choice.
     """
     if argv is None:
         argv = sys.argv
@@ -155,16 +170,9 @@ def parse(argv: list[str] | None = None) -> DuplicateFinderArgs:
     _read_options(argv, args)
 
     errors = validate_folder_path(args.folder_path)
-    if not 0.0 < args.threshold <= 1.0:
-        errors.append(f"--threshold must be in (0.0, 1.0], got {args.threshold}")
-    try:
-        args.disposition = normalize(args.disposition)
-    except ValueError as exc:
-        errors.append(str(exc))
-    if args.exact_mode not in EXACT_MODES:
-        errors.append(
-            f"--exact must be one of {', '.join(EXACT_MODES)}, got {args.exact_mode!r}"
-        )
+    errors.extend(
+        parameters.option_errors(args.threshold, args.disposition, args.exact_mode)
+    )
     if errors:
         for error in errors:
             print_tool_usage_error("Duplicate Finder", error)

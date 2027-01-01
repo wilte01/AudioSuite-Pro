@@ -15,137 +15,69 @@ for a disposition that does not use a folder, and a write trace keeps it in step
 with every route that sets the disposition, not only the combobox event.
 Changed in 3.7.0: Exact matching precedes the Similarity slider it governs
 (D43).
+
+Changed in 4.1.0: W4-8 uses the shared parameter rows, canonical labels and
+captions, disposition greying and preference traces from
+``duplicate_finder.ui.rows`` so the card matches the window (D1, D3, D6).
 """
 
 import tkinter as tk
-from tkinter import ttk
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ...state.app_state import AppState
 
-from audio_suite_shared import styles
-from duplicate_finder.core.disposition import (
-    DEFAULT_DISPOSITION,
-    DISPOSITIONS,
-    LABELS,
-    normalize,
-)
-from duplicate_finder.core.models import EXACT_MODES, THRESHOLD_MAX, THRESHOLD_MIN
-from master_driver.ui.cards._card_base import (
-    add_folder_row,
-    add_slider_row,
-    add_wrapping_caption,
-    build_card_shell,
-)
+from duplicate_finder.ui import rows
+from master_driver.ui.cards._card_base import build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
     def _body(body: tk.Frame) -> None:
-        # Changed in 3.7.0: Exact matching comes first because it decides
-        # whether the fuzzy threshold takes part (D43).
-        r3 = tk.Frame(body, bg=styles.BG_WHITE)
-        r3.pack(fill="x", pady=1)
-        tk.Label(
-            r3,
-            text="Exact matching:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            r3,
-            textvariable=state.duplicate_exact_mode,
-            state="readonly",
-            width=18,
-            font=styles.FONT_BODY,
-            values=EXACT_MODES,
-        ).pack(side=tk.LEFT, padx=6)
-
-        add_slider_row(
+        rows.exact_mode_row(
             body,
-            state,
-            f"Similarity ({THRESHOLD_MIN:.2f}\u2013{THRESHOLD_MAX:.2f}):",
-            "duplicate_threshold",
-            from_=THRESHOLD_MIN,
-            to=THRESHOLD_MAX,
-            resolution=0.01,
+            state.duplicate_exact_mode,
+            label_width=26,
+            combo_width=18,
+            pady=1,
         )
 
-        r2 = tk.Frame(body, bg=styles.BG_WHITE)
-        r2.pack(fill="x", pady=(4, 1))
-        tk.Label(
-            r2,
-            text="On duplicate:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=26,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        ttk.Combobox(
-            r2,
-            textvariable=state.duplicate_disposition,
-            state="readonly",
-            width=18,
-            font=styles.FONT_BODY,
-            values=DISPOSITIONS,
-        ).pack(side=tk.LEFT, padx=6)
-
-        # Changed in 3.4.0: the card explains the chosen disposition and greys
-        # the quarantine folder when a run would not use it, exactly as the
-        # standalone window's tab does through ``apply_disposition``.
-        disposition_hint = add_wrapping_caption(
-            body, LABELS[DEFAULT_DISPOSITION], pady=(0, 4)
-        )
-
-        quarantine_entry, quarantine_browse, quarantine_caption = add_folder_row(
+        rows.threshold_row(
             body,
-            state,
-            "Quarantine folder (blank: default):",
-            "duplicate_quarantine_dir",
-            title="Select Quarantine Folder",
+            state.duplicate_threshold,
+            label_width=26,
+            length=150,
         )
 
-        def _apply_disposition(value: str) -> None:
-            """Show what *value* does and grey the folder a run would not use.
-
-            A disabled Tk entry keeps its white fill and its black caption, so
-            the row also takes the read-only colours.  An empty white box that
-            still looks editable is how a delete run appeared to have a
-            quarantine folder the run ignores.
-            """
-            try:
-                canonical = normalize(value)
-            except ValueError:
-                canonical = DEFAULT_DISPOSITION
-            quarantine = canonical == DEFAULT_DISPOSITION
-            face: Literal["normal", "disabled"] = "normal" if quarantine else "disabled"
-            quarantine_entry.config(
-                state=face,
-                bg=styles.BG_WHITE if quarantine else styles.BG_READONLY,
-                disabledbackground=styles.BG_READONLY,
-                disabledforeground=styles.FG_SUB,
-            )
-            quarantine_browse.config(
-                state=face,
-                bg=styles.get_main() if quarantine else styles.BG_READONLY,
-                disabledforeground=styles.FG_SUB,
-            )
-            quarantine_caption.config(
-                fg=styles.FG_MAIN if quarantine else styles.FG_SUB
-            )
-            disposition_hint.config(text=LABELS[canonical])
-
-        # One update route: the combobox sets the variable, and so does every
-        # pre-fill, so the trace covers both.
-        state.duplicate_disposition.trace_add(
-            "write",
-            lambda *_args: _apply_disposition(state.duplicate_disposition.get()),
+        rows.disposition_row(
+            body,
+            state.duplicate_disposition,
+            label_width=26,
+            combo_width=18,
+            pady=(4, 1),
         )
-        _apply_disposition(state.duplicate_disposition.get())
+        disposition_hint = rows.disposition_hint(body)
+
+        (
+            quarantine_entry,
+            quarantine_browse,
+            quarantine_caption,
+        ) = rows.quarantine_row(
+            body,
+            state.duplicate_quarantine_dir,
+            lambda: rows.browse_quarantine_folder(state.duplicate_quarantine_dir),
+            label_width=26,
+            entry_width=10,
+            pady=(2, 0),
+        )
+        rows.quarantine_hint(body)
+        rows.bind_disposition(
+            state.duplicate_disposition,
+            entry=quarantine_entry,
+            browse=quarantine_browse,
+            caption=quarantine_caption,
+            hint=disposition_hint,
+        )
+        rows.trace_card_preferences(state)
 
     build_card_shell(
         parent,

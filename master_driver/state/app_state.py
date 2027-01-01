@@ -125,6 +125,9 @@ nested card settings (W4-6).
 Changed in 4.1.0: W4-7 seeds the seven Spectral Viewer settings from the shared
 saved store and declares them externally saved with aliases for their old
 nested card settings.
+Changed in 4.1.0: W4-8 seeds the four Duplicate Finder settings from the shared
+saved store and declares them externally saved with aliases for their old
+nested card settings.
 """
 
 from __future__ import annotations
@@ -182,6 +185,13 @@ from channel_tools.core.parameters import (
     EXTERNAL_CARD_SETTINGS as CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS,
 )
 from channel_tools.utils import config as channel_tools_config
+from duplicate_finder.core.parameters import (
+    CARD_SETTING_ALIASES as DUPLICATE_FINDER_CARD_SETTING_ALIASES,
+)
+from duplicate_finder.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as DUPLICATE_FINDER_EXTERNAL_CARD_SETTINGS,
+)
+from duplicate_finder.utils import config as duplicate_finder_config
 from file_reorganizer.core.parameters import (
     CARD_SETTING_ALIASES as FILE_REORGANIZER_CARD_SETTING_ALIASES,
 )
@@ -492,6 +502,7 @@ class AppState:
         + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
         + CONVERTER_EXTERNAL_CARD_SETTINGS
+        + DUPLICATE_FINDER_EXTERNAL_CARD_SETTINGS
         + FILE_REORGANIZER_EXTERNAL_CARD_SETTINGS
         + FINGERPRINTER_EXTERNAL_CARD_SETTINGS
         + GENRE_SYNC_EXTERNAL_CARD_SETTINGS
@@ -514,6 +525,7 @@ class AppState:
         **ALBUM_GENRE_CARD_SETTING_ALIASES,
         **BPM_CARD_SETTING_ALIASES,
         **AUDIO_JOINER_CARD_SETTING_ALIASES,
+        **DUPLICATE_FINDER_CARD_SETTING_ALIASES,
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
         **FINGERPRINTER_CARD_SETTING_ALIASES,
         **GENRE_SYNC_CARD_SETTING_ALIASES,
@@ -1069,16 +1081,20 @@ class AppState:
         self._init_stem_separator_vars(master)
 
         # ── Duplicate Finder controls ────────────────────────────────────────
-        # The threshold is the measured default (0.10 bit-error rate), and the
-        # quarantine folder is blank until the user picks one: the tool then
-        # derives ``_Duplicates`` beside the scanned folder, which is the only
-        # destination it can choose without moving files somewhere unexpected.
-        self.duplicate_threshold = tk.StringVar(master, value="0.10")
-        self.duplicate_quarantine_dir = tk.StringVar(master, value="")
-        self.duplicate_disposition = tk.StringVar(master, value="quarantine")
-        # Changed in 2.6.0: exact matching is off unless the card asks for it, so
-        # a batch that never touches the control behaves as it did before F-E9.
-        self.duplicate_exact_mode = tk.StringVar(master, value="off")
+        # Changed in 4.1.0: W4-8 seeds all four settings from the shared saved
+        # store, so the card opens on what the window saved (D3).
+        self.duplicate_threshold = tk.StringVar(
+            master, value=duplicate_finder_config.load_threshold()
+        )
+        self.duplicate_quarantine_dir = tk.StringVar(
+            master, value=duplicate_finder_config.load_quarantine_dir()
+        )
+        self.duplicate_disposition = tk.StringVar(
+            master, value=duplicate_finder_config.load_disposition()
+        )
+        self.duplicate_exact_mode = tk.StringVar(
+            master, value=duplicate_finder_config.load_exact_mode()
+        )
 
     def _init_tool_option_vars(self, master: tk.Misc | None) -> None:
         """Create the option variables of the tools that take their own settings.

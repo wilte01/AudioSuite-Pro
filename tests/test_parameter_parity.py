@@ -57,6 +57,10 @@ Changed in 4.1.0: W4-7 makes Spectral Viewer live and compares its export
 folder, one-row Time (s): window, Max frequency (Hz): label, colour-range and
 FFT-size sliders, Colour map: choice and validation caption across both
 surfaces.
+Changed in 4.1.0: W4-8 makes Duplicate Finder live and compares its Exact
+matching, Similarity threshold, On duplicate and Quarantine folder controls,
+shared hint captions, Browse dialog and saved-store lifecycle across both
+surfaces.
 """
 
 from __future__ import annotations
@@ -76,6 +80,8 @@ from audio_suite_shared.constants import default_max_workers
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from channel_tools.app import ChannelToolsApp
 from channel_tools.core import parameters
+from duplicate_finder.core import parameters as duplicate_parameters
+from duplicate_finder.core.disposition import LABELS as DUPLICATE_LABELS
 from file_reorganizer.core.defaults import DEFAULT_SPECIFIC, DEFAULT_VARIOUS
 from master_driver.ui.cards import channel_tools_card
 from music_format_converter.core.formats import ALL_OUTPUT_FORMATS
@@ -141,7 +147,7 @@ SURFACES: tuple[Surface, ...] = (
         "Phase 4 wave not started",
     ),
     Surface("Spectral Viewer", "§5.9", "live"),
-    Surface("Duplicate Finder", "§5.10", "deferred", "Phase 4 wave not started"),
+    Surface("Duplicate Finder", "§5.10", "live"),
     Surface("Restoration (Declip)", "§5.11", "live"),
     Surface("Spectral Repair", "§5.12", "live"),
     Surface("Tag-Based File Reorganizer", "§5.13", "live"),
@@ -842,6 +848,36 @@ EXPECTED_SPECTRAL_VIEWER: tuple[Control, ...] = (
 )
 
 
+#: Shared Duplicate Finder hint captions shown on both surfaces.
+DUPLICATE_FINDER_HINT = DUPLICATE_LABELS["quarantine"]
+DUPLICATE_FINDER_DELETE_HINT = DUPLICATE_LABELS["delete"]
+DUPLICATE_FINDER_QUARANTINE_HINT = duplicate_parameters.QUARANTINE_HINT
+
+#: The canonical Duplicate Finder contract from the plan's W4-8 row.
+EXPECTED_DUPLICATE_FINDER: tuple[Control, ...] = (
+    Control(
+        kind="choice",
+        label="Exact matching:",
+        choices=("off", "only", "also"),
+        default="off",
+    ),
+    Control(
+        kind="slider",
+        label="Similarity threshold:",
+        bounds=(0.02, 0.4),
+        step=0.01,
+        default=0.1,
+    ),
+    Control(
+        kind="choice",
+        label="On duplicate:",
+        choices=("quarantine", "delete", "asx-stub"),
+        default="quarantine",
+    ),
+    Control(kind="folder", label="Quarantine folder:", default=""),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1233,6 +1269,7 @@ class TestRegistry:
             "Music Format Converter",
             "Channel Tools",
             "Spectral Viewer",
+            "Duplicate Finder",
             "Restoration (Declip)",
             "Spectral Repair",
             "Tag-Based File Reorganizer",
@@ -4672,6 +4709,311 @@ class TestSpectralViewerParity:
         assert prefs.load_db_range() == "70"
 
 
+def _build_duplicate_finder_window(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tk.Toplevel:
+    """Build the Duplicate Finder window under the shared test parent."""
+    from duplicate_finder.ui.app import DuplicateFinderApp
+
+    monkeypatch.setattr(sys, "argv", ["Duplicate_Finder.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    DuplicateFinderApp(top)
+    return top
+
+
+def _duplicate_finder_state(parent: tk.Frame) -> Any:
+    """Return the card state variables the Duplicate Finder card reads."""
+    return SimpleNamespace(
+        module_toggles={"duplicate_finder": tk.BooleanVar(master=parent, value=True)},
+        duplicate_exact_mode=tk.StringVar(master=parent, value="off"),
+        duplicate_threshold=tk.StringVar(master=parent, value="0.1"),
+        duplicate_disposition=tk.StringVar(master=parent, value="quarantine"),
+        duplicate_quarantine_dir=tk.StringVar(master=parent, value=""),
+    )
+
+
+def _build_duplicate_finder_card(parent: tk.Frame) -> tk.Frame:
+    """Build the Duplicate Finder card with the state it reads."""
+    from master_driver.ui.cards import duplicate_finder_card
+
+    state = _duplicate_finder_state(parent)
+    frame = tk.Frame(parent)
+    frame.pack()
+    duplicate_finder_card.build(frame, state)
+    return frame
+
+
+class TestDuplicateFinderParity:
+    """W4-8: the Duplicate Finder window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from duplicate_finder.core import parameters as duplicate_parameters
+
+        specs = duplicate_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_DUPLICATE_FINDER
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_DUPLICATE_FINDER
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_DUPLICATE_FINDER
+        ]
+        assert specs[0].display_values() == ("off", "only", "also")
+        assert specs[1].minimum == 0.02 and specs[1].maximum == 0.4
+        assert specs[1].step == 0.01
+        assert specs[2].display_values() == (
+            "quarantine",
+            "delete",
+            "asx-stub",
+        )
+        assert [spec.saved_key for spec in specs] == [
+            "duplicate_exact_mode",
+            "duplicate_threshold",
+            "duplicate_disposition",
+            "duplicate_quarantine_dir",
+        ]
+        assert duplicate_parameters.STATE_VARIABLES == {
+            "exact_mode": "duplicate_exact_mode",
+            "threshold": "duplicate_threshold",
+            "disposition": "duplicate_disposition",
+            "quarantine_dir": "duplicate_quarantine_dir",
+        }
+        assert duplicate_parameters.WINDOW_VARIABLES == {
+            "exact_mode": "exact_mode",
+            "threshold": "threshold",
+            "disposition": "disposition",
+            "quarantine_dir": "quarantine_dir",
+        }
+        assert duplicate_parameters.QUARANTINE_DIALOG_TITLE == (
+            "Select Quarantine Folder"
+        )
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from duplicate_finder.cli import duplicates
+        from duplicate_finder.core import parameters as duplicate_parameters
+        from duplicate_finder.utils.cli_args import DuplicateFinderArgs
+
+        args = DuplicateFinderArgs()
+        assert args.exact_mode == duplicate_parameters.EXACT_MODE.default
+        assert args.threshold == float(duplicate_parameters.THRESHOLD.default)
+        assert args.disposition == duplicate_parameters.DISPOSITION.default
+        assert args.quarantine_dir == duplicate_parameters.QUARANTINE_DIR.default
+        assert args.exact_mode_given is False
+        assert args.threshold_given is False
+        assert args.disposition_given is False
+        assert args.quarantine_dir_given is False
+        click_defaults = {param.name: param.default for param in duplicates.params}
+        assert click_defaults["exact_mode"] == duplicate_parameters.EXACT_MODE.default
+        assert click_defaults["threshold"] == float(
+            duplicate_parameters.THRESHOLD.default
+        )
+        assert click_defaults["on_duplicate"] == (
+            duplicate_parameters.DISPOSITION.default
+        )
+        assert click_defaults["quarantine_dir"] is None
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_duplicate_finder_window(parent, monkeypatch)
+        try:
+            shared = [control for control in _controls(top) if control.label]
+            assert shared == list(EXPECTED_DUPLICATE_FINDER)
+            labels = _label_texts(top)
+            for control in EXPECTED_DUPLICATE_FINDER:
+                assert control.label in labels
+            assert DUPLICATE_FINDER_HINT in labels
+            assert DUPLICATE_FINDER_QUARANTINE_HINT in labels
+            assert "Browse" in _button_texts(top)
+            quarantine_label = next(
+                widget
+                for widget in _all_descendants(top)
+                if isinstance(widget, tk.Label)
+                and str(widget.cget("text")) == "Quarantine folder:"
+            )
+            row_buttons = [
+                str(child.cget("text"))
+                for child in quarantine_label.master.winfo_children()
+                if isinstance(child, tk.Button)
+            ]
+            assert row_buttons == ["Browse"]
+            assert "Comparison" not in labels
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        frame = _build_duplicate_finder_card(parent)
+        assert _controls(frame) == list(EXPECTED_DUPLICATE_FINDER)
+        labels = _label_texts(frame)
+        expected_labels = (
+            "Exact matching:",
+            "Similarity threshold:",
+            "On duplicate:",
+            "Quarantine folder:",
+        )
+        positions = [labels.index(label) for label in expected_labels]
+        assert positions == sorted(positions)
+        assert DUPLICATE_FINDER_HINT in labels
+        assert DUPLICATE_FINDER_QUARANTINE_HINT in labels
+        assert "Browse" in _button_texts(frame)
+        assert "Comparison" not in labels
+
+    def test_both_surfaces_show_the_shared_hints_and_grey_the_folder(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from duplicate_finder.ui.app import DuplicateFinderApp
+
+        monkeypatch.setattr(sys, "argv", ["Duplicate_Finder.pyw"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = DuplicateFinderApp(top)
+            assert DUPLICATE_FINDER_HINT in _label_texts(top)
+            assert DUPLICATE_FINDER_QUARANTINE_HINT in _label_texts(top)
+            frame = app._setup_frame
+            assert str(frame._quarantine_entry.cget("state")) == "normal"
+            assert str(frame._disposition_hint.cget("text")) == (DUPLICATE_FINDER_HINT)
+            app.disposition.set("delete")
+            assert str(frame._quarantine_entry.cget("state")) == "disabled"
+            assert str(frame._quarantine_browse.cget("state")) == "disabled"
+            assert str(frame._disposition_hint.cget("text")) == (
+                DUPLICATE_FINDER_DELETE_HINT
+            )
+        finally:
+            destroy_tk_tree(top)
+
+        state = _duplicate_finder_state(parent)
+        card = tk.Frame(parent)
+        card.pack()
+        from master_driver.ui.cards import duplicate_finder_card
+
+        duplicate_finder_card.build(card, state)
+        entry = next(
+            widget
+            for widget in _all_descendants(card)
+            if isinstance(widget, tk.Entry)
+            and str(widget.cget("textvariable")) == str(state.duplicate_quarantine_dir)
+        )
+        browse = next(
+            widget
+            for widget in _all_descendants(card)
+            if isinstance(widget, tk.Button) and str(widget.cget("text")) == "Browse"
+        )
+        assert str(entry.cget("state")) == "normal"
+        state.duplicate_disposition.set("delete")
+        assert str(entry.cget("state")) == "disabled"
+        assert str(browse.cget("state")) == "disabled"
+        assert DUPLICATE_FINDER_DELETE_HINT in _label_texts(card)
+
+    def test_both_browse_dialogs_use_the_shared_title(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from duplicate_finder.core import parameters as duplicate_parameters
+        from duplicate_finder.ui import rows as duplicate_rows
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            duplicate_rows.filedialog,
+            "askdirectory",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        from duplicate_finder.ui.app import DuplicateFinderApp
+
+        monkeypatch.setattr(sys, "argv", ["Duplicate_Finder.pyw"])
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = DuplicateFinderApp(top)
+            app._browse_quarantine_folder()
+            assert calls[-1]["title"] == duplicate_parameters.QUARANTINE_DIALOG_TITLE
+        finally:
+            destroy_tk_tree(top)
+
+        calls.clear()
+        frame = _build_duplicate_finder_card(parent)
+        browse = next(
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Button) and str(widget.cget("text")) == "Browse"
+        )
+        browse.invoke()
+        assert calls[-1]["title"] == duplicate_parameters.QUARANTINE_DIALOG_TITLE
+
+    def test_a_launcher_merge_is_run_only_and_a_user_edit_saves(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        import json
+
+        from duplicate_finder.ui.app import DuplicateFinderApp
+        from duplicate_finder.utils import config as prefs
+
+        music = isolated_preferences.parent / "music"
+        music.mkdir()
+        prefs.save_exact_mode("also")
+        prefs.save_threshold("0.08")
+        prefs.save_disposition("delete")
+        prefs.save_quarantine_dir(str(isolated_preferences.parent / "saved-q"))
+        before = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Duplicate_Finder.pyw",
+                str(music),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--threshold",
+                "0.25",
+                "--quarantine-dir",
+                "",
+                "--exact",
+                "only",
+            ],
+        )
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = DuplicateFinderApp(top)
+            top.update_idletasks()
+            top.update()
+            assert app.folder_path.get() == str(music)
+            assert app.exact_mode.get() == "only"
+            assert float(app.threshold.get()) == pytest.approx(0.25)
+            assert app.quarantine_dir.get() == ""
+            assert app.disposition.get() == "delete"
+            after = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            after.pop("duplicate_finder_window", None)
+            assert after == before
+
+            app.exact_mode.set("off")
+            app.threshold.set(0.3)
+            app.disposition.set("quarantine")
+            app.quarantine_dir.set("D:/user-q")
+        finally:
+            destroy_tk_tree(top)
+        assert prefs.load_exact_mode() == "off"
+        assert prefs.load_threshold() == "0.3"
+        assert prefs.load_disposition() == "quarantine"
+        assert prefs.load_quarantine_dir() == "D:/user-q"
+
+
 class TestLiveToolExternalCardSettings:
     """Audit: every live tool's parameter variables live in the shared store."""
 
@@ -4703,6 +5045,7 @@ class TestLiveToolExternalCardSettings:
             ("audio_joiner.core.parameters", set()),
             ("stem_separator.core.parameters", set()),
             ("spectral_viewer.core.parameters", set()),
+            ("duplicate_finder.core.parameters", set()),
             ("waveform_editor.core.parameters", set()),
         ],
     )

@@ -1,4 +1,7 @@
 """
+Changed in 4.1.0: W4-8 shares the four Duplicate Finder settings and locks
+their card-change, card-settings, external declaration and legacy-migration
+paths.
 Changed in 4.1.0: W4-7 shares the seven Spectral Viewer settings and locks
 their card-change, card-settings, external declaration and legacy-migration
 paths.
@@ -1036,7 +1039,7 @@ class TestCardSettingsPersistence:
         # Changed in 4.1.0: spectral_start_s moved to the shared tool store
         # (W4-7), so this generic card-settings round trip uses card keys.
         state.library_stats_incremental.set("Direct Scan")
-        state.duplicate_threshold.set("0.25")
+        state.cue_sheet_album_title.set("Round Trip")
         state.module_toggles["converter"].set(True)
         state.module_toggles["file_reorganizer"].set(True)
 
@@ -1045,7 +1048,7 @@ class TestCardSettingsPersistence:
         suite_config.load_card_settings(fresh)
 
         assert fresh.library_stats_incremental.get() == "Direct Scan"
-        assert fresh.duplicate_threshold.get() == "0.25"
+        assert fresh.cue_sheet_album_title.get() == "Round Trip"
         assert fresh.module_toggles["converter"].get() is True
         assert fresh.module_toggles["file_reorganizer"].get() is True
 
@@ -3762,6 +3765,106 @@ class TestSpectralViewerSharedPreferences:
 
     def test_the_seven_state_variables_are_declared_external(self) -> None:
         from spectral_viewer.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name
+
+
+class TestDuplicateFinderSharedPreferences:
+    """Changed in 4.1.0: W4-8 gives Duplicate Finder one saved store (D3)."""
+
+    def test_saved_values_seed_a_fresh_card_state(self, cfg_path, root) -> None:
+        from duplicate_finder.utils import config as prefs
+
+        prefs.save_exact_mode("only")
+        prefs.save_threshold("0.25")
+        prefs.save_disposition("delete")
+        prefs.save_quarantine_dir("D:/quarantine")
+
+        fresh = AppState(master=root)
+
+        assert fresh.duplicate_exact_mode.get() == "only"
+        assert fresh.duplicate_threshold.get() == "0.25"
+        assert fresh.duplicate_disposition.get() == "delete"
+        assert fresh.duplicate_quarantine_dir.get() == "D:/quarantine"
+
+    def test_a_card_change_saves_for_a_fresh_window(self, cfg_path, root) -> None:
+        import tkinter as tk
+
+        from duplicate_finder.utils import config as prefs
+        from master_driver.ui.cards import duplicate_finder_card
+
+        fresh = AppState(master=root)
+        frame = tk.Frame(root)
+        try:
+            duplicate_finder_card.build(frame, fresh)
+            fresh.duplicate_exact_mode.set("also")
+            fresh.duplicate_threshold.set("0.3")
+            fresh.duplicate_disposition.set("asx-stub")
+            fresh.duplicate_quarantine_dir.set("D:/card-quarantine")
+        finally:
+            frame.destroy()
+
+        assert prefs.load_exact_mode() == "also"
+        assert prefs.load_threshold() == "0.3"
+        assert prefs.load_disposition() == "asx-stub"
+        assert prefs.load_quarantine_dir() == "D:/card-quarantine"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, cfg_path, root) -> None:
+        from duplicate_finder.core import parameters
+
+        fresh = AppState(master=root)
+        fresh.duplicate_threshold.set("0.25")
+        fresh.duplicate_quarantine_dir.set("D:/card-quarantine")
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, cfg_path, root) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "duplicate_exact_mode": "only",
+                        "duplicate_threshold": "0.25",
+                        "duplicate_disposition": "delete",
+                        "duplicate_quarantine_dir": "D:/old-quarantine",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState(master=root)
+
+        assert fresh.duplicate_exact_mode.get() == "only"
+        assert fresh.duplicate_threshold.get() == "0.25"
+        assert fresh.duplicate_disposition.get() == "delete"
+        assert fresh.duplicate_quarantine_dir.get() == "D:/old-quarantine"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["duplicate_exact_mode"] == "only"
+        assert data["duplicate_threshold"] == "0.25"
+        assert data["duplicate_disposition"] == "delete"
+        assert data["duplicate_quarantine_dir"] == "D:/old-quarantine"
+        for key in (
+            "duplicate_exact_mode",
+            "duplicate_threshold",
+            "duplicate_disposition",
+            "duplicate_quarantine_dir",
+        ):
+            assert key not in data["card_settings"]
+
+    def test_the_four_state_variables_are_declared_external(self) -> None:
+        from duplicate_finder.core import parameters
 
         assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
             AppState.external_card_setting_names

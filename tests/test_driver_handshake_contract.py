@@ -18,6 +18,8 @@ round-trip with given flags, and the table holds 33 tools (21 driven, 12
 exceptions) (W3-6).
 Changed in 4.1.0: BPM Analyzer joins the driven table and its card options
 round-trip with their given flags (W3-5).
+Changed in 4.1.0: W4-8 adds the Duplicate Finder card-options round trip and
+moves the sample threshold into the shared 0.02-0.40 band.
 Changed in 4.1.0: the Spectral Viewer card's seven options round-trip with
 their given flags (W4-7).
 
@@ -164,7 +166,7 @@ class _DriverState:
         "album_genre_coverage": "50",
         "rg_apply_gain": False,
         "tempo_scheme": "Italian",
-        "duplicate_threshold": "0.9",
+        "duplicate_threshold": "0.25",
         "duplicate_exact_mode": "off",
         "dup_disposition": "quarantine",
         "duplicate_disposition": "quarantine",
@@ -796,6 +798,45 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.db_range_given is True
         assert parsed.n_fft_given is True
         assert parsed.cmap_given is True
+        assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_duplicate_finder_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W4-8: the card's four settings round-trip with their given flags."""
+        import duplicate_finder.utils.cli_args as duplicate_cli
+
+        state = _DriverState(tmp_path)
+        state.duplicate_exact_mode = _Var("also")
+        state.duplicate_threshold = _Var("0.25")
+        state.duplicate_disposition = _Var("delete")
+        state.duplicate_quarantine_dir = _Var(str(tmp_path / "quarantine"))
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for specs in (
+                arg_builder.build_enrich_args(state),
+                arg_builder.build_utility_args(state),
+            )
+            for _toggle, manifest, args in specs
+            if manifest.id == "duplicate_finder"
+        )
+
+        parsed = duplicate_cli.parse(["Duplicate_Finder.pyw", *argv])
+
+        assert parsed.exact_mode == "also"
+        assert parsed.threshold == pytest.approx(0.25)
+        assert parsed.disposition == "delete"
+        assert parsed.quarantine_dir == str(tmp_path / "quarantine")
+        assert parsed.exact_mode_given is True
+        assert parsed.threshold_given is True
+        assert parsed.disposition_given is True
+        assert parsed.quarantine_dir_given is True
         assert parsed.live_mode is True
         assert parsed.auto_start is True
         assert parsed.auto_end is True

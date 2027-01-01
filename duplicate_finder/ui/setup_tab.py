@@ -4,8 +4,8 @@
 
 The shared ``BaseSetupFrame`` supplies the title, the Run Controls strip (source
 row, Mode combobox, Browse, the driver's orchestration display) and the
-full-width start button; this module adds the two controls the tool owns: the
-similarity threshold and the quarantine folder.
+full-width start button; this module adds the controls the tool owns: exact
+matching, the similarity threshold, the disposition and the quarantine folder.
 
 Changed in 2.3.0: new duplicate-detection tool (backlog F-02): fingerprint distance,
 clustering, cache and quarantine.
@@ -24,23 +24,21 @@ explanations become Guide links (Phase 5).
 
 Changed in 3.7.0: Exact matching sits above Similarity threshold, since the
 mode decides whether the fingerprint threshold is used (D42).
+
+Changed in 4.1.0: W4-8 removes the Comparison group heading, builds the four
+rows with the shared window/card helpers and the canonical labels, and keeps
+the shared preference traces and disposition greying in ``ui/rows.py``.
 """
 
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
 from typing import Any, Callable
 
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.ui_common import BaseSetupFrame
 
-from ..core.disposition import DEFAULT_DISPOSITION, DISPOSITIONS, LABELS
-from ..core.models import (
-    EXACT_MODES,
-    THRESHOLD_MAX,
-    THRESHOLD_MIN,
-)
+from . import rows
 
 
 def build(
@@ -150,121 +148,82 @@ class _SetupFrame(BaseSetupFrame):
         super().__init__(parent, scrollable_options=True, **kwargs)
 
     def _build_options(self) -> None:
-        """Emit the similarity threshold and the quarantine destination."""
-        group = self.add_config_group("Comparison")
+        """Emit the four shared parameter rows in their canonical order."""
+        target = self.options_target
 
-        tk.Label(
-            group,
-            text="Exact matching:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w")
-
-        ttk.Combobox(
-            group,
-            textvariable=self._exact_mode,
-            state="readonly",
-            values=EXACT_MODES,
-            font=styles.FONT_BODY,
-        ).pack(fill="x", pady=(3, 2))
+        rows.exact_mode_row(
+            target,
+            self._exact_mode,
+            label_width=18,
+            combo_width=12,
+            pady=1,
+        )
         ui_common.GuideLink(
-            group,
+            target,
             "duplicate_finder.setup.exact",
             text="Guide: Exact matching",
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(0, 8))
+        ).pack(anchor="w", pady=(0, 6))
 
-        ui_common.slider_row(
-            group,
-            "Similarity threshold",
+        rows.threshold_row(
+            target,
             self._threshold,
-            THRESHOLD_MIN,
-            THRESHOLD_MAX,
-            0.01,
+            label_width=18,
+            length=120,
         )
         ui_common.GuideLink(
-            group,
+            target,
             "duplicate_finder.setup.threshold",
             text="Guide: Similarity threshold",
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(4, 8))
+        ).pack(anchor="w", pady=(4, 6))
 
-        tk.Label(
-            group,
-            text="On duplicate:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(6, 0))
-
-        disposition_combo = ttk.Combobox(
-            group,
-            textvariable=self._disposition,
-            state="readonly",
-            values=DISPOSITIONS,
-            font=styles.FONT_BODY,
+        disposition_combo = rows.disposition_row(
+            target,
+            self._disposition,
+            label_width=18,
+            combo_width=12,
+            pady=(4, 1),
         )
-        disposition_combo.pack(fill="x", pady=(3, 2))
         disposition_combo.bind(
             "<<ComboboxSelected>>",
             lambda _event: self._on_disposition_changed(self._disposition.get()),
         )
-        self._disposition_hint = tk.Label(
-            group,
-            text=LABELS[DEFAULT_DISPOSITION],
-            font=styles.FONT_CAPTION,
-            fg=styles.FG_SUB,
-            bg=styles.BG_WHITE,
-            anchor="w",
-            justify=tk.LEFT,
-            wraplength=760,
-        )
-        self._disposition_hint.pack(fill="x", pady=(0, 8))
+        self._disposition_hint = rows.disposition_hint(target)
 
-        quarantine_row = tk.Frame(group, bg=styles.BG_WHITE)
-        quarantine_row.pack(fill="x", pady=(6, 0))
-        tk.Label(
-            quarantine_row,
-            text="Quarantine folder:",
-            font=styles.FONT_BODY,
-            fg=styles.FG_MAIN,
-            bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT)
+        (
+            self._quarantine_entry,
+            self._quarantine_browse,
+            self._quarantine_caption,
+        ) = rows.quarantine_row(
+            target,
+            self._quarantine_dir,
+            self._on_browse_quarantine,
+            label_width=18,
+            entry_width=10,
+            pady=(2, 0),
+        )
+        self._quarantine_hint = rows.quarantine_hint(target)
+        rows.bind_disposition(
+            self._disposition,
+            entry=self._quarantine_entry,
+            browse=self._quarantine_browse,
+            caption=self._quarantine_caption,
+            hint=self._disposition_hint,
+        )
+
         ui_common.GuideLink(
-            quarantine_row,
+            target,
             "duplicate_finder.setup.quarantine",
             text="Guide: Quarantine folder",
             bg=styles.BG_WHITE,
-        ).pack(side=tk.LEFT, padx=(8, 0))
-
-        row = tk.Frame(group, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=3)
-        self._quarantine_entry = tk.Entry(
-            row,
-            textvariable=self._quarantine_dir,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        )
-        self._quarantine_entry.pack(side=tk.LEFT, fill="x", expand=True, padx=(0, 5))
-        self._quarantine_browse = tk.Button(
-            row,
-            text="Browse...",
-            bg=styles.get_main(),
-            fg="white",
-            font=styles.FONT_BUTTON,
-            command=self._on_browse_quarantine,
-        )
-        self._quarantine_browse.pack(side=tk.RIGHT)
-
+        ).pack(anchor="w", pady=(0, 4))
         ui_common.GuideLink(
-            self.options_target,
+            target,
             "duplicate_finder.safety",
             text="Guide: Safety and Recovery",
             bg=styles.BG_WHITE,
-        ).pack(anchor="w", pady=(6, 4))
+        ).pack(anchor="w", pady=(2, 4))
 
     def apply_disposition(self, value: str) -> None:
         """Apply the dependent control state for *value*.
@@ -276,7 +235,10 @@ class _SetupFrame(BaseSetupFrame):
         Args:
             value: The canonical disposition value now selected.
         """
-        quarantine = value == DEFAULT_DISPOSITION
-        self._quarantine_entry.config(state="normal" if quarantine else "disabled")
-        self._quarantine_browse.config(state="normal" if quarantine else "disabled")
-        self._disposition_hint.config(text=LABELS[value])
+        rows.apply_disposition(
+            value,
+            entry=self._quarantine_entry,
+            browse=self._quarantine_browse,
+            caption=self._quarantine_caption,
+            hint=self._disposition_hint,
+        )

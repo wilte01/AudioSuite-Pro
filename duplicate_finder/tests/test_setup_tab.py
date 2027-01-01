@@ -12,6 +12,10 @@ safety Guide links.
 Changed in 3.7.0: locks the dependency order through visible pack/grid layout
 order - Exact matching above Similarity threshold, and On duplicate above the
 quarantine folder it enables (D42).
+
+Changed in 4.1.0: W4-8 removes the Comparison group heading, uses the shared
+row builders and canonical labels on both surfaces, and keeps the settings in
+the scrolling column.
 """
 
 from __future__ import annotations
@@ -73,7 +77,11 @@ class TestSetupScrolls:
             if isinstance(child, tk.LabelFrame)
         }
 
-        assert groups == {"Comparison"}
+        assert groups == set()
+        texts = layout_texts(body.inner)
+        assert "Comparison" not in texts
+        assert "Similarity threshold:" in texts
+        assert "Quarantine folder:" in texts
 
     def test_the_start_button_is_outside_the_scrolling_column(
         self, parent: tk.Frame

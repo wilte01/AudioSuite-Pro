@@ -802,11 +802,16 @@ audiosuite duplicates <directory> [--on-duplicate MODE] [--threshold F] [--exact
 **Options:**
 
 - `--dry` / `--live` — Report the duplicate groups only, or handle the extra copies (default: live)
-- `--on-duplicate [quarantine|delete|asx-stub]` — what a live run does with each duplicate (default: quarantine): move it to the quarantine folder, send it to the Recycle Bin, or replace it with a restorable ASX stub
-- `--threshold F` — maximum bit-error rate for two fingerprints to count as one recording (default: 0.1)
-- `--exact [off|only|also]` — exact matching beside the fingerprint comparison (default: off): `only` groups files whose bytes or decoded samples are identical and skips fingerprinting entirely; `also` reports both kinds in one run. Hashing decodes each file, so the exact modes cost more time than a fingerprint scan.
-- `--quarantine-dir DIR` — where a live run moves duplicates; defaults to a `duplicate_quarantine` folder inside the scanned directory
+- `--on-duplicate [quarantine|delete|asx-stub]` — what a live run does with each duplicate (default: quarantine): move it to the quarantine folder, send it to the Recycle Bin, or replace it with a restorable ASX stub. Omitting the flag uses the saved setting.
+- `--threshold F` — maximum bit-error rate for two fingerprints to count as one recording (default: 0.1). Omitting the flag uses the saved setting; the slider range is 0.02-0.40 in steps of 0.01, and an out-of-range or off-step value is refused, not rounded.
+- `--exact [off|only|also]` — exact matching beside the fingerprint comparison (default: off): `only` groups files whose bytes or decoded samples are identical and skips fingerprinting entirely; `also` reports both kinds in one run. Hashing decodes each file, so the exact modes cost more time than a fingerprint scan. Omitting the flag uses the saved setting.
+- `--quarantine-dir DIR` — where a live run moves duplicates. Omitting the flag uses the saved folder; a blank value (`--quarantine-dir ""`) clears it for that run only and uses a `duplicate_quarantine` folder inside the scanned directory
 - `--cache PATH` — the fingerprint cache file; defaults to `duplicate_cache.db` in the suite's cache directory
+
+Omitted options use the saved window or card values; an explicit flag overrides its
+own setting for that run only and saves nothing. `--threshold` must be on the
+0.01 slider step and inside 0.02-0.40; an off-step or out-of-range value is
+refused, not rounded.
 
 Quarantine moves the non-keepers and records each move in the suite's undo
 history. Delete and `asx-stub` send them to the Recycle Bin instead; neither

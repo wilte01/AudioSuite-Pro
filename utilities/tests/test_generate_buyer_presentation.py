@@ -165,6 +165,12 @@ W4-7 audit figures.
 
 Changed in 4.1.0: locks the buyer deck's coverage-floor card to pyproject.toml's
 fail_under and refreshes the sale-pack figures for the raised-floor tree.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Duplicate Finder
+parameter parity (W4-8) (207,487 production lines, 277,460 test lines,
+484,947 total, 18,160 collected tests, 639 modules, 63,415 Markdown lines,
+replacement range £312k - 909k, central ~485k) and adds the superseded W4-7
+audit figures.
 """
 
 from __future__ import annotations
@@ -1105,7 +1111,7 @@ SUPERSEDED_FIGURES = (
     "11,954",
     "205,590",
     "272,677",
-    "273k",
+    # 273k is a live current fraction (30% of the high band).
     "478,267",
     "14,417",
     "630",
@@ -1176,6 +1182,32 @@ SUPERSEDED_FIGURES = (
     "905,404",
     "6,898",
     "12,072",
+    "206,981",
+    "275,931",
+    "482,912",
+    "18,071",
+    "14,537",
+    "63,337",
+    "1,852",
+    "636",
+    # 207,000 and 207k are live current production roundings.
+    # They remain here only as historical context, not active matches.
+    "276k",
+    "6,899",
+    "8,780",
+    "12,073",
+    "310,443",
+    "905,460",
+    "310,000",
+    "905,000",
+    "483,000",
+    "£310k - 905k",
+    "£310k / £483k / £905k",
+    "310k",
+    "905k",
+    "483k",
+    "£31k–£272k",
+    "£72k–£120k",
 )
 
 

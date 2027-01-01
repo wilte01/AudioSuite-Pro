@@ -22,10 +22,18 @@ thread).
 Changed in 2.9.0: the worker thread is started by ``SuiteApp._start_worker``,
 so the tests patch ``suite_app.threading`` rather than this window's module
 (D31).
+
+Changed in 4.1.0: W4-8 seeds the window from the shared saved store, keeps
+launcher values run-only, saves user edits and refuses an off-step threshold
+with the shared slider message.
 """
 
 from __future__ import annotations
 
+import json
+import sys
+import tkinter as tk
+from collections.abc import Generator
 from pathlib import Path
 from queue import SimpleQueue
 from typing import Any
@@ -35,7 +43,8 @@ import pytest
 
 from audio_suite_shared import suite_app
 from audio_suite_shared.event_pump import DEFAULT_POLL_MS
-from duplicate_finder.core.disposition import DEFAULT_DISPOSITION
+from duplicate_finder.core import parameters
+from duplicate_finder.core.disposition import DEFAULT_DISPOSITION, LABELS
 from duplicate_finder.core.models import DEFAULT_THRESHOLD
 from duplicate_finder.ui import app as app_module
 from duplicate_finder.ui.app import (
@@ -45,7 +54,9 @@ from duplicate_finder.ui.app import (
     RUN_REPORT_LIVE,
     DuplicateFinderApp,
 )
+from duplicate_finder.utils import config as prefs
 from duplicate_finder.utils.cli_args import DuplicateFinderArgs
+from tests.tk_cleanup import destroy_tk_tree
 
 
 def shell(
@@ -412,6 +423,22 @@ class TestStartValidation:
         DuplicateFinderApp.start_processing(app)
 
         assert "Invalid Threshold" in str(dialogs.showerror.call_args)
+        assert "Similarity threshold must be between 0.02 and 0.4." in str(
+            dialogs.showerror.call_args
+        )
+        assert app.start_btn.config.call_count == 0
+
+    def test_an_off_step_threshold_is_refused(
+        self, tmp_path: Path, dialogs: MagicMock
+    ) -> None:
+        app = shell(folder=str(tmp_path), threshold=0.105)
+
+        DuplicateFinderApp.start_processing(app)
+
+        assert "Invalid Threshold" in str(dialogs.showerror.call_args)
+        assert "Similarity threshold must be in steps of 0.01." in str(
+            dialogs.showerror.call_args
+        )
         assert app.start_btn.config.call_count == 0
 
     def test_the_quarantine_folder_cannot_be_the_scanned_folder(
@@ -471,12 +498,17 @@ class TestDriverOptions:
                 disposition="delete",
                 exact_mode="only",
                 auto_end=True,
+                threshold_given=True,
+                quarantine_dir_given=True,
+                disposition_given=True,
+                exact_mode_given=True,
             )
         )
 
         app.threshold.set.assert_called_once_with(0.05)
         app.quarantine_dir.set.assert_called_once_with("D:/q")
         app.exact_mode.set.assert_called_once_with("only")
+        app.disposition.set.assert_called_once_with("delete")
         assert app.auto_end is True
 
     def test_an_absent_option_leaves_the_control_alone(self) -> None:
@@ -487,7 +519,27 @@ class TestDriverOptions:
         app.threshold.set.assert_not_called()
         app.quarantine_dir.set.assert_not_called()
         app.exact_mode.set.assert_not_called()
+        app.disposition.set.assert_not_called()
+        app._setup_frame.apply_disposition.assert_not_called()
         assert app.auto_end is False
+
+    def test_a_given_blank_quarantine_folder_clears_the_saved_path(self) -> None:
+        app = shell()
+
+        app._apply_tool_cli_options(
+            DuplicateFinderArgs(quarantine_dir="", quarantine_dir_given=True)
+        )
+
+        app.quarantine_dir.set.assert_called_once_with("")
+
+    def test_a_given_whitespace_quarantine_folder_is_trimmed_to_blank(self) -> None:
+        app = shell()
+
+        app._apply_tool_cli_options(
+            DuplicateFinderArgs(quarantine_dir="   ", quarantine_dir_given=True)
+        )
+
+        app.quarantine_dir.set.assert_called_once_with("")
 
 
 class TestDispositionPrefill:
@@ -507,7 +559,9 @@ class TestDispositionPrefill:
         app = shell()
 
         app._apply_tool_cli_options(
-            DuplicateFinderArgs(threshold=0.0, disposition="delete")
+            DuplicateFinderArgs(
+                threshold=0.0, disposition="delete", disposition_given=True
+            )
         )
 
         app.disposition.set.assert_called_once_with("delete")
@@ -545,6 +599,111 @@ class TestDispositionPrefill:
 
         dialogs.askyesno.assert_not_called()
         thread.assert_called_once()
+
+
+@pytest.fixture()
+def app_root(root: tk.Tk) -> Generator[tk.Toplevel, None, None]:
+    """A fresh withdrawn Toplevel off the shared hidden Tk root."""
+    top = tk.Toplevel(root)
+    top.withdraw()
+    try:
+        yield top
+    finally:
+        destroy_tk_tree(top)
+
+
+class TestSharedPreferences:
+    """Changed in 4.1.0: W4-8 saved store, run-only overrides, user edits."""
+
+    def test_saved_values_seed_the_window(
+        self, app_root: tk.Toplevel, isolated_preferences: Path
+    ) -> None:
+        prefs.save_exact_mode("only")
+        prefs.save_threshold("0.25")
+        prefs.save_disposition("delete")
+        prefs.save_quarantine_dir("D:/saved-q")
+
+        window = DuplicateFinderApp(app_root, apply_argv=False)
+
+        assert window.exact_mode.get() == "only"
+        assert float(window.threshold.get()) == pytest.approx(0.25)
+        assert window.disposition.get() == "delete"
+        assert window.quarantine_dir.get() == "D:/saved-q"
+        frame = window._setup_frame
+        assert str(frame._quarantine_entry.cget("state")) == "disabled"
+        assert str(frame._disposition_hint.cget("text")) == LABELS["delete"]
+
+    def test_startup_does_not_write_the_config(
+        self, app_root: tk.Toplevel, isolated_preferences: Path
+    ) -> None:
+        DuplicateFinderApp(app_root, apply_argv=False)
+
+        data = (
+            json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            if isolated_preferences.exists()
+            else {}
+        )
+        for spec in parameters.PARAMETERS:
+            assert spec.saved_key not in data
+        assert "card_settings" not in data
+
+    def test_launcher_overrides_are_run_only(
+        self,
+        app_root: tk.Toplevel,
+        isolated_preferences: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        prefs.save_exact_mode("only")
+        prefs.save_threshold("0.2")
+        prefs.save_disposition("delete")
+        prefs.save_quarantine_dir("D:/saved-q")
+        before = isolated_preferences.read_text(encoding="utf-8")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Duplicate_Finder.pyw",
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--threshold",
+                "0.25",
+                "--quarantine-dir",
+                "",
+                "--exact",
+                "also",
+            ],
+        )
+
+        window = DuplicateFinderApp(app_root, apply_argv=True)
+
+        assert window.exact_mode.get() == "also"
+        assert float(window.threshold.get()) == pytest.approx(0.25)
+        assert window.quarantine_dir.get() == ""
+        assert window.disposition.get() == "delete"
+        after = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        after.pop("duplicate_finder_window", None)
+        assert after == json.loads(before)
+
+    def test_user_edits_save_the_shared_store(
+        self, app_root: tk.Toplevel, isolated_preferences: Path
+    ) -> None:
+        window = DuplicateFinderApp(app_root, apply_argv=False)
+
+        window.exact_mode.set("also")
+        window.threshold.set(0.3)
+        window.disposition.set("delete")
+        window.quarantine_dir.set("D:/user-q")
+
+        assert prefs.load_exact_mode() == "also"
+        assert prefs.load_threshold() == "0.3"
+        assert prefs.load_disposition() == "delete"
+        assert prefs.load_quarantine_dir() == "D:/user-q"
+        data = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        for spec in parameters.PARAMETERS:
+            assert spec.saved_key in data
 
 
 class TestPresets:

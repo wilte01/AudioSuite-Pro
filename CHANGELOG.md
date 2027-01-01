@@ -23,6 +23,26 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Duplicate Finder window, card and command line now show the same controls
+  and one saved store.** Both surfaces show `Exact matching:`, `Similarity
+  threshold:` (slider 0.02 to 0.40 in steps of 0.01), `On duplicate:` with its
+  hint line and `Quarantine folder:` with its hint line and `Browse` button
+  (dialog title `Select Quarantine Folder`), in that order. The window's old
+  `Comparison` group heading and its old `Browse...` label on the quarantine
+  folder row are gone, the card's old `Similarity (0.02–0.40):` and
+  `Quarantine folder (blank: default):` labels are gone, and both surfaces now
+  grey the quarantine
+  folder, its caption and Browse the same way when the handling is not
+  quarantine. All four settings share one saved value between the window,
+  card, launcher and `audiosuite duplicates`, so each surface opens on the
+  value the other last saved; a change saves at once, including choosing a
+  quarantine folder with Browse, and opening a window or starting a run saves
+  nothing. Omitted command-line options use the saved value; a given option,
+  launcher flag or batch value overrides only that run and saves nothing,
+  including a blank `--quarantine-dir ""` which uses the default folder for
+  that run. `--threshold` must be between 0.02 and 0.40 on the 0.01 slider
+  step; an out-of-range or off-step value is refused, not rounded. Old nested
+  card values move to the shared store.
 - **Spectral Viewer window, card and command line now show the same controls
   and one saved store.** Both surfaces show `Export folder (optional):` with
   Browse (dialog title `Select Spectrogram Export Folder`), one `Time (s):` row

@@ -22,11 +22,16 @@ than a guess.
 
 Changed in 2.3.0: new duplicate-detection tool (backlog F-02): fingerprint distance,
 clustering, cache and quarantine.
+
+Changed in 4.1.0: W4-8 points the shared preference store at a scratch file
+for every Duplicate Finder test, so saved window/card values cannot leak
+between tests or reach the developer's config.
 """
 
 from __future__ import annotations
 
 import shutil
+from collections.abc import Generator
 from pathlib import Path
 
 import numpy as np
@@ -175,6 +180,27 @@ def _isolated_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     this reason: a test run must not read or write the developer's real cache.
     """
     monkeypatch.setenv("AUDIOSUITE_DUPLICATE_CACHE", str(tmp_path / "cache.db"))
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Path, None, None]:
+    """Point the shared preference store at a scratch file.
+
+    The window, card and command now read and save the shared Duplicate Finder
+    settings, so every test in this package must stay off the real config.
+    """
+    from audio_suite_shared import suite_config
+
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 @pytest.fixture(scope="module")

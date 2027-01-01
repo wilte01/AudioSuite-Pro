@@ -4348,7 +4348,9 @@ class TestDependencyOrderCards:
         duplicate_finder_card.build(parent, state)
         texts = self._texts(parent)
 
-        self._assert_order(texts, "Exact matching:", "Similarity (", "On duplicate:")
+        self._assert_order(
+            texts, "Exact matching:", "Similarity threshold:", "On duplicate:"
+        )
 
     def test_fingerprinter_path_and_api_key_mirror_the_window(self, parent, root):
         from master_driver.ui.cards import fingerprinter_card

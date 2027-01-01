@@ -1,6 +1,8 @@
 # Changed in 3.8.0: new AST lock (WP-12 Part A) - every CLI read of a saved GUI
 # preference must sit behind an explicit option; reads through dotted import
 # chains and attribute chains are detected too.
+# Changed in 4.1.0: W4-8 adds Duplicate Finder's saved-setting reads through
+# resolve_run_settings, gated by all four explicit options.
 # Changed in 4.1.0: W4-7 adds Spectral Viewer's saved-setting reads through
 # resolve_run_settings, gated by all seven explicit options.
 # Changed in 4.1.0: W4-6 adds Waveform Editor's saved-setting reads.
@@ -127,6 +129,18 @@ PREFERENCE_FLAGS: dict[str, tuple[tuple[str, ...], ...]] = {
     "load_mix": (("--mix", "--no-mix"),),
     "load_edits": (("--edit",),),
     "load_in_place": (("--in-place", "--no-in-place"),),
+}
+
+#: Module-specific requirements for accessors whose name is shared by more
+#: than one tool.  Checked before ``PREFERENCE_FLAGS`` so each CLI must declare
+#: its own explicit options.
+MODULE_PREFERENCE_FLAGS: dict[tuple[str, str], tuple[tuple[str, ...], ...]] = {
+    ("duplicate_finder/cli.py", "resolve_run_settings"): (
+        ("--threshold",),
+        ("--quarantine-dir",),
+        ("--on-duplicate",),
+        ("--exact",),
+    ),
 }
 
 #: Shared cli_base decorators that add option flags without a literal
@@ -314,7 +328,9 @@ def lock_violations_for_source(source: str, name: str = "<string>") -> list[str]
     flags = declared_option_flags(source, name)
     violations: list[str] = []
     for accessor in find_preference_reads(source, name):
-        requirements = PREFERENCE_FLAGS.get(accessor)
+        requirements = MODULE_PREFERENCE_FLAGS.get(
+            (name, accessor), PREFERENCE_FLAGS.get(accessor)
+        )
         if requirements is None:
             violations.append(
                 f"{name}: reads saved preference {accessor!r} with no flag map; "
@@ -381,6 +397,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("audio_joiner/cli.py", "load_order"),
         ("audio_joiner/cli.py", "load_output"),
         ("channel_tools/cli.py", "load_operation"),
+        ("duplicate_finder/cli.py", "resolve_run_settings"),
         ("file_reorganizer/cli.py", "load_settings"),
         ("genre_sync/cli.py", "load_recursive"),
         ("restoration/cli.py", "load_crackle_max_ms"),
@@ -452,6 +469,25 @@ class TestRepositoryLock:
 
         assert KNOWN_READERS <= set(reads)
         assert {accessor for _module, accessor in reads} <= set(PREFERENCE_FLAGS)
+
+    def test_module_specific_flags_override_the_global_map(self) -> None:
+        source = (
+            "from duplicate_finder.utils import config as prefs\r\n"
+            "@click.command()\r\n"
+            "@click.option('--threshold')\r\n"
+            "@click.option('--quarantine-dir')\r\n"
+            "@click.option('--on-duplicate')\r\n"
+            "@click.option('--exact')\r\n"
+            "def main(threshold, quarantine_dir, on_duplicate, exact):\r\n"
+            "    prefs.resolve_run_settings({}, set())\r\n"
+        )
+        assert lock_violations_for_source(source, "duplicate_finder/cli.py") == []
+        partial = source.replace("@click.option('--exact')\r\n", "")
+        violations = lock_violations_for_source(partial, "duplicate_finder/cli.py")
+        assert violations == [
+            "duplicate_finder/cli.py: reads saved preference "
+            "'resolve_run_settings' but declares no --exact option"
+        ]
 
     def test_the_scanned_module_set_includes_tool_and_shared_cli_modules(self) -> None:
         relative = {

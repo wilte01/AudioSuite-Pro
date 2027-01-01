@@ -10,6 +10,10 @@ clustering, cache and quarantine.
 
 Changed in 2.4.1: ``looks_like_driver_argv`` now requires the mode flag plus
 an orchestration token, so a bare ``--dry`` is no longer a handshake (WP-4).
+
+Changed in 4.1.0: W4-8 records a ``*_given`` flag per option, derives the
+defaults from the shared specs and refuses thresholds outside the shared
+0.02-0.40 band or off its 0.01 step through ``slider_value_error``.
 """
 
 from __future__ import annotations
@@ -87,6 +91,7 @@ class TestToolOptions:
         )
 
         assert args.threshold == pytest.approx(0.05)
+        assert args.threshold_given is True
 
     def test_quarantine_folder_is_parsed(self, tmp_path: Path) -> None:
         args = _parse(
@@ -99,6 +104,20 @@ class TestToolOptions:
         )
 
         assert args.quarantine_dir == "D:/quarantine"
+        assert args.quarantine_dir_given is True
+
+    def test_a_blank_quarantine_folder_is_still_given(self, tmp_path: Path) -> None:
+        args = _parse(
+            str(tmp_path),
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--quarantine-dir",
+            "",
+        )
+
+        assert args.quarantine_dir == ""
+        assert args.quarantine_dir_given is True
 
     def test_both_options_are_parsed_in_either_order(self, tmp_path: Path) -> None:
         args = _parse(
@@ -120,16 +139,33 @@ class TestToolOptions:
         )
 
         assert args.threshold == DEFAULT_THRESHOLD
+        assert args.threshold_given is False
 
     def test_exact_mode_is_parsed(self, tmp_path: Path) -> None:
         args = _parse(str(tmp_path), "--live", "--start", "--end", "--exact", "also")
 
         assert args.exact_mode == "also"
+        assert args.exact_mode_given is True
 
     def test_exact_mode_defaults_to_off(self, tmp_path: Path) -> None:
         args = _parse(str(tmp_path), "--dry", "--no-start", "--no-end")
 
         assert args.exact_mode == "off"
+        assert args.exact_mode_given is False
+        assert args.quarantine_dir_given is False
+
+    def test_disposition_is_parsed_and_marked_given(self, tmp_path: Path) -> None:
+        args = _parse(
+            str(tmp_path),
+            "--dry",
+            "--no-start",
+            "--no-end",
+            "--on-duplicate",
+            "stub",
+        )
+
+        assert args.disposition == "asx-stub"
+        assert args.disposition_given is True
 
     def test_the_display_only_flags_are_accepted(self, tmp_path: Path) -> None:
         args = _parse(
@@ -154,7 +190,7 @@ class TestValidation:
 
         assert exit_info.value.code == 1
 
-    @pytest.mark.parametrize("threshold", ["0", "1.5", "-0.1"])
+    @pytest.mark.parametrize("threshold", ["0", "0.01", "0.41", "1.5", "-0.1"])
     def test_an_out_of_range_threshold_exits(
         self, tmp_path: Path, threshold: str
     ) -> None:
@@ -166,6 +202,33 @@ class TestValidation:
                 "--no-end",
                 "--threshold",
                 threshold,
+            )
+
+        assert exit_info.value.code == 1
+
+    @pytest.mark.parametrize("threshold", ["0.025", "0.105"])
+    def test_an_off_step_threshold_exits(self, tmp_path: Path, threshold: str) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--threshold",
+                threshold,
+            )
+
+        assert exit_info.value.code == 1
+
+    def test_an_unknown_disposition_exits(self, tmp_path: Path) -> None:
+        with pytest.raises(SystemExit) as exit_info:
+            _parse(
+                str(tmp_path),
+                "--dry",
+                "--no-start",
+                "--no-end",
+                "--on-duplicate",
+                "bogus",
             )
 
         assert exit_info.value.code == 1
@@ -183,12 +246,13 @@ class TestValidation:
 
         assert exit_info.value.code == 1
 
-    def test_a_full_threshold_is_allowed(self, tmp_path: Path) -> None:
+    def test_the_top_of_the_band_is_allowed(self, tmp_path: Path) -> None:
         args = _parse(
-            str(tmp_path), "--dry", "--no-start", "--no-end", "--threshold", "1"
+            str(tmp_path), "--dry", "--no-start", "--no-end", "--threshold", "0.4"
         )
 
-        assert args.threshold == 1.0
+        assert args.threshold == 0.4
+        assert args.threshold_given is True
 
 
 class TestLooksLikeDriverArgv:

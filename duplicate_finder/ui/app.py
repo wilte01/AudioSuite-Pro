@@ -1,3 +1,6 @@
+# Changed in 4.1.0: W4-8 seeds the window from the shared saved store,
+# applies run-only launcher overrides, traces user edits and validates the
+# threshold with the shared slider rule.
 # Changed in 3.5.1: the Setup heading opens the guide's Overview through a
 # Guide link; the run summary leaves the window.
 # Changed in 2.6.0: exact-duplicate mode (F-E9) — the Setup control, the driver
@@ -66,10 +69,12 @@ from audio_suite_shared import suite_config as _suite_config
 from audio_suite_shared.batch_undo import active_batch
 from audio_suite_shared.cli_helpers import UniversalCLIHandler
 from audio_suite_shared.exceptions import handle_audio_errors
+from audio_suite_shared.parameter_spec import slider_value_error
 from audio_suite_shared.run_outcome import record_caveats, shortfall
 from audio_suite_shared.styles import bootstrap_theme
 from audio_suite_shared.suite_app import SuiteApp
 
+from ..core import parameters
 from ..core.disposition import (
     DEFAULT_DISPOSITION,
     label_for,
@@ -81,9 +86,10 @@ from ..core.file_processor import (
     default_quarantine_dir,
     run_duplicate_scan,
 )
-from ..core.models import DEFAULT_EXACT_MODE, DEFAULT_THRESHOLD, ScanSettings
+from ..core.models import ScanSettings
 from ..utils import cli_args
-from . import setup_tab
+from ..utils import config as prefs
+from . import rows, setup_tab
 
 logger = logging.getLogger(__name__)
 
@@ -155,10 +161,12 @@ class DuplicateFinderApp(SuiteApp):
         """
         self.folder_path: tk.StringVar = tk.StringVar()
         self.run_mode: tk.StringVar = tk.StringVar(value=DRY_RUN)
-        self.threshold: tk.DoubleVar = tk.DoubleVar(value=DEFAULT_THRESHOLD)
-        self.quarantine_dir: tk.StringVar = tk.StringVar()
-        self.disposition: tk.StringVar = tk.StringVar(value=DEFAULT_DISPOSITION)
-        self.exact_mode: tk.StringVar = tk.StringVar(value=DEFAULT_EXACT_MODE)
+        self.threshold: tk.DoubleVar = tk.DoubleVar(value=float(prefs.load_threshold()))
+        self.quarantine_dir: tk.StringVar = tk.StringVar(
+            value=prefs.load_quarantine_dir()
+        )
+        self.disposition: tk.StringVar = tk.StringVar(value=prefs.load_disposition())
+        self.exact_mode: tk.StringVar = tk.StringVar(value=prefs.load_exact_mode())
 
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
@@ -176,6 +184,7 @@ class DuplicateFinderApp(SuiteApp):
         super().__init__(root)
         if apply_argv:
             self._apply_cli_args(cli_args.parse())
+        rows.trace_window_preferences(self)
 
         self.root.update_idletasks()
 
@@ -214,7 +223,7 @@ class DuplicateFinderApp(SuiteApp):
         self._refresh_preset_list = widgets.get("refresh_preset_list")
         self._setup_frame = widgets.get("setup_frame")
         self.controls_panel = widgets["controls_panel"]
-        self._set_disposition(DEFAULT_DISPOSITION)
+        self._set_disposition(self.disposition.get())
 
     # ── CLI handling ───────────────────────────────────────────────────
 
@@ -245,6 +254,7 @@ class DuplicateFinderApp(SuiteApp):
             parsed,
             folder_var=self.folder_path,
             auto_start_func=self.start_processing,
+            apply_app_specific=False,
         )
         if should_auto_start:
             self.root.after(1500, self.start_processing)
@@ -255,13 +265,16 @@ class DuplicateFinderApp(SuiteApp):
         Args:
             parsed: The per-tool ``cli_args.parse()`` dataclass.
         """
-        if parsed.threshold:
+        if getattr(parsed, "threshold_given", False):
             self.threshold.set(float(parsed.threshold))
-        if parsed.quarantine_dir:
-            self.quarantine_dir.set(parsed.quarantine_dir)
-        if parsed.exact_mode:
+        if getattr(parsed, "quarantine_dir_given", False):
+            self.quarantine_dir.set(
+                parameters.normalize_quarantine_dir(parsed.quarantine_dir)
+            )
+        if getattr(parsed, "exact_mode_given", False):
             self.exact_mode.set(parsed.exact_mode)
-        self._set_disposition(parsed.disposition)
+        if getattr(parsed, "disposition_given", False):
+            self._set_disposition(parsed.disposition)
         self.auto_end = bool(parsed.auto_end)
 
     # ── User actions ──────────────────────────────────────────────────
@@ -275,12 +288,8 @@ class DuplicateFinderApp(SuiteApp):
         )
 
     def _browse_quarantine_folder(self) -> None:
-        """Browse for the quarantine folder, remembering the choice."""
-        self._browse_folder_standard(
-            title="Select Quarantine Folder",
-            path_variable=self.quarantine_dir,
-            save_last_dir=False,
-        )
+        """Browse for the quarantine folder through the shared dialog helper."""
+        rows.browse_quarantine_folder(self.quarantine_dir)
 
     def _set_disposition(self, value: str) -> None:
         """Apply a disposition everywhere the choice is reflected.
@@ -321,13 +330,12 @@ class DuplicateFinderApp(SuiteApp):
             )
             return
 
-        threshold = float(self.threshold.get())
-        if not 0.0 < threshold <= 1.0:
-            messagebox.showerror(
-                "Invalid Threshold",
-                "The similarity threshold must be greater than 0 and at most 1.",
-            )
+        raw_threshold = self.threshold.get()
+        threshold_problem = slider_value_error(parameters.THRESHOLD, raw_threshold)
+        if threshold_problem:
+            messagebox.showerror("Invalid Threshold", threshold_problem)
             return
+        threshold = float(raw_threshold)
 
         dry_run = self.run_mode.get() == DRY_RUN
         disposition = normalize(self.disposition.get())

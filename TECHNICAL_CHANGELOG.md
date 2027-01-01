@@ -17,6 +17,57 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Duplicate Finder parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-8).** New
+  `duplicate_finder/core/parameters.py` holds the four ordered specs
+  (`EXACT_MODE`, `THRESHOLD`, `DISPOSITION`, `QUARANTINE_DIR`), their
+  canonical labels (`Exact matching:`, `Similarity threshold:`, `On
+  duplicate:`, `Quarantine folder:`), shared saved keys
+  (`duplicate_exact_mode`, `duplicate_threshold`, `duplicate_disposition`,
+  `duplicate_quarantine_dir`), defaults, choices, the 0.02-0.40 bounds with
+  0.01 step, `QUARANTINE_DIALOG_TITLE`, `QUARANTINE_HINT`, `STATE_VARIABLES`,
+  `WINDOW_VARIABLES`, `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES`,
+  normalisers and `option_errors`/`options_error` built on
+  `slider_value_error`. New `duplicate_finder/utils/config.py` reads and saves
+  all four values through `suite_config.load_tool_preference` with the old
+  nested card keys as fallback and exposes `PREFERENCE_SAVERS`,
+  `SAVED_RUN_VALUES` and `resolve_run_settings`. New
+  `duplicate_finder/ui/rows.py` shares the exact-mode and disposition choice
+  rows, threshold slider, disposition hint built on `wrapping_caption_label`,
+  quarantine folder row with shared Browse text and dialog helper, quarantine
+  hint, canonical disposition greying/disable trace, and idempotent
+  `trace_window_preferences`/`trace_card_preferences`.
+  `duplicate_finder/ui/setup_tab.py` drops the `Comparison` group heading and
+  uses the shared rows in the scrolling column; `duplicate_finder/ui/app.py`
+  seeds all four variables from the saved store, applies only given launcher
+  flags for the run, passes `apply_app_specific=False`, installs traces after
+  the CLI apply, applies the seeded disposition to the folder row, uses the
+  shared Browse helper and validates the threshold through the shared slider
+  rule. `duplicate_finder/utils/cli_args.py` returns a typed
+  `DuplicateFinderArgs` with `*_given` markers and refuses out-of-range,
+  off-step or unknown option values; `duplicate_finder/cli.py` takes defaults
+  and choices from the shared specs, loads saved values for omitted options,
+  refuses bad slider values through `slider_option_callback`, resolves and
+  trims the effective values and never writes the store.
+  `master_driver/ui/cards/duplicate_finder_card.py` uses the shared rows,
+  captions and preference traces; `master_driver/state/app_state.py` seeds all
+  four variables and declares them external with their aliases;
+  `master_driver/runner/arg_builder.py` emits all four options explicitly,
+  including a blank `--quarantine-dir`. `tests/test_parameter_parity.py` adds
+  `EXPECTED_DUPLICATE_FINDER`, `TestDuplicateFinderParity` and makes
+  Duplicate Finder live; `tests/test_cli_preference_lock.py` adds its CLI
+  reader with module-specific option requirements;
+  `tests/test_driver_handshake_contract.py` adds the card option round trip;
+  new `duplicate_finder/tests/test_parameters.py`, `test_config.py` and
+  `test_rows.py`; expanded setup-tab, app, CLI-args, CLI, card, AppState,
+  runner, parity, guide-link and duplicate-threshold tests cover the shared
+  store, legacy fallback, canonical rows and hints, Browse text and dialog,
+  run-only launcher overrides, startup no-save path, user-edit saving,
+  disposition greying, off-step refusal and explicit blank folder. The
+  Duplicate Finder and Master Driver guides and the CLI reference are updated
+  with DOCX files and a rebuilt window figure; the changed-in baseline and
+  plan decision log are updated; the real `audio_suite_config.json` was not
+  edited.
 - **Spectral Viewer parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-7).** New
   `spectral_viewer/core/parameters.py` holds the seven ordered specs

@@ -100,11 +100,11 @@ KEEP_LIST_FRAGMENTS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
     "MD-50": (
-        "master_driver/ui/cards/duplicate_finder_card.py",
+        "duplicate_finder/ui/rows.py",
         (
-            "disposition_hint = add_wrapping_caption(",
+            "wrapping_caption_label(",
             "LABELS[DEFAULT_DISPOSITION]",
-            "disposition_hint.config(text=LABELS[canonical])",
+            "hint.config(text=LABELS[canonical])",
         ),
     ),
     "MD-51": (

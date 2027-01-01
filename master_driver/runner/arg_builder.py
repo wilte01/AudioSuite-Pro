@@ -4,6 +4,9 @@
 # Changed in 3.2.0: the Mood Analyzer entry emits its sub-folder pair (REC-2).
 # Changed in 3.2.0: the Album Genre Tagger entry emits its sub-folder pair.
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
+# Changed in 4.1.0: W4-8 emits the Duplicate Finder quarantine folder every
+# time, including a blank value, so a blank override reaches the window's
+# shared store instead of a saved path.
 """
 arg_builder.py — Constructs the CLI argument list for each child module.
 
@@ -1091,13 +1094,14 @@ def _build_duplicate_finder_args(
 ) -> list[str]:
     """Return the CLI argument list for the Duplicate Finder.
 
-    The quarantine folder is emitted only when the run uses quarantine and the
-    card holds a folder.  The window reads the folder only for that disposition
-    and derives it beside the scanned folder when the field is blank, so a
-    delete or ASX-stub batch must not name a folder the run ignores.
+    Changed in 4.1.0: W4-8 emits all four options explicitly.  The quarantine
+    folder is always passed, even when blank, so the run overrides a saved path
+    in the window's shared store (and a delete or ASX-stub batch cannot fall
+    back to one).
     """
     disposition = state.duplicate_disposition.get() or DEFAULT_DISPOSITION
-    args = [
+    quarantine = state.duplicate_quarantine_dir.get().strip()
+    return [
         path,
         mode_flag,
         start_flag,
@@ -1108,11 +1112,9 @@ def _build_duplicate_finder_args(
         state.duplicate_threshold.get(),
         "--exact",
         state.duplicate_exact_mode.get() or "off",
+        "--quarantine-dir",
+        quarantine,
     ]
-    quarantine = state.duplicate_quarantine_dir.get().strip()
-    if quarantine and disposition == DEFAULT_DISPOSITION:
-        args += ["--quarantine-dir", quarantine]
-    return args
 
 
 def _build_channel_tools_args(

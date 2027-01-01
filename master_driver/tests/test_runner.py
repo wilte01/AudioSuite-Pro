@@ -1491,21 +1491,25 @@ class TestBuildUtilityArgs:
         reorg_entry = next(e for e in args_list if "File Reorganizer" in e[1].name)
         assert reorg_entry[2][reorg_entry[2].index("--output-dir") + 1] == "/tmp/out"
 
-    def test_duplicate_finder_sends_the_quarantine_dir_only_for_quarantine(self):
-        """Changed in 3.4.0: the window reads the folder for that disposition only."""
+    def test_duplicate_finder_always_sends_the_quarantine_dir(self):
+        """Changed in 4.1.0: W4-8 always passes the folder explicitly.
+
+        A blank value overrides a saved path in the window's shared store;
+        the option is no longer tied to the quarantine disposition.
+        """
         state = _make_state()
         state.duplicate_quarantine_dir = _str_var("/tmp/quarantine")
         state.duplicate_disposition = _str_var("delete")
         args_list = build_utility_args(state)
         dup_entry = next(e for e in args_list if "Duplicate Finder" in e[1].name)
-        assert "--quarantine-dir" not in dup_entry[2]
-
-        state.duplicate_disposition = _str_var("quarantine")
-        args_list = build_utility_args(state)
-        dup_entry = next(e for e in args_list if "Duplicate Finder" in e[1].name)
         assert dup_entry[2][dup_entry[2].index("--quarantine-dir") + 1] == (
             "/tmp/quarantine"
         )
+
+        state.duplicate_quarantine_dir = _str_var("  ")
+        args_list = build_utility_args(state)
+        dup_entry = next(e for e in args_list if "Duplicate Finder" in e[1].name)
+        assert dup_entry[2][dup_entry[2].index("--quarantine-dir") + 1] == ""
 
     def test_file_reorganizer_patterns_when_set(self):
         state = _make_state()

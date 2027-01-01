@@ -6,6 +6,10 @@ contract and the JSON payload are the ones a user's script sees.
 
 Changed in 2.3.0: new duplicate-detection tool (backlog F-02): fingerprint distance,
 clustering, cache and quarantine.
+
+Changed in 4.1.0: W4-8 reads saved window/card values for omitted options,
+lets explicit flags override them without saving, and refuses off-step slider
+values through the shared callback.
 """
 
 from __future__ import annotations
@@ -41,7 +45,7 @@ class TestOptions:
         assert result.exit_code == 2
         assert "Invalid value" in result.output or "does not exist" in result.output
 
-    @pytest.mark.parametrize("threshold", ["0", "1.5"])
+    @pytest.mark.parametrize("threshold", ["0", "0.01", "0.41", "1.5"])
     def test_a_threshold_outside_the_unit_range_is_a_usage_error(
         self, tmp_path: Path, threshold: str
     ) -> None:
@@ -50,12 +54,114 @@ class TestOptions:
         assert result.exit_code == 2
         assert "threshold" in result.output
 
+    @pytest.mark.parametrize("threshold", ["0.025", "0.105"])
+    def test_an_off_step_threshold_is_refused(
+        self, tmp_path: Path, threshold: str
+    ) -> None:
+        result = run(str(tmp_path), "--dry", "--threshold", threshold)
+
+        assert result.exit_code == 2
+        assert "Similarity threshold must be in steps of 0.01." in result.output
+
     def test_the_help_names_the_measured_default(self) -> None:
         result = run("--help")
 
         assert result.exit_code == 0
         assert "--threshold" in result.output
         assert "0.1" in result.output
+
+
+@pytest.mark.integration
+class TestSavedPreferences:
+    """Changed in 4.1.0: omitted options use the saved values (W4-8)."""
+
+    def test_omitted_options_use_the_saved_window_values(
+        self,
+        library: Path,
+        tmp_path: Path,
+        isolated_preferences: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from duplicate_finder import cli as cli_module
+        from duplicate_finder.utils import config as prefs
+
+        saved_quarantine = tmp_path / "saved-quarantine"
+        prefs.save_exact_mode("only")
+        prefs.save_threshold("0.08")
+        prefs.save_disposition("delete")
+        prefs.save_quarantine_dir(str(saved_quarantine))
+        captured: list[dict[str, object]] = []
+        original = cli_module.ScanSettings
+
+        def recording(**kwargs: object) -> object:
+            captured.append(kwargs)
+            return original(**kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(cli_module, "ScanSettings", recording)
+
+        result = run(str(library), "--dry", "--json")
+
+        assert result.exit_code == 0, result.output
+        assert captured == [
+            {
+                "threshold": 0.08,
+                "quarantine_dir": str(saved_quarantine),
+                "disposition": "delete",
+                "exact_mode": "only",
+            }
+        ]
+
+    def test_an_explicit_flag_overrides_a_saved_value_without_saving(
+        self,
+        library: Path,
+        tmp_path: Path,
+        isolated_preferences: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from duplicate_finder import cli as cli_module
+        from duplicate_finder.utils import config as prefs
+
+        prefs.save_exact_mode("only")
+        prefs.save_threshold("0.08")
+        prefs.save_disposition("delete")
+        prefs.save_quarantine_dir(str(tmp_path / "saved-quarantine"))
+        before = isolated_preferences.read_text(encoding="utf-8")
+        captured: list[dict[str, object]] = []
+        original = cli_module.ScanSettings
+
+        def recording(**kwargs: object) -> object:
+            captured.append(kwargs)
+            return original(**kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(cli_module, "ScanSettings", recording)
+
+        result = run(
+            str(library),
+            "--dry",
+            "--json",
+            "--threshold",
+            "0.2",
+            "--quarantine-dir",
+            "",
+            "--on-duplicate",
+            "quarantine",
+            "--exact",
+            "off",
+        )
+
+        assert result.exit_code == 0, result.output
+        assert captured == [
+            {
+                "threshold": 0.2,
+                "quarantine_dir": "",
+                "disposition": "quarantine",
+                "exact_mode": "off",
+            }
+        ]
+        assert isolated_preferences.read_text(encoding="utf-8") == before
+        assert prefs.load_exact_mode() == "only"
+        assert prefs.load_threshold() == "0.08"
+        assert prefs.load_disposition() == "delete"
 
 
 @pytest.mark.integration
