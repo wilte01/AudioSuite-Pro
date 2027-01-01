@@ -18,6 +18,11 @@ Changed in 2.9.0: the Tk poller is the shared event_pump.pump_events (B1).
 Changed in 3.3.0: the start button packs to the bottom of the Setup tab
 (``side=tk.BOTTOM``), below every option and the sheet explanation, instead of
 above it.
+
+Changed in 4.1.0: W4-11 builds the three controls from shared rows, seeds them
+from the shared saved store, uses the canonical Sheet file (optional) label
+and applies launcher overrides for one run before the preference traces are
+installed.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 
@@ -40,8 +45,11 @@ from audio_suite_shared.launcher import parse_cli_args
 from audio_suite_shared.suite_app import SuiteApp
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 
-from .core.export import default_output, report_name, run_export
+from .core import parameters
+from .core.export import report_name, run_export
+from .ui import rows as cue_rows
 from .utils import cli_args
+from .utils import config as cue_config
 
 logger = logging.getLogger(__name__)
 
@@ -63,25 +71,20 @@ class CueSheetApp(SuiteApp):
         self,
         root: tk.Tk,
         *,
-        directory: str = "",
-        output: str = "",
-        album_title: str = "",
-        album_artist: str = "",
-        dry_run: bool = False,
-        auto_start: bool = False,
-        auto_end: bool = False,
-        clear_logs: bool = False,
-        parallel: bool = False,
+        parsed: cli_args.CueSheetArgs | None = None,
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
-        self.output_path = tk.StringVar(value="")
-        self.album_title = tk.StringVar(value="")
-        self.album_artist = tk.StringVar(value="")
         self.run_mode = tk.StringVar(value=LIVE_MODE)
+        # Changed in 4.1.0: W4-11 seeds all three settings from the shared
+        # saved store before any launcher override is applied.
+        self.output_path = tk.StringVar(value=cue_config.load_sheet_file())
+        self.album_title = tk.StringVar(value=cue_config.load_album_title())
+        self.album_artist = tk.StringVar(value=cue_config.load_album_artist())
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
         self.clear_logs_var = tk.BooleanVar(value=False)
         self.parallel_var = tk.BooleanVar(value=False)
+        self.run_mode_given = False
 
         self.controls_panel: DriverControlsPanel | None = None
         self._launched_from_driver = was_launched_from_driver()
@@ -92,19 +95,33 @@ class CueSheetApp(SuiteApp):
         self._closing = False
         self._preview_label: tk.Label | None = None
 
-        self._apply_cli_args(
-            directory=directory,
-            output=output,
-            album_title=album_title,
-            album_artist=album_artist,
-            dry_run=dry_run,
-            auto_start=auto_start,
-            auto_end=auto_end,
-            clear_logs=clear_logs,
-            parallel=parallel,
-        )
+        directory = ""
+        overrides: dict[str, Any] = {}
+        if parsed is not None:
+            self.run_mode_given = parsed.run_mode_given
+            if parsed.run_mode_given:
+                self.run_mode.set(LIVE_MODE if parsed.live_mode else DRY_MODE)
+            for spec in parameters.PARAMETERS:
+                if getattr(parsed, f"{spec.key}_given", False) is True:
+                    field = parameters.LAUNCHER_FIELDS[spec.key]
+                    overrides[spec.key] = getattr(parsed, field)
+            if parsed.folder_path:
+                directory = parsed.folder_path
+            if parsed.auto_start:
+                self.auto_start_var.set(True)
+            if parsed.auto_end:
+                self.auto_end_var.set(True)
+            if parsed.clear_logs:
+                self.clear_logs_var.set(True)
+            if parsed.parallel_run:
+                self.parallel_var.set(True)
+        self._apply_run_values(overrides, directory=directory)
+
         super().__init__(root)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        # Changed in 4.1.0: installed after the launcher overrides, so a launch
+        # never saves the run-only values (W4-11).
+        cue_rows.trace_window_preferences(self)
         self._refresh_preview()
         # Auto Start is the driver's choice, not a consequence of being
         # launched by it: a batch step passes `--start`, and a driver run with
@@ -112,53 +129,19 @@ class CueSheetApp(SuiteApp):
         if self.folder_path.get() and self.auto_start_var.get():
             self.root.after(500, self._start_export)
 
-    def _apply_cli_args(
-        self,
-        *,
-        directory: str,
-        output: str,
-        album_title: str,
-        album_artist: str,
-        dry_run: bool,
-        auto_start: bool,
-        auto_end: bool,
-        clear_logs: bool,
-        parallel: bool,
-    ) -> None:
-        """Pre-fill the window from the Master Driver / launcher arguments.
+    def _apply_run_values(self, values: dict[str, Any], *, directory: str = "") -> None:
+        """Apply run-only overrides without saving them to the shared store.
 
-        Runs before the shell builds the tabs, so every widget is constructed
-        from the value it will show rather than corrected afterwards.
-
-        Args:
-            directory: Source folder.
-            output: Sheet path.
-            album_title: Album title.
-            album_artist: Album artist.
-            dry_run: Whether the launch asks for a dry run.
-            auto_start: Whether the launch asks the run to begin on its own.
-            auto_end: Whether the launch asks the window to close after the run.
-            clear_logs: The driver's display-only Clear Logs state.
-            parallel: The driver's display-only Parallel state.
+        Called before the preference traces are installed, so opening the
+        window or launching from the driver saves nothing (W4-11).
         """
         if directory:
             self.folder_path.set(directory)
-        if output:
-            self.output_path.set(output)
-        if album_title:
-            self.album_title.set(album_title)
-        if album_artist:
-            self.album_artist.set(album_artist)
-        if dry_run:
-            self.run_mode.set(DRY_MODE)
-        if auto_start:
-            self.auto_start_var.set(True)
-        if auto_end:
-            self.auto_end_var.set(True)
-        if clear_logs:
-            self.clear_logs_var.set(True)
-        if parallel:
-            self.parallel_var.set(True)
+        for spec in parameters.PARAMETERS:
+            if spec.key not in values:
+                continue
+            variable = getattr(self, parameters.WINDOW_VARIABLES[spec.key])
+            variable.set(parameters.normalize_value(spec.key, values[spec.key]))
 
     # ── Setup tab ─────────────────────────────────────────────────────────────
 
@@ -190,9 +173,17 @@ class CueSheetApp(SuiteApp):
         panel.set_driven(self._launched_from_driver)
         self.controls_panel = panel
 
-        self._build_path_row(frame, "Sheet file:", self.output_path, browse=True)
-        self._build_path_row(frame, "Album title:", self.album_title)
-        self._build_path_row(frame, "Album artist:", self.album_artist)
+        cue_rows.sheet_file_row(
+            frame,
+            self.output_path,
+            folder=self.folder_path.get,
+            entry_width=46,
+        )
+        cue_rows.album_rows(
+            frame,
+            {"album_title": self.album_title, "album_artist": self.album_artist},
+            entry_width=46,
+        )
 
         self._preview_label = tk.Label(
             frame,
@@ -225,54 +216,6 @@ class CueSheetApp(SuiteApp):
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
-    def _build_path_row(
-        self,
-        parent: tk.Frame,
-        label: str,
-        variable: tk.StringVar,
-        *,
-        browse: bool = False,
-    ) -> None:
-        """Emit one labelled entry, with an optional Browse button.
-
-        Args:
-            parent: The Setup tab's content frame.
-            label: The field's caption.
-            variable: The value the entry edits.
-            browse: Whether to offer a file chooser for it.
-        """
-        row = tk.Frame(parent, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=2)
-        tk.Label(
-            row,
-            text=label,
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=22,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        tk.Entry(
-            row,
-            textvariable=variable,
-            width=46,
-            font=styles.FONT_BODY,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            insertbackground=styles.FG_MAIN,
-        ).pack(side=tk.LEFT, padx=6)
-        if browse:
-            tk.Button(
-                row,
-                text="Browse",
-                command=self._browse_output,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_LIGHT,
-                fg=styles.FG_MAIN,
-                relief="flat",
-                padx=6,
-            ).pack(side=tk.LEFT)
-
     # ── User actions ──────────────────────────────────────────────────────────
 
     def _browse(self) -> None:
@@ -282,21 +225,6 @@ class CueSheetApp(SuiteApp):
             self.folder_path.set(folder)
             suite_config.save_last_directory(folder)
             self._refresh_preview()
-
-    def _browse_output(self) -> None:
-        """Choose where the sheet is written."""
-        folder = self.folder_path.get().strip()
-        initial = self.output_path.get() or (
-            str(default_output(Path(folder))) if folder else ""
-        )
-        chosen = filedialog.asksaveasfilename(
-            initialdir=str(Path(initial).parent) if initial else "",
-            initialfile=Path(initial).name if initial else "album.cue",
-            defaultextension=".cue",
-            filetypes=[("CUE sheet", "*.cue"), ("All files", "*.*")],
-        )
-        if chosen:
-            self.output_path.set(chosen)
 
     def _refresh_preview(self) -> None:
         """Re-read the folder and show how many tracks the sheet describes."""
@@ -488,19 +416,5 @@ def main() -> None:
     args = parse_cli_args(cli_args.parse)
     root = tk.Tk()
     bootstrap_theme()
-    if args is None:
-        CueSheetApp(root)
-    else:
-        CueSheetApp(
-            root,
-            directory=args.folder_path,
-            output=args.output,
-            album_title=args.album_title,
-            album_artist=args.album_artist,
-            dry_run=getattr(args, "live_mode", True) is False,
-            auto_start=getattr(args, "auto_start", False),
-            auto_end=getattr(args, "auto_end", False),
-            clear_logs=getattr(args, "clear_logs", False),
-            parallel=getattr(args, "parallel_run", False),
-        )
+    CueSheetApp(root, parsed=args)
     root.mainloop()

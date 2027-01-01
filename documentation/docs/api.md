@@ -76,7 +76,7 @@ claim is proven from where a consumer actually stands.
 :members:
 ```
 
-```{automodule} audio_suite_shared.cue_cli
+```{automodule} cue_sheet.cli
 :members:
 ```
 

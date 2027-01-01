@@ -385,6 +385,8 @@ testpaths = [
     "audio_normalizer/tests",
     "audio_refinery/tests",
     "channel_tools/tests",
+    # Changed in 4.1.0: W4-11 adds the CUE Sheet Generator package's tests.
+    "cue_sheet/tests",
     "audio_suite_shared/tests",
     "audio_suite_shared/plugin_system/tests",
     # Changed in 4.1.0: W4-10 adds the Artwork Extractor package's tests.

@@ -59,6 +59,9 @@ PLAN_restoration_2026-10-31.md D20 names what moved.
 
 Changed in 3.6.0: the five Waveform Editor test modules join the selection
 (130 focused tests), moving the floor to 1870 passed / 1 skipped.
+
+Changed in 4.1.0: the POSIX selection runs ``cue_sheet/tests/test_cli.py``
+after the CUE command group moves into the tool package (W4-11).
 """
 
 from __future__ import annotations
@@ -81,7 +84,7 @@ SELECTION_STEP = "Portable-core selection"
 MODULES: tuple[str, ...] = (
     "audio_suite_shared/tests/test_cli_app.py",
     "audio_suite_shared/tests/test_cli_base.py",
-    "audio_suite_shared/tests/test_cli_cue.py",
+    "cue_sheet/tests/test_cli.py",
     "audio_suite_shared/tests/test_cli_dataclasses.py",
     "audio_suite_shared/tests/test_cli_helpers.py",
     "audio_suite_shared/tests/test_cli_helpers_ast_lock.py",

@@ -183,6 +183,12 @@ parameter parity (W4-10) (208,309 production lines, 280,213 test lines,
 488,522 total, 18,314 collected tests, 646 modules, 63,619 Markdown lines,
 replacement range £314k - 916k, central ~489k) and adds the superseded W4-9
 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after CUE Sheet Generator
+parameter parity (W4-11) (208,742 production lines, 281,260 test lines,
+490,002 total, 18,368 collected tests, 650 modules, 63,704 Markdown lines,
+replacement range £315k - 919k, central ~490k) and adds the superseded W4-10
+figures.
 """
 
 from __future__ import annotations
@@ -1204,7 +1210,7 @@ SUPERSEDED_FIGURES = (
     "636",
     # 207,000 and 207k are live current production roundings.
     # They remain here only as historical context, not active matches.
-    "276k",
+    # 276k is live again at W4-11; 275k is superseded.
     "6,899",
     "8,780",
     "12,073",
@@ -1292,6 +1298,35 @@ SUPERSEDED_FIGURES = (
     "279k",
     "£313k - 914k (central ~487k)",
     "£313k–£914k",
+    "208,309",
+    "280,213",
+    "488,522",
+    "14,702",
+    "18,314",
+    "646",
+    "63,619",
+    "63,600",
+    "6,979",
+    "8,882",
+    "12,213",
+    "314,050",
+    "915,979",
+    "314,000",
+    "489,000",
+    "916,000",
+    "£314k",
+    "£489k",
+    "£916k",
+    "314k",
+    "489k",
+    "916k",
+    "208k",
+    "208,000",
+    "280k",
+    "1,872",
+    "275k",
+    "£314k - 916k (central ~489k)",
+    "£314k–£916k",
 )
 
 

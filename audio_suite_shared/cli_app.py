@@ -217,7 +217,9 @@ _TOOL_CLI_MODULES: tuple[tuple[str, str], ...] = (
     # Changed in 4.1.0: W4-10 moved the ``artwork`` group into the tool's own
     # package so the shared CLI layer does not import a tool package.
     ("artwork_extractor.cli", "artwork"),
-    ("audio_suite_shared.cue_cli", "cue"),
+    # Changed in 4.1.0: W4-11 moved the ``cue`` group into the tool's own
+    # package so its commands can read the shared saved settings.
+    ("cue_sheet.cli", "cue"),
     ("bpm_analyzer.cli", "bpm"),
     # Changed in 2.5.0: the channel utility's command (F-E6).
     ("channel_tools.cli", "channels"),

@@ -1,9 +1,10 @@
-"""
-cue_cli.py — CUE sheet CLI commands (parse, generate, split).
+"""cli.py — CUE sheet CLI commands (parse, generate, split).
 
-Registers the nested ``cue`` command group on the shared ``cli`` group.  This
-is the first nested command group in the codebase; ``cli_app.py`` imports
-this module to trigger registration (see the ``import X.cli`` pattern there).
+Registers the nested ``cue`` command group on the shared ``cli`` group.
+``cli_app.py`` imports this module to trigger registration (see the
+``import X.cli`` pattern there).  This group shares its parameter definition,
+saved store and dialog contract with the CUE Sheet Generator window and Master
+Driver card, which is why its saved-option resolution uses the tool package.
 
 Changed in 1.4.0: emits and locks the shared CLI JSON schema (PLAN D82).
 Changed in 1.4.1: ``cue generate`` publishes the shared payload, so the CLI
@@ -18,6 +19,9 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 4.1.0: W4-11 moves the module from the shared CLI layer into the
+tool package and reads omitted ``--output``, ``--title`` and ``--artist``
+options from the CUE Sheet Generator's shared saved store.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import click
+from click.core import ParameterSource
 
 from audio_suite_shared.cli_base import _echo, cli
 from audio_suite_shared.cli_schema import build_payload
@@ -39,6 +44,9 @@ from audio_suite_shared.cue_generator import (
 from audio_suite_shared.cue_parser import CueParseError, CueSheet
 from audio_suite_shared.cue_split import split_cue_file
 from audio_suite_shared.exceptions import AudioSuiteError
+
+from .core import parameters
+from .utils import config as cue_config
 
 _EXIT_ERROR = 1
 
@@ -161,6 +169,31 @@ def cue_parse_cli(cue_file: str, json_output: bool) -> None:
         _print_sheet(sheet)
 
 
+def _resolve_generate_settings(
+    *,
+    output: str | None,
+    title: str | None,
+    artist: str | None,
+) -> dict[str, Any]:
+    """Resolve effective generate settings from options and the saved store."""
+    ctx = click.get_current_context()
+    explicit: dict[str, Any] = {}
+    given: set[str] = set()
+    for spec, name, value in (
+        (parameters.SHEET_FILE, "output", output),
+        (parameters.ALBUM_TITLE, "title", title),
+        (parameters.ALBUM_ARTIST, "artist", artist),
+    ):
+        if (
+            value is not None
+            and ctx.get_parameter_source(name) is not ParameterSource.DEFAULT
+        ):
+            explicit[spec.key] = value
+            given.add(spec.key)
+    values, _problem = cue_config.resolve_run_settings(explicit, given)
+    return values
+
+
 @cue_group.command("generate")
 @click.argument("target", type=click.Path(exists=True))
 @click.option(
@@ -169,18 +202,27 @@ def cue_parse_cli(cue_file: str, json_output: bool) -> None:
     "output",
     type=click.Path(dir_okay=False),
     default=None,
-    help="Output .cue path (default: album.cue next to the input).",
+    help=(
+        "Output .cue path. Omit to use the saved Sheet file; a blank value "
+        "writes the default path for this run."
+    ),
 )
-@click.option("--title", default="", help="Album title for the generated sheet.")
 @click.option(
-    "--artist", default="", help="Album artist (PERFORMER) for the generated sheet."
+    "--title",
+    default=None,
+    help="Album title; omit to use the saved Album title.",
+)
+@click.option(
+    "--artist",
+    default=None,
+    help="Album artist (PERFORMER); omit to use the saved Album artist.",
 )
 @click.option("--json/--text", "json_output", default=False, help="Emit JSON output.")
 def cue_generate_cli(
     target: str,
     output: str | None,
-    title: str,
-    artist: str,
+    title: str | None,
+    artist: str | None,
     json_output: bool,
 ) -> None:
     """Build a CUE sheet that matches the audio at TARGET.
@@ -188,6 +230,8 @@ def cue_generate_cli(
     TARGET is a directory of ripped track files or a single audio file.
     Track numbers, titles and artists are read from embedded tags, falling
     back to ``"NN - Title.ext"`` filename prefixes for untagged files.
+    Omitting ``--output``, ``--title`` or ``--artist`` uses the saved CUE
+    Sheet Generator setting; a given option overrides it for this run only.
     ``--json`` reports the written path and the sheet's track count, so a
     caller can split it without re-reading the sheet.
     """
@@ -197,13 +241,22 @@ def cue_generate_cli(
     if not files:
         raise click.ClickException(f"No supported audio files found at {target_path}")
 
+    settings = _resolve_generate_settings(output=output, title=title, artist=artist)
+    output_path = settings[parameters.SHEET_FILE.key]
+    title_value = settings[parameters.ALBUM_TITLE.key]
+    artist_value = settings[parameters.ALBUM_ARTIST.key]
+
     if target_path.is_dir():
-        cue_name = Path(output) if output else target_path / "album.cue"
+        cue_name = (
+            Path(output_path)
+            if output_path
+            else target_path / parameters.DEFAULT_SHEET_NAME
+        )
     else:
-        cue_name = Path(output) if output else target_path.with_suffix(".cue")
+        cue_name = Path(output_path) if output_path else target_path.with_suffix(".cue")
 
     try:
-        cue_text = build_folder_cue(files, title=title, performer=artist)
+        cue_text = build_folder_cue(files, title=title_value, performer=artist_value)
     except ValueError as exc:
         # Duplicate track numbers describe an album no player can read, so the
         # sheet is refused rather than silently renumbered.  Nothing is written.
@@ -229,7 +282,7 @@ def cue_generate_cli(
                     log_entries=[],
                     cue_path=str(cue_name),
                     tracks=track_count,
-                    title=title,
+                    title=title_value,
                 ),
                 indent=2,
             ),

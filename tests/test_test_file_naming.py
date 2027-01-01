@@ -44,6 +44,9 @@ setup builder it also covered keeps its own ``test_setup_tab.py``.
 Changed in 2.9.0: ``tempo_analyzer/test_ui`` leaves it for the same reason (C1
 stage 2), so the frozen length is 30; its setup coverage lives in that
 package's ``tests/test_setup_tab.py``.
+Changed in 4.1.0: W4-11 moves ``audio_suite_shared/tests/test_cli_cue.py`` into
+``cue_sheet/tests/test_cli.py`` beside the CLI module it tests, so that entry
+leaves the allowlist and the frozen length is 29.
 """
 
 from __future__ import annotations
@@ -67,7 +70,7 @@ _SKIP_DIRS = frozenset(
     {".git", ".venv", "__pycache__", "node_modules", "build", "dist"}
 )
 
-#: Deliberate non-mirroring test files, frozen at 30 entries.
+#: Deliberate non-mirroring test files, frozen at 29 entries.
 #: Key format: ``<package>/<test file stem>`` (stem includes ``test_``).
 ALLOWLIST: dict[str, str] = {
     "album_art_sync/test_album_art_sync": "whole-package smoke composite",
@@ -85,7 +88,6 @@ ALLOWLIST: dict[str, str] = {
     "audio_refinery/test_peak_normalise": (
         "named-by-concern peak-target contract lock (F-E2)"
     ),
-    "audio_suite_shared/test_cli_cue": "CUE CLI concerns",
     "audio_suite_shared/test_cli_helpers_ast_lock": "AST contract lock",
     "audio_suite_shared/test_e4_dead_code_lock": "AST contract lock",
     "audio_suite_shared/test_i1_robustness": "cross-module robustness scenarios",
@@ -246,9 +248,9 @@ class TestMatcher:
 
 
 class TestAllowlistFrozen:
-    def test_allowlist_is_frozen_at_thirty_entries(self) -> None:
-        assert len(ALLOWLIST) == 30, (
-            "ALLOWLIST must stay at exactly 30 entries — add new violations "
+    def test_allowlist_is_frozen_at_twenty_nine_entries(self) -> None:
+        assert len(ALLOWLIST) == 29, (
+            "ALLOWLIST must stay at exactly 29 entries — add new violations "
             "by fixing the test file's name, not by growing the allowlist"
         )
 

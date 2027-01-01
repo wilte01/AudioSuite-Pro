@@ -1145,16 +1145,29 @@ class TestBuildUtilityArgs:
         assert "--camelot" in stats_entry[2]
 
     def test_cue_sheet_fields_in_args(self):
-        """Changed in 3.4.0: the card's sheet target and album fields travel."""
+        """Changed in 3.4.0: the card's sheet target and album fields travel.
+
+        Changed in 4.1.0: W4-11 always emits the three options, including a
+        blank value, so the window uses the card value rather than a saved one.
+        """
         state = _make_state()
-        state.cue_sheet_output = _str_var("D:/album.cue")
-        state.cue_sheet_album_title = _str_var("Album")
+        state.cue_sheet_output = _str_var("  D:/album.cue  ")
+        state.cue_sheet_album_title = _str_var(" Album ")
         state.cue_sheet_album_artist = _str_var("Artist")
         args_list = build_utility_args(state)
         args = next(e for e in args_list if e[1].id == "cue_sheet")[2]
         assert args[args.index("--output") + 1] == "D:/album.cue"
         assert args[args.index("--album-title") + 1] == "Album"
         assert args[args.index("--album-artist") + 1] == "Artist"
+
+    def test_cue_sheet_blank_fields_are_still_passed(self):
+        """Changed in 4.1.0: W4-11 passes blank card fields, not no option."""
+        state = _make_state()
+        args_list = build_utility_args(state)
+        args = next(e for e in args_list if e[1].id == "cue_sheet")[2]
+        assert args[args.index("--output") + 1] == ""
+        assert args[args.index("--album-title") + 1] == ""
+        assert args[args.index("--album-artist") + 1] == ""
 
     def test_track_splitter_naming_in_args(self):
         """Changed in 3.4.0: the card's naming pattern reaches the run."""

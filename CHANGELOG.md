@@ -23,6 +23,23 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **CUE Sheet Generator window, card and command line now share one saved
+  store.** The Setup tab's `Sheet file:` caption is now `Sheet file
+  (optional):`, matching the Master Driver card and showing that the field is
+  optional. The sheet file, album title and album artist share one saved value
+  between the window, card, launcher and `audiosuite cue generate`, so the
+  window and card open on what the other last saved and the command uses the
+  saved value when an option is omitted; a change saves at once, and opening a
+  window or starting a run saves nothing. The Browse button on both surfaces
+  opens the same save dialog (`Select CUE Sheet File`, `.cue` filter,
+  `album.cue` default), starting from
+  an existing target when one is set. Old nested card values move to the shared
+  store. Omitted command-line options use the saved value: `audiosuite cue
+  generate` follows the saved Sheet file, Album title and Album artist, and an
+  explicit `--output`, `--title` or `--artist` (including a blank value)
+  overrides only that run and saves nothing. The Master Driver card passes all
+  three values on every batch run, blanks included, so a cleared card field
+  overrides a saved window value for that run.
 - **Artwork Extractor window, card and command line now show the same controls
   and one saved store.** The Setup tab now shows `Include subfolders` first,
   above `Sidecar name:` and `Replace an existing sidecar`; its old `Also read

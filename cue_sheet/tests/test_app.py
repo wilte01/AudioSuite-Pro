@@ -2,6 +2,8 @@
 """Tests for the CUE Sheet Generator window (``cue_sheet.app``).
 
 Changed in 2.6.0: new module (PLAN_2026-11-03_2.6.0_feature_wave_2.md F-E8).
+Changed in 4.1.0: W4-11 locks the shared layout, saved store and run-only
+launcher overrides.
 """
 
 from __future__ import annotations
@@ -40,36 +42,21 @@ def _bare_app() -> CueSheetApp:
     return app
 
 
-def _controls_app() -> CueSheetApp:
-    """Return an app whose run-control variables are mocks, not Tk variables."""
-    app = object.__new__(CueSheetApp)
-    for name in (
-        "folder_path",
-        "output_path",
-        "album_title",
-        "album_artist",
-        "run_mode",
-        "auto_start_var",
-        "auto_end_var",
-        "clear_logs_var",
-        "parallel_var",
-    ):
-        setattr(app, name, MagicMock())
-    return app
-
-
 class TestTheDriverHandshake:
-    """The window mirrors every run control the driver's argv carries.
+    """The real window mirrors every run control the driver's argv carries.
 
     A batch step *is* this window: ``--start`` decides whether the run begins on
     its own and ``--end`` whether the window closes when it finishes.  A dropped
     flag does not fail loudly — the step waits for a user who is not there — so
-    the mapping is locked here rather than left to the batch run.
+    the mapping is locked here rather than left to the batch run.  W4-11 also
+    locks that a silent launch keeps saved settings and every launcher option
+    overrides them for one run only.
     """
 
     def test_the_batch_argv_makes_the_window_start_and_close(
-        self, tmp_path: Path
+        self, root: tk.Tk, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setattr(CueSheetApp, "_start_export", MagicMock())
         parsed = cli_args.parse(
             [
                 "CUE_Sheet_Generator.pyw",
@@ -77,48 +64,90 @@ class TestTheDriverHandshake:
                 "--live",
                 "--start",
                 "--end",
+                "--output",
+                str(tmp_path / "run.cue"),
+                "--album-title",
+                "Run Album",
+                "--album-artist",
+                "Run Artist",
                 "--clear-logs",
                 "--parallel-run",
             ]
         )
-        app = _controls_app()
+        top = tk.Toplevel(root)
+        top.withdraw()
+        try:
+            app = CueSheetApp(top, parsed=parsed)
+            top.update_idletasks()
 
-        CueSheetApp._apply_cli_args(
-            app,
-            directory=parsed.folder_path,
-            output=parsed.output,
-            album_title=parsed.album_title,
-            album_artist=parsed.album_artist,
-            dry_run=not parsed.live_mode,
-            auto_start=parsed.auto_start,
-            auto_end=parsed.auto_end,
-            clear_logs=parsed.clear_logs,
-            parallel=parsed.parallel_run,
+            assert app.folder_path.get() == str(tmp_path)
+            assert app.run_mode.get() == "Live Update"
+            assert app.run_mode_given is True
+            assert app.output_path.get() == str(tmp_path / "run.cue")
+            assert app.album_title.get() == "Run Album"
+            assert app.album_artist.get() == "Run Artist"
+            assert app.auto_start_var.get() is True
+            assert app.auto_end_var.get() is True
+            assert app.clear_logs_var.get() is True
+            assert app.parallel_var.get() is True
+        finally:
+            destroy_tk_tree(top)
+
+    def test_a_silent_launch_keeps_saved_values_and_live_mode(
+        self, root: tk.Tk
+    ) -> None:
+        from cue_sheet.utils import config as prefs
+
+        prefs.save_sheet_file("D:/saved/album.cue")
+        prefs.save_album_title("Saved Album")
+        prefs.save_album_artist("Saved Artist")
+        parsed = cli_args.parse(["Cue_Sheet_Generator.pyw"])
+        top = tk.Toplevel(root)
+        top.withdraw()
+        try:
+            app = CueSheetApp(top, parsed=parsed)
+            top.update_idletasks()
+
+            assert app.output_path.get() == "D:/saved/album.cue"
+            assert app.album_title.get() == "Saved Album"
+            assert app.album_artist.get() == "Saved Artist"
+            assert app.run_mode.get() == "Live Update"
+            assert app.auto_start_var.get() is False
+            assert app.auto_end_var.get() is False
+        finally:
+            destroy_tk_tree(top)
+
+    def test_a_given_blank_clears_a_saved_value_for_this_run(self, root: tk.Tk) -> None:
+        from cue_sheet.utils import config as prefs
+
+        prefs.save_sheet_file("D:/saved/album.cue")
+        prefs.save_album_title("Saved Album")
+        prefs.save_album_artist("Saved Artist")
+        parsed = cli_args.parse(
+            [
+                "Cue_Sheet_Generator.pyw",
+                "--output",
+                "",
+                "--album-title",
+                "",
+                "--album-artist",
+                "",
+            ]
         )
+        top = tk.Toplevel(root)
+        top.withdraw()
+        try:
+            app = CueSheetApp(top, parsed=parsed)
+            top.update_idletasks()
 
-        app.folder_path.set.assert_called_once_with(str(tmp_path))  # type: ignore[attr-defined]
-        app.auto_start_var.set.assert_called_once_with(True)  # type: ignore[attr-defined]
-        app.auto_end_var.set.assert_called_once_with(True)  # type: ignore[attr-defined]
-
-    def test_a_launch_without_the_flags_leaves_them_off(self) -> None:
-        app = _controls_app()
-
-        CueSheetApp._apply_cli_args(
-            app,
-            directory="",
-            output="",
-            album_title="",
-            album_artist="",
-            dry_run=False,
-            auto_start=False,
-            auto_end=False,
-            clear_logs=False,
-            parallel=False,
-        )
-
-        assert not app.auto_start_var.set.called  # type: ignore[attr-defined]
-        assert not app.auto_end_var.set.called  # type: ignore[attr-defined]
-        assert not app.run_mode.set.called  # type: ignore[attr-defined]
+            assert app.output_path.get() == ""
+            assert app.album_title.get() == ""
+            assert app.album_artist.get() == ""
+        finally:
+            destroy_tk_tree(top)
+        assert prefs.load_sheet_file() == "D:/saved/album.cue"
+        assert prefs.load_album_title() == "Saved Album"
+        assert prefs.load_album_artist() == "Saved Artist"
 
 
 class TestCompletionSeam:

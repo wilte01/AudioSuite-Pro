@@ -1,8 +1,9 @@
-"""
-tests/test_cli_cue.py — tests for the ``audiosuite cue`` command group.
+"""tests/test_cli.py — the ``audiosuite cue`` command group.
 
 Changed in 1.4.1: locks ``cue generate --json``, the payload that emptied
 ``NO_JSON_COMMANDS`` (PLAN D95).
+Changed in 4.1.0: W4-11 moves the module into the CUE Sheet Generator package
+and reads omitted options from its shared saved store.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from unittest.mock import patch
 import pytest
 from click.testing import CliRunner
 
-import audio_suite_shared.cue_cli  # noqa: F401  (registers the cue group)
+import cue_sheet.cli  # noqa: F401  (registers the cue group)
 from audio_suite_shared.cli_base import cli
 from audio_suite_shared.cli_schema import validate_payload
 
@@ -169,6 +170,73 @@ class TestGenerate:
         assert payload["title"] == ""
         assert payload["cue_path"] == str(src / "album.cue")
 
+    def test_saved_settings_apply_when_options_are_omitted(
+        self, runner: CliRunner, tmp_path: Path
+    ):
+        """W4-11: an omitted option uses the shared saved value."""
+        from cue_sheet.core import parameters
+        from cue_sheet.utils import config as prefs
+
+        src = self._make_dir(tmp_path)
+        saved = tmp_path / "saved.cue"
+        prefs.save_sheet_file(str(saved))
+        prefs.save_album_title("Saved Album")
+        prefs.save_album_artist("Saved Artist")
+
+        result = runner.invoke(cli, ["cue", "generate", str(src), "--json"])
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["cue_path"] == str(saved)
+        assert payload["title"] == "Saved Album"
+        assert saved.exists()
+        assert not (src / parameters.DEFAULT_SHEET_NAME).exists()
+        text = saved.read_text(encoding="utf-8")
+        assert 'TITLE "Saved Album"' in text
+        assert 'PERFORMER "Saved Artist"' in text
+
+    def test_explicit_options_override_saved_values_for_one_run(
+        self, runner: CliRunner, tmp_path: Path
+    ):
+        """W4-11: explicit options, including a blank one, apply for one run."""
+        from cue_sheet.utils import config as prefs
+
+        src = self._make_dir(tmp_path)
+        saved = tmp_path / "saved.cue"
+        out = tmp_path / "run.cue"
+        prefs.save_sheet_file(str(saved))
+        prefs.save_album_title("Saved Album")
+        prefs.save_album_artist("Saved Artist")
+
+        result = runner.invoke(
+            cli,
+            [
+                "cue",
+                "generate",
+                str(src),
+                "-o",
+                str(out),
+                "--title",
+                "",
+                "--artist",
+                "Run Artist",
+                "--json",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["cue_path"] == str(out)
+        assert payload["title"] == ""
+        assert out.exists()
+        assert not saved.exists()
+        text = out.read_text(encoding="utf-8")
+        assert 'TITLE "Saved Album"' not in text
+        assert 'PERFORMER "Run Artist"' in text
+        assert prefs.load_sheet_file() == str(saved)
+        assert prefs.load_album_title() == "Saved Album"
+        assert prefs.load_album_artist() == "Saved Artist"
+
     def test_json_write_failure_is_a_payload(self, runner: CliRunner, tmp_path: Path):
         """An unwritable target reports why instead of an empty stdout."""
         src = self._make_dir(tmp_path)
@@ -200,7 +268,7 @@ class TestSplit:
     def test_text_output_lists_created_tracks(self, runner: CliRunner, tmp_path: Path):
         cue = _write_sheet(tmp_path)
         with patch(
-            "audio_suite_shared.cue_cli.split_cue_file",
+            "cue_sheet.cli.split_cue_file",
             return_value=[str(tmp_path / "01 - First.flac")],
         ) as mock_split:
             result = runner.invoke(cli, ["cue", "split", str(cue)])
@@ -213,7 +281,7 @@ class TestSplit:
     def test_json_output(self, runner: CliRunner, tmp_path: Path):
         cue = _write_sheet(tmp_path)
         with patch(
-            "audio_suite_shared.cue_cli.split_cue_file",
+            "cue_sheet.cli.split_cue_file",
             return_value=[str(tmp_path / "01 - First.flac")],
         ):
             result = runner.invoke(cli, ["cue", "split", str(cue), "--json"])
@@ -225,7 +293,7 @@ class TestSplit:
     def test_error_becomes_click_exception(self, runner: CliRunner, tmp_path: Path):
         cue = _write_sheet(tmp_path)
         with patch(
-            "audio_suite_shared.cue_cli.split_cue_file",
+            "cue_sheet.cli.split_cue_file",
             side_effect=ValueError("no INDEX 01"),
         ):
             result = runner.invoke(cli, ["cue", "split", str(cue)])

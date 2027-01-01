@@ -895,6 +895,44 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.clear_logs is True
         assert parsed.parallel_run is True
 
+    def test_cue_sheet_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W4-11: the card's three settings round-trip with their given flags."""
+        import cue_sheet.utils.cli_args as cue_cli
+
+        state = _DriverState(tmp_path)
+        state.cue_sheet_output = _Var("D:/run/album.cue")
+        state.cue_sheet_album_title = _Var("Run Album")
+        state.cue_sheet_album_artist = _Var("Run Artist")
+        state.clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for specs in (
+                arg_builder.build_enrich_args(state),
+                arg_builder.build_utility_args(state),
+            )
+            for _toggle, manifest, args in specs
+            if manifest.id == "cue_sheet"
+        )
+
+        parsed = cue_cli.parse(["Cue_Sheet_Generator.pyw", *argv])
+
+        assert parsed.folder_path == str(tmp_path)
+        assert parsed.output == "D:/run/album.cue"
+        assert parsed.album_title == "Run Album"
+        assert parsed.album_artist == "Run Artist"
+        assert parsed.sheet_file_given is True
+        assert parsed.album_title_given is True
+        assert parsed.album_artist_given is True
+        assert parsed.live_mode is True
+        assert parsed.run_mode_given is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
 
 class TestTheBuilderEmitsAHandshake:
     def test_every_launched_tool_carries_a_mode_flag(self, tmp_path: Path) -> None:

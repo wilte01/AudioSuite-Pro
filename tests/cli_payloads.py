@@ -41,6 +41,8 @@ Changed in 3.2.0: the retired command's recorder leaves the corpus (REC-5).
 
 Changed in 3.7.0: the Stem Separator's run header names the model and output
 choices, so the recorded ``stems`` payload is refreshed (WP-6).
+Changed in 4.1.0: drives ``cue generate`` through ``cue_sheet.cli`` after the
+command group moves out of the shared CLI layer (W4-11).
 """
 
 from __future__ import annotations
@@ -231,7 +233,7 @@ def argv_for(command: str, work: Path) -> list[str]:
 def _patched(command: str) -> Iterator[None]:
     """Patch the paths that would batch-run, split audio or touch the network."""
     if command == "cue split":
-        import audio_suite_shared.cue_cli as cue_cli
+        import cue_sheet.cli as cue_cli
 
         with mock.patch.object(cue_cli, "split_cue_file", lambda *_a, **_k: []):
             yield

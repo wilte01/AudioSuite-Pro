@@ -17,6 +17,52 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **CUE Sheet Generator parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-11).** New
+  `cue_sheet/core/parameters.py` holds the three ordered specs (`SHEET_FILE`,
+  `ALBUM_TITLE`, `ALBUM_ARTIST`), their canonical labels (`Sheet file
+  (optional):`, `Album title:`, `Album artist:`), shared saved keys
+  (`cue_sheet_output`, `cue_sheet_album_title`, `cue_sheet_album_artist`),
+  blank defaults, `DEFAULT_SHEET_NAME = "album.cue"`,
+  `SheetFileDialog`/`SHEET_FILE_DIALOG` metadata, launcher flag constants,
+  `STATE_VARIABLES`, `WINDOW_VARIABLES`, `LAUNCHER_FIELDS`,
+  `EXTERNAL_CARD_SETTINGS`, `CARD_SETTING_ALIASES`, the canonical normaliser
+  map and `normalize_value`. New `cue_sheet/utils/config.py` reads and saves
+  all three values through `suite_config.load_tool_preference` with the old
+  nested card keys as fallback and exposes `PREFERENCE_SAVERS`,
+  `SAVED_RUN_VALUES` and `resolve_run_settings`. New
+  `cue_sheet/ui/rows.py` shares `browse_sheet_file`, `sheet_file_row`,
+  `album_rows` and idempotent
+  `trace_window_preferences`/`trace_card_preferences`. `cue_sheet/app.py`
+  seeds all three variables from the shared store, accepts
+  `parsed=cli_args.CueSheetArgs`, applies only given launcher flags through one
+  `_apply_run_values` helper before installing traces, builds the Setup tab
+  controls from the shared rows in canonical order and passes `parsed` from
+  `main()`. `cue_sheet/utils/cli_args.py` derives flags, defaults and given
+  markers (`sheet_file_given`, `album_title_given`, `album_artist_given`,
+  `run_mode_given`) from the shared definition. `cue_sheet/cli.py` owns the
+  command group (moved out of the shared CLI layer), resolves omitted options
+  through `resolve_run_settings` and is registered with its option groups in
+  `tests/test_cli_preference_lock.py`; `pyproject.toml` adds `cue_sheet/tests`
+  to `testpaths` so the package tests run in the bare gate.
+  `master_driver/ui/cards/cue_sheet_card.py` uses the shared rows and trace;
+  `master_driver/state/app_state.py` seeds the three card variables from the
+  shared store and marks them external with their legacy aliases;
+  `master_driver/runner/arg_builder.py` builds the card's run flags through the
+  shared parameter definition and always emits all three options, blanks
+  included, so a saved window preference never replaces the card's values.
+  `cue_sheet/core/export.py` reads its default file name from the shared spec.
+  Tests cover the shared parameters, store, legacy fallback, rows, AppState
+  seeding, saving and legacy migration, real-window launcher override and
+  saved-store lifecycle, card labels, CLI saved defaults and overrides,
+  launcher given markers, CLI preference lock and driver handshake, with the
+  moved `test_cli.py` covering the command group;
+  `tests/test_parameter_parity.py` moves CUE Sheet Generator to `live` with its
+  three-control contract and adds `cue_sheet.core.parameters` to the external
+  card settings lock. The CUE Sheet Generator and Master Driver guides and CLI
+  reference are updated with their DOCX files and a rebuilt Setup figure; the
+  changed-in baseline and plan decision log are updated; the real
+  `audio_suite_config.json` was not edited.
 - **Artwork Extractor parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-10).** New
   `artwork_extractor/core/parameters.py` holds the three ordered specs

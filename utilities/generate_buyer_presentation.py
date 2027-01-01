@@ -215,6 +215,12 @@ parameter parity (W4-10) (208,309 production lines, 280,213 test lines,
 488,522 total Python lines, 18,314 collected tests, 646 test modules,
 63,619 Markdown lines, replacement range £314k - 916k, central ~489k) and
 keeps the commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after CUE Sheet Generator
+parameter parity (W4-11) (208,742 production lines, 281,260 test lines,
+490,002 total Python lines, 18,368 collected tests, 650 test modules,
+63,704 Markdown lines, replacement range £315k - 919k, central ~490k) and
+keeps the commit card derived from git history.
 """
 
 from __future__ import annotations
@@ -249,22 +255,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,619"
+MARKDOWN_LINES_EXACT = "63,704"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "63,600"
+MARKDOWN_LINES = "63,700"
 #: Measured suite figures quoted in the deck; update with the sale pack.
-PRODUCTION_K = "208k"
-PRODUCTION_ROUND = "208,000"
-TEST_K = "280k"
-TEST_COUNT = "18,314"
-TEST_MODULES = "646"
+PRODUCTION_K = "209k"
+PRODUCTION_ROUND = "209,000"
+TEST_K = "281k"
+TEST_COUNT = "18,368"
+TEST_MODULES = "650"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£314k - 916k (central ~489k)"
+REPLACEMENT_RANGE = "£315k - 919k (central ~490k)"
 
 
 def _git_output(*args: str) -> str:

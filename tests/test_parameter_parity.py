@@ -67,6 +67,9 @@ export dialogs and saved-store lifecycle across both surfaces.
 Changed in 4.1.0: W4-10 makes Artwork Extractor live and compares its Include
 subfolders, Sidecar name and Replace an existing sidecar controls, shared
 caption column and saved-store lifecycle across both surfaces.
+Changed in 4.1.0: W4-11 makes CUE Sheet Generator live and compares its Sheet
+file (optional), Album title and Album artist controls, shared Browse dialog and
+saved-store lifecycle across both surfaces.
 """
 
 from __future__ import annotations
@@ -145,7 +148,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("ASX Playlist Extractor", "§5.3", "deferred", "Phase 4 wave not started"),
     Surface("CD Ripper", "§5.4", "live"),
     Surface("Music Format Converter", "§5.5", "live"),
-    Surface("CUE Sheet Generator", "§5.6", "deferred", "Phase 4 wave not started"),
+    Surface("CUE Sheet Generator", "§5.6", "live"),
     Surface("Channel Tools", "§5.7", "pilot"),
     Surface("Library Statistics Dashboard", "§5.8", "live"),
     Surface("Spectral Viewer", "§5.9", "live"),
@@ -905,6 +908,14 @@ EXPECTED_ARTWORK: tuple[Control, ...] = (
 )
 
 
+#: The canonical CUE Sheet Generator contract from the plan's W4-11 row.
+EXPECTED_CUE_SHEET: tuple[Control, ...] = (
+    Control(kind="folder", label="Sheet file (optional):", default=""),
+    Control(kind="text", label="Album title:", default=""),
+    Control(kind="text", label="Album artist:", default=""),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1295,6 +1306,7 @@ class TestRegistry:
             "Artwork Extractor",
             "CD Ripper",
             "Music Format Converter",
+            "CUE Sheet Generator",
             "Channel Tools",
             "Library Statistics Dashboard",
             "Spectral Viewer",
@@ -5325,6 +5337,293 @@ class TestArtworkParity:
         assert prefs.load_recursive() is False
 
 
+def _build_cue_sheet_card(parent: tk.Frame) -> tk.Frame:
+    """Build the CUE Sheet Generator card with the state it reads."""
+    from master_driver.ui.cards import cue_sheet_card
+
+    state = SimpleNamespace(
+        module_toggles={"cue_sheet": tk.BooleanVar(master=parent, value=True)},
+        cue_sheet_output=tk.StringVar(master=parent, value=""),
+        cue_sheet_album_title=tk.StringVar(master=parent, value=""),
+        cue_sheet_album_artist=tk.StringVar(master=parent, value=""),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    cue_sheet_card.build(frame, state)  # type: ignore[arg-type]
+    return frame
+
+
+def _build_cue_sheet_window(
+    parent: tk.Frame,
+    monkeypatch: pytest.MonkeyPatch,
+    parsed: Any = None,
+) -> tuple[tk.Toplevel, Any]:
+    """Build the real CUE Sheet Generator window into a Toplevel below *parent*."""
+    from cue_sheet.app import CueSheetApp
+
+    monkeypatch.setattr(sys, "argv", ["Cue_Sheet_Generator.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    app = CueSheetApp(top, parsed=parsed)
+    return top, app
+
+
+def _cue_sheet_browse_button(surface: tk.Misc) -> tk.Button:
+    """Return the Browse button for the canonical Sheet file row."""
+    caption = next(
+        widget
+        for widget in _all_descendants(surface)
+        if isinstance(widget, tk.Label)
+        and str(widget.cget("text")) == "Sheet file (optional):"
+    )
+    return next(
+        child
+        for child in caption.master.winfo_children()
+        if isinstance(child, tk.Button) and str(child.cget("text")) == "Browse"
+    )
+
+
+class TestCueSheetParity:
+    """W4-11: the CUE Sheet Generator window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from cue_sheet.core import parameters as cue_parameters
+
+        specs = cue_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_CUE_SHEET
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_CUE_SHEET
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_CUE_SHEET
+        ]
+        assert [spec.saved_key for spec in specs] == [
+            "cue_sheet_output",
+            "cue_sheet_album_title",
+            "cue_sheet_album_artist",
+        ]
+        assert cue_parameters.STATE_VARIABLES == {
+            "sheet_file": "cue_sheet_output",
+            "album_title": "cue_sheet_album_title",
+            "album_artist": "cue_sheet_album_artist",
+        }
+        assert cue_parameters.WINDOW_VARIABLES == {
+            "sheet_file": "output_path",
+            "album_title": "album_title",
+            "album_artist": "album_artist",
+        }
+        assert cue_parameters.EXTERNAL_CARD_SETTINGS == (
+            "cue_sheet_output",
+            "cue_sheet_album_title",
+            "cue_sheet_album_artist",
+        )
+        assert cue_parameters.CARD_SETTING_ALIASES == {
+            "cue_sheet_output": "cue_sheet_output",
+            "cue_sheet_album_title": "cue_sheet_album_title",
+            "cue_sheet_album_artist": "cue_sheet_album_artist",
+        }
+        assert cue_parameters.DEFAULT_SHEET_NAME == "album.cue"
+        dialog = cue_parameters.SHEET_FILE_DIALOG
+        assert (dialog.title, dialog.extension) == ("Select CUE Sheet File", ".cue")
+        assert tuple(dialog.filetypes) == (
+            ("CUE sheet", "*.cue"),
+            ("All files", "*.*"),
+        )
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from cue_sheet import cli as cue_cli
+        from cue_sheet.core import parameters as cue_parameters
+        from cue_sheet.utils.cli_args import CueSheetArgs
+
+        args = CueSheetArgs()
+        assert args.output == cue_parameters.SHEET_FILE.default == ""
+        assert args.album_title == cue_parameters.ALBUM_TITLE.default == ""
+        assert args.album_artist == cue_parameters.ALBUM_ARTIST.default == ""
+        for spec in cue_parameters.PARAMETERS:
+            assert getattr(args, f"{spec.key}_given") is False
+        assert args.run_mode_given is False
+        generate = cue_cli.cue_group.commands["generate"]
+        generate_params = {param.name: param for param in generate.params}
+        assert generate_params["output"].default is None
+        assert generate_params["title"].default is None
+        assert generate_params["artist"].default is None
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top, app = _build_cue_sheet_window(parent, monkeypatch)
+        try:
+            shared = [control for control in _controls(top) if control.label]
+            assert shared == list(EXPECTED_CUE_SHEET)
+            labels = _label_texts(top)
+            assert "Sheet file:" not in labels
+            assert "Sheet file (optional):" in labels
+            assert "Album title:" in labels
+            assert "Album artist:" in labels
+            for text in (
+                "Sheet file (optional):",
+                "Album title:",
+                "Album artist:",
+            ):
+                caption = next(
+                    widget
+                    for widget in _all_descendants(top)
+                    if isinstance(widget, tk.Label) and str(widget.cget("text")) == text
+                )
+                assert int(caption.cget("width")) == 22
+            assert app.controls_panel is not None
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        frame = _build_cue_sheet_card(parent)
+        assert _controls(frame) == list(EXPECTED_CUE_SHEET)
+        labels = _label_texts(frame)
+        assert "Sheet file:" not in labels
+        assert "Sheet file (optional):" in labels
+        for text in (
+            "Sheet file (optional):",
+            "Album title:",
+            "Album artist:",
+        ):
+            captions = [
+                widget
+                for widget in _all_descendants(frame)
+                if isinstance(widget, tk.Label) and str(widget.cget("text")) == text
+            ]
+            assert len(captions) == 1
+            assert int(captions[0].cget("width")) == 22
+
+    def test_both_surfaces_use_the_shared_sheet_file_dialog(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Any,
+    ) -> None:
+        from cue_sheet.core import parameters as cue_parameters
+        from cue_sheet.ui import rows as cue_rows
+
+        calls: list[dict[str, Any]] = []
+        monkeypatch.setattr(
+            cue_rows.filedialog,
+            "asksaveasfilename",
+            lambda **kwargs: calls.append(kwargs) or "",
+        )
+        music = tmp_path / "music"
+        music.mkdir()
+        top, app = _build_cue_sheet_window(parent, monkeypatch)
+        try:
+            app.folder_path.set(str(music))
+            app.output_path.set("")
+            _cue_sheet_browse_button(top).invoke()
+        finally:
+            destroy_tk_tree(top)
+        dialog = cue_parameters.SHEET_FILE_DIALOG
+        assert calls[-1]["title"] == dialog.title
+        assert calls[-1]["defaultextension"] == dialog.extension
+        assert tuple(calls[-1]["filetypes"]) == tuple(dialog.filetypes)
+        assert calls[-1]["initialfile"] == cue_parameters.DEFAULT_SHEET_NAME
+        assert calls[-1]["initialdir"] == str(music)
+
+        calls.clear()
+        frame = _build_cue_sheet_card(parent)
+        _cue_sheet_browse_button(frame).invoke()
+        assert calls[-1]["title"] == dialog.title
+        assert calls[-1]["defaultextension"] == dialog.extension
+        assert tuple(calls[-1]["filetypes"]) == tuple(dialog.filetypes)
+        assert calls[-1]["initialfile"] == cue_parameters.DEFAULT_SHEET_NAME
+
+    def test_a_silent_launch_keeps_saved_values_and_live_mode(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from cue_sheet.utils import config as prefs
+
+        prefs.save_sheet_file("D:/saved/album.cue")
+        prefs.save_album_title("Saved Album")
+        prefs.save_album_artist("Saved Artist")
+        top, app = _build_cue_sheet_window(parent, monkeypatch)
+        try:
+            assert app.output_path.get() == "D:/saved/album.cue"
+            assert app.album_title.get() == "Saved Album"
+            assert app.album_artist.get() == "Saved Artist"
+            assert app.run_mode.get() == "Live Update"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_launcher_overrides_are_run_only_and_a_user_edit_saves(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Any,
+    ) -> None:
+        import json
+
+        from cue_sheet.app import CueSheetApp
+        from cue_sheet.utils import cli_args
+        from cue_sheet.utils import config as prefs
+
+        music = tmp_path / "music"
+        music.mkdir()
+        prefs.save_sheet_file("D:/saved/album.cue")
+        prefs.save_album_title("Saved Album")
+        prefs.save_album_artist("Saved Artist")
+        before = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        before.pop("last_directory", None)
+        before.pop("cue_sheet_window", None)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "Cue_Sheet_Generator.pyw",
+                str(music),
+                "--dry",
+                "--output",
+                "D:/run/run.cue",
+                "--album-title",
+                "Run Album",
+                "--album-artist",
+                "",
+            ],
+        )
+        parsed = cli_args.parse()
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = CueSheetApp(top, parsed=parsed)
+            top.update_idletasks()
+            top.update()
+            assert app.folder_path.get() == str(music)
+            assert app.run_mode.get() == "Dry Run"
+            assert app.output_path.get() == "D:/run/run.cue"
+            assert app.album_title.get() == "Run Album"
+            assert app.album_artist.get() == ""
+            after = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            after.pop("last_directory", None)
+            after.pop("cue_sheet_window", None)
+            assert after == before
+
+            app.output_path.set("D:/user/album.cue")
+            app.album_title.set("User Album")
+            app.album_artist.set("User Artist")
+        finally:
+            destroy_tk_tree(top)
+        assert prefs.load_sheet_file() == "D:/user/album.cue"
+        assert prefs.load_album_title() == "User Album"
+        assert prefs.load_album_artist() == "User Artist"
+
+
 class TestLibraryStatisticsParity:
     """W4-9: the Library Statistics window and card share one parameter set."""
 
@@ -5632,6 +5931,7 @@ class TestLiveToolExternalCardSettings:
             ("duplicate_finder.core.parameters", set()),
             ("library_stats.core.parameters", set()),
             ("artwork_extractor.core.parameters", set()),
+            ("cue_sheet.core.parameters", set()),
             ("waveform_editor.core.parameters", set()),
         ],
     )

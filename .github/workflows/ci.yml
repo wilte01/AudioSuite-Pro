@@ -407,7 +407,7 @@ jobs:
           uv run python -m pytest \
             audio_suite_shared/tests/test_cli_app.py \
             audio_suite_shared/tests/test_cli_base.py \
-            audio_suite_shared/tests/test_cli_cue.py \
+            cue_sheet/tests/test_cli.py \
             audio_suite_shared/tests/test_cli_dataclasses.py \
             audio_suite_shared/tests/test_cli_helpers.py \
             audio_suite_shared/tests/test_cli_helpers_ast_lock.py \

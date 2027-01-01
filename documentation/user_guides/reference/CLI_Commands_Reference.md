@@ -1391,10 +1391,14 @@ Parse, generate, and split `.cue` sheets. The `cue` group has three sub-commands
 The generator has a window of its own, `CUE_Sheet_Generator.pyw`, and the
 window and `cue generate` build the sheet through one shared implementation:
 select a folder, name the sheet, and the run writes the same text the command
-below writes. The command is the documented entry point; the window adds the
-run report and a dry run. The window is also a Master Driver batch step: it
-takes the driver's folder, run mode and Auto Start/Auto End pair, and writes the
-same sheet and report the command does — the batch needs no second command.
+below writes. The window, Master Driver card and command share one saved set of
+options: **Sheet file (optional):**, **Album title:** and **Album artist:**. With
+no matching option the command uses the saved value; a given option overrides
+it for that run and saves nothing. The command is the documented entry point;
+the window adds the run report and a dry run. The window is also a Master
+Driver batch step: it takes the driver's folder, run mode and Auto Start/Auto
+End pair, and writes the same sheet and report the command does — the batch
+needs no second command.
 
 ### cue parse
 
@@ -1419,12 +1423,16 @@ audiosuite cue parse "D:\Music\Album\Album.cue" --json
 audiosuite cue generate TARGET [-o FILE] [--title TEXT] [--artist TEXT] [--json]
 ```
 
-`TARGET` is a directory of ripped track files or a single audio file, and the
-sheet is written to `album.cue` next to the input by default. Each track file
-becomes its own `FILE` block with one `TRACK`, numbered from the file's track
-tag, then from a `NN - Title.ext` filename prefix, then from its position;
-titles and artists are read from the same tags. A duplicate track number is
-refused with both filenames named, and no sheet is written.
+`TARGET` is a directory of ripped track files or a single audio file. A
+directory writes `album.cue` next to its tracks by default, and a single audio
+file writes `<stem>.cue` beside it. Omitting `--output`, `--title` or
+`--artist` uses the saved CUE Sheet Generator value shared with the window and
+the Master Driver card; giving one overrides it for that run only and saves
+nothing, and a blank value clears the saved setting for that run (a blank
+`--output` writes the default path). Each track file becomes its own `FILE` block with one `TRACK`, numbered
+from the file's track tag, then from a `NN - Title.ext` filename prefix, then
+from its position; titles and artists are read from the same tags. A duplicate
+track number is refused with both filenames named, and no sheet is written.
 
 The **CUE Sheet Generator** window (`CUE_Sheet_Generator.pyw`) writes this same
 sheet through the same builder, so the command line and the window cannot
@@ -1435,9 +1443,9 @@ it back.
 
 **Options:**
 
-- `-o, --output FILE` — Destination `.cue` path (default: `album.cue` next to the input)
-- `--title TEXT` — Album title for the generated sheet
-- `--artist TEXT` — Album artist (`PERFORMER`) for the generated sheet
+- `-o, --output FILE` — Destination `.cue` path; omit it to use the saved Sheet file, or pass a blank value to write the default path for this run (`album.cue` next to a directory, `<stem>.cue` beside a single file)
+- `--title TEXT` — Album title for the generated sheet; omit it to use the saved Album title
+- `--artist TEXT` — Album artist (`PERFORMER`) for the generated sheet; omit it to use the saved Album artist
 - `--json` / `--text` — Emit JSON output (default: text)
 
 **Examples:**

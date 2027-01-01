@@ -199,6 +199,13 @@ from channel_tools.core.parameters import (
     EXTERNAL_CARD_SETTINGS as CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS,
 )
 from channel_tools.utils import config as channel_tools_config
+from cue_sheet.core.parameters import (
+    CARD_SETTING_ALIASES as CUE_SHEET_CARD_SETTING_ALIASES,
+)
+from cue_sheet.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as CUE_SHEET_EXTERNAL_CARD_SETTINGS,
+)
+from cue_sheet.utils import config as cue_sheet_config
 from duplicate_finder.core.parameters import (
     CARD_SETTING_ALIASES as DUPLICATE_FINDER_CARD_SETTING_ALIASES,
 )
@@ -519,6 +526,7 @@ class AppState:
         + ARTWORK_EXTERNAL_CARD_SETTINGS
         + BPM_EXTERNAL_CARD_SETTINGS
         + ALBUM_GENRE_EXTERNAL_CARD_SETTINGS
+        + CUE_SHEET_EXTERNAL_CARD_SETTINGS
         + AUDIO_JOINER_EXTERNAL_CARD_SETTINGS
         + CD_RIPPER_EXTERNAL_CARD_SETTINGS
         + CHANNEL_TOOLS_EXTERNAL_CARD_SETTINGS
@@ -547,6 +555,7 @@ class AppState:
         **ALBUM_GENRE_CARD_SETTING_ALIASES,
         **ARTWORK_CARD_SETTING_ALIASES,
         **BPM_CARD_SETTING_ALIASES,
+        **CUE_SHEET_CARD_SETTING_ALIASES,
         **AUDIO_JOINER_CARD_SETTING_ALIASES,
         **DUPLICATE_FINDER_CARD_SETTING_ALIASES,
         **FILE_REORGANIZER_CARD_SETTING_ALIASES,
@@ -575,6 +584,27 @@ class AppState:
             variables live in the same interpreter as the widgets that
             display them.
     """
+
+    def _init_cue_sheet(self, master: tk.Misc | None) -> None:
+        """Create the CUE Sheet Generator card's saved settings.
+
+        Kept out of ``__init__`` so that method stays inside its statement
+        budget as tools are added.
+
+        Args:
+            master: The Tk master the variables are bound to.
+        """
+        # Changed in 4.1.0: W4-11 seeds all three settings from the shared
+        # saved store, so the card opens on what the window saved (D3).
+        self.cue_sheet_output = tk.StringVar(
+            master, value=cue_sheet_config.load_sheet_file()
+        )
+        self.cue_sheet_album_title = tk.StringVar(
+            master, value=cue_sheet_config.load_album_title()
+        )
+        self.cue_sheet_album_artist = tk.StringVar(
+            master, value=cue_sheet_config.load_album_artist()
+        )
 
     def _init_audio_joiner(self, master: tk.Misc | None) -> None:
         """Create the Audio Joiner card's saved settings.
@@ -1218,15 +1248,9 @@ class AppState:
         # ── CUE Sheet Generator controls ─────────────────────────────────────
         # Changed in 3.4.0: the sheet file and the two album fields the window
         # offers; each is optional, so the tool keeps its own defaults.
-        (
-            self.cue_sheet_output,
-            self.cue_sheet_album_title,
-            self.cue_sheet_album_artist,
-        ) = (
-            tk.StringVar(master, value=""),
-            tk.StringVar(master, value=""),
-            tk.StringVar(master, value=""),
-        )
+        # Changed in 4.1.0: W4-11 seeds all three settings from the shared
+        # saved store in their own helper (D3).
+        self._init_cue_sheet(master)
 
         # ── Tag Field Updater controls ───────────────────────────────────────
         # Changed in 4.1.0: W4-3 seeds all five settings from the shared saved

@@ -7,6 +7,8 @@ a window adds — the run report, the dry run's decision, and the three callback
 payloads.
 
 Changed in 2.6.0: new module (PLAN_2026-11-03_2.6.0_feature_wave_2.md F-E8).
+Changed in 4.1.0: W4-11 reads the default sheet name from the shared parameter
+definition.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ from audio_suite_shared.cue_generator import (
     write_cue,
 )
 
+from . import parameters
+
 logger = logging.getLogger(f"audio_suite.{__name__}")
 
 #: Tool name as the run report's heading prints it.
@@ -35,7 +39,6 @@ REPORT_NAMES: dict[bool, str] = {
     True: "cue_sheet_dry_run_log.txt",
 }
 
-_DEFAULT_SHEET_NAME = "album.cue"
 _RULE = "=" * 60
 
 ProgressCallback = Callable[..., None]
@@ -62,7 +65,7 @@ def default_output(folder: Path) -> Path:
     Returns:
         ``<folder>/album.cue``.
     """
-    return folder / _DEFAULT_SHEET_NAME
+    return folder / parameters.DEFAULT_SHEET_NAME
 
 
 def _report_text(

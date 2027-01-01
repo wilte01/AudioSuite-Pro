@@ -7,6 +7,9 @@ sheet file, the album title and the album artist — so a batch writes the same
 sheet a hand run does.
 Changed in 3.5.1: the description becomes a Guide link to the Overview
 (Phase 6).
+
+Changed in 4.1.0: W4-11 uses the shared parameter rows and preference trace
+from ``cue_sheet.ui.rows`` so the card matches the window (D1, D3, D6).
 """
 
 import tkinter as tk
@@ -17,7 +20,8 @@ if TYPE_CHECKING:
 
 from audio_suite_shared import styles
 from audio_suite_shared.ui_common import GuideLink
-from master_driver.ui.cards._card_base import add_file_row, build_card_shell
+from cue_sheet.ui import rows
+from master_driver.ui.cards._card_base import build_card_shell
 
 
 def build(parent: tk.Frame, state: "AppState") -> None:
@@ -36,38 +40,14 @@ def build(parent: tk.Frame, state: "AppState") -> None:
             bg=styles.BG_WHITE,
         ).pack(anchor="w", pady=2)
 
-        add_file_row(
-            body,
-            state,
-            "Sheet file (optional):",
-            "cue_sheet_output",
-            title="Select CUE Sheet File",
-            defaultextension=".cue",
-            filetypes=[("CUE sheet", "*.cue"), ("All files", "*.*")],
-        )
-
-        for label, attr in (
-            ("Album title:", "cue_sheet_album_title"),
-            ("Album artist:", "cue_sheet_album_artist"),
-        ):
-            row = tk.Frame(body, bg=styles.BG_WHITE)
-            row.pack(fill="x", pady=1)
-            tk.Label(
-                row,
-                text=label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                anchor="w",
-            ).pack(side=tk.LEFT)
-            tk.Entry(
-                row,
-                textvariable=getattr(state, attr),
-                font=styles.FONT_BODY,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                insertbackground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, fill="x", expand=True, padx=6)
+        variables = {
+            "sheet_file": state.cue_sheet_output,
+            "album_title": state.cue_sheet_album_title,
+            "album_artist": state.cue_sheet_album_artist,
+        }
+        rows.sheet_file_row(body, variables["sheet_file"])
+        rows.album_rows(body, variables)
+        rows.trace_card_preferences(state)
 
     build_card_shell(
         parent,

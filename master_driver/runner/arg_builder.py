@@ -97,6 +97,11 @@ Changed in 4.1.0: the Audio Joiner entry resolves the card's segment order
 against the folder and sends the order, output, gap, crossfade and copy choices
 explicitly (empty ones included), so a saved window preference never replaces
 the card's values (W4-4).  Stem Separator uses the shared stem rule (W4-5).
+
+Changed in 4.1.0: the CUE Sheet Generator entry normalizes the card's sheet
+file and album fields and sends all three options explicitly, empty values
+included, so a saved window preference never replaces the card's values
+(W4-11).
 """
 
 from __future__ import annotations
@@ -114,6 +119,7 @@ from audio_suite_shared.tool_plugin import (
     get_registry,
     utility_tab_manifests,
 )
+from cue_sheet.core import parameters as cue_sheet_parameters
 from duplicate_finder.core.disposition import (
     DEFAULT_DISPOSITION as DEFAULT_DISPOSITION,
 )
@@ -406,23 +412,11 @@ def _build_utility_tool_args(
         # (F-E8 follow-up).
         # Changed in 3.4.0: its sheet target and album fields travel when the
         # card holds them, so the batch writes the sheet the card describes.
-        "cue_sheet": lambda: (
-            [path, mode_flag, start_flag, end_flag]
-            + (
-                ["--output", state.cue_sheet_output.get()]
-                if state.cue_sheet_output.get()
-                else []
-            )
-            + (
-                ["--album-title", state.cue_sheet_album_title.get()]
-                if state.cue_sheet_album_title.get()
-                else []
-            )
-            + (
-                ["--album-artist", state.cue_sheet_album_artist.get()]
-                if state.cue_sheet_album_artist.get()
-                else []
-            )
+        # Changed in 4.1.0: W4-11 always emits all three options, normalized,
+        # so a blank card value overrides a saved setting instead of falling
+        # back to it.
+        "cue_sheet": lambda: _build_cue_sheet_args(
+            state, path, mode_flag, start_flag, end_flag
         ),
         # Changed in 2.6.0: the Artwork Extractor's batch step.  Its three
         # options are passed explicitly, so the window's controls show the
@@ -1041,6 +1035,39 @@ def _build_tempo_args(
     args = _base_tokens(path, mode_flag, start_flag, end_flag)
     args.extend(["--scheme", state.tempo_scheme.get()])
     args.append("--recursive" if state.tempo_recursive.get() else "--no-recursive")
+    return args
+
+
+def _build_cue_sheet_args(
+    state: Any,
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+) -> list[str]:
+    """Build one CUE Sheet Generator run from the card's shared settings."""
+    args = [path, mode_flag, start_flag, end_flag]
+    for spec, attr, flag in (
+        (
+            cue_sheet_parameters.SHEET_FILE,
+            "cue_sheet_output",
+            cue_sheet_parameters.SHEET_FILE_FLAG,
+        ),
+        (
+            cue_sheet_parameters.ALBUM_TITLE,
+            "cue_sheet_album_title",
+            cue_sheet_parameters.ALBUM_TITLE_FLAG,
+        ),
+        (
+            cue_sheet_parameters.ALBUM_ARTIST,
+            "cue_sheet_album_artist",
+            cue_sheet_parameters.ALBUM_ARTIST_FLAG,
+        ),
+    ):
+        value = cue_sheet_parameters.normalize_value(
+            spec.key, getattr(state, attr).get()
+        )
+        args.extend([flag, value])
     return args
 
 

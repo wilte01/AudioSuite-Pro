@@ -1,4 +1,7 @@
 """
+Changed in 4.1.0: W4-11 shares the CUE Sheet Generator's sheet file and two
+album fields and locks their card-change, card-settings, external declaration
+and legacy-migration paths.
 Changed in 4.1.0: W4-8 shares the four Duplicate Finder settings and locks
 their card-change, card-settings, external declaration and legacy-migration
 paths.
@@ -1036,10 +1039,10 @@ class TestCardSettingsPersistence:
     def test_values_save_and_restore_into_a_fresh_state(
         self, state, cfg_path, root
     ) -> None:
-        # Changed in 4.1.0: library_stats_incremental moved to the shared tool
-        # store (W4-9), so this generic card-settings round trip uses card keys.
-        state.cue_sheet_album_title.set("Round Trip")
-        state.cue_sheet_album_artist.set("Round Trip Artist")
+        # Changed in 4.1.0: W4-11 moved the CUE sheet fields to the shared tool
+        # store, so this generic round trip uses card keys that stay nested.
+        state.pitch_time_mode.set("resample")
+        state.pitch_time_rate.set("1.5")
         state.module_toggles["converter"].set(True)
         state.module_toggles["file_reorganizer"].set(True)
 
@@ -1047,8 +1050,8 @@ class TestCardSettingsPersistence:
         fresh = AppState()
         suite_config.load_card_settings(fresh)
 
-        assert fresh.cue_sheet_album_title.get() == "Round Trip"
-        assert fresh.cue_sheet_album_artist.get() == "Round Trip Artist"
+        assert fresh.pitch_time_mode.get() == "resample"
+        assert fresh.pitch_time_rate.get() == "1.5"
         assert fresh.module_toggles["converter"].get() is True
         assert fresh.module_toggles["file_reorganizer"].get() is True
 
@@ -4078,6 +4081,100 @@ class TestArtworkExtractorSharedPreferences:
 
     def test_the_three_state_variables_are_declared_external(self) -> None:
         from artwork_extractor.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name
+
+
+class TestCueSheetSharedPreferences:
+    """Changed in 4.1.0: W4-11 gives CUE Sheet Generator one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(self, cfg_path, root) -> None:
+        from cue_sheet.utils import config as cue_config
+
+        suite_config._invalidate_cache()
+        cue_config.save_sheet_file("D:/saved/album.cue")
+        cue_config.save_album_title("Saved Album")
+        cue_config.save_album_artist("Saved Artist")
+
+        fresh = AppState(master=root)
+
+        assert fresh.cue_sheet_output.get() == "D:/saved/album.cue"
+        assert fresh.cue_sheet_album_title.get() == "Saved Album"
+        assert fresh.cue_sheet_album_artist.get() == "Saved Artist"
+
+    def test_a_card_edit_saves_to_the_shared_store(self, cfg_path, root) -> None:
+        import tkinter as tk
+
+        from cue_sheet.utils import config as prefs
+        from master_driver.ui.cards import cue_sheet_card
+
+        fresh = AppState(master=root)
+        frame = tk.Frame(root)
+        try:
+            cue_sheet_card.build(frame, fresh)
+            fresh.cue_sheet_output.set("D:/card/album.cue")
+            fresh.cue_sheet_album_title.set("Card Album")
+            fresh.cue_sheet_album_artist.set("Card Artist")
+        finally:
+            frame.destroy()
+
+        assert prefs.load_sheet_file() == "D:/card/album.cue"
+        assert prefs.load_album_title() == "Card Album"
+        assert prefs.load_album_artist() == "Card Artist"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, cfg_path, root) -> None:
+        from cue_sheet.core import parameters
+
+        fresh = AppState(master=root)
+        fresh.cue_sheet_output.set("D:/card/album.cue")
+        fresh.cue_sheet_album_title.set("Card Album")
+        fresh.cue_sheet_album_artist.set("Card Artist")
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, cfg_path, root) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "cue_sheet_output": "D:/old/album.cue",
+                        "cue_sheet_album_title": "Old Album",
+                        "cue_sheet_album_artist": "Old Artist",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState(master=root)
+
+        assert fresh.cue_sheet_output.get() == "D:/old/album.cue"
+        assert fresh.cue_sheet_album_title.get() == "Old Album"
+        assert fresh.cue_sheet_album_artist.get() == "Old Artist"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["cue_sheet_output"] == "D:/old/album.cue"
+        assert data["cue_sheet_album_title"] == "Old Album"
+        assert data["cue_sheet_album_artist"] == "Old Artist"
+        for key in (
+            "cue_sheet_output",
+            "cue_sheet_album_title",
+            "cue_sheet_album_artist",
+        ):
+            assert key not in data["card_settings"]
+
+    def test_the_three_state_variables_are_declared_external(self) -> None:
+        from cue_sheet.core import parameters
 
         assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
             AppState.external_card_setting_names

@@ -28,7 +28,7 @@ run finishes, with the track count, the sheet path and the run report.
 
 1. Open CUE_Sheet_Generator.pyw.
 1. On the Setup tab, select the folder holding the tracks.
-1. Optionally name the sheet in **Sheet file**, and fill **Album title** and **Album artist**. Empty writes `album.cue` beside the tracks and leaves the album fields out.
+1. Optionally name the sheet in **Sheet file (optional):**, and fill **Album title** and **Album artist**. Empty writes `album.cue` beside the tracks and leaves the album fields out.
 1. Check the **Tracks** line: it is the number of files the sheet will describe.
 1. Click **Write CUE Sheet**.
 1. Check the Results tab for the track count and the sheet path, then open the folder.
@@ -36,12 +36,19 @@ run finishes, with the track count, the sheet path and the run report.
 A Dry Run writes the report and leaves the sheet alone, so it shows exactly what
 the sheet would say before it replaces an existing one.
 
+The sheet file and both album fields are saved once and shared with the Master
+Driver card and `audiosuite cue generate`: the window and card open on what the
+other last saved and the command uses the saved value when an option is
+omitted, and a change saves at once. Opening the window or starting a run saves
+nothing. A launcher flag, batch value or command-line option overrides only
+that run and saves nothing.
+
 ## Setup Tab
 
 ![The Setup tab, filled in for a Dry Run with the sample folder](images/setup.png)
 
 - **Source folder:** The folder holding the tracks, read one level deep. Sub-folders are not walked, because each folder is its own album.
-- **Sheet file:** Where the sheet is written. Empty means `album.cue` in the source folder. Browse opens a save dialog whose default name is an existing sheet at that path, so a re-run replaces the same file.
+- **Sheet file (optional):** Where the sheet is written. Empty means `album.cue` in the source folder. Browse opens a save dialog titled **Select CUE Sheet File** whose default name is an existing sheet at that path, or `album.cue` when no target is set, so a re-run replaces the same file.
 - **Album title:** The sheet-level `TITLE`. Empty leaves the line out.
 - **Album artist:** The sheet-level `PERFORMER`. Empty leaves the line out.
 - **Tracks:** How many supported audio files the sheet will describe. A folder with none cannot be described, and the window says so.
@@ -105,13 +112,15 @@ section. Tick its card and the driver's batch schedules it as its own step: the
 step hands the window the folder the driver is pointed at, the driver's
 Live/Dry choice and its **Auto Start** / **Auto End** pair, so a batch run
 starts on its own, writes the sheet and the run report, then closes. The card
-also carries the window's three album fields - **Sheet file (optional)**, **Album
-title** and **Album artist** - and the batch passes them as `--output`,
-`--album-title` and `--album-artist`. Leave them blank and a batch writes
-`album.cue` beside the tracks with no album-level title or artist. The card's
-run-order sentence places the step after the CD ripper, writing the folder's
-sheet from the tracks already present; it reads tags and writes one sheet, so
-nothing it writes feeds another tool.
+also carries the window's three fields with the same labels - **Sheet file
+(optional):**, **Album title:** and **Album artist:** - and the batch passes them
+as `--output`, `--album-title` and `--album-artist`. Leave them blank and a batch
+writes `album.cue` beside the tracks with no album-level title or artist. Both
+surfaces share the one saved store described above, and a launcher flag or
+batch value overrides only that run and saves nothing. The card's run-order
+sentence places the step after the CD ripper, writing the folder's sheet from
+the tracks already present; it reads tags and writes one sheet, so nothing it
+writes feeds another tool.
 
 There is no second command behind the batch step: it is the same window, and
 the window writes the sheet through the same builder `audiosuite cue generate`
@@ -128,10 +137,15 @@ audiosuite cue generate "D:\Music\Album" -o "D:\Music\Album\album.cue"
 audiosuite cue generate "D:\Music\Album" --json
 ```
 
-`cue generate` reads a folder or a single audio file and writes `album.cue`
-beside it by default. `--json` reports the written path, the sheet's track count
-and the album title alongside the shared counters. A duplicate track number is a
-run failure with the message the window would show, and no sheet is written.
+`cue generate` reads a folder or a single audio file. A folder writes
+`album.cue` beside its tracks and a single audio file writes `<stem>.cue`
+beside it by default. With no option it uses the saved Sheet file, Album title
+and Album artist shared with the window and the Master Driver card; `--output`,
+`--title` and `--artist` override them for that run only and save nothing. A
+given blank value (`--title ""` or `--output ""`, for example) clears the saved
+setting for that run, so a blank `--output` writes the default path. `--json` reports the written path, the sheet's track count and the album
+title alongside the shared counters. A duplicate track number is a run failure
+with the message the window would show, and no sheet is written.
 
 ## Troubleshooting
 
@@ -139,7 +153,7 @@ run failure with the message the window would show, and no sheet is written.
 - **"Track number 03 is claimed by both ...":** two files carry the same number, from tags or from their names. Fix the tag or rename one file; the sheet is refused rather than renumbered.
 - **The sheet lists a filename as a title:** that file has no title tag, so the name is the title. Fill the tag with the Tag Editor and run again.
 - **The player shows one long track:** the player is reading the folder as an image. A folder sheet is one `FILE` per track by design; for a single-image CUE, use the Track Splitter's sheet over the image it split.
-- **A sheet I edited was replaced:** a live run writes the target path. Name a different Sheet file, or run a Dry Run first and compare its report.
+- **A sheet I edited was replaced:** a live run writes the target path. Name a different **Sheet file (optional):** target, or run a Dry Run first and compare its report.
 
 ## Stop, Help and Reports
 
