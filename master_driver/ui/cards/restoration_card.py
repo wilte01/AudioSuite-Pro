@@ -29,7 +29,8 @@ Restoration parameter definition (W4-1).  The free-text Stages entry is
 replaced by the window's ordered stage-list editor (Add Stage, Remove, Up,
 Down), Diagnose is declared window-only in a card note, and every setting saves
 through the shared preference store when the user changes it.  Rebuilding the
-card does not stack duplicate preference traces.
+card does not stack duplicate preference traces.  The list's Destroy handler
+quotes its ``tk.Event[tk.Misc]`` annotation so Python 3.11 can build the card.
 """
 
 import tkinter as tk
@@ -101,7 +102,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
 
         trace_id = state.restore_stages.trace_add("write", _sync_from_variable)
 
-        def _cleanup(event: tk.Event[tk.Misc]) -> None:
+        def _cleanup(event: "tk.Event[tk.Misc]") -> None:
             if event.widget is listbox:
                 try:
                     state.restore_stages.trace_remove("write", trace_id)

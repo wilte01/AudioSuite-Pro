@@ -36,7 +36,9 @@ Include subfolders and Tempo Naming Scheme: controls shared by both surfaces.
 Changed in 4.1.0: W3-10 makes Genre Sync live and adds its Include subfolders
 control shared by both surfaces.
 Changed in 4.1.0: W4-1 makes Restoration (Declip) live and compares its ordered
-stage-list editor, mode choice and six sliders across both surfaces.
+stage-list editor, mode choice and six sliders across both surfaces; the floor
+lock quotes the Restoration and Audio Joiner Destroy handlers' tk.Event
+annotations for Python 3.11.
 Changed in 4.1.0: W4-2 makes Spectral Repair live and compares its single
 Time (s): row with the 0 = to end rule, its operation and heal choices and its
 attenuation and FFT sliders across both surfaces; the Regions editor stays
@@ -74,9 +76,12 @@ saved-store lifecycle across both surfaces.
 
 from __future__ import annotations
 
+import ast
+import os
 import sys
 import tkinter as tk
 from dataclasses import dataclass
+from pathlib import Path
 from tkinter import ttk
 from types import SimpleNamespace
 from typing import Any
@@ -5976,3 +5981,107 @@ class TestLiveToolExternalCardSettings:
                 maximum=10,
                 step=5,
             )
+
+
+class TestFloorTkAnnotations:
+    """The 3.11 floor cannot subscript tkinter classes at runtime."""
+
+    def test_tk_annotations_are_quoted_for_the_floor(self) -> None:
+        """Unquoted ``tk.Event[...]`` annotations crash Python 3.11 card builds."""
+        root = Path(__file__).resolve().parent.parent
+        skip = frozenset(
+            {
+                ".git",
+                ".venv",
+                "__pycache__",
+                ".mypy_cache",
+                ".pytest_cache",
+                "build",
+                "dist",
+                "packaging",
+                "documentation",
+            }
+        )
+        offenders: list[str] = []
+        scanned = 0
+        for current, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(name for name in dirnames if name not in skip)
+            for filename in sorted(filenames):
+                if not filename.endswith(".py"):
+                    continue
+                path = Path(current) / filename
+                relative = path.relative_to(root)
+                relative_name = relative.as_posix()
+                scanned += 1
+                tree = ast.parse(
+                    path.read_text(encoding="utf-8"), filename=relative.as_posix()
+                )
+                future = any(
+                    isinstance(node, ast.ImportFrom)
+                    and node.module == "__future__"
+                    and any(alias.name == "annotations" for alias in node.names)
+                    for node in tree.body
+                )
+                if future:
+                    continue
+                tk_names: set[str] = set()
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            if alias.name == "tkinter" or alias.name.startswith(
+                                "tkinter."
+                            ):
+                                tk_names.add(alias.asname or alias.name.split(".")[0])
+                    elif isinstance(node, ast.ImportFrom):
+                        module = node.module or ""
+                        if module == "tkinter" or module.startswith("tkinter."):
+                            tk_names.update(
+                                alias.asname or alias.name
+                                for alias in node.names
+                                if alias.name != "*"
+                            )
+                for node in ast.walk(tree):
+                    annotations: list[ast.expr] = []
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        arguments = node.args
+                        every = [
+                            *arguments.posonlyargs,
+                            *arguments.args,
+                            *arguments.kwonlyargs,
+                            *([arguments.vararg] if arguments.vararg else []),
+                            *([arguments.kwarg] if arguments.kwarg else []),
+                        ]
+                        annotations.extend(
+                            argument.annotation
+                            for argument in every
+                            if argument.annotation is not None
+                        )
+                        if node.returns is not None:
+                            annotations.append(node.returns)
+                    elif isinstance(node, ast.AnnAssign):
+                        annotations.append(node.annotation)
+                    for annotation in annotations:
+                        for subscript in ast.walk(annotation):
+                            if not isinstance(subscript, ast.Subscript):
+                                continue
+                            value = subscript.value
+                            parts: list[str] = []
+                            while isinstance(value, ast.Attribute):
+                                parts.append(value.attr)
+                                value = value.value
+                            if not isinstance(value, ast.Name):
+                                continue
+                            parts.append(value.id)
+                            dotted = ".".join(reversed(parts))
+                            if dotted.partition(".")[0] in tk_names:
+                                offenders.append(
+                                    f"{relative_name}:{subscript.lineno}: {dotted}"
+                                )
+        assert scanned >= 600, (
+            f"scanned only {scanned} Python modules - the walk is broken"
+        )
+        assert not offenders, (
+            "unquoted tkinter generic annotations are not subscriptable at "
+            "runtime on Python 3.11 (add quotes or "
+            "`from __future__ import annotations`):\n  " + "\n  ".join(offenders)
+        )

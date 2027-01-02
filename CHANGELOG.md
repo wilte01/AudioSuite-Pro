@@ -508,6 +508,11 @@ used once, and every bullet belongs to exactly one of them.
   card blocks the step with "Destination Directory is required — choose a
   destination folder."
 
+### Fixed
+- **Restoration and Audio Joiner cards now open on Python 3.11.** Opening
+  either card in the Master Driver on Python 3.11 used to fail with a
+  `TypeError`; both cards now open and save their settings as usual.
+
 ## [4.0.0] - 2026-12-25
 
 ### Added

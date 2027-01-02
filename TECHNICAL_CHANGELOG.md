@@ -1336,6 +1336,29 @@ used once, and every bullet belongs to exactly one of them.
   Buyer figures and the changed-in baseline are refreshed. The per-package
   coverage table remains an information artefact, not a gate.
 
+### Fixed
+- **CI floor failure: Python 3.11 cannot subscript ``tk.Event`` at runtime
+  (PLAN_2026-12-26_parameter_consistency.md W4-1, W4-4).** Every CI push on
+  main from ``0b80d6b`` through ``c890351`` failed the Windows Python 3.11
+  floor test job at ``tests/test_parameter_parity.py``'s
+  ``TestRestorationParity::test_the_card_shows_the_canonical_controls``
+  with ``TypeError: type 'Event' is not subscriptable``. The nested
+  ``_cleanup`` handlers in ``master_driver/ui/cards/restoration_card.py`` and
+  ``master_driver/ui/cards/audio_joiner_card.py`` used unquoted
+  ``tk.Event[tk.Misc]`` annotations in modules without postponed annotation
+  evaluation; Python 3.11 evaluates them when the card builds, while the 3.14
+  development host accepts them. Both annotations are quoted and the cards'
+  ``Changed in 4.1.0`` notes are updated. New ``TestFloorTkAnnotations`` in
+  ``tests/test_parameter_parity.py`` statically refuses any unquoted
+  ``tk.*[...]`` or ``ttk.*[...]`` annotation in a shipped module without
+  ``from __future__ import annotations``, so the development host catches the
+  class before a push. The other CI jobs (Change classification, Lint &
+  Format, Docs locks, Type Check, Security Scan, Compile / Pre-flight gate,
+  POSIX smoke and CLI schema conformance) passed on all four runs. Buyer
+  figures, the sale pack, deck and PDFs are refreshed; the changed-in baseline
+  and the plan decision log are updated; the real `audio_suite_config.json`
+  was not edited.
+
 ## [4.0.0] - 2026-12-25
 
 ### Added

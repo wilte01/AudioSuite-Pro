@@ -221,6 +221,12 @@ parameter parity (W4-11) (208,742 production lines, 281,260 test lines,
 490,002 total Python lines, 18,368 collected tests, 650 test modules,
 63,704 Markdown lines, replacement range £315k - 919k, central ~490k) and
 keeps the commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after the CI floor fix
+(208,750 production lines, 281,385 test lines, 490,135 total Python lines,
+18,369 collected tests, 650 test modules, 63,732 Markdown lines, replacement
+range £315k - 919k, central ~490k) and keeps the commit card derived from git
+history.
 """
 
 from __future__ import annotations
@@ -255,14 +261,14 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,704"
+MARKDOWN_LINES_EXACT = "63,732"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "63,700"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "209k"
 PRODUCTION_ROUND = "209,000"
 TEST_K = "281k"
-TEST_COUNT = "18,368"
+TEST_COUNT = "18,369"
 TEST_MODULES = "650"
 GUIDES = 36
 PACKAGES = 40

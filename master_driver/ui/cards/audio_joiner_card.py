@@ -18,7 +18,8 @@ window's ordered segment-list editor (Move up, Move down, Reload), the output
 row opens the same save dialog, and every setting saves through the shared
 preference store when the user changes it.  Rebuilding the card does not stack
 duplicate preference traces.  The editor is the shared ``SegmentEditor`` helper
-and its list has a scrollbar.
+and its list has a scrollbar.  The list's Destroy handler quotes its
+``tk.Event[tk.Misc]`` annotation so Python 3.11 can build the card.
 """
 
 import os
@@ -124,7 +125,7 @@ def build(parent: tk.Frame, state: "AppState") -> None:
         if isinstance(folder_var, tk.Variable):
             folder_trace = folder_var.trace_add("write", _sync_from_state)
 
-        def _cleanup(event: tk.Event[tk.Misc]) -> None:
+        def _cleanup(event: "tk.Event[tk.Misc]") -> None:
             """Drop the variable traces when this editor is destroyed."""
             if event.widget is not listbox:
                 return
