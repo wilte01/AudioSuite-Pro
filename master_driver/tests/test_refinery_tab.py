@@ -2,6 +2,7 @@
 # Changed in 3.2.0: the embedded tab's scope switch is the Driver's var (REC-3).
 # Changed in 3.5.1: browse checks accept the reported album folder and other
 # legal names (apostrophes, brackets, parentheses, commas, ampersands, accents).
+# Changed in 4.1.0: locks the three stage-mode selectors in the REFINE tab (W5-1).
 """Tests for master_driver.ui.refinery_tab (REFINE tab single-strip layout).
 
 The REFINE tab must show exactly one control bar: the shared
@@ -21,6 +22,9 @@ and noise analysis wiring, which shipped with both buttons disabled.
 Changed in 2.9.0: ``parent`` is the test's own container on the shared root and
 the fixture destroys it, so the tab, its state and the guard tests' widgets go
 with it and the module no longer declares ``clean_shared_root``.
+Changed in 4.1.0: ``TestStageModeSelectors`` locks the Pop & Click Remover,
+Silence Trimmer / Fader and Audio Normaliser stage-mode selectors and their
+defaults in the embedded REFINE tab (W5-1).
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ import time
 import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
+from tkinter import ttk
 from types import SimpleNamespace
 from typing import Any
 
@@ -182,6 +187,65 @@ class TestSingleControlStrip:
     def test_output_folder_kept(self, parent: tk.Frame) -> None:
         parent, _state, _result = _build(parent)
         assert "Output folder (blank = in-place):" in _descendant_texts(parent)
+
+
+class TestStageModeSelectors:
+    """W5-1: the embedded REFINE tab shows the three stage-mode selectors."""
+
+    def test_stage_mode_selectors_show_their_defaults(self, parent: tk.Frame) -> None:
+        parent, _state, _result = _build(parent)
+        texts = _descendant_texts(parent)
+        assert texts.count("Execution Mode:") == 2
+        assert texts.count("Select Mode:") == 1
+
+        found: list[tuple[str, tuple[str, ...], str, str]] = []
+        for widget in _descendants(parent):
+            if not isinstance(widget, ttk.Combobox):
+                continue
+            values = tuple(str(value) for value in widget.cget("values"))
+            if values not in (
+                ("Dry Run", "Live Update"),
+                ("Dry Run", "Normalize", "Lossless Normalize"),
+            ):
+                continue
+            labels = [
+                str(child.cget("text"))
+                for child in widget.master.winfo_children()
+                if isinstance(child, tk.Label)
+            ]
+            if not labels or labels[0] not in ("Execution Mode:", "Select Mode:"):
+                continue
+            found.append((labels[0], values, widget.get(), str(widget.cget("state"))))
+
+        assert found == [
+            (
+                "Execution Mode:",
+                ("Dry Run", "Live Update"),
+                "Live Update",
+                "disabled",
+            ),
+            (
+                "Execution Mode:",
+                ("Dry Run", "Live Update"),
+                "Live Update",
+                "disabled",
+            ),
+            (
+                "Select Mode:",
+                ("Dry Run", "Normalize", "Lossless Normalize"),
+                "Normalize",
+                "disabled",
+            ),
+        ]
+
+
+def _descendants(widget: tk.Widget) -> list[tk.Widget]:
+    """Every descendant widget, depth-first."""
+    found: list[tk.Widget] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
 
 
 class TestSelectAllBehaviour:

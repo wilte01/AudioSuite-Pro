@@ -11,6 +11,9 @@ Changed in 3.3.0: the target LUFS preset slider prints its value above the
 track and the accepted preset span to its right, like every shared slider row.
 Changed in 3.5.1: the tolerance caption becomes a Guide link to the Audio
 Refinery guide's Audio Normaliser section (PLAN_2026-12-16, Phase 3).
+Changed in 4.1.0: build_config_panel renders its display-only Select Mode row
+disabled in both Audio Refinery surfaces, so the shared stage selector cannot
+be mistaken for an active mode control (W5-1).
 """
 
 import tkinter as tk
@@ -154,9 +157,8 @@ def build_config_panel(
 
     Args:
         parent: Parent frame to populate.
-        run_mode: StringVar for execution mode, or None when mode selection
-            is rendered elsewhere (shared Run Controls panel, or embedded
-            in Audio Refinery) so the mode row is suppressed.
+        run_mode: Display-only mode StringVar, or None to omit the row; Audio
+            Refinery renders the row disabled in both surfaces (W5-1).
         target_lufs: DoubleVar that holds the currently selected LUFS preset.
         tolerance: DoubleVar for the skip-tolerance value.
         true_peak: Optional DoubleVar for the loudnorm true-peak ceiling in
@@ -164,7 +166,7 @@ def build_config_panel(
             caller's stage default applies (Audio Refinery embeds this panel).
         lra: Optional DoubleVar for the loudnorm target loudness range in LU.
     """
-    # Mode selection (only show when not embedded)
+    # Display-only mode selection: the run follows the Mode and Strategy controls.
     if run_mode is not None:
         mode_row = tk.Frame(parent, bg=styles.BG_WHITE)
         mode_row.pack(fill="x", pady=5)
@@ -176,7 +178,7 @@ def build_config_panel(
             bg=styles.BG_WHITE,
         ).pack(side=tk.LEFT)
         mode_menu = ttk.Combobox(
-            mode_row, textvariable=run_mode, state="readonly", font=styles.FONT_BODY
+            mode_row, textvariable=run_mode, state="disabled", font=styles.FONT_BODY
         )
         mode_menu["values"] = ("Dry Run", "Normalize", "Lossless Normalize")
         mode_menu.pack(side=tk.LEFT, padx=10)

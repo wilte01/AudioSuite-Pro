@@ -19,6 +19,12 @@ Each panel has:
 
 Output Gain in the Enhancer panel is hidden when the Normaliser is active.
 
+Changed in 4.1.0: the embedded REFINE tab keeps the three stage-mode
+selectors (W5-1).  The Pop & Click Remover, Silence Trimmer / Fader and Audio
+Normaliser panels build the same display-only rows as the standalone Setup
+tab, and state["stage_mode_vars"] keeps all three variables alive with one
+owner so each selector shows its default.
+
 Changed in 3.0.0: the Setup tab carries the plugin chain panel (F-M1), built as
 a collapsible card like every other stage so the tab keeps its previous height
 until the chain editor is opened.
@@ -766,12 +772,22 @@ def build(
 
     # Store BooleanVar references for SELECT ALL functionality
     stage_vars: dict[str, Any] = {}
+    stage_mode_vars: dict[str, tk.StringVar] = {}
+    _state["stage_mode_vars"] = stage_mode_vars
 
     _build_declick_panel(
-        stages_frame, config, embedded, stage_vars, auto_registry=auto_registry
+        stages_frame,
+        config,
+        stage_mode_vars,
+        stage_vars,
+        auto_registry=auto_registry,
     )
     _state["trim_widgets"] = _build_trim_panel(
-        stages_frame, config, embedded, stage_vars, auto_registry=auto_registry
+        stages_frame,
+        config,
+        stage_mode_vars,
+        stage_vars,
+        auto_registry=auto_registry,
     )
     _state["noise_widgets"] = _build_noise_reduction_panel(
         stages_frame,
@@ -811,7 +827,7 @@ def build(
         stages_frame,
         config,
         _state,
-        embedded,
+        stage_mode_vars,
         stage_vars,
         auto_registry=auto_registry,
     )
@@ -948,15 +964,18 @@ _NORMALISE_TARGET_VALUES: dict[str, str] = {
 def _build_declick_panel(
     parent: tk.Frame,
     config: StageConfig,
-    embedded: bool = False,
+    stage_mode_vars: dict[str, tk.StringVar],
     stage_vars: dict[str, Any] | None = None,
     auto_registry: dict[str, Any] | None = None,
 ) -> None:
+    """Build the Pop & Click Remover panel and keep its mode variable."""
     p = config.declick_params
-    run_mode: tk.StringVar | None = tk.StringVar(value="Live Update")
-
-    if embedded:
-        run_mode = None
+    run_mode = tk.StringVar(
+        parent,
+        value="Live Update",
+        name=f"_refinery_declick_mode_{next(_MODE_VAR_IDS)}",
+    )
+    stage_mode_vars["declick"] = run_mode
 
     # The panel's widgets own these variables, so they are traced back into the
     # stage params — a copied value would leave the slider controlling nothing.
@@ -1001,7 +1020,7 @@ def _optional_int(text: str) -> int | None:
 def _build_trim_panel(
     parent: tk.Frame,
     config: StageConfig,
-    embedded: bool = False,
+    stage_mode_vars: dict[str, tk.StringVar],
     stage_vars: dict[str, Any] | None = None,
     auto_registry: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -1011,12 +1030,12 @@ def _build_trim_panel(
     behaviour it always had) or keeping an exact millisecond range (F-E3).
     """
     p = config.trim_params
-    run_mode: tk.StringVar | None = tk.StringVar(value="Live Update")
-
-    # Hide execution mode when embedded since Audio Refinery
-    # always runs in Live Update mode
-    if embedded:
-        run_mode = None
+    run_mode = tk.StringVar(
+        parent,
+        value="Live Update",
+        name=f"_refinery_trim_mode_{next(_MODE_VAR_IDS)}",
+    )
+    stage_mode_vars["trim"] = run_mode
 
     threshold_var = tk.IntVar(value=p.threshold)
     fade_var = tk.BooleanVar(value=p.apply_fade)
@@ -2183,14 +2202,19 @@ def _build_normalise_panel(
     parent: tk.Frame,
     config: StageConfig,
     state: dict[str, Any],
-    embedded: bool = False,
+    stage_mode_vars: dict[str, tk.StringVar],
     stage_vars: dict[str, Any] | None = None,
     auto_registry: dict[str, Any] | None = None,
 ) -> None:
     p = config.normalise_params
-    # Hide execution mode when embedded since Audio Refinery
-    # always runs in Live Update mode
-    run_mode = None if embedded else tk.StringVar(value="Normalize")
+    # Changed in 4.1.0: keep the stage-mode selector and its variable alive in
+    # the embedded REFINE tab too, matching the standalone Setup tab (W5-1).
+    run_mode = tk.StringVar(
+        parent,
+        value="Normalize",
+        name=f"_refinery_normalise_mode_{next(_MODE_VAR_IDS)}",
+    )
+    stage_mode_vars["normalise"] = run_mode
 
     # Traced back into the stage params (U-04): the target, tolerance, ceiling,
     # LRA and strategy all reach the pipeline from here.

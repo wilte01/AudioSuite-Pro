@@ -29,6 +29,8 @@ locks the Guide links and short control labels.
 Changed in 3.6.0: locks the engine picker, DPDFNet and the broadband switch.
 Changed in 3.7.0: locks the dependency order of the Trim, EQ and Normalise
 panels through visible pack/grid layout order (D43).
+Changed in 4.1.0: locks the three stage-mode selectors and their defaults on
+both the standalone and embedded Setup tab (W5-1).
 """
 
 from __future__ import annotations
@@ -245,6 +247,68 @@ class TestStagePanelSync:
         combos[0].set("Lossless (MP3 global gain)")
 
         assert config.normalise_params.mode == "lossless"
+
+
+class TestStageModeSelectors:
+    """W5-1: the three stage-mode selectors keep their defaults in both modes."""
+
+    @pytest.mark.parametrize("embedded", [False, True])
+    def test_stage_mode_selectors_keep_their_defaults_after_collection(
+        self, parent: tk.Frame, embedded: bool
+    ) -> None:
+        from audio_refinery.core.models import StageConfig
+        from audio_refinery.ui import setup_tab
+
+        setup_tab.build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=tk.StringVar(),
+            config=StageConfig(),
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+            embedded=embedded,
+        )
+        gc.collect()
+
+        found: list[tuple[str, tuple[str, ...], str, str]] = []
+        for widget in _walk(parent, ttk.Combobox):
+            values = tuple(str(value) for value in widget.cget("values"))
+            if values not in (
+                ("Dry Run", "Live Update"),
+                ("Dry Run", "Normalize", "Lossless Normalize"),
+            ):
+                continue
+            labels = [
+                str(child.cget("text"))
+                for child in widget.master.winfo_children()
+                if isinstance(child, tk.Label)
+            ]
+            if not labels or labels[0] not in ("Execution Mode:", "Select Mode:"):
+                continue
+            found.append((labels[0], values, widget.get(), str(widget.cget("state"))))
+
+        assert found == [
+            (
+                "Execution Mode:",
+                ("Dry Run", "Live Update"),
+                "Live Update",
+                "disabled",
+            ),
+            (
+                "Execution Mode:",
+                ("Dry Run", "Live Update"),
+                "Live Update",
+                "disabled",
+            ),
+            (
+                "Select Mode:",
+                ("Dry Run", "Normalize", "Lossless Normalize"),
+                "Normalize",
+                "disabled",
+            ),
+        ]
 
 
 class TestSetupTabBuild:
@@ -1456,7 +1520,11 @@ class TestBestAudioPanel:
         assert registry["_bulk_var"].get() is False
 
     def test_the_manual_entries_are_locked_and_restored(self, parent: tk.Frame) -> None:
-        """Contract rule A4: nothing is hidden, and the values survive."""
+        """Contract rule A4: nothing is hidden, and the values survive.
+
+        Changed in 4.1.0: the display-only stage mode selector is disabled at
+        rest (W5-1), so compare the restored states with the initial states.
+        """
         from audio_refinery.core.models import StageConfig
 
         config = StageConfig()
@@ -1465,11 +1533,14 @@ class TestBestAudioPanel:
         registry = widgets["auto_registry"]
         body = registry["declick"]["body"]
 
+        baseline = _states(body)
+        assert baseline.count("disabled") == 1
+
         widgets["apply_auto_stages"](["declick"])
-        assert "disabled" in _states(body)
+        assert _states(body).count("disabled") > baseline.count("disabled")
 
         widgets["apply_auto_stages"]([])
-        assert "disabled" not in _states(body)
+        assert _states(body) == baseline
         assert config.declick_params.sensitivity == 0.22
 
     def test_the_noise_analysis_stays_live_while_auto_decides(

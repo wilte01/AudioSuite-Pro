@@ -17,6 +17,31 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Audio Refinery embedded stage-mode parity
+  (PLAN_2026-12-26_parameter_consistency.md W5-1).**
+  `audio_refinery/ui/setup_tab.py` no longer suppresses the three stage-mode
+  variables when `embedded=True`; Pop & Click Remover, Silence Trimmer / Fader
+  and Audio Normaliser now render the same display-only `Execution Mode:` and
+  `Select Mode:` rows in the REFINE tab as in the standalone Setup tab. One
+  `state["stage_mode_vars"]` mapping keeps all three variables alive with
+  pinned Tcl names, so their defaults (`Live Update`, `Live Update`,
+  `Normalize`) display instead of a blank box. The shared builders in
+  `pop_click_remover/ui/setup_tab.py`, `silence_trimmer/ui/setup_tab.py` and
+  `audio_normalizer/ui/setup_tab.py` render those rows with `state="disabled"`
+  and updated docstrings, so the selectors cannot be mistaken for active mode
+  controls.
+  `tests/test_parameter_parity.py` moves Audio Refinery to `live` with
+  `TestAudioRefineryParity`, which builds the real Master Driver REFINE tab
+  through `master_driver/ui/refinery_tab.build()` with isolated `AppState` and
+  fresh settings, compares every control with the standalone Setup tab, and
+  locks the three selectors, labels, choices, defaults and disabled state;
+  `audio_refinery/tests/test_setup_tab.py` and
+  `master_driver/tests/test_refinery_tab.py` also lock the three selectors.
+  The Audio Refinery and Master Driver guides are updated and their DOCX files
+  rebuilt; the changed-in baseline and plan decision log are updated. The
+  change-history spelling allowance now names the Audio Normaliser Select Mode
+  labels, and the Best Audio lock test compares restored states with the
+  initial states because the display-only selector stays disabled at rest.
 - **ASX Playlist Extractor parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-14).** New
   `asx_extractor/core/parameters.py` holds the shared `ParameterSpec` (`Include

@@ -15,6 +15,9 @@ presets, the tool's settings, start button - so the preset row follows the Run
 Controls panel and the button keeps its place at the bottom of the tab.
 Changed in 3.5.1: the dry-run caption becomes a Guide link to the Audio
 Refinery guide's Dry Run and Output Safety section (PLAN_2026-12-16, Phase 3).
+Changed in 4.1.0: build_config_panel renders its display-only Execution Mode
+row disabled in both Audio Refinery surfaces, so the shared stage selector
+cannot be mistaken for an active run-mode control (W5-1).
 
 Note on sensitivity semantics
 -----------------------------
@@ -150,8 +153,8 @@ def build_config_panel(
     parent : tk.Frame
         Container frame for the configuration controls.
     run_mode : tk.StringVar | None
-        Execution-mode variable.  Pass ``None`` when embedding this panel
-        inside a host that manages mode selection externally (e.g. Master Driver).
+        Display-only execution-mode variable.  Pass ``None`` to omit the row;
+        Audio Refinery renders the row disabled in both surfaces.
     sensitivity : tk.DoubleVar
         Click-sensitivity slider variable (0.01–0.40).
     max_width : tk.IntVar
@@ -173,7 +176,7 @@ def build_config_panel(
             mode_row,
             textvariable=run_mode,
             font=styles.FONT_BODY,
-            state="readonly",
+            state="disabled",
             width=15,
         )
         mode_menu["values"] = ("Dry Run", "Live Update")

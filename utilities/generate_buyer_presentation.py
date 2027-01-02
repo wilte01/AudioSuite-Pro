@@ -245,6 +245,12 @@ parameter parity (W4-14) (209,423 production lines, 283,434 test lines,
 492,857 total Python lines, 18,461 collected tests, 657 test modules, 63,861
 Markdown lines, replacement range £317k - 924k, central ~493k) and keeps the
 commit card derived from git history.
+
+Changed in 4.1.0: refreshes the measured figures after Audio Refinery embedded
+stage-mode parity (W5-1) (209,462 production lines, 283,713 test lines,
+493,175 total Python lines, 18,466 collected tests, 657 test modules, 63,899
+Markdown lines, replacement range £317k - 925k, central ~493k) and keeps the
+commit card derived from git history.
 """
 
 from __future__ import annotations
@@ -279,14 +285,14 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,861"
+MARKDOWN_LINES_EXACT = "63,899"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "63,900"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "209k"
 PRODUCTION_ROUND = "209,000"
-TEST_K = "283k"
-TEST_COUNT = "18,461"
+TEST_K = "284k"
+TEST_COUNT = "18,466"
 TEST_MODULES = "657"
 GUIDES = 36
 PACKAGES = 40
@@ -294,7 +300,7 @@ LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£317k - 924k (central ~493k)"
+REPLACEMENT_RANGE = "£317k - 925k (central ~493k)"
 
 
 def _git_output(*args: str) -> str:

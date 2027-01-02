@@ -25,6 +25,9 @@ the point of locking them: nothing else reads that prose either.
 Changed in 4.1.0: allows the Music Format Converter's shipped label
 ``Normalize MP3 output to target loudness`` in the guides and change history
 (W2-5).
+
+Changed in 4.1.0: allows the Audio Normaliser Select Mode labels ``Normalize`` and
+``Lossless Normalize`` in the change-history files (W5-1).
 """
 
 from __future__ import annotations
@@ -108,6 +111,8 @@ CHANGELOG_ALLOWANCES: tuple[tuple[str, str], ...] = SHIPPED_NAMES + (
     ("packaging/licenses", "the source-checkout licences folder's name"),
     ("--normalize-mp3", "the shipped command-line option"),
     ("Normalize MP3 output to target loudness", "the Music Format Converter label"),
+    ("`Lossless Normalize`", "the Audio Normaliser Select Mode option"),
+    ("`Normalize`", "the Audio Normaliser Select Mode option"),
     ("partially initialized module", "a quoted interpreter error message"),
 )
 

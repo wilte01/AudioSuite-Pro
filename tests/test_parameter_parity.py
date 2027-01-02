@@ -81,6 +81,9 @@ parameter rows and shows the shared no-batch-settings note, with both guides
 repeating it.
 Changed in 4.1.0: W4-14 makes ASX Playlist Extractor live and compares its
 Include subfolders control and canonical Guide link across both surfaces.
+Changed in 4.1.0: W5-1 makes Audio Refinery live and compares the embedded
+REFINE tab's controls with the standalone Setup tab, including the three
+stage-mode selectors.
 """
 
 from __future__ import annotations
@@ -178,7 +181,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Stem Separator", "§5.19", "live"),
     Surface("Waveform Editor", "§5.20", "live"),
     Surface("Undo Tag Edits", "§6.1", "deferred", "Phase 5 wave not started"),
-    Surface("Audio Refinery", "§6.2", "deferred", "Phase 5 wave not started"),
+    Surface("Audio Refinery", "§6.2", "live"),
 )
 
 #: The canonical Channel Tools contract from the plan's Phase 1 target table.
@@ -1393,6 +1396,7 @@ class TestRegistry:
             "Pitch / Time",
             "Stem Separator",
             "Waveform Editor",
+            "Audio Refinery",
         ]
 
     def test_every_named_exception_is_live_and_gives_a_reason(self) -> None:
@@ -6382,6 +6386,119 @@ class TestLibraryStatisticsParity:
         assert prefs.load_export_html() == ""
         assert prefs.load_export_rekordbox() == "D:/saved/library.xml"
         assert prefs.load_camelot() is False
+
+
+def _build_audio_refinery_standalone(
+    parent: tk.Frame,
+) -> tuple[tk.Frame, dict[str, Any]]:
+    """Build the standalone Audio Refinery Setup tab and return host and state."""
+    from audio_refinery.core.models import StageConfig
+    from audio_refinery.ui import setup_tab
+
+    host = tk.Frame(parent)
+    host.pack(fill="both", expand=True)
+    state = setup_tab.build(
+        parent=host,
+        source_path=tk.StringVar(master=host),
+        output_path=tk.StringVar(master=host),
+        config=StageConfig(),
+        on_browse_src=lambda: None,
+        on_browse_out=lambda: None,
+        on_start=lambda: None,
+        on_reset=lambda: None,
+        embedded=False,
+    )
+    return host, state
+
+
+def _build_audio_refinery_embedded(
+    parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+) -> tuple[tk.Frame, dict[str, Any]]:
+    """Build the real Master Driver REFINE tab with fresh settings."""
+    from audio_refinery.core.models import StageConfig
+    from master_driver.state.app_state import AppState
+    from master_driver.ui import refinery_tab
+
+    monkeypatch.setattr(refinery_tab, "_load_settings", lambda: StageConfig())
+    host = tk.Frame(parent)
+    host.pack(fill="both", expand=True)
+    state = AppState(master=host)
+    _launch_btn, _config, setup_state = refinery_tab.build(
+        parent=host,
+        state=state,
+        on_run=lambda: None,
+        on_open_refinery=lambda: None,
+    )
+    return host, setup_state
+
+
+def _stage_mode_combos(root_widget: tk.Misc) -> list[ttk.Combobox]:
+    """Return the three stage-mode comboboxes under *root_widget*."""
+    return [
+        widget
+        for widget in _all_descendants(root_widget)
+        if isinstance(widget, ttk.Combobox)
+        and _row_label(widget) in {"Execution Mode:", "Select Mode:"}
+    ]
+
+
+class TestAudioRefineryParity:
+    """W5-1: the embedded REFINE tab matches the standalone Setup tab."""
+
+    STAGE_MODE_CONTROLS = (
+        Control(
+            kind="choice",
+            label="Execution Mode:",
+            choices=("Dry Run", "Live Update"),
+            default="Live Update",
+        ),
+        Control(
+            kind="choice",
+            label="Execution Mode:",
+            choices=("Dry Run", "Live Update"),
+            default="Live Update",
+        ),
+        Control(
+            kind="choice",
+            label="Select Mode:",
+            choices=("Dry Run", "Normalize", "Lossless Normalize"),
+            default="Normalize",
+        ),
+    )
+
+    def test_embedded_tab_shows_the_three_stage_mode_selectors(
+        self, parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        host, state = _build_audio_refinery_embedded(parent, monkeypatch)
+        try:
+            controls = _controls(state["frame"])
+            mode_controls = [
+                control
+                for control in controls
+                if control.kind == "choice"
+                and control.label in {"Execution Mode:", "Select Mode:"}
+            ]
+            assert mode_controls == list(self.STAGE_MODE_CONTROLS)
+            combos = _stage_mode_combos(state["frame"])
+            assert [str(combo.cget("state")) for combo in combos] == ["disabled"] * 3
+        finally:
+            destroy_tk_tree(host)
+
+    def test_embedded_tab_matches_the_standalone_setup_tab(
+        self, parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        standalone_host, standalone = _build_audio_refinery_standalone(parent)
+        embedded_host, embedded = _build_audio_refinery_embedded(parent, monkeypatch)
+        try:
+            assert _controls(embedded["frame"]) == _controls(standalone["frame"])
+            for frame in (embedded["frame"], standalone["frame"]):
+                combos = _stage_mode_combos(frame)
+                assert [str(combo.cget("state")) for combo in combos] == [
+                    "disabled"
+                ] * 3
+        finally:
+            destroy_tk_tree(embedded_host)
+            destroy_tk_tree(standalone_host)
 
 
 class TestLiveToolExternalCardSettings:

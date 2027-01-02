@@ -23,6 +23,16 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Audio Refinery's Master Driver REFINE tab now shows the same three
+  stage-mode selectors as the standalone Setup tab.** Pop & Click Remover and
+  Silence Trimmer / Fader each show `Execution Mode:` (`Dry Run` or
+  `Live Update`, default `Live Update`), and Audio Normaliser shows
+  `Select Mode:` (`Dry Run`, `Normalize` or `Lossless Normalize`, default
+  `Normalize`). The standalone selectors now display their defaults instead of
+  a blank box. The selectors are shown greyed and are display-only on both
+  surfaces: the run follows the run's `Mode` control, and normalisation also
+  follows the `Strategy` selector. The Audio Refinery and Master Driver guides
+  describe the selectors.
 - **ASX Playlist Extractor window, card and command line now share one saved
   scope setting.** The `Include subfolders` switch on the Setup tab is the
   first control on the Master Driver card, and the card's guide link now reads

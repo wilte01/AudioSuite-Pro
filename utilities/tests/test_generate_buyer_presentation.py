@@ -210,6 +210,12 @@ parameter parity (W4-14) (209,423 production lines, 283,434 test lines,
 492,857 total, 18,461 collected tests, 657 modules, 63,861 Markdown lines,
 replacement range £317k - 924k, central ~493k) and adds the superseded W4-13
 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Audio Refinery embedded
+stage-mode parity (W5-1) (209,462 production lines, 283,713 test lines,
+493,175 total, 18,466 collected tests, 657 modules, 63,899 Markdown lines,
+replacement range £317k - 925k, central ~493k) and adds the superseded W4-14
+figures.
 """
 
 from __future__ import annotations
@@ -537,7 +543,6 @@ SUPERSEDED_FIGURES = (
     "11,064",
     "284,497",
     "829,783",
-    "284k",
     "1,743",
     "194,447",
     "248,323",
@@ -560,7 +565,6 @@ SUPERSEDED_FIGURES = (
     "442,000",
     "442k",
     "284,608",
-    "284k",
     "830,106",
     "830,000",
     "830k",
@@ -1422,6 +1426,24 @@ SUPERSEDED_FIGURES = (
     "~£492,000",
     "~£492k",
     "£73k–£122k",
+    # W5-1 supersedes the W4-14 figures; 284k is live again.
+    "209,423",
+    "283,434",
+    "492,857",
+    "18,461",
+    "14,830",
+    "63,861",
+    "7,041",
+    "8,961",
+    "12,321",
+    "316,837",
+    "924,107",
+    "924,000",
+    "£924k",
+    "£317k–£924k",
+    "£317k - 924k (central ~493k)",
+    "£317k / £493k / £924k",
+    "283k",
 )
 
 

@@ -115,11 +115,13 @@ The written file is measured again afterwards. If it misses what the run claimed
 
 #### Pop & Click Remover
 
+- **Execution Mode: **Default Live Update; the other choice is Dry Run. The selector is shown greyed and is display-only: the run follows the window's Mode control. The Master Driver's REFINE tab shows the same selector.
 - **Click sensitivity: **Default 0.31; controls click detection. Lower values are more aggressive according to the stage model.
 - **Maximum defect width: **Default 2 ms; limits the click width repaired.
 
 #### Silence Trimmer / Fader
 
+- **Execution Mode: **Default Live Update; the other choice is Dry Run. The selector is shown greyed and is display-only: the run follows the window's Mode control. The Master Driver's REFINE tab shows the same selector.
 - **Trim by: **Silence (the default) trims detected leading and trailing silence. Exact range keeps the millisecond span you enter instead: set Start (default 0) plus either End or Duration, never both. The range is checked against each file's own length before anything is written, so a range past the end of a file fails that file with both lengths in the message.
 - **Trim threshold: **Default -50 dBFS; defines silence for trimming.
 - **Fades: **Optional fade-in default 500 ms and fade-out default 1000 ms after trimming.
@@ -309,6 +311,7 @@ Changes in the Custom DSP editor apply immediately. Close the editor and press *
 
 #### Audio Normaliser
 
+- **Select Mode: **Default `Normalize`; the other choices are `Dry Run` and `Lossless Normalize`. The selector is shown greyed and is display-only: the run follows the window's Mode control and the Strategy selector. The Master Driver's REFINE tab shows the same selector.
 - **Target: **Playlist loudness (the default) targets integrated loudness in LUFS. Peak targets the file's true peak in dBTP instead, with one static gain, so the track keeps its own dynamics and only its level moves. Peak mode and Album loudness cannot be combined: choosing one clears the other, and the command line refuses the pair.
 - **Target LUFS: **Permitted targets are -12, -14, -16, -18, and -23 LUFS; default -14.0.
 - **Tolerance: **Default 0.5 LUFS; used by the normalisation stage to avoid unnecessary adjustment when loudness is already close to target.
