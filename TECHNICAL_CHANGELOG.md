@@ -17,6 +17,17 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Tag Editor card note and parity entry
+  (PLAN_2026-12-26_parameter_consistency.md W4-13).** New
+  `tag_editor/core/parameters.py` holds the shared
+  `NO_BATCH_SETTINGS_NOTE` sentence. `master_driver/ui/cards/tag_editor_card.py`
+  renders it as a caption under the Guide link and keeps no parameter rows.
+  `tests/test_parameter_parity.py` moves Tag Editor to `live` and asserts its
+  card has no parameter controls, shows the shared note and that the Tag
+  Editor and Master Driver guides repeat it. `master_driver/tests/test_ui_cards.py`
+  locks the card note and the empty parameter body. Both guides, the changed-in
+  baseline and the plan decision log are updated; the Tag Editor guide and the
+  Master Driver guide DOCX files are rebuilt.
 - **Pitch / Time parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-12).** New
   `pitch_time/core/parameters.py` holds the three ordered specs (`MODE`,

@@ -76,6 +76,9 @@ Changed in 4.1.0: W4-12 makes Pitch / Time live and compares its Tempo/Pitch
 radio choice, rate and semitone sliders, shared saved-store lifecycle and radio
 choice reader across both surfaces; the live Setting caption stays window-only
 feedback.
+Changed in 4.1.0: W4-13 makes Tag Editor live and asserts its card has no
+parameter rows and shows the shared no-batch-settings note, with both guides
+repeating it.
 """
 
 from __future__ import annotations
@@ -165,7 +168,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Restoration (Declip)", "§5.11", "live"),
     Surface("Spectral Repair", "§5.12", "live"),
     Surface("Tag-Based File Reorganizer", "§5.13", "live"),
-    Surface("Tag Editor", "§5.14", "deferred", "Phase 4 wave not started"),
+    Surface("Tag Editor", "§5.14", "live"),
     Surface("Tag Field Updater", "§5.15", "live"),
     Surface("Track Splitter", "§5.16", "live"),
     Surface("Audio Joiner", "§5.17", "live"),
@@ -1374,6 +1377,7 @@ class TestRegistry:
             "Restoration (Declip)",
             "Spectral Repair",
             "Tag-Based File Reorganizer",
+            "Tag Editor",
             "Tag Field Updater",
             "Track Splitter",
             "Audio Joiner",
@@ -2927,6 +2931,68 @@ def _all_button_texts(root_widget: tk.Misc) -> list[str]:
                 texts.append(text)
         texts.extend(_all_button_texts(child))
     return texts
+
+
+def _build_tag_editor_card(parent: tk.Frame) -> tk.Frame:
+    """Build the Tag Editor card with the state it reads."""
+    from master_driver.ui.cards import tag_editor_card
+
+    state = SimpleNamespace(
+        module_toggles={"tag_editor": tk.BooleanVar(master=parent, value=True)},
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    tag_editor_card.build(frame, state)  # type: ignore[arg-type]
+    return frame
+
+
+class TestTagEditorParity:
+    """W4-13: the Tag Editor card has no parameter rows and says so."""
+
+    def test_the_shared_note_matches_the_presence_decision(self) -> None:
+        from tag_editor.core import parameters as tag_parameters
+
+        assert tag_parameters.NO_BATCH_SETTINGS_NOTE == (
+            "Tag Editor has no batch settings and opens for interactive editing."
+        )
+
+    def test_the_card_has_no_parameter_rows_and_shows_the_note(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        from tag_editor.core import parameters as tag_parameters
+
+        frame = _build_tag_editor_card(parent)
+        assert _controls(frame) == []
+        labels = _label_texts(frame)
+        assert tag_parameters.NO_BATCH_SETTINGS_NOTE in labels
+        guides = [
+            widget
+            for widget in _all_descendants(frame)
+            if getattr(widget, "target_key", "") == "tag_editor.overview"
+        ]
+        assert len(guides) == 1
+
+    def test_both_guides_repeat_the_card_note(self) -> None:
+        from tag_editor.core import parameters as tag_parameters
+
+        guides = (
+            Path(__file__).resolve().parent.parent
+            / "documentation"
+            / "user_guides"
+            / "individual_programs"
+            / "tag_editor"
+            / "Tag_Editor_User_Guide.md",
+            Path(__file__).resolve().parent.parent
+            / "documentation"
+            / "user_guides"
+            / "individual_programs"
+            / "master_driver"
+            / "Master_Driver_User_Guide.md",
+        )
+        for guide in guides:
+            assert tag_parameters.NO_BATCH_SETTINGS_NOTE in guide.read_text(
+                encoding="utf-8"
+            )
 
 
 class TestTagFieldUpdaterParity:

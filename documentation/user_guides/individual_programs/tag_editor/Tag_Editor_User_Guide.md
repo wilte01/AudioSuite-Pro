@@ -232,7 +232,7 @@ audiosuite tag-edit /Music --csv /Music/edits.csv --dry
 
 ## Master Driver
 
-The Tag Editor card appears on the Utilities tab. Selecting the card and starting the selected utility opens the editor with the driver's music directory preloaded, and the Run Controls strip is locked to what the driver passed so a batch cannot be rewritten mid-run. The driver's Dry Run / Live Update mode sets the Mode value. If the driver passes a folder without **Auto Start**, a quick read fills the grid as the window opens; with **Auto Start** on, EXECUTE TAG REQUESTS starts by itself after the window opens instead. The driver ticks no tag request, so that automatic run is the full scan. With **Auto End** on the window closes when that run finishes. Clear Logs and Parallel remain driver-owned controls.
+The Tag Editor card appears on the Utilities tab. The card carries the note "Tag Editor has no batch settings and opens for interactive editing." Selecting the card and starting the selected utility opens the editor with the driver's music directory preloaded, and the Run Controls strip is locked to what the driver passed so a batch cannot be rewritten mid-run. The driver's Dry Run / Live Update mode sets the Mode value. If the driver passes a folder without **Auto Start**, a quick read fills the grid as the window opens; with **Auto Start** on, EXECUTE TAG REQUESTS starts by itself after the window opens instead. The driver ticks no tag request, so that automatic run is the full scan. With **Auto End** on the window closes when that run finishes. Clear Logs and Parallel remain driver-owned controls.
 
 ## Stop, Help and Reports
 

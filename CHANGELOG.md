@@ -23,6 +23,13 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Tag Editor's Master Driver card now says it has no batch settings.** The
+  card on the Utilities tab keeps no parameter rows and shows the note "Tag
+  Editor has no batch settings and opens for interactive editing." The Tag
+  Editor guide and the Master Driver guide repeat the note. The card still
+  opens the editor with the driver's music directory, mode, auto-start and
+  auto-end settings, and the window keeps all of its interactive editing
+  controls.
 - **Pitch / Time window, card and command line now show the same controls and
   one saved store.** The Master Driver card's `Tempo (rate)` and `Pitch
   (semitones)` radio choices are now `Tempo` and `Pitch`, under the same

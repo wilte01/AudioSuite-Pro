@@ -199,6 +199,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after Pitch / Time parameter
 parity (W4-12) (209,170 production lines, 282,434 test lines, 491,604 total,
 18,411 collected tests, 654 modules, 63,805 Markdown lines, replacement range
 £316k - 922k, central ~492k) and adds the superseded CI floor figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Tag Editor card note and
+parity entry (W4-13) (209,201 production lines, 282,543 test lines, 491,744
+total, 18,416 collected tests, 654 modules, 63,823 Markdown lines, replacement
+range £316k - 922k, central ~492k) and adds the superseded W4-12 figures.
 """
 
 from __future__ import annotations
@@ -447,7 +452,7 @@ SUPERSEDED_FIGURES = (
     "439,183",
     "282,332",
     "823,468",
-    # 282k is live again at W4-12; 281k is superseded.
+    # W4-13 moves the live test figure to 283k; 281k and 282k are superseded.
     "281k",
     "823k",
     "439k",
@@ -1373,6 +1378,19 @@ SUPERSEDED_FIGURES = (
     "490k",
     "919k",
     "£315k–£919k",
+    "209,170",
+    "282,434",
+    "491,604",
+    "14,781",
+    "18,411",
+    "63,805",
+    "1,888",
+    "7,023",
+    "8,938",
+    "12,290",
+    "316,031",
+    "921,758",
+    "282k",
 )
 
 

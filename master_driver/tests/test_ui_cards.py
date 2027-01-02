@@ -32,6 +32,8 @@ Tests for master_driver.ui.cards.*
 
 Changed in 4.1.0: W4-12 aligns the Pitch / Time card radio wording with the
 window (Tempo and Pitch) and keeps both sliders in the same order.
+Changed in 4.1.0: TestTagEditorCard locks the no-batch-settings note and the
+empty parameter body (W4-13).
 
 Changed in 3.2.0: the Mood Analyzer card's *Include subfolders* switch (REC-2).
 Changed in 3.2.0: the Channel Tools card builds its sub-folder switch inside
@@ -1816,6 +1818,29 @@ class TestTagEditorCard:
         _import.build(p2, state)
         p1.destroy()
         p2.destroy()
+
+    def test_card_note_states_no_batch_settings(self, parent, root, _import):
+        from tag_editor.core import parameters
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(label.cget("text")) for label in _find_labels(parent)]
+        assert parameters.NO_BATCH_SETTINGS_NOTE in labels
+
+    def test_card_has_no_parameter_rows(self, parent, root, _import):
+        from tkinter import ttk
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        for widget_class in (
+            tk.Entry,
+            tk.Scale,
+            tk.Text,
+            tk.Listbox,
+            ttk.Combobox,
+            ttk.Treeview,
+        ):
+            assert _find_widgets_by_class(parent, widget_class) == []
 
 
 # ---------------------------------------------------------------------------
