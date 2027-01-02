@@ -6,6 +6,8 @@ seams are checked by the queue they fill (the widget writes happen in the
 poller, which the callback-payload contract covers).
 
 Changed in 2.7.0: new module (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S4).
+Changed in 4.1.0: W4-12 covers the shared run-only overrides, normalized
+launcher values and the window-only Setting caption.
 """
 
 from __future__ import annotations
@@ -97,10 +99,36 @@ class TestSettings:
         app.transform_mode = _FakeVar(MODE_TEMPO)
         app.run_mode = _FakeVar("Live Update")
 
-        app._apply_cli_args(directory="", rate="", semitones="-3", dry_run=False)
+        app._apply_run_values({"mode": MODE_PITCH, "semitones": "-3"})
 
         assert app.transform_mode.get() == MODE_PITCH
         assert app.semitones_var.get() == "-3"
+        assert app.rate_var.get() == "1.0"
+
+    def test_run_values_are_normalized_to_canonical_text(self) -> None:
+        app = object.__new__(PitchTimeApp)
+        app.folder_path = _FakeVar("")
+        app.rate_var = _FakeVar("1.0")
+        app.semitones_var = _FakeVar("0.0")
+        app.transform_mode = _FakeVar(MODE_TEMPO)
+        app.run_mode = _FakeVar("Live Update")
+
+        app._apply_run_values({"mode": MODE_TEMPO, "rate": "1.250"})
+
+        assert app.transform_mode.get() == MODE_TEMPO
+        assert app.rate_var.get() == "1.25"
+        assert app.semitones_var.get() == "0.0"
+
+    def test_the_setting_caption_names_the_current_value(self) -> None:
+        app = _app(rate="1.5")
+        app._settings_label = MagicMock()
+
+        app._update_settings_label()
+
+        assert (
+            app._settings_label.config.call_args.kwargs["text"]
+            == "Setting: Tempo rate 1.5x"
+        )
 
     def test_a_neutral_setting_is_labelled_not_refused(self) -> None:
         app = _app(rate="1.0")

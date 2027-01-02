@@ -227,6 +227,12 @@ Changed in 4.1.0: refreshes the measured figures after the CI floor fix
 18,369 collected tests, 650 test modules, 63,732 Markdown lines, replacement
 range £315k - 919k, central ~490k) and keeps the commit card derived from git
 history.
+
+Changed in 4.1.0: refreshes the measured figures after Pitch / Time parameter
+parity (W4-12) (209,170 production lines, 282,434 test lines, 491,604 total
+Python lines, 18,411 collected tests, 654 test modules, 63,805 Markdown
+lines, replacement range £316k - 922k, central ~492k) and keeps the commit
+card derived from git history.
 """
 
 from __future__ import annotations
@@ -261,22 +267,22 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,732"
+MARKDOWN_LINES_EXACT = "63,805"
 #: Rounded Markdown line count quoted on slide 7.
-MARKDOWN_LINES = "63,700"
+MARKDOWN_LINES = "63,800"
 #: Measured suite figures quoted in the deck; update with the sale pack.
 PRODUCTION_K = "209k"
 PRODUCTION_ROUND = "209,000"
-TEST_K = "281k"
-TEST_COUNT = "18,369"
-TEST_MODULES = "650"
+TEST_K = "282k"
+TEST_COUNT = "18,411"
+TEST_MODULES = "654"
 GUIDES = 36
 PACKAGES = 40
 LOCKED_PACKAGES = 170
 PLAN_RECORDS = 50
 AUDIT_RECORDS = 6
 DECISION_RECORDS = PLAN_RECORDS + AUDIT_RECORDS
-REPLACEMENT_RANGE = "£315k - 919k (central ~490k)"
+REPLACEMENT_RANGE = "£316k - 922k (central ~492k)"
 
 
 def _git_output(*args: str) -> str:

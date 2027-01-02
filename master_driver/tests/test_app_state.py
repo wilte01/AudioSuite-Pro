@@ -1,4 +1,7 @@
 """
+Changed in 4.1.0: W4-12 shares the Pitch / Time mode and two slider values and
+locks their card-change, card-settings, external declaration and legacy-migration
+paths.
 Changed in 4.1.0: W4-11 shares the CUE Sheet Generator's sheet file and two
 album fields and locks their card-change, card-settings, external declaration
 and legacy-migration paths.
@@ -1039,10 +1042,11 @@ class TestCardSettingsPersistence:
     def test_values_save_and_restore_into_a_fresh_state(
         self, state, cfg_path, root
     ) -> None:
-        # Changed in 4.1.0: W4-11 moved the CUE sheet fields to the shared tool
-        # store, so this generic round trip uses card keys that stay nested.
-        state.pitch_time_mode.set("resample")
-        state.pitch_time_rate.set("1.5")
+        # Changed in 4.1.0: W4-12 moved the Pitch / Time fields to the shared
+        # tool store too, so this generic round trip uses Refinery keys that
+        # stay nested.
+        state.refinery_source.set("D:/source")
+        state.refinery_output.set("D:/output")
         state.module_toggles["converter"].set(True)
         state.module_toggles["file_reorganizer"].set(True)
 
@@ -1050,8 +1054,8 @@ class TestCardSettingsPersistence:
         fresh = AppState()
         suite_config.load_card_settings(fresh)
 
-        assert fresh.pitch_time_mode.get() == "resample"
-        assert fresh.pitch_time_rate.get() == "1.5"
+        assert fresh.refinery_source.get() == "D:/source"
+        assert fresh.refinery_output.get() == "D:/output"
         assert fresh.module_toggles["converter"].get() is True
         assert fresh.module_toggles["file_reorganizer"].get() is True
 
@@ -4175,6 +4179,100 @@ class TestCueSheetSharedPreferences:
 
     def test_the_three_state_variables_are_declared_external(self) -> None:
         from cue_sheet.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name
+
+
+class TestPitchTimeSharedPreferences:
+    """Changed in 4.1.0: W4-12 gives Pitch / Time one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(self, cfg_path, root) -> None:
+        from pitch_time.utils import config as pitch_config
+
+        suite_config._invalidate_cache()
+        pitch_config.save_mode("pitch")
+        pitch_config.save_rate("1.5")
+        pitch_config.save_semitones("-3")
+
+        fresh = AppState(master=root)
+
+        assert fresh.pitch_time_mode.get() == "pitch"
+        assert fresh.pitch_time_rate.get() == "1.5"
+        assert fresh.pitch_time_semitones.get() == "-3"
+
+    def test_a_card_edit_saves_to_the_shared_store(self, cfg_path, root) -> None:
+        import tkinter as tk
+
+        from master_driver.ui.cards import pitch_time_card
+        from pitch_time.utils import config as prefs
+
+        fresh = AppState(master=root)
+        frame = tk.Frame(root)
+        try:
+            pitch_time_card.build(frame, fresh)
+            fresh.pitch_time_mode.set("pitch")
+            fresh.pitch_time_rate.set("1.750")
+            fresh.pitch_time_semitones.set("-2.5")
+        finally:
+            frame.destroy()
+
+        assert prefs.load_mode() == "pitch"
+        assert prefs.load_rate() == "1.75"
+        assert prefs.load_semitones() == "-2.5"
+
+    def test_card_settings_do_not_store_the_shared_keys(self, cfg_path, root) -> None:
+        from pitch_time.core import parameters
+
+        fresh = AppState(master=root)
+        fresh.pitch_time_mode.set("pitch")
+        fresh.pitch_time_rate.set("1.5")
+        fresh.pitch_time_semitones.set("-3")
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_values_are_migrated(self, cfg_path, root) -> None:
+        cfg_path.write_text(
+            json.dumps(
+                {
+                    "card_settings": {
+                        "pitch_time_mode": "pitch",
+                        "pitch_time_rate": "1.5",
+                        "pitch_time_semitones": "-3",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState(master=root)
+
+        assert fresh.pitch_time_mode.get() == "pitch"
+        assert fresh.pitch_time_rate.get() == "1.5"
+        assert fresh.pitch_time_semitones.get() == "-3"
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["pitch_time_mode"] == "pitch"
+        assert data["pitch_time_rate"] == "1.5"
+        assert data["pitch_time_semitones"] == "-3"
+        for key in (
+            "pitch_time_mode",
+            "pitch_time_rate",
+            "pitch_time_semitones",
+        ):
+            assert key not in data["card_settings"]
+
+    def test_the_three_state_variables_are_declared_external(self) -> None:
+        from pitch_time.core import parameters
 
         assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
             AppState.external_card_setting_names

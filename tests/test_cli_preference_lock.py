@@ -10,6 +10,8 @@
 # Changed in 4.1.0: W4-11 routes CUE Sheet Generator's saved sheet file, album
 # title and album artist reads through resolve_run_settings, gated by the
 # explicit options.
+# Changed in 4.1.0: W4-12 routes Pitch / Time's saved mode, rate and semitone
+# reads through resolve_run_settings, gated by the two explicit options.
 # Changed in 4.1.0: W4-7 adds Spectral Viewer's saved-setting reads through
 # resolve_run_settings, gated by all seven explicit options.
 # Changed in 4.1.0: W4-6 adds Waveform Editor's saved-setting reads.
@@ -166,6 +168,10 @@ MODULE_PREFERENCE_FLAGS: dict[tuple[str, str], tuple[tuple[str, ...], ...]] = {
         ("--output",),
         ("--title",),
         ("--artist",),
+    ),
+    ("pitch_time/cli.py", "resolve_run_settings"): (
+        ("--rate",),
+        ("--semitones",),
     ),
 }
 
@@ -419,6 +425,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("audio_fingerprinter/cli.py", "load_mbid_region"),
         ("artwork_extractor/cli.py", "resolve_run_settings"),
         ("cue_sheet/cli.py", "resolve_run_settings"),
+        ("pitch_time/cli.py", "resolve_run_settings"),
         ("audio_joiner/cli.py", "load_copy"),
         ("audio_joiner/cli.py", "load_crossfade_ms"),
         ("audio_joiner/cli.py", "load_gap_ms"),
@@ -526,6 +533,7 @@ class TestRepositoryLock:
         assert "metadata_scrubber/cli.py" in relative
         assert "duplicate_finder/cli.py" in relative
         assert "cue_sheet/cli.py" in relative
+        assert "pitch_time/cli.py" in relative
         assert len(relative) >= 30
 
 

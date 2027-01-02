@@ -5,6 +5,9 @@ describes no change is refused here: re-encoding a file at ``rate 1.0`` would
 lose a generation of quality and produce the same audio.
 
 Changed in 2.7.0: new module (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S4).
+Changed in 4.1.0: W4-12 takes the mode ids, labels, bounds and defaults from
+``pitch_time.core.parameters`` so the window, card, launcher and CLI share one
+definition.
 """
 
 from __future__ import annotations
@@ -12,25 +15,33 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from audio_suite_shared.dsp_time_pitch import (
-    MAX_RATE,
-    MAX_SEMITONES,
-    MIN_RATE,
-    MIN_SEMITONES,
-)
 from audio_suite_shared.exceptions import AudioConfigValueError
 
-#: Play the file faster or slower, pitch unchanged.
-MODE_TEMPO = "tempo"
-
-#: Move the pitch, length unchanged.
-MODE_PITCH = "pitch"
-
-#: Every mode, in the order the window lists them.
-MODES: tuple[str, ...] = (MODE_TEMPO, MODE_PITCH)
-
-#: How each mode is labelled in the window and the run report.
-MODE_LABELS: dict[str, str] = {MODE_TEMPO: "Tempo", MODE_PITCH: "Pitch"}
+from .parameters import (
+    MAX_RATE as MAX_RATE,
+)
+from .parameters import (
+    MAX_SEMITONES as MAX_SEMITONES,
+)
+from .parameters import (
+    MIN_RATE as MIN_RATE,
+)
+from .parameters import (
+    MIN_SEMITONES as MIN_SEMITONES,
+)
+from .parameters import (
+    MODE_LABELS as MODE_LABELS,
+)
+from .parameters import (
+    MODE_PITCH as MODE_PITCH,
+)
+from .parameters import (
+    MODE_TEMPO as MODE_TEMPO,
+)
+from .parameters import (
+    MODES as MODES,
+)
+from .parameters import RATE, SEMITONES
 
 
 @dataclass(frozen=True)
@@ -44,8 +55,8 @@ class PitchTimeSettings:
     """
 
     mode: str = MODE_TEMPO
-    rate: float = 1.0
-    semitones: float = 0.0
+    rate: float = float(RATE.default)
+    semitones: float = float(SEMITONES.default)
 
     def __post_init__(self) -> None:
         """Refuse a mode or a value the engine cannot honour.
@@ -78,21 +89,21 @@ class PitchTimeSettings:
                 f"{MAX_SEMITONES:g}, got {self.semitones:g}.",
                 context={"semitones": self.semitones},
             )
-        if self.mode == MODE_TEMPO and self.rate == 1.0:
+        if self.mode == MODE_TEMPO and self.rate == float(RATE.default):
             # A neutral setting is allowed rather than refused: the Master
             # Driver enables a tool and runs it, so a refusal here would make
             # the batch fail rather than report that there was nothing to do.
             # ``is_neutral`` is what the run reads to skip instead.
             return
-        if self.mode == MODE_PITCH and self.semitones == 0.0:
+        if self.mode == MODE_PITCH and self.semitones == float(SEMITONES.default):
             return
 
     @property
     def is_neutral(self) -> bool:
         """Return whether this setting asks for no change at all."""
         if self.mode == MODE_TEMPO:
-            return self.rate == 1.0
-        return self.semitones == 0.0
+            return self.rate == float(RATE.default)
+        return self.semitones == float(SEMITONES.default)
 
     @property
     def factor(self) -> float:

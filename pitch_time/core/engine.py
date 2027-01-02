@@ -15,6 +15,7 @@ Changed in 2.9.0: the run report's ``SUMMARY:`` footer is
 ``audio_suite_shared.run_report.summary_lines``, the one implementation every
 window writes with (D39).
 Changed in 3.3.1: the file loop checks the shared stop signal.
+Changed in 4.1.0: W4-12 reads the mode id from the shared parameter definition.
 """
 
 from __future__ import annotations
@@ -51,7 +52,8 @@ from audio_suite_shared.run_report import summary_lines
 from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.tag_copy import copy_easy_tags
 
-from .models import MODE_PITCH, PitchTimeSettings, output_name
+from .models import PitchTimeSettings, output_name
+from .parameters import MODE_PITCH
 
 logger = logging.getLogger(f"audio_suite.{__name__}")
 

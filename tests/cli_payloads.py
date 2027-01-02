@@ -219,8 +219,8 @@ def argv_for(command: str, work: Path) -> list[str]:
         # A lookup without an API key is a usage error, not a payload.
         return [str(library), "--dry", "--no-lookup"]
     if command == "pitchtime":
-        # The command refuses a run that names neither mode, so the recording
-        # names one; the dry run reports the projection and writes nothing.
+        # The recording names one mode explicitly, so the dry run reports the
+        # projection independently of the saved setting and writes nothing.
         return [str(library), "--rate", "1.25", "--dry"]
     if command == "waveform":
         # Changed in 3.6.0: dry run on the 0.05 s fixture WAV, deleting a

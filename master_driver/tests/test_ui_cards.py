@@ -30,6 +30,9 @@
 """
 Tests for master_driver.ui.cards.*
 
+Changed in 4.1.0: W4-12 aligns the Pitch / Time card radio wording with the
+window (Tempo and Pitch) and keeps both sliders in the same order.
+
 Changed in 3.2.0: the Mood Analyzer card's *Include subfolders* switch (REC-2).
 Changed in 3.2.0: the Channel Tools card builds its sub-folder switch inside
 its frame, locked by ``test_the_switch_is_built_inside_the_card``.
@@ -4529,11 +4532,13 @@ class TestDependencyOrderCards:
         self._assert_order(
             texts,
             "Change:",
-            "Tempo (rate)",
-            "Pitch (semitones)",
+            "Tempo",
+            "Pitch",
             "Tempo rate (factor):",
             "Pitch shift (semitones):",
         )
+        assert "Tempo (rate)" not in texts
+        assert "Pitch (semitones)" not in texts
 
     def test_library_stats_camelot_follows_export_rows(self, parent, root):
         from master_driver.ui.cards import library_stats_card

@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W4-12 Pitch / Time reads its card values through the shared
+# parameter definition and emits only the selected mode flag.
 # Changed in 4.1.0: W4-4 Audio Joiner resolves its order against the folder and
 # sends its boundary and copy choices explicitly.
 # Changed in 4.1.0: W4-3 Tag Field Updater sends its fill choice explicitly.
@@ -282,6 +284,10 @@ def _make_state(
         state.cue_sheet_album_title,
         state.cue_sheet_album_artist,
     ) = (_str_var(""), _str_var(""), _str_var(""))
+    # Changed in 4.1.0: the Pitch / Time card reads the shared parameters (W4-12).
+    state.pitch_time_mode = _str_var("tempo")
+    state.pitch_time_rate = _str_var("1")
+    state.pitch_time_semitones = _str_var("0")
     (
         state.spectral_output_dir,
         state.spectral_n_fft,
@@ -1168,6 +1174,45 @@ class TestBuildUtilityArgs:
         assert args[args.index("--output") + 1] == ""
         assert args[args.index("--album-title") + 1] == ""
         assert args[args.index("--album-artist") + 1] == ""
+
+    def test_pitch_time_tempo_args_use_the_shared_rate_flag(self):
+        state = _make_state()
+        state.pitch_time_mode = _str_var("tempo")
+        state.pitch_time_rate = _str_var(" 1.250 ")
+        state.pitch_time_semitones = _str_var("-2")
+        args = next(
+            entry[2]
+            for entry in build_utility_args(state)
+            if entry[1].id == "pitch_time"
+        )
+        assert args[args.index("--rate") + 1] == "1.25"
+        assert "--semitones" not in args
+
+    def test_pitch_time_pitch_args_use_the_shared_semitones_flag(self):
+        state = _make_state()
+        state.pitch_time_mode = _str_var("pitch")
+        state.pitch_time_rate = _str_var("1.5")
+        state.pitch_time_semitones = _str_var(" -2.0 ")
+        args = next(
+            entry[2]
+            for entry in build_utility_args(state)
+            if entry[1].id == "pitch_time"
+        )
+        assert args[args.index("--semitones") + 1] == "-2"
+        assert "--rate" not in args
+
+    def test_pitch_time_bad_values_fall_back_to_the_shared_defaults(self):
+        state = _make_state()
+        state.pitch_time_mode = _str_var("bogus")
+        state.pitch_time_rate = _str_var("")
+        state.pitch_time_semitones = _str_var("")
+        args = next(
+            entry[2]
+            for entry in build_utility_args(state)
+            if entry[1].id == "pitch_time"
+        )
+        assert args[args.index("--rate") + 1] == "1"
+        assert "--semitones" not in args
 
     def test_track_splitter_naming_in_args(self):
         """Changed in 3.4.0: the card's naming pattern reaches the run."""

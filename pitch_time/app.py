@@ -25,6 +25,10 @@ current value above the track and its accepted range to the right.
 # Changed in 3.3.1: the Setup tab says what a run does.
 # Changed in 3.5.1: the mode and preservation explanation becomes a Guide link
 # (Phase 5).
+# Changed in 4.1.0: W4-12 builds the mode and slider rows from the shared
+# parameter definition, seeds them from the shared saved store, keeps the live
+# Setting caption window-only and applies launcher overrides for one run before
+# the preference traces are installed.
 
 from __future__ import annotations
 
@@ -53,15 +57,12 @@ from pitch_time.core.engine import (
     discover,
     run_pitch_time,
 )
-from pitch_time.core.models import (
-    MODE_LABELS,
-    MODE_PITCH,
-    MODE_TEMPO,
-    MODES,
-    PitchTimeSettings,
-)
+from pitch_time.core.models import PitchTimeSettings
 
+from .core import parameters
+from .ui import rows as pitch_rows
 from .utils import cli_args
+from .utils import config as pitch_config
 
 logger = logging.getLogger(__name__)
 
@@ -83,15 +84,14 @@ class PitchTimeApp(SuiteApp):
         self,
         root: tk.Tk,
         *,
-        directory: str = "",
-        rate: str = "",
-        semitones: str = "",
-        dry_run: bool = False,
+        parsed: cli_args.PitchTimeArgs | None = None,
     ) -> None:
         self.folder_path = tk.StringVar(value=suite_config.load_last_directory())
-        self.transform_mode = tk.StringVar(value=MODE_TEMPO)
-        self.rate_var = tk.StringVar(value="1.0")
-        self.semitones_var = tk.StringVar(value="0.0")
+        # Changed in 4.1.0: W4-12 seeds all three settings from the shared
+        # saved store before any launcher override is applied.
+        self.transform_mode = tk.StringVar(value=pitch_config.load_mode())
+        self.rate_var = tk.StringVar(value=pitch_config.load_rate())
+        self.semitones_var = tk.StringVar(value=pitch_config.load_semitones())
         self.run_mode = tk.StringVar(value=LIVE_MODE)
         self.auto_start_var = tk.BooleanVar(value=False)
         self.auto_end_var = tk.BooleanVar(value=False)
@@ -106,42 +106,62 @@ class PitchTimeApp(SuiteApp):
         self._closing = False
         self._settings_label: tk.Label | None = None
 
-        self._apply_cli_args(
-            directory=directory,
-            rate=rate,
-            semitones=semitones,
-            dry_run=dry_run,
-        )
+        directory = ""
+        overrides: dict[str, Any] = {}
+        if parsed is not None:
+            if parsed.run_mode_given:
+                self.run_mode.set(LIVE_MODE if parsed.live_mode else DRY_MODE)
+            if parsed.rate_given:
+                overrides["rate"] = parsed.rate
+            if parsed.semitones_given:
+                overrides["semitones"] = parsed.semitones
+            if parsed.semitones_given:
+                overrides["mode"] = parameters.MODE_PITCH
+            elif parsed.rate_given:
+                overrides["mode"] = parameters.MODE_TEMPO
+            if parsed.folder_path:
+                directory = parsed.folder_path
+            if parsed.auto_start:
+                self.auto_start_var.set(True)
+            if parsed.auto_end:
+                self.auto_end_var.set(True)
+            if parsed.clear_logs:
+                self.clear_logs_var.set(True)
+            if parsed.parallel_run:
+                self.parallel_var.set(True)
+        self._apply_run_values(overrides, directory=directory)
+
         super().__init__(root)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        # Changed in 4.1.0: installed after the launcher overrides, so a launch
+        # never saves the run-only values (W4-12).
+        pitch_rows.trace_window_preferences(self)
+        for spec in parameters.PARAMETERS:
+            variable = getattr(self, parameters.WINDOW_VARIABLES[spec.key])
+            variable.trace_add("write", self._on_setting_changed)
         self._update_settings_label()
-        if self.folder_path.get() and self._launched_from_driver:
+        # Auto Start is the driver's choice, not a consequence of being
+        # launched by it: a batch step passes `--start`.
+        if self.folder_path.get() and self.auto_start_var.get():
             self.root.after(500, self._start_run)
 
-    def _apply_cli_args(
-        self,
-        *,
-        directory: str,
-        rate: str,
-        semitones: str,
-        dry_run: bool,
-    ) -> None:
-        """Pre-fill the window from the Master Driver / launcher arguments.
+    def _on_setting_changed(self, *_args: object) -> None:
+        """Refresh the live Setting caption when a parameter changes."""
+        self._update_settings_label()
 
-        Runs before the shell builds the tabs, so every widget is constructed
-        from the value it will show rather than corrected afterwards.  A launch
-        that names semitones switches the mode with it: the flag *is* the mode.
+    def _apply_run_values(self, values: dict[str, Any], *, directory: str = "") -> None:
+        """Apply run-only overrides without saving them to the shared store.
+
+        Called before the preference traces are installed, so opening the
+        window or launching from the driver saves nothing (W4-12).
         """
         if directory:
             self.folder_path.set(directory)
-        if rate:
-            self.rate_var.set(rate)
-            self.transform_mode.set(MODE_TEMPO)
-        if semitones:
-            self.semitones_var.set(semitones)
-            self.transform_mode.set(MODE_PITCH)
-        if dry_run:
-            self.run_mode.set(DRY_MODE)
+        for spec in parameters.PARAMETERS:
+            if spec.key not in values:
+                continue
+            variable = getattr(self, parameters.WINDOW_VARIABLES[spec.key])
+            variable.set(parameters.normalize_value(spec.key, values[spec.key]))
 
     # ── Setup tab ─────────────────────────────────────────────────────────────
 
@@ -173,8 +193,15 @@ class PitchTimeApp(SuiteApp):
         panel.set_driven(self._launched_from_driver)
         self.controls_panel = panel
 
-        self._build_mode_rows(frame)
-        self._build_value_rows(frame)
+        pitch_rows.mode_row(
+            frame,
+            self.transform_mode,
+            command=self._update_settings_label,
+        )
+        pitch_rows.slider_rows(
+            frame,
+            {"rate": self.rate_var, "semitones": self.semitones_var},
+        )
 
         self._settings_label = tk.Label(
             frame,
@@ -207,55 +234,6 @@ class PitchTimeApp(SuiteApp):
             bg=styles.BG_WHITE,
         ).pack(anchor="w")
 
-    def _build_mode_rows(self, parent: tk.Frame) -> None:
-        """Emit the Tempo / Pitch choice."""
-        row = tk.Frame(parent, bg=styles.BG_WHITE)
-        row.pack(fill="x", pady=2)
-        tk.Label(
-            row,
-            text="Change:",
-            font=styles.FONT_CAPTION,
-            bg=styles.BG_WHITE,
-            fg=styles.FG_MAIN,
-            width=22,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-        for mode in MODES:
-            tk.Radiobutton(
-                row,
-                text=MODE_LABELS[mode],
-                variable=self.transform_mode,
-                value=mode,
-                command=self._update_settings_label,
-                font=styles.FONT_CAPTION,
-                bg=styles.BG_WHITE,
-                fg=styles.FG_MAIN,
-                selectcolor=styles.BG_WHITE,
-                activebackground=styles.BG_WHITE,
-                activeforeground=styles.FG_MAIN,
-            ).pack(side=tk.LEFT, padx=(0, 12))
-
-    def _build_value_rows(self, parent: tk.Frame) -> None:
-        """Emit the rate and semitone sliders."""
-        ui_common.slider_row(
-            parent,
-            "Tempo rate (factor)",
-            self.rate_var,
-            0.25,
-            4.0,
-            0.05,
-            label_width=22,
-        )
-        ui_common.slider_row(
-            parent,
-            "Pitch shift (semitones)",
-            self.semitones_var,
-            -24,
-            24,
-            0.1,
-            label_width=22,
-        )
-
     # ── Actions ───────────────────────────────────────────────────────────────
 
     def _browse(self) -> None:
@@ -273,8 +251,10 @@ class PitchTimeApp(SuiteApp):
                 can honour.
         """
         try:
-            rate = float(self.rate_var.get().strip() or "1.0")
-            semitones = float(self.semitones_var.get().strip() or "0.0")
+            rate = float(self.rate_var.get().strip() or parameters.DEFAULT_RATE_TEXT)
+            semitones = float(
+                self.semitones_var.get().strip() or parameters.DEFAULT_SEMITONES_TEXT
+            )
         except ValueError as exc:
             raise ValueError("The rate and semitones fields must be numbers.") from exc
         return PitchTimeSettings(
@@ -468,11 +448,5 @@ def main() -> None:
     args = parse_cli_args(cli_args.parse)
     root = tk.Tk()
     bootstrap_theme()
-    PitchTimeApp(
-        root,
-        directory=args.folder_path,
-        rate=args.rate,
-        semitones=args.semitones,
-        dry_run=getattr(args, "live_mode", True) is False,
-    )
+    PitchTimeApp(root, parsed=args)
     root.mainloop()

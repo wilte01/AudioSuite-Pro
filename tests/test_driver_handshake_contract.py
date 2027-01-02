@@ -22,6 +22,8 @@ Changed in 4.1.0: W4-8 adds the Duplicate Finder card-options round trip and
 moves the sample threshold into the shared 0.02-0.40 band.
 Changed in 4.1.0: the Spectral Viewer card's seven options round-trip with
 their given flags (W4-7).
+Changed in 4.1.0: the Pitch / Time card's mode and value round-trip through
+the shared parser with their given flags (W4-12).
 
 Changed in 3.0.0: the Restoration state carries ``--mode`` and the de-crackle
 settings, so the builder's argv and the tool's parser are proven to agree on
@@ -217,6 +219,10 @@ class _DriverState:
         "cue_sheet_output": "",
         "cue_sheet_album_title": "",
         "cue_sheet_album_artist": "",
+        # Changed in 4.1.0: Pitch / Time's shared card settings (W4-12).
+        "pitch_time_mode": "tempo",
+        "pitch_time_rate": "1.25",
+        "pitch_time_semitones": "-2",
         "tag_field_updater_filename_mode": False,
         "tag_field_updater_patterns": "",
         "tag_field_updater_action_group": "",
@@ -799,6 +805,41 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.n_fft_given is True
         assert parsed.cmap_given is True
         assert parsed.live_mode is True
+        assert parsed.auto_start is True
+        assert parsed.auto_end is True
+        assert parsed.clear_logs is True
+        assert parsed.parallel_run is True
+
+    def test_pitch_time_card_options_survive_the_driver_argv(
+        self, tmp_path: Path
+    ) -> None:
+        """W4-12: the card's mode and value round-trip with their given flags."""
+        import pitch_time.utils.cli_args as pitch_cli
+
+        state = _DriverState(tmp_path)
+        state.pitch_time_mode = _Var("pitch")
+        state.pitch_time_rate = _Var("1.25")
+        state.pitch_time_semitones = _Var("-2.5")
+        state.util_clear_logs_var = _Var(True)
+        state.parallel_var = _Var(True)
+        argv = next(
+            args
+            for specs in (
+                arg_builder.build_enrich_args(state),
+                arg_builder.build_utility_args(state),
+            )
+            for _toggle, manifest, args in specs
+            if manifest.id == "pitch_time"
+        )
+
+        parsed = pitch_cli.parse(["Pitch_Time.pyw", *argv])
+
+        assert parsed.folder_path == str(tmp_path)
+        assert parsed.semitones == "-2.5"
+        assert parsed.semitones_given is True
+        assert parsed.rate_given is False
+        assert parsed.live_mode is True
+        assert parsed.run_mode_given is True
         assert parsed.auto_start is True
         assert parsed.auto_end is True
         assert parsed.clear_logs is True

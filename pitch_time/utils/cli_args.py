@@ -10,6 +10,9 @@ Master Driver handshake layout::
                               --parallel-run|--no-parallel-run
 
 Changed in 2.7.0: new module (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S4).
+Changed in 4.1.0: W4-12 moves the defaults and flag names to
+``pitch_time.core.parameters``, records which options the launcher supplied,
+and validates through the shared slider checks.
 """
 
 from __future__ import annotations
@@ -27,6 +30,9 @@ from audio_suite_shared.cli_helpers import (
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
+from audio_suite_shared.parameter_spec import ParameterSpec, slider_value_error
+
+from ..core import parameters
 
 ACCEPTED_HANDSHAKE = frozenset(
     {
@@ -43,48 +49,35 @@ ACCEPTED_HANDSHAKE = frozenset(
     }
 )
 
+#: Parameter spec, dataclass attribute and flag for the two value settings.
+_VALUE_SPECS: tuple[tuple[ParameterSpec, str, str], ...] = (
+    (
+        parameters.RATE,
+        parameters.LAUNCHER_FIELDS[parameters.RATE.key],
+        parameters.RATE_FLAG,
+    ),
+    (
+        parameters.SEMITONES,
+        parameters.LAUNCHER_FIELDS[parameters.SEMITONES.key],
+        parameters.SEMITONES_FLAG,
+    ),
+)
+
 #: Named options that consume the token following them.
-_VALUE_OPTIONS: dict[str, str] = {
-    "--rate": "rate",
-    "--semitones": "semitones",
-}
+_VALUE_OPTIONS: dict[str, str] = {flag: attr for _spec, attr, flag in _VALUE_SPECS}
 
 
 @dataclass
 class PitchTimeArgs(BaseCLIArgs):
     """Parsed Pitch / Time launcher arguments."""
 
-    rate: str = ""
-    semitones: str = ""
+    rate: str = parameters.DEFAULT_RATE_TEXT
+    rate_given: bool = False
+    semitones: str = parameters.DEFAULT_SEMITONES_TEXT
+    semitones_given: bool = False
+    run_mode_given: bool = False
     clear_logs: bool = False
     parallel_run: bool = False
-
-
-def _number(flag: str, value: str) -> float:
-    """Return a numeric option as a float, refusing a non-number.
-
-    Args:
-        flag: The option's spelling, for the message.
-        value: Its value as parsed from the launcher, empty when unset.
-
-    Returns:
-        The value as a float.
-
-    Raises:
-        SystemExit: With code 1 when the value is not a finite number.
-    """
-    if not value:
-        return 0.0
-    try:
-        number = float(value)
-    except ValueError:
-        number = float("nan")
-    if number != number:  # NaN: the one value that is not equal to itself.
-        print_tool_usage_error(
-            "Pitch / Time", f"{flag} must be a number, got {value!r}"
-        )
-        raise SystemExit(1) from None
-    return number
 
 
 def parse(argv: list[str] | None = None) -> PitchTimeArgs:
@@ -98,22 +91,30 @@ def parse(argv: list[str] | None = None) -> PitchTimeArgs:
 
     Raises:
         SystemExit: With code 1 when the folder path is invalid or a value is
-            not a number.
+            outside the shared slider bounds or step.
     """
     if argv is None:
         argv = sys.argv
     args = PitchTimeArgs()
     if len(argv) < 2:
         return args
-    args.apply_handshake(parse_driver_handshake(argv, _VALUE_OPTIONS))
+    handshake = parse_driver_handshake(argv, _VALUE_OPTIONS)
+    args.apply_handshake(handshake)
+    args.run_mode_given = handshake.mode in ("live", "dry")
     tail = argv[1:]
     values, _ = scan_value_options(tail, _VALUE_OPTIONS)
     apply_str_options(args, values, _VALUE_OPTIONS)
-    if args.rate:
-        _number("--rate", args.rate)
-    if args.semitones:
-        _number("--semitones", args.semitones)
-    errors = validate_folder_path(args.folder_path)
+    errors = list(validate_folder_path(args.folder_path))
+    for spec, attr, flag in _VALUE_SPECS:
+        if values.get(flag) is None:
+            continue
+        setattr(args, f"{spec.key}_given", True)
+        raw = getattr(args, attr)
+        error = slider_value_error(spec, raw)
+        if error:
+            errors.append(f"{flag}: {error}")
+            continue
+        setattr(args, attr, parameters.normalize_value(spec.key, raw))
     if errors:
         for error in errors:
             print_tool_usage_error("Pitch / Time", error)

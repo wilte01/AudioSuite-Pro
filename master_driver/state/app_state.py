@@ -8,6 +8,9 @@ and runner function explicit about what state it touches.
 Changed in 4.1.0: W4-9 moves the Library Statistics card settings into the
 shared tool store, seeded from ``library_stats.utils.config`` and excluded
 from nested card settings.
+Changed in 4.1.0: W4-12 moves the Pitch / Time mode and slider settings into
+the shared tool store, seeded from ``pitch_time.utils.config`` and excluded
+from nested card settings.
 
 Changed in 1.0.1: removes the unused ``library_stats_completeness``/``_detail`` toggle
 keys.
@@ -275,6 +278,13 @@ from music_format_converter.core.parameters import (
     EXTERNAL_CARD_SETTINGS as CONVERTER_EXTERNAL_CARD_SETTINGS,
 )
 from music_format_converter.utils import config as converter_config
+from pitch_time.core.parameters import (
+    CARD_SETTING_ALIASES as PITCH_TIME_CARD_SETTING_ALIASES,
+)
+from pitch_time.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as PITCH_TIME_EXTERNAL_CARD_SETTINGS,
+)
+from pitch_time.utils import config as pitch_time_config
 from replaygain_analyzer.core.parameters import (
     CARD_SETTING_ALIASES as REPLAYGAIN_CARD_SETTING_ALIASES,
 )
@@ -540,6 +550,7 @@ class AppState:
         + LYRICS_EXTERNAL_CARD_SETTINGS
         + METADATA_SCRUBBER_EXTERNAL_CARD_SETTINGS
         + MOOD_EXTERNAL_CARD_SETTINGS
+        + PITCH_TIME_EXTERNAL_CARD_SETTINGS
         + REPLAYGAIN_EXTERNAL_CARD_SETTINGS
         + RESTORATION_EXTERNAL_CARD_SETTINGS
         + SPECTRAL_REPAIR_EXTERNAL_CARD_SETTINGS
@@ -566,6 +577,7 @@ class AppState:
         **LYRICS_CARD_SETTING_ALIASES,
         **METADATA_SCRUBBER_CARD_SETTING_ALIASES,
         **MOOD_CARD_SETTING_ALIASES,
+        **PITCH_TIME_CARD_SETTING_ALIASES,
         **REPLAYGAIN_CARD_SETTING_ALIASES,
         **RESTORATION_CARD_SETTING_ALIASES,
         **SPECTRAL_REPAIR_CARD_SETTING_ALIASES,
@@ -604,6 +616,23 @@ class AppState:
         )
         self.cue_sheet_album_artist = tk.StringVar(
             master, value=cue_sheet_config.load_album_artist()
+        )
+
+    def _init_pitch_time(self, master: tk.Misc | None) -> None:
+        """Create the Pitch / Time card's saved settings.
+
+        Kept out of ``__init__`` so that method stays inside its statement
+        budget as tools are added.
+
+        Args:
+            master: The Tk master the variables are bound to.
+        """
+        # Changed in 4.1.0: W4-12 seeds all three settings from the shared
+        # saved store, so the card opens on what the window saved (D3).
+        self.pitch_time_mode = tk.StringVar(master, value=pitch_time_config.load_mode())
+        self.pitch_time_rate = tk.StringVar(master, value=pitch_time_config.load_rate())
+        self.pitch_time_semitones = tk.StringVar(
+            master, value=pitch_time_config.load_semitones()
         )
 
     def _init_audio_joiner(self, master: tk.Misc | None) -> None:
@@ -1260,9 +1289,9 @@ class AppState:
         # ── Pitch / Time controls ────────────────────────────────────────────
         # The card emits one mode, never both: the tool's command refuses a
         # launch that sets both flags (F-S4).
-        self.pitch_time_mode = tk.StringVar(master, value="tempo")
-        self.pitch_time_rate = tk.StringVar(master, value="1.0")
-        self.pitch_time_semitones = tk.StringVar(master, value="0.0")
+        # Changed in 4.1.0: W4-12 seeds all three settings from the shared
+        # saved store in their own helper (D3).
+        self._init_pitch_time(master)
 
         # ── ASX Playlist Extractor controls ──────────────────────────────────
         # The shared default matches the extractor's CLI and preserves

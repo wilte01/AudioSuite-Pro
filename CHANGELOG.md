@@ -23,6 +23,23 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **Pitch / Time window, card and command line now show the same controls and
+  one saved store.** The Master Driver card's `Tempo (rate)` and `Pitch
+  (semitones)` radio choices are now `Tempo` and `Pitch`, under the same
+  `Change:` caption and beside the same `Tempo rate (factor):` and `Pitch
+  shift (semitones):` labels as the standalone window; the live `Setting:`
+  line stays under the window's sliders as feedback and does not appear on the
+  card. The mode, rate and pitch shift share one saved value between the
+  window, card, launcher and `audiosuite pitchtime`, so the window and card
+  open on what the other last saved; a change saves at once, and opening a
+  window or starting a run saves nothing. Old nested card values move to the
+  shared store. Omitted command-line options use the saved setting: with
+  neither option, `audiosuite pitchtime` follows the saved mode and value,
+  `--rate` selects tempo mode, and `--semitones` selects pitch mode; naming
+  both remains a usage error, and a rate outside `0.25` to `4.0` or off the
+  `0.05` step, or a shift outside `-24` to `24` or off the `0.1` step, is
+  refused before the run starts. A given option, launcher flag or batch value
+  overrides only that run and saves nothing.
 - **CUE Sheet Generator window, card and command line now share one saved
   store.** The Setup tab's `Sheet file:` caption is now `Sheet file
   (optional):`, matching the Master Driver card and showing that the field is

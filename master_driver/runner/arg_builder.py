@@ -89,6 +89,9 @@ directions, and builds its export flags from the shared export metadata (W4-9).
 Changed in 4.1.0: the Artwork Extractor entry reads its sidecar name, force and
 scope settings through the shared parameter definition and flags (W4-10).
 
+Changed in 4.1.0: the Pitch / Time entry reads its mode and value through the
+shared parameter definition and emits only the selected mode flag (W4-12).
+
 Changed in 4.1.0: the Waveform Editor entry emits its edit script, output
 folder, format and in-place switch explicitly, with the shared defaults, so a
 false card value overrides a saved true setting (W4-6).
@@ -135,6 +138,7 @@ from noise_reduction.core.models import (
     SPECTRAL_ENGINE,
     normalise_broadband_engine,
 )
+from pitch_time.core import parameters as pitch_time_parameters
 from spectral_repair.core import parameters as spectral_parameters
 from stem_separator.core.models import SIX_STEM_NAMES, selected_stems
 
@@ -462,13 +466,10 @@ def _build_utility_tool_args(
         ),
         # Changed in 2.7.0: the pitch/time tool emits one mode, never both, so
         # a card launch cannot ask for two modes at once (F-S4).
-        "pitch_time": lambda: (
-            [path, mode_flag, start_flag, end_flag]
-            + (
-                ["--rate", state.pitch_time_rate.get() or "1.0"]
-                if state.pitch_time_mode.get() == "tempo"
-                else ["--semitones", state.pitch_time_semitones.get() or "0.0"]
-            )
+        # Changed in 4.1.0: W4-12 normalizes the mode and value through the
+        # shared parameter definition (D1).
+        "pitch_time": lambda: _build_pitch_time_args(
+            state, path, mode_flag, start_flag, end_flag
         ),
         "spectral_viewer": lambda: _build_spectral_viewer_args(
             path, mode_flag, start_flag, end_flag, state
@@ -1068,6 +1069,31 @@ def _build_cue_sheet_args(
             spec.key, getattr(state, attr).get()
         )
         args.extend([flag, value])
+    return args
+
+
+def _build_pitch_time_args(
+    state: Any,
+    path: str,
+    mode_flag: str,
+    start_flag: str,
+    end_flag: str,
+) -> list[str]:
+    """Build one Pitch / Time run from the card's shared settings."""
+    mode = pitch_time_parameters.normalize_value(
+        pitch_time_parameters.MODE.key, state.pitch_time_mode.get()
+    )
+    args = [path, mode_flag, start_flag, end_flag]
+    if mode == pitch_time_parameters.MODE_PITCH:
+        value = pitch_time_parameters.normalize_value(
+            pitch_time_parameters.SEMITONES.key, state.pitch_time_semitones.get()
+        )
+        args.extend([pitch_time_parameters.SEMITONES_FLAG, value])
+    else:
+        value = pitch_time_parameters.normalize_value(
+            pitch_time_parameters.RATE.key, state.pitch_time_rate.get()
+        )
+        args.extend([pitch_time_parameters.RATE_FLAG, value])
     return args
 
 

@@ -50,7 +50,14 @@ The setting line under the sliders shows the setting the run would use, and says
 so when it asks for no change. A neutral setting (rate `1.0`, or `0` semitones)
 is not an error: the run completes and reports every file as skipped, because
 re-encoding a file to produce the same audio would cost a generation of quality
-for nothing.
+for nothing. The line is window feedback and does not appear on the Master
+Driver card.
+
+The mode, rate and pitch shift are saved as one setting shared with the Master
+Driver card, the launcher and `audiosuite pitchtime`, so the window and card
+open on what the other last saved. A change saves at once, and opening a window
+or starting a run saves nothing. A launcher flag or batch value overrides only
+that run and saves nothing.
 
 ## Processing Tab
 
@@ -133,17 +140,21 @@ python -m audio_suite_shared.cli_app pitchtime "D:\Music\Set" --rate 0.9 --dry
 python -m audio_suite_shared.cli_app pitchtime "D:\Music\Set" --semitones 3 --json
 ```
 
-Set exactly one of `--rate` (tempo) or `--semitones` (pitch); a run that names
-both, or neither, is a usage error. `--dry` reads and measures without writing,
-and `--json` prints the machine-readable summary. The command exits 0 for a
-clean run (skips included), 1 when the run completed with errors or could not
-start, and 2 for a usage error.
+Omitted options use the saved Pitch / Time setting: with neither option, the
+command follows the saved mode and value; `--rate` selects tempo mode, and
+`--semitones` selects pitch mode. A run that names both is a usage error. A
+given option overrides only that run and saves nothing. A rate outside `0.25`
+to `4.0` or off the `0.05` step, and a shift outside `-24` to `24` or off the
+`0.1` step, is refused before the run starts. `--dry` reads and measures without
+writing, and `--json` prints the machine-readable summary. The command exits 0
+for a clean run (skips included), 1 when the run completed with errors or could
+not start, and 2 for a usage error.
 
 ## Troubleshooting
 
 - **Every file is skipped and the report says "no change requested":** the setting asks for no change. Set a rate other than `1.0`, or a number of semitones other than `0`.
-- **The rate is refused:** it lies outside `0.25` to `4.0`. Pick a value inside the range; an extreme factor is audible anyway.
-- **The shift is refused:** it lies outside `-24` to `24` semitones.
+- **The rate is refused:** it lies outside `0.25` to `4.0` or off the `0.05` step. Pick a value inside the range on the step; an extreme factor is audible anyway.
+- **The shift is refused:** it lies outside `-24` to `24` semitones or off the `0.1` step.
 - **The result sounds smeared:** the factor or the shift is large. Try a smaller step, and use Tempo rather than Pitch when the pitch should not move.
 - **The tags are missing:** the result is a WAV or AIFF, which carries no writable tag block, or the source had no tags to copy. The report states which case applied.
 - **A file is reported as skipped for a read-only container:** the source is an `.ape`, `.mpc` or `.dsf` file, which the suite can read but has no encoder for. Convert it first, then process the result.

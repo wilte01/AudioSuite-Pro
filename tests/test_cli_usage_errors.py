@@ -122,9 +122,9 @@ _USAGE_CASES: dict[str, dict[str, list[str]]] = {
     "licences": {"missing": ["--no-such-option"], "invalid": ["stray-argument"]},
     "lyrics": {"missing": [], "invalid": [MISSING_PATH]},
     "mood-analyzer": {"missing": [], "invalid": [MISSING_PATH]},
-    # ``pitchtime`` refuses a run that names neither mode, and it refuses it
-    # before a file is opened: a usage error, not a failed run.
-    "pitchtime": {"missing": [], "invalid": [LIBRARY]},
+    # Changed in 4.1.0: W4-12 makes omitted modes use the saved setting, so
+    # ``pitchtime``'s invalid case is an out-of-range rate (usage error 2).
+    "pitchtime": {"missing": [], "invalid": [LIBRARY, "--rate", "9"]},
     # ``plugins list`` takes no argument, like ``doctor``; ``enable``/``disable``
     # reject an id no discovered plugin declares, which is a usage error.
     "plugins disable": {"missing": [], "invalid": [MISSING_PATH]},

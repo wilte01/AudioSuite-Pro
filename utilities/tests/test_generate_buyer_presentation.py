@@ -194,6 +194,11 @@ Changed in 4.1.0: refreshes the sale-pack figures after the CI floor fix
 (208,750 production lines, 281,385 test lines, 490,135 total, 18,369
 collected tests, 650 modules, 63,732 Markdown lines, replacement range
 £315k - 919k, central ~490k) and adds the superseded W4-11 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after Pitch / Time parameter
+parity (W4-12) (209,170 production lines, 282,434 test lines, 491,604 total,
+18,411 collected tests, 654 modules, 63,805 Markdown lines, replacement range
+£316k - 922k, central ~492k) and adds the superseded CI floor figures.
 """
 
 from __future__ import annotations
@@ -442,7 +447,8 @@ SUPERSEDED_FIGURES = (
     "439,183",
     "282,332",
     "823,468",
-    "282k",
+    # 282k is live again at W4-12; 281k is superseded.
+    "281k",
     "823k",
     "439k",
     "282,000",
@@ -1235,7 +1241,7 @@ SUPERSEDED_FIGURES = (
     "207,000",
     "207k",
     "277,460",
-    "277k",
+    # 277k is live again at W4-12 as the 30% band.
     "484,947",
     "14,599",
     "18,160",
@@ -1343,6 +1349,30 @@ SUPERSEDED_FIGURES = (
     "12,250",
     "315,001",
     "918,754",
+    "208,750",
+    "281,385",
+    "490,135",
+    "14,740",
+    "18,369",
+    "650",
+    "63,732",
+    "7,002",
+    "8,912",
+    "12,253",
+    "315,087",
+    "919,003",
+    "315,000",
+    "490,000",
+    "919,000",
+    "£315k - 919k (central ~490k)",
+    "£315k / £490k / £919k",
+    "£315k",
+    "£490k",
+    "£919k",
+    "315k",
+    "490k",
+    "919k",
+    "£315k–£919k",
 )
 
 

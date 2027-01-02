@@ -1203,8 +1203,11 @@ audiosuite channels "D:\Music\Surround" --operation downmix_bs775 --live
 Change every file's playback speed (pitch unchanged) or its pitch (length
 unchanged), writing each result beside its source under a name that carries the
 setting. The source's sample rate, channel count, bit depth and tags are kept,
-and the source file is never modified. Set exactly one of `--rate` or
-`--semitones`; a setting that asks for no change skips every file and reports
+and the source file is never modified. Omitted options use the saved Pitch /
+Time setting: with neither option, the command follows the saved mode and
+value; `--rate` selects tempo mode, and `--semitones` selects pitch mode.
+Naming both is a usage error, and a given option overrides only that run and
+saves nothing. A setting that asks for no change skips every file and reports
 why.
 
 ```bash
@@ -1214,8 +1217,8 @@ audiosuite pitchtime <directory> [--rate FACTOR] [--semitones N]
 
 **Options:**
 
-- `--rate FACTOR` - tempo mode: playback speed factor, `1.25` playing a `1.000 s` file in `0.800 s` at the same pitch; accepted range `0.25` to `4.0`; cannot be combined with `--semitones`
-- `--semitones N` - pitch mode: shift in semitones, `12` an octave up, with the length unchanged; accepted range `-24` to `24`; cannot be combined with `--rate`
+- `--rate FACTOR` - tempo mode: playback speed factor, `1.25` playing a `1.000 s` file in `0.800 s` at the same pitch; accepted range `0.25` to `4.0` in steps of `0.05`; cannot be combined with `--semitones`
+- `--semitones N` - pitch mode: shift in semitones, `12` an octave up, with the length unchanged; accepted range `-24` to `24` in steps of `0.1`; cannot be combined with `--rate`
 - `--dry` / `--live` - read and measure every file without writing, or write the results (default: live)
 
 **Examples:**

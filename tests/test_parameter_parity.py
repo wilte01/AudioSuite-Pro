@@ -72,6 +72,10 @@ caption column and saved-store lifecycle across both surfaces.
 Changed in 4.1.0: W4-11 makes CUE Sheet Generator live and compares its Sheet
 file (optional), Album title and Album artist controls, shared Browse dialog and
 saved-store lifecycle across both surfaces.
+Changed in 4.1.0: W4-12 makes Pitch / Time live and compares its Tempo/Pitch
+radio choice, rate and semitone sliders, shared saved-store lifecycle and radio
+choice reader across both surfaces; the live Setting caption stays window-only
+feedback.
 """
 
 from __future__ import annotations
@@ -165,7 +169,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Tag Field Updater", "§5.15", "live"),
     Surface("Track Splitter", "§5.16", "live"),
     Surface("Audio Joiner", "§5.17", "live"),
-    Surface("Pitch / Time", "§5.18", "deferred", "Phase 4 wave not started"),
+    Surface("Pitch / Time", "§5.18", "live"),
     Surface("Stem Separator", "§5.19", "live"),
     Surface("Waveform Editor", "§5.20", "live"),
     Surface("Undo Tag Edits", "§6.1", "deferred", "Phase 5 wave not started"),
@@ -921,6 +925,31 @@ EXPECTED_CUE_SHEET: tuple[Control, ...] = (
 )
 
 
+#: The canonical Pitch / Time contract from the plan's W4-12 row.
+EXPECTED_PITCH_TIME: tuple[Control, ...] = (
+    Control(
+        kind="choice",
+        label="Change:",
+        choices=("Tempo", "Pitch"),
+        default="tempo",
+    ),
+    Control(
+        kind="slider",
+        label="Tempo rate (factor):",
+        bounds=(0.25, 4.0),
+        step=0.05,
+        default=1.0,
+    ),
+    Control(
+        kind="slider",
+        label="Pitch shift (semitones):",
+        bounds=(-24.0, 24.0),
+        step=0.1,
+        default=0.0,
+    ),
+)
+
+
 #: The canonical Music Format Converter contract from the plan's W2-5 row.
 EXPECTED_MUSIC_FORMAT_CONVERTER: tuple[Control, ...] = (
     Control(kind="folder", label="Output Directory:", default=""),
@@ -1103,6 +1132,18 @@ def _slider_value_text(widget: tk.Scale) -> str:
     return ""
 
 
+def _radio_group_control(group: list[tk.Radiobutton]) -> Control:
+    """Read a radio group as one choice control using its stored ids."""
+    first = group[0]
+    variable = str(first.cget("variable"))
+    return Control(
+        kind="choice",
+        label=_row_label(first),
+        choices=tuple(str(button.cget("text")) for button in group),
+        default=str(first.getvar(variable)),
+    )
+
+
 def _controls(root_widget: tk.Misc) -> list[Control]:
     """Read a surface's parameter controls in creation order."""
     found: list[Control] = []
@@ -1110,6 +1151,18 @@ def _controls(root_widget: tk.Misc) -> list[Control]:
     def walk(widget: tk.Misc) -> None:
         if isinstance(widget, DriverControlsPanel):
             return
+        children = widget.winfo_children()
+        radio_groups: dict[str, list[tk.Radiobutton]] = {}
+        for child in children:
+            if isinstance(child, tk.Radiobutton):
+                variable = str(child.cget("variable"))
+                radio_groups.setdefault(variable, []).append(child)
+        grouped: set[int] = set()
+        for group in radio_groups.values():
+            if len(group) < 2:
+                continue
+            found.append(_radio_group_control(group))
+            grouped.update(id(button) for button in group)
         if isinstance(widget, tk.Checkbutton):
             text = str(widget.cget("text"))
             if text:
@@ -1173,7 +1226,9 @@ def _controls(root_widget: tk.Misc) -> list[Control]:
                         default=str(widget.get()),
                     )
                 )
-        for child in widget.winfo_children():
+        for child in children:
+            if id(child) in grouped:
+                continue
             walk(child)
 
     # A full window also builds its Processing and Results tabs; the parameter
@@ -1322,6 +1377,7 @@ class TestRegistry:
             "Tag Field Updater",
             "Track Splitter",
             "Audio Joiner",
+            "Pitch / Time",
             "Stem Separator",
             "Waveform Editor",
         ]
@@ -5629,6 +5685,258 @@ class TestCueSheetParity:
         assert prefs.load_album_artist() == "User Artist"
 
 
+def _build_pitch_time_card(parent: tk.Frame) -> tk.Frame:
+    """Build the Pitch / Time card with the state it reads."""
+    from master_driver.ui.cards import pitch_time_card
+
+    state = SimpleNamespace(
+        module_toggles={"pitch_time": tk.BooleanVar(master=parent, value=True)},
+        pitch_time_mode=tk.StringVar(master=parent, value="tempo"),
+        pitch_time_rate=tk.StringVar(master=parent, value="1"),
+        pitch_time_semitones=tk.StringVar(master=parent, value="0"),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    pitch_time_card.build(frame, state)  # type: ignore[arg-type]
+    return frame
+
+
+def _build_pitch_time_window(
+    parent: tk.Frame,
+    monkeypatch: pytest.MonkeyPatch,
+    parsed: Any = None,
+) -> tuple[tk.Toplevel, Any]:
+    """Build the real Pitch / Time window into a Toplevel below *parent*."""
+    from pitch_time.app import PitchTimeApp
+
+    monkeypatch.setattr(sys, "argv", ["Pitch_Time.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    app = PitchTimeApp(top, parsed=parsed)
+    return top, app
+
+
+class TestPitchTimeParity:
+    """W4-12: the Pitch / Time window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from pitch_time.core import parameters as pitch_parameters
+
+        specs = pitch_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_PITCH_TIME
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_PITCH_TIME
+        ]
+        assert [spec.default for spec in specs] == [
+            control.default for control in EXPECTED_PITCH_TIME
+        ]
+        assert specs[0].display_values() == ("Tempo", "Pitch")
+        assert specs[0].stored_values() == ("tempo", "pitch")
+        assert [spec.saved_key for spec in specs] == [
+            "pitch_time_mode",
+            "pitch_time_rate",
+            "pitch_time_semitones",
+        ]
+        assert (specs[1].minimum, specs[1].maximum, specs[1].step) == (
+            0.25,
+            4.0,
+            0.05,
+        )
+        assert (specs[2].minimum, specs[2].maximum, specs[2].step) == (
+            -24.0,
+            24.0,
+            0.1,
+        )
+        assert pitch_parameters.STATE_VARIABLES == {
+            "mode": "pitch_time_mode",
+            "rate": "pitch_time_rate",
+            "semitones": "pitch_time_semitones",
+        }
+        assert pitch_parameters.WINDOW_VARIABLES == {
+            "mode": "transform_mode",
+            "rate": "rate_var",
+            "semitones": "semitones_var",
+        }
+        assert pitch_parameters.LAUNCHER_FIELDS == {
+            "rate": "rate",
+            "semitones": "semitones",
+        }
+        assert pitch_parameters.EXTERNAL_CARD_SETTINGS == (
+            "pitch_time_mode",
+            "pitch_time_rate",
+            "pitch_time_semitones",
+        )
+        assert pitch_parameters.CARD_SETTING_ALIASES == {
+            "pitch_time_mode": "pitch_time_mode",
+            "pitch_time_rate": "pitch_time_rate",
+            "pitch_time_semitones": "pitch_time_semitones",
+        }
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from pitch_time import cli as pitch_cli
+        from pitch_time.core import parameters as pitch_parameters
+        from pitch_time.core.models import PitchTimeSettings
+        from pitch_time.utils.cli_args import PitchTimeArgs
+
+        args = PitchTimeArgs()
+        assert args.rate == pitch_parameters.DEFAULT_RATE_TEXT
+        assert args.semitones == pitch_parameters.DEFAULT_SEMITONES_TEXT
+        assert args.rate_given is False
+        assert args.semitones_given is False
+        assert args.run_mode_given is False
+        settings = PitchTimeSettings()
+        assert settings.mode == pitch_parameters.MODE.default
+        assert settings.rate == float(pitch_parameters.RATE.default)
+        assert settings.semitones == float(pitch_parameters.SEMITONES.default)
+        params = {param.name: param for param in pitch_cli.pitchtime.params}
+        assert params["rate"].default is None
+        assert params["semitones"].default is None
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top, app = _build_pitch_time_window(parent, monkeypatch)
+        try:
+            shared = [control for control in _controls(top) if control.label]
+            assert shared == list(EXPECTED_PITCH_TIME)
+            radios = [
+                widget
+                for widget in _all_descendants(top)
+                if isinstance(widget, tk.Radiobutton)
+            ]
+            assert [str(widget.cget("text")) for widget in radios] == [
+                "Tempo",
+                "Pitch",
+            ]
+            labels = _label_texts(top)
+            assert "Tempo (rate)" not in labels
+            assert "Pitch (semitones)" not in labels
+            for text in (
+                "Change:",
+                "Tempo rate (factor):",
+                "Pitch shift (semitones):",
+            ):
+                caption = next(
+                    widget
+                    for widget in _all_descendants(top)
+                    if isinstance(widget, tk.Label) and str(widget.cget("text")) == text
+                )
+                assert int(caption.cget("width")) == 22
+            assert any(
+                isinstance(widget, tk.Label)
+                and str(widget.cget("text")).startswith("Setting: ")
+                for widget in _all_descendants(top)
+            )
+            assert app.controls_panel is not None
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        frame = _build_pitch_time_card(parent)
+        assert _controls(frame) == list(EXPECTED_PITCH_TIME)
+        radios = [
+            widget
+            for widget in _all_descendants(frame)
+            if isinstance(widget, tk.Radiobutton)
+        ]
+        assert [str(widget.cget("text")) for widget in radios] == ["Tempo", "Pitch"]
+        labels = _label_texts(frame)
+        assert "Tempo (rate)" not in labels
+        assert "Pitch (semitones)" not in labels
+        assert not any(label.startswith("Setting: ") for label in labels)
+        for text in (
+            "Change:",
+            "Tempo rate (factor):",
+            "Pitch shift (semitones):",
+        ):
+            captions = [
+                widget
+                for widget in _all_descendants(frame)
+                if isinstance(widget, tk.Label) and str(widget.cget("text")) == text
+            ]
+            assert len(captions) == 1
+            assert int(captions[0].cget("width")) == 22
+
+    def test_a_silent_launch_keeps_saved_values_and_live_mode(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        from pitch_time.utils import config as prefs
+
+        prefs.save_mode("pitch")
+        prefs.save_rate("1.5")
+        prefs.save_semitones("-4")
+        top, app = _build_pitch_time_window(parent, monkeypatch)
+        try:
+            assert app.transform_mode.get() == "pitch"
+            assert app.rate_var.get() == "1.5"
+            assert app.semitones_var.get() == "-4"
+            assert app.run_mode.get() == "Live Update"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_launcher_overrides_are_run_only_and_a_user_edit_saves(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+        tmp_path: Any,
+    ) -> None:
+        import json
+
+        from pitch_time.app import PitchTimeApp
+        from pitch_time.utils import cli_args
+        from pitch_time.utils import config as prefs
+
+        music = tmp_path / "music"
+        music.mkdir()
+        prefs.save_mode("pitch")
+        prefs.save_rate("1.5")
+        prefs.save_semitones("-4")
+        before = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+        before.pop("last_directory", None)
+        before.pop("pitch_time_window", None)
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["Pitch_Time.pyw", str(music), "--rate", "1.25", "--dry"],
+        )
+        parsed = cli_args.parse()
+        top = tk.Toplevel(parent)
+        top.withdraw()
+        try:
+            app = PitchTimeApp(top, parsed=parsed)
+            top.update_idletasks()
+            top.update()
+            assert app.folder_path.get() == str(music)
+            assert app.run_mode.get() == "Dry Run"
+            assert app.transform_mode.get() == "tempo"
+            assert app.rate_var.get() == "1.25"
+            assert app.semitones_var.get() == "-4"
+            after = json.loads(isolated_preferences.read_text(encoding="utf-8"))
+            after.pop("last_directory", None)
+            after.pop("pitch_time_window", None)
+            assert after == before
+
+            app.transform_mode.set("pitch")
+            app.rate_var.set("1.750")
+            app.semitones_var.set("-2.5")
+        finally:
+            destroy_tk_tree(top)
+        assert prefs.load_mode() == "pitch"
+        assert prefs.load_rate() == "1.75"
+        assert prefs.load_semitones() == "-2.5"
+
+
 class TestLibraryStatisticsParity:
     """W4-9: the Library Statistics window and card share one parameter set."""
 
@@ -5937,6 +6245,7 @@ class TestLiveToolExternalCardSettings:
             ("library_stats.core.parameters", set()),
             ("artwork_extractor.core.parameters", set()),
             ("cue_sheet.core.parameters", set()),
+            ("pitch_time.core.parameters", set()),
             ("waveform_editor.core.parameters", set()),
         ],
     )

@@ -5,11 +5,15 @@ Changed in 2.9.0: CLI output goes through ``cli_base._echo`` instead of
 ``click.echo``, whose Windows console writer rejects every write in a
 PowerShell console; a ``--json`` document that cannot be written now
 exits 1.
+Changed in 4.1.0: W4-12 derives the bounds and defaults from the shared
+parameter definition, resolves omitted options from the shared saved store and
+validates given values through the shared slider checks.
 """
 
 from __future__ import annotations
 
 import json as _json
+from typing import Any
 
 import click
 from click.core import ParameterSource
@@ -23,8 +27,10 @@ from audio_suite_shared.cli_base import (
     finish_run,
 )
 from audio_suite_shared.exceptions import AudioConfigValueError
+from pitch_time.core import parameters
 from pitch_time.core.engine import run_pitch_time
-from pitch_time.core.models import MODE_PITCH, MODE_TEMPO, PitchTimeSettings
+from pitch_time.core.models import PitchTimeSettings
+from pitch_time.utils import config as prefs
 
 
 @cli.command()
@@ -36,7 +42,8 @@ from pitch_time.core.models import MODE_PITCH, MODE_TEMPO, PitchTimeSettings
     type=float,
     help=(
         "Tempo mode: playback speed factor. 1.25 plays a 1.000 s file in "
-        "0.800 s at the same pitch; 0.25-4.0 is the accepted range."
+        f"0.800 s at the same pitch; {parameters.RATE.minimum:g}-"
+        f"{parameters.RATE.maximum:g} in steps of {parameters.RATE.step:g}."
     ),
 )
 @click.option(
@@ -45,7 +52,9 @@ from pitch_time.core.models import MODE_PITCH, MODE_TEMPO, PitchTimeSettings
     type=float,
     help=(
         "Pitch mode: shift in semitones, length unchanged. 12 is an octave "
-        "up; -24 to 24 is the accepted range."
+        f"up; {parameters.SEMITONES.minimum:g} to "
+        f"{parameters.SEMITONES.maximum:g} in steps of "
+        f"{parameters.SEMITONES.step:g}."
     ),
 )
 @click.option(
@@ -69,34 +78,49 @@ def pitchtime(
     setting (``song_tempo_1.25.wav``, ``song_pitch_-2st.wav``), so a run never
     replaces the audio it read.  The source's sample rate, channel count and,
     for a lossless container, its bit depth are kept, and its tags are copied
-    onto the new file.  Set exactly one of --rate (tempo) or --semitones
-    (pitch); a setting that asks for no change skips every file and says so.
+    onto the new file.  Omitted options use the saved Pitch / Time setting:
+    --rate selects tempo mode and --semitones selects pitch mode; naming both
+    is a usage error, and a given option overrides only that run without
+    saving.  A setting that asks for no change skips every file and says so.
 
     Use --dry to read and measure without writing, and --json for the
     machine-readable summary.
     """
-    rate_given = ctx.get_parameter_source("rate") is ParameterSource.COMMANDLINE
+    rate_given = (
+        rate is not None
+        and ctx.get_parameter_source("rate") is not ParameterSource.DEFAULT
+    )
     semitones_given = (
-        ctx.get_parameter_source("semitones") is ParameterSource.COMMANDLINE
+        semitones is not None
+        and ctx.get_parameter_source("semitones") is not ParameterSource.DEFAULT
     )
     if rate_given and semitones_given:
         raise click.UsageError(
             "Set --rate or --semitones, not both: each one is a mode, and a "
             "run does one of them."
         )
-    if not rate_given and not semitones_given:
-        raise click.UsageError(
-            "Set --rate (tempo, pitch unchanged) or --semitones (pitch, "
-            "length unchanged)."
-        )
+    explicit: dict[str, Any] = {}
+    given: set[str] = set()
+    if rate_given:
+        explicit["mode"] = parameters.MODE_TEMPO
+        explicit["rate"] = rate
+        given.update({"mode", "rate"})
+    elif semitones_given:
+        explicit["mode"] = parameters.MODE_PITCH
+        explicit["semitones"] = semitones
+        given.update({"mode", "semitones"})
+    values, problem = prefs.resolve_run_settings(explicit, given)
+    if problem:
+        raise click.UsageError(problem)
     try:
         settings = PitchTimeSettings(
-            mode=MODE_PITCH if semitones_given else MODE_TEMPO,
-            rate=rate if rate is not None else 1.0,
-            semitones=semitones if semitones is not None else 0.0,
+            mode=str(values["mode"]),
+            rate=float(values["rate"]),
+            semitones=float(values["semitones"]),
         )
-    except AudioConfigValueError as exc:
-        raise click.UsageError(exc.message) from exc
+    except (AudioConfigValueError, TypeError, ValueError) as exc:
+        message = getattr(exc, "message", None) or str(exc)
+        raise click.UsageError(message) from exc
 
     failures: list[str] = []
 

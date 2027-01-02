@@ -17,6 +17,48 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **Pitch / Time parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-12).** New
+  `pitch_time/core/parameters.py` holds the three ordered specs (`MODE`,
+  `RATE`, `SEMITONES`), their canonical labels (`Change:`, `Tempo rate
+  (factor):`, `Pitch shift (semitones):`), shared saved keys
+  (`pitch_time_mode`, `pitch_time_rate`, `pitch_time_semitones`), the Tempo
+  and Pitch choices, the shared DSP bounds and step (0.25-4.0 by 0.05 and
+  -24-24 by 0.1), launcher/CLI flag constants, `STATE_VARIABLES`,
+  `WINDOW_VARIABLES`, `LAUNCHER_FIELDS`, `EXTERNAL_CARD_SETTINGS`,
+  `CARD_SETTING_ALIASES`, the canonical normaliser map and `normalize_value`.
+  New `pitch_time/utils/config.py` reads and saves all three values through
+  `suite_config.load_tool_preference` with the old nested card keys as
+  fallback and exposes `PREFERENCE_SAVERS`, `SAVED_RUN_VALUES` and
+  `resolve_run_settings`. New `pitch_time/ui/rows.py` shares `mode_row`,
+  `slider_rows` and idempotent
+  `trace_window_preferences`/`trace_card_preferences`. `pitch_time/app.py`
+  seeds all three variables from the shared store, accepts
+  `parsed=cli_args.PitchTimeArgs`, applies only given launcher flags through
+  one `_apply_run_values` helper before installing traces, builds the Setup tab
+  controls from the shared rows in canonical order, keeps the live `Setting:`
+  caption window-only, makes Auto Start follow the parsed `--start` flag and
+  passes `parsed` from `main()`. `pitch_time/utils/cli_args.py` derives flags,
+  defaults and given markers (`rate_given`, `semitones_given`,
+  `run_mode_given`) from the shared definition and validates given values
+  through `slider_value_error`. `pitch_time/cli.py` resolves omitted options
+  through `resolve_run_settings`, lets a given `--rate` or `--semitones`
+  select its mode for that run only and keeps naming both a usage error.
+  `master_driver/ui/cards/pitch_time_card.py` uses the shared rows and trace;
+  `master_driver/state/app_state.py` seeds the three card variables from the
+  shared store and marks them external with their legacy aliases;
+  `master_driver/runner/arg_builder.py` builds the card's one mode flag through
+  the shared parameter definition. Tests cover the shared parameters, store,
+  legacy fallback, rows, AppState seeding, saving and legacy migration,
+  real-window launcher override and saved-store lifecycle, card labels and
+  window-only caption, CLI saved defaults and overrides, launcher given
+  markers, CLI preference lock and driver handshake;
+  `tests/test_parameter_parity.py` moves Pitch / Time to `live` with its
+  three-control contract and adds `pitch_time.core.parameters` to the
+  external card settings lock. The Pitch / Time and Master Driver guides and
+  CLI reference are updated with their DOCX files; the changed-in baseline and
+  plan decision log are updated; the real `audio_suite_config.json` was not
+  edited.
 - **CUE Sheet Generator parameter parity
   (PLAN_2026-12-26_parameter_consistency.md W4-11).** New
   `cue_sheet/core/parameters.py` holds the three ordered specs (`SHEET_FILE`,

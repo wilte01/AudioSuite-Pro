@@ -4,6 +4,8 @@ The run is asserted through the real parser and the real engine, and the
 written file is decoded: no test reads back the setting it passed.
 
 Changed in 2.7.0: new module (PLAN_2026-11-03_2.7.0_feature_wave_3.md F-S4).
+Changed in 4.1.0: W4-12 resolves omitted options from the shared saved store
+and validates given options through the shared slider checks.
 """
 
 from __future__ import annotations
@@ -18,6 +20,8 @@ from click.testing import CliRunner
 from pydub import AudioSegment
 
 from audio_suite_shared.cli_app import cli
+from pitch_time.core import parameters
+from pitch_time.utils import config as prefs
 
 SAMPLE_RATE = 44_100
 
@@ -38,11 +42,30 @@ def library(tmp_path: Path) -> Path:
 
 
 class TestUsage:
-    def test_neither_mode_is_a_usage_error(self, library: Path) -> None:
-        result = CliRunner().invoke(cli, ["pitchtime", str(library)])
+    def test_omitted_options_use_the_saved_tempo_setting(self, library: Path) -> None:
+        prefs.save_mode(parameters.MODE_TEMPO)
+        prefs.save_rate("1.25")
 
-        assert result.exit_code == 2
-        assert "Set --rate" in result.output
+        result = CliRunner().invoke(cli, ["pitchtime", str(library), "--json"])
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["mode"] == "tempo"
+        assert payload["rate"] == pytest.approx(1.25)
+        assert payload["written"] == 1
+        assert (library / "song_tempo_1.25.wav").is_file()
+
+    def test_omitted_options_use_the_saved_pitch_setting(self, library: Path) -> None:
+        prefs.save_mode(parameters.MODE_PITCH)
+        prefs.save_semitones("-2")
+
+        result = CliRunner().invoke(cli, ["pitchtime", str(library), "--json"])
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["mode"] == "pitch"
+        assert payload["written"] == 1
+        assert (library / "song_pitch_-2st.wav").is_file()
 
     def test_both_modes_is_a_usage_error(self, library: Path) -> None:
         result = CliRunner().invoke(
@@ -59,6 +82,22 @@ class TestUsage:
 
         assert result.exit_code == 2
         assert "between" in result.output
+
+    def test_a_rate_off_the_slider_step_is_a_usage_error(self, library: Path) -> None:
+        result = CliRunner().invoke(cli, ["pitchtime", str(library), "--rate", "1.23"])
+
+        assert result.exit_code == 2
+        assert "steps of 0.05" in result.output
+
+    def test_a_semitone_value_out_of_range_is_a_usage_error(
+        self, library: Path
+    ) -> None:
+        result = CliRunner().invoke(
+            cli, ["pitchtime", str(library), "--semitones", "30"]
+        )
+
+        assert result.exit_code == 2
+        assert "between -24 and 24" in result.output
 
 
 @pytest.mark.integration
@@ -104,6 +143,23 @@ class TestRun:
         assert not (library / "song_tempo_1.25.wav").exists()
         assert (library / "pitch_time_dry_run_log.txt").is_file()
         assert not (library / "pitch_time_sync_log.txt").exists()
+
+    def test_an_explicit_setting_overrides_only_that_run(self, library: Path) -> None:
+        prefs.save_mode(parameters.MODE_PITCH)
+        prefs.save_rate("1.5")
+        prefs.save_semitones("-2")
+
+        result = CliRunner().invoke(
+            cli, ["pitchtime", str(library), "--rate", "1.25", "--json"]
+        )
+
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.stdout)
+        assert payload["mode"] == "tempo"
+        assert payload["rate"] == pytest.approx(1.25)
+        assert prefs.load_mode() == "pitch"
+        assert prefs.load_rate() == "1.5"
+        assert prefs.load_semitones() == "-2"
 
     def test_a_neutral_setting_reports_a_skip_not_a_failure(
         self, library: Path
