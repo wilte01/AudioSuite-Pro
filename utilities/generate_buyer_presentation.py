@@ -253,9 +253,9 @@ Markdown lines, replacement range £317k - 925k, central ~493k) and keeps the
 commit card derived from git history.
 
 Changed in 4.1.0: refreshes the measured figures after the Audio Refinery
-standalone SELECT ALL and Clear Logs fix (209,633 production lines, 284,073
-test lines, 493,706 total Python lines, 18,480 collected tests, 657 test
-modules, 63,934 Markdown lines, replacement range £317k - 926k, central ~494k)
+standalone SELECT ALL and Clear Logs fix (209,596 production lines, 284,148
+test lines, 493,744 total Python lines, 18,480 collected tests, 657 test
+modules, 63,944 Markdown lines, replacement range £317k - 926k, central ~494k)
 and keeps the commit card derived from git history.
 """
 
@@ -291,7 +291,7 @@ SLIDE_H = Inches(7.5)
 
 #: Exact Markdown line count checked by the tests; slide 7 quotes the rounded
 #: value below.
-MARKDOWN_LINES_EXACT = "63,934"
+MARKDOWN_LINES_EXACT = "63,944"
 #: Rounded Markdown line count quoted on slide 7.
 MARKDOWN_LINES = "63,900"
 #: Measured suite figures quoted in the deck; update with the sale pack.

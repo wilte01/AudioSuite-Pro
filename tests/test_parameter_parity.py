@@ -6505,6 +6505,8 @@ class TestAudioRefineryParity:
     def test_both_surfaces_offer_select_all_and_live_clear_logs(
         self, parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        from audio_refinery.core.models import AUTO_STAGES
+
         standalone_host, standalone = _build_audio_refinery_standalone(parent)
         embedded_host, embedded = _build_audio_refinery_embedded(parent, monkeypatch)
         try:
@@ -6519,6 +6521,16 @@ class TestAudioRefineryParity:
                 assert len(checkboxes) == 1
                 assert checkboxes[0].grid_info()["column"] == 0
                 assert str(panel.clear_logs_btn.cget("state")) == "normal"
+                registry = state["auto_registry"]
+                state["apply_auto_stages"](list(AUTO_STAGES))
+                state["select_all_var"].set(True)
+                state["select_all_toggle"]()
+                state["select_all_var"].set(False)
+                state["select_all_toggle"]()
+                assert state["select_all_var"].get() is False
+                assert registry["_bulk_var"].get() is False
+                for stage in AUTO_STAGES:
+                    assert registry[stage]["var"].get() is False
         finally:
             destroy_tk_tree(embedded_host)
             destroy_tk_tree(standalone_host)

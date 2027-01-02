@@ -26,9 +26,10 @@ thread, shows which file it is on, and opens the report in its own window so the
 stage cards keep their height.  The Noise Reduction card's Analyse noise action
 is wired here too.
 
-Changed in 4.1.0: the shared Setup tab now builds SELECT ALL itself, bound to
-``state.refinery_select_all_var``; ``_inject_select_all`` keeps its idempotent
-guard and delegates to the shared builder for bare strips.
+Changed in 4.1.0: the shared Setup tab builds SELECT ALL itself, bound to
+``state.refinery_select_all_var``; the old ``_inject_select_all`` wrapper is
+gone.  The startup guard drives the shared toggle and also clears Best Audio,
+so the stage cards and every Auto box start off together.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 from typing import TYPE_CHECKING, Any, Callable
 
-from audio_refinery.core.models import REFINERY_STAGES, StageConfig
+from audio_refinery.core.models import StageConfig
 
 if TYPE_CHECKING:
     from master_driver.state.app_state import AppState
@@ -179,8 +180,7 @@ def build(
         )
     )
 
-    _inject_select_all(setup_state, state, config)
-    _apply_startup_select_state(setup_state, config, state.refinery_select_all_var)
+    _apply_startup_select_state(setup_state)
     _activate_driver_run_controls(setup_state, state)
 
     launch_btn = setup_state["start_btn"]
@@ -189,65 +189,20 @@ def build(
     return launch_btn, config, setup_state
 
 
-def _inject_select_all(
-    setup_state: dict[str, Any], state: "AppState", config: StageConfig
-) -> None:
-    """Ensure SELECT ALL is in the driver's Run Controls strip.
+def _apply_startup_select_state(setup_state: dict[str, Any]) -> None:
+    """Force the stage cards and Best Audio to the driver's startup state.
 
-    Changed in 4.1.0: the shared Setup tab attaches the checkbox itself through
-    ``setup_tab.attach_select_all_control``; this wrapper stays idempotent and
-    delegates for callers that assemble a bare strip without the tab (the
-    grid-guard test and any host that builds its own panel).
-
-    Guard rails:
-      * Missing controls panel/strip is a no-op so other tools are unaffected.
-      * Idempotent — a repeat call never adds a duplicate checkbox.
-      * ``config`` (the run source-of-truth read by ``arg_builder``) is
-        updated in lockstep with each stage var so the UI and the actual
-        pipeline stay consistent.
+    Changed in 4.1.0: the stage checkboxes and Auto boxes otherwise inherit
+    their value from the persisted ``refinery_settings.json`` (config), which
+    can leave them checked while the driver's SELECT ALL starts unchecked.
+    Starting defensive drives the shared toggle (which writes the stage vars
+    and the ``config`` fields the ``arg_builder`` reads together, and clears
+    Best Audio and the Auto boxes on its clearing path), so the UI and the run
+    source of truth agree on a clean unchecked start.
     """
-    controls_panel = setup_state.get("controls_panel")
-    if controls_panel is None:
-        return
-    strip = getattr(controls_panel, "control_strip", None)
-    if (
-        strip is None
-        or getattr(controls_panel, "refine_select_all_cb", None) is not None
-    ):
-        return
-
-    setup_tab_attach = getattr(_setup_tab, "attach_select_all_control", None)
-    if setup_tab_attach is None:
-        return
-    setup_tab_attach(
-        controls_panel,
-        config,
-        setup_state.get("stage_vars", {}),
-        strip,
-        state.refinery_select_all_var,
-    )
-
-
-def _apply_startup_select_state(
-    setup_state: dict[str, Any], config: StageConfig, select_var: tk.BooleanVar
-) -> None:
-    """Force the six stage cards to match the SELECT ALL state at startup.
-
-    The stage checkboxes otherwise inherit their value from the persisted
-    ``refinery_settings.json`` (config), which can leave them checked while
-    the driver's SELECT ALL starts unchecked. Starting defensive keeps the
-    UI and the actual run source-of-truth (``config`` / ``arg_builder``)
-    consistent: both are set to the unchecked default together. ``BooleanVar
-    .set()`` does not fire the checkbox's ``command``, so the matching
-    ``config`` attribute must be updated here explicitly.
-    """
-    target = select_var.get()
-    stage_vars = setup_state.get("stage_vars", {})
-    for field, _name in REFINERY_STAGES:
-        var = stage_vars.get(field)
-        if var is not None and var.get() != target:
-            var.set(target)
-        setattr(config, field, target)
+    toggle = setup_state.get("select_all_toggle")
+    if callable(toggle):
+        toggle()
 
 
 def _activate_driver_run_controls(

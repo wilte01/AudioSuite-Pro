@@ -218,8 +218,8 @@ replacement range £317k - 925k, central ~493k) and adds the superseded W4-14
 figures.
 
 Changed in 4.1.0: refreshes the sale-pack figures after the Audio Refinery
-standalone SELECT ALL and Clear Logs fix (209,633 production lines, 284,073
-test lines, 493,706 total, 18,480 collected tests, 657 modules, 63,934
+standalone SELECT ALL and Clear Logs fix (209,596 production lines, 284,148
+test lines, 493,744 total, 18,480 collected tests, 657 modules, 63,944
 Markdown lines, replacement range £317k - 926k, central ~494k) and adds the
 superseded W5-1 figures.
 """

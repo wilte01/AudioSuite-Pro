@@ -37,6 +37,8 @@ and copies it.
 Changed in 3.4.0: the saved card settings are restored before the tabs are
 built, and ``save_app_state`` writes the cards back on close.
 Changed in 3.5.1: Help gains Quick Help, opening the shared section index.
+Changed in 4.1.0: the hidden REFINE toolbar select-all delegates to the setup
+state's shared toggle, so stages, config and Best Audio stay in step.
 """
 
 import logging
@@ -58,7 +60,6 @@ from audio_suite_shared.tool_plugin import (
 from audio_suite_shared.ui_helpers import UIHelperMixin
 
 from .batch_orchestrator import DEPENDENCY_GRAPH, BatchProgress
-from .runner.arg_builder import REFINERY_STAGES
 from .state.app_state import AppState
 from .tool_launcher import (
     _get_current_accent,
@@ -480,18 +481,10 @@ class AudioSuiteDriver(UIHelperMixin):
             logs_var = self.state.clear_logs_var
 
             def _toggle_all() -> None:
-                v = self.state.refinery_select_all_var.get()
-                if (
-                    hasattr(self, "_refinery_setup_state")
-                    and self._refinery_setup_state
-                ):
-                    stage_vars = self._refinery_setup_state.get("stage_vars", {})
-                    # Same source the arg builder emits (audit M12a), so
-                    # select-all can never omit a stage the pipeline runs.
-                    for _field, stage_name in REFINERY_STAGES:
-                        if stage_name in stage_vars:
-                            if stage_vars[stage_name].get() != v:
-                                stage_vars[stage_name].set(v)
+                setup_state = getattr(self, "_refinery_setup_state", None)
+                toggle = setup_state.get("select_all_toggle") if setup_state else None
+                if callable(toggle):
+                    toggle()
 
         elif tab == "util":
             select_var = self.state.util_select_all_var

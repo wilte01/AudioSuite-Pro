@@ -557,13 +557,16 @@ used once, and every bullet belongs to exactly one of them.
 - **Audio Refinery's standalone window now has SELECT ALL and a working Clear
   Logs option.** SELECT ALL sits at the front of the Run Controls strip in
   both the standalone Setup tab and the Master Driver's REFINE tab: ticking it
-  enables all seven stages together, clearing it disables them all, and it
-  follows the individual stage boxes. Clear Logs is live in the standalone
-  window and deletes the previous `refinery_log.txt` in the output folder
-  before a confirmed run starts, leaving other files alone; a window launched
-  by the Master Driver keeps it greyed because that run's cleanup belongs to
-  the driver. The Audio Refinery and Master Driver guides and the Setup tab
-  figure show the new control, the four default stages and Best Audio unticked.
+  enables all seven stages together, clearing it disables them all and also
+  clears Best Audio and every stage Auto box, and it follows the individual
+  stage boxes. Clear Logs is live in the standalone window and deletes only
+  the previous `refinery_log.txt` in the output folder before a confirmed run
+  starts, leaving other files there untouched; the Master Driver's Clear Logs
+  clears the scanned folder's `.txt` log files after the batch, and a window
+  launched by the Master Driver keeps its option greyed. The REFINE tab starts
+  with every stage and Best Audio unchecked, the standalone window restores
+  your last saved switches, and the Setup figure shows the first-launch
+  defaults with the new control and Best Audio unticked.
 - **Restoration and Audio Joiner cards now open on Python 3.11.** Opening
   either card in the Master Driver on Python 3.11 used to fail with a
   `TypeError`; both cards now open and save their settings as usual.

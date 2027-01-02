@@ -53,6 +53,8 @@ Changed in 3.3.1: locks the About box's version line, which is read from
 Changed in 3.5.1: locks the Main folder picker accepting the reported album
 folder (apostrophe, brackets and parentheses) and other legal names, and locks
 the Help > Quick Help entry and its section index.
+Changed in 4.1.0: the REFINE select-all tests cover delegation to the shared
+toggle across all seven stages.
 """
 
 from __future__ import annotations
@@ -220,13 +222,13 @@ class TestUtilSelectAll:
 
 
 class TestRefinerySelectAll:
-    """The REFINE-tab select-all must toggle every Refinery stage var.
+    """The hidden REFINE-tab select-all delegates to the shared toggle.
 
-    Audit M12a: ``_toggle_all`` iterated a hand-typed four-stage list while
-    the pipeline has five, so Select-All silently never enabled Noise
-    Reduction. The list is now ``arg_builder.REFINERY_STAGES`` — the same
-    source ``build_refinery_args`` emits — and this class proves the bound
-    command really sets all five, both ways.
+    Audit M12a: the command once iterated a hand-typed four-stage list while
+    the pipeline had more stages, so Select-All silently missed Noise
+    Reduction. The toolbar branch now calls the setup state's shared
+    ``select_all_toggle`` so stages, config and Best Audio have one owner;
+    this class proves the bound command reaches it both ways.
     """
 
     _WIDGETS = (
@@ -254,23 +256,31 @@ class TestRefinerySelectAll:
     def _refine_driver(
         self, root: tk.Tk
     ) -> tuple[AudioSuiteDriver, dict[str, tk.BooleanVar], object]:
+        from audio_refinery.core.models import REFINERY_STAGES
+
         driver = _driver()
         driver.state = AppState(root)
         driver._active_tab = "settings"
         for attr in self._WIDGETS:
             setattr(driver, attr, MagicMock())
         stage_vars = {
-            name: tk.BooleanVar(root, value=False)
-            for name in ("declick", "trim", "enhance", "normalise", "reduce_noise")
+            name: tk.BooleanVar(root, value=False) for _field, name in REFINERY_STAGES
         }
-        driver._refinery_setup_state = {"stage_vars": stage_vars}
+
+        def _toggle() -> None:
+            value = driver.state.refinery_select_all_var.get()
+            for var in stage_vars.values():
+                var.set(value)
+
+        driver._refinery_setup_state = {
+            "stage_vars": stage_vars,
+            "select_all_toggle": _toggle,
+        }
         driver._switch_tab("refine")
         select_all_cmd = driver._select_all_btn.config.call_args.kwargs["command"]
         return driver, stage_vars, select_all_cmd
 
-    def test_select_all_enables_all_five_stages_including_reduce_noise(
-        self, root
-    ) -> None:
+    def test_select_all_enables_every_stage(self, root) -> None:
         _driver_app, stage_vars, select_all_cmd = self._refine_driver(root)
 
         _driver_app.state.refinery_select_all_var.set(True)
@@ -279,7 +289,7 @@ class TestRefinerySelectAll:
         for name, var in stage_vars.items():
             assert var.get() is True, f"select-all missed stage {name!r}"
 
-    def test_deselect_all_disables_all_five_stages(self, root) -> None:
+    def test_deselect_all_disables_every_stage(self, root) -> None:
         driver_app, stage_vars, select_all_cmd = self._refine_driver(root)
         for var in stage_vars.values():
             var.set(True)

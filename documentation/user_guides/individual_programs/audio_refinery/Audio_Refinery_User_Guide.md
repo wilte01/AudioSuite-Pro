@@ -30,7 +30,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 1. Open Audio_Refinery.pyw.
 1. On the Setup tab, select a source folder containing supported audio files.
 1. Optionally choose an output folder; leave it blank for in-place replacement.
-1. Pick a saved Preset, or start from the stage selection the window opens with: Pop & Click Remover, Silence Trimmer / Fader, Audio Enhancer and Audio Normaliser are enabled, while Noise Reduction, Parametric EQ and Dynamics are off until you tick them.
+1. Pick a saved Preset, or use the stage selection the window opens with. On a first launch, Pop & Click Remover, Silence Trimmer / Fader, Audio Enhancer and Audio Normaliser are enabled, while Noise Reduction, Parametric EQ and Dynamics are off; after a run, the window restores the stage switches and Best Audio boxes you last saved. To clear every stage and Best Audio in one click, clear SELECT ALL.
 1. Open each stage's Settings to adjust it: add Parametric EQ bands to shape the tone, or set the compressor and limiter under Dynamics.
 1. Leave Mode set to Dry Run for the first pass.
 1. Click BEGIN REFINERY.
@@ -39,7 +39,7 @@ This tool requires ffmpeg and ffprobe to be installed and on PATH. ffmpeg decode
 
 ## The Setup Tab
 
-![The Setup tab with the Best Audio row and the scrollable stage panels, in the order the pipeline runs them](images/setup.png)
+![The Setup tab on a first launch, with the Best Audio row and the scrollable stage panels in the order the pipeline runs them](images/setup.png)
 
 The Setup tab holds everything a run needs, in the order you work through it.
 
@@ -51,8 +51,8 @@ The Presets row saves, loads, and deletes the complete stage configuration, incl
 
 - **Source Music Directory: **Required directory containing supported audio files. The application validates the directory and checks for audio before starting.
 - **Mode: **Dry Run (the default) or Live Update. Dry Run validates and decodes each file and runs the enabled stages' detection without writing anything; Live Update runs the selected stages and writes the results.
-- **SELECT ALL: **Sits at the front of the Run Controls strip. Ticking it enables all seven refinery stages together, and clearing it disables them all; it shows ticked while every stage is enabled and clears itself when you untick any single stage. The Master Driver's REFINE tab has the same checkbox in the same place.
-- **Auto Start, Auto End, Clear Logs, Parallel: **These mirror the Master Driver's control strip. Run the tool standalone and Auto Start and Parallel are greyed out, while Auto End is editable but has nothing to end; Clear Logs is live and deletes the previous `refinery_log.txt` in the output folder before a new run starts. When the Master Driver launches the Refinery window, these options are greyed out because that run's controls and log cleanup belong to the driver; inside the Master Driver's REFINE tab, Auto Start, Auto End and Clear Logs are live and apply to the driver's run.
+- **SELECT ALL: **Sits at the front of the Run Controls strip. Ticking it enables all seven refinery stages together, and clearing it disables them all; it shows ticked while every stage is enabled and clears itself when you untick any single stage. Clearing SELECT ALL also clears Best Audio and all six stage Auto boxes, so no Auto option stays ticked behind the cleared stages; ticking SELECT ALL again enables the seven stages but leaves Best Audio off until you tick it. The Master Driver's REFINE tab has the same checkbox in the same place.
+- **Auto Start, Auto End, Clear Logs, Parallel: **These mirror the Master Driver's control strip. Run the tool standalone and Auto Start and Parallel are greyed out, while Auto End is editable but has nothing to end; Clear Logs is live and deletes only the previous `refinery_log.txt` in the output folder before a new run starts, leaving other files there untouched. When the Master Driver launches the Refinery window, these options are greyed out because that run's controls and log cleanup belong to the driver; inside the Master Driver's REFINE tab, Auto Start, Auto End and Clear Logs are live and apply to the driver's run (its Clear Logs deletes the scanned folder's `.txt` log files after the batch finishes).
 
 ### Output Folder
 
@@ -72,7 +72,7 @@ The seven collapsible stage panels and the Plugins card sit below the paths, in 
 
 The stage panels and the Plugins card are collapsed until you open their **Settings**, so the tab stays as tall as the number of open panels, not the number of stages. **Reset Progress** and **BEGIN REFINERY** sit at the bottom of the tab and stay on screen with the panels closed.
 
-At least one stage must be enabled. The window opens with Pop & Click Remover, Silence Trimmer / Fader, Audio Enhancer and Audio Normaliser enabled, and Noise Reduction, Dynamics and Parametric EQ disabled; enable an optional stage when a file needs it. SELECT ALL sits at the front of the Run Controls strip in both the standalone window and the Master Driver's REFINE tab, and changes all seven stage selections together.
+At least one stage must be enabled. On a first launch the window opens with Pop & Click Remover, Silence Trimmer / Fader, Audio Enhancer and Audio Normaliser enabled, and Noise Reduction, Dynamics and Parametric EQ disabled; after a run it restores the stage switches you last saved, and the Master Driver's REFINE tab starts with every stage unchecked. Enable an optional stage when a file needs it. SELECT ALL sits at the front of the Run Controls strip in both the standalone window and the Master Driver's REFINE tab, changes all seven stage selections together, and clears Best Audio and its Auto boxes when you clear it.
 
 ### Plugins
 
@@ -104,7 +104,7 @@ While a stage's **Auto** box is ticked, that stage's manual entries are greyed o
 
 **Preview decisions** measures the first files in the source folder without writing anything, and names the file and the time each measurement came from. It is a report, not a run: no file is touched, no progress is recorded and no report is written.
 
-Neither **Best Audio** nor **Preview decisions** ever changes a stage switch, a saved preset or a delivery target.
+Neither **Best Audio** nor **Preview decisions** ever changes a stage switch, a saved preset or a delivery target. Clearing SELECT ALL clears **Best Audio** and every stage **Auto** box as well, so a cleared stage set never leaves an Auto option ticked.
 
 Decisions are taken in pipeline order, on the signal each stage will receive. When the trim decides to cut, the rest is measured on the trimmed audio - otherwise a stretch of leading silence would look like the quietest, flattest noise profile in the file and switch the gate on for a stretch that will not exist by the time the stage runs.
 

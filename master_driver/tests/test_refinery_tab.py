@@ -43,7 +43,6 @@ from audio_refinery.ui import setup_tab
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
 from master_driver.state.app_state import AppState
 from master_driver.ui import refinery_tab
-from master_driver.ui.refinery_tab import _inject_select_all
 
 
 def _reported_album_folder() -> str:
@@ -254,21 +253,20 @@ def _descendants(widget: tk.Widget) -> list[tk.Widget]:
 
 
 class TestSelectAllBehaviour:
-    """SELECT ALL toggles all five pipeline stage checkboxes.
+    """SELECT ALL toggles all seven pipeline stage checkboxes.
 
-    The toggle logic is driven via the stored ``refine_toggle_all`` callback
-    rather than ``Checkbutton.invoke()`` so the tests are robust to the
-    shared multi-root test environment (the checkbox widget and the Boolean
-    vars can land on different Tcl interpreters; invoking the callback
+    The toggle logic is driven via the state's stored ``select_all_toggle``
+    callback rather than ``Checkbutton.invoke()`` so the tests are robust to
+    the shared multi-root test environment (the checkbox widget and the
+    Boolean vars can land on different Tcl interpreters; invoking the callback
     directly exercises the real command deterministically).
     """
 
     def test_selects_and_deselects_stages(self, parent: tk.Frame) -> None:
         _parent, state, result = _build(parent)
         setup_state = result[2]
-        panel = setup_state["controls_panel"]
         stage_vars = setup_state["stage_vars"]
-        toggle = panel.refine_toggle_all
+        toggle = setup_state["select_all_toggle"]
 
         state.refinery_select_all_var.set(False)
         for var in stage_vars.values():
@@ -280,14 +278,32 @@ class TestSelectAllBehaviour:
         toggle()  # reads var True -> all stages True
         assert all(var.get() for var in stage_vars.values())
 
+    def test_clearing_select_all_also_clears_best_audio(self, parent: tk.Frame) -> None:
+        from audio_refinery.core.models import AUTO_STAGES
+
+        _parent, state, result = _build(parent)
+        setup_state = result[2]
+        config = result[1]
+        registry = setup_state["auto_registry"]
+        setup_state["apply_auto_stages"](list(AUTO_STAGES))
+        state.refinery_select_all_var.set(True)
+        setup_state["select_all_toggle"]()
+
+        state.refinery_select_all_var.set(False)
+        setup_state["select_all_toggle"]()
+
+        assert config.auto_stages == ()
+        assert registry["_bulk_var"].get() is False
+        for stage in AUTO_STAGES:
+            assert registry[stage]["var"].get() is False
+
     def test_write_guard_skips_unchanged_vars(self, parent: tk.Frame) -> None:
         """Regression/guard rail: a stage var is only written when its value
         actually differs, so a repeat click cannot spin an update loop."""
         _parent, state, result = _build(parent)
         setup_state = result[2]
-        panel = setup_state["controls_panel"]
         stage_vars = setup_state["stage_vars"]
-        toggle = panel.refine_toggle_all
+        toggle = setup_state["select_all_toggle"]
 
         # In sync (var False, stages False): toggle target matches current
         # stage values -> zero writes.
@@ -317,23 +333,6 @@ class TestSelectAllBehaviour:
         assert all(var.get() for var in stage_vars.values())
 
 
-class TestInjectionGuards:
-    """_inject_select_all must be idempotent and safe for other tools."""
-
-    def test_second_call_adds_no_duplicate(self, parent: tk.Frame) -> None:
-        parent, state, result = _build(parent)
-        _inject_select_all(result[2], state, result[1])
-        assert len(_select_all_checkbuttons(parent)) == 1
-        assert state.refinery_select_all_var.get() is False
-
-    def test_missing_controls_panel_is_noop(self, parent: tk.Frame) -> None:
-        from audio_refinery.core.models import StageConfig
-
-        state = AppState(master=parent)
-        _inject_select_all({}, state, StageConfig())  # must not raise
-        assert state.refinery_select_all_var.get() is False
-
-
 class TestDefensiveStageDefaults:
     """REFINE stage cards must start unchecked, matching SELECT ALL.
 
@@ -361,13 +360,37 @@ class TestDefensiveStageDefaults:
         _parent, state, result = _build(parent)
         stage_vars = result[2]["stage_vars"]
         config = result[1]
-        panel = result[2]["controls_panel"]
         state.refinery_select_all_var.set(True)
-        panel.refine_toggle_all()
+        result[2]["select_all_toggle"]()
         parent.update_idletasks()
         assert all(var.get() for var in stage_vars.values())
         assert all(getattr(config, name) for name in stage_vars)
         assert config.declick is True and config.normalise is True
+
+    def test_best_audio_starts_off_even_when_saved_settings_tick_it(
+        self, parent: tk.Frame, monkeypatch: Any
+    ) -> None:
+        """A persisted all-on configuration must not leave REFINE AUTO-ticked."""
+        from audio_refinery.core.models import AUTO_STAGES, REFINERY_STAGES, StageConfig
+
+        saved = StageConfig()
+        for field, _name in REFINERY_STAGES:
+            setattr(saved, field, True)
+        saved.auto_stages = AUTO_STAGES
+        monkeypatch.setattr(refinery_tab, "_load_settings", lambda: saved)
+
+        _parent, _state, result = _build(parent)
+        config = result[1]
+        setup_state = result[2]
+        registry = setup_state["auto_registry"]
+
+        assert config.auto_stages == ()
+        assert registry["_bulk_var"].get() is False
+        for stage in AUTO_STAGES:
+            assert registry[stage]["var"].get() is False
+        for field, _name in REFINERY_STAGES:
+            assert getattr(config, field) is False
+            assert setup_state["stage_vars"][field].get() is False
 
 
 def test_build_returns_launch_button_config_and_state(parent: tk.Frame) -> None:
@@ -613,51 +636,6 @@ class TestResetProgress:
         result[2]["reset_btn"].invoke()
         assert created == []
         assert state.refinery_source.get() == str(tmp_path)
-
-
-class TestSelectAllGridGuard:
-    """A non-gridded strip child must not block the SELECT ALL merge."""
-
-    def test_packed_child_is_skipped(self, parent: tk.Frame) -> None:
-        panel = DriverControlsPanel(
-            tk.Frame(parent),
-            source_var=tk.StringVar(parent),
-            mode_var=tk.StringVar(parent, value="Dry Run"),
-            auto_start_var=tk.BooleanVar(parent),
-            auto_end_var=tk.BooleanVar(parent),
-            clear_logs_var=tk.BooleanVar(parent),
-            parallel_var=tk.BooleanVar(parent),
-            on_browse=lambda: None,
-        )
-        hidden = tk.Label(panel.control_strip, text="hidden")
-        hidden.grid(row=0, column=99)
-        hidden.grid_remove()  # no longer grid-managed -> grid_info() empty
-        state = AppState(master=parent)
-        _inject_select_all({"controls_panel": panel}, state, StageConfig())
-        assert getattr(panel, "refine_select_all_cb", None) is not None
-
-    def test_toggle_without_stage_vars_does_not_snap_the_box_back_on(
-        self, parent: tk.Frame
-    ) -> None:
-        panel = DriverControlsPanel(
-            tk.Frame(parent),
-            source_var=tk.StringVar(parent),
-            mode_var=tk.StringVar(parent, value="Dry Run"),
-            auto_start_var=tk.BooleanVar(parent),
-            auto_end_var=tk.BooleanVar(parent),
-            clear_logs_var=tk.BooleanVar(parent),
-            parallel_var=tk.BooleanVar(parent),
-            on_browse=lambda: None,
-        )
-        state = AppState(master=parent)
-        _inject_select_all({"controls_panel": panel}, state, StageConfig())
-        checkbox = _select_all_checkbox(panel)
-
-        checkbox.invoke()
-        assert state.refinery_select_all_var.get() is True
-
-        checkbox.invoke()
-        assert state.refinery_select_all_var.get() is False
 
 
 class TestRunControlsGuardRails:

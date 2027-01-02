@@ -1128,19 +1128,17 @@ def _populate_refinery_setup(app: Any) -> None:
     through the same function a click calls, so the figure and the configuration
     it depicts agree - nothing here changes what a click writes.
 
-    Changed in 4.1.0: clears Best Audio and all six stage Auto boxes.
+    Changed in 4.1.0: clears Best Audio and all six stage Auto boxes, and reads
+    the stage defaults from ``StageConfig()`` instead of a local table.
 
     Args:
         app: The live Audio Refinery application.
     """
+    from audio_refinery.core.models import REFINERY_STAGES, StageConfig
+
+    default_config = StageConfig()
     toggles = {
-        "declick": True,
-        "trim": True,
-        "reduce_noise": False,
-        "eq": False,
-        "dynamics": False,
-        "enhance": True,
-        "normalise": True,
+        field: getattr(default_config, field) for field, _name in REFINERY_STAGES
     }
     stage_vars = app._setup_state["stage_vars"]
     for name, enabled in toggles.items():

@@ -1441,24 +1441,31 @@ used once, and every bullet belongs to exactly one of them.
 
 ### Fixed
 - **Audio Refinery standalone SELECT ALL, live Clear Logs and deterministic
-  Setup guide figure (PLAN_2026-12-26_parameter_consistency.md).**
+  guide figures (PLAN_2026-12-26_parameter_consistency.md).**
   `audio_refinery/ui/setup_tab.py` adds `attach_select_all_control`, shared by
-  the standalone Setup tab and `master_driver/ui/refinery_tab.py`; the new
-  optional `select_all_var` parameter binds the Master Driver's
-  `state.refinery_select_all_var`, `_inject_select_all` delegates to the
-  shared builder behind its idempotent guard, and stage variable writes keep
-  the checkbox in step. `setup_tab.build` re-enables `clear_logs_btn` when
-  `driver_locked` is false; `audio_refinery/app.py::start_processing` calls
-  `_clear_run_log` after the live-write confirmation when `clear_logs_var` is
-  ticked and `_launched_from_driver` is false, deleting only
-  `refinery_log.txt` and logging `OSError` without raising; a driver-launched
-  window leaves cleanup to the driver. `audio_suite_shared/ui_driver_controls.py`
-  updates its inert-option documentation while `set_driven` keeps its disabled default.
-  `utilities/capture_guide_shots.py::_populate_refinery_setup` calls
-  `apply_auto_stages(())` so the Setup figure shows Best Audio clear, and the
-  Audio Refinery guide figures and sidecars are recaptured. Tests lock the
-  shared checkbox, both Clear Logs states, the start-time cleanup and the
-  capture override in `audio_refinery/tests/test_setup_tab.py`,
+  the standalone Setup tab and `master_driver/ui/refinery_tab.py`. It returns
+  `(var, checkbox, toggle)`, stored as `select_all_var`, `select_all_cb` and
+  `select_all_toggle` in the setup state instead of attaching refinery
+  attributes to `DriverControlsPanel`; clearing calls `on_clear_auto`, which
+  runs `apply_auto_stages(())`, so Best Audio and all six Auto boxes clear
+  with the seven stages. `refinery_tab._inject_select_all` and its tests are
+  removed; `_apply_startup_select_state` drives the shared toggle (whose
+  clearing path clears Best Audio) at REFINE startup, and the hidden REFINE
+  toolbar select-all branch in `master_driver/app.py` delegates to that same
+  toggle. `setup_tab.build` re-enables `clear_logs_btn` when `driver_locked`
+  is false. `audio_refinery/app.py::start_processing`
+  calls `_clear_run_log` after the live-write confirmation when
+  `clear_logs_var` is ticked and `_launched_from_driver` is false, deleting
+  only `refinery_log.txt` and logging `OSError` without raising.
+  `audio_suite_shared/ui_driver_controls.py` updates its inert-option
+  documentation while `set_driven` keeps its disabled default.
+  `utilities/capture_guide_shots.py::_populate_refinery_setup` derives stage
+  defaults from `StageConfig()` and calls `apply_auto_stages(())`, so the
+  Setup and three stage close-up figures are recaptured with live manual
+  controls; the Processing and Results figures are unchanged. Tests lock the
+  shared checkbox and Auto clearing, both Clear Logs states, the start-time
+  cleanup and the capture override in
+  `audio_refinery/tests/test_setup_tab.py`,
   `audio_refinery/tests/test_app.py`,
   `master_driver/tests/test_refinery_tab.py`,
   `utilities/tests/test_capture_guide_shots.py` and

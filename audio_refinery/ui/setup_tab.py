@@ -28,8 +28,11 @@ owner so each selector shows its default.
 Changed in 4.1.0: both the standalone Setup tab and the embedded REFINE tab
 build the SELECT ALL checkbox at the front of the Run Controls strip through
 ``attach_select_all_control``, bound to a host-supplied variable when one is
-given.  The standalone window's Clear Logs option is live unless the Master
-Driver launched the window, which keeps it display-only there.
+given.  Clearing SELECT ALL also clears Best Audio and every stage Auto box,
+so no Auto option stays ticked behind the cleared stages; ticking SELECT ALL
+again enables the seven stages but leaves Best Audio off.  The standalone
+window's Clear Logs option is live unless the Master Driver launched the
+window, which keeps it display-only there.
 
 Changed in 3.0.0: the Setup tab carries the plugin chain panel (F-M1), built as
 a collapsible card like every other stage so the tab keeps its previous height
@@ -318,7 +321,8 @@ def attach_select_all_control(
     stage_vars: dict[str, Any],
     parent: tk.Misc,
     select_var: "tk.BooleanVar | None" = None,
-) -> tk.BooleanVar:
+    on_clear_auto: "Callable[[], None] | None" = None,
+) -> "tuple[tk.BooleanVar, tk.Checkbutton, Callable[[], None]]":
     """Add SELECT ALL to the front of the Run Controls strip.
 
     Changed in 4.1.0: the standalone Setup tab and the Master Driver's REFINE
@@ -326,6 +330,9 @@ def attach_select_all_control(
     same place and it drives the same seven stage flags (``REFINERY_STAGES``)
     and config fields.  The checkbox stays in step with the individual stage
     boxes: unticking any stage clears it, and ticking the last stage sets it.
+    Clearing SELECT ALL also calls *on_clear_auto*, which clears Best Audio and
+    every stage Auto box so no Auto selection stays active behind cleared
+    stages; ticking SELECT ALL again leaves Best Audio off.
 
     Args:
         controls_panel: The shared run-control strip to extend.
@@ -335,9 +342,12 @@ def attach_select_all_control(
         select_var: Optional host-owned variable to bind the checkbox to; the
             Master Driver passes its ``refinery_select_all_var`` so its
             startup guard and the checkbox read the same value.
+        on_clear_auto: Optional callback run when SELECT ALL is cleared, used
+            to clear Best Audio through the panel's one apply function.
 
     Returns:
-        The variable bound to the SELECT ALL checkbox.
+        ``(select_var, checkbox, toggle)`` so the host stores them on its own
+        state instead of attaching refinery attributes to the shared strip.
     """
     if select_var is None:
         all_on = all(bool(getattr(config, field)) for field, _name in REFINERY_STAGES)
@@ -374,6 +384,8 @@ def attach_select_all_control(
                 setattr(config, field, target)
         finally:
             syncing[0] = False
+        if not target and on_clear_auto is not None:
+            on_clear_auto()
         _sync_select_all()
 
     for field, _name in REFINERY_STAGES:
@@ -409,10 +421,7 @@ def attach_select_all_control(
         selectcolor=panel_bg,
     )
     select_all_cb.grid(row=0, column=0, sticky="w", padx=(0, 20))
-    # Dynamic attributes the Master Driver and its tests look up on the strip.
-    setattr(controls_panel, "refine_select_all_cb", select_all_cb)
-    setattr(controls_panel, "refine_toggle_all", _toggle_all)
-    return select_var
+    return select_var, select_all_cb, _toggle_all
 
 
 #: Progress a slow read-only measurement reports, on the worker thread.
@@ -959,9 +968,17 @@ def build(
 
     # Store stage_vars in the main state for access by Master Driver
     _state["stage_vars"] = stage_vars
-    _state["select_all_var"] = attach_select_all_control(
-        controls_panel, config, stage_vars, parent, select_all_var
+    _select_all_var, _select_all_cb, _select_all_toggle = attach_select_all_control(
+        controls_panel,
+        config,
+        stage_vars,
+        parent,
+        select_all_var,
+        on_clear_auto=lambda: _apply_auto_stages(config, auto_registry, ()),
     )
+    _state["select_all_var"] = _select_all_var
+    _state["select_all_cb"] = _select_all_cb
+    _state["select_all_toggle"] = _select_all_toggle
 
     # A settings file or a preset may already carry a selection, and the panels
     # built their boxes from it; this normalises the widgets to the one list.

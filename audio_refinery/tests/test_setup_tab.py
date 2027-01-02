@@ -1494,7 +1494,8 @@ class TestSelectAllAndClearLogs:
         assert len(found) == 1
         assert found[0].master is panel.control_strip
         assert found[0].grid_info()["column"] == 0
-        assert panel.refine_select_all_cb is found[0]
+        assert widgets["select_all_cb"] is found[0]
+        assert callable(widgets["select_all_toggle"])
         assert int(panel.mode_combo.grid_info()["column"]) >= 1
         assert str(found[0].cget("variable")) == str(widgets["select_all_var"])
 
@@ -1537,6 +1538,43 @@ class TestSelectAllAndClearLogs:
             assert widgets["stage_vars"][field].get() is True
             assert getattr(config, field) is True
 
+    def test_clearing_select_all_also_clears_best_audio(self, parent: tk.Frame) -> None:
+        """The reporter's saved all-on state clears every tick in one click."""
+        from audio_refinery.core.models import (
+            AUTO_STAGES,
+            REFINERY_STAGES,
+            StageConfig,
+        )
+
+        config = StageConfig()
+        for field, _name in REFINERY_STAGES:
+            setattr(config, field, True)
+        config.auto_stages = AUTO_STAGES
+        widgets = self._build(parent, config)
+        registry = widgets["auto_registry"]
+        checkbox = widgets["select_all_cb"]
+        assert widgets["select_all_var"].get() is True
+        assert registry["_bulk_var"].get() is True
+
+        checkbox.invoke()
+
+        assert widgets["select_all_var"].get() is False
+        for field, _name in REFINERY_STAGES:
+            assert widgets["stage_vars"][field].get() is False
+            assert getattr(config, field) is False
+        assert config.auto_stages == ()
+        assert registry["_bulk_var"].get() is False
+        for stage in AUTO_STAGES:
+            assert registry[stage]["var"].get() is False
+
+        checkbox.invoke()
+        assert widgets["select_all_var"].get() is True
+        for field, _name in REFINERY_STAGES:
+            assert widgets["stage_vars"][field].get() is True
+            assert getattr(config, field) is True
+        assert config.auto_stages == ()
+        assert registry["_bulk_var"].get() is False
+
     def test_select_all_follows_individual_stage_boxes(self, parent: tk.Frame) -> None:
         from audio_refinery.core.models import REFINERY_STAGES, StageConfig
 
@@ -1553,6 +1591,43 @@ class TestSelectAllAndClearLogs:
         eq_cb.invoke()
         assert config.eq is True
         assert widgets["select_all_var"].get() is True
+
+    def test_the_shared_builder_handles_a_strip_without_stage_vars(
+        self, parent: tk.Frame
+    ) -> None:
+        """Hidden grid children are skipped and an empty stage set never snaps on."""
+        from audio_refinery.core.models import StageConfig
+        from audio_refinery.ui import setup_tab
+
+        holder = tk.Frame(parent)
+        holder.pack()
+        panel = DriverControlsPanel(
+            holder,
+            source_var=tk.StringVar(holder),
+            mode_var=tk.StringVar(holder, value="Dry Run"),
+            auto_start_var=tk.BooleanVar(holder),
+            auto_end_var=tk.BooleanVar(holder),
+            clear_logs_var=tk.BooleanVar(holder),
+            parallel_var=tk.BooleanVar(holder),
+            on_browse=lambda: None,
+        )
+        panel.pack()
+        hidden = tk.Label(panel.control_strip, text="hidden")
+        hidden.grid(row=0, column=99)
+        hidden.grid_remove()
+        config = StageConfig()
+
+        select_var, checkbox, _toggle = setup_tab.attach_select_all_control(
+            panel, config, {}, holder
+        )
+
+        assert select_var.get() is False
+        checkbox.invoke()
+        assert select_var.get() is True
+        checkbox.invoke()
+        assert select_var.get() is False
+        assert config.declick is False
+        assert config.normalise is False
 
     def test_clear_logs_is_live_in_the_standalone_window(
         self, parent: tk.Frame
