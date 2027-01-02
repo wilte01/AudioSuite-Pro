@@ -84,6 +84,8 @@ Include subfolders control and canonical Guide link across both surfaces.
 Changed in 4.1.0: W5-1 makes Audio Refinery live and compares the embedded
 REFINE tab's controls with the standalone Setup tab, including the three
 stage-mode selectors.
+Changed in 4.1.0: Audio Refinery parity also locks SELECT ALL at the front of
+the Run Controls strip and a live Clear Logs option on both surfaces.
 """
 
 from __future__ import annotations
@@ -6496,6 +6498,27 @@ class TestAudioRefineryParity:
                 assert [str(combo.cget("state")) for combo in combos] == [
                     "disabled"
                 ] * 3
+        finally:
+            destroy_tk_tree(embedded_host)
+            destroy_tk_tree(standalone_host)
+
+    def test_both_surfaces_offer_select_all_and_live_clear_logs(
+        self, parent: tk.Frame, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        standalone_host, standalone = _build_audio_refinery_standalone(parent)
+        embedded_host, embedded = _build_audio_refinery_embedded(parent, monkeypatch)
+        try:
+            for state in (standalone, embedded):
+                panel = state["controls_panel"]
+                checkboxes = [
+                    widget
+                    for widget in _all_descendants(panel.control_strip)
+                    if isinstance(widget, tk.Checkbutton)
+                    and str(widget.cget("text")) == "SELECT ALL"
+                ]
+                assert len(checkboxes) == 1
+                assert checkboxes[0].grid_info()["column"] == 0
+                assert str(panel.clear_logs_btn.cget("state")) == "normal"
         finally:
             destroy_tk_tree(embedded_host)
             destroy_tk_tree(standalone_host)

@@ -31,6 +31,8 @@ Changed in 3.7.0: locks the dependency order of the Trim, EQ and Normalise
 panels through visible pack/grid layout order (D43).
 Changed in 4.1.0: locks the three stage-mode selectors and their defaults on
 both the standalone and embedded Setup tab (W5-1).
+Changed in 4.1.0: locks the standalone Setup tab's SELECT ALL checkbox at the
+front of the Run Controls strip and its live Clear Logs option.
 """
 
 from __future__ import annotations
@@ -494,6 +496,7 @@ class TestSetupTabBuild:
         assert str(panel.source_entry.cget("state")) == "disabled"
         assert str(panel.mode_combo.cget("state")) == "disabled"
         assert str(panel.auto_start_btn.cget("state")) == "disabled"
+        assert str(panel.clear_logs_btn.cget("state")) == "disabled"
 
     def test_standalone_keeps_source_editable(self, parent: tk.Frame) -> None:
         from audio_refinery.core.models import StageConfig
@@ -1449,6 +1452,124 @@ def _states(widget: tk.Misc) -> list[str]:
         if state:
             found.append(state)
     return found
+
+
+class TestSelectAllAndClearLogs:
+    """The standalone Setup tab carries SELECT ALL and a live Clear Logs."""
+
+    def _build(
+        self,
+        parent: tk.Frame,
+        config: Any = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        from audio_refinery.core.models import StageConfig
+        from audio_refinery.ui import setup_tab
+
+        if config is None:
+            config = StageConfig()
+        return setup_tab.build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=None,
+            config=config,
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+            **kwargs,
+        )
+
+    def test_standalone_shows_one_select_all_at_the_front_of_the_strip(
+        self, parent: tk.Frame
+    ) -> None:
+        widgets = self._build(parent)
+        panel: DriverControlsPanel = widgets["controls_panel"]
+        found = [
+            widget
+            for widget in _iter_widgets(panel.control_strip)
+            if isinstance(widget, tk.Checkbutton)
+            and str(widget.cget("text")) == "SELECT ALL"
+        ]
+        assert len(found) == 1
+        assert found[0].master is panel.control_strip
+        assert found[0].grid_info()["column"] == 0
+        assert panel.refine_select_all_cb is found[0]
+        assert int(panel.mode_combo.grid_info()["column"]) >= 1
+        assert str(found[0].cget("variable")) == str(widgets["select_all_var"])
+
+    def test_select_all_is_ticked_when_every_saved_stage_is_on(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import REFINERY_STAGES, StageConfig
+
+        config = StageConfig()
+        for field, _name in REFINERY_STAGES:
+            setattr(config, field, True)
+        widgets = self._build(parent, config)
+
+        assert widgets["select_all_var"].get() is True
+        for field, _name in REFINERY_STAGES:
+            assert widgets["stage_vars"][field].get() is True
+
+    def test_select_all_clears_and_sets_all_seven_stages(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import REFINERY_STAGES, StageConfig
+
+        config = StageConfig()
+        for field, _name in REFINERY_STAGES:
+            setattr(config, field, True)
+        widgets = self._build(parent, config)
+        checkbox = _checkbutton_for(
+            widgets["controls_panel"].control_strip, widgets["select_all_var"]
+        )
+
+        checkbox.invoke()
+        assert widgets["select_all_var"].get() is False
+        for field, _name in REFINERY_STAGES:
+            assert widgets["stage_vars"][field].get() is False
+            assert getattr(config, field) is False
+
+        checkbox.invoke()
+        assert widgets["select_all_var"].get() is True
+        for field, _name in REFINERY_STAGES:
+            assert widgets["stage_vars"][field].get() is True
+            assert getattr(config, field) is True
+
+    def test_select_all_follows_individual_stage_boxes(self, parent: tk.Frame) -> None:
+        from audio_refinery.core.models import REFINERY_STAGES, StageConfig
+
+        config = StageConfig()
+        for field, _name in REFINERY_STAGES:
+            setattr(config, field, True)
+        widgets = self._build(parent, config)
+        eq_cb = _checkbutton_for(widgets["frame"], widgets["stage_vars"]["eq"])
+
+        eq_cb.invoke()
+        assert config.eq is False
+        assert widgets["select_all_var"].get() is False
+
+        eq_cb.invoke()
+        assert config.eq is True
+        assert widgets["select_all_var"].get() is True
+
+    def test_clear_logs_is_live_in_the_standalone_window(
+        self, parent: tk.Frame
+    ) -> None:
+        widgets = self._build(parent, driver_locked=False)
+        panel: DriverControlsPanel = widgets["controls_panel"]
+
+        assert str(panel.clear_logs_btn.cget("state")) == "normal"
+        assert str(panel.auto_start_btn.cget("state")) == "disabled"
+
+    def test_clear_logs_stays_disabled_for_a_driver_launch(
+        self, parent: tk.Frame
+    ) -> None:
+        widgets = self._build(parent, driver_locked=True)
+        panel: DriverControlsPanel = widgets["controls_panel"]
+
+        assert str(panel.clear_logs_btn.cget("state")) == "disabled"
 
 
 class TestBestAudioPanel:

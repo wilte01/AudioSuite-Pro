@@ -9,7 +9,7 @@ Some words in this guide may be new to you. The Glossary explains them. To open 
 
 Audio Refinery is a single-pass audio processing pipeline. It loads each source file once, runs the selected stages in memory, exports the result, restores the original tags, and optionally applies loudness normalisation. The final file is placed in a separate output folder or atomically replaces the source when running in place.
 
-The window has three tabs in the order a run happens: **1. Setup**, **2. Processing**, **3. Results**. Inside Setup the controls read top to bottom: the run controls, the Include subfolders switch, Presets, the output folder, the **Best Audio** row, then the seven stage panels and the **Plugins** card in the order the pipeline runs them - Pop & Click Remover, Silence Trimmer / Fader, Noise Reduction, Parametric EQ, Dynamics, Audio Enhancer, the **Plugins** card, Audio Normaliser - and finally Reset Progress and BEGIN REFINERY. The stage panels scroll in their own column when the window is shorter than they are, so the paths, the **Best Audio** row and the two buttons stay in place at any window size. The stages run in this order: **Declick -> Trim -> Noise Reduction -> EQ -> Dynamics -> Enhance -> Normalise**. This guide follows the window in that order.
+The window has three tabs in the order a run happens: **1. Setup**, **2. Processing**, **3. Results**. Inside Setup the controls read top to bottom: Presets, the run controls, the Include subfolders switch, the output folder, the **Best Audio** row, then the seven stage panels and the **Plugins** card in the order the pipeline runs them - Pop & Click Remover, Silence Trimmer / Fader, Noise Reduction, Parametric EQ, Dynamics, Audio Enhancer, the **Plugins** card, Audio Normaliser - and finally Reset Progress and BEGIN REFINERY. The stage panels scroll in their own column when the window is shorter than they are, so the paths, the **Best Audio** row and the two buttons stay in place at any window size. The stages run in this order: **Declick -> Trim -> Noise Reduction -> EQ -> Dynamics -> Enhance -> Normalise**. This guide follows the window in that order.
 
 The pipeline is designed to combine several suite tools without repeatedly decoding and encoding the same file. It validates file integrity before expensive DSP work, sizes its worker slots from the CPU count (at most eight), retries transient failures, and records completed files in a hash-based registry.
 
@@ -51,7 +51,8 @@ The Presets row saves, loads, and deletes the complete stage configuration, incl
 
 - **Source Music Directory: **Required directory containing supported audio files. The application validates the directory and checks for audio before starting.
 - **Mode: **Dry Run (the default) or Live Update. Dry Run validates and decodes each file and runs the enabled stages' detection without writing anything; Live Update runs the selected stages and writes the results.
-- **Auto Start, Auto End, Clear Logs, Parallel: **These mirror the Master Driver's control strip and are marked "(driver only)". Run the tool standalone and Auto Start, Clear Logs and Parallel are greyed out, while Auto End is editable but has nothing to end. They take effect only when the Master Driver launches the Refinery.
+- **SELECT ALL: **Sits at the front of the Run Controls strip. Ticking it enables all seven refinery stages together, and clearing it disables them all; it shows ticked while every stage is enabled and clears itself when you untick any single stage. The Master Driver's REFINE tab has the same checkbox in the same place.
+- **Auto Start, Auto End, Clear Logs, Parallel: **These mirror the Master Driver's control strip. Run the tool standalone and Auto Start and Parallel are greyed out, while Auto End is editable but has nothing to end; Clear Logs is live and deletes the previous `refinery_log.txt` in the output folder before a new run starts. When the Master Driver launches the Refinery window, these options are greyed out because that run's controls and log cleanup belong to the driver; inside the Master Driver's REFINE tab, Auto Start, Auto End and Clear Logs are live and apply to the driver's run.
 
 ### Output Folder
 
@@ -71,7 +72,7 @@ The seven collapsible stage panels and the Plugins card sit below the paths, in 
 
 The stage panels and the Plugins card are collapsed until you open their **Settings**, so the tab stays as tall as the number of open panels, not the number of stages. **Reset Progress** and **BEGIN REFINERY** sit at the bottom of the tab and stay on screen with the panels closed.
 
-At least one stage must be enabled. The window opens with Pop & Click Remover, Silence Trimmer / Fader, Audio Enhancer and Audio Normaliser enabled, and Noise Reduction, Dynamics and Parametric EQ disabled; enable an optional stage when a file needs it. On the Master Driver's REFINE tab, SELECT ALL changes all seven stage selections together; the standalone window has no SELECT ALL control.
+At least one stage must be enabled. The window opens with Pop & Click Remover, Silence Trimmer / Fader, Audio Enhancer and Audio Normaliser enabled, and Noise Reduction, Dynamics and Parametric EQ disabled; enable an optional stage when a file needs it. SELECT ALL sits at the front of the Run Controls strip in both the standalone window and the Master Driver's REFINE tab, and changes all seven stage selections together.
 
 ### Plugins
 

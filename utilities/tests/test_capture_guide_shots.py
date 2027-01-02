@@ -19,6 +19,9 @@ Changed in 3.6.0: locks that a mapped matplotlib canvas is re-synced to its own
 pixel size after a DPI-aware capture maps the window, and that the Audio
 Refinery Noise Reduction shot helper enables the stage and broadband switches
 and selects DPDFNet.
+
+Changed in 4.1.0: locks that the Audio Refinery Setup shot helper clears Best
+Audio and every Auto box as well as restoring the four default stages.
 """
 
 from __future__ import annotations
@@ -247,6 +250,48 @@ class TestRefineryNoiseShot:
             and shot.prepare is capture._refinery_noise_example
             for shot in plan.panel_shots
         )
+
+
+class TestRefinerySetupShot:
+    """The Setup figure shows the documented first-launch defaults."""
+
+    def test_the_override_clears_best_audio_and_restores_stage_defaults(
+        self, parent: tk.Frame
+    ) -> None:
+        from audio_refinery.core.models import AUTO_STAGES, StageConfig
+        from audio_refinery.ui import setup_tab
+
+        config = StageConfig()
+        state = setup_tab.build(
+            parent=parent,
+            source_path=tk.StringVar(),
+            output_path=None,
+            config=config,
+            on_browse_src=lambda: None,
+            on_browse_out=lambda: None,
+            on_start=lambda: None,
+            on_reset=lambda: None,
+        )
+        state["apply_auto_stages"](AUTO_STAGES)
+        app = SimpleNamespace(_setup_state=state, config=config)
+
+        capture._populate_refinery_setup(app)
+
+        assert config.auto_stages == ()
+        registry = state["auto_registry"]
+        assert registry["_bulk_var"].get() is False
+        for stage in AUTO_STAGES:
+            assert registry[stage]["var"].get() is False
+        assert (
+            config.declick,
+            config.trim,
+            config.reduce_noise,
+            config.eq,
+            config.dynamics,
+            config.enhance,
+            config.normalise,
+        ) == (True, True, False, False, False, True, True)
+        assert state["select_all_var"].get() is False
 
 
 class TestCanvasResync:

@@ -1440,6 +1440,30 @@ used once, and every bullet belongs to exactly one of them.
   coverage table remains an information artefact, not a gate.
 
 ### Fixed
+- **Audio Refinery standalone SELECT ALL, live Clear Logs and deterministic
+  Setup guide figure (PLAN_2026-12-26_parameter_consistency.md).**
+  `audio_refinery/ui/setup_tab.py` adds `attach_select_all_control`, shared by
+  the standalone Setup tab and `master_driver/ui/refinery_tab.py`; the new
+  optional `select_all_var` parameter binds the Master Driver's
+  `state.refinery_select_all_var`, `_inject_select_all` delegates to the
+  shared builder behind its idempotent guard, and stage variable writes keep
+  the checkbox in step. `setup_tab.build` re-enables `clear_logs_btn` when
+  `driver_locked` is false; `audio_refinery/app.py::start_processing` calls
+  `_clear_run_log` after the live-write confirmation when `clear_logs_var` is
+  ticked and `_launched_from_driver` is false, deleting only
+  `refinery_log.txt` and logging `OSError` without raising; a driver-launched
+  window leaves cleanup to the driver. `audio_suite_shared/ui_driver_controls.py`
+  updates its inert-option documentation while `set_driven` keeps its disabled default.
+  `utilities/capture_guide_shots.py::_populate_refinery_setup` calls
+  `apply_auto_stages(())` so the Setup figure shows Best Audio clear, and the
+  Audio Refinery guide figures and sidecars are recaptured. Tests lock the
+  shared checkbox, both Clear Logs states, the start-time cleanup and the
+  capture override in `audio_refinery/tests/test_setup_tab.py`,
+  `audio_refinery/tests/test_app.py`,
+  `master_driver/tests/test_refinery_tab.py`,
+  `utilities/tests/test_capture_guide_shots.py` and
+  `tests/test_parameter_parity.py`. Guides and DOCX, buyer figures, the
+  changed-in baseline and the plan decision log are updated.
 - **CI floor failure: Python 3.11 cannot subscript ``tk.Event`` at runtime
   (PLAN_2026-12-26_parameter_consistency.md W4-1, W4-4).** Every CI push on
   main from ``0b80d6b`` through ``c890351`` failed the Windows Python 3.11

@@ -25,6 +25,12 @@ Normaliser panels build the same display-only rows as the standalone Setup
 tab, and state["stage_mode_vars"] keeps all three variables alive with one
 owner so each selector shows its default.
 
+Changed in 4.1.0: both the standalone Setup tab and the embedded REFINE tab
+build the SELECT ALL checkbox at the front of the Run Controls strip through
+``attach_select_all_control``, bound to a host-supplied variable when one is
+given.  The standalone window's Clear Logs option is live unless the Master
+Driver launched the window, which keeps it display-only there.
+
 Changed in 3.0.0: the Setup tab carries the plugin chain panel (F-M1), built as
 a collapsible card like every other stage so the tab keeps its previous height
 until the chain editor is opened.
@@ -107,7 +113,12 @@ import audio_enhancer.ui.setup_tab as enhancer_ui
 import audio_normalizer.ui.setup_tab as normalise_ui
 import pop_click_remover.ui.setup_tab as declick_ui
 import silence_trimmer.ui.setup_tab as trim_ui
-from audio_refinery.core.models import AUTO_STAGES, StageConfig, normalise_auto_stages
+from audio_refinery.core.models import (
+    AUTO_STAGES,
+    REFINERY_STAGES,
+    StageConfig,
+    normalise_auto_stages,
+)
 from audio_suite_shared import styles, ui_common
 from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.dsp_dynamics import (
@@ -301,6 +312,109 @@ def _apply_auto_stages(
         bulk.set(tuple(config.auto_stages) == tuple(AUTO_STAGES))
 
 
+def attach_select_all_control(
+    controls_panel: DriverControlsPanel,
+    config: StageConfig,
+    stage_vars: dict[str, Any],
+    parent: tk.Misc,
+    select_var: "tk.BooleanVar | None" = None,
+) -> tk.BooleanVar:
+    """Add SELECT ALL to the front of the Run Controls strip.
+
+    Changed in 4.1.0: the standalone Setup tab and the Master Driver's REFINE
+    tab share this one builder, so both windows offer the same control in the
+    same place and it drives the same seven stage flags (``REFINERY_STAGES``)
+    and config fields.  The checkbox stays in step with the individual stage
+    boxes: unticking any stage clears it, and ticking the last stage sets it.
+
+    Args:
+        controls_panel: The shared run-control strip to extend.
+        config: The run configuration the stage flags are written to.
+        stage_vars: The per-stage BooleanVars keyed by config attribute.
+        parent: Owner for a variable created here when the host passes none.
+        select_var: Optional host-owned variable to bind the checkbox to; the
+            Master Driver passes its ``refinery_select_all_var`` so its
+            startup guard and the checkbox read the same value.
+
+    Returns:
+        The variable bound to the SELECT ALL checkbox.
+    """
+    if select_var is None:
+        all_on = all(bool(getattr(config, field)) for field, _name in REFINERY_STAGES)
+        select_var = tk.BooleanVar(
+            parent,
+            value=all_on,
+            name=f"_refinery_select_all_{next(_MODE_VAR_IDS)}",
+        )
+
+    syncing = [False]
+
+    def _sync_select_all(*_args: Any) -> None:
+        if syncing[0]:
+            return
+        present = [
+            stage_vars[field] for field, _name in REFINERY_STAGES if field in stage_vars
+        ]
+        if not present:
+            # A bare strip with no stage boxes cannot derive a state; leave the
+            # checkbox where the click put it instead of flipping it to True.
+            return
+        all_on = all(bool(var.get()) for var in present)
+        if bool(select_var.get()) != all_on:
+            select_var.set(all_on)
+
+    def _toggle_all() -> None:
+        target = bool(select_var.get())
+        syncing[0] = True
+        try:
+            for field, _name in REFINERY_STAGES:
+                var = stage_vars.get(field)
+                if var is not None and bool(var.get()) != target:
+                    var.set(target)
+                setattr(config, field, target)
+        finally:
+            syncing[0] = False
+        _sync_select_all()
+
+    for field, _name in REFINERY_STAGES:
+        var = stage_vars.get(field)
+        if var is not None:
+            var.trace_add("write", _sync_select_all)
+
+    strip = controls_panel.control_strip
+    # Make room at the front of the strip so SELECT ALL leads, matching the
+    # Master Driver's shared control-strip ordering.
+    for child in strip.winfo_children():
+        if not isinstance(child, tk.Widget):
+            continue
+        info = child.grid_info()
+        if not info:
+            continue
+        try:
+            child.grid_configure(column=int(info["column"]) + 1)
+        except (tk.TclError, ValueError):
+            continue
+
+    panel_bg = controls_panel.cget("bg")
+    select_all_cb = tk.Checkbutton(
+        strip,
+        text="SELECT ALL",
+        variable=select_var,
+        command=_toggle_all,
+        font=styles.FONT_BODY_B,
+        bg=panel_bg,
+        fg=styles.FG_MAIN,
+        activeforeground=styles.FG_MAIN,
+        activebackground=panel_bg,
+        selectcolor=panel_bg,
+    )
+    select_all_cb.grid(row=0, column=0, sticky="w", padx=(0, 20))
+    # Dynamic attributes the Master Driver and its tests look up on the strip.
+    setattr(controls_panel, "refine_select_all_cb", select_all_cb)
+    setattr(controls_panel, "refine_toggle_all", _toggle_all)
+    return select_var
+
+
 #: Progress a slow read-only measurement reports, on the worker thread.
 _Progress = Callable[[int, int, str], None]
 #: A measurement: given the progress sink, it returns the report text.
@@ -471,6 +585,7 @@ def build(
     driver_locked: bool = False,
     mode_var: "tk.StringVar | None" = None,
     recursive_var: "tk.BooleanVar | None" = None,
+    select_all_var: "tk.BooleanVar | None" = None,
     on_analyse_noise: "Callable[[], None] | None" = None,
     on_preview_best_audio: "Callable[[], None] | None" = None,
 ) -> dict[str, Any]:
@@ -512,6 +627,10 @@ def build(
             ``DEFAULT_RECURSIVE_SCAN``. Hosts pass theirs so the standalone
             window's saved choice and the Master Driver's per-run default are
             the one value this checkbox and the run both read.
+        select_all_var: Optional BooleanVar bound to the *SELECT ALL* checkbox
+            at the front of the Run Controls strip. Omitted, the tab builds
+            its own with the saved stages' value; the Master Driver passes its
+            ``refinery_select_all_var``.
 
     Returns:
         Dict with keys: start_btn, reset_btn, controls_panel, state_dict.
@@ -618,6 +737,12 @@ def build(
     )
     controls_panel.pack(fill="x", pady=(0, 15))
     controls_panel.set_driven(driver_locked)
+    # Changed in 4.1.0: Clear Logs is a real standalone action (it removes the
+    # previous run's report before this run starts), so the option is live in
+    # the standalone window and the embedded REFINE tab.  A window launched by
+    # the Master Driver stays locked: that run's cleanup belongs to the driver.
+    if not driver_locked:
+        controls_panel.clear_logs_btn.config(state="normal")
 
     _state["controls_panel"] = controls_panel
 
@@ -834,6 +959,9 @@ def build(
 
     # Store stage_vars in the main state for access by Master Driver
     _state["stage_vars"] = stage_vars
+    _state["select_all_var"] = attach_select_all_control(
+        controls_panel, config, stage_vars, parent, select_all_var
+    )
 
     # A settings file or a preset may already carry a selection, and the panels
     # built their boxes from it; this normalises the widgets to the one list.

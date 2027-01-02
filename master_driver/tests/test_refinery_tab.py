@@ -158,6 +158,11 @@ class TestSingleControlStrip:
         assert len(checkboxes) == 1
         assert checkboxes[0].master is panel.control_strip
 
+    def test_select_all_is_bound_to_the_driver_var(self, parent: tk.Frame) -> None:
+        _parent, state, result = _build(parent)
+        checkbox = _select_all_checkbox(result[2]["controls_panel"])
+        assert str(checkbox.cget("variable")) == str(state.refinery_select_all_var)
+
     def test_mode_combo_shares_same_strip(self, parent: tk.Frame) -> None:
         _parent, _state, result = _build(parent)
         panel = result[2]["controls_panel"]
@@ -630,6 +635,29 @@ class TestSelectAllGridGuard:
         state = AppState(master=parent)
         _inject_select_all({"controls_panel": panel}, state, StageConfig())
         assert getattr(panel, "refine_select_all_cb", None) is not None
+
+    def test_toggle_without_stage_vars_does_not_snap_the_box_back_on(
+        self, parent: tk.Frame
+    ) -> None:
+        panel = DriverControlsPanel(
+            tk.Frame(parent),
+            source_var=tk.StringVar(parent),
+            mode_var=tk.StringVar(parent, value="Dry Run"),
+            auto_start_var=tk.BooleanVar(parent),
+            auto_end_var=tk.BooleanVar(parent),
+            clear_logs_var=tk.BooleanVar(parent),
+            parallel_var=tk.BooleanVar(parent),
+            on_browse=lambda: None,
+        )
+        state = AppState(master=parent)
+        _inject_select_all({"controls_panel": panel}, state, StageConfig())
+        checkbox = _select_all_checkbox(panel)
+
+        checkbox.invoke()
+        assert state.refinery_select_all_var.get() is True
+
+        checkbox.invoke()
+        assert state.refinery_select_all_var.get() is False
 
 
 class TestRunControlsGuardRails:

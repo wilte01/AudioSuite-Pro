@@ -16,7 +16,12 @@ Two launch modes are supported:
 * **Standalone** (launched directly): Source/Browse, Mode and Auto End
   stay editable; Auto Start is greyed out because auto-start can only
   be requested by the driver; Clear Logs / Parallel are driver-only
-  orchestration options and are permanently inert.
+  orchestration options here and start inert.  A host with its own
+  cleanup (Audio Refinery) re-enables Clear Logs after ``set_driven``.
+
+Changed in 4.1.0: Audio Refinery re-enables Clear Logs after ``set_driven``
+when it is not driver-locked, so the shared strip's default stays inert for
+other tools while standalone Audio Refinery runs its own report cleanup.
 
 Changed in 2.3.1: a locked strip stays legible and reads as locked.  The source
 entry paints the suite's read-only surface instead of Tk's symbolic
@@ -213,8 +218,9 @@ class DriverControlsPanel(tk.Frame):
                 self.browse_btn.config(state="normal")
             self.mode_combo.config(state="readonly")
             self.auto_end_btn.config(state="normal")
-        # Auto Start is driver-owned in both modes; Clear Logs and
-        # Parallel are permanently inert orchestration options.
+        # Auto Start is driver-owned in both modes; Parallel is always inert.
+        # Clear Logs starts disabled here too; a host that performs the cleanup
+        # itself (Audio Refinery) re-enables it after this call.
         self.auto_start_btn.config(state="disabled")
         self.clear_logs_btn.config(state="disabled")
         self.parallel_btn.config(state="disabled")

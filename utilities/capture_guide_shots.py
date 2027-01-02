@@ -48,6 +48,11 @@ developers photograph different windows:
 Changed in 2.7.0: a tool's setup panel is filled from a declared override table,
 so a regenerated figure shows the defaults the guide documents instead of the
 capturing machine's last saved run.
+Changed in 4.1.0: ``_populate_refinery_setup`` also clears the Best Audio
+selection and every stage Auto box, so the Setup figure shows the documented
+first-launch stage defaults instead of whatever Best Audio state the capture
+machine last saved.
+
 Changed in 4.1.0: ``load_shared_preference`` is answered from the same in-memory
 store, so the CD Ripper setup figure shows the default output folder and values
 rather than the capturing machine's saved CD Ripper preferences (W2-3).
@@ -1113,13 +1118,17 @@ def _populate_run_setup(app: Any) -> None:
 def _populate_refinery_setup(app: Any) -> None:
     """Show the stage selection a first launch starts with.
 
-    The seven stage switches are restored from the pipeline's saved settings, so
-    a
-    capture would otherwise photograph whichever stages the person running it
-    last left enabled: the figure committed for 2.7.0 showed Parametric EQ as the
-    only active stage, while the guide described the four defaults.  The panel's
-    own BooleanVars are set and ``app.config`` with them, so the figure and the
-    configuration it depicts agree - nothing here changes what a click writes.
+    The seven stage switches and the Best Audio selection are restored from the
+    pipeline's saved settings, so a capture would otherwise photograph whichever
+    stages the person running it last left enabled: the figure committed for
+    2.7.0 showed Parametric EQ as the only active stage, while the guide
+    described the four defaults, and the 4.1.0 capture machine saved Best Audio
+    with all six Auto boxes ticked.  The panel's own BooleanVars are set and
+    ``app.config`` with them, and ``apply_auto_stages(())`` clears Best Audio
+    through the same function a click calls, so the figure and the configuration
+    it depicts agree - nothing here changes what a click writes.
+
+    Changed in 4.1.0: clears Best Audio and all six stage Auto boxes.
 
     Args:
         app: The live Audio Refinery application.
@@ -1137,6 +1146,14 @@ def _populate_refinery_setup(app: Any) -> None:
     for name, enabled in toggles.items():
         stage_vars[name].set(enabled)
         setattr(app.config, name, enabled)
+    apply_auto = app._setup_state.get("apply_auto_stages")
+    if apply_auto is not None:
+        apply_auto(())
+        if app.config.auto_stages:  # pragma: no cover - guard
+            raise RuntimeError(
+                "Best Audio stayed selected after the Setup override: "
+                f"{app.config.auto_stages!r}"
+            )
 
 
 #: The rack the EQ panel figure shows, band by band, in the ``kind, Hz, dB, Q``

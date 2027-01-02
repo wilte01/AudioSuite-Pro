@@ -25,6 +25,10 @@ shared core preview, so the embedded button is live; it measures off the Tk
 thread, shows which file it is on, and opens the report in its own window so the
 stage cards keep their height.  The Noise Reduction card's Analyse noise action
 is wired here too.
+
+Changed in 4.1.0: the shared Setup tab now builds SELECT ALL itself, bound to
+``state.refinery_select_all_var``; ``_inject_select_all`` keeps its idempotent
+guard and delegates to the shared builder for bare strips.
 """
 
 from __future__ import annotations
@@ -166,6 +170,10 @@ def build(
             # own variable, so the checkbox and the emitted pair cannot disagree
             # (REC-3).
             recursive_var=state.refinery_recursive,
+            # Changed in 4.1.0: the shared Setup tab now builds SELECT ALL,
+            # bound to the Driver's own variable so the startup guard below
+            # reads the same state the checkbox shows.
+            select_all_var=state.refinery_select_all_var,
             on_preview_best_audio=_preview_best_audio,
             on_analyse_noise=_analyse_noise,
         )
@@ -184,19 +192,20 @@ def build(
 def _inject_select_all(
     setup_state: dict[str, Any], state: "AppState", config: StageConfig
 ) -> None:
-    """Merge the SELECT ALL checkbox into the driver's Run Controls strip.
+    """Ensure SELECT ALL is in the driver's Run Controls strip.
+
+    Changed in 4.1.0: the shared Setup tab attaches the checkbox itself through
+    ``setup_tab.attach_select_all_control``; this wrapper stays idempotent and
+    delegates for callers that assemble a bare strip without the tab (the
+    grid-guard test and any host that builds its own panel).
 
     Guard rails:
       * Missing controls panel/strip is a no-op so other tools are unaffected.
       * Idempotent — a repeat call never adds a duplicate checkbox.
-      * The toggle only writes a stage var whose value actually differs, so
-        a repeat click cannot re-trigger dependent state in an update loop.
       * ``config`` (the run source-of-truth read by ``arg_builder``) is
         updated in lockstep with each stage var so the UI and the actual
         pipeline stay consistent.
     """
-    from audio_suite_shared import styles
-
     controls_panel = setup_state.get("controls_panel")
     if controls_panel is None:
         return
@@ -207,44 +216,16 @@ def _inject_select_all(
     ):
         return
 
-    select_var = state.refinery_select_all_var
-
-    def _toggle_all() -> None:
-        target = select_var.get()
-        stage_vars = setup_state.get("stage_vars", {})
-        for field, _name in REFINERY_STAGES:
-            var = stage_vars.get(field)
-            if var is not None and var.get() != target:
-                var.set(target)
-            setattr(config, field, target)
-
-    # Make room at the front of the strip so SELECT ALL leads, matching the
-    # Master Driver's shared control-strip ordering.
-    for child in strip.winfo_children():
-        info = child.grid_info()
-        if not info:
-            continue
-        try:
-            child.grid_configure(column=int(info["column"]) + 1)
-        except (tk.TclError, ValueError):
-            continue
-
-    panel_bg = controls_panel.cget("bg")
-    select_all_cb = tk.Checkbutton(
+    setup_tab_attach = getattr(_setup_tab, "attach_select_all_control", None)
+    if setup_tab_attach is None:
+        return
+    setup_tab_attach(
+        controls_panel,
+        config,
+        setup_state.get("stage_vars", {}),
         strip,
-        text="SELECT ALL",
-        variable=select_var,
-        command=_toggle_all,
-        font=styles.FONT_BODY_B,
-        bg=panel_bg,
-        fg=styles.FG_MAIN,
-        activeforeground=styles.FG_MAIN,
-        activebackground=panel_bg,
-        selectcolor=panel_bg,
+        state.refinery_select_all_var,
     )
-    select_all_cb.grid(row=0, column=0, sticky="w", padx=(0, 20))
-    controls_panel.refine_select_all_cb = select_all_cb
-    controls_panel.refine_toggle_all = _toggle_all
 
 
 def _apply_startup_select_state(

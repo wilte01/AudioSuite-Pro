@@ -23,10 +23,14 @@ Changed in 3.3.0: the window it builds is torn down through
 so suite teardown is shorter and nothing a test asserts changes.
 
 Changed in 3.6.0: locks the explicit broadband engine picker and DPDFNet.
+Changed in 4.1.0: locks standalone Clear Logs removing the previous
+``refinery_log.txt`` before the run starts, leaving other files alone, and
+logging a delete failure without blocking the run.
 """
 
 from __future__ import annotations
 
+import logging
 import sys
 import tkinter as tk
 from dataclasses import replace
@@ -236,6 +240,8 @@ class TestStartProcessingStageValidation:
         app.overall_status = MagicMock()
         app.recursive = tk.BooleanVar()
         app._run_recursive = False
+        app.clear_logs_var = tk.BooleanVar(value=False)
+        app._launched_from_driver = False
         return app
 
     @staticmethod
@@ -956,6 +962,9 @@ class TestStartGuardsD3:
         app.recursive = MagicMock()
         app.recursive.get.return_value = False
         app._run_recursive = False
+        app.clear_logs_var = MagicMock()
+        app.clear_logs_var.get.return_value = False
+        app._launched_from_driver = False
         return app
 
     def test_missing_source_shows_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1124,6 +1133,114 @@ class TestStartGuardsD3:
         assert app._run_was_dry_run is True
         assert app._in_place is False, "output dir is a separate folder"
         app.clear_audition.assert_called_once_with()
+
+
+class TestClearLogsStandalone:
+    """Changed in 4.1.0: the standalone Clear Logs option removes the old report."""
+
+    def _ready_app(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        *,
+        clear_logs: bool,
+    ) -> tuple[Any, Path, Path, MagicMock]:
+        from audio_refinery.core.registry import CompletionRegistry
+
+        start_worker = MagicMock()
+        monkeypatch.setattr(AudioRefineryApp, "_start_worker", start_worker)
+        monkeypatch.setattr("audio_refinery.app.messagebox", MagicMock())
+        monkeypatch.setattr(
+            "audio_refinery.app.suite_config.save_last_directory", MagicMock()
+        )
+        monkeypatch.setattr("audio_refinery.app.suite_config.save_value", MagicMock())
+        monkeypatch.setattr("audio_refinery.app.save_settings", MagicMock())
+        monkeypatch.setattr(
+            "audio_refinery.app.audio_playback.peek_first_audio", lambda *_a: None
+        )
+        app = TestStartGuardsD3()._shell()
+        clear_var = MagicMock()
+        clear_var.get.return_value = clear_logs
+        app.clear_logs_var = clear_var
+        app.clear_audition = MagicMock()
+        app.prepare_in_place_audition = MagicMock()
+        app.folder_path = app.source_path
+        source = tmp_path / "src"
+        source.mkdir(exist_ok=True)
+        (source / "a.wav").write_bytes(b"\x00" * 8)
+        out = tmp_path / "out"
+        out.mkdir(exist_ok=True)
+        app.source_path.get.return_value = str(source)
+        app.output_path.get.return_value = str(out)
+        app.run_mode.get.return_value = "Dry Run"
+        app.config = StageConfig(
+            declick=True, trim=False, enhance=False, normalise=False
+        )
+        app._registry = CompletionRegistry(source)
+        app._last_source_dir = str(source)
+        return app, out, source, start_worker
+
+    def test_clear_logs_deletes_the_previous_report_and_keeps_other_files(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app, out, _source, start_worker = self._ready_app(
+            monkeypatch, tmp_path, clear_logs=True
+        )
+        old_report = out / "refinery_log.txt"
+        old_report.write_text("stale report", encoding="utf-8")
+        notes = out / "notes.txt"
+        notes.write_text("keep me", encoding="utf-8")
+
+        app.start_processing()
+
+        assert not old_report.exists()
+        assert notes.read_text(encoding="utf-8") == "keep me"
+        assert app._log_path == str(out / "refinery_log.txt")
+        start_worker.assert_called_once()
+
+    def test_unticked_clear_logs_keeps_the_previous_report(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app, out, _source, start_worker = self._ready_app(
+            monkeypatch, tmp_path, clear_logs=False
+        )
+        old_report = out / "refinery_log.txt"
+        old_report.write_text("keep this report", encoding="utf-8")
+
+        app.start_processing()
+
+        assert old_report.read_text(encoding="utf-8") == "keep this report"
+        start_worker.assert_called_once()
+
+    def test_a_driver_launched_child_leaves_the_report_to_the_driver(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        app, out, _source, start_worker = self._ready_app(
+            monkeypatch, tmp_path, clear_logs=True
+        )
+        app._launched_from_driver = True
+        old_report = out / "refinery_log.txt"
+        old_report.write_text("driver owns this report", encoding="utf-8")
+
+        app.start_processing()
+
+        assert old_report.read_text(encoding="utf-8") == "driver owns this report"
+        start_worker.assert_called_once()
+
+    def test_a_failed_delete_is_logged_and_not_raised(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        def refuse(self: Path, missing_ok: bool = False) -> None:
+            raise PermissionError("file is in use")
+
+        monkeypatch.setattr(Path, "unlink", refuse)
+        with caplog.at_level(logging.WARNING, logger="audio_refinery.app"):
+            ar_mod._clear_run_log(tmp_path)
+
+        assert "could not delete" in caplog.text
 
 
 class TestRunThreadD3:
@@ -1793,6 +1910,9 @@ class TestRecursiveScope:
         app._last_source_dir = ""
         app._in_place = False
         app._run_recursive = False
+        app.clear_logs_var = MagicMock()
+        app.clear_logs_var.get.return_value = False
+        app._launched_from_driver = False
         return app
 
     @staticmethod

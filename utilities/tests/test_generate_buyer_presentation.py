@@ -216,6 +216,12 @@ stage-mode parity (W5-1) (209,462 production lines, 283,713 test lines,
 493,175 total, 18,466 collected tests, 657 modules, 63,899 Markdown lines,
 replacement range £317k - 925k, central ~493k) and adds the superseded W4-14
 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after the Audio Refinery
+standalone SELECT ALL and Clear Logs fix (209,633 production lines, 284,073
+test lines, 493,706 total, 18,480 collected tests, 657 modules, 63,934
+Markdown lines, replacement range £317k - 926k, central ~494k) and adds the
+superseded W5-1 figures.
 """
 
 from __future__ import annotations
@@ -1444,6 +1450,23 @@ SUPERSEDED_FIGURES = (
     "£317k - 924k (central ~493k)",
     "£317k / £493k / £924k",
     "283k",
+    # Audio Refinery standalone SELECT ALL and Clear Logs fix supersedes W5-1.
+    "209,462",
+    "283,713",
+    "493,175",
+    "18,466",
+    "63,899",
+    "209k",
+    "209,000",
+    "493,000",
+    "493k",
+    "£493k",
+    "925k",
+    "925,000",
+    "£925k",
+    "£317k / £493k / £925k",
+    "£317k–£925k",
+    "£317k - 925k (central ~493k)",
 )
 
 

@@ -37,6 +37,13 @@ path into the output folder.
 
 Changed in 3.6.0: follows the explicit broadband engine picker and DPDFNet,
 and applies only the CLI options a launch names.
+
+Changed in 4.1.0: Clear Logs is live in the standalone window.  When it is
+ticked, ``start_processing`` removes the previous run's ``refinery_log.txt``
+in the output folder after the run is confirmed and before the new report path
+is recorded, so a cancelled or failed run cannot leave an old report looking
+current; a window launched by the Master Driver leaves cleanup to the driver.
+A failed delete is logged and never blocks the run.
 """
 
 from __future__ import annotations
@@ -84,6 +91,22 @@ from .utils.settings import load as load_settings
 from .utils.settings import save as save_settings
 
 logger = logging.getLogger(__name__)
+
+
+def _clear_run_log(directory: Path) -> None:
+    """Delete the previous refinery report in *directory*, if any.
+
+    Changed in 4.1.0: the standalone Clear Logs option targets only this
+    window's own ``refinery_log.txt``.  Other files in the output folder are
+    left alone, and a delete failure is logged rather than raised so the run
+    still starts.
+    """
+    report = directory / "refinery_log.txt"
+    try:
+        report.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("Clear Logs could not delete %s: %s", report, exc)
+
 
 _TOOL_ID = "audio_refinery"
 
@@ -714,6 +737,14 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
             self._undo_batch_id = None
             self._record_undo_baseline()
 
+            # Changed in 4.1.0: Clear Logs removes the previous report for this
+            # destination before the run starts.  The run writes a fresh report
+            # on completion; a run that never finishes leaves no stale report.
+            # A window launched by the Master Driver leaves its cleanup to the
+            # driver (its Clear Logs option is display-only there).
+            if self.clear_logs_var.get() and not self._launched_from_driver:
+                _clear_run_log(output_dir)
+
             # Ensure registry is loaded for this source
             if self._registry is None or self._last_source_dir != src:
                 self._load_registry(src)
@@ -1225,6 +1256,8 @@ class AudioRefineryApp(SuiteApp, FileDiscoveryMixin):
         # Mirror the driver's run controls onto the Setup tab panel.
         self.auto_start_var.set(args.auto_start)
         self.auto_end_var.set(args.auto_end)
+        # Changed in 4.1.0: Clear Logs is live in the standalone window; Auto
+        # Start, Auto End and Parallel remain display-only there.
         self.clear_logs_var.set(args.clear_logs)
         self.parallel_var.set(args.parallel_run)
         # Changed in 3.2.0: a Driver launch names the scope it will run, so its
