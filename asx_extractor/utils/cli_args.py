@@ -5,18 +5,23 @@ cli_args.py — CLI argument parser for ASX Playlist Extractor.
 Accepted arguments: directory (positional), --mode, --start/--no-start,
 --end/--no-end, display-only flags --clear-logs|--no-clear-logs,
 --parallel-run|--no-parallel-run.
+
+Changed in 4.1.0: W4-14 derives the scope default from the shared parameter
+definition and records whether the launcher supplied the scope flag, so only
+that override reaches the window for the run.
 """
 
 import argparse
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from audio_suite_shared.cli_dataclasses import BaseCLIArgs
 from audio_suite_shared.cli_helpers import (
     was_launched_from_driver as was_launched_from_driver,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
+
+from ..core import parameters
 
 
 @dataclass
@@ -25,9 +30,10 @@ class ASXExtractorArgs(BaseCLIArgs):
 
     directory: str | None = None
     mode: str | None = None
-    recursive: bool = DEFAULT_RECURSIVE_SCAN
+    recursive: bool = bool(parameters.RECURSIVE.default)
     clear_logs: bool = False  # Display only — driver-owned orchestration flag
     parallel_run: bool = False  # Display only — driver-owned orchestration flag
+    recursive_given: bool = field(default=False, repr=False, compare=False)
 
 
 def validate_args(args: ASXExtractorArgs) -> list[str]:
@@ -107,21 +113,26 @@ def parse(argv: list[str] | None = None) -> ASXExtractorArgs:
         help="Display only: driver-owned parallel-run option.",
     )
     parser.add_argument("--no-parallel-run", dest="parallel_run", action="store_false")
-    # Changed in 3.2.0: the pair's default is the shared constant (REC-6).
+    # Changed in 4.1.0: W4-14 builds the scope pair from the shared spec.
     parser.add_argument(
-        "--recursive",
-        dest="recursive",
+        parameters.RECURSIVE_ON_FLAG,
+        dest=parameters.RECURSIVE.key,
         action="store_true",
-        default=DEFAULT_RECURSIVE_SCAN,
+        default=bool(parameters.RECURSIVE.default),
         help="Also process .asx playlists in sub-folders.",
     )
-    parser.add_argument("--no-recursive", dest="recursive", action="store_false")
+    parser.add_argument(
+        parameters.RECURSIVE_OFF_FLAG,
+        dest=parameters.RECURSIVE.key,
+        action="store_false",
+    )
     parser.add_argument(
         "directory",
         nargs="?",
         default=None,
         help="Target directory containing ASX files.",
     )
+    supplied = list(sys.argv[1:] if argv is None else argv)
     ns = parser.parse_args(argv)
     args = ASXExtractorArgs(
         directory=ns.directory,
@@ -131,6 +142,10 @@ def parse(argv: list[str] | None = None) -> ASXExtractorArgs:
         auto_end=ns.auto_end,
         clear_logs=ns.clear_logs,
         parallel_run=ns.parallel_run,
+        recursive_given=any(
+            token in (parameters.RECURSIVE_ON_FLAG, parameters.RECURSIVE_OFF_FLAG)
+            for token in supplied
+        ),
     )
     errors = validate_args(args)
     if errors:

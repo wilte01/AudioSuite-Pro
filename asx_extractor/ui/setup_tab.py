@@ -1,5 +1,6 @@
 # Changed in 3.5.1: *Include subfolders* carries the shared Guide link.
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
+# Changed in 4.1.0: W4-14 reads the canonical scope label and saved fallback.
 # Changed in 3.3.0: the start button packs to the bottom (`start_side` left at
 # its "bottom" default) rather than after the options with a top parcel, and
 # the *Include subfolders* switch is the shared global-options row above the
@@ -10,8 +11,10 @@ import tkinter as tk
 from typing import Any, Callable
 
 from audio_suite_shared import styles
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.ui_common import BaseSetupFrame
+
+from ..core import parameters
+from ..utils import config as asx_config
 
 _MODES: tuple[str, str] = (
     "Dry Run (Simulated)",
@@ -47,7 +50,7 @@ def build(
         clear_logs_var: Mirrors the driver's Clear Logs (display only).
         parallel_var: Mirrors the driver's Parallel option (display only).
         recursive_var: Bound to the Include subfolders checkbox; ``None``
-            creates a default-off variable for a direct caller.
+            creates a variable from the saved scope for a direct caller.
         on_browse: Callback for the Browse button.
         on_start: Callback for the start button.
         preset_names: Saved preset names to show initially.
@@ -72,6 +75,7 @@ def build(
         auto_end_var=auto_end_var,
         clear_logs_var=clear_logs_var,
         parallel_var=parallel_var,
+        recursive_label=parameters.RECURSIVE.label,
         recursive_var=recursive_var,
         on_browse=on_browse,
         driver_locked=driver_locked,
@@ -97,11 +101,11 @@ class _SetupFrame(BaseSetupFrame):
         recursive_var: tk.BooleanVar | None,
         **kwargs: Any,
     ) -> None:
-        # Changed in 3.2.0: the fallback is the shared default (REC-6).
+        # Changed in 4.1.0: the fallback reads the shared saved scope (W4-14).
         self._recursive_var = (
             recursive_var
             if recursive_var is not None
-            else tk.BooleanVar(value=DEFAULT_RECURSIVE_SCAN)
+            else tk.BooleanVar(value=asx_config.load_recursive())
         )
         super().__init__(
             parent,

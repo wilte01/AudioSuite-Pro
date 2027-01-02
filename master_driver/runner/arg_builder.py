@@ -105,6 +105,8 @@ Changed in 4.1.0: the CUE Sheet Generator entry normalizes the card's sheet
 file and album fields and sends all three options explicitly, empty values
 included, so a saved window preference never replaces the card's values
 (W4-11).
+Changed in 4.1.0: the ASX Playlist Extractor entry builds its scope flag from
+the shared parameter definition (W4-14).
 """
 
 from __future__ import annotations
@@ -114,6 +116,7 @@ from collections.abc import Callable
 from typing import Any
 
 from artwork_extractor.core import parameters as artwork_parameters
+from asx_extractor.core import parameters as asx_parameters
 from audio_joiner.core.join import available_order
 from audio_refinery.core.models import AUTO_STAGES as AUTO_STAGES
 from audio_refinery.core.models import REFINERY_STAGES as REFINERY_STAGES
@@ -428,6 +431,8 @@ def _build_utility_tool_args(
         "artwork": lambda: _build_artwork_args(
             state, path, mode_flag, start_flag, end_flag
         ),
+        # Changed in 4.1.0: W4-14 builds the scope flag from the shared
+        # parameter definition, normalized so the card's choice is explicit.
         "asx_extractor": lambda: [
             path,
             "--mode",
@@ -436,7 +441,9 @@ def _build_utility_tool_args(
             else "Dry Run (Simulated)",
             start_flag,
             end_flag,
-            "--recursive" if state.asx_recursive.get() else "--no-recursive",
+            asx_parameters.RECURSIVE_ON_FLAG
+            if asx_parameters.normalize_recursive(state.asx_recursive.get())
+            else asx_parameters.RECURSIVE_OFF_FLAG,
         ],
         "album_art_normalizer": lambda: [
             path,

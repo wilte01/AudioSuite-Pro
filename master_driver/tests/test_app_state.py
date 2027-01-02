@@ -1,4 +1,6 @@
 """
+Changed in 4.1.0: W4-14 shares ASX Playlist Extractor's scope and locks its
+card-change, card-settings, external declaration and legacy-migration paths.
 Changed in 4.1.0: W4-12 shares the Pitch / Time mode and two slider values and
 locks their card-change, card-settings, external declaration and legacy-migration
 paths.
@@ -2353,6 +2355,75 @@ class TestGenreSyncSharedPreferences:
         data = json.loads(cfg_path.read_text(encoding="utf-8"))
         assert data["genre_sync_recursive"] is True
         assert "genre_sync_recursive" not in data["card_settings"]
+
+
+class TestASXSharedPreferences:
+    """Changed in 4.1.0: W4-14 gives ASX Playlist Extractor one saved store (D3)."""
+
+    def test_a_window_value_seeds_a_fresh_card_state(
+        self, state, cfg_path, root
+    ) -> None:
+        from asx_extractor.utils import config as asx_config
+
+        suite_config._invalidate_cache()
+        asx_config.save_recursive(True)
+
+        fresh = AppState()
+
+        assert fresh.asx_recursive.get() is True
+
+    def test_a_card_change_saves_for_a_fresh_window(
+        self, state, cfg_path, root
+    ) -> None:
+        import tkinter as tk
+
+        from asx_extractor.utils import config as asx_config
+        from master_driver.ui.cards import asx_card
+
+        frame = tk.Frame(root)
+        try:
+            asx_card.build(frame, state)
+            state.asx_recursive.set(True)
+        finally:
+            frame.destroy()
+
+        assert asx_config.load_recursive() is True
+
+    def test_card_settings_do_not_store_the_shared_key(self, state, cfg_path) -> None:
+        from asx_extractor.core import parameters
+
+        state.asx_recursive.set(True)
+
+        suite_config.save_card_settings(state)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+        for key in parameters.EXTERNAL_CARD_SETTINGS:
+            assert key not in data.get("card_settings", {})
+
+    def test_old_nested_card_value_is_migrated(self, state, cfg_path) -> None:
+        cfg_path.write_text(
+            json.dumps({"card_settings": {"asx_recursive": True}}),
+            encoding="utf-8",
+        )
+        suite_config._invalidate_cache()
+
+        fresh = AppState()
+
+        assert fresh.asx_recursive.get() is True
+
+        suite_config.save_card_settings(fresh)
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        assert data["asx_recursive"] is True
+        assert "asx_recursive" not in data["card_settings"]
+
+    def test_the_scope_is_declared_external_with_its_alias(self) -> None:
+        from asx_extractor.core import parameters
+
+        assert set(parameters.EXTERNAL_CARD_SETTINGS) <= set(
+            AppState.external_card_setting_names
+        )
+        for name in parameters.EXTERNAL_CARD_SETTINGS:
+            assert AppState.external_card_setting_aliases[name] == name
 
 
 class TestAlbumGenreSharedPreferences:

@@ -10,6 +10,7 @@
 # Changed in 4.1.0: W4-11 routes CUE Sheet Generator's saved sheet file, album
 # title and album artist reads through resolve_run_settings, gated by the
 # explicit options.
+# Changed in 4.1.0: W4-14 adds ASX Playlist Extractor's saved-scope read.
 # Changed in 4.1.0: W4-12 routes Pitch / Time's saved mode, rate and semitone
 # reads through resolve_run_settings, gated by the two explicit options.
 # Changed in 4.1.0: W4-7 adds Spectral Viewer's saved-setting reads through
@@ -424,6 +425,7 @@ KNOWN_READERS: frozenset[tuple[str, str]] = frozenset(
         ("audio_fingerprinter/cli.py", "load_api_key"),
         ("audio_fingerprinter/cli.py", "load_mbid_region"),
         ("artwork_extractor/cli.py", "resolve_run_settings"),
+        ("asx_extractor/cli.py", "load_recursive"),
         ("cue_sheet/cli.py", "resolve_run_settings"),
         ("pitch_time/cli.py", "resolve_run_settings"),
         ("audio_joiner/cli.py", "load_copy"),

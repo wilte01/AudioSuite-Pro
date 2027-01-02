@@ -138,6 +138,8 @@ nested card settings.
 Changed in 4.1.0: W4-10 seeds the three Artwork Extractor settings from the
 shared saved store and declares them externally saved with aliases for their
 old nested card settings.
+Changed in 4.1.0: W4-14 seeds the ASX Playlist Extractor scope from the shared
+saved store and declares it externally saved with its alias.
 """
 
 from __future__ import annotations
@@ -170,6 +172,13 @@ from artwork_extractor.core.parameters import (
     EXTERNAL_CARD_SETTINGS as ARTWORK_EXTERNAL_CARD_SETTINGS,
 )
 from artwork_extractor.utils import config as artwork_config
+from asx_extractor.core.parameters import (
+    CARD_SETTING_ALIASES as ASX_CARD_SETTING_ALIASES,
+)
+from asx_extractor.core.parameters import (
+    EXTERNAL_CARD_SETTINGS as ASX_EXTERNAL_CARD_SETTINGS,
+)
+from asx_extractor.utils import config as asx_config
 from audio_fingerprinter.core.parameters import (
     CARD_SETTING_ALIASES as FINGERPRINTER_CARD_SETTING_ALIASES,
 )
@@ -534,6 +543,7 @@ class AppState:
         ALBUM_ART_NORMALIZER_EXTERNAL_CARD_SETTINGS
         + ALBUM_ART_SYNC_EXTERNAL_CARD_SETTINGS
         + ARTWORK_EXTERNAL_CARD_SETTINGS
+        + ASX_EXTERNAL_CARD_SETTINGS
         + BPM_EXTERNAL_CARD_SETTINGS
         + ALBUM_GENRE_EXTERNAL_CARD_SETTINGS
         + CUE_SHEET_EXTERNAL_CARD_SETTINGS
@@ -565,6 +575,7 @@ class AppState:
         **ALBUM_ART_SYNC_CARD_SETTING_ALIASES,
         **ALBUM_GENRE_CARD_SETTING_ALIASES,
         **ARTWORK_CARD_SETTING_ALIASES,
+        **ASX_CARD_SETTING_ALIASES,
         **BPM_CARD_SETTING_ALIASES,
         **CUE_SHEET_CARD_SETTING_ALIASES,
         **AUDIO_JOINER_CARD_SETTING_ALIASES,
@@ -1294,9 +1305,9 @@ class AppState:
         self._init_pitch_time(master)
 
         # ── ASX Playlist Extractor controls ──────────────────────────────────
-        # The shared default matches the extractor's CLI and preserves
-        # top-level-only discovery until the user asks for a library sweep.
-        self.asx_recursive = tk.BooleanVar(master, value=DEFAULT_RECURSIVE_SCAN)
+        # Changed in 4.1.0: W4-14 seeds the scope from the shared saved store,
+        # so the card opens on what the window saved (D3).
+        self.asx_recursive = tk.BooleanVar(master, value=asx_config.load_recursive())
 
         # Changed in 4.1.0: W3-7 seeds Mood Analyzer's scope from the shared
         # saved store, so the card opens on what the window saved.

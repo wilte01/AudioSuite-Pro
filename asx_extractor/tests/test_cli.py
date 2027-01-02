@@ -10,11 +10,16 @@ zeroes.
 
 Changed in 3.8.0: remove_asx_file mocks return an (ok, reason) pair, and a
 refusal reason reaches the failure log (WP-12).
+
+Changed in 4.1.0: W4-14 makes an omitted --recursive use the shared saved scope
+while an explicit flag still overrides it for that run.
 """
 # Changed in 3.3.1: the stop test for this tool's own loop.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,11 +28,25 @@ from click.testing import CliRunner
 
 # Import the CLI module so @cli.command() decorators register on the group.
 import asx_extractor.cli  # noqa: F401
+import audio_suite_shared.suite_config as suite_config
 from asx_extractor import cli as asx_cli
 from asx_extractor.core import asx_parser, file_ops
 from audio_suite_shared.batch_undo import list_recent_batches, revert_batch_by_id
 from audio_suite_shared.cli_base import cli
 from audio_suite_shared.run_stop import clear_stop, request_stop
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Keep every command away from the developer's real suite config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 @pytest.fixture
@@ -49,6 +68,9 @@ class TestAsxExtractHelp:
         assert "DIRECTORY" in result.output
         assert "--dry" in result.output
         assert "--json" in result.output
+        assert "--recursive / --no-recursive" in result.output
+        assert "Omitting the flag uses the saved setting" in result.output
+        assert "[default:" not in result.output
 
 
 class TestAsxExtractValidation:
@@ -83,6 +105,54 @@ class TestAsxExtractRun:
         payload = _json.loads(result.stdout)
         assert payload["errors"] == 1
         assert "No ASX playlists found" in payload["error"]
+
+
+class TestRecursiveScanOption:
+    """W4-14: the scope defaults to the saved setting; flags override it."""
+
+    @staticmethod
+    def _delivered(audio_dir: Path, *extra: str) -> bool:
+        with patch.object(file_ops, "discover_asx_files", return_value=[]) as discover:
+            CliRunner().invoke(cli, ["asx-extract", str(audio_dir), "--dry", *extra])
+        discover.assert_called_once()
+        return bool(discover.call_args.args[1])
+
+    def test_the_default_run_is_flat(self, audio_dir: Path) -> None:
+        assert self._delivered(audio_dir) is False
+
+    def test_the_positive_flag_is_forwarded(self, audio_dir: Path) -> None:
+        assert self._delivered(audio_dir, "--recursive") is True
+
+    def test_the_negative_flag_is_forwarded(self, audio_dir: Path) -> None:
+        assert self._delivered(audio_dir, "--no-recursive") is False
+
+    def test_the_saved_scope_is_the_default(
+        self, audio_dir: Path, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text('{"asx_recursive": true}', encoding="utf-8")
+        suite_config._invalidate_cache()
+
+        assert self._delivered(audio_dir) is True
+
+    def test_an_explicit_scope_beats_the_saved_one_without_changing_it(
+        self, audio_dir: Path, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text('{"asx_recursive": true}', encoding="utf-8")
+        suite_config._invalidate_cache()
+
+        assert self._delivered(audio_dir, "--no-recursive") is False
+        data = json.loads(isolated_config.read_text(encoding="utf-8"))
+        assert data["asx_recursive"] is True
+
+    def test_an_old_nested_card_value_is_read_as_the_default(
+        self, audio_dir: Path, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text(
+            '{"card_settings": {"asx_recursive": true}}', encoding="utf-8"
+        )
+        suite_config._invalidate_cache()
+
+        assert self._delivered(audio_dir) is True
 
 
 class TestNoOpCallbacks:

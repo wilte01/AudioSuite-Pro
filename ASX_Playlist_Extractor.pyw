@@ -1,4 +1,5 @@
 # Changed in 2.4.0: duplicate dispositions and ASX stubs.
+# Changed in 4.1.0: W4-14 passes the scope only when the launcher gave it.
 """
 ASX_Playlist_Extractor.pyw — Launcher for ASX Playlist Extractor.
 """
@@ -32,7 +33,7 @@ if __name__ == "__main__":
         kwargs = {
             "initial_directory": parsed.directory,
             "initial_mode": parsed.mode,
-            "recursive": parsed.recursive,
+            "recursive": parsed.recursive if parsed.recursive_given else None,
             "auto_start": parsed.auto_start,
             "auto_end": parsed.auto_end,
             "clear_logs": parsed.clear_logs,

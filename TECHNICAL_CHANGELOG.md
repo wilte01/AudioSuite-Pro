@@ -17,6 +17,31 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Added
+- **ASX Playlist Extractor parameter parity
+  (PLAN_2026-12-26_parameter_consistency.md W4-14).** New
+  `asx_extractor/core/parameters.py` holds the shared `ParameterSpec` (`Include
+  subfolders`, switch, default `DEFAULT_RECURSIVE_SCAN` false, saved key
+  `asx_recursive`), the launcher flag constants and `normalize_recursive`. New
+  `asx_extractor/utils/config.py` reads and saves the scope through
+  `suite_config.load_tool_preference`/`save_tool_preference` with the legacy
+  nested `card_settings.asx_recursive` key as fallback. New
+  `asx_extractor/ui/rows.py` installs idempotent window and card preference
+  traces. `asx_extractor/app.py` and `ASX_Playlist_Extractor.pyw` seed the
+  window from the shared store, apply only given launcher flags and save scope
+  changes; `asx_extractor/app.py` also carries `recursive_var` in its preset
+  fields (`run_mode`, `recursive`). `asx_extractor/utils/cli_args.py` and
+  `asx_extractor/cli.py` derive defaults from the shared spec, let omitted
+  `--recursive` use the saved scope and keep explicit flags run-only.
+  `master_driver/ui/cards/asx_card.py`, `master_driver/state/app_state.py` and
+  `master_driver/runner/arg_builder.py` render the shared row and canonical
+  Guide link, save through the shared store and pass the scope to the child.
+  `tests/test_parameter_parity.py` moves ASX Playlist Extractor to `live` with
+  `TestASXParity`; new `test_parameters.py`, `test_config.py` and `test_rows.py`
+  plus updated app, CLI, launcher, card, state, handshake, preference-lock,
+  preset and recursive-default tests lock the behaviour. The ASX Playlist
+  Extractor, Master Driver and CLI reference guides are updated, their DOCX
+  files are rebuilt, and the changed-in baseline and plan decision log are
+  updated.
 - **Tag Editor card note and parity entry
   (PLAN_2026-12-26_parameter_consistency.md W4-13).** New
   `tag_editor/core/parameters.py` holds the shared

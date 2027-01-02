@@ -52,6 +52,9 @@ Changed in 4.1.0: Stem Separator moves from the direct-constant list to the
 Changed in 4.1.0: Artwork Extractor moves from the direct-constant list and
 its constructor default to the ``artwork_extractor.utils.config`` loader
 (W4-10).
+Changed in 4.1.0: ASX Playlist Extractor moves from the direct-constant list
+and its constructor default to the ``asx_extractor.utils.config`` loader
+(W4-14).
 Changed in 3.2.0: new lock for the one recursive-scan default (REC-6).
 Changed in 3.2.0: the BPM, Key and Tempo surfaces join the lock (REC-2).
 Changed in 3.2.0: the Audio Refinery's scope joins the lock (REC-3).
@@ -315,40 +318,37 @@ class TestEverySurfaceFollowsIt:
         assert ArtworkArgs().recursive is DEFAULT_RECURSIVE_SCAN
         assert ASXExtractorArgs().recursive is DEFAULT_RECURSIVE_SCAN
 
-    @pytest.mark.parametrize(
-        ("module_name", "window"),
-        [
-            ("asx_extractor.app", "ASXExtractorTool"),
-        ],
-    )
-    def test_each_window_starts_its_checkbox_from_it(
-        self, module_name: str, window: str
+    def test_the_asx_scope_reads_the_loader_with_the_default(
+        self, tmp_path, monkeypatch
     ) -> None:
-        cls = getattr(importlib.import_module(module_name), window)
-        default = inspect.signature(cls.__init__).parameters["recursive"].default
-        assert default is DEFAULT_RECURSIVE_SCAN, (
-            f"{window}.__init__ defaults recursive to {default!r}, not the "
-            "shared constant, so a bare launch shows a different default than "
-            "the command line"
+        import audio_suite_shared.suite_config as suite_config
+        from asx_extractor.core import parameters
+        from asx_extractor.utils import config as asx_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
         )
-        source = inspect.getsource(cls.__init__)
-        lines = [
-            line
-            for line in source.splitlines()
-            if "recursive_var" in line and "BooleanVar" in line
-        ]
-        assert lines, f"{window} no longer builds a recursive_var"
-        assert "value=recursive" in lines[0], (
-            f"{window}.recursive_var is not the constant-backed parameter: "
-            f"{lines[0].strip()}"
+        suite_config._invalidate_cache()
+        assert asx_config.load_recursive() is DEFAULT_RECURSIVE_SCAN
+        assert parameters.RECURSIVE.default is DEFAULT_RECURSIVE_SCAN
+        source = inspect.getsource(asx_config.load_recursive)
+        assert "parameters.RECURSIVE" in source
+        window_source = inspect.getsource(
+            importlib.import_module("asx_extractor.app").ASXExtractorTool.__init__
         )
+        assert "asx_config.load_recursive()" in window_source
+        assert "recursive: bool | None = None" in window_source
+        statement = _statement(
+            inspect.getsource(AppState._init_tool_option_vars),
+            "asx_recursive =",
+        )
+        assert "asx_config.load_recursive()" in statement
 
     def test_the_driver_variables_start_at_the_constant(self) -> None:
         source = inspect.getsource(AppState._init_tool_option_vars)
-        for name in (
-            "asx_recursive",
-            "refinery_recursive",
-        ):
+        for name in ("refinery_recursive",):
             statement = _statement(source, f"{name} =")
             assert statement, f"{name} is no longer created in _init_tool_option_vars"
             assert "DEFAULT_RECURSIVE_SCAN" in statement, (
@@ -770,12 +770,14 @@ class TestEverySurfaceFollowsIt:
     def test_the_asx_setup_frame_falls_back_to_it(self) -> None:
         module = importlib.import_module("asx_extractor.ui.setup_tab")
         source = inspect.getsource(module._SetupFrame.__init__)
-        assert "DEFAULT_RECURSIVE_SCAN" in source, (
+        assert "asx_config.load_recursive()" in source, (
             "the ASX Setup tab invents its own fallback instead of reading the "
-            "shared default"
+            "shared saved scope"
         )
+        assert "DEFAULT_RECURSIVE_SCAN" not in source
         assert "value=False" not in source
         assert "value=True" not in source
+        assert "parameters.RECURSIVE.label" in inspect.getsource(module.build)
 
     @pytest.mark.parametrize("subcommand", ["extract", "report"])
     def test_the_artwork_commands_apply_it_and_can_be_turned_off(

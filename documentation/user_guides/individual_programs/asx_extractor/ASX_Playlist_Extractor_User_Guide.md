@@ -39,8 +39,8 @@ Setup contains the target directory, action mode, shared run controls, presets, 
 
 - **Dry Run (Simulated): **Parses and verifies playlists and writes the report, but does not copy audio or remove ASX files.
 - **Execute Extraction (Permanent): **Copies successful audio targets into the selected directory and removes only playlists whose copies and cleanup succeed.
-- **Include subfolders: **Also read .asx files below the selected folder. Off by default, preserving the original top-level-only behaviour.
-- **Presets: **Save, load, and delete the current action mode through the shared suite preset storage.
+- **Include subfolders: **Also read .asx files below the selected folder. Off by default; the window and the Master Driver card share one saved value, so either surface opens on what the other last saved. A change saves at once, and a launcher flag overrides only that run.
+- **Presets: **Save, load, and delete the current action mode and Include subfolders choice through the shared suite preset storage.
 - **Auto Start: **Begins extraction automatically after a driven launch when enabled.
 - **Auto End: **Closes the window about two seconds after the run completes when enabled.
 - **Clear Logs / Parallel: **Mirror Master Driver orchestration state and are display-only for this extractor's processing path.
@@ -92,11 +92,11 @@ python -m audio_suite_shared.cli_app asx-extract <folder> --dry\
 python -m audio_suite_shared.cli_app asx-extract <folder>\
 python -m audio_suite_shared.cli_app asx-extract <folder> --recursive\npython -m audio_suite_shared.cli_app asx-extract <folder> --json
 
-The CLI accepts --recursive, --dry and --json. Without --dry, extraction is permanent. The JSON option prints the structured result; normal text output reports total ASX files, extracted successes, recreated stubs, failures and errors. The directory must exist and be a directory.
+The CLI accepts --recursive, --dry and --json. Omitting --recursive uses the scope the window or card last saved, else off; an explicit --recursive or --no-recursive overrides the saved scope for that run and saves nothing. Without --dry, extraction is permanent. The JSON option prints the structured result; normal text output reports total ASX files, extracted successes, recreated stubs, failures and errors. The directory must exist and be a directory.
 
 ## Master Driver Use
 
-From the Master Driver, open UTIL and select ASX Playlist Extractor. The driver passes the shared directory, action mode, the Include subfolders setting, Auto Start, Auto End, Clear Logs, and Parallel handshake values. The child window displays inherited controls and can start automatically when requested.
+From the Master Driver, open UTIL and select ASX Playlist Extractor. The card shows the same Include subfolders switch as the window, and the one setting is saved once and shared with the standalone window, launcher and audiosuite asx-extract, so each surface opens on what the other last saved; a change saves at once, and a batch value overrides only that run and saves nothing. The driver passes the shared directory, action mode, the Include subfolders setting, Auto Start, Auto End, Clear Logs, and Parallel handshake values. The child window displays inherited controls and can start automatically when requested.
 
 ## Troubleshooting
 

@@ -24,6 +24,8 @@ Changed in 4.1.0: the Spectral Viewer card's seven options round-trip with
 their given flags (W4-7).
 Changed in 4.1.0: the Pitch / Time card's mode and value round-trip through
 the shared parser with their given flags (W4-12).
+Changed in 4.1.0: the ASX Playlist Extractor card's scope round-trips through
+the real builder and parser with its given flag (W4-14).
 
 Changed in 3.0.0: the Restoration state carries ``--mode`` and the de-crackle
 settings, so the builder's argv and the tool's parser are proven to agree on
@@ -761,6 +763,27 @@ class TestTheParserAgreesWithTheGrammar:
         assert parsed.auto_end is True
         assert parsed.clear_logs is True
         assert parsed.parallel_run is True
+
+    def test_asx_card_options_survive_the_driver_argv(self, tmp_path: Path) -> None:
+        """W4-14: the card's scope round-trips with its given flag."""
+        import asx_extractor.utils.cli_args as asx_cli
+
+        state = _DriverState(tmp_path)
+        state.asx_recursive = _Var(False)
+        argv = next(
+            args
+            for _toggle, manifest, args in arg_builder.build_utility_args(state)
+            if manifest.id == "asx_extractor"
+        )
+
+        parsed = asx_cli.parse(list(argv))
+
+        assert parsed.recursive is False
+        assert parsed.recursive_given is True
+        assert parsed.mode == "Execute Extraction (Permanent)"
+
+        omitted = asx_cli.parse([str(tmp_path)])
+        assert omitted.recursive_given is False
 
     def test_spectral_viewer_card_options_survive_the_driver_argv(
         self, tmp_path: Path

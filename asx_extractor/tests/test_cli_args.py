@@ -3,6 +3,9 @@ Tests for asx_extractor.utils.cli_args
 Gap: this module had zero test coverage — parse() and validate_args()
 carry real branching logic (directory existence, mode whitelist,
 argparse defaults/overrides) that was previously unverified.
+
+Changed in 4.1.0: W4-14 records whether the launcher supplied the scope flag,
+so the window applies only that override for the run.
 """
 
 import pytest
@@ -169,6 +172,25 @@ class TestParseInvalidFolderPath:
             parse(["/definitely/not/a/real/path/xyz123"])
         captured = capsys.readouterr()
         assert captured.out == ""
+
+
+class TestGivenFlags:
+    """W4-14: the launcher records whether the caller supplied the scope flag."""
+
+    def test_omitted_scope_is_not_given(self):
+        args = parse([])
+        assert args.recursive is False
+        assert args.recursive_given is False
+
+    def test_positive_scope_flag_is_given(self, tmp_path):
+        args = parse([str(tmp_path), "--recursive"])
+        assert args.recursive is True
+        assert args.recursive_given is True
+
+    def test_negative_scope_flag_is_given(self, tmp_path):
+        args = parse([str(tmp_path), "--no-recursive"])
+        assert args.recursive is False
+        assert args.recursive_given is True
 
 
 class TestDriverDisplayFlags:

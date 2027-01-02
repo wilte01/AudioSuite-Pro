@@ -79,6 +79,8 @@ feedback.
 Changed in 4.1.0: W4-13 makes Tag Editor live and asserts its card has no
 parameter rows and shows the shared no-batch-settings note, with both guides
 repeating it.
+Changed in 4.1.0: W4-14 makes ASX Playlist Extractor live and compares its
+Include subfolders control and canonical Guide link across both surfaces.
 """
 
 from __future__ import annotations
@@ -157,7 +159,7 @@ SURFACES: tuple[Surface, ...] = (
     Surface("Lyrics Manager", "§4.11", "live"),
     Surface("Album Art Normalizer", "§5.1", "live"),
     Surface("Artwork Extractor", "§5.2", "live"),
-    Surface("ASX Playlist Extractor", "§5.3", "deferred", "Phase 4 wave not started"),
+    Surface("ASX Playlist Extractor", "§5.3", "live"),
     Surface("CD Ripper", "§5.4", "live"),
     Surface("Music Format Converter", "§5.5", "live"),
     Surface("CUE Sheet Generator", "§5.6", "live"),
@@ -920,6 +922,12 @@ EXPECTED_ARTWORK: tuple[Control, ...] = (
 )
 
 
+#: The canonical ASX Playlist Extractor contract from the plan's W4-14 row.
+EXPECTED_ASX: tuple[Control, ...] = (
+    Control(kind="switch", label="Include subfolders", default=False),
+)
+
+
 #: The canonical CUE Sheet Generator contract from the plan's W4-11 row.
 EXPECTED_CUE_SHEET: tuple[Control, ...] = (
     Control(kind="folder", label="Sheet file (optional):", default=""),
@@ -1367,6 +1375,7 @@ class TestRegistry:
             "Lyrics Manager",
             "Album Art Normalizer",
             "Artwork Extractor",
+            "ASX Playlist Extractor",
             "CD Ripper",
             "Music Format Converter",
             "CUE Sheet Generator",
@@ -2545,6 +2554,105 @@ class TestGenreSyncParity:
         _build_genre_sync_card(parent)
         card = parent.winfo_children()[0].winfo_children()[0]
         assert _controls(card) == list(EXPECTED_GENRE_SYNC)
+
+
+def _build_asx_window(parent: tk.Frame, monkeypatch: pytest.MonkeyPatch) -> tk.Toplevel:
+    """Build the ASX Playlist Extractor window under the shared test parent."""
+    from asx_extractor.app import ASXExtractorTool
+
+    monkeypatch.setattr(sys, "argv", ["ASX_Playlist_Extractor.pyw"])
+    top = tk.Toplevel(parent)
+    top.withdraw()
+    ASXExtractorTool(top)
+    return top
+
+
+def _build_asx_card(parent: tk.Frame) -> tk.Frame:
+    """Build the ASX Playlist Extractor card with the state it reads."""
+    from master_driver.ui.cards import asx_card
+
+    state = SimpleNamespace(
+        module_toggles={"asx_extractor": tk.BooleanVar(master=parent, value=True)},
+        asx_extractor_toggle=tk.BooleanVar(master=parent, value=True),
+        asx_recursive=tk.BooleanVar(master=parent, value=False),
+    )
+    frame = tk.Frame(parent)
+    frame.pack()
+    asx_card.build(frame, state)  # type: ignore[arg-type]
+    return frame
+
+
+class TestASXParity:
+    """W4-14: the ASX Playlist Extractor window and card share one parameter set."""
+
+    def test_the_shared_definition_matches_the_canonical_contract(self) -> None:
+        from asx_extractor.core import parameters as asx_parameters
+
+        specs = asx_parameters.PARAMETERS
+        assert [spec.label for spec in specs] == [
+            control.label for control in EXPECTED_ASX
+        ]
+        assert [spec.kind for spec in specs] == [
+            control.kind for control in EXPECTED_ASX
+        ]
+        assert [spec.display_values() for spec in specs] == [
+            control.choices for control in EXPECTED_ASX
+        ]
+        assert [spec.default for spec in specs] == [False]
+        assert [spec.saved_key for spec in specs] == ["asx_recursive"]
+        assert asx_parameters.EXTERNAL_CARD_SETTINGS == ("asx_recursive",)
+        assert asx_parameters.CARD_SETTING_ALIASES == {"asx_recursive": "asx_recursive"}
+
+    def test_cli_and_dataclass_defaults_come_from_the_shared_specs(self) -> None:
+        from asx_extractor.cli import asx_extract
+        from asx_extractor.core import parameters as asx_parameters
+        from asx_extractor.utils.cli_args import ASXExtractorArgs
+
+        args = ASXExtractorArgs()
+        assert args.recursive is bool(asx_parameters.RECURSIVE.default)
+        assert args.recursive_given is False
+        click_defaults = {param.name: param.default for param in asx_extract.params}
+        assert click_defaults["recursive"] is bool(asx_parameters.RECURSIVE.default)
+
+    def test_the_window_shows_the_canonical_controls(
+        self,
+        parent: tk.Frame,
+        monkeypatch: pytest.MonkeyPatch,
+        isolated_preferences: Any,
+    ) -> None:
+        top = _build_asx_window(parent, monkeypatch)
+        try:
+            shared = [control for control in _controls(top) if control.label]
+            assert shared == list(EXPECTED_ASX)
+            labels = _label_texts(top)
+            assert "Also read sub-folders" not in labels
+            assert any(
+                isinstance(widget, tk.Checkbutton)
+                and str(widget.cget("text")) == "Include subfolders"
+                for widget in _all_descendants(top)
+            )
+            guide = next(
+                widget
+                for widget in _all_descendants(top)
+                if getattr(widget, "target_key", "") == "asx_extractor.setup.recursive"
+            )
+            assert str(guide.cget("text")) == "Guide: Include Subfolders"
+        finally:
+            destroy_tk_tree(top)
+
+    def test_the_card_shows_the_canonical_controls(
+        self, parent: tk.Frame, isolated_preferences: Any
+    ) -> None:
+        frame = _build_asx_card(parent)
+        assert _controls(frame) == list(EXPECTED_ASX)
+        labels = _label_texts(frame)
+        assert "Also read sub-folders" not in labels
+        guide = next(
+            widget
+            for widget in _all_descendants(frame)
+            if getattr(widget, "target_key", "") == "asx_extractor.setup.recursive"
+        )
+        assert str(guide.cget("text")) == "Guide: Include Subfolders"
 
 
 def _build_restoration_window(
@@ -6310,6 +6418,7 @@ class TestLiveToolExternalCardSettings:
             ("duplicate_finder.core.parameters", set()),
             ("library_stats.core.parameters", set()),
             ("artwork_extractor.core.parameters", set()),
+            ("asx_extractor.core.parameters", set()),
             ("cue_sheet.core.parameters", set()),
             ("pitch_time.core.parameters", set()),
             ("waveform_editor.core.parameters", set()),

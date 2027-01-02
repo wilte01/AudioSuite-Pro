@@ -19,6 +19,9 @@ Changed in 2.9.0: the preset trio (select, save, delete) is the shell's,
 so this window declares the settings a preset carries and keeps only that (D58).
 Changed in 3.2.0: the subfolder checkbox starts at ``DEFAULT_RECURSIVE_SCAN``
 rather than a literal (REC-6).
+Changed in 4.1.0: W4-14 shares the saved scope with the Master Driver card and
+the command line, seeds the checkbox from that saved value, and keeps launcher
+overrides for that run only.
 """
 # Changed in 3.3.1: the Setup tab says what a run does.
 # Changed in 3.3.1: the playlist loop checks the shared stop signal.
@@ -35,14 +38,15 @@ from tkinter import messagebox
 from typing import Any
 
 from audio_suite_shared import suite_config
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.exceptions import handle_audio_errors
 from audio_suite_shared.run_stop import stop_requested, stopped_note
 from audio_suite_shared.suite_app import SuiteApp
 
 from .core import asx_parser, file_ops
+from .ui import rows as asx_rows
 from .ui import setup_tab
 from .utils import cli_args
+from .utils import config as asx_config
 
 logger = logging.getLogger(__name__)
 
@@ -84,16 +88,16 @@ class ASXExtractorTool(SuiteApp):
     #: The key these presets live under in the shared store.
     TOOL_ID = TOOL_ID
     #: The settings a preset carries, in the order it has always stored them.
-    PRESET_FIELDS = ("asx_action_mode",)
+    PRESET_FIELDS = ("asx_action_mode", "recursive_var")
     #: This window's saved keys are not its variables' names.
-    PRESET_ALIASES = {"run_mode": "asx_action_mode"}
+    PRESET_ALIASES = {"run_mode": "asx_action_mode", "recursive": "recursive_var"}
 
     def __init__(
         self,
         root: tk.Tk,
         initial_directory: str | None = None,
         initial_mode: str | None = None,
-        recursive: bool = DEFAULT_RECURSIVE_SCAN,
+        recursive: bool | None = None,
         auto_start: bool = False,
         auto_end: bool = False,
         clear_logs: bool = False,
@@ -102,7 +106,9 @@ class ASXExtractorTool(SuiteApp):
         # ── Tk variables ─────────────────────────────────────────────────────
         self.current_folder = tk.StringVar()
         self.asx_action_mode = tk.StringVar(value="Dry Run (Simulated)")
-        self.recursive_var = tk.BooleanVar(value=recursive)
+        # Changed in 4.1.0: W4-14 seeds the scope from the shared saved store
+        # before a launcher-given override is applied for this run only.
+        self.recursive_var = tk.BooleanVar(value=asx_config.load_recursive())
 
         # Driver-mirrored run controls (Clear Logs / Parallel are display-only)
         self.auto_start_var = tk.BooleanVar(value=auto_start)
@@ -115,6 +121,8 @@ class ASXExtractorTool(SuiteApp):
             self.current_folder.set(initial_directory)
         if initial_mode:
             self.asx_action_mode.set(initial_mode)
+        if recursive is not None:
+            self.recursive_var.set(bool(recursive))
 
         # ── State ─────────────────────────────────────────────────────────────
         # The run's mode, snapshotted by start_extraction on the Tk thread.
@@ -127,6 +135,9 @@ class ASXExtractorTool(SuiteApp):
                 self.current_folder.set(last)
 
         super().__init__(root)
+        # Changed in 4.1.0: installed after the launcher override, so opening
+        # the window from the driver saves nothing (W4-14).
+        asx_rows.trace_window_preferences(self)
 
         # ── Auto-start (Master Driver handshake) ─────────────────────────────
         if auto_start:

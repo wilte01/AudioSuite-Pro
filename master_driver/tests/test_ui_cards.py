@@ -1,3 +1,5 @@
+# Changed in 4.1.0: W4-14 ASX Playlist Extractor card uses the shared scope
+# spec, canonical Guide link and idempotent preference trace.
 # Changed in 4.1.0: W4-4 Audio Joiner card uses the shared segment-list editor,
 # shared row builders and idempotent preference traces.
 # Changed in 4.1.0: W4-3 Tag Field Updater card uses the shared rows, management
@@ -111,6 +113,7 @@ Changed in 4.1.0: TestAlbumGenreCard locks the canonical Minimum Coverage (%):
 label shared with the window (W3-3).
 """
 
+import json
 import sys
 import tkinter as tk
 from collections.abc import Iterator
@@ -1482,6 +1485,47 @@ class TestAsxCard:
         btns = _find_checkbuttons(parent)
         variables = [str(b.cget("variable")) for b in btns]
         assert any(str(state.asx_extractor_toggle) in v for v in variables)
+
+    def test_scope_switch_uses_the_canonical_label(self, parent, root, _import):
+        state = _make_state(root)
+        _import.build(parent, state)
+        labels = [str(b.cget("text")) for b in _find_checkbuttons(parent)]
+        assert labels.count("Include subfolders") == 1
+
+    def test_scope_guide_link_matches_the_window(self, parent, root, _import):
+        from audio_suite_shared.ui_common import GuideLink
+
+        state = _make_state(root)
+        _import.build(parent, state)
+        links = _find_widgets_by_class(parent, GuideLink)
+        assert any(
+            link.target_key == "asx_extractor.setup.recursive"
+            and str(link.cget("text")) == "Guide: Include Subfolders"
+            for link in links
+        )
+
+    def test_a_scope_edit_saves_the_shared_preference(
+        self, parent, root, _import, tmp_path, monkeypatch
+    ):
+        import audio_suite_shared.suite_config as suite_config
+        from asx_extractor.utils import config as asx_config
+
+        config_file = tmp_path / "audio_suite_config.json"
+        monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+        monkeypatch.setattr(
+            suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+        )
+        suite_config._invalidate_cache()
+        try:
+            state = _make_state(root)
+            _import.build(parent, state)
+            state.asx_recursive.set(True)
+
+            assert asx_config.load_recursive() is True
+            data = json.loads(config_file.read_text(encoding="utf-8"))
+            assert data["asx_recursive"] is True
+        finally:
+            suite_config._invalidate_cache()
 
 
 # ---------------------------------------------------------------------------

@@ -23,6 +23,17 @@ used once, and every bullet belongs to exactly one of them.
 ## [Unreleased]
 
 ### Changed
+- **ASX Playlist Extractor window, card and command line now share one saved
+  scope setting.** The `Include subfolders` switch on the Setup tab is the
+  first control on the Master Driver card, and the card's guide link now reads
+  `Guide: Include Subfolders` like the window and the other tools. The scope
+  choice shares one saved value between the window, card, launcher and
+  `asx-extract`, so the window and card open on what the other last saved; a
+  change saves at once, and opening a window or starting a run saves nothing.
+  Old nested card values move to the shared store. Presets save and restore
+  the scope with the action mode. Omitting `--recursive` uses the saved scope,
+  and `--recursive`, `--no-recursive` or a launcher flag overrides only that
+  run and saves nothing.
 - **Tag Editor's Master Driver card now says it has no batch settings.** The
   card on the Utilities tab keeps no parameter rows and shows the note "Tag
   Editor has no batch settings and opens for interactive editing." The Tag

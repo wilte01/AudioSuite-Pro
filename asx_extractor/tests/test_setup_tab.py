@@ -9,14 +9,35 @@ and the fixture destroys it after each test, so the module no longer declares
 ``clean_shared_root``.
 
 Changed in 3.5.1: the *Include subfolders* switch links to its guide section.
+
+Changed in 4.1.0: W4-14 makes the fallback scope read the shared saved value and
+locks the canonical label.
 """
 
 import tkinter as tk
+from collections.abc import Iterator
+from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
+import audio_suite_shared.suite_config as suite_config
 from asx_extractor.ui import setup_tab
 from audio_suite_shared.ui_common import GuideLink
 from audio_suite_shared.ui_driver_controls import DriverControlsPanel
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Keep every test away from the developer's real suite config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
 
 
 def _make_vars(parent: tk.Frame) -> dict[str, tk.Variable]:
@@ -168,6 +189,30 @@ class TestScopeGuideLink:
             for link in links
         )
         assert "find .asx playlists in sub-folders" not in _descendant_texts(parent)
+
+
+class TestSavedScope:
+    def test_scope_switch_uses_the_saved_scope_and_canonical_label(
+        self, parent: tk.Frame, isolated_config: Path
+    ) -> None:
+        isolated_config.write_text('{"asx_recursive": true}', encoding="utf-8")
+        suite_config._invalidate_cache()
+
+        _build(parent)
+
+        found = []
+
+        def _walk(widget: tk.Misc) -> None:
+            for child in widget.winfo_children():
+                if isinstance(child, tk.Checkbutton) and str(child.cget("text")) == (
+                    "Include subfolders"
+                ):
+                    found.append(child)
+                _walk(child)
+
+        _walk(parent)
+        assert len(found) == 1
+        assert bool(parent.getvar(str(found[0].cget("variable")))) is True
 
 
 class TestLegacyRowsRemoved:

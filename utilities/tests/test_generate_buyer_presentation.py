@@ -204,6 +204,12 @@ Changed in 4.1.0: refreshes the sale-pack figures after Tag Editor card note and
 parity entry (W4-13) (209,201 production lines, 282,543 test lines, 491,744
 total, 18,416 collected tests, 654 modules, 63,823 Markdown lines, replacement
 range £316k - 922k, central ~492k) and adds the superseded W4-12 figures.
+
+Changed in 4.1.0: refreshes the sale-pack figures after ASX Playlist Extractor
+parameter parity (W4-14) (209,423 production lines, 283,434 test lines,
+492,857 total, 18,461 collected tests, 657 modules, 63,861 Markdown lines,
+replacement range £317k - 924k, central ~493k) and adds the superseded W4-13
+figures.
 """
 
 from __future__ import annotations
@@ -1391,6 +1397,31 @@ SUPERSEDED_FIGURES = (
     "316,031",
     "921,758",
     "282k",
+    # W4-14 supersedes the W4-13 figures.
+    "209,201",
+    "282,543",
+    "491,744",
+    "18,416",
+    "14,786",
+    "654",
+    "63,823",
+    "1,889",
+    "7,025",
+    "8,941",
+    "12,294",
+    "316,121",
+    "922,020",
+    "316,000",
+    "922,000",
+    "£316k",
+    "£922k",
+    "£492k",
+    "£316k–£922k",
+    "£316k - 922k (central ~492k)",
+    "£316k / £492k / £922k",
+    "~£492,000",
+    "~£492k",
+    "£73k–£122k",
 )
 
 

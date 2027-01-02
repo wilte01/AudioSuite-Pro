@@ -533,7 +533,9 @@ audiosuite asx-extract <directory> [--recursive] [--dry] [--json]
 
 **Options:**
 
-- `--recursive` / `--no-recursive` — also process `.asx` playlists in sub-folders (default: off)
+- `--recursive` / `--no-recursive` — also process `.asx` playlists in sub-folders (default: off).
+  Omitting the flag uses the scope the window or card last saved, else off; an
+  explicit flag overrides the saved scope for that run.
 
 A plain playlist copies its referenced audio and removes the playlist as
 before. A playlist carrying the `AudioSuite:stub-version` marker is restored:

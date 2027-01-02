@@ -17,6 +17,8 @@ Changed in 3.3.1: the playlist loop checks the shared stop signal.
 Changed in 3.8.0: discovery and the live copy/remove step use the shared
 ``core.file_ops`` helpers, so removal failures carry the reason from
 ``remove_asx_file``, including an undo-snapshot refusal (WP-12).
+Changed in 4.1.0: W4-14 makes an omitted ``--recursive`` use the shared saved
+scope while an explicit flag still overrides it for that run.
 """
 
 from __future__ import annotations
@@ -39,8 +41,9 @@ from audio_suite_shared.cli_base import (
     cli,
     finish_run,
 )
-from audio_suite_shared.constants import DEFAULT_RECURSIVE_SCAN
 from audio_suite_shared.run_stop import stop_requested, stopped_note
+
+from .core import parameters
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +59,7 @@ def _no_op_error(msg: str) -> None:
 def run_cli_extraction(
     dir_path: str,
     is_dry_run: bool = False,
-    recursive: bool = DEFAULT_RECURSIVE_SCAN,
+    recursive: bool = bool(parameters.RECURSIVE.default),
     on_progress: Callable[..., None] | None = None,
     on_complete: Callable[..., None] | None = None,
     on_error: Callable[[str], None] | None = None,
@@ -171,15 +174,25 @@ def run_cli_extraction(
 @_opt_dir
 @_opt_dry_run
 @_opt_json
-# Changed in 3.2.0: the flag default is the shared constant (REC-6).
+# Changed in 4.1.0: W4-14 keeps the click default canonical and an omitted
+# flag uses the saved scope, while an explicit flag overrides it for that run.
 @click.option(
     "--recursive/--no-recursive",
-    default=DEFAULT_RECURSIVE_SCAN,
-    show_default=True,
-    help="Also process .asx playlists in sub-folders.",
+    default=bool(parameters.RECURSIVE.default),
+    help=(
+        "Also process .asx playlists in sub-folders. Omitting the flag uses "
+        "the saved setting; this value is the fallback."
+    ),
 )
 def asx_extract(directory: str, dry_run: bool, json: bool, recursive: bool) -> None:
     """Extract audio files from ASX playlists."""
+    from click.core import ParameterSource
+
+    from asx_extractor.utils.config import load_recursive
+
+    ctx = click.get_current_context()
+    if ctx.get_parameter_source("recursive") is ParameterSource.DEFAULT:
+        recursive = load_recursive()
     result = _run_tool(
         "ASX Playlist Extractor",
         run_cli_extraction,

@@ -18,14 +18,39 @@ arguments (C1 stage 2).
 Changed in 3.8.0: the live-run tests open a real undo batch and remove mocks
 return an (ok, reason) pair, because a playlist removal is now refused unless
 its delete snapshot is recorded (WP-12).
+
+Changed in 4.1.0: W4-14 shares the saved scope between the window, card and
+command line, and locks run-only launcher overrides.
 """
 
 from __future__ import annotations
 
+import json
+import sys
+import tkinter as tk
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+import audio_suite_shared.suite_config as suite_config
 from asx_extractor.app import TOOL_ID, ASXExtractorTool
+from asx_extractor.utils import cli_args as asx_cli_args
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """Keep every test away from the developer's real suite config."""
+    config_file = tmp_path / "audio_suite_config.json"
+    monkeypatch.setattr(suite_config, "CONFIG_PATH", config_file)
+    monkeypatch.setattr(
+        suite_config, "_LOCK_PATH", config_file.with_suffix(".json.lock")
+    )
+    suite_config._invalidate_cache()
+    yield config_file
+    suite_config._invalidate_cache()
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -101,13 +126,16 @@ class TestCollectSettings:
     def test_returns_run_mode_from_widget(self) -> None:
         tool = _make_tool(mode="Execute Extraction (Permanent)")
         result = tool._collect_settings()
-        assert result == {"run_mode": "Execute Extraction (Permanent)"}
+        assert result == {
+            "run_mode": "Execute Extraction (Permanent)",
+            "recursive": False,
+        }
         tool.asx_action_mode.get.assert_called_once()
 
     def test_returns_dry_run_mode(self) -> None:
         tool = _make_tool(mode="Dry Run (Simulated)")
         result = tool._collect_settings()
-        assert result == {"run_mode": "Dry Run (Simulated)"}
+        assert result == {"run_mode": "Dry Run (Simulated)", "recursive": False}
 
 
 class TestApplyPreset:
@@ -117,6 +145,17 @@ class TestApplyPreset:
         tool.asx_action_mode.set.assert_called_once_with(
             "Execute Extraction (Permanent)"
         )
+
+    def test_sets_scope_when_recursive_present(self) -> None:
+        tool = _make_tool()
+        tool._apply_preset({"recursive": True})
+        tool.recursive_var.set.assert_called_once_with(True)
+        tool.asx_action_mode.set.assert_not_called()
+
+    def test_old_preset_without_scope_keeps_current_scope(self) -> None:
+        tool = _make_tool()
+        tool._apply_preset({"run_mode": "Execute Extraction (Permanent)"})
+        tool.recursive_var.set.assert_not_called()
 
     def test_does_nothing_when_run_mode_absent(self) -> None:
         tool = _make_tool()
@@ -154,6 +193,18 @@ class TestOnPresetSelected:
         tool.asx_action_mode.set.assert_called_once_with(
             "Execute Extraction (Permanent)"
         )
+        tool.recursive_var.set.assert_not_called()
+
+    @patch("audio_suite_shared.suite_app.suite_config")
+    def test_restores_scope_from_preset(self, mock_sc: MagicMock) -> None:
+        mock_sc.load_preset.return_value = {
+            "run_mode": "Dry Run (Simulated)",
+            "recursive": True,
+        }
+        tool = _make_tool()
+        tool.use_preset("scope_preset")
+
+        tool.recursive_var.set.assert_called_once_with(True)
 
     @patch("audio_suite_shared.suite_app.suite_config")
     def test_does_not_apply_when_settings_empty(self, mock_sc: MagicMock) -> None:
@@ -182,7 +233,9 @@ class TestSaveCurrentAsPreset:
         tool.store_preset("my_preset")
 
         mock_sc.save_preset.assert_called_once_with(
-            TOOL_ID, "my_preset", {"run_mode": "Dry Run (Simulated)"}
+            TOOL_ID,
+            "my_preset",
+            {"run_mode": "Dry Run (Simulated)", "recursive": False},
         )
         mock_sc.list_presets.assert_called_once_with(TOOL_ID)
         tool._refresh_preset_list.assert_called_once_with(["a", "b"])
@@ -591,3 +644,210 @@ class TestRunDirectoryScan:
 
         log_text = (source_dir / "Extraction_Log.txt").read_text()
         assert "SUCCESSFUL EXTRACTIONS (1)" in log_text
+
+
+class TestSharedPreferencesAndRunOnlyOverrides:
+    """W4-14: edits save, and launcher overrides never rewrite the saved store."""
+
+    @staticmethod
+    def _build(root, monkeypatch, argv):
+        top = tk.Toplevel(root)
+        top.withdraw()
+        scheduled = []
+        monkeypatch.setattr(
+            top,
+            "after",
+            lambda delay, fn, *args, **kwargs: scheduled.append(fn) or "after#0",
+        )
+        monkeypatch.setattr(sys, "argv", argv)
+        parsed = asx_cli_args.parse() if len(argv) > 1 else None
+        kwargs = (
+            {
+                "initial_directory": parsed.directory,
+                "initial_mode": parsed.mode,
+                "recursive": parsed.recursive if parsed.recursive_given else None,
+                "auto_start": parsed.auto_start,
+                "auto_end": parsed.auto_end,
+                "clear_logs": parsed.clear_logs,
+                "parallel_run": parsed.parallel_run,
+            }
+            if parsed is not None
+            else {}
+        )
+        with (
+            patch(
+                "audio_suite_shared.suite_app.bootstrap_tool_app",
+                return_value=(MagicMock(), None),
+            ),
+            patch(
+                "asx_extractor.app.suite_config.load_last_directory",
+                return_value="",
+            ),
+        ):
+            try:
+                app = ASXExtractorTool(top, **kwargs)
+            except Exception:
+                top.destroy()
+                raise
+        root.update()
+        return app, top, scheduled
+
+    @staticmethod
+    def _close_window(top):
+        for timer_id in top.tk.call("after", "info"):
+            top.after_cancel(str(timer_id))
+        top.destroy()
+
+    @staticmethod
+    def _saved_snapshot():
+        suite_config._invalidate_cache()
+        if not suite_config.CONFIG_PATH.exists():
+            return {}
+        data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+        for key in ("asx_extractor_window", "last_directory"):
+            data.pop(key, None)
+        return data
+
+    def test_fresh_window_opens_on_the_saved_default(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        app, top, _ = self._build(root, monkeypatch, ["ASX_Playlist_Extractor.pyw"])
+        try:
+            assert app.recursive_var.get() is False
+            assert app.asx_action_mode.get() == "Dry Run (Simulated)"
+        finally:
+            self._close_window(top)
+
+    def test_standalone_launch_restores_saved_value_without_saving(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from asx_extractor.utils import config as prefs
+
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(root, monkeypatch, ["ASX_Playlist_Extractor.pyw"])
+        try:
+            assert app.recursive_var.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_user_edits_save_the_scope_for_the_card(
+        self, root, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from asx_extractor.utils import config as prefs
+        from master_driver.state.app_state import AppState
+
+        app, top, _ = self._build(root, monkeypatch, ["ASX_Playlist_Extractor.pyw"])
+        try:
+            app.recursive_var.set(True)
+
+            assert prefs.load_recursive() is True
+            data = json.loads(suite_config.CONFIG_PATH.read_text(encoding="utf-8"))
+            assert data["asx_recursive"] is True
+
+            card = AppState(master=top)
+            assert card.asx_recursive.get() is True
+        finally:
+            self._close_window(top)
+
+    def test_folder_only_launch_keeps_saved_scope(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from asx_extractor.utils import config as prefs
+
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "ASX_Playlist_Extractor.pyw",
+                str(tmp_path),
+                "--mode",
+                "Dry Run (Simulated)",
+                "--no-start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+            ],
+        )
+        try:
+            assert app.current_folder.get() == str(tmp_path)
+            assert app.recursive_var.get() is True
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_given_cli_overrides_apply_for_the_run_only(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from asx_extractor.utils import config as prefs
+
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, _ = self._build(
+            root,
+            monkeypatch,
+            [
+                "ASX_Playlist_Extractor.pyw",
+                str(tmp_path),
+                "--mode",
+                "Dry Run (Simulated)",
+                "--no-start",
+                "--no-end",
+                "--no-clear-logs",
+                "--parallel-run",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.current_folder.get() == str(tmp_path)
+            assert app.asx_action_mode.get() == "Dry Run (Simulated)"
+            assert app.recursive_var.get() is False
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)
+
+    def test_deferred_auto_start_keeps_cli_values_without_saving(
+        self, root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from asx_extractor.utils import config as prefs
+
+        prefs.save_recursive(True)
+        suite_config._invalidate_cache()
+        before = self._saved_snapshot()
+
+        app, top, scheduled = self._build(
+            root,
+            monkeypatch,
+            [
+                "ASX_Playlist_Extractor.pyw",
+                str(tmp_path),
+                "--mode",
+                "Dry Run (Simulated)",
+                "--start",
+                "--no-end",
+                "--no-clear-logs",
+                "--no-parallel-run",
+                "--no-recursive",
+            ],
+        )
+        try:
+            assert app.start_extraction in scheduled
+            with patch("asx_extractor.app.threading.Thread") as thread_cls:
+                scheduled[-1]()
+
+            args = thread_cls.call_args.kwargs["args"]
+            assert args == (tmp_path, "Dry Run (Simulated)", False)
+            assert app._run_mode == "Dry Run"
+            assert app.recursive_var.get() is False
+            assert self._saved_snapshot() == before
+        finally:
+            self._close_window(top)

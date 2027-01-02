@@ -20,6 +20,7 @@ import.
 Changed in 2.9.0: new file.  D56 gave the shell the preset trio; this pins the
 fifteen windows that adopted it, their store and their stored keys (D58).
 Changed in 3.6.0: the converter's stored keys add the WP-4 encoding options.
+Changed in 4.1.0: W4-14 adds the ASX Playlist Extractor's scope key.
 """
 
 from __future__ import annotations
@@ -49,7 +50,12 @@ ADOPTERS: dict[str, tuple[str, str, bool, tuple[str, ...] | None]] = {
         False,
         ("run_mode", "min_coverage"),
     ),
-    "asx_extractor/app.py": ("ASXExtractorTool", "", False, ("run_mode",)),
+    "asx_extractor/app.py": (
+        "ASXExtractorTool",
+        "",
+        False,
+        ("run_mode", "recursive"),
+    ),
     "audio_refinery/app.py": ("AudioRefineryApp", "", True, None),
     "bpm_analyzer/app.py": ("BPMAnalyzerApp", "bpm", True, None),
     "duplicate_finder/ui/app.py": (
